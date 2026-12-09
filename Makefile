@@ -148,8 +148,9 @@ PYTHON  ?= py -3
 STUB_BUDGET ?= 20480
 MAIN_BUDGET ?= 292832
 # The menu module (its block, as above), loaded for Training's character
-# select into OverlayMenu (293,728 bytes free on CSS; match is not loaded).
-MENU_BUDGET ?= 114688
+# select (293,728 B free in OverlayMenu) and Vault Replays scReplay
+# (217,664 B free in OverlayMenu alongside mod6+mod7; match is not loaded).
+MENU_BUDGET ?= 143360
 # Core extra module (HUD/DI/Overlays/Replay/VS): loaded into PokemonResource
 # (1,024 KiB; leaves >= 640 KiB free for sqReplay preloaded Pokemon > 636.5 KiB
 # empirical floor) and fits in AssistFigureResource (409.6 KiB) for Offline VS

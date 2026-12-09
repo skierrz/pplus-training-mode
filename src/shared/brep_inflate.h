@@ -61,6 +61,9 @@ namespace brep {
         int bitCount;
     };
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static inline bool inflateReadBits(InflateBitReader& br, int n, u32& out)
     {
         while (br.bitCount < n)
@@ -480,5 +483,8 @@ namespace brep {
         outLen = dp;
         return true;
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 }
 }

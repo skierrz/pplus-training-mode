@@ -1,0 +1,1748 @@
+#include "menu/replay_vault.h"
+
+#include <cstdio>
+#include <gf/gf_heap_manager.h>
+#include <gf/gf_pad_status.h>
+#include <gf/gf_scene.h>
+#include <gf/gf_task_scheduler.h>
+#include <gm/gm_global.h>
+#include <memory.h>
+#include <revolution/FA.h>
+#include <string.h>
+#include <sy_core.h>
+
+#include "main/gfx/draw.h"
+#include "main/gfx/text.h"
+#include "main/settings.h"
+#include "main/storage/areas.h"
+#include "main/storage/block.h"
+#include "main/storage/file_io.h"
+#include "main/storage/format.h"
+#include "main/ui/style.h"
+#include "menu/menu_ui.h"
+#include "menu/names.h"
+#include "menu/services.h"
+#include "menu/sound.h"
+#include "shared/block_layout.h"
+#include "shared/brep_core.h"
+#include "shared/brep_inflate.h"
+#include "shared/game/code_probe.h"
+#include "shared/game/heap.h"
+#include "shared/game/mem.h"
+#include "shared/game/menu_sound.h"
+#include "shared/game/pad_bits.h"
+#include "shared/game/pad_map.h"
+#include "shared/game/scene.h"
+#include "shared/log.h"
+#include "shared/pplus_addrs.h"
+#include "shared/replay_bin_core.h"
+#include "shared/replay_bridge.h"
+#include "stub/load_policy_core.h"
+
+extern "C" void CXUncompressLZ(const void* src, void* dst);
+
+namespace tm {
+namespace menu {
+namespace replayVault {
+    using namespace ui::style;
+
+    enum EntryKind {
+        kEntryBin = 0,
+        kEntryBrep = 1
+    };
+
+    enum EntrySource {
+        kSrcSd = 0,
+        kSrcBrawlback = 1,
+        kSrcBrawlOnline = 2,
+        kSrcWiiSd = 3
+    };
+
+    enum EntryState {
+        kStateUnread = 0,
+        kStateReady = 1,
+        kStateWiiEncrypted = 2,
+        kStateInvalid = 3
+    };
+
+    enum {
+        kMaxEntries = 64,
+        kMaxSubdirs = 16,
+        kPageRows = kVisibleRows,
+        kPathCap = 224,
+        kSubdirCap = 36,
+        kStickDeadZone = 40,
+        kWorkPtrOff = 0x1ACu,
+        kWorkIsExitingOff = 0x1BF4u,
+        kWorkSubStateOff = 0x1BFCu,
+        kWorkMaxItemsOff = 0x1CF8u,
+        kWorkSceneOff = 0x1D0Cu,
+        kWorkExitCodeOff = 0x1D10u,
+        kWorkExitDelayOff = 0x1D14u,
+        kWorkPreloadOff = 0x1D18u,
+        kCodeMenuRegionSize = 0x2520u,
+        kControlsTakeoverField = offsetof(main::ControlSettings, replayTakeover),
+        kInfoMaxStored = 4096u,
+        kInfoMaxRaw = 8192u,
+        kSetpMaxStored = 16384u,
+        kSetpMaxRaw = 32768u
+    };
+
+    struct ReplayEntry {
+        char path[kPathCap];
+        char folder[kSubdirCap];
+        u32 fileSize;
+        u32 frameCount;
+        u16 stageKind;
+        u8 kind;       // EntryKind
+        u8 source;     // EntrySource
+        u8 state;      // EntryState
+        u8 playerCount;
+        u8 activeMask;
+        u8 isTeams;
+        u8 charKind[4];
+        char tag[4][12];
+    };
+
+    struct ListBuf {
+        FAEntryInfo e;
+        u8 spare[256];
+        char pat[kPathCap];
+        char full[kPathCap];
+        char subdirs[kMaxSubdirs][kSubdirCap];
+    };
+
+    struct VaultState {
+        ReplayEntry entries[kMaxEntries];
+        brep::InflateWork inflateWork;
+        brep::SetpData setpWork;
+        brep::CodeMenuLine cmLines[brep::kMaxCodeMenuLines];
+        storage::DualSlotFile settingsDriver;
+        u8 cardBuf[storage::kSettingsFileCap];
+        u32 cardSize;
+        u32 cardSeq;
+        u8 cardSlot;
+        bool hasCard;
+        bool takeoverOn;
+        bool drawerOpen;
+        bool scanned;
+        bool launching;
+        bool waitRelease;
+        int count;
+        int row;
+        int hydrateIdx;
+        u32 controllerType;
+        Repeat repeat[2];
+        ModalAnim anim;
+        u8 slideTick;
+        u32 prevHeld[8];
+        char notice[72];
+        bool noticeError;
+        u16 noticeTimer;
+    };
+
+    static VaultState* s_v = NULL;
+
+    static bool validateSettingsCard(const u8* buf, u32 size, u16)
+    {
+        if (size < sizeof(storage::FileHeader) + sizeof(storage::SettingsHead))
+        {
+            return false;
+        }
+        const storage::SettingsHead* head =
+            reinterpret_cast<const storage::SettingsHead*>(buf + sizeof(storage::FileHeader));
+        u32 tableOff = sizeof(storage::FileHeader) + sizeof(storage::SettingsHead);
+        u32 tableBytes = static_cast<u32>(head->areaCount) * static_cast<u32>(sizeof(storage::AreaEntry));
+        return head->areaCount <= 32u && tableOff <= size && tableBytes <= size - tableOff;
+    }
+
+    static const storage::DualSlotSpec kSettingsSpec = {
+        {"settings-a.bin", "settings-b.bin"},
+        storage::kSettingsMagic,
+        storage::kSettingsFormat,
+        storage::kSettingsFormat,
+        sizeof(storage::FileHeader) + sizeof(storage::SettingsHead),
+        storage::kSettingsFileCap,
+        validateSettingsCard
+    };
+
+    // Locates stock muReplayTask::Work ("Replay") via g_taskScheduler category lists.
+    static u8* findReplayWork()
+    {
+        gfTaskScheduler* sched = g_taskScheduler;
+        gfScene* curScene = game::currentScene();
+        if (!game::isRam(sched) || !game::isRam(curScene))
+        {
+            return NULL;
+        }
+        const u8* sb = reinterpret_cast<const u8*>(sched);
+        for (u32 grp = 0u; grp < 40u; grp++)
+        {
+            const u8* t = *reinterpret_cast<const u8* const*>(sb + 0x58u + grp * 4u);
+            u32 guard = 0u;
+            while (game::isRam(t) && guard++ < 128u)
+            {
+                const char* nm = *reinterpret_cast<const char* const*>(t);
+                if (game::isRam(nm) && strcmp(nm, "Replay") == 0)
+                {
+                    u8* work = *reinterpret_cast<u8* const*>(t + kWorkPtrOff);
+                    if (game::isRam(work)
+                        && *reinterpret_cast<void* const*>(work + kWorkSceneOff) == static_cast<void*>(curScene)
+                        && *reinterpret_cast<const u32*>(work + kWorkMaxItemsOff) == 50u)
+                    {
+                        return work;
+                    }
+                }
+                t = *reinterpret_cast<const u8* const*>(t + 0x10u);
+            }
+        }
+        return NULL;
+    }
+
+    static bool stockUiBusy(const u8* work)
+    {
+        if (work == NULL)
+        {
+            return true;
+        }
+        s32 exiting = *reinterpret_cast<const s32*>(work + kWorkIsExitingOff);
+        s32 subState = *reinterpret_cast<const s32*>(work + kWorkSubStateOff);
+        return exiting != 0 || subState != 0;
+    }
+
+    static void setNotice(const char* msg, bool err)
+    {
+        if (s_v == NULL)
+        {
+            return;
+        }
+        if (msg == NULL)
+        {
+            s_v->notice[0] = '\0';
+            s_v->noticeError = false;
+            s_v->noticeTimer = 0u;
+            return;
+        }
+        strncpy(s_v->notice, msg, sizeof(s_v->notice) - 1u);
+        s_v->notice[sizeof(s_v->notice) - 1u] = '\0';
+        s_v->noticeError = err;
+        s_v->noticeTimer = 240u;
+    }
+
+    static void copyShortStr(char* dst, u32 cap, const char* src)
+    {
+        if (cap == 0u) return;
+        u32 i = 0u;
+        while (i + 1u < cap && src[i] != '\0')
+        {
+            dst[i] = src[i];
+            i++;
+        }
+        dst[i] = '\0';
+    }
+
+    static const char* baseNameOf(const char* path)
+    {
+        const char* last = path;
+        for (const char* p = path; *p != '\0'; p++)
+        {
+            if (*p == '/' || *p == '\\')
+            {
+                last = p + 1;
+            }
+        }
+        return last;
+    }
+
+    static bool terminatedWithin(const char* s, u32 cap)
+    {
+        for (u32 i = 0u; i < cap; i++)
+        {
+            if (s[i] == '\0')
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static bool pathExistsInList(const char* path)
+    {
+        for (int i = 0; i < s_v->count; i++)
+        {
+            const char* a = s_v->entries[i].path;
+            const char* b = path;
+            bool same = true;
+            for (;;)
+            {
+                char ca = replay::binAsciiLower(*a++);
+                char cb = replay::binAsciiLower(*b++);
+                if (ca != cb)
+                {
+                    same = false;
+                    break;
+                }
+                if (ca == '\0')
+                {
+                    break;
+                }
+            }
+            if (same)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static void addScannedFile(const char* fullPath, const char* folder, u32 size, u8 kind, u8 src)
+    {
+        if (s_v == NULL || s_v->count >= kMaxEntries || pathExistsInList(fullPath))
+        {
+            return;
+        }
+        ReplayEntry& e = s_v->entries[s_v->count++];
+        memset(&e, 0, sizeof(e));
+        copyShortStr(e.path, sizeof(e.path), fullPath);
+        copyShortStr(e.folder, sizeof(e.folder), folder);
+        e.fileSize = size;
+        e.kind = kind;
+        e.source = src;
+        e.state = kStateUnread;
+    }
+
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static void scanDirFiles(const char* dir, const char* folderLabel, u8 defaultBinSrc, ListBuf* lb)
+    {
+        int n = snprintf(lb->pat, sizeof(lb->pat), "%s/*", dir);
+        if (n <= 0 || static_cast<u32>(n) >= sizeof(lb->pat))
+        {
+            return;
+        }
+        if (FAFsfirst(lb->pat, 0x20, &lb->e) != 0)
+        {
+            return;
+        }
+        do
+        {
+            bool hasLfn = lb->e.name[0] != '\0';
+            const char* name = hasLfn ? lb->e.name : lb->e.shortname;
+            u32 cap = hasLfn ? 255u : static_cast<u32>(sizeof(lb->e.shortname));
+            if (name[0] != '.' && terminatedWithin(name, cap))
+            {
+                bool isBrep = replay::binHasSuffixCi(name, ".brep");
+                bool isBin = !isBrep && replay::binHasSuffixCi(name, ".bin");
+                if (isBrep || isBin)
+                {
+                    int fn = snprintf(lb->full, sizeof(lb->full), "%s/%s", dir, name);
+                    if (fn > 0 && static_cast<u32>(fn) < sizeof(lb->full))
+                    {
+                        u8 kind = isBrep ? static_cast<u8>(kEntryBrep) : static_cast<u8>(kEntryBin);
+                        u8 src = isBrep ? static_cast<u8>(kSrcBrawlOnline) : defaultBinSrc;
+                        addScannedFile(lb->full, folderLabel, static_cast<u32>(lb->e.size), kind, src);
+                    }
+                }
+            }
+        } while (s_v->count < kMaxEntries && FAFsnext(&lb->e) == 0);
+    }
+
+    static void scanRoot(const char* root, u8 defaultBinSrc, ListBuf* lb)
+    {
+        scanDirFiles(root, "", defaultBinSrc, lb);
+        if (s_v->count >= kMaxEntries)
+        {
+            return;
+        }
+        // Collect up to kMaxSubdirs 1-level subfolders (e.g. YYYY-MM).
+        int n = snprintf(lb->pat, sizeof(lb->pat), "%s/*", root);
+        if (n <= 0 || static_cast<u32>(n) >= sizeof(lb->pat))
+        {
+            return;
+        }
+        int subCount = 0;
+        if (FAFsfirst(lb->pat, 0x10, &lb->e) == 0)
+        {
+            do
+            {
+                bool hasLfn = lb->e.name[0] != '\0';
+                const char* name = hasLfn ? lb->e.name : lb->e.shortname;
+                u32 cap = hasLfn ? 255u : static_cast<u32>(sizeof(lb->e.shortname));
+                if (terminatedWithin(name, cap) && replay::binIsScannableSubdir(name) && subCount < kMaxSubdirs)
+                {
+                    copyShortStr(lb->subdirs[subCount++], kSubdirCap, name);
+                }
+            } while (FAFsnext(&lb->e) == 0);
+        }
+        // Sort subfolders descending so newest YYYY-MM appears first.
+        for (int i = 0; i < subCount; i++)
+        {
+            for (int j = i + 1; j < subCount; j++)
+            {
+                if (strcmp(lb->subdirs[j], lb->subdirs[i]) > 0)
+                {
+                    char tmp[kSubdirCap];
+                    memcpy(tmp, lb->subdirs[i], kSubdirCap);
+                    memcpy(lb->subdirs[i], lb->subdirs[j], kSubdirCap);
+                    memcpy(lb->subdirs[j], tmp, kSubdirCap);
+                }
+            }
+        }
+        for (int i = 0; i < subCount && s_v->count < kMaxEntries; i++)
+        {
+            char subPath[160];
+            int sn = snprintf(subPath, sizeof(subPath), "%s/%s", root, lb->subdirs[i]);
+            if (sn > 0 && static_cast<u32>(sn) < sizeof(subPath))
+            {
+                u8 binSrc = defaultBinSrc == kSrcSd ? static_cast<u8>(kSrcBrawlback) : defaultBinSrc;
+                scanDirFiles(subPath, lb->subdirs[i], binSrc, lb);
+            }
+        }
+    }
+
+    static void scanSdReplays()
+    {
+        if (s_v == NULL)
+        {
+            return;
+        }
+        s_v->count = 0;
+        s_v->row = 0;
+        s_v->hydrateIdx = 0;
+        s_v->scanned = true;
+        ListBuf* lb = static_cast<ListBuf*>(game::allocCssNetwork(static_cast<u32>(sizeof(ListBuf)), true));
+        if (lb == NULL)
+        {
+            return;
+        }
+        // Scan build-specific folder first (handles stock /Project+/ and custom modpacks).
+        if (game::isRam(MOD_PATCH_DIR) && MOD_PATCH_DIR[0] == '/' && terminatedWithin(MOD_PATCH_DIR, 0x18u))
+        {
+            char base[40];
+            copyShortStr(base, sizeof(base), MOD_PATCH_DIR);
+            u32 bl = static_cast<u32>(strlen(base));
+            while (bl > 1u && (base[bl - 1u] == '/' || base[bl - 1u] == '.'))
+            {
+                base[--bl] = '\0';
+            }
+            char modRep[64];
+            if (snprintf(modRep, sizeof(modRep), "%s/replays", base) > 0)
+            {
+                scanRoot(modRep, kSrcBrawlback, lb);
+            }
+            char modRp[64];
+            if (snprintf(modRp, sizeof(modRp), "%s/rp", base) > 0)
+            {
+                scanRoot(modRp, kSrcSd, lb);
+            }
+        }
+        scanRoot("/Project+/replays", kSrcBrawlback, lb);
+        scanRoot("/replays", kSrcBrawlback, lb);
+        scanRoot("/Project+/rp", kSrcSd, lb);
+        scanRoot("/private/wii/app/RSBE/rp", kSrcWiiSd, lb);
+        free(lb);
+
+        // Sort entries newest-first by folder (descending), then filename (descending).
+        for (int i = 0; i < s_v->count; i++)
+        {
+            for (int j = i + 1; j < s_v->count; j++)
+            {
+                const ReplayEntry& a = s_v->entries[i];
+                const ReplayEntry& b = s_v->entries[j];
+                int cmp = strcmp(b.folder, a.folder);
+                if (cmp == 0)
+                {
+                    cmp = strcmp(baseNameOf(b.path), baseNameOf(a.path));
+                }
+                if (cmp > 0)
+                {
+                    ReplayEntry tmp = s_v->entries[i];
+                    s_v->entries[i] = s_v->entries[j];
+                    s_v->entries[j] = tmp;
+                }
+            }
+        }
+        TM_LOG("vault: scanned %d SD replay(s)\n", s_v->count);
+    }
+
+    static bool hydrateBrep(ReplayEntry& e)
+    {
+        FAHandle* fh = FAFopen(e.path, "rb");
+        if (fh == NULL)
+        {
+            e.state = kStateInvalid;
+            return false;
+        }
+        u8 hdrBuf[brep::kFileHdrSize + brep::kChunkHdrSize];
+        int got = FAFread(hdrBuf, 1, static_cast<int>(sizeof(hdrBuf)), fh);
+        brep::FileHeader fhdr;
+        if (got < static_cast<int>(sizeof(hdrBuf))
+            || !brep::parseFileHeader(hdrBuf, brep::kFileHdrSize, fhdr))
+        {
+            FAFclose(fh);
+            e.state = kStateInvalid;
+            return false;
+        }
+        // Read EOF trailer for match duration (lastFrame).
+        if (e.fileSize >= brep::kFileHdrSize + brep::kTrailerSize)
+        {
+            u8 trBuf[brep::kTrailerSize];
+            if (FAFseek(fh, static_cast<s32>(e.fileSize - brep::kTrailerSize), 0) == 0
+                && FAFread(trBuf, 1, brep::kTrailerSize, fh) == static_cast<int>(brep::kTrailerSize))
+            {
+                brep::Trailer tr;
+                if (brep::parseTrailer(trBuf, sizeof(trBuf), tr))
+                {
+                    e.frameCount = tr.lastFrame;
+                }
+            }
+        }
+        // Walk first few chunks to find INFO (usually right at hdrSize).
+        u32 off = fhdr.hdrSize;
+        bool ok = false;
+        for (int tries = 0; tries < 4 && off + brep::kChunkHdrSize <= e.fileSize; tries++)
+        {
+            u8 chBuf[brep::kChunkHdrSize];
+            if (FAFseek(fh, static_cast<s32>(off), 0) != 0
+                || FAFread(chBuf, 1, brep::kChunkHdrSize, fh) != static_cast<int>(brep::kChunkHdrSize))
+            {
+                break;
+            }
+            brep::ChunkHeader ch;
+            brep::parseChunkHeader(chBuf, sizeof(chBuf), ch);
+            u32 payOff = off + brep::kChunkHdrSize;
+            if (ch.storedLen > e.fileSize - payOff)
+            {
+                break;
+            }
+            if (brep::tagEquals(ch.tag, "INFO") && ch.storedLen <= kInfoMaxStored && ch.rawLen <= kInfoMaxRaw
+                && ch.rawLen > 0u)
+            {
+                u8* comp = static_cast<u8*>(gfHeapManager::alloc(Heaps::MenuResource, ch.storedLen));
+                u8* raw = static_cast<u8*>(gfHeapManager::alloc(Heaps::MenuResource, ch.rawLen));
+                if (comp != NULL && raw != NULL
+                    && FAFread(comp, 1, static_cast<int>(ch.storedLen), fh) == static_cast<int>(ch.storedLen)
+                    && replay::crc32Compute(comp, ch.storedLen) == ch.crc32)
+                {
+                    u32 outLen = 0u;
+                    bool infOk = false;
+                    if ((ch.flags & brep::kChunkFlagDeflate) != 0u)
+                    {
+                        infOk = brep::zlibInflate(comp, ch.storedLen, raw, ch.rawLen, &s_v->inflateWork, outLen);
+                    }
+                    else if (ch.storedLen == ch.rawLen)
+                    {
+                        memcpy(raw, comp, ch.storedLen);
+                        outLen = ch.storedLen;
+                        infOk = true;
+                    }
+                    if (infOk)
+                    {
+                        brep::InfoMeta meta;
+                        if (brep::parseInfoJson(reinterpret_cast<const char*>(raw), outLen, meta))
+                        {
+                            e.stageKind = meta.stageId;
+                            e.isTeams = meta.isTeams;
+                            e.playerCount = meta.playerCount;
+                            e.activeMask = meta.activeMask;
+                            for (int p = 0; p < 4; p++)
+                            {
+                                e.charKind[p] = meta.charKind[p];
+                                copyShortStr(e.tag[p], sizeof(e.tag[p]), meta.tag[p]);
+                            }
+                            ok = true;
+                        }
+                    }
+                }
+                if (raw != NULL) free(raw);
+                if (comp != NULL) free(comp);
+                break;
+            }
+            off = payOff + ch.storedLen;
+        }
+        FAFclose(fh);
+        e.state = ok ? kStateReady : kStateInvalid;
+        return ok;
+    }
+
+    static bool hydrateBin(ReplayEntry& e)
+    {
+        FAHandle* fh = FAFopen(e.path, "rb");
+        if (fh == NULL)
+        {
+            e.state = kStateInvalid;
+            return false;
+        }
+        u8 hdrBuf[0x28];
+        int got = FAFread(hdrBuf, 1, static_cast<int>(sizeof(hdrBuf)), fh);
+        if (got < static_cast<int>(replay::kBinOuterHdrSize) + 4)
+        {
+            FAFclose(fh);
+            e.state = kStateInvalid;
+            return false;
+        }
+        if (replay::binIsNprMagic(hdrBuf, static_cast<u32>(got)))
+        {
+            FAFclose(fh);
+            e.state = kStateInvalid;
+            return false;
+        }
+        replay::BinHeaderInfo hdr;
+        if (!replay::binParseOuterHeader(hdrBuf, e.fileSize, hdr))
+        {
+            FAFclose(fh);
+            // Stock Wii Vault exports in /private/wii/app/RSBE/rp/ are Blowfish-encrypted.
+            e.state = (e.source == kSrcWiiSd) ? kStateWiiEncrypted : kStateInvalid;
+            return false;
+        }
+        u32 readLen = replay::kBinOuterHdrSize + hdr.compLen;
+        u8* fileBuf = static_cast<u8*>(gfHeapManager::alloc(Heaps::MenuResource, readLen));
+        u8* decBuf = hdr.isLz11 != 0u
+                         ? static_cast<u8*>(gfHeapManager::alloc(Heaps::MenuResource, hdr.decompLen))
+                         : NULL;
+        bool ok = false;
+        if (fileBuf != NULL && (hdr.isLz11 == 0u || decBuf != NULL)
+            && FAFseek(fh, 0, 0) == 0
+            && FAFread(fileBuf, 1, static_cast<int>(readLen), fh) == static_cast<int>(readLen)
+            && replay::binVerifyOuterCrc(fileBuf, readLen, hdr))
+        {
+            const u8* dec = fileBuf + replay::kBinOuterHdrSize;
+            u32 decLen = hdr.decompLen;
+            if (hdr.isLz11 != 0u)
+            {
+                CXUncompressLZ(fileBuf + replay::kBinOuterHdrSize, decBuf);
+                dec = decBuf;
+            }
+            replay::BinMeta meta;
+            if (replay::binParseDecompressedMeta(dec, decLen, meta))
+            {
+                e.stageKind = meta.stageKind;
+                e.frameCount = meta.frameCount;
+                e.playerCount = meta.playerCount;
+                e.activeMask = meta.activeMask;
+                for (int p = 0; p < 4; p++)
+                {
+                    e.charKind[p] = meta.charKind[p];
+                    copyShortStr(e.tag[p], sizeof(e.tag[p]), meta.tag[p]);
+                }
+                ok = true;
+            }
+        }
+        if (decBuf != NULL) free(decBuf);
+        if (fileBuf != NULL) free(fileBuf);
+        FAFclose(fh);
+        e.state = ok ? kStateReady : kStateInvalid;
+        return ok;
+    }
+
+    static void hydrateStep()
+    {
+        if (s_v == NULL || !s_v->drawerOpen || !s_v->scanned)
+        {
+            return;
+        }
+        for (int step = 0; step < 2 && s_v->hydrateIdx < s_v->count; step++)
+        {
+            ReplayEntry& e = s_v->entries[s_v->hydrateIdx++];
+            if (e.state != kStateUnread)
+            {
+                continue;
+            }
+            if (e.kind == kEntryBrep)
+            {
+                hydrateBrep(e);
+            }
+            else
+            {
+                hydrateBin(e);
+            }
+        }
+    }
+
+    // ---- Takeover setting load & SD persistence ----
+
+    static void loadTakeoverSetting()
+    {
+        if (s_v == NULL) return;
+        s_v->takeoverOn = true; // default On
+        u8* block = services().settings();
+        if (policy::settingsHeaderValid(block))
+        {
+            s_v->takeoverOn = (block[block::kReplayTakeoverOffset] != 0);
+        }
+        storage::DualSlotLoad res;
+        s_v->settingsDriver.load(kSettingsSpec, res);
+        s_v->cardSlot = res.nextSlot;
+        s_v->cardSeq = res.sequence;
+        s_v->hasCard = false;
+        if (res.buf != NULL && res.best >= 0 && res.results[res.best] == storage::kOk && !res.newer
+            && res.size <= storage::kSettingsFileCap)
+        {
+            const storage::SettingsHead* head =
+                reinterpret_cast<const storage::SettingsHead*>(res.buf + sizeof(storage::FileHeader));
+            if (head->layout == main::kSettingsVersion)
+            {
+                memcpy(s_v->cardBuf, res.buf, res.size);
+                s_v->cardSize = res.size;
+                s_v->hasCard = true;
+                if (!policy::settingsHeaderValid(block))
+                {
+                    u32 tableOff = sizeof(storage::FileHeader) + sizeof(storage::SettingsHead);
+                    const storage::AreaEntry* areas =
+                        reinterpret_cast<const storage::AreaEntry*>(s_v->cardBuf + tableOff);
+                    for (u16 i = 0u; i < head->areaCount; i++)
+                    {
+                        if (areas[i].id == storage::kAreaControls && areas[i].used > kControlsTakeoverField
+                            && areas[i].offset + kControlsTakeoverField < s_v->cardSize)
+                        {
+                            s_v->takeoverOn = (s_v->cardBuf[areas[i].offset + kControlsTakeoverField] != 0u);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        storage::freeReadBuffer(res.buf, storage::kOk, 0);
+    }
+
+    static void toggleTakeover()
+    {
+        if (s_v == NULL) return;
+        s_v->takeoverOn = !s_v->takeoverOn;
+        sound(game::kSoundConfirm);
+        u8 val = s_v->takeoverOn ? 1u : 0u;
+        u8* block = services().settings();
+        if (policy::settingsHeaderValid(block))
+        {
+            block[block::kReplayTakeoverOffset] = val;
+        }
+        if (s_v->hasCard)
+        {
+            s_v->settingsDriver.finish(s_v->cardBuf);
+            const storage::SettingsHead* head =
+                reinterpret_cast<const storage::SettingsHead*>(s_v->cardBuf + sizeof(storage::FileHeader));
+            u32 tableOff = sizeof(storage::FileHeader) + sizeof(storage::SettingsHead);
+            const storage::AreaEntry* areas =
+                reinterpret_cast<const storage::AreaEntry*>(s_v->cardBuf + tableOff);
+            for (u16 i = 0u; i < head->areaCount; i++)
+            {
+                if (areas[i].id == storage::kAreaControls && areas[i].used > kControlsTakeoverField
+                    && areas[i].offset + kControlsTakeoverField < s_v->cardSize)
+                {
+                    s_v->cardBuf[areas[i].offset + kControlsTakeoverField] = val;
+                    storage::FileHeader* fh = reinterpret_cast<storage::FileHeader*>(s_v->cardBuf);
+                    fh->sequence = s_v->cardSeq + 1u;
+                    fh->checksum = storage::checksum(s_v->cardBuf + storage::kChecksumFrom,
+                                                     s_v->cardSize - storage::kChecksumFrom);
+                    u8 nextSlot = static_cast<u8>(s_v->cardSlot ^ 1u);
+                    u8* wbuf = storage::allocWriteBuffer(s_v->cardSize);
+                    if (wbuf != NULL)
+                    {
+                        memcpy(wbuf, s_v->cardBuf, s_v->cardSize);
+                        if (s_v->settingsDriver.beginWrite(kSettingsSpec.names[nextSlot], nextSlot, fh->sequence, wbuf,
+                                                           s_v->cardSize, true))
+                        {
+                            s_v->cardSlot = nextSlot;
+                            s_v->cardSeq = fh->sequence;
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        TM_LOG("vault: Replay Takeover -> %s\n", s_v->takeoverOn ? "ON" : "OFF");
+    }
+
+    // ---- Zero-patch launch into muReplayTask's native fn_0C38 preload/exit ----
+
+    static void triggerNativeReplayLaunch(u8* work)
+    {
+        void* snd = *reinterpret_cast<void* const*>(addrs::dol::kSndSystemPtr);
+        if (game::isRam(snd))
+        {
+            typedef void (*FadeFn)(void*, int);
+            typedef void (*StopFn)(void*);
+            reinterpret_cast<FadeFn>(addrs::dol::kSndFadeOutBgm)(snd, 30);
+            reinterpret_cast<StopFn>(addrs::dol::kSndStopAll)(snd);
+        }
+        *reinterpret_cast<s32*>(work + kWorkIsExitingOff) = 1;
+        *reinterpret_cast<s32*>(work + kWorkExitCodeOff) = 0;
+        *reinterpret_cast<s32*>(work + kWorkExitDelayOff) = 32;
+        *(work + kWorkPreloadOff) = 0u;
+        s_v->drawerOpen = false;
+        s_v->launching = true;
+    }
+
+    static bool launchBinReplay(const ReplayEntry& e, u8* work)
+    {
+        if (!game::isRam(g_GameGlobal) || !game::isRam(g_GameGlobal->m_modeMelee))
+        {
+            return false;
+        }
+        FAHandle* fh = FAFopen(e.path, "rb");
+        if (fh == NULL)
+        {
+            setNotice("Could not open replay file.", true);
+            return false;
+        }
+        u8 hdrBuf[0x28];
+        replay::BinHeaderInfo hdr;
+        if (FAFread(hdrBuf, 1, static_cast<int>(sizeof(hdrBuf)), fh) < static_cast<int>(replay::kBinOuterHdrSize) + 4
+            || !replay::binParseOuterHeader(hdrBuf, e.fileSize, hdr))
+        {
+            FAFclose(fh);
+            setNotice(e.source == kSrcWiiSd ? "Play stock Wii SD files on the native SD tab."
+                                            : "Invalid or unsupported .bin replay.",
+                      true);
+            return false;
+        }
+        u32 readLen = replay::kBinOuterHdrSize + hdr.compLen;
+        u8* fileBuf = static_cast<u8*>(gfHeapManager::alloc(Heaps::MenuResource, readLen));
+        u8* decBuf = hdr.isLz11 != 0u
+                         ? static_cast<u8*>(gfHeapManager::alloc(Heaps::MenuResource, hdr.decompLen))
+                         : NULL;
+        bool ok = false;
+        if (fileBuf != NULL && (hdr.isLz11 == 0u || decBuf != NULL)
+            && FAFseek(fh, 0, 0) == 0
+            && FAFread(fileBuf, 1, static_cast<int>(readLen), fh) == static_cast<int>(readLen)
+            && replay::binVerifyOuterCrc(fileBuf, readLen, hdr))
+        {
+            const u8* dec = fileBuf + replay::kBinOuterHdrSize;
+            u32 decLen = hdr.decompLen;
+            if (hdr.isLz11 != 0u)
+            {
+                CXUncompressLZ(fileBuf + replay::kBinOuterHdrSize, decBuf);
+                dec = decBuf;
+            }
+            if (decLen > replay::kBinWrapperLen + 4u
+                && dec[replay::kBinWrapperLen + 0u] == 'P' && dec[replay::kBinWrapperLen + 1u] == 'R'
+                && dec[replay::kBinWrapperLen + 2u] == '0' && dec[replay::kBinWrapperLen + 3u] == '5')
+            {
+                typedef void* (*GetSwitchFn)();
+                typedef void (*LoadBufFn)(void*, const void*, u32);
+                typedef const void* (*GetPtrFn)(void*);
+                void* sw = reinterpret_cast<GetSwitchFn>(addrs::dol::kIpSwitchGetInstance)();
+                if (game::isRam(sw))
+                {
+                    void* keyRec = *reinterpret_cast<void* const*>(reinterpret_cast<const u8*>(sw) + 0x18u);
+                    if (game::isRam(keyRec))
+                    {
+                        reinterpret_cast<LoadBufFn>(addrs::dol::kKeyRecLoadBuffer)(
+                            keyRec, dec + replay::kBinWrapperLen, decLen - replay::kBinWrapperLen);
+                        const void* mmSrc = reinterpret_cast<GetPtrFn>(addrs::dol::kKeyRecGetModeMelee)(keyRec);
+                        if (game::isRam(mmSrc))
+                        {
+                            memcpy(g_GameGlobal->m_modeMelee, mmSrc, 0x320u);
+                            // Also runs Replays.asm hook at 0x8004B1D4 (writes 'R' to 0x8053F003).
+                            const void* stgSrc =
+                                reinterpret_cast<GetPtrFn>(addrs::dol::kKeyRecGetStageEdit)(keyRec);
+                            if (game::isRam(stgSrc) && game::isRam(g_GameGlobal->m_stageEditData))
+                            {
+                                memcpy(g_GameGlobal->m_stageEditData, stgSrc, 0x470u);
+                            }
+                            *(reinterpret_cast<u8*>(sw) + 0x24u) |= 0x80u;
+                            ok = true;
+                        }
+                    }
+                }
+            }
+        }
+        if (decBuf != NULL) free(decBuf);
+        if (fileBuf != NULL) free(fileBuf);
+        FAFclose(fh);
+        if (!ok)
+        {
+            setNotice("Could not load .bin replay.", true);
+            return false;
+        }
+        // Run P+ StageFiles ASL lookup (mirrors sora_menu_replay sec[7]).
+        if (game::code_probe::readWord(addrs::pplus::kStageFilesFn) != 0u)
+        {
+            u16 stgKind = *reinterpret_cast<const u16*>(reinterpret_cast<const u8*>(g_GameGlobal->m_modeMelee) + 0x1Au);
+            *reinterpret_cast<s16*>(addrs::pplus::kStageFilesAltReset) = -1;
+            typedef void (*StageFilesFn)(u32);
+            reinterpret_cast<StageFilesFn>(addrs::pplus::kStageFilesFn)(stgKind);
+        }
+        replay::bridgeClearSdBrep(services().settings());
+        triggerNativeReplayLaunch(work);
+        TM_LOG("vault: launched SD .bin %s\n", baseNameOf(e.path));
+        return true;
+    }
+
+    static bool launchBrepReplay(const ReplayEntry& e, u8* work)
+    {
+        if (!game::isRam(g_GameGlobal) || !game::isRam(g_GameGlobal->m_modeMelee)
+            || !game::isRam(g_GameGlobal->m_selCharData) || !game::isRam(g_GameGlobal->m_setRule)
+            || !game::isRam(g_GameGlobal->m_selStageData) || !game::isRam(g_GameGlobal->m_record))
+        {
+            return false;
+        }
+        FAHandle* fh = FAFopen(e.path, "rb");
+        if (fh == NULL)
+        {
+            setNotice("Could not open .brep file.", true);
+            return false;
+        }
+        u8 fhdrBuf[brep::kFileHdrSize];
+        brep::FileHeader fhdr;
+        if (FAFread(fhdrBuf, 1, sizeof(fhdrBuf), fh) != static_cast<int>(sizeof(fhdrBuf))
+            || !brep::parseFileHeader(fhdrBuf, sizeof(fhdrBuf), fhdr))
+        {
+            FAFclose(fh);
+            setNotice("Invalid .brep header.", true);
+            return false;
+        }
+        u32 lastFrame = e.frameCount;
+        if (e.fileSize >= brep::kFileHdrSize + brep::kTrailerSize)
+        {
+            u8 trBuf[brep::kTrailerSize];
+            if (FAFseek(fh, static_cast<s32>(e.fileSize - brep::kTrailerSize), 0) == 0
+                && FAFread(trBuf, 1, brep::kTrailerSize, fh) == static_cast<int>(brep::kTrailerSize))
+            {
+                brep::Trailer tr;
+                if (brep::parseTrailer(trBuf, sizeof(trBuf), tr))
+                {
+                    lastFrame = tr.lastFrame;
+                }
+            }
+        }
+        // Locate SETP and first FRMS chunks.
+        u32 off = fhdr.hdrSize;
+        u32 setpOff = 0u, setpStored = 0u, setpRaw = 0u, setpFlags = 0u, setpCrc = 0u;
+        u32 firstFrmsOff = 0u;
+        while (off + brep::kChunkHdrSize <= e.fileSize)
+        {
+            u8 chBuf[brep::kChunkHdrSize];
+            if (FAFseek(fh, static_cast<s32>(off), 0) != 0
+                || FAFread(chBuf, 1, brep::kChunkHdrSize, fh) != static_cast<int>(brep::kChunkHdrSize))
+            {
+                break;
+            }
+            if (chBuf[0] == 'B' && chBuf[1] == 'R' && chBuf[2] == 'P' && chBuf[3] == 'T')
+            {
+                break;
+            }
+            brep::ChunkHeader ch;
+            brep::parseChunkHeader(chBuf, sizeof(chBuf), ch);
+            u32 payOff = off + brep::kChunkHdrSize;
+            if (ch.storedLen > e.fileSize - payOff)
+            {
+                break;
+            }
+            if (setpOff == 0u && brep::tagEquals(ch.tag, "SETP"))
+            {
+                setpOff = payOff;
+                setpStored = ch.storedLen;
+                setpRaw = ch.rawLen;
+                setpFlags = ch.flags;
+                setpCrc = ch.crc32;
+            }
+            else if (firstFrmsOff == 0u && brep::tagEquals(ch.tag, "FRMS"))
+            {
+                firstFrmsOff = off;
+                break;
+            }
+            off = payOff + ch.storedLen;
+        }
+        if (setpOff == 0u || firstFrmsOff == 0u || setpStored == 0u || setpStored > kSetpMaxStored
+            || setpRaw == 0u || setpRaw > kSetpMaxRaw)
+        {
+            FAFclose(fh);
+            setNotice("Incomplete .brep replay.", true);
+            return false;
+        }
+        u8* comp = static_cast<u8*>(gfHeapManager::alloc(Heaps::MenuResource, setpStored));
+        u8* raw = static_cast<u8*>(gfHeapManager::alloc(Heaps::MenuResource, setpRaw));
+        bool setpOk = false;
+        if (comp != NULL && raw != NULL
+            && FAFseek(fh, static_cast<s32>(setpOff), 0) == 0
+            && FAFread(comp, 1, static_cast<int>(setpStored), fh) == static_cast<int>(setpStored)
+            && replay::crc32Compute(comp, setpStored) == setpCrc)
+        {
+            u32 outLen = 0u;
+            bool infOk = (setpFlags & brep::kChunkFlagDeflate) != 0u
+                             ? brep::zlibInflate(comp, setpStored, raw, setpRaw, &s_v->inflateWork, outLen)
+                             : (setpStored == setpRaw ? (memcpy(raw, comp, setpStored), outLen = setpStored, true)
+                                                      : false);
+            if (infOk)
+            {
+                setpOk = brep::parseSetpJson(reinterpret_cast<const char*>(raw), outLen, s_v->setpWork);
+            }
+        }
+        if (raw != NULL) free(raw);
+        if (comp != NULL) free(comp);
+        FAFclose(fh);
+        if (!setpOk)
+        {
+            setNotice("Could not parse .brep setup.", true);
+            return false;
+        }
+
+        // Up-front same-build check against live Code Menu (81 lines in P+ 3.2.1).
+        const brep::SetpData& setp = s_v->setpWork;
+        const u32* slotColorPtrs = reinterpret_cast<const u32*>(addrs::pplus::kCodeMenuSlotColourLines);
+        u32 liveCmCount = brep::scanCodeMenuLines(
+            reinterpret_cast<const u8*>(addrs::pplus::kCodeMenuBase), addrs::pplus::kCodeMenuBase,
+            kCodeMenuRegionSize, slotColorPtrs, s_v->cmLines, brep::kMaxCodeMenuLines);
+        brep::SetupKeyInfo skInfo;
+        if (setp.sim < 1u || setp.sim > 4u
+            || !brep::parseSetupKey(setp.setupKey, setp.setupKeyLen, liveCmCount, skInfo))
+        {
+            setNotice("Different P+ version.", true);
+            return false;
+        }
+
+        // Allocate persistent handoff in Heaps::Network enforcing 0x110000 costume reserve.
+        replay::SdBrepHandoff* ho = static_cast<replay::SdBrepHandoff*>(
+            game::allocNetworkReserve(static_cast<u32>(sizeof(replay::SdBrepHandoff)), game::kCostumeReserve, true));
+        if (ho == NULL)
+        {
+            setNotice("Not enough memory for replay.", true);
+            return false;
+        }
+        ho->magic = replay::kSdBrepMagic;
+        copyShortStr(ho->path, sizeof(ho->path), e.path);
+        ho->seed = setp.seed;
+        ho->matchIndex = setp.matchIndex;
+        brep::matchSeeds(setp.seed, setp.matchIndex, ho->matchSeeds);
+        ho->startFrame = setp.startFrame;
+        ho->lastFrame = lastFrame;
+        ho->setpFileOff = setpOff;
+        ho->setpStoredLen = setpStored;
+        ho->setpRawLen = setpRaw;
+        ho->setpFlags = setpFlags;
+        ho->firstFrmsFileOff = firstFrmsOff;
+        ho->fileSize = e.fileSize;
+        ho->aslButtons = setp.aslButtons;
+        ho->stageKind = setp.stageKind;
+        for (int i = 0; i < 4; i++) ho->holds[i] = setp.holds[i];
+        ho->setupKeyLen = setp.setupKeyLen;
+        ho->cmOff = skInfo.cmOff;
+        ho->simVersion = static_cast<u8>(setp.sim);
+        ho->ports = setp.ports;
+        ho->isTeams = skInfo.isTeams;
+        ho->isSpecial = (skInfo.extraTailBytes >= 84u) ? 1u : 0u;
+        ho->hazardsOff = skInfo.hazardsOff;
+        ho->restoreActive = skInfo.hasRestoreTail;
+        ho->hasSync = setp.hasSync;
+        ho->hasStartPos = setp.hasStartPos;
+        ho->syncTaskOrder = setp.syncTaskOrder;
+        ho->takeoverAtLaunch = s_v->takeoverOn ? 1u : 0u;
+        memcpy(ho->init, setp.init, 32u);
+        memcpy(ho->syncGameFrame, setp.syncGameFrame, 24u);
+        ho->syncApp = setp.syncApp;
+        for (int i = 0; i < 3; i++) ho->syncRng[i] = setp.syncRng[i];
+        ho->syncSerial = setp.syncSerial;
+        for (int i = 0; i < 4; i++) ho->syncStartPos[i] = setp.syncStartPos[i];
+        memcpy(ho->setupKey, setp.setupKey, setp.setupKeyLen);
+
+        // Save viewer's pre-launch Brawl globals for clean restore on scMelee exit.
+        u8* selChar = reinterpret_cast<u8*>(g_GameGlobal->m_selCharData);
+        u8* rule = reinterpret_cast<u8*>(g_GameGlobal->m_setRule);
+        u8* selStage = reinterpret_cast<u8*>(g_GameGlobal->m_selStageData);
+        u8* globRec = reinterpret_cast<u8*>(g_GameGlobal->m_record);
+        memcpy(ho->savedSelChar, selChar + 0xB8u, replay::kSdBrepSelCharBytes);
+        ho->savedSelTeams = selChar[0x33u];
+        memcpy(ho->savedRule, rule, 16u);
+        memcpy(ho->savedRuleSpecial, rule + 0x18u, 8u);
+        ho->savedHazardByte = selStage[0x25u];
+        ho->savedAspectByte = globRec[0x838u];
+        ho->savedAspectWide = (ho->savedAspectByte & 0xC0u) != 0u ? 1u : 0u;
+        ho->savedAslButtons = *reinterpret_cast<const u16*>(addrs::pplus::kAslButtons);
+        for (int i = 0; i < 4; i++)
+        {
+            ho->savedAltCostumes[i] = *reinterpret_cast<const volatile u32*>(addrs::pplus::kAltCostumeWords + i * 0x5Cu);
+        }
+        ho->savedCodeMenuCount = liveCmCount <= replay::kSdBrepCodeMenuMax ? liveCmCount : replay::kSdBrepCodeMenuMax;
+        for (u32 i = 0u; i < ho->savedCodeMenuCount; i++)
+        {
+            ho->savedCodeMenuAddr[i] = s_v->cmLines[i].addr;
+            ho->savedCodeMenuVal[i] = s_v->cmLines[i].value;
+        }
+        ho->savedValid = 1u;
+
+        // Populate gmSelCharData, alt costumes, pad layouts, ASL, rules, hazards, 16:9, Code Menu.
+        const u8* defLayout = reinterpret_cast<const u8*>(addrs::dol::kDefaultPadLayout);
+        for (int i = 0; i < 4; i++)
+        {
+            u8* p = selChar + 0xB8u + static_cast<u32>(i) * 0x5Cu;
+            memset(p, 0, 0x5Cu);
+            p[0x00] = 0x3Eu;
+            p[0x01] = 0x03u;
+            p[0x18] = 0x78u;
+            p[0x1F] = 0x08u;
+            p[0x25] = 0x96u;
+            u32 altWord = 0u;
+            const brep::SetpPlayer& sp = setp.players[i];
+            if (sp.present != 0u)
+            {
+                bool isWii = (sp.hasPortValues != 0u && (sp.portValues[0x3Bu] & 1u) != 0u);
+                u8 padIdx = static_cast<u8>(isWii ? (i + 4) : i);
+                ho->portPad[i] = padIdx;
+                if (sp.hasPortValues != 0u)
+                {
+                    brep::sanitizePortLayout(sp.portValues, defLayout, ho->padLayouts[i]);
+                }
+                else
+                {
+                    memcpy(ho->padLayouts[i], defLayout, replay::kSdBrepLayoutSize);
+                }
+                p[0x00] = sp.charKind;
+                p[0x01] = 0x00u;
+                p[0x05] = sp.costume;
+                p[0x07] = padIdx;
+                p[0x0B] = (skInfo.isTeams != 0u && sp.team < 4u) ? sp.team : 0u;
+                if (sp.altFlags == 0x40u) altWord = 1u;
+                else if (sp.altFlags == 0x80u) altWord = 2u;
+            }
+            else
+            {
+                ho->portPad[i] = 0xFFu;
+                memcpy(ho->padLayouts[i], defLayout, replay::kSdBrepLayoutSize);
+                p[0x00] = 0x28u;
+                p[0x01] = 0x03u;
+            }
+            *reinterpret_cast<volatile u32*>(addrs::pplus::kAltCostumeWords + i * 0x5Cu) = altWord;
+        }
+        selChar[0x33u] = skInfo.isTeams != 0u ? 1u : 0u;
+        *reinterpret_cast<u16*>(addrs::pplus::kAslButtons) = setp.aslButtons;
+        memcpy(rule, setp.setupKey + skInfo.ruleOff, 16u);
+        memset(rule + 0x18u, 0, 8u);
+        selStage[0x25u] = skInfo.hazardsOff != 0u ? 1u : 0u;
+
+        // Apply 16:9 screen aspect matching Brawl Online playback.
+        globRec[0x838u] = static_cast<u8>((globRec[0x838u] & ~0xC0u) | 0xC0u);
+        typedef void* (*ScreenMgrFn)();
+        typedef void (*SetAspectFn)(void*, int);
+        void* sm = reinterpret_cast<ScreenMgrFn>(addrs::dol::kScreenMgrGetInstance)();
+        if (game::isRam(sm))
+        {
+            reinterpret_cast<SetAspectFn>(addrs::dol::kScreenMgrSetAspect)(sm, 0);
+        }
+
+        // Apply recorded & compared Code Menu values; force Autosave Replays = 0.
+        for (u32 i = 0u; i < ho->savedCodeMenuCount; i++)
+        {
+            u32 recVal = brep::readBe32(setp.setupKey + skInfo.cmOff + i * 4u);
+            u32* dstVal = reinterpret_cast<u32*>(s_v->cmLines[i].addr + 8u);
+            if (s_v->cmLines[i].isAutosave != 0u)
+            {
+                *dstVal = 0u;
+            }
+            else if (s_v->cmLines[i].cls == brep::kCodeMenuClassCompared)
+            {
+                *dstVal = recVal;
+            }
+            else if (s_v->cmLines[i].cls == brep::kCodeMenuClassRecorded && recVal <= 12u)
+            {
+                *dstVal = recVal;
+            }
+        }
+
+        // Invoke Brawl's sqVsMelee / sqSpMelee setup helper, then patch exact SETP.init & setup_key fields.
+        typedef void (*VsSetupFn)(void*, int);
+        VsSetupFn setupFn = reinterpret_cast<VsSetupFn>(
+            ho->isSpecial != 0u ? addrs::rel::kSqSpMeleeSetup : addrs::rel::kSqVsMeleeSetup);
+        setupFn(NULL, static_cast<int>(setp.stageKind));
+
+        u8* mm = reinterpret_cast<u8*>(g_GameGlobal->m_modeMelee);
+        memcpy(mm + 0x08u, setp.init, 32u);
+        mm[0x0Cu] = static_cast<u8>(mm[0x0Cu] & ~0x80u);
+        mm[0x29u] = static_cast<u8>((mm[0x29u] & ~0x20u) | (setp.setupKey[skInfo.hazOff] & 0x20u));
+        memcpy(mm + 0x30u, setp.setupKey + skInfo.itemOff, 16u);
+
+        u32 pStride = skInfo.isTeams != 0u ? 5u : 4u;
+        for (int i = 0; i < 4; i++)
+        {
+            u8* pl = mm + 0x98u + static_cast<u32>(i) * 0x5Cu;
+            const u8* kp = setp.setupKey + 0x20u + static_cast<u32>(i) * pStride;
+            pl[0x00] = kp[0];
+            pl[0x01] = kp[1];
+            pl[0x04] = kp[2];
+            pl[0x05] = kp[3];
+            if (skInfo.isTeams != 0u)
+            {
+                pl[0x0B] = kp[4];
+            }
+            if (ho->portPad[i] != 0xFFu)
+            {
+                pl[0x07] = static_cast<u8>(ho->portPad[i] + 1u);
+            }
+            pl[0x18] = 0x78u;
+            // Write sanitized UTF-16BE tag (5 chars) from portValues or INFO tag.
+            memset(pl + 0x0Cu, 0, 12u);
+            const char* tagStr = e.tag[i];
+            for (int c = 0; c < 5 && tagStr[c] != '\0'; c++)
+            {
+                u8 ch = static_cast<u8>(tagStr[c]);
+                pl[0x0Cu + c * 2] = 0u;
+                pl[0x0Cu + c * 2 + 1] = (ch >= 0x20u && ch <= 0x7Eu && ch != '%') ? ch : ' ';
+            }
+        }
+
+        // Seed RNGs & object serial counter for match load.
+        *reinterpret_cast<u32*>(addrs::dol::kRngSeed) = ho->matchSeeds[0];
+        *reinterpret_cast<u32*>(addrs::dol::kRngOtherSeed) = ho->matchSeeds[1];
+        *reinterpret_cast<u32*>(addrs::dol::kLibcRandSeed) = ho->matchSeeds[2];
+        *reinterpret_cast<u32*>(addrs::dol::kObjSerialCounter) = 0x10000u;
+
+        // Ensure ipKeyRecorder is disarmed so stock .bin replay engine stays inert.
+        typedef void* (*GetSwitchFn)();
+        void* sw = reinterpret_cast<GetSwitchFn>(addrs::dol::kIpSwitchGetInstance)();
+        if (game::isRam(sw))
+        {
+            *(reinterpret_cast<u8*>(sw) + 0x24u) &= ~0x80u;
+        }
+        *reinterpret_cast<u8*>(addrs::pplus::kStexMagicAddr + 3u) = 0u;
+
+        if (game::code_probe::readWord(addrs::pplus::kStageFilesFn) != 0u)
+        {
+            *reinterpret_cast<s16*>(addrs::pplus::kStageFilesAltReset) = -1;
+            typedef void (*StageFilesFn)(u32);
+            reinterpret_cast<StageFilesFn>(addrs::pplus::kStageFilesFn)(setp.stageKind);
+        }
+
+        replay::ExternalReplayBridge* br = replay::bridgeIn(services().settings());
+        if (br != NULL)
+        {
+            replay::bridgeArmSdBrep(*br, reinterpret_cast<u32>(ho), ho->lastFrame, ho->ports);
+        }
+        triggerNativeReplayLaunch(work);
+        TM_LOG("vault: launched SD .brep %s (frames=%u, ports=0x%x)\n", baseNameOf(e.path), ho->lastFrame, ho->ports);
+        return true;
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
+    // ---- Drawing ----
+
+    static void formatMatchup(const ReplayEntry& e, char* out, u32 cap)
+    {
+        if (e.state != kStateReady || e.playerCount == 0u)
+        {
+            copyShortStr(out, cap, baseNameOf(e.path));
+            return;
+        }
+        if (e.playerCount == 2u)
+        {
+            int pA = -1, pB = -1;
+            for (int p = 0; p < 4; p++)
+            {
+                if ((e.activeMask & (1u << p)) != 0u)
+                {
+                    if (pA < 0) pA = p;
+                    else pB = p;
+                }
+            }
+            if (pA >= 0 && pB >= 0)
+            {
+                snprintf(out, cap, "%s vs %s", characterName(e.charKind[pA]), characterName(e.charKind[pB]));
+                return;
+            }
+        }
+        snprintf(out, cap, "%uP %s  -  %s", static_cast<unsigned>(e.playerCount),
+                 e.isTeams != 0u ? "Teams" : "Match", stageName(e.stageKind));
+    }
+
+    static const char* sourceLabel(const ReplayEntry& e)
+    {
+        if (e.state == kStateWiiEncrypted) return "Stock Wii SD";
+        if (e.state == kStateInvalid) return "Unsupported";
+        if (e.source == kSrcBrawlOnline) return "Brawl Online";
+        if (e.source == kSrcBrawlback) return "Brawlback";
+        return "SD";
+    }
+
+    struct RowsCtx {
+        float dy;
+        float hlLeft43;
+        float sxOff;
+        float scale;
+        float paneAlpha;
+    };
+
+    static void drawVaultRows(int drawStart, int drawEnd, float drawScrollY, const float*, int passMode,
+                              float lensTop, float lensBot, void* rawCtx)
+    {
+        const RowsCtx& c = *static_cast<const RowsCtx*>(rawCtx);
+        const float rowTop = kRowTop;
+        const float capOffset = (kRowBoxH - kRowCap) * 0.5f;
+        const float boxRight = cx(kRowBoxRight + c.sxOff) - 4.0f;
+        const float nameX = cx(c.hlLeft43 + 26.0f);
+        char titleBuf[56];
+        char rightBuf[36];
+        for (int idx = drawStart; idx < drawEnd; idx++)
+        {
+            float rowY = rowTop + static_cast<float>(idx) * kRowPitch - drawScrollY + c.dy;
+            if (passMode == 2 && (rowY + kRowBoxH <= lensTop || rowY >= lensBot))
+            {
+                continue;
+            }
+            bool selected = passMode == 2 ? true : (passMode == 0 && idx == s_v->row);
+            const ReplayEntry& e = s_v->entries[idx];
+            bool playable = (e.state == kStateReady || e.state == kStateUnread);
+            float y = textYForCap(rowY + capOffset, c.scale);
+            formatMatchup(e, titleBuf, sizeof(titleBuf));
+            if (e.state == kStateReady && e.frameCount > 0u)
+            {
+                u32 secs = e.frameCount / 60u;
+                snprintf(rightBuf, sizeof(rightBuf), "%u:%02u   %s", static_cast<unsigned>(secs / 60u),
+                         static_cast<unsigned>(secs % 60u), sourceLabel(e));
+            }
+            else if (e.state == kStateUnread)
+            {
+                copyShortStr(rightBuf, sizeof(rightBuf), "Reading...");
+            }
+            else
+            {
+                copyShortStr(rightBuf, sizeof(rightBuf), sourceLabel(e));
+            }
+            gfx::Rgba nameCol = scaleAlpha(
+                selected ? (playable ? kLabGoldInk : kLabGoldInkMuted) : (playable ? kText : kTextDisabled),
+                c.paneAlpha);
+            gfx::Rgba rightCol = scaleAlpha(selected ? kLabGoldInkMuted : kLabMutedText, c.paneAlpha);
+            float rw = gfx::textWidth(rightBuf, c.scale);
+            gfx::text(boxRight - rw, y, rightBuf, rightCol, c.scale);
+            float room = boxRight - rw - 10.0f - nameX;
+            if (room > 0.0f)
+            {
+                drawFitText(nameX, y, titleBuf, nameCol, c.scale, room);
+            }
+            else
+            {
+                gfx::text(nameX, y, titleBuf, nameCol, c.scale);
+            }
+        }
+    }
+
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static void drawStockStrip()
+    {
+        // Compact native-blending bottom-right control strip over stock scReplay
+        // (clean Brawl glossy button badges on obsidian-charcoal slanted plate;
+        // zero side-tab stripes, stays cleanly inside 5% CRT safe area in 16:9 & 4:3).
+        const float stripTop = 424.0f;
+        const float stripH = 26.0f;
+        const float right43 = 602.0f;
+        const float left43 = 312.0f;
+        drawSlantBar(left43, right43, stripTop, stripH, false, 0x121822E4u, 0x0B0F16ECu, kLabBorderColor);
+        const char* tkLabel = s_v->takeoverOn ? "Takeover: ON" : "Takeover: OFF";
+        gfx::Rgba tkCol = s_v->takeoverOn ? kLabFocusGold : kLabMutedText;
+        const FooterBadgeItem items[2] = {
+            {"Z", tkLabel, kBtnZ, 0, tkCol},
+            {"Y", "SD Replays", kBtnLight, 0, kText}
+        };
+        drawFooterBadges(cx(left43 + 14.0f), stripTop + stripH * 0.5f, 16.0f, items, 2);
+    }
+
+    static void drawDrawer()
+    {
+        float scale = scaleForCap(kRowCap);
+        if (gfx::lineHeight(scale) <= 0.0f)
+        {
+            return;
+        }
+        float alpha = 1.0f;
+        float dy = modalAnimStep(s_v->anim, alpha);
+        float sxOff = 0.0f;
+        float paneAlpha = 1.0f;
+        stepPaneSlide(s_v->slideTick, 7, 1, sxOff, paneAlpha);
+
+        static const float kBot = 434.0f;
+        static const float kFootTop = 398.0f;
+        static const ModalFrame kFrame = {
+            kPanelLeft, kPanelRight, kPanelTop, kBot, kTitleBandBottom, kRowsBandBottom, kFootTop, 260.0f, 0x06080DC8u
+        };
+        drawModalFrame(kFrame, "SD Replays", dy, alpha);
+
+        const float b = kLabBorder;
+        const float inL43 = kPanelLeft + b;
+        const float inR43 = kPanelRight - b;
+        const float inTop = kPanelTop + dy + b;
+        const float inBot = kBot + dy - b;
+        const float hdrBot = kTitleBandBottom + dy - kFibHair;
+        const float hdrMid = (inTop + hdrBot) * 0.5f;
+        float pScale = scaleForCap(kTypeMeta);
+        float pTextY = textYForCap(hdrMid - kTypeMeta * 0.5f, pScale);
+
+        if (s_v->count > 0)
+        {
+            float pillW = gw(22.0f);
+            float lPillX = cx(412.0f);
+            float rPillX = cx(inR43 - kFibPad - 22.0f);
+            drawHeaderShoulderPills(lPillX, rPillX, hdrMid, pillW, 18.0f, s_v->controllerType);
+            char page[20];
+            int pages = (s_v->count + kPageRows - 1) / kPageRows;
+            snprintf(page, sizeof(page), "Page %d/%d", s_v->row / kPageRows + 1, pages > 0 ? pages : 1);
+            float pgW = gfx::textWidth(page, pScale);
+            gfx::text((lPillX + pillW + rPillX - pgW) * 0.5f, pTextY, page, kLabDescText, pScale);
+        }
+        else
+        {
+            const char* emptyTag = "0 files";
+            float ew = gfx::textWidth(emptyTag, pScale);
+            gfx::text(cx(inR43 - kFibPad) - ew, pTextY, emptyTag, kLabMutedText, pScale);
+        }
+
+        int first = (s_v->row / kPageRows) * kPageRows;
+        static const SlideListGeom kListGeom = {
+            kPageRows, kPanelLeft + kLabBorder + kFibGap, kScrollLeft - kFibTight, kRowTop, kRowBoxH, kRowPitch, 8.0f,
+            kPanelLeft + kLabBorder, kTitleBandBottom, kScrollLeft - 2.0f, kRowsBandBottom - kFibHair, kScrollLeft
+        };
+        RowsCtx rowsCtx = {dy, inL43 + kFibGap + sxOff, sxOff, scale, paneAlpha};
+        SlideListDyn listDyn = {s_v->count, s_v->row, first, dy, sxOff, 0.0f, paneAlpha, 0.0f, 0, &s_v->anim};
+        drawSlidingList(kListGeom, listDyn, drawVaultRows, &rowsCtx);
+
+        if (s_v->count == 0)
+        {
+            float listMidY = (kRowTop + kRowsBandBottom) * 0.5f + dy;
+            float midX = cx((inL43 + inR43) * 0.5f);
+            float maxW = w(inR43 - inL43 - 2.0f * kFibPad);
+            float headScale = scaleForCap(kTypeBody);
+            drawFitText(midX, textYForCap(listMidY - 16.0f, headScale), "No SD replays found.", kText, headScale, maxW,
+                        true);
+            drawFitText(midX, textYForCap(listMidY + 8.0f, pScale),
+                        "Place .bin or .brep replays in /Project+/replays/ or /replays/.", kLabDescText, pScale, maxW,
+                        true);
+        }
+
+        // Detail / notice band.
+        float descX = cx(inL43 + kFibPad);
+        float descMaxW = w(inR43 - inL43 - 2.0f * kFibPad);
+        float dY0 = textYForCap(kRowsBandBottom + dy + 8.0f, pScale);
+        float dY1 = textYForCap(kRowsBandBottom + dy + 23.0f, pScale);
+        if (s_v->notice[0] != '\0')
+        {
+            drawFitText(descX, dY0, s_v->notice, s_v->noticeError ? kHudRed : kLabFocusGold, pScale, descMaxW);
+        }
+        else if (s_v->count > 0)
+        {
+            const ReplayEntry& e = s_v->entries[s_v->row];
+            char line0[96];
+            char line1[96];
+            if (e.state == kStateReady)
+            {
+                char tags[56];
+                tags[0] = '\0';
+                u32 pos = 0u;
+                for (int p = 0; p < 4; p++)
+                {
+                    if ((e.activeMask & (1u << p)) != 0u && e.tag[p][0] != '\0')
+                    {
+                        int wn = snprintf(tags + pos, sizeof(tags) - pos, "%sP%d: %s", pos > 0u ? "   " : "", p + 1,
+                                          e.tag[p]);
+                        if (wn > 0 && pos + static_cast<u32>(wn) < sizeof(tags))
+                        {
+                            pos += static_cast<u32>(wn);
+                        }
+                    }
+                }
+                if (tags[0] != '\0')
+                {
+                    snprintf(line0, sizeof(line0), "%s   -   %s", stageName(e.stageKind), tags);
+                }
+                else
+                {
+                    snprintf(line0, sizeof(line0), "%s", stageName(e.stageKind));
+                }
+            }
+            else if (e.state == kStateWiiEncrypted)
+            {
+                copyShortStr(line0, sizeof(line0), "Encrypted Wii Vault export - open on the native SD tab.");
+            }
+            else
+            {
+                copyShortStr(line0, sizeof(line0), baseNameOf(e.path));
+            }
+            snprintf(line1, sizeof(line1), "%s%s%s (%s)", e.folder[0] != '\0' ? e.folder : "SD",
+                     e.folder[0] != '\0' ? "  -  " : "  -  ", baseNameOf(e.path),
+                     e.kind == kEntryBrep ? ".brep" : ".bin");
+            drawFitText(descX, dY0, line0, kText, pScale, descMaxW);
+            drawFitText(descX, dY1, line1, kLabMutedText, pScale, descMaxW);
+        }
+
+        // Minimal cohesive footer.
+        float fy = kFootTop + dy + kFibHair + (inBot - (kFootTop + dy + kFibHair)) * 0.5f;
+        float fx = cx(inL43 + kFibPad);
+        BtnGlyphs g = btnGlyphs(s_v->controllerType);
+        const char* tkText = s_v->takeoverOn ? "Takeover: ON" : "Takeover: OFF";
+        gfx::Rgba tkCol = s_v->takeoverOn ? kLabFocusGold : kLabMutedText;
+        if (s_v->count > kPageRows)
+        {
+            const FooterBadgeItem foot[4] = {
+                {g.ok, "Play", kBtnA, kBadgeRound, kLabMutedText},
+                {"Z", tkText, kBtnZ, 0, tkCol},
+                {g.back, "Back", kBtnB, kBadgeRound, kLabMutedText},
+                {g.pagePair, "Page", kBtnLight, 0, kLabMutedText}
+            };
+            drawFooterBadges(fx, fy, 16.0f, foot, 4);
+        }
+        else if (s_v->count > 0)
+        {
+            const FooterBadgeItem foot[3] = {
+                {g.ok, "Play", kBtnA, kBadgeRound, kLabMutedText},
+                {"Z", tkText, kBtnZ, 0, tkCol},
+                {g.back, "Back", kBtnB, kBadgeRound, kLabMutedText}
+            };
+            drawFooterBadges(fx, fy, 16.0f, foot, 3);
+        }
+        else
+        {
+            const FooterBadgeItem foot[2] = {
+                {"Z", tkText, kBtnZ, 0, tkCol},
+                {g.back, "Back", kBtnB, kBadgeRound, kLabMutedText}
+            };
+            drawFooterBadges(fx, fy, 16.0f, foot, 2);
+        }
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
+    // ---- Lifecycle & Callbacks ----
+
+    void attach()
+    {
+        // Free any orphaned SdBrepHandoff if a prior launch aborted before scMelee.
+        u8* block = services().settings();
+        if (replay::bridgeSdBrepArmed(block))
+        {
+            replay::ExternalReplayBridge* br = replay::bridgeIn(block);
+            void* orphan = reinterpret_cast<void*>(br->pad0);
+            replay::bridgeClearSdBrep(block);
+            if (game::isRam(orphan))
+            {
+                free(orphan);
+            }
+        }
+        s_v = static_cast<VaultState*>(game::allocCssNetwork(static_cast<u32>(sizeof(VaultState)), true));
+        if (s_v == NULL)
+        {
+            TM_LOG("vault: state alloc failed\n");
+            return;
+        }
+        s_v->controllerType = gfPadType::GCC;
+        loadTakeoverSetting();
+        TM_LOG("vault: attached in scReplay (Takeover=%s)\n", s_v->takeoverOn ? "ON" : "OFF");
+    }
+
+    void detach()
+    {
+        if (s_v != NULL)
+        {
+            s_v->settingsDriver.finish(s_v->cardBuf);
+            free(s_v);
+            s_v = NULL;
+        }
+    }
+
+    void onRender(u32)
+    {
+        if (s_v == NULL)
+        {
+            return;
+        }
+        s_v->settingsDriver.poll(s_v->cardBuf);
+        if (s_v->noticeTimer > 0u)
+        {
+            s_v->noticeTimer--;
+            if (s_v->noticeTimer == 0u)
+            {
+                s_v->notice[0] = '\0';
+            }
+        }
+        u8* work = findReplayWork();
+        if (s_v->launching)
+        {
+            return;
+        }
+        if (s_v->drawerOpen)
+        {
+            hydrateStep();
+            drawDrawer();
+        }
+        else if (!stockUiBusy(work))
+        {
+            drawStockStrip();
+        }
+    }
+
+    static void swallowPad(gfPadStatus* pad)
+    {
+        pad->m_buttonsCurrentFrame.bits = 0u;
+        pad->m_buttonsCurrentFrame2.bits = 0u;
+        pad->m_buttonsPressedThisFrame.bits = 0u;
+        pad->m_buttonsPressedThisFrame2.bits = 0u;
+        pad->m_buttonsHeld.bits = 0u;
+        pad->m_stickX = 0;
+        pad->m_stickY = 0;
+    }
+
+    void onPads(u32 phase, gfPadStatus* pads)
+    {
+        if (s_v == NULL || phase != iface::kPadsSystem || pads == NULL || s_v->launching)
+        {
+            return;
+        }
+        u8* work = findReplayWork();
+
+        if (!s_v->drawerOpen)
+        {
+            if (stockUiBusy(work))
+            {
+                for (int p = 0; p < 8; p++)
+                {
+                    s_v->prevHeld[p] = game::padConnected(p, pads[p]) ? pads[p].m_buttonsCurrentFrame.bits : 0u;
+                }
+                return;
+            }
+            for (int p = 0; p < 8; p++)
+            {
+                if (!game::padConnected(p, pads[p]))
+                {
+                    s_v->prevHeld[p] = 0u;
+                    continue;
+                }
+                gfPadStatus& pad = pads[p];
+                u32 held = pad.m_buttonsCurrentFrame.bits;
+                u32 edge = held & ~s_v->prevHeld[p];
+                s_v->prevHeld[p] = held;
+                bool isWiiBasic =
+                    (pad.m_controllerType == gfPadType::WIIMOTE || pad.m_controllerType == gfPadType::NUNCHUK);
+                u32 zMask = isWiiBasic ? game::kPadWiiMinus : game::kPadZ;
+                u32 yMask = isWiiBasic ? game::kPadStart : game::kPadY;
+                if ((edge & zMask) != 0u)
+                {
+                    s_v->controllerType = pad.m_controllerType;
+                    toggleTakeover();
+                    pad.m_buttonsCurrentFrame.bits &= ~zMask;
+                    pad.m_buttonsPressedThisFrame.bits &= ~zMask;
+                }
+                else if ((edge & yMask) != 0u)
+                {
+                    s_v->controllerType = pad.m_controllerType;
+                    s_v->drawerOpen = true;
+                    s_v->waitRelease = true;
+                    s_v->slideTick = 0u;
+                    setNotice(NULL, false);
+                    modalAnimOpen(s_v->anim);
+                    sound(game::kSoundOpen);
+                    if (!s_v->scanned)
+                    {
+                        scanSdReplays();
+                    }
+                    for (int k = 0; k < 8; k++)
+                    {
+                        swallowPad(&pads[k]);
+                    }
+                    return;
+                }
+            }
+            return;
+        }
+
+        // Drawer is open: aggregate connected ports and swallow all pads so stock Vault stays frozen.
+        bool anyHeld = false;
+        bool upHeld = false;
+        bool dnHeld = false;
+        u32 backEdge = 0u, okEdge = 0u, zEdge = 0u, prevEdge = 0u, nextEdge = 0u;
+        for (int p = 0; p < 8; p++)
+        {
+            if (!game::padConnected(p, pads[p]))
+            {
+                s_v->prevHeld[p] = 0u;
+                continue;
+            }
+            gfPadStatus& pad = pads[p];
+            u32 held = pad.m_buttonsCurrentFrame.bits;
+            u32 edge = held & ~s_v->prevHeld[p];
+            s_v->prevHeld[p] = held;
+            if (held != 0u)
+            {
+                anyHeld = true;
+                s_v->controllerType = pad.m_controllerType;
+            }
+            const game::PadMap& map = menuPadMap(pad.m_controllerType);
+            bool isWiiBasic =
+                (pad.m_controllerType == gfPadType::WIIMOTE || pad.m_controllerType == gfPadType::NUNCHUK);
+            u32 zMask = isWiiBasic ? game::kPadWiiMinus : game::kPadZ;
+            if ((held & map.up) != 0u || pad.m_stickY > kStickDeadZone) upHeld = true;
+            if ((held & map.down) != 0u || pad.m_stickY < -kStickDeadZone) dnHeld = true;
+            if ((edge & map.back) != 0u) backEdge = 1u;
+            if ((edge & map.confirm) != 0u) okEdge = 1u;
+            if ((edge & zMask) != 0u) zEdge = 1u;
+            if ((edge & map.pagePrev) != 0u) prevEdge = 1u;
+            if ((edge & map.pageNext) != 0u) nextEdge = 1u;
+            swallowPad(&pad);
+        }
+
+        if (s_v->waitRelease)
+        {
+            if (!anyHeld)
+            {
+                s_v->waitRelease = false;
+            }
+            return;
+        }
+        if (backEdge != 0u)
+        {
+            s_v->drawerOpen = false;
+            sound(game::kSoundBack);
+            return;
+        }
+        if (zEdge != 0u)
+        {
+            toggleTakeover();
+            return;
+        }
+        if (s_v->count <= 0)
+        {
+            return;
+        }
+        int move = stepRepeat(s_v->repeat[1], dnHeld) - stepRepeat(s_v->repeat[0], upHeld);
+        if (move != 0)
+        {
+            s_v->row = (s_v->row + move + s_v->count) % s_v->count;
+            setNotice(NULL, false);
+            sound(game::kSoundMove);
+            return;
+        }
+        if (prevEdge != 0u && s_v->count > kPageRows)
+        {
+            int curPage = s_v->row / kPageRows;
+            int pages = (s_v->count + kPageRows - 1) / kPageRows;
+            curPage = (curPage + pages - 1) % pages;
+            s_v->row = curPage * kPageRows;
+            setNotice(NULL, false);
+            sound(game::kSoundMove);
+            return;
+        }
+        if (nextEdge != 0u && s_v->count > kPageRows)
+        {
+            int curPage = s_v->row / kPageRows;
+            int pages = (s_v->count + kPageRows - 1) / kPageRows;
+            curPage = (curPage + 1) % pages;
+            s_v->row = curPage * kPageRows;
+            setNotice(NULL, false);
+            sound(game::kSoundMove);
+            return;
+        }
+        if (okEdge != 0u && work != NULL)
+        {
+            ReplayEntry& e = s_v->entries[s_v->row];
+            if (e.state == kStateUnread)
+            {
+                if (e.kind == kEntryBrep) hydrateBrep(e);
+                else hydrateBin(e);
+            }
+            bool ok = (e.kind == kEntryBrep) ? launchBrepReplay(e, work) : launchBinReplay(e, work);
+            sound(ok ? game::kSoundConfirm : game::kSoundError);
+        }
+    }
+}
+}
+}

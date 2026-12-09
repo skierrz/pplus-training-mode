@@ -751,6 +751,9 @@ namespace brep {
         const char* end;
     };
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static inline void jsonSkipWs(JsonCursor& c)
     {
         while (c.p < c.end)
@@ -892,13 +895,13 @@ namespace brep {
     static inline bool jsonReadBool(JsonCursor& c, u8& out)
     {
         jsonSkipWs(c);
-        if (c.end - c.p >= 4 && memcmp(c.p, "true", 4u) == 0)
+        if (c.end - c.p >= 4 && c.p[0] == 't' && c.p[1] == 'r' && c.p[2] == 'u' && c.p[3] == 'e')
         {
             c.p += 4;
             out = 1u;
             return true;
         }
-        if (c.end - c.p >= 5 && memcmp(c.p, "false", 5u) == 0)
+        if (c.end - c.p >= 5 && c.p[0] == 'f' && c.p[1] == 'a' && c.p[2] == 'l' && c.p[3] == 's' && c.p[4] == 'e')
         {
             c.p += 5;
             out = 0u;
@@ -1545,5 +1548,8 @@ namespace brep {
         }
         return false;
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 }
 }

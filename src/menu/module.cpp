@@ -7,6 +7,7 @@
 #include "menu/bests_file.h"
 #include "menu/drill_list.h"
 #include "menu/menu_strings.h"
+#include "menu/replay_vault.h"
 #include "menu/services.h"
 #include "menu/session.h"
 #include "menu/sound.h"
@@ -29,6 +30,7 @@ namespace menu {
 
     static const iface::Services kNoServices = {ignoreLog, noSettings};
     static iface::Interface* s_iface = NULL;
+    static bool s_isReplayVault = false;
 
     const iface::Services& services()
     {
@@ -55,7 +57,8 @@ namespace menu {
         }
         // Before the session: its bests file logs through the services.
         s_iface = iface;
-        if (attachSession(iface->services.settings()) == NULL)
+        s_isReplayVault = game::sceneIs(game::currentScene(), "scReplay");
+        if (!s_isReplayVault && attachSession(iface->services.settings()) == NULL)
         {
             s_iface = NULL;
             return false;
@@ -70,17 +73,34 @@ namespace menu {
                game::sceneName(), game::sequenceName(), m ? menuHeap.freeBytes : 0, m ? menuHeap.largest : 0,
                o ? overlay.freeBytes : 0, o ? overlay.largest : 0);
         menuStringsAttach();
-        list::attach();
-        iface->callbacks.render = onRender;
-        iface->callbacks.pads = list::onPads;
+        if (s_isReplayVault)
+        {
+            replayVault::attach();
+            iface->callbacks.render = replayVault::onRender;
+            iface->callbacks.pads = replayVault::onPads;
+        }
+        else
+        {
+            list::attach();
+            iface->callbacks.render = onRender;
+            iface->callbacks.pads = list::onPads;
+        }
         return true;
     }
 
     static void detach()
     {
-        list::detach();
-        // A bests write in flight uses this module's memory: wait it out.
-        bests::detach();
+        if (s_isReplayVault)
+        {
+            replayVault::detach();
+            s_isReplayVault = false;
+        }
+        else
+        {
+            list::detach();
+            // A bests write in flight uses this module's memory: wait it out.
+            bests::detach();
+        }
         menuStringsDetach();
         TM_LOG("menu: detaching\n");
         s_iface = NULL;
