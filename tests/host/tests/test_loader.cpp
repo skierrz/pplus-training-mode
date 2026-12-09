@@ -723,15 +723,18 @@ TEST(loader, sd_path_normalizes_missing_trailing_slash_in_mod_patch_dir)
     memcpy(saved, MOD_PATCH_DIR, sizeof(saved));
     char path[loader::kSdPathMax];
 
-    memcpy(MOD_PATCH_DIR, "/REX_\0\0\0\0\0\0\0\0\0\0", sizeof(MOD_PATCH_DIR));
+    memset(MOD_PATCH_DIR, 0, sizeof(MOD_PATCH_DIR));
+    strcpy(MOD_PATCH_DIR, "/REX_");
     CHECK(loader::sdPath(path));
     CHECK_STR("sd:/REX_/pf/plugins/" TM_PLUGIN_NAME ".rel", path);
 
-    memcpy(MOD_PATCH_DIR, "/rex_/././\0\0\0\0\0", sizeof(MOD_PATCH_DIR));
+    memset(MOD_PATCH_DIR, 0, sizeof(MOD_PATCH_DIR));
+    strcpy(MOD_PATCH_DIR, "/rex_/././");
     CHECK(loader::sdPath(path));
     CHECK_STR("sd:/rex_/pf/plugins/" TM_PLUGIN_NAME ".rel", path);
 
-    memcpy(MOD_PATCH_DIR, "no-slash\0\0\0\0\0\0\0", sizeof(MOD_PATCH_DIR));
+    memset(MOD_PATCH_DIR, 0, sizeof(MOD_PATCH_DIR));
+    strcpy(MOD_PATCH_DIR, "no-slash");
     CHECK(!loader::sdPath(path));
 
     memcpy(MOD_PATCH_DIR, saved, sizeof(saved));
