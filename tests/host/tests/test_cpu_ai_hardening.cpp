@@ -127,6 +127,29 @@ TEST(cpu_ai_hardening, recording_slot_preservation_vs_interruption_cancellation)
     CHECK_EQ(0, powershield);
 }
 
+TEST(cpu_ai_hardening, airborne_counter_hitlag_and_hitstun_protected_from_recovery_abort)
+{
+    // Airborne kCounter with active hitlag or hitstun (e.g. On CPU Hit handover
+    // from recording playback during Damage_Air) must remain protected from
+    // offstage/airborne recovery abort so the scheduled counter action fires.
+    CHECK(cpuCounterActiveWork(true, true, 6, 0, false, false, -1));
+    CHECK(cpuCounterActiveWork(true, true, 0, 18, false, false, -1));
+    CHECK(cpuCounterActiveWork(true, true, 4, 22, false, false, -1));
+
+    // Grounded kCounter or active script/pending/playSlot stay protected.
+    CHECK(cpuCounterActiveWork(true, false, 0, 0, false, false, -1));
+    CHECK(cpuCounterActiveWork(true, true, 0, 0, true, false, -1));
+    CHECK(cpuCounterActiveWork(true, true, 0, 0, false, true, -1));
+    CHECK(cpuCounterActiveWork(true, true, 0, 0, false, false, 0));
+
+    // Airborne kCounter with zero hitlag/hitstun and no active counter work may
+    // yield to recovery routing (e.g. offstage tumble after counter finishes).
+    CHECK(!cpuCounterActiveWork(true, true, 0, 0, false, false, -1));
+
+    // Non-counter states are never marked as activeCounterWork.
+    CHECK(!cpuCounterActiveWork(false, false, 8, 20, true, true, 1));
+}
+
 // ---- 2. Wall/ceiling tech, lockout, and StopWall/StopCeil bonk handling -----
 
 TEST(cpu_ai_hardening, wall_and_ceil_tech_lockout_vs_bonk_classification)

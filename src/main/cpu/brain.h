@@ -102,6 +102,16 @@ namespace cpu {
         playSlot = -1;
     }
 
+    // True while a CPU in kCounter must NOT be aborted into offstage/airborne
+    // recovery routing: grounded, still in hitlag/hitstun (e.g. On CPU Hit
+    // handover during airborne Damage_Air), or executing/pending a counter
+    // script or playback slot.
+    static inline bool cpuCounterActiveWork(bool inCounterState, bool air, int hitlag, int hitstun, bool hasScript,
+                                            bool hasPending, int playSlot)
+    {
+        return inCounterState && (!air || hitlag > 0 || hitstun > 0 || hasScript || hasPending || playSlot >= 0);
+    }
+
     struct OpponentCandidate {
         int entryId;
         int playerNo;
