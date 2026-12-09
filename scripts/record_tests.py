@@ -81,7 +81,7 @@ STATUS, sname = C.STATUS, C.sname
 SET_REC = 184
 REC = {"randomPercent": 0, "hmnMode": 2, "hmnSlot": 3, "cpuMode": 4, "cpuSlot": 5, "mirrored": 6,
        "cpuCounter": 7, "loop": 8, "autoRestore": 9, "startPaused": 10, "takeover": 11, "hmnChance": 12,
-       "cpuChance": 18, "manageSide": 24, "manageSlot": 25, "manageCopyTo": 26}
+       "cpuChance": 18, "manageSide": 24, "manageSlot": 25, "manageCopyTo": 26, "startOnFirstInput": 27}
 HMN_MODE = {"Off": 0, "Record": 1, "Playback": 2, "Re-Record": 3}
 CPU_MODE = {"Off": 0, "Control": 1, "Record": 2, "Playback": 3, "Re-Record": 4}
 TAKEOVER = {"HMN": 0, "CPU": 1, "None": 2}
@@ -491,18 +491,32 @@ def s_refuse(r):
     res = Result("refusals")
     emu, rec = r.emu, r.rec
     pos = len(emu.log_text())
-    rec.set(hmnMode=HMN_MODE["Record"], hmnSlot=1)
+    rec.set(hmnMode=HMN_MODE["Playback"], hmnSlot=1)
     r.run_request("hmn-mode")
-    rows = r.step(30)
+    rows = r.step(20)
     st = rows[-1]["rec"]
     log = log_since(emu, pos)
-    res.row("HMN Record without saved positions", "refused, nothing stored",
-            f"log {'refused' if 'record: HMN mode 2 refused: no saved positions' in log else 'none'}, "
+    res.row("HMN Playback without saved positions", "refused, nothing stored",
+            f"log {'refused' if 'record: HMN mode 3 refused: no saved positions' in log else 'none'}, "
             f"slot 1 end {st['end'][0][0]}, saved {st['flags'] & FLAG_SAVED}",
-            "record: HMN mode 2 refused: no saved positions" in log and st["end"][0][0] == 0
+            "record: HMN mode 3 refused: no saved positions" in log and st["end"][0][0] == 0
             and not st["flags"] & FLAG_SAVED)
     rec.set(hmnMode=0)
     r.run_request("hmn-mode")
+    # Zero-Lockout: HMN Record without saved positions auto-saves positions cleanly.
+    pos2 = len(emu.log_text())
+    rec.set(hmnMode=HMN_MODE["Record"], hmnSlot=1)
+    r.run_request("hmn-mode")
+    rows2 = r.step(10)
+    st2 = rows2[-1]["rec"]
+    log2 = log_since(emu, pos2)
+    res.row("Zero-Lockout HMN Record without saved positions auto-saves",
+            "positions saved, no refusal",
+            f"saved {bool(st2['flags'] & FLAG_SAVED)}, exact {bool(st2['flags'] & FLAG_EXACT)}",
+            bool(st2["flags"] & FLAG_SAVED) and "record: positions saved" in log2)
+    rec.set(hmnMode=0)
+    r.run_request("hmn-mode")
+    r.run_request("delete")
     return res
 
 
@@ -571,7 +585,7 @@ def record_hmn(r, slot=1, sequence=SEQUENCE, frames=None, rerecord=False):
     """HMN Record into `slot` from a restore with P1 scripted; returns the rows."""
     rec = r.rec
     frames = frames or sum(s[3] for s in sequence) + 10
-    rec.set(hmnMode=HMN_MODE["Record"], hmnSlot=slot, cpuMode=0)
+    rec.set(hmnMode=HMN_MODE["Record"], hmnSlot=slot, cpuMode=0, startOnFirstInput=0)
     r.run_request("hmn-mode")
     r.drv.stop()
     before = rec.status()["restores"]
@@ -1292,7 +1306,7 @@ def s_dpad(r):
             f"frame about {expect}, 20+ frames from it equal to a playback's (fighters and random state)",
             f"frame {n}, {len(rows)} frames compared, equal {same}", abs(n - expect) <= 1 and same)
     # Recording into slot 4.
-    rec.set(hmnMode=HMN_MODE["Record"], hmnSlot=4)
+    rec.set(hmnMode=HMN_MODE["Record"], hmnSlot=4, startOnFirstInput=0)
     r.run_request("hmn-mode")
     r.request("restore")
     r.drv.play(P1, SEQUENCE)
@@ -1307,24 +1321,34 @@ def s_dpad(r):
     n = int(back.group(1)) if back else -1
     res.row("load during recording: recording goes on from the saved frame (later frames recorded again)",
             f"frame {expect}, end {final + 1}", f"frame {n}, end {end}", n == expect and end == final + 1)
-    # A quick state from before the positions were saved again.
+    # Smart D-Pad Left Harmony: after Re-Save Positions clears the mid-run
+    # checkpoint, D-Pad Left seamlessly redirects to kSlotRecording (frame 0)
+    # with zero detach and zero error banner; both modes Off restores normal
+    # Lab quick savestates with zero detach banner.
     quick_op(r, "save", 3)
     r.run_request("resave")
     pos = len(emu.log_text())
     rows = quick_op(r, "load", 20)
     log = log_since(emu, pos)
-    e0, e1 = rows[1]["rec"]["end"][0][3], rows[-1]["rec"]["end"][0][3]
     detached = bool(rows[-1]["rec"]["flags"] & FLAG_DETACHED)
-    r.request("restore")
-    rows2 = r.step(5)
-    cleared = not rows2[-1]["rec"]["flags"] & FLAG_DETACHED
-    stopped = "other positions loaded" in log
-    res.row("a state from before the positions: recording stops until a restore",
-            "logged, slot unchanged while detached, cleared by the restore",
-            f"logged {stopped}, detached {detached}, slot end {e0} -> {e1}, cleared {cleared}",
-            stopped and detached and e0 == e1 and cleared)
+    restarted = "savestate: recording state loaded frame" in log
+    no_detach_msg = "other positions loaded" not in log
+    res.row("D-Pad Left after Re-Save redirects seamlessly to saved positions (0 detach)",
+            "recording state loaded, detached False, no other-positions error",
+            f"restarted {restarted}, detached {detached}, no_err {no_detach_msg}",
+            restarted and not detached and no_detach_msg)
     rec.set(hmnMode=0)
     r.run_request("hmn-mode")
+    pos_off = len(emu.log_text())
+    quick_op(r, "save", 8)
+    rows_off = quick_op(r, "load", 8)
+    log_off = log_since(emu, pos_off)
+    off_loaded = bool(re.search(r"savestate: loaded frame \d+", log_off))
+    off_clean = not (rows_off[-1]["rec"]["flags"] & FLAG_DETACHED) and "other positions loaded" not in log_off
+    res.row("D-Pad Left with both modes Off loads Lab quick savestate cleanly",
+            "quick state loaded, 0 detach",
+            f"loaded {off_loaded}, clean {off_clean}",
+            off_loaded and off_clean)
     return res
 
 
@@ -1551,7 +1575,7 @@ def s_fallback(r):
 def s_full(r):
     res = Result("3600-frame limit")
     emu, rec = r.emu, r.rec
-    rec.set(hmnMode=HMN_MODE["Record"], hmnSlot=6)
+    rec.set(hmnMode=HMN_MODE["Record"], hmnSlot=6, startOnFirstInput=0)
     r.run_request("hmn-mode")
     r.request("restore")
     pos = len(emu.log_text())
@@ -1813,9 +1837,9 @@ def s_rewind(r):
 
 
 def s_menu(r):
-    """Delete the positions, then through the lab menu: Recording before Save
-    (rows grey), Save Positions, the row turns into Restore Positions, HMN
-    Mode to Record; screenshots of the page and of the HUD."""
+    """Delete the positions, then through the lab menu: Zero-Lockout Recording
+    page before Save, P1 Mode -> Record auto-saves positions, row turns into
+    Restore Positions; screenshots of the page and of the seekbar HUD."""
     res = Result("Recording page")
     emu, rec = r.emu, r.rec
     lab = LT.Lab(emu, [])
@@ -1826,21 +1850,28 @@ def s_menu(r):
     lab.open_menu(keep=True)
     lab.menu_nav_to("Recording > Save Positions")
     before = emu.screenshot("record-menu-before-save")[0]
+    # Zero-Lockout: picking P1 Mode -> Record directly auto-saves positions!
     pos = len(emu.log_text())
-    lab.tap(["A"])
-    lab.wait_log("Save Positions", r"record: positions to save", pos)
     lab.menu_select_row("P1 Mode")
     lab.tap(stick=LT.RIGHT)
+    lab.wait_log("Auto-Save Positions", r"record: positions to save", pos)
     mode = rec.get("hmnMode")
     after = emu.screenshot("record-menu-after-save")[0]
     lab.close_menu()
-    emu.advance(30)
+    emu.advance(10)
+    saved_x = fl(r.tr.row(P1)["x"])
+    armed_shot = emu.screenshot("record-hud-armed")[0]
+    emu.hold(0, stick=RIGHT)
+    emu.advance(45)
+    emu.neutral(0)
+    emu.advance(5)
     st = rec.status()
     log = log_since(emu, pos)
     how = re.search(r"record: positions saved \((savestate|lite[^)]*)\)", log)
     save_ref = re.findall(r"savestate: recording state save refused: [^\r\n]+", log)
-    res.row("Save Positions from the menu, then HMN Mode Right", "saved once the match runs, HMN Mode Record (1), 0 refusals",
-            f"saved {bool(st['flags'] & FLAG_SAVED)} ({how.group(1) if how else None}), HMN Mode {mode}, "
+    res.row("Zero-Lockout P1 Mode -> Record auto-saves positions",
+            "saved once the match runs, P1 Mode Record (1), 0 refusals",
+            f"saved {bool(st['flags'] & FLAG_SAVED)} ({how.group(1) if how else None}), P1 Mode {mode}, "
             f"refusals {len(save_ref)}",
             st["flags"] & FLAG_SAVED and mode == 1 and how is not None and not save_ref)
     rec_shot = emu.screenshot("record-hud-recording")[0]
@@ -1849,16 +1880,15 @@ def s_menu(r):
     emu.h.call("resume")
     emu.advance(12)
     play_shot = emu.screenshot("record-hud-playback")[0]
-    res.note(f"screenshots: {before}, {after}, {rec_shot}, {play_shot}")
+    res.note(f"screenshots: {before}, {after}, {armed_shot}, {rec_shot}, {play_shot}")
     xscale = 0.75 if "lab: screen 16:9" in emu.log_text() else 1.0
     px, ok = hud_check(rec_shot, xscale)
-    res.row("HUD bar in the recording screenshot", "about (20, 26, 36)", px, ok)
+    res.row("HUD seekbar track in the recording screenshot", "red fill pixel present", px, ok)
     rec.set(hmnMode=0)
     r.run_request("hmn-mode")
     emu.h.call("resume")
     # Start-opened menu left open after Restore Positions and HMN Mode Playback:
     # no savestate refusals while open or on close, fighters wait for close.
-    saved_x = fl(r.tr.row(P1)["x"])
     emu.hold(0, stick=RIGHT)
     emu.advance(30)
     emu.neutral(0)
@@ -1906,7 +1936,7 @@ def s_menu(r):
     emu.neutral(0)
     emu.advance(10)
     moved_x = fl(r.tr.row(P1)["x"])
-    lab.open_menu(keep=True)
+    rec_menu_open(lab)
     pos = len(emu.log_text())
     lab.tap(["A"])  # Restore Positions (savestate gone -> lite fallback)
     emu.advance(160)
@@ -1933,7 +1963,7 @@ def s_menu(r):
     emu.neutral(0)
     emu.advance(10)
     moved_x = fl(r.tr.row(P1)["x"])
-    lab.open_menu(keep=True)
+    rec_menu_open(lab)
     before_restores = rec.status()["restores"]
     lab.tap(["A"])  # Restore Positions
     emu.advance(30)
@@ -1982,19 +2012,41 @@ def set_cpu_control_menu(lab, target):
 
 
 def set_controlled_by_menu(lab, target, before_close=None):
-    """Set CPU Options > Port Control (0 None, 1..4 Port 1..4) through the lab menu."""
+    """Set CPU > Human Controls CPU (0 Off, 1..4 Port 1..4; UI order Off/P2/P3/P4/P1)."""
+    ui_order = {0: 0, 2: 1, 3: 2, 4: 3, 1: 4}
+    want = ui_order[target]
     lab.open_menu(keep=True)
     lab.menu_nav_to("CPU > Human Controls CPU")
-    lab.set_choice(SET_CONTROLLED_BY, target)
+    for _ in range(20):
+        cur = lab.setting(SET_CONTROLLED_BY)
+        if cur == target:
+            break
+        lab.tap(stick=LT.RIGHT if want > ui_order.get(cur, 0) else LT.LEFT)
+    if lab.setting(SET_CONTROLLED_BY) != target:
+        raise RecError(f"Human Controls CPU stuck at {lab.setting(SET_CONTROLLED_BY)}, wanted {target}")
     if before_close is not None:
         before_close()
     lab.close_menu()
 
 
 def resave_positions_menu(lab, rec):
-    """From Recording > Playback & Positions, select Re-Save Positions."""
+    """From Recording, trigger 2-tap Re-Save Positions."""
     lab.menu_nav_to("Recording > Re-Save Positions")
     lab.tap(["A"])
+    lab.tap(["A"])
+
+
+def set_rec_slot(lab, offset, target, limit=40):
+    """Set P1 Slot / CPU Slot where UI wheel order is Slot 1..12 (0..11), Random Mix (12)."""
+    def ui_idx(stored):
+        return 12 if stored == 0 else (stored - 1)
+    want = ui_idx(target)
+    for _ in range(limit):
+        cur = lab.setting(offset)
+        if cur == target:
+            return
+        lab.tap(stick=LT.RIGHT if want > ui_idx(cur) else LT.LEFT)
+    raise RecError(f"slot at +{offset:#x} stuck at {lab.setting(offset)}, wanted {target}")
 
 
 def s_cpu_controller_leak(r):
@@ -2181,8 +2233,8 @@ def s_quick_load_after_end(r):
         lab.wait_log("Save Positions queued", r"record: positions to save", pos)
     lab.menu_select_row("CPU Mode")
     lab.set_choice(SET_REC + REC["cpuMode"], CPU_MODE["Record"])
-    lab.menu_select_row("CPU Record Slot")
-    lab.set_choice(SET_REC + REC["cpuSlot"], 1)
+    lab.menu_select_row("CPU Slot")
+    set_rec_slot(lab, SET_REC + REC["cpuSlot"], 1)
     if already_saved:
         lab.menu_select_row("Restore Positions")
         pos = lab.log_pos()
@@ -2310,7 +2362,7 @@ def s_quick_load_after_end(r):
     # Second variant: quick save mid-playback, take over CPU playback, then D-pad left.
     emu.h.call("resume")
     rec_menu_open(lab)
-    lab.menu_nav_to("Recording > Playback Takeover")
+    lab.menu_nav_to("Recording > Cancel on Input")
     lab.set_choice(SET_REC + REC["takeover"], TAKEOVER["CPU"])
     lab.menu_nav_to("Recording > Restore Positions")
     pos_tk = lab.log_pos()
@@ -2354,7 +2406,7 @@ def s_quick_load_after_end(r):
     # Clean up Recording settings.
     emu.h.call("resume")
     rec_menu_open(lab)
-    lab.menu_nav_to("Recording > Playback Takeover")
+    lab.menu_nav_to("Recording > Cancel on Input")
     lab.set_choice(SET_REC + REC["takeover"], TAKEOVER["HMN"])
     lab.menu_nav_to("Recording > CPU Mode")
     lab.set_choice(SET_REC + REC["cpuMode"], CPU_MODE["Off"])
@@ -2389,8 +2441,8 @@ def s_quick_load_holding(r):
         lab.wait_log("Save Positions queued", r"record: positions to save", pos)
     lab.menu_select_row("CPU Mode")
     lab.set_choice(SET_REC + REC["cpuMode"], CPU_MODE["Record"])
-    lab.menu_select_row("CPU Record Slot")
-    lab.set_choice(SET_REC + REC["cpuSlot"], 1)
+    lab.menu_select_row("CPU Slot")
+    set_rec_slot(lab, SET_REC + REC["cpuSlot"], 1)
     if already_saved:
         lab.menu_select_row("Restore Positions")
         pos = lab.log_pos()
@@ -2410,9 +2462,9 @@ def s_quick_load_holding(r):
     rec_menu_open(lab)
     lab.menu_select_row("CPU Mode")
     lab.set_choice(SET_REC + REC["cpuMode"], CPU_MODE["Playback"])
-    lab.menu_nav_to("Recording > Start Paused")
+    lab.menu_nav_to("Recording > Wait on Restore")
     lab.set_choice(SET_REC + REC["startPaused"], 1)
-    lab.menu_select_row("Playback Takeover")
+    lab.menu_select_row("Cancel on Input")
     lab.set_choice(SET_REC + REC["takeover"], TAKEOVER["None"])
     pos_play = lab.log_pos()
     lab.close_menu()
@@ -2503,9 +2555,9 @@ def s_quick_load_holding(r):
     emu.h.call("resume")
     emu.press(0, ["X"], frames=3, after=5)
     rec_menu_open(lab)
-    lab.menu_nav_to("Recording > Start Paused")
+    lab.menu_nav_to("Recording > Wait on Restore")
     lab.set_choice(SET_REC + REC["startPaused"], 0)
-    lab.menu_select_row("Playback Takeover")
+    lab.menu_select_row("Cancel on Input")
     lab.set_choice(SET_REC + REC["takeover"], TAKEOVER["HMN"])
     lab.menu_nav_to("Recording > CPU Mode")
     lab.set_choice(SET_REC + REC["cpuMode"], CPU_MODE["Off"])
@@ -2628,13 +2680,13 @@ def _set_rec_cpu_state(lab, rec, cpu_mode, takeover, slot, cpu_counter=None, res
         lab.set_choice(SET_REC + REC["cpuMode"], CPU_MODE["Off"])
     need_slot = rec.get("cpuSlot") != slot
     if need_slot:
-        lab.menu_select_row("CPU Record Slot")
-        lab.set_choice(SET_REC + REC["cpuSlot"], slot)
+        lab.menu_select_row("CPU Slot")
+        set_rec_slot(lab, SET_REC + REC["cpuSlot"], slot)
     if cpu_counter is not None and rec.get("cpuCounter") != cpu_counter:
         lab.menu_nav_to("Recording > CPU Counter")
         lab.set_choice(SET_REC + REC["cpuCounter"], cpu_counter)
     if rec.get("takeover") != takeover:
-        lab.menu_nav_to("Recording > Playback Takeover")
+        lab.menu_nav_to("Recording > Cancel on Input")
         lab.set_choice(SET_REC + REC["takeover"], takeover)
     lab.menu_nav_to("Recording > CPU Mode")
     pos = lab.log_pos()
@@ -2713,6 +2765,7 @@ def s_cpu_ctrl_matrix(r):
     else:
         lab.close_menu()
 
+    rec.set(startOnFirstInput=0)
     _set_rec_cpu_state(lab, rec, CPU_MODE["Record"], TAKEOVER["HMN"], 1, cpu_counter=0)
     emu.advance(95)
     _set_rec_cpu_state(lab, rec, CPU_MODE["Off"], TAKEOVER["HMN"], 1, cpu_counter=0)
@@ -2737,6 +2790,10 @@ def s_cpu_ctrl_matrix(r):
     rec_fails = []
     quick_fails = []
     frame0_fails = []
+    m_ss = re.findall(r"savestate: test block at ([0-9a-fA-F]+)", emu.log_text())
+    if not m_ss:
+        raise RecError("savestate test block address not found in log")
+    ss_probe = int(m_ss[-1], 16)
 
     def check_after_load(kind, s_name, l_name, exp_swap):
         exp_ctrl = ctrl_hmn if exp_swap else ctrl_orig
@@ -2796,9 +2853,17 @@ def s_cpu_ctrl_matrix(r):
             _set_rec_cpu_state(lab, rec, l_mode, l_take, l_slot, cpu_counter=0, restore=True)
             check_after_load("rec", s_name, l_name, l_swap)
 
-            # 2) Quick slot load (D-pad left).
+            # 2) Quick slot load: when CPU Mode is Off, real D-Pad Left routes
+            # directly to Quick Slot; when a Recording mode was just selected in
+            # the menu, Smart D-Pad Left Harmony routes D-Pad Left to Recording
+            # Positions, so trigger Quick Slot load via the savestate probe
+            # (same path as savestate::requestLoad()) to cover all 36 pairs.
             pos_ql = lab.log_pos()
-            emu.press(0, ["DLEFT"], frames=2, after=0)
+            if l_mode == CPU_MODE["Off"]:
+                emu.press(0, ["DLEFT"], frames=2, after=0)
+            else:
+                emu.h.call("write_mem", addr=ss_probe + 5, hex="02")
+                emu.advance(2)
             lab.wait_log(f"Quick load {s_name}->{l_name}", r"savestate: loaded frame \d+", pos_ql, frames=120)
             check_after_load("quick", s_name, l_name, l_swap)
 
@@ -2964,7 +3029,7 @@ def s_controlled_by_record(r):
     emu.advance(5)
     msg_shown = bool(rec.status()["flags"] & FLAG_MESSAGE)
     msg_log = log_since(emu, pos_msg)
-    msg_text_ok = "record: CPU Mode is off while Port Control is on" in msg_log
+    msg_text_ok = "record: CPU Mode is off while Human Controls CPU is on" in msg_log
     emu.advance(165)  # past kMessageFrames (150)
     msg_cleared = not bool(rec.status()["flags"] & FLAG_MESSAGE)
     emu.advance(20)
@@ -3077,8 +3142,12 @@ def s_controlled_by_record(r):
     emu.advance(10)
     restore_pos()
     verify_rec_control("load in between (save CB=Port 2 -> CB=None + Control -> Restore): Control owns")
+    m_ss_cb = re.findall(r"savestate: test block at ([0-9a-fA-F]+)", emu.log_text())
+    if not m_ss_cb:
+        raise RecError("savestate test block address not found in log (CB)")
     pos_ql2 = lab.log_pos()
-    emu.press(0, ["DLEFT"], frames=1, after=0)
+    emu.h.call("write_mem", addr=int(m_ss_cb[-1], 16) + 5, hex="02")
+    emu.advance(2)
     lab.wait_log("Quick load CB->Control", r"savestate: loaded frame \d+", pos_ql2, frames=120)
     emu.advance(10)
     verify_rec_control("load in between (save CB=Port 2 -> CB=None + Control -> Quick Load): Control owns")
@@ -3110,7 +3179,7 @@ def s_controlled_by_record(r):
     set_controlled_by_menu(lab, 2)
     emu.advance(10)
     lab.open_menu(keep=True)
-    lab.menu_nav_to("Reset Settings")
+    lab.menu_nav_to("Controls > Reset Data > Reset Settings")
     lab.tap(["A"])  # "A: Confirm"
     lab.tap(["A"])  # resetLabSettings()
     emu.advance(4)
@@ -3309,7 +3378,7 @@ def s_ctrl_one_pad_leak(r):
     set_controlled_by_menu(lab, 2)
     emu.advance(10)
     lab.open_menu(keep=True)
-    lab.menu_nav_to("Reset Settings")
+    lab.menu_nav_to("Controls > Reset Data > Reset Settings")
     lab.tap(["A"])
     lab.tap(["A"])
     emu.advance(4)
@@ -3409,8 +3478,12 @@ def s_ctrl_port2_only(r):
             f"ctrl={c_rec}, swapped={sw_rec}, patch={p_rec:#x}, P1={p1_dx:+.1f} CPU={cpu_dx:+.1f} p1={p1_st[:2]}",
             c_rec == 2 and sw_rec and p_rec == PATCH_SKIP and set(p1_st) == {"Wait"} and abs(cpu_dx) > 10.0)
 
+    m_ss_p2 = re.findall(r"savestate: test block at ([0-9a-fA-F]+)", emu.log_text())
+    if not m_ss_p2:
+        raise RecError("savestate test block address not found in log (P2)")
     pos_ql = lab.log_pos()
-    emu.press(1, ["DLEFT"], frames=2, after=0)
+    emu.h.call("write_mem", addr=int(m_ss_p2[-1], 16) + 5, hex="02")
+    emu.advance(2)
     lab.wait_log("Quick load (P2)", r"savestate: loaded frame \d+", pos_ql, frames=120)
     _wait_standing(r)
     c_ql = player_controllers(emu)[1]
@@ -3639,14 +3712,20 @@ def s_resetti(r):
 # ---- screenshots -----------------------------------------------------------------
 
 def hud_check(path, xscale):
-    """The bar's colour (hud.cpp kBar = 0x141A24F4, (20, 26, 36)) between its
-    left end and the track at y = 375 (kRecBarCentreY)."""
+    """Check the recording seekbar's solid red REC dot (kRecDot = 0xF43B46FF)
+    at the left side of the recording HUD (y = 366, x in 182..276)."""
     w, h, ch, rows = shots.read_png(path)
-    y = int(375 * h / 480)
-    x = int((320 + (190 - 320) * xscale) * w / 640)
-    px = rows[y][x * ch:x * ch + 3]
-    ok = all(abs(px[i] - c) <= 12 for i, c in enumerate((20, 26, 36)))
-    return (tuple(px), ok)
+    y = int(366 * h / 480)
+    x0 = int((320 + (182 - 320) * xscale) * w / 640)
+    x1 = int((320 + (276 - 320) * xscale) * w / 640)
+    best = (0, 0, 0)
+    for x in range(x0, x1 + 1):
+        px = tuple(rows[y][x * ch:x * ch + 3])
+        if px[0] >= 180 and px[1] <= 90 and px[2] <= 100:
+            return (px, True)
+        if px[0] > best[0]:
+            best = px
+    return (best, False)
 
 
 def write_png(path, width, height, rows):

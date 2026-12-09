@@ -620,6 +620,10 @@ def s_load(emu, ctx):
     res.row("positions saved from the file", "savestate (exact from here)", m.group(1), m.group(1) == "savestate")
     r = RT.Runner(emu)
     r.refresh()
+    res.row("imported .tmr ready-to-play coercion", "hmnMode Playback (2), hmnSlot 1, autoRestore 1",
+            (r.rec.get("hmnMode"), r.rec.get("hmnSlot"), r.rec.get("autoRestore")),
+            r.rec.get("hmnMode") == RT.HMN_MODE["Playback"] and r.rec.get("hmnSlot") == 1
+            and r.rec.get("autoRestore") == 1)
     if ctx.get("evaluate"):
         evaluate_save(emu, ctx, res, "b")
     n = ctx["frames"]
@@ -769,7 +773,9 @@ def prepare_migrate(ctx):
             w.put(f"{FOLDER}/{n}", data)
     finally:
         w.close()
-    names = sorted([n for n in files if n.endswith(".tmr")] + [ctx["export"]], reverse=True)
+    ready = sorted([ctx["export"], "250102-000000.tmr"] + [f"250101-0000{k:02d}.tmr" for k in range(1, 11)], reverse=True)
+    non_ready = ["250106-000000.tmr", "250105-000000.tmr", "250104-000000.tmr", "250103-000000.tmr"]
+    names = ready + non_ready
     ctx["migrate_names"] = names
     return files
 
