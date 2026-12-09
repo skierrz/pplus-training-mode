@@ -46,8 +46,7 @@ namespace extra {
 
     void drawShadowText(float x, float y, const char* text, gfx::Rgba color, float scale)
     {
-        gfx::text(x + gfx::xScale(), y + 1.0f, text, 0x000000D4u, scale);
-        gfx::text(x, y, text, color, scale);
+        gfx::textShadow(x, y, text, color, 0x000000D4u, scale, scale, gfx::xScale(), 1.0f);
     }
 
     void drawShadowCapText(float x, float capY, const char* text, gfx::Rgba color, float cap, bool rightAlign)
@@ -91,8 +90,7 @@ namespace extra {
                                            : fadeRgba(style == kCapShadowSnap ? 0x000000D8u : 0x000000D4u,
                                                                    alpha);
         gfx::Rgba fg = style == kCapShadow ? color : fadeRgba(color, alpha);
-        gfx::text(dx + gfx::xScale(), dy + 1.0f, text, sh, sx, sc);
-        gfx::text(dx, dy, text, fg, sx, sc);
+        gfx::textShadow(dx, dy, text, fg, sh, sx, sc, gfx::xScale(), 1.0f);
     }
 
     void drawShadowCapCenter(float cx, float capY, const char* text, gfx::Rgba color, float cap, float maxW)
@@ -126,13 +124,8 @@ namespace extra {
 
     void drawOutlinedText(float x, float y, const char* text, gfx::Rgba color, float sx, float sy, float alpha)
     {
-        float dx = gfx::xScale();
-        const gfx::Rgba edge = fadeRgba(kHudOutlineEdge, alpha);
-        gfx::text(x - dx, y, text, edge, sx, sy);
-        gfx::text(x + dx, y, text, edge, sx, sy);
-        gfx::text(x, y - 1.0f, text, edge, sx, sy);
-        gfx::text(x, y + 1.0f, text, edge, sx, sy);
-        gfx::text(x, y, text, fadeRgba(color, alpha), sx, sy);
+        gfx::textOutlined(x, y, text, fadeRgba(color, alpha), fadeRgba(kHudOutlineEdge, alpha), sx, sy, gfx::xScale(),
+                          1.0f);
     }
 
 #ifdef __MWERKS__
@@ -744,8 +737,8 @@ namespace extra {
         // Clean floating 1px-shadowed tag above the CPU portrait (auto-fades after 2.5s).
         float tx = (b.x0 + b.x1) * 0.5f - drawW * 0.5f;
         float ty = ui::style::textYForCap(b.y0 + (bh - cap) * 0.5f, sc);
-        gfx::text(tx + xs, ty + 1.0f, label, fadeRgba(0x000000E4u, alpha), sx, sc);
-        gfx::text(tx, ty, label, fadeRgba(kHudTextPrimary, alpha), sx, sc);
+        gfx::textShadow(tx, ty, label, fadeRgba(kHudTextPrimary, alpha), fadeRgba(0x000000E4u, alpha), sx, sc, xs,
+                        1.0f);
     }
 
     void drawDialRayDot(float cx, float cy, float rx, float ry, float vx, float vy, float rayScale, float dotR,

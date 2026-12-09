@@ -66,8 +66,7 @@ namespace record {
         float centre = (zoneLeft + zoneRight) * 0.5f;
         float x = cx(centre) - width * 0.5f;
         float y = textYForCap(kBarCentreY - cap * 0.5f, scale);
-        boldText(x + gfx::xScale(), y + 1.0f, text, kShadow, sx, scale);
-        boldText(x, y, text, color, sx, scale);
+        gfx::textShadow(x, y, text, color, kShadow, sx, scale, gfx::xScale(), 1.0f);
     }
 
     static void drawDotLabel(float zoneLeft, float zoneRight, const char* text, gfx::Rgba textColor,
@@ -102,8 +101,7 @@ namespace record {
         }
         float tx = clusterX + dotSpan;
         float ty = textYForCap(kBarCentreY - cap * 0.5f, scale);
-        boldText(tx + gfx::xScale(), ty + 1.0f, text, kShadow, sx, scale);
-        boldText(tx, ty, text, textColor, sx, scale);
+        gfx::textShadow(tx, ty, text, textColor, kShadow, sx, scale, gfx::xScale(), 1.0f);
     }
 
     static void formatRecLabel(char* out, int cap, const char* prefix, u8 sideMask, u8 slotNum)

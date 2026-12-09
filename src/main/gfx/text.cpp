@@ -279,7 +279,7 @@ namespace gfx {
 #endif
     static float drawBatched(ms::CharWriter& w, float x, float y, const char* str, Rgba color, float sx, float sy,
                              bool tabular = false, bool draw = true, float maxW = 0.0f, Rgba shadowColor = 0u,
-                             float shDx = 0.0f, float shDy = 0.0f)
+                             float shDx = 0.0f, float shDy = 0.0f, u8 fxMode = 0u)
     {
         syncGlyphCache(w);
         float mx = w.m_104;
@@ -421,16 +421,17 @@ namespace gfx {
                     }
                 }
             }
-            bool hasShadow = shadowColor != 0u;
-            bool splitPasses = hasShadow && (sheetMask & (sheetMask - 1u)) != 0u;
+            u8 effFx = shadowColor != 0u ? (fxMode != 0u ? fxMode : 1u) : 0u;
+            bool splitPasses = effFx != 0u && (sheetMask & (sheetMask - 1u)) != 0u;
             int phases = splitPasses ? 2 : 1;
             u32 allSheets = sheetMask;
             for (int phase = 0; phase < phases; phase++)
             {
                 u32 rem = allSheets;
-                bool emitSh = hasShadow && (!splitPasses || phase == 0);
+                bool emitFx = effFx != 0u && (!splitPasses || phase == 0);
                 bool emitFg = !splitPasses || phase == 1;
-                u16 vertsPerGlyph = static_cast<u16>((emitSh && emitFg) ? 8u : 4u);
+                u16 fxVerts = effFx == 2u ? 16u : 4u;
+                u16 vertsPerGlyph = static_cast<u16>((emitFx ? fxVerts : 0u) + (emitFg ? 4u : 0u));
                 for (int pass = 0; rem != 0; pass++)
                 {
                     int sh = (phase == 0 && pass == 0) ? firstSheet : -1;
@@ -445,7 +446,7 @@ namespace gfx {
                     rem &= ~(1u << sh);
                     bindSheet(sh);
                     GXBegin(GX_QUADS, GX_VTXFMT0, static_cast<u16>(sheetCounts[sh] * vertsPerGlyph));
-                    if (emitSh)
+                    if (emitFx)
                     {
                         for (int i = 0; i < count; i++)
                         {
@@ -453,8 +454,21 @@ namespace gfx {
                             const Glyph& g = s_glyphCache->glyphs[codes[i] & 0x7Fu];
                             if (g.sheetIdx == sh)
                             {
-                                emitGlyphQuad(g, xs[i] + shDx, (isPct ? (y + 4.0f * sy) : y) + shDy, shadowColor,
-                                              isPct ? (drawSx * 0.8f) : drawSx, isPct ? (sy * 0.8f) : sy, mx, mw);
+                                float gx = xs[i];
+                                float gy = isPct ? (y + 4.0f * sy) : y;
+                                float gsx = isPct ? (drawSx * 0.8f) : drawSx;
+                                float gsy = isPct ? (sy * 0.8f) : sy;
+                                if (effFx == 2u)
+                                {
+                                    emitGlyphQuad(g, gx - shDx, gy, shadowColor, gsx, gsy, mx, mw);
+                                    emitGlyphQuad(g, gx + shDx, gy, shadowColor, gsx, gsy, mx, mw);
+                                    emitGlyphQuad(g, gx, gy - shDy, shadowColor, gsx, gsy, mx, mw);
+                                    emitGlyphQuad(g, gx, gy + shDy, shadowColor, gsx, gsy, mx, mw);
+                                }
+                                else
+                                {
+                                    emitGlyphQuad(g, gx + shDx, gy + shDy, shadowColor, gsx, gsy, mx, mw);
+                                }
                             }
                         }
                     }
@@ -733,8 +747,11 @@ namespace gfx {
         return tabularPass(x, y, str, color, scale, scale, true);
     }
 
-    float textTabularShadowFit(float x, float y, float maxW, const char* str, Rgba color, Rgba shadowColor,
-                               float scale, float shDx, float shDy)
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static float styledTextImpl(float x, float y, float maxW, const char* str, Rgba color, Rgba fxColor,
+                                float scaleX, float scaleY, float dx, float dy, bool tabular, u8 fxMode)
     {
         if (!fontLoaded() || str == NULL || *str == '\0')
         {
@@ -758,195 +775,78 @@ namespace gfx {
             if (allAscii && len <= kBatchChars)
             {
                 ensureTextGx(w);
-                TM_PERF_COUNT(kCountTexts, shadowColor != 0u ? 2u : 1u);
-                TM_PERF_COUNT(kCountChars, len * (shadowColor != 0u ? 2u : 1u));
-                return drawBatched(w, x, y, str, color, scale * xScale(), scale, true, true, maxW, shadowColor, shDx,
-                                   shDy);
+                u32 passes = fxColor == 0u ? 1u : (fxMode == 2u ? 5u : 2u);
+                TM_PERF_COUNT(kCountTexts, passes);
+                TM_PERF_COUNT(kCountChars, len * passes);
+                return drawBatched(w, x, y, str, color, scaleX * xScale(), scaleY, tabular, true, maxW, fxColor,
+                                   dx, dy, fxMode);
             }
         }
 #endif
-        float tw = maxW > 0.0f ? textTabularWidth(str, scale) : 0.0f;
-        float sx = (maxW > 0.0f && tw > maxW && tw > 0.0f) ? (scale * maxW / tw) : scale;
-        if (shadowColor != 0u)
+        float sx = scaleX;
+        if (maxW > 0.0f)
         {
-            textTabular(x + shDx, y + shDy, str, shadowColor, sx, scale);
+            float tw = tabular ? textTabularWidth(str, scaleX) : textWidth(str, scaleX);
+            if (tw > maxW && tw > 0.0f)
+            {
+                sx = scaleX * maxW / tw;
+            }
         }
-        return textTabular(x, y, str, color, sx, scale);
+        if (fxColor != 0u)
+        {
+            if (fxMode == 2u)
+            {
+                text(x - dx, y, str, fxColor, sx, scaleY);
+                text(x + dx, y, str, fxColor, sx, scaleY);
+                text(x, y - dy, str, fxColor, sx, scaleY);
+                text(x, y + dy, str, fxColor, sx, scaleY);
+            }
+            else if (tabular)
+            {
+                textTabular(x + dx, y + dy, str, fxColor, sx, scaleY);
+            }
+            else
+            {
+                text(x + dx, y + dy, str, fxColor, sx, scaleY);
+            }
+        }
+        return tabular ? textTabular(x, y, str, color, sx, scaleY) : text(x, y, str, color, sx, scaleY);
     }
-#pragma force_active reset
+#ifdef __MWERKS__
+#pragma dont_inline reset
 #endif
 
-#if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
-    static void emitOutlinedPasses(ms::CharWriter& w, float x, float y, float maxW, const char* str, Rgba color,
-                                   Rgba outlineColor, float scale, float ox, float oy, bool& handled, float& endX)
+    float textShadow(float x, float y, const char* str, Rgba color, Rgba shadowColor, float scaleX, float scaleY,
+                     float shDx, float shDy)
     {
-        handled = false;
-        syncGlyphCache(w);
-        float mx = w.m_104;
-        float mw = w.m_unknownFontWidthModifier;
-        float baseSx = scale * xScale();
-
-        float xs[kBatchChars];
-        u8 codes[kBatchChars];
-        u16 sheetCounts[kMaxSheets];
-        u32 sheetMask = 0;
-        int count = 0;
-        int totalChars = 0;
-        float curX = x;
-        for (const char* p = str; *p != '\0'; p++)
-        {
-            u8 c = static_cast<u8>(*p);
-            if (static_cast<u32>(c - kGlyphFirst) >= kGlyphCodes)
-            {
-                return;
-            }
-            u8 idx = static_cast<u8>(c - kGlyphFirst);
-            ensureGlyph(c);
-            const Glyph& g = s_glyphCache->glyphs[idx];
-            if (g.width != 0)
-            {
-                if (count >= kBatchChars || g.sheetIdx < 0)
-                {
-                    return;
-                }
-                int sh = g.sheetIdx;
-                if ((sheetMask & (1u << sh)) == 0)
-                {
-                    sheetMask |= (1u << sh);
-                    sheetCounts[sh] = 0;
-                }
-                xs[count] = curX;
-                codes[count] = idx;
-                sheetCounts[sh]++;
-                count++;
-            }
-            curX += mw * (baseSx * (static_cast<float>(g.advance) * mx));
-            totalChars++;
-        }
-        handled = true;
-        if (count == 0)
-        {
-            endX = curX;
-            return;
-        }
-        float sx = baseSx;
-        float measuredW = curX - x;
-        if (maxW > 0.0f && measuredW > maxW)
-        {
-            sx = baseSx * (maxW / measuredW);
-            curX = x;
-            int ci = 0;
-            for (const char* p = str; *p != '\0'; p++)
-            {
-                u8 idx = static_cast<u8>(static_cast<u8>(*p) - kGlyphFirst);
-                const Glyph& g = s_glyphCache->glyphs[idx];
-                if (g.width != 0)
-                {
-                    xs[ci++] = curX;
-                }
-                curX += mw * (sx * (static_cast<float>(g.advance) * mx));
-            }
-        }
-        endX = curX;
-
-        ensureTextGx(w);
-
-        // Pass 1: all 4 outline offsets before any fill pass (exact painter's order).
-        for (int phase = 0; phase < 2; phase++)
-        {
-            u32 rem = sheetMask;
-            volatile u32* loaded = reinterpret_cast<volatile u32*>(addrs::dol::kCharWriterTexCache);
-            int firstSheet = -1;
-            if (loaded[0] == 0)
-            {
-                u32 activeTex = loaded[1];
-                for (u32 sh = 0; sh < s_glyphCache->sheetCount; sh++)
-                {
-                    if ((rem & (1u << sh)) != 0
-                        && reinterpret_cast<u32>(s_glyphCache->sheets[sh].texture) == activeTex)
-                    {
-                        firstSheet = static_cast<int>(sh);
-                        break;
-                    }
-                }
-            }
-            for (int pass = 0; rem != 0; pass++)
-            {
-                int sh = firstSheet;
-                if (pass > 0 || sh < 0)
-                {
-                    sh = 0;
-                    while ((rem & (1u << sh)) == 0)
-                    {
-                        sh++;
-                    }
-                }
-                rem &= ~(1u << sh);
-                bindSheet(sh);
-                if (phase == 0)
-                {
-                    GXBegin(GX_QUADS, GX_VTXFMT0, static_cast<u16>(sheetCounts[sh] * 16));
-                    for (int i = 0; i < count; i++)
-                    {
-                        const Glyph& g = s_glyphCache->glyphs[codes[i]];
-                        if (g.sheetIdx == sh)
-                        {
-                            float gx = xs[i];
-                            emitGlyphQuad(g, gx - ox, y, outlineColor, sx, scale, mx, mw);
-                            emitGlyphQuad(g, gx + ox, y, outlineColor, sx, scale, mx, mw);
-                            emitGlyphQuad(g, gx, y - oy, outlineColor, sx, scale, mx, mw);
-                            emitGlyphQuad(g, gx, y + oy, outlineColor, sx, scale, mx, mw);
-                        }
-                    }
-                }
-                else
-                {
-                    GXBegin(GX_QUADS, GX_VTXFMT0, static_cast<u16>(sheetCounts[sh] * 4));
-                    for (int i = 0; i < count; i++)
-                    {
-                        const Glyph& g = s_glyphCache->glyphs[codes[i]];
-                        if (g.sheetIdx == sh)
-                        {
-                            emitGlyphQuad(g, xs[i], y, color, sx, scale, mx, mw);
-                        }
-                    }
-                }
-            }
-        }
-        TM_PERF_COUNT(kCountTexts, 5);
-        TM_PERF_COUNT(kCountChars, static_cast<u32>(totalChars) * 5u);
+        return styledTextImpl(x, y, 0.0f, str, color, shadowColor, scaleX, scaleY, shDx, shDy, false, 1u);
     }
-#endif
+
+    float textShadowFit(float x, float y, float maxW, const char* str, Rgba color, Rgba shadowColor, float scale,
+                        float shDx, float shDy)
+    {
+        return styledTextImpl(x, y, maxW, str, color, shadowColor, scale, scale, shDx, shDy, false, 1u);
+    }
+
+    float textTabularShadowFit(float x, float y, float maxW, const char* str, Rgba color, Rgba shadowColor,
+                               float scale, float shDx, float shDy)
+    {
+        return styledTextImpl(x, y, maxW, str, color, shadowColor, scale, scale, shDx, shDy, true, 1u);
+    }
 
     float textOutlinedFit(float x, float y, float maxW, const char* str, Rgba color, Rgba outlineColor, float scale,
                           float ox, float oy)
     {
-        if (!fontLoaded() || str == NULL || *str == '\0')
-        {
-            return x;
-        }
-#if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
-        ms::CharWriter& w = writer();
-        w.m_font = kSystemFont;
-        if (s_glyphCache != NULL && !w.m_isFixedWidth && w._76[0] == 0 && w.m_edgeWidth == 0.0f && !TM_PERF_LEGACY())
-        {
-            bool handled = false;
-            float endX = x;
-            emitOutlinedPasses(w, x, y, maxW, str, color, outlineColor, scale, ox, oy, handled, endX);
-            if (handled)
-            {
-                return endX;
-            }
-        }
-#endif
-        float textW = maxW > 0.0f ? textWidth(str, scale) : 0.0f;
-        float sx = (maxW > 0.0f && textW > maxW && textW > 0.0f) ? (scale * maxW / textW) : scale;
-        text(x - ox, y, str, outlineColor, sx, scale);
-        text(x + ox, y, str, outlineColor, sx, scale);
-        text(x, y - oy, str, outlineColor, sx, scale);
-        text(x, y + oy, str, outlineColor, sx, scale);
-        return text(x, y, str, color, sx, scale);
+        return styledTextImpl(x, y, maxW, str, color, outlineColor, scale, scale, ox, oy, false, 2u);
     }
+
+    float textOutlined(float x, float y, const char* str, Rgba color, Rgba outlineColor, float scaleX, float scaleY,
+                       float ox, float oy)
+    {
+        return styledTextImpl(x, y, 0.0f, str, color, outlineColor, scaleX, scaleY, ox, oy, false, 2u);
+    }
+#pragma force_active reset
+#endif
 
     float displayText(float x, float y, const char* str, Rgba topColor, Rgba botColor, float scaleX, float scaleY,
                       float edgeWidth, Rgba edgeColor)

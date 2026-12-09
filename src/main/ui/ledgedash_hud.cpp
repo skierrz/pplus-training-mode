@@ -69,11 +69,7 @@ namespace ui {
     static void drawOutlined(float x, float y, const char* s, gfx::Rgba col, gfx::Rgba outCol, float sx, float sy,
                              float xs)
     {
-        gfx::text(x - xs, y, s, outCol, sx, sy);
-        gfx::text(x + xs, y, s, outCol, sx, sy);
-        gfx::text(x, y - 1.0f, s, outCol, sx, sy);
-        gfx::text(x, y + 1.0f, s, outCol, sx, sy);
-        gfx::text(x, y, s, col, sx, sy);
+        gfx::textOutlined(x, y, s, col, outCol, sx, sy, xs, 1.0f);
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -483,15 +479,13 @@ namespace ui {
                 float lw = gfx::textWidth(kRowLabels[r], lblSc);
                 float lx = pcx - lw * 0.5f;
                 float ly = style::textYForCap(ry + 2.5f, lblSc);
-                gfx::text(lx + xs, ly + 1.0f, kRowLabels[r], shCol, lblSc, lblSc);
-                gfx::text(lx, ly, kRowLabels[r], lblCol, lblSc, lblSc);
+                gfx::textShadow(lx, ly, kRowLabels[r], lblCol, shCol, lblSc, lblSc, xs, 1.0f);
 
                 float vw = gfx::textWidth(rowVals[r], valSc);
                 float sx = (vw > maxW && vw > 0.0f) ? (valSc * maxW / vw) : valSc;
                 float vx = pcx - (vw > maxW ? maxW : vw) * 0.5f;
                 float vy = style::textYForCap(ry + 15.5f, valSc);
-                gfx::text(vx + xs, vy + 1.0f, rowVals[r], shCol, sx, valSc);
-                gfx::text(vx, vy, rowVals[r], style::scaleAlpha(rowCols[r], alpha), sx, valSc);
+                gfx::textShadow(vx, vy, rowVals[r], style::scaleAlpha(rowCols[r], alpha), shCol, sx, valSc, xs, 1.0f);
             }
         }
 #endif
