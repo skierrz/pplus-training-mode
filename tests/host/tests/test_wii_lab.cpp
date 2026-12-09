@@ -1093,3 +1093,62 @@ TEST(wii_lab, minimal_alt_press_z_action_swallow_and_cstick_custom_di_gate)
 
     teardownLab();
 }
+
+TEST(wii_lab, stick_and_cstick_release_waits_survive_apply_hiding)
+{
+    setupLab();
+    gfPadStatus pads[iface::kPadCount];
+    initLabPads(pads, 1u << 0, gfPadType::GCC);
+    host::fakes::setPlayerPort(0, 0);
+    setPad(pads[0], 0);
+    stepBoth(pads);
+
+    // 1. Open menu, hold stick right, then close menu with Start:
+    //    stickWaitMask MUST stay armed across frames while stick stays deflected (C2 fix),
+    //    and clear only once stick actually returns to neutral!
+    setPad(pads[0], game::kPadStart);
+    stepBoth(pads);
+    CHECK(lab_uut::menuOpen());
+    setPad(pads[0], 0);
+    stepBoth(pads);
+    setPad(pads[0], game::kPadStart, 80, 0);
+    stepBoth(pads);
+    CHECK(!lab_uut::menuOpen());
+    for (int f = 0; f < 3; f++)
+    {
+        setPad(pads[0], 0, 80, 0);
+        lab_uut::onPads(iface::kPadsSystem, pads);
+        CHECK_EQ(0, static_cast<int>(pads[0].m_stickX)); // still hidden while deflected
+        setPad(pads[0], 0, 80, 0);
+        lab_uut::onPads(iface::kPadsGame, pads);
+        CHECK_EQ(0, static_cast<int>(pads[0].m_stickX)); // still hidden in game phase too
+    }
+    // Return stick to neutral -> wait clears; next deflection passes through cleanly.
+    pads[0].m_stickX = 0;
+    stepBoth(pads);
+    pads[0].m_stickX = 80;
+    lab_uut::onPads(iface::kPadsSystem, pads);
+    CHECK_EQ(80, static_cast<int>(pads[0].m_stickX));
+
+    // 2. latchResetActionGuard with deflected C-stick keeps C-stick suppressed until neutral.
+    pads[0].m_stickX = 0;
+    pads[0].m_subStickY = -90;
+    stepBoth(pads);
+    lab_uut::latchResetActionGuard(0);
+    for (int f = 0; f < 3; f++)
+    {
+        pads[0].m_subStickY = -90;
+        lab_uut::onPads(iface::kPadsSystem, pads);
+        CHECK_EQ(0, static_cast<int>(pads[0].m_subStickY));
+        pads[0].m_subStickY = -90;
+        lab_uut::onPads(iface::kPadsGame, pads);
+        CHECK_EQ(0, static_cast<int>(pads[0].m_subStickY));
+    }
+    pads[0].m_subStickY = 0;
+    stepBoth(pads);
+    pads[0].m_subStickY = -90;
+    lab_uut::onPads(iface::kPadsSystem, pads);
+    CHECK_EQ(-90, static_cast<int>(pads[0].m_subStickY));
+
+    teardownLab();
+}

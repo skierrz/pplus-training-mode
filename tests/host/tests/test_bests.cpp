@@ -778,24 +778,19 @@ TEST(per_char_bests, v2_sd_persistence_v1_upgrade_newer_guard_and_reset_and_save
     CHECK_EQ(0u, drills::getPerCharBest(&s4, drills::kDrillWavedash, kGmFox));
     CHECK_EQ(0u, drills::getPerCharBest(&s4, drills::kBestSlotMaxCombo, kGmFox));
 
-    // Direct unlocked resetAndSave() returns false when busy, and true when idle.
+    // resetAndSave() while a prior PB write is in flight queues an automatic retry
+    // so update() flushes the reset write once the in-flight write finishes.
     drills::recordPerCharBest(&s4, drills::kDrillLCancel, kGmFox, 17);
     host::card::setDelay(5);
     menu::bests::save(s4);
-    CHECK(!menu::bests::resetAndSave(s4)); // busy: another write in flight
+    CHECK(menu::bests::resetAndSave(s4)); // queued behind in-flight write
     CHECK_EQ(1u, s4.resetBestsPending);
-    for (int i = 0; i < 16; i++)
+    for (int i = 0; i < 32; i++)
     {
         menu::bests::update();
     }
-    // Previous non-reset write finished without clearing resetBestsPending!
-    CHECK_EQ(1u, s4.resetBestsPending);
     host::card::setDelay(0);
-    CHECK(menu::bests::resetAndSave(s4));
-    for (int i = 0; i < 4; i++)
-    {
-        menu::bests::update();
-    }
+    // Queued reset write automatically flushed after the first write completed!
     CHECK_EQ(0u, s4.resetBestsPending);
     drills::Session& s5 = bootMenu();
     CHECK_EQ(0u, s5.best[drills::kDrillLCancel]);

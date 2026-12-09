@@ -133,6 +133,7 @@ namespace game {
 
     struct Ledgedash {
         s32 done;        // tracker frame it finished, kNoFrame if none yet
+        u32 seq;         // monotonic non-zero completion counter (0 = none/synthetic)
         s8 player;
         u8 count;        // cells[0..count)
         s16 galint;      // intangible frames left when it could act on the ground

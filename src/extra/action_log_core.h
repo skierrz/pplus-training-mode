@@ -360,53 +360,64 @@ namespace extra {
         }
         if (s.activeExchange)
         {
-            if (s.actFrame[0] < 0 && act0)
-            {
-                s.actFrame[0] = frame;
-            }
-            if (s.actFrame[1] < 0 && act1)
-            {
-                s.actFrame[1] = frame;
-            }
-            if (s.actFrame[0] >= 0 && s.actFrame[1] >= 0)
-            {
-                s32 diff = s.actFrame[1] - s.actFrame[0];
-                if (diff > -60 && diff < 60)
-                {
-                    s.advantage = static_cast<s16>(diff);
-                    s.hasAdvantage = 1;
-                }
-                s.activeExchange = 0;
-            }
-            else if (s.actFrame[0] >= 0 && !act1)
-            {
-                s32 diff = frame - s.actFrame[0] + 1;
-                if (diff < 60)
-                {
-                    s.advantage = static_cast<s16>(diff);
-                    s.hasAdvantage = 1;
-                }
-                if (c0 == kSf6Empty)
-                {
-                    c0 = kSf6Gap;
-                }
-            }
-            else if (s.actFrame[1] >= 0 && !act0)
-            {
-                s32 diff = -(frame - s.actFrame[1] + 1);
-                if (diff > -60)
-                {
-                    s.advantage = static_cast<s16>(diff);
-                    s.hasAdvantage = 1;
-                }
-                if (c1 == kSf6Empty)
-                {
-                    c1 = kSf6Gap;
-                }
-            }
-            else if (frame - s.exchangeFrame > 180)
+            if (frame < s.exchangeFrame || frame - s.exchangeFrame > 180)
             {
                 s.activeExchange = 0;
+            }
+            else
+            {
+                if (s.actFrame[0] < 0 && act0)
+                {
+                    s.actFrame[0] = frame;
+                }
+                if (s.actFrame[1] < 0 && act1)
+                {
+                    s.actFrame[1] = frame;
+                }
+                if (s.actFrame[0] >= 0 && s.actFrame[1] >= 0)
+                {
+                    s32 diff = s.actFrame[1] - s.actFrame[0];
+                    if (diff > -60 && diff < 60)
+                    {
+                        s.advantage = static_cast<s16>(diff);
+                        s.hasAdvantage = 1;
+                    }
+                    s.activeExchange = 0;
+                }
+                else if (s.actFrame[0] >= 0 && !act1)
+                {
+                    s32 diff = frame - s.actFrame[0] + 1;
+                    if (diff < 60)
+                    {
+                        s.advantage = static_cast<s16>(diff);
+                        s.hasAdvantage = 1;
+                        if (c0 == kSf6Empty)
+                        {
+                            c0 = kSf6Gap;
+                        }
+                    }
+                    else
+                    {
+                        s.activeExchange = 0;
+                    }
+                }
+                else if (s.actFrame[1] >= 0 && !act0)
+                {
+                    s32 diff = -(frame - s.actFrame[1] + 1);
+                    if (diff > -60)
+                    {
+                        s.advantage = static_cast<s16>(diff);
+                        s.hasAdvantage = 1;
+                        if (c1 == kSf6Empty)
+                        {
+                            c1 = kSf6Gap;
+                        }
+                    }
+                    else
+                    {
+                        s.activeExchange = 0;
+                    }
+                }
             }
         }
 

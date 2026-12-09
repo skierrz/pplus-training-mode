@@ -646,6 +646,24 @@ TEST(hud_layout, ledgedash_hud_dismisses_on_mode_switch_until_new_attempt)
     host::fakes::setTrackerFrame(220 + 240);
     CHECK(!ui::ledgedashHudVisible());
     host::fakes::setFrozen(false);
+
+    // H8: ledgedashHudReset clears dismiss latch across savestate frame collisions,
+    // and ledgedashHudSyncDismiss prevents same-frame self-dismissal of a fresh seq.
+    seedLedgedash(50, true, false);
+    host::fakes::ledgedash().seq = 7u;
+    ui::ledgedashHudReset();
+    CHECK(ui::ledgedashHudVisible());
+    ui::menuScratch()[ui::kLedgeDismissScratchOffset]++;
+    ui::ledgedashHudSyncDismiss();
+    CHECK(!ui::ledgedashHudVisible());
+    // Brand-new ledgedash finishing on the EXACT same frame with next seq stays visible.
+    host::fakes::ledgedash().seq = 8u;
+    CHECK(ui::ledgedashHudVisible());
+    // Dismiss seq 8, then reset (savestate load): seq 8 on same frame is visible again.
+    ui::ledgedashHudDismiss();
+    CHECK(!ui::ledgedashHudVisible());
+    ui::ledgedashHudReset();
+    CHECK(ui::ledgedashHudVisible());
 }
 
 TEST(hud_layout, every_piece_is_inside_the_room_kept_for_it)

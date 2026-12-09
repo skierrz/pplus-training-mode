@@ -456,3 +456,24 @@ TEST(action_log, live_move_frame_data_card_latches_and_formats)
     formatMoveFrameCard(card, buf, sizeof(buf));
     CHECK_STR("Grab  Grab 7-8  XLU 1-4  Tot 30", buf);
 }
+
+TEST(action_log, sf6_exchange_timeout_closes_gap_on_long_unactionable_opponent)
+{
+    using namespace tm::extra;
+    using namespace tm::game;
+    Sf6StripState sf;
+    sf6ResetState(sf);
+    s32 f = 100;
+    // Frame 100: P1 strikes CPU into hitstun (exchange begins).
+    sf6PushDualFrame(sf, f++, kStatusAttackS3, false, true, false, kStatusDamage, false, false, true);
+    CHECK_EQ(1, static_cast<int>(sf.activeExchange));
+    // Frame 101: P1 returns to neutral Wait while CPU remains unactionable (e.g., KO/Dead).
+    for (int i = 0; i < 65; i++)
+    {
+        sf6PushDualFrame(sf, f++, kStatusWait, true, false, false, kStatusDead, false, false, false);
+    }
+    // Exchange must close once diff >= 60 (no eternal emerald green neutral gap!).
+    CHECK_EQ(0, static_cast<int>(sf.activeExchange));
+    u8 latestP0 = sf6CellKind(sf6CellAt(sf, 0, static_cast<int>(sf.filled) - 1));
+    CHECK_EQ(static_cast<int>(kSf6Empty), static_cast<int>(latestP0));
+}

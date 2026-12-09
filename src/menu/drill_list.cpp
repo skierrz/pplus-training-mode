@@ -749,7 +749,7 @@ namespace list {
         const Raw& in = s_sys[s_owner];
         if (browser::isOpen())
         {
-            if (!in.connected || s_waitRelease[s_owner])
+            if (!browser::pendingStart() && (!in.connected || s_waitRelease[s_owner]))
             {
                 return;
             }
@@ -839,6 +839,7 @@ namespace list {
                     close(map.backName);
                     s_releaseMask[s_owner] &= ~backMask;
                     sound(game::kSoundBack);
+                    rebuildIfNeeded();
                     TM_LOG("drills: hold %s -> CSS BACK hold gauge\n", map.backName);
                 }
                 return;

@@ -147,6 +147,7 @@ namespace extra {
     // hit's, then one per smash DI.
     struct Trail {
         s32 entryId;
+        u32 lastFrame;
         s32 n;
         float xy[kTrail][2];
     };
@@ -155,6 +156,7 @@ namespace extra {
     // unreadable; cleared in diReset() and on entry change / hitlag end).
     struct CStickTrack {
         s32 entryId;
+        u32 lastFrame;
         int lastHitlag;
         s8 prevCx, prevCy;
         bool valid;
@@ -188,13 +190,20 @@ namespace extra {
         s16 xy[kGuideMaxPts][2];
     };
 
+    enum GuidePhase {
+        kGuideIdle = 0,
+        kGuideHitlag = 1,
+        kGuideFlight = 2,
+        kGuideFading = 3
+    };
+
     // Per-fighter hitstun-cached background DI guides (~1.85 KiB/fighter in Network heap).
     struct FighterGuideCache {
         s32 entryId;
         u32 lastFrame;
         int initialHitstun;
         int lastHitstun;
-        u8 active;
+        u8 phase; // GuidePhase
         u8 fadeTicks;
         u8 launchedGrounded;
         u8 guideMask;
@@ -991,7 +1000,7 @@ namespace extra {
     static void clearGuideCache(FighterGuideCache& gc)
     {
         gc.lastFrame = 0u;
-        gc.active = 0u;
+        gc.phase = kGuideIdle;
         gc.fadeTicks = 0u;
         gc.initialHitstun = 0;
         gc.lastHitstun = 0;
@@ -1022,7 +1031,8 @@ namespace extra {
     // so Survival always sits above No-DI and Combo when overlapping.
     static void drawCachedGuides(const FighterGuideCache& gc, int hitstun, u8 cbMode)
     {
-        float aScale = diGuideAlphaScale(hitstun, gc.initialHitstun, gc.active != 0u, gc.fadeTicks);
+        bool live = (gc.phase == kGuideHitlag || gc.phase == kGuideFlight);
+        float aScale = diGuideAlphaScale(hitstun, gc.initialHitstun, live, gc.fadeTicks);
         if (aScale <= 0.02f)
         {
             return;
@@ -1165,11 +1175,13 @@ namespace extra {
         float ecbLift = within(rawLift, 0.0f, 40.0f) ? rawLift : 0.0f;
         if (t != NULL)
         {
-            if (t->entryId != ref.entryId || hitlag <= 0)
+            bool trailGap = !simPaused && t->lastFrame != 0u && (curFrame < t->lastFrame || curFrame > t->lastFrame + 2u);
+            if (t->entryId != ref.entryId || hitlag <= 0 || trailGap)
             {
                 t->entryId = ref.entryId;
                 t->n = 0;
             }
+            t->lastFrame = curFrame;
             float wy = s.y + ecbLift;
             if (hitlag > 0 && t->n < kTrail && (t->n == 0 || t->xy[t->n - 1][0] != s.x || t->xy[t->n - 1][1] != wy))
             {
@@ -1181,7 +1193,8 @@ namespace extra {
         if (net != NULL && !partner && ref.playerNo >= 0 && ref.playerNo < game::kMaxFighters)
         {
             CStickTrack& ct = net->cstick[ref.playerNo];
-            if (ct.entryId != ref.entryId || hitlag <= 0)
+            bool csGap = !simPaused && ct.lastFrame != 0u && (curFrame < ct.lastFrame || curFrame > ct.lastFrame + 2u);
+            if (ct.entryId != ref.entryId || hitlag <= 0 || csGap)
             {
                 ct.entryId = ref.entryId;
                 ct.lastHitlag = 0;
@@ -1189,16 +1202,17 @@ namespace extra {
                 ct.prevCy = 0;
                 ct.valid = false;
             }
+            ct.lastFrame = curFrame;
         }
         if (gc != NULL)
         {
-            bool gapReset = !simPaused && gc->lastFrame != 0u && curFrame > gc->lastFrame + 2u;
+            bool gapReset = !simPaused && gc->lastFrame != 0u && (curFrame < gc->lastFrame || curFrame > gc->lastFrame + 2u);
             if (gc->entryId != ref.entryId || diGuides == main::kDiGuideOff || gc->guideMask != diGuides || gapReset)
             {
                 gc->entryId = ref.entryId;
                 clearGuideCache(*gc);
             }
-            if (gc->active != 0u || gc->fadeTicks > 0u)
+            if (gc->phase != kGuideIdle)
             {
                 gc->lastFrame = curFrame;
             }
@@ -1206,11 +1220,11 @@ namespace extra {
         if (hitstun <= 0 || gravity == NULL || damage == NULL)
         {
             // Hitstun just ended: run brief 6f quick-fade on any cached guides, then clear.
-            if (gc != NULL && (gc->active != 0u || gc->fadeTicks > 0u))
+            if (gc != NULL && gc->phase != kGuideIdle)
             {
-                if (gc->active != 0u)
+                if (gc->phase != kGuideFading)
                 {
-                    gc->active = 0u;
+                    gc->phase = kGuideFading;
                     gc->fadeTicks = kDiGuideFadeFrames;
                 }
                 drawCachedGuides(*gc, 0, cbMode);
@@ -1293,14 +1307,18 @@ namespace extra {
         if (hitlag <= 0)
         {
             // Launched: replay cached whisper-thin guides (~0.01ms) behind slim Live DI.
-            if (gc != NULL && (gc->active != 0u || gc->fadeTicks > 0u))
+            if (gc != NULL && gc->phase != kGuideIdle)
             {
+                if (gc->phase == kGuideHitlag)
+                {
+                    gc->phase = kGuideFlight;
+                }
                 if (!body.ground)
                 {
                     gc->launchedGrounded = 0u;
                 }
                 int status = game::fighterStatus(m);
-                if (gc->active != 0u
+                if (gc->phase == kGuideFlight
                     && diGuideShouldTerminate(hitstun, gc->lastHitstun, body.ground, gc->launchedGrounded != 0u, status))
                 {
                     if (gc->lastHitstun > 0 && hitstun > gc->lastHitstun)
@@ -1309,13 +1327,13 @@ namespace extra {
                     }
                     else
                     {
-                        gc->active = 0u;
+                        gc->phase = kGuideFading;
                         gc->fadeTicks = kDiGuideFadeFrames;
                     }
                 }
                 gc->lastHitstun = hitstun;
                 drawCachedGuides(*gc, hitstun, cbMode);
-                if (!simPaused && gc->active == 0u && gc->fadeTicks > 0u)
+                if (!simPaused && gc->phase == kGuideFading && gc->fadeTicks > 0u)
                 {
                     gc->fadeTicks--;
                     if (gc->fadeTicks == 0u)
@@ -1374,7 +1392,7 @@ namespace extra {
                 clearGuideCache(*gc);
                 gc->entryId = ref.entryId;
                 gc->lastFrame = curFrame;
-                gc->active = 1u;
+                gc->phase = kGuideHitlag;
                 gc->fadeTicks = 0u;
                 gc->initialHitstun = hitstun;
                 gc->lastHitstun = hitstun;

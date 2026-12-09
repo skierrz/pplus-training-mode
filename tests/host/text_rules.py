@@ -66,7 +66,7 @@ LOG_CALLS = {
     "sceneIs", "game::sceneIs",
     "makePath", "start",
     "release", "cpu::release", "unsilence", "unregisterSlot", "cancel", "requestRestore", "restarted",
-    "dumpTable", "notLoaded", "unload", "open", "close",
+    "dumpTable", "notLoaded", "unload", "open", "close", "tell",
     "perf::announce",
 }
 LOG_CALLS_IN = {}

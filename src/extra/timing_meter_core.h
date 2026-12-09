@@ -128,7 +128,9 @@ namespace extra {
         u8 wdHoldPressCount;
         s16 wdSquatFrames;
         s16 wdSquatLen;
+        s16 wdHoldSquatLen;
         s32 wdSquatStartFrame;
+        s32 wdHoldSquatStartFrame;
         s32 wdAirStartFrame;
         s32 wdPressFrames[4];
         s32 wdHoldPressFrames[4];
@@ -264,6 +266,7 @@ namespace extra {
         if (in.mode != kTmModeLCancel && in.mode != kTmModeWavedash)
         {
             st.lcInAerial = 0;
+            st.lcLandingListen = 0;
             st.wdPhase = 0;
             st.actTracking = 0;
             st.holdFrames = 0;
@@ -284,6 +287,7 @@ namespace extra {
             st.lcInAerial = 0;
             st.lcPressed = 0;
             st.lcEarlyExpired = 0;
+            st.lcLandingListen = 0;
             st.wdPhase = 0;
             st.actTracking = 0;
         }
@@ -437,6 +441,7 @@ namespace extra {
         else if (!wantLc)
         {
             st.lcInAerial = 0;
+            st.lcLandingListen = 0;
         }
 
         // ---- 2. Wavedash tracking (JumpSquat 0x0A -> Jump 0x0B -> EscapeAir 0x21 -> 0x19) ----
@@ -495,6 +500,8 @@ namespace extra {
                     }
                     if (dy < kTmPlatformDeltaY)
                     {
+                        st.wdHoldSquatStartFrame = st.wdSquatStartFrame;
+                        st.wdHoldSquatLen = st.wdSquatLen;
                         st.wdHoldPressCount = st.wdPressCount;
                         for (int pi = 0; pi < static_cast<int>(st.wdPressCount); pi++)
                         {
@@ -522,6 +529,13 @@ namespace extra {
                 {
                     if (e.status != game::kStatusItemThrow)
                     {
+                        st.wdHoldSquatStartFrame = st.wdSquatStartFrame;
+                        st.wdHoldSquatLen = st.wdSquatLen;
+                        st.wdHoldPressCount = st.wdPressCount;
+                        for (int pi = 0; pi < static_cast<int>(st.wdPressCount); pi++)
+                        {
+                            st.wdHoldPressFrames[pi] = st.wdPressFrames[pi];
+                        }
                         tmStartHold(st, kTmKindWavedash, kTmOutcomeMiss, st.wdDelay, 1.0f, kTmColRed, kTmHoldFrames, 0);
                     }
                     st.wdPhase = 0;
@@ -560,6 +574,14 @@ namespace extra {
                 if ((in.status != game::kStatusJump && in.status != game::kStatusFall)
                     || in.frame < st.wdAirStartFrame
                     || (static_cast<u32>(in.frame) - static_cast<u32>(st.wdAirStartFrame)) > 10u)
+                {
+                    st.wdPhase = 0;
+                }
+            }
+            else if (st.wdPhase == 3)
+            {
+                if (in.status != game::kStatusEscapeAir || in.frame < st.wdAirStartFrame
+                    || (static_cast<u32>(in.frame) - static_cast<u32>(st.wdAirStartFrame)) > 60u)
                 {
                     st.wdPhase = 0;
                 }

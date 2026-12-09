@@ -694,4 +694,14 @@ TEST(replay_takeover, stream_d_ergonomics_markers_divergence_and_live_start)
     CHECK(game::replayShouldShowInBrowser(600u, false));
     CHECK(!game::replayShouldShowInBrowser(1799u, true));
     CHECK(game::replayShouldShowInBrowser(1800u, true));
+
+    // Combo extension status coverage for Auto-Retry "Combo Drops" (grabs, knockdown, bury, footstool).
+    CHECK(game::replayIsComboExtensionStatus(0x00, 1));    // hitstun > 0
+    CHECK(game::replayIsComboExtensionStatus(0x3E, 0));    // CaptureWait (grabbed)
+    CHECK(game::replayIsComboExtensionStatus(0x4D, 0));    // DownWait (knockdown)
+    CHECK(game::replayIsComboExtensionStatus(0x70, 0));    // TreadDamageAir (footstool)
+    CHECK(game::replayIsComboExtensionStatus(0xC7, 0));    // Bury
+    CHECK(game::replayIsComboExtensionStatus(0x5A, 0));    // FuraFura (shield break)
+    CHECK(!game::replayIsComboExtensionStatus(0x00, 0));   // Wait
+    CHECK(!game::replayIsComboExtensionStatus(0x0E, 0));   // Fall
 }

@@ -50,6 +50,9 @@ namespace osd {
 
     static int s_position = kPositionSides;
     static u32 s_seq = 0;
+#ifdef __MWERKS__
+    static u32 s_occFrame = 0xFFFFFFFFu;
+#endif
 
     struct Message {
         bool used;
@@ -106,6 +109,9 @@ namespace osd {
     void reset()
     {
         s_seq = 0;
+#ifdef __MWERKS__
+        s_occFrame = 0xFFFFFFFFu;
+#endif
         if (s_messages == NULL)
         {
             return;
@@ -650,7 +656,6 @@ namespace osd {
             return 1.0f;
         }
 #ifdef __MWERKS__
-        static u32 s_occFrame = 0xFFFFFFFFu;
         static int s_occCount = 0;
         static float s_occX[game::kMaxFighters];
         static float s_occY[game::kMaxFighters];

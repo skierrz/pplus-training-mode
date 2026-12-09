@@ -18,9 +18,15 @@ namespace ui {
 
     enum { kStickDeadZone = 40 };
 
+    enum UpgradeModalPhase {
+        kUpgradeWaitNeutral = 0,
+        kUpgradeReady = 1,
+        kUpgradeConfirmed = 2
+    };
+
     static u8 s_cursor = 0;
     static u8 s_ctrlType = 0;
-    static u8 s_waitNeutral = 1;
+    static u8 s_phase = kUpgradeWaitNeutral;
     static u8 s_dirHeld = 0;
     static ModalAnim s_anim;
 
@@ -28,7 +34,7 @@ namespace ui {
     {
         s_cursor = 0;
         s_ctrlType = 0;
-        s_waitNeutral = 1;
+        s_phase = kUpgradeWaitNeutral;
         s_dirHeld = 0;
         modalAnimReset(s_anim);
         if (storage::settingsUpgradePending())
@@ -46,16 +52,21 @@ namespace ui {
     {
         if (!storage::settingsUpgradePending())
         {
+            s_phase = kUpgradeWaitNeutral;
             return false;
         }
         s_ctrlType = static_cast<u8>(in.controllerType < 4 ? in.controllerType : 0);
-        if (s_waitNeutral)
+        if (s_phase == kUpgradeWaitNeutral)
         {
             if (in.held == 0 && in.stickX > -kStickDeadZone && in.stickX < kStickDeadZone
                 && in.stickY > -kStickDeadZone && in.stickY < kStickDeadZone)
             {
-                s_waitNeutral = 0;
+                s_phase = kUpgradeReady;
             }
+            return false;
+        }
+        if (s_phase != kUpgradeReady)
+        {
             return false;
         }
         bool up = (in.held & game::kPadDUp) != 0 || in.stickY > kStickDeadZone;
@@ -80,6 +91,7 @@ namespace ui {
         u32 confirmBits = game::padMap(in.controllerType).confirm | game::kPadA;
         if ((in.pressed & confirmBits) != 0)
         {
+            s_phase = kUpgradeConfirmed;
             menuSound(game::kSoundConfirm);
             storage::settingsUpgradeApply(s_cursor);
             modalAnimClose(s_anim);

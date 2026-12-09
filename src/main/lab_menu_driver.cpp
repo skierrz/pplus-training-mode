@@ -89,11 +89,18 @@ namespace lab {
     {
         g_resetLabel[0] = 0;
         record::clearDeleteConfirm();
+        ui::pages::clearResetDataConfirm();
         const ui::MenuScope* sc = ui::menuScope();
         if (sc != NULL && sc->clearCustomConfirm != NULL)
         {
             sc->clearCustomConfirm();
         }
+    }
+
+    static void clearCatHold(MatchPadState& st)
+    {
+        st.nextCatHold = 0;
+        st.nextCatUsedFast = false;
     }
 
     // labelKind: 0 = "C-Stick / A", 1 = "Aiming...", 2 = "Locked".
@@ -299,6 +306,7 @@ namespace lab {
                                    : NULL)
             != 0u)
         {
+            clearCatHold(st);
             return;
         }
         if (st.openStart && detail::firstPadPort(st.sys, 0) >= 0)
@@ -420,6 +428,7 @@ namespace lab {
                     setDiPickState(st, false, pressA ? 2 : 0);
                     ui::menuSound(pressA ? game::kSoundConfirm : game::kSoundMove);
                 }
+                clearCatHold(st);
                 return;
             }
         }
@@ -481,6 +490,7 @@ namespace lab {
         {
             if (swapGridOpen)
             {
+                clearCatHold(st);
                 u32 res = main::extraFighterSwapGrid(main::kSwapGridStep, &in);
                 if (res == 2u)
                 {
@@ -494,6 +504,7 @@ namespace lab {
                 if ((row == 0 || row == 2)
                     && main::extraFighterSwapGrid(row == 0 ? main::kSwapGridOpenP1 : main::kSwapGridOpenCpu, NULL) != 0u)
                 {
+                    clearCatHold(st);
                     return;
                 }
             }

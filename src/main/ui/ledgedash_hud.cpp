@@ -30,6 +30,25 @@ namespace ui {
 
     static u8 s_seenDismissGen = 0;
     static s32 s_dismissedDone = game::kNoFrame;
+    static u32 s_dismissedSeq = 0;
+
+    void ledgedashHudReset()
+    {
+        s_seenDismissGen = menuScratch()[kLedgeDismissScratchOffset];
+        s_dismissedDone = game::kNoFrame;
+        s_dismissedSeq = 0;
+    }
+
+    void ledgedashHudDismiss()
+    {
+        s_seenDismissGen = menuScratch()[kLedgeDismissScratchOffset];
+        const game::Ledgedash* lp = game::lastLedgedash();
+        if (lp != NULL)
+        {
+            s_dismissedDone = lp->done;
+            s_dismissedSeq = lp->seq;
+        }
+    }
 
     // Maps Ledgedash cell types to unified Layer 2 ActionStateColor tokens.
     static const u8 kCellStates[game::kCellTypes] = {
@@ -61,6 +80,21 @@ namespace ui {
 #endif
 #endif
 
+    void ledgedashHudSyncDismiss()
+    {
+        u8 gen = menuScratch()[kLedgeDismissScratchOffset];
+        if (gen != s_seenDismissGen)
+        {
+            s_seenDismissGen = gen;
+            const game::Ledgedash* lp = game::lastLedgedash();
+            if (lp != NULL)
+            {
+                s_dismissedDone = lp->done;
+                s_dismissedSeq = lp->seq;
+            }
+        }
+    }
+
     bool ledgedashHudVisible()
     {
         const game::Ledgedash* lp = game::lastLedgedash();
@@ -74,8 +108,16 @@ namespace ui {
         {
             s_seenDismissGen = gen;
             s_dismissedDone = l.done;
+            s_dismissedSeq = l.seq;
         }
-        if (l.done == s_dismissedDone)
+        if (l.seq != 0u)
+        {
+            if (l.seq == s_dismissedSeq)
+            {
+                return false;
+            }
+        }
+        else if (l.done == s_dismissedDone)
         {
             return false;
         }
