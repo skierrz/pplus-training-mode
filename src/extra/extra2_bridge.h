@@ -24,7 +24,8 @@ namespace extra {
         kE2RushActive = 1u,
         kE2DrillHudId = 2u,
         kE2ScenarioWantsDraw = 3u,
-        kE2ScenarioPlateRows = 4u
+        kE2ScenarioPlateRows = 4u,
+        kE2StageDiState = 5u
     };
 
     enum Extra2SwapOp {
@@ -61,6 +62,7 @@ namespace extra {
         const char* (*submenuSummary)(u8 targetPageId, char* buf, u32 cap);
         u32 (*creditsHook)(u32 op, const main::MenuPad* pad);
         const char* (*fighterTechName)();
+        bool (*stageOptions)(int call);
     };
 
     // Exported from extra (called by extra2::attach / extra2::detach):
@@ -74,6 +76,7 @@ namespace extra {
     bool extra2ScenarioWantsDraw(const game::MatchState& match);
     int extra2ScenarioPlateRows(const game::MatchState& match);
     void extra2SwapOp(u32 op, const void* argA = NULL, const void* argB = NULL);
+    void extra2StageOptionsDiState(void* outState);
 #endif
 }
 }

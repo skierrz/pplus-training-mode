@@ -1,0 +1,812 @@
+#include "extra/replay_menu.h"
+
+#include <cstdio>
+#include <stddef.h>
+#include <string.h>
+#ifdef __MWERKS__
+#include <gf/gf_pad_status.h>
+#endif
+
+#include "extra/fighter_swap.h"
+#include "extra/menu_descriptions.h"
+#include "extra/net_alloc.h"
+#include "main/game/fighters.h"
+#include "main/game/pad_inmatch.h"
+#include "main/game/replay_takeover.h"
+#include "main/settings.h"
+#include "main/storage/settings_file.h"
+#include "main/ui/lab_menu.h"
+#include "main/ui/menu.h"
+#include "main/ui/pages/page_strings.h"
+#include "main/ui/pages/pages.h"
+#include "main/ui/scratch_layout.h"
+#include "main/ui/style.h"
+#include "shared/game/menu_sound.h"
+#include "shared/interface.h"
+#include "shared/log.h"
+
+namespace tm {
+namespace extra {
+    namespace {
+        enum {
+            kReplayCatCount = 3,
+            kReplayUtilCount = 2,
+            kReplayPageMain = ui::pages::P_COUNT,
+            kReplayPageVisuals = ui::pages::P_COUNT + 1,
+            kReplayPageCount = ui::pages::P_COUNT + 2,
+            kReplayMainRowCount = 11,
+            kReplayVisRowCount = 12,
+            kStickDeadZone = 45
+        };
+
+        enum ReplayMainRow {
+            kRmReturnWatch = 0,
+            kRmTakeOver = 1,
+            kRmToggleTakeover = 2,
+            kRmOpponent = 3,
+            kRmLeadIn = 4,
+            kRmAutoRetry = 5,
+            kRmSpeed = 6,
+            kRmBookmark = 7,
+            kRmExportMoment = 8,
+            kRmBrawlPause = 9,
+            kRmReturnVault = 10
+        };
+
+        // Visuals tab rows mirrored directly from P_DISPLAY (zero duplicate callbacks/labels).
+        static const u8 kReplayVisDisplayRows[kReplayVisRowCount] = {
+            0,  // Hitboxes
+            1,  // Hitbox Colors (conditional)
+            2,  // DI Display
+            8,  // Frame Meter
+            9,  // Move Frame Data (conditional)
+            5,  // Input Viewer
+            6,  // Remapped Buttons (conditional)
+            7,  // Button Labels (conditional)
+            3,  // Overlays & Bars >
+            10, // Match HUD
+            11, // Colorblind Mode
+            12  // Debug & Collision >
+        };
+
+        static const u8 kReplayCatPages[kReplayCatCount] = {
+            kReplayPageMain,
+            kReplayPageVisuals,
+            ui::pages::P_OSD_MENU
+        };
+
+        static const char* const kReplayTabLabels[kReplayCatCount] = {
+            "Replay",
+            "Visuals",
+            "OSDs"
+        };
+
+        TM_LABELS_BEGIN(kOppLabels)
+            TM_L("Original Inputs") TM_L("Training CPU") TM_L("Match AI") TM_L("Stand")
+        TM_LABELS_END
+        TM_LABELS_BEGIN(kLeadInLabels)
+            TM_L("Off") TM_L("15f") TM_L("30f") TM_L("60f")
+        TM_LABELS_END
+        TM_LABELS_BEGIN(kAutoRetryLabels)
+            TM_L("Manual") TM_L("Combo Ends") TM_L("10s") TM_L("20s")
+        TM_LABELS_END
+        TM_LABELS_BEGIN(kSpeedLabels)
+            TM_L("1x") TM_L("2x") TM_L("4x") TM_L("8x")
+        TM_LABELS_END
+
+        // Plain Smash English descriptions for Replay tab rows and Left Rail items.
+        static const char* const kReplayRowDescs[kReplayMainRowCount] = {
+            "Leave live Takeover and resume watching the replay.",
+            "Pick a player with Left/Right, then press A to take live control.",
+            "Show or hide Takeover controls and HUD during this replay.",
+            "Original Inputs replays the opponent's moves, then hands off to Training CPU.",
+            "Rewind and play a brief visual lead-in before handing you control.",
+            "Choose whether a live try resets manually or auto-retries.",
+            "Adjust passive replay playback speed while watching.",
+            "Drop a gold bookmark on the timeline at the current frame.",
+            "Save this moment (positions and opponent inputs) as a .tmr recording.",
+            "Open Brawl's native pause screen to move the camera.",
+            "Exit this replay and return to Vault Replays."
+        };
+
+        static const char* const kReplayRailDescs[kReplayCatCount + kReplayUtilCount] = {
+            "Takeover controls, opponent behavior, lead-in, speed, and bookmarks.",
+            "Study visuals: Hitboxes, DI Display, Frame Meter, Input Viewer, and Debug.",
+            "Live text-card OSDs for L-Cancel, Wavedash, Advantage, and tech timing.",
+            "Open Brawl's native pause screen to move the camera.",
+            "Exit this replay and return to Vault Replays."
+        };
+
+        struct RepeatState {
+            u16 held;
+        };
+
+        struct ReplayMenuNet {
+            const ui::Page* pages[kReplayPageCount];
+            ui::Page mainPage;
+            ui::Page visualPage;
+            ui::Option mainRows[kReplayMainRowCount];
+            ui::Option visualRows[kReplayVisRowCount];
+            ui::MenuAction railUtils[kReplayUtilCount];
+            ui::MenuState state;
+            char takeOverBuf[game::kReplayMaxPlayers][20];
+            const char* takeOverLabels[game::kReplayMaxPlayers];
+            u8 occupiedPlayerNo[game::kReplayMaxPlayers];
+            u8 occupiedCount;
+            char bookmarkLabel[16];
+            u8 ownerPort;
+            bool open;
+            bool installed;
+            bool fresh;
+            bool closePending;
+            u32 prevHeld[iface::kPadCount];
+            RepeatState repeat[4]; // up, down, left, right
+            RepeatState cRepeat[2];
+            game::MatchState lastMatch;
+        };
+
+        static ReplayMenuNet* s_rm = NULL;
+        static ui::MenuScope s_scope;
+
+        static int stepRepeat(RepeatState& r, bool down, bool fast)
+        {
+            if (!down)
+            {
+                r.held = 0u;
+                return 0;
+            }
+            r.held++;
+            int after = static_cast<int>(r.held) - 1;
+            if (after == 0) return 1;
+            if (fast) return (after % ui::style::kRepeatFast) == 0 ? 1 : 0;
+            return (after >= ui::style::kRepeatStart
+                    && ((after - ui::style::kRepeatStart) % ui::style::kRepeatEvery) == 0)
+                       ? 1
+                       : 0;
+        }
+
+        static bool isTakeoverActive()
+        {
+            return game::replayCoreState().phase == game::kReplayActive;
+        }
+
+        static bool isWatchPhase()
+        {
+            return game::replayCoreState().phase == game::kReplayWatching;
+        }
+
+        static bool hasOccupiedFighters()
+        {
+            return s_rm != NULL && s_rm->occupiedCount > 0u;
+        }
+
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+        static void syncTakeOverTargets()
+        {
+            if (s_rm == NULL) return;
+            const game::ReplayTakeoverCore& core = game::replayCoreState();
+            game::FighterRef refs[game::kMaxFighters];
+            int n = game::listFighters(refs, game::kMaxFighters);
+            u8 count = 0u;
+            u8 selIdx = 0u;
+            u8 curTarget = (core.phase == game::kReplayActive) ? core.targetPlayer : core.armedPlayer;
+            for (int p = 0; p < game::kReplayMaxPlayers; p++)
+            {
+                bool found = false;
+                for (int i = 0; i < n; i++)
+                {
+                    if (refs[i].playerNo == p)
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) continue;
+                s_rm->occupiedPlayerNo[count] = static_cast<u8>(p);
+                snprintf(s_rm->takeOverBuf[count], sizeof(s_rm->takeOverBuf[count]), "P%d %s", p + 1,
+                         fighterNameForPlayer(p));
+                s_rm->takeOverLabels[count] = s_rm->takeOverBuf[count];
+                if (static_cast<u8>(p) == curTarget)
+                {
+                    selIdx = count;
+                }
+                count++;
+            }
+            if (count == 0u)
+            {
+                s_rm->occupiedPlayerNo[0] = 0u;
+                strcpy(s_rm->takeOverBuf[0], "P1");
+                s_rm->takeOverLabels[0] = s_rm->takeOverBuf[0];
+                count = 1u;
+                selIdx = 0u;
+            }
+            s_rm->occupiedCount = count;
+            s_rm->mainRows[kRmTakeOver].max = static_cast<s16>(count > 0u ? (count - 1u) : 0u);
+            ui::menuScratch()[ui::kReplayTargetScratchOffset] = selIdx;
+        }
+
+        static void syncScratchFromCore()
+        {
+            if (s_rm == NULL) return;
+            const game::ReplayTakeoverCore& core = game::replayCoreState();
+            u8* sc = ui::menuScratch();
+            syncTakeOverTargets();
+            sc[ui::kReplayOppScratchOffset] = game::replayOppModeToMenuIdx(core.opponentMode);
+            u8 leadIdx = 0u;
+            if (core.keyframes.prerollFrames >= 60u) leadIdx = 3u;
+            else if (core.keyframes.prerollFrames >= 30u) leadIdx = 2u;
+            else if (core.keyframes.prerollFrames >= 15u) leadIdx = 1u;
+            sc[ui::kReplayLeadInScratchOffset] = leadIdx;
+            sc[ui::kReplayAutoRetryScratchOffset] =
+                core.tryEndMode < game::kReplayTryEndCount ? core.tryEndMode : 0u;
+            u8 spdIdx = 0u;
+            if (core.fastForwardMult >= 8u) spdIdx = 3u;
+            else if (core.fastForwardMult >= 4u) spdIdx = 2u;
+            else if (core.fastForwardMult >= 2u) spdIdx = 1u;
+            sc[ui::kReplaySpeedScratchOffset] = spdIdx;
+            sc[ui::kReplayToggleScratchOffset] = main::settings().controls.replayTakeover != 0 ? 1u : 0u;
+            if (core.markers.bookmarkCount > 0u)
+            {
+                snprintf(s_rm->bookmarkLabel, sizeof(s_rm->bookmarkLabel), "%u saved",
+                         static_cast<unsigned>(core.markers.bookmarkCount));
+            }
+            else
+            {
+                s_rm->bookmarkLabel[0] = '\0';
+            }
+            s_scope.zActionLabel = (core.phase == game::kReplayActive) ? "Retry" : NULL;
+        }
+
+        static void pushScratchToCore()
+        {
+            const u8* sc = ui::menuScratch();
+            static const u8 kLeadFrames[4] = {0u, 15u, 30u, 60u};
+            static const u8 kSpdMults[4] = {1u, 2u, 4u, 8u};
+            u8 oppMode = game::replayMenuIdxToOppMode(sc[ui::kReplayOppScratchOffset]);
+            u8 lead = kLeadFrames[sc[ui::kReplayLeadInScratchOffset] & 3u];
+            u8 retry = sc[ui::kReplayAutoRetryScratchOffset] < game::kReplayTryEndCount
+                           ? sc[ui::kReplayAutoRetryScratchOffset]
+                           : 0u;
+            u8 spd = kSpdMults[sc[ui::kReplaySpeedScratchOffset] & 3u];
+            bool tkOn = sc[ui::kReplayToggleScratchOffset] != 0u;
+            game::replayMenuSyncSettings(oppMode, lead, retry, spd, tkOn);
+        }
+
+        static void onSettingsChanged()
+        {
+            pushScratchToCore();
+            if (s_rm != NULL)
+            {
+                syncScratchFromCore();
+            }
+        }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
+        static void onTargetMoved()
+        {
+            if (s_rm == NULL) return;
+            u8 idx = ui::menuScratch()[ui::kReplayTargetScratchOffset];
+            if (idx < s_rm->occupiedCount)
+            {
+                game::replayMenuSetArmedPlayer(s_rm->occupiedPlayerNo[idx]);
+            }
+        }
+
+        static void onReturnToWatch()
+        {
+            if (s_rm != NULL) s_rm->closePending = true;
+            game::replayMenuActionReturnWatch();
+        }
+
+        static void onBookmark()
+        {
+            if (s_rm != NULL) s_rm->closePending = true;
+            game::replayMenuActionBookmark();
+        }
+
+        static void onExportMoment()
+        {
+            if (s_rm != NULL) s_rm->closePending = true;
+            game::replayMenuActionExport();
+        }
+
+        static void onBrawlPause()
+        {
+            if (s_rm != NULL) s_rm->closePending = true;
+            game::replayMenuActionVanillaPause();
+        }
+
+        static void onReturnVault()
+        {
+            if (s_rm != NULL) s_rm->closePending = true;
+            game::replayExitToVault();
+        }
+
+        static void onZRetry()
+        {
+            if (s_rm != NULL) s_rm->closePending = true;
+            game::replayMenuActionRetry();
+        }
+
+        static bool replayHideOption(u8 pageId, const ui::Option& o)
+        {
+            if (pageId == ui::pages::P_OSD_MENU)
+            {
+                // Drill Auto OSDs is Training-only; hide in Replay.
+                return (o.flags & ui::kFlagScratch) == 0
+                       && o.offset == static_cast<u16>(offsetof(main::Settings, osd.suggestedOsds));
+            }
+            if (pageId == ui::pages::P_OSD_INDIVIDUAL)
+            {
+                // Fighter Tech lives in extra2 (Training-only); hide in Replay.
+                return (o.flags & ui::kFlagScratch) == 0
+                       && o.offset == static_cast<u16>(offsetof(main::Settings, cpu.options.techTrackerOsd));
+            }
+            if (pageId == ui::pages::P_HUD_OVERLAYS)
+            {
+                // Input Timing Bar, Movement FX, Effect Style, and Fighter Bars live in extra2 (Training-only).
+                if (o.kind == ui::kKindMenu && o.max == ui::pages::P_COMBO_METERS)
+                {
+                    return true;
+                }
+                if ((o.flags & ui::kFlagScratch) == 0)
+                {
+                    u16 off = o.offset;
+                    if (off == static_cast<u16>(offsetof(main::Settings, osd.timingMeter))
+                        || off == static_cast<u16>(offsetof(main::Settings, osd.techSparkle))
+                        || off == static_cast<u16>(offsetof(main::Settings, osdPresets.techSparkleStyle)))
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            if (pageId == ui::pages::P_DEBUG)
+            {
+                // Stage-option Ledge-Grab Box is Training-only.
+                return (o.flags & ui::kFlagScratch) == 0
+                       && o.offset == static_cast<u16>(offsetof(main::Settings, stageOptions.ledgeGrabBox));
+            }
+            return false;
+        }
+
+        static const char* replayOptionDesc(u8 pageId, u8 row, const ui::Option*)
+        {
+            if (pageId == 0xFFu)
+            {
+                return row < (kReplayCatCount + kReplayUtilCount) ? kReplayRailDescs[row] : NULL;
+            }
+            if (pageId == kReplayPageMain)
+            {
+                return row < kReplayMainRowCount ? kReplayRowDescs[row] : NULL;
+            }
+            if (pageId == kReplayPageVisuals)
+            {
+                return row < kReplayVisRowCount ? optionDesc(ui::pages::P_DISPLAY, kReplayVisDisplayRows[row]) : NULL;
+            }
+            return NULL;
+        }
+
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+        static void buildPages(ReplayMenuNet& net)
+        {
+            const ui::Page* const* base = ui::labMenu().pages;
+            for (int i = 0; i < ui::pages::P_COUNT; i++)
+            {
+                net.pages[i] = base[i];
+            }
+            net.pages[kReplayPageMain] = &net.mainPage;
+            net.pages[kReplayPageVisuals] = &net.visualPage;
+
+            memset(net.mainRows, 0, sizeof(net.mainRows));
+            // 0: Return to Watch (Row 0 during Live Takeover; hidden in Watch mode)
+            {
+                ui::Option r = TM_FUNC("Return to Watch", onReturnToWatch);
+                r.flags = ui::kFlagHideWhenDisabled;
+                r.enabled = isTakeoverActive;
+                net.mainRows[kRmReturnWatch] = r;
+            }
+            // 1: Take Over (dynamic occupied ports; Left/Right picks port, A engages immediately)
+            {
+                ui::Option r = TM_ROW(ui::kKindChoice, ui::kFlagScratch, ui::kReplayTargetScratchOffset, 0, 0, 0,
+                                      "Take Over", net.takeOverLabels, onTargetMoved, hasOccupiedFighters);
+                net.mainRows[kRmTakeOver] = r;
+            }
+            // 2: Replay Takeover (On / Off mid-replay toggle)
+            {
+                ui::Option r = TM_ROW(ui::kKindToggle, ui::kFlagScratch, ui::kReplayToggleScratchOffset, 0, 1, 0,
+                                      "Replay Takeover", NULL, onSettingsChanged, NULL);
+                net.mainRows[kRmToggleTakeover] = r;
+            }
+            // 3: Opponent (Original Inputs / Training CPU / Match AI / Stand)
+            {
+                ui::Option r = TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kReplayOppScratchOffset, 4, 0, "Opponent",
+                                               kOppLabels, onSettingsChanged, NULL);
+                net.mainRows[kRmOpponent] = r;
+            }
+            // 4: Lead-In (Off / 15f / 30f / 60f)
+            {
+                ui::Option r = TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kReplayLeadInScratchOffset, 4, 2, "Lead-In",
+                                               kLeadInLabels, onSettingsChanged, NULL);
+                net.mainRows[kRmLeadIn] = r;
+            }
+            // 5: Auto-Retry (Manual / Combo Ends / 10s / 20s)
+            {
+                ui::Option r = TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kReplayAutoRetryScratchOffset, 4, 0, "Auto-Retry",
+                                               kAutoRetryLabels, onSettingsChanged, NULL);
+                net.mainRows[kRmAutoRetry] = r;
+            }
+            // 6: Playback Speed (1x / 2x / 4x / 8x)
+            {
+                ui::Option r = TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kReplaySpeedScratchOffset, 4, 0, "Playback Speed",
+                                               kSpeedLabels, onSettingsChanged, isWatchPhase);
+                net.mainRows[kRmSpeed] = r;
+            }
+            // 7: Bookmark Frame
+            {
+                ui::Option r = TM_FUNC("Bookmark Frame", onBookmark);
+                r.data = net.bookmarkLabel;
+                net.mainRows[kRmBookmark] = r;
+            }
+            // 8: Export Moment (.tmr)
+            {
+                ui::Option r = TM_FUNC("Export Moment (.tmr)", onExportMoment);
+                r.enabled = isTakeoverActive;
+                net.mainRows[kRmExportMoment] = r;
+            }
+            // 9..10: Top-Tabs-only fallback rows for bottom rail utilities
+            {
+                ui::Option r = TM_FUNC("Brawl Pause", onBrawlPause);
+                r.flags = ui::kFlagTabsOnly;
+                net.mainRows[kRmBrawlPause] = r;
+            }
+            {
+                ui::Option r = TM_FUNC("Return to Vault", onReturnVault);
+                r.flags = ui::kFlagTabsOnly;
+                net.mainRows[kRmReturnVault] = r;
+            }
+
+            net.mainPage.title = "Replay";
+            net.mainPage.options = net.mainRows;
+            net.mainPage.count = kReplayMainRowCount;
+
+            // Compose Visuals tab directly from P_DISPLAY options.
+            const ui::Page* disp = base[ui::pages::P_DISPLAY];
+            u8 vCount = 0u;
+            if (disp != NULL && disp->options != NULL)
+            {
+                for (int i = 0; i < kReplayVisRowCount; i++)
+                {
+                    u8 src = kReplayVisDisplayRows[i];
+                    if (src < disp->count)
+                    {
+                        net.visualRows[vCount++] = disp->options[src];
+                    }
+                }
+            }
+            net.visualPage.title = "Visuals";
+            net.visualPage.options = net.visualRows;
+            net.visualPage.count = vCount;
+
+            net.railUtils[0].name = "Brawl Pause";
+            net.railUtils[0].label = NULL;
+            net.railUtils[0].onSelect = onBrawlPause;
+            net.railUtils[1].name = "Return to Vault";
+            net.railUtils[1].label = NULL;
+            net.railUtils[1].onSelect = onReturnVault;
+
+            memset(&s_scope, 0, sizeof(s_scope));
+            s_scope.hiddenPagesLo =
+                (1u << ui::pages::P_GENERAL) | (1u << ui::pages::P_SCENARIOS) | (1u << ui::pages::P_CPU)
+                | (1u << ui::pages::P_RECORDING) | (1u << ui::pages::P_DISPLAY) | (1u << ui::pages::P_STAGE_CAST)
+                | (1u << ui::pages::P_CONTROLS) | (1u << ui::pages::P_FIGHTER_SWAP) | (1u << ui::pages::P_OLIMAR)
+                | (1u << ui::pages::P_RESET_DATA);
+            s_scope.hideOption = replayHideOption;
+            s_scope.zActionLabel = NULL;
+            s_scope.onZAction = onZRetry;
+            s_scope.optionDesc = replayOptionDesc;
+            s_scope.hideBrawlTraining = true;
+            s_scope.hideCredits = true;
+            s_scope.hideResetSettings = true;
+            s_scope.directGlobalOsds = true;
+        }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
+        static void ensureInstalled()
+        {
+            if (s_rm == NULL || s_rm->installed)
+            {
+                return;
+            }
+#ifdef __MWERKS__
+            if (!ui::pages::pageStringsReady())
+            {
+                return;
+            }
+#endif
+            const ui::MenuDef& curDef = ui::labMenu();
+            if (curDef.pages == NULL || curDef.pages[ui::pages::P_DISPLAY] == NULL
+                || curDef.pages[ui::pages::P_DISPLAY]->options == NULL)
+            {
+                return;
+            }
+            buildPages(*s_rm);
+            ui::setLabMenuPages(s_rm->pages, kReplayPageCount);
+            ui::setLabMenuLayout(kReplayCatCount, kReplayCatPages, kReplayTabLabels, kReplayUtilCount, s_rm->railUtils);
+            ui::setMenuScope(&s_scope);
+            s_rm->installed = true;
+            s_rm->fresh = true;
+        }
+    }
+
+    void replayMenuAttach()
+    {
+        if (s_rm != NULL)
+        {
+            return;
+        }
+        s_rm = static_cast<ReplayMenuNet*>(allocNetZero(static_cast<u32>(sizeof(ReplayMenuNet))));
+        if (s_rm == NULL)
+        {
+            TM_LOG("replay menu: alloc failed\n");
+            return;
+        }
+        s_rm->fresh = true;
+        ensureInstalled();
+    }
+
+    void replayMenuDetach()
+    {
+        if (s_rm == NULL)
+        {
+            return;
+        }
+        if (ui::menuScope() == &s_scope)
+        {
+            ui::setMenuScope(NULL);
+        }
+        if (ui::labMenu().pages == s_rm->pages)
+        {
+            ui::resetLabMenuLayout();
+        }
+        void* slot = s_rm;
+        s_rm = NULL;
+        freeNetSlot(&slot);
+    }
+
+    bool replayMenuOpen(int ownerPort, const gfPadStatus* pads, const game::MatchState& match, int)
+    {
+        if (s_rm == NULL)
+        {
+            return false;
+        }
+        ensureInstalled();
+        if (!s_rm->installed)
+        {
+            return false;
+        }
+        syncScratchFromCore();
+        s_rm->ownerPort = static_cast<u8>(ownerPort >= 0 && ownerPort < iface::kPadCount ? ownerPort : 0);
+        s_rm->open = true;
+        s_rm->closePending = false;
+        s_rm->lastMatch = match;
+        memset(s_rm->repeat, 0, sizeof(s_rm->repeat));
+        memset(s_rm->cRepeat, 0, sizeof(s_rm->cRepeat));
+        memset(s_rm->prevHeld, 0, sizeof(s_rm->prevHeld));
+#ifdef __MWERKS__
+        if (pads != NULL)
+        {
+            for (int p = 0; p < iface::kPadCount; p++)
+            {
+                if (game::padConnectedInMatch(p, pads[p]))
+                {
+                    s_rm->prevHeld[p] = pads[p].m_buttonsCurrentFrame.bits;
+                }
+            }
+            if (game::padConnectedInMatch(s_rm->ownerPort, pads[s_rm->ownerPort]))
+            {
+                s_rm->state.controllerType = static_cast<u8>(pads[s_rm->ownerPort].m_controllerType);
+            }
+        }
+#else
+        (void)pads;
+#endif
+        if (s_rm->fresh)
+        {
+            ui::menuReset(ui::labMenu(), s_rm->state);
+            s_rm->fresh = false;
+        }
+        else
+        {
+            ui::menuEnsurePaneFocus(ui::labMenu(), s_rm->state);
+            // Always enter deterministically on Left Rail in Sidebar mode (Start -> Up -> A exits cleanly).
+            if (main::settings().controls.menuStyle != main::kMenuStyleTabs)
+            {
+                s_rm->state.railFocus = true;
+                s_rm->state.railCursor = s_rm->state.category;
+            }
+        }
+        s_rm->state.openStart = true;
+        ui::menuAnim(true);
+        ui::menuSound(game::kSoundOpen);
+        return true;
+    }
+
+    void replayMenuClose(bool playCloseSound)
+    {
+        if (s_rm == NULL || !s_rm->open)
+        {
+            return;
+        }
+        s_rm->open = false;
+        s_rm->closePending = false;
+        if (playCloseSound)
+        {
+            ui::menuSound(game::kSoundClose);
+        }
+        ui::menuAnim(false);
+        storage::settingsMenuClosed();
+    }
+
+    bool replayMenuIsOpen()
+    {
+        return s_rm != NULL && s_rm->open;
+    }
+
+    bool replayMenuStep(gfPadStatus* pads, const game::MatchState& match, int)
+    {
+        if (s_rm == NULL || !s_rm->open || pads == NULL)
+        {
+            return false;
+        }
+#ifdef __MWERKS__
+        s_rm->lastMatch = match;
+        syncScratchFromCore();
+
+        // Snapshot buttons across all ports and detect fresh presses.
+        u32 held[iface::kPadCount];
+        u32 pressed[iface::kPadCount];
+        for (int p = 0; p < iface::kPadCount; p++)
+        {
+            bool conn = game::padConnectedInMatch(p, pads[p]);
+            held[p] = conn ? pads[p].m_buttonsCurrentFrame.bits : 0u;
+            pressed[p] = conn ? (held[p] & ~s_rm->prevHeld[p]) : 0u;
+            s_rm->prevHeld[p] = held[p];
+        }
+
+        // Start on any connected port closes immediately.
+        for (int p = 0; p < iface::kPadCount; p++)
+        {
+            if (pressed[p] == 0u) continue;
+            const game::InMatchPad& m = game::inMatchPad(pads[p].m_controllerType);
+            if ((pressed[p] & m.start) != 0u)
+            {
+                replayMenuClose(true);
+                return false;
+            }
+        }
+
+        u8 op = s_rm->ownerPort;
+        if (op >= iface::kPadCount || !game::padConnectedInMatch(op, pads[op]))
+        {
+            // Owner disconnected: let any connected port take ownership on a fresh press.
+            for (int p = 0; p < iface::kPadCount; p++)
+            {
+                if (pressed[p] != 0u)
+                {
+                    s_rm->ownerPort = static_cast<u8>(p);
+                    op = static_cast<u8>(p);
+                    break;
+                }
+            }
+            if (op >= iface::kPadCount || !game::padConnectedInMatch(op, pads[op]))
+            {
+                return true;
+            }
+        }
+
+        const gfPadStatus& pad = pads[op];
+        const game::InMatchPad& map = game::inMatchPad(pad.m_controllerType);
+        s_rm->state.controllerType = static_cast<u8>(pad.m_controllerType);
+
+        // Start -> Z Quick-Retry during Live Takeover.
+        if ((pressed[op] & map.pauseLab) != 0u && s_scope.zActionLabel != NULL && s_scope.onZAction != NULL)
+        {
+            ui::menuSound(game::kSoundConfirm);
+            replayMenuClose(false);
+            s_scope.onZAction();
+            return false;
+        }
+
+        bool up = (held[op] & game::kPadDUp) != 0u || pad.m_stickY > kStickDeadZone;
+        bool down = (held[op] & game::kPadDDown) != 0u || pad.m_stickY < -kStickDeadZone;
+        bool left = (held[op] & game::kPadDLeft) != 0u || pad.m_stickX < -kStickDeadZone;
+        bool right = (held[op] & game::kPadDRight) != 0u || pad.m_stickX > kStickDeadZone;
+        bool fast = (held[op] & map.fastRepeat) != 0u;
+        bool tabs = (main::settings().controls.menuStyle == main::kMenuStyleTabs);
+
+        ui::MenuInput mi;
+        memset(&mi, 0, sizeof(mi));
+        mi.up = stepRepeat(s_rm->repeat[0], up, false);
+        mi.down = stepRepeat(s_rm->repeat[1], down, false);
+        mi.left = stepRepeat(s_rm->repeat[2], left, fast);
+        mi.right = stepRepeat(s_rm->repeat[3], right, fast);
+        mi.a = (pressed[op] & game::kPadA) != 0u;
+        mi.b = (pressed[op] & game::kPadB) != 0u;
+        mi.upHeld = up;
+        mi.downHeld = down;
+        mi.fastStep = fast;
+        if (tabs)
+        {
+            mi.prevCat = (pressed[op] & map.prevCat) != 0u;
+            mi.nextCat = (pressed[op] & map.nextCat) != 0u;
+        }
+        bool cUp = pad.m_subStickY > kStickDeadZone;
+        bool cDn = pad.m_subStickY < -kStickDeadZone;
+        if (stepRepeat(s_rm->cRepeat[0], cUp, false) != 0) mi.pageStep = -1;
+        else if (stepRepeat(s_rm->cRepeat[1], cDn, false) != 0) mi.pageStep = 1;
+
+        // Intercept A on the Take Over row: engage Takeover immediately on the selected port!
+        if (mi.a && !s_rm->state.railFocus && ui::currentPage(s_rm->state) == kReplayPageMain
+            && s_rm->state.cursor[kReplayPageMain] == kRmTakeOver && s_rm->occupiedCount > 0u)
+        {
+            u8 idx = ui::menuScratch()[ui::kReplayTargetScratchOffset];
+            int targetP = (idx < s_rm->occupiedCount) ? static_cast<int>(s_rm->occupiedPlayerNo[idx]) : 0;
+            const game::ReplayTakeoverCore& core = game::replayCoreState();
+            ui::menuSound(game::kSoundConfirm);
+            replayMenuClose(false);
+            if (!(core.phase == game::kReplayActive && static_cast<int>(core.targetPlayer) == targetP))
+            {
+                game::replayMenuActionTakeover(targetP, static_cast<int>(op), match);
+            }
+            return false;
+        }
+
+        if (!ui::menuStep(ui::labMenu(), s_rm->state, mi))
+        {
+            replayMenuClose(true);
+            return false;
+        }
+        if (s_rm->closePending)
+        {
+            replayMenuClose(false);
+            return false;
+        }
+        return true;
+#else
+        (void)pads;
+        (void)match;
+        return false;
+#endif
+    }
+
+    void replayMenuDraw()
+    {
+        if (s_rm == NULL || !s_rm->installed)
+        {
+            return;
+        }
+        if (s_rm->open)
+        {
+            ui::menuDraw(ui::labMenu(), s_rm->state);
+        }
+        else
+        {
+            ui::menuDrawClosing();
+        }
+    }
+
+    bool replayMenuWantsDraw()
+    {
+        return s_rm != NULL && s_rm->installed && s_rm->open;
+    }
+}
+}

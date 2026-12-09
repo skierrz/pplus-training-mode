@@ -67,5 +67,15 @@ namespace game {
 
     // Exits the current replay cleanly back to Vault -> Replays (scReplay).
     void replayExitToVault();
+
+    // 3-Tab Replay Pause Menu action hooks (src/extra/replay_menu.cpp).
+    void replayMenuSetArmedPlayer(u8 playerNo);
+    void replayMenuActionTakeover(int targetPlayer, int ownerPort, const MatchState& match);
+    void replayMenuActionRetry();
+    void replayMenuActionReturnWatch();
+    void replayMenuActionBookmark();
+    void replayMenuActionExport();
+    void replayMenuActionVanillaPause();
+    void replayMenuSyncSettings(u8 oppMode, u8 prerollFrames, u8 tryEndMode, u8 ffMult, bool takeoverOn);
 }
 }

@@ -11,6 +11,7 @@
 
 #include "extra/fighter_swap.h"
 #include "extra/menu_descriptions.h"
+#include "extra/replay_menu.h"
 #include "main/game/fighters.h"
 #include "main/game/replay_takeover.h"
 #include "main/gfx/draw.h"
@@ -41,30 +42,12 @@ namespace extra {
         };
 
 #ifndef TM_MODULE_EXTRA
-        // Single packed NUL-separated string table scraped by scripts/gen_menu_descriptions.py.
+        // Packed NUL-separated string table scraped by scripts/gen_menu_descriptions.py.
         static const char kReplayHudStr[] =
-            // 0..3: opponent modes
-            "Stand\0Lab CPU\0Game AI\0Replay Slice\0"
-            // 4..7: Try Ends modes
-            "Manual\0Combo Drops\0" "10s\0" "20s\0"
-            // 8..17: transient notices (ReplayNoticeKind 1..10)
+            // 0..9: transient notices (ReplayNoticeKind 1..10)
             "Bookmarked\0Exported .tmr\0Export failed\0Returned to Watch\0Takeover Active\0"
             "No watch keyframe yet\0Retry\0Jumped -1s\0Paused\0Playing\0"
-            // 18..27: modal row descriptions (ReplayModalRow 0..9)
-            "Take live control of Player 1 from this moment.\0"
-            "Take live control of Player 2 from this moment.\0"
-            "Replay Slice plays real opponent inputs, then hands off to Lab CPU.\0"
-            "Rewind and play a brief visual lead-in before handing you control.\0"
-            "Choose whether a live try runs manually or auto-retries.\0"
-            "Adjust passive replay playback speed while watching.\0"
-            "Drop a gold bookmark on the timeline at the current frame.\0"
-            "Leave live Takeover and resume watching the replay.\0"
-            "Save this moment (positions + opponent slice) as a .tmr recording.\0"
-            "Open Brawl's native pause screen to adjust camera or exit replay.\0"
-            // 28..40: modal row labels & whisper
-            "Take Over P1\0Resume P1 Takeover\0Take Over P2\0Resume P2 Takeover\0"
-            "Opponent\0Pre-Roll\0Try Ends\0Playback Speed\0Bookmark Frame\0"
-            "Return to Watch\0Export Moment (.tmr)\0Brawl Pause / Exit Replay\0"
+            // 10: hidden HUD whisper
             "Replay HUD hidden - press B to show";
 #endif
 
@@ -80,16 +63,6 @@ namespace extra {
             }
             return p;
 #endif
-        }
-
-        const char* oppModeLabel(u8 mode)
-        {
-            return rhStr(mode < game::kReplayOppModeCount ? mode : 0u);
-        }
-
-        const char* tryEndLabel(u8 mode)
-        {
-            return rhStr(static_cast<u8>(4u + (mode < game::kReplayTryEndCount ? mode : 0u)));
         }
 
 #ifdef __MWERKS__
@@ -117,7 +90,7 @@ namespace extra {
         {
             if (kind >= 1u && kind <= 10u)
             {
-                return rhStr(static_cast<u8>(7u + kind));
+                return rhStr(static_cast<u8>(kind - 1u));
             }
             return NULL;
         }
@@ -174,7 +147,7 @@ namespace extra {
             else { ox = kSinQ[r]; oy = -kSinQ[6 - r]; }
         }
 
-        void drawRing24(float cx, float cy, float radius, float thick, float xs, gfx::Rgba col)
+        void drawRing24(float cxPos, float cyPos, float radius, float thick, float xs, gfx::Rgba col)
         {
             if (radius <= thick)
             {
@@ -191,12 +164,12 @@ namespace extra {
             {
                 float ux, uy;
                 unitCircle24(i, ux, uy);
-                gfx::vertex(cx + ux * outRx, cy - uy * outRy, col);
-                gfx::vertex(cx + ux * inRx, cy - uy * inRy, col);
+                gfx::vertex(cxPos + ux * outRx, cyPos - uy * outRy, col);
+                gfx::vertex(cxPos + ux * inRx, cyPos - uy * inRy, col);
             }
 #else
-            (void)cx;
-            (void)cy;
+            (void)cxPos;
+            (void)cyPos;
             (void)outRx;
             (void)outRy;
             (void)inRx;
@@ -229,22 +202,18 @@ namespace extra {
 #ifdef __MWERKS__
             gfx::prepare();
             GXBegin(GX_QUADS, GX_VTXFMT1, 16);
-            // 1. Sharp obsidian drop shadow
             gfx::vertex(left + slant + 1.5f * xs, top + 2.0f, shCol);
             gfx::vertex(left + bw + 1.5f * xs, top + 2.0f, shCol);
             gfx::vertex(left + bw - slant + 1.5f * xs, top + bh + 2.0f, shCol);
             gfx::vertex(left + 1.5f * xs, top + bh + 2.0f, shCol);
-            // 2. Outer obsidian border
             gfx::vertex(left + slant - 1.4f * xs, top - 1.4f, edgeCol);
             gfx::vertex(left + bw + 1.4f * xs, top - 1.4f, edgeCol);
             gfx::vertex(left + bw - slant + 1.4f * xs, top + bh + 1.4f, edgeCol);
             gfx::vertex(left - 1.4f * xs, top + bh + 1.4f, edgeCol);
-            // 3. Metallic Solo-Gold gradient fill
             gfx::vertex(left + slant, top, topCol);
             gfx::vertex(left + bw, top, topCol);
             gfx::vertex(left + bw - slant, top + bh, botCol);
             gfx::vertex(left, top + bh, botCol);
-            // 4. Crisp 1px specular top rim
             gfx::vertex(left + slant + 1.0f * xs, top + 1.0f, specCol);
             gfx::vertex(left + bw - 1.5f * xs, top + 1.0f, specCol);
             gfx::vertex(left + bw - 2.0f * xs, top + 2.2f, specCol);
@@ -252,14 +221,12 @@ namespace extra {
 #else
             gfx::fillRect(left, top, bw, bh, botCol);
 #endif
-            // Gold downward chevron pointing cleanly at intact native Brawl P1/P2 tag below.
             float cw = 5.2f * scale * xs;
             gfx::fillTri(cxPos - cw - xs, bottomY - 5.2f * scale, cxPos + cw + xs, bottomY - 5.2f * scale, cxPos,
                          bottomY + 2.0f * scale, edgeCol);
             gfx::fillTri(cxPos - cw, bottomY - 4.4f * scale, cxPos + cw, bottomY - 4.4f * scale, cxPos,
                          bottomY + 0.8f * scale, chevCol);
 
-            // Bold dark-ink Brawl DisplayFont "YOU" centered in plate.
             float cap = 10.2f * scale;
             float dScale = displayScaleForCap(cap);
             float tw = gfx::displayTextWidth("YOU", dScale);
@@ -324,10 +291,8 @@ namespace extra {
                     float inv = 1.0f - prog;
                     float ease = 1.0f - inv * inv;
                     float radius = 64.0f - ease * 36.0f;
-                    // Smooth arch alpha peaking at 0.95 mid-contraction.
                     float alpha = 4.0f * prog * inv * 0.95f;
                     drawRing24(spCenter.m_x, spCenter.m_y, radius, 3.0f, xs, scaleAlpha(kColLocatorGold, alpha));
-                    // 4 crisp white Smash cardinal tick notches pointing inward toward fighter center.
                     gfx::Rgba tickCol = scaleAlpha(0xFFFFFFFFu, alpha);
                     float tw = 2.4f * xs;
                     gfx::fillRect(spCenter.m_x - tw * 0.5f, spCenter.m_y - (radius + 6.0f), tw, 10.0f, tickCol);
@@ -356,7 +321,6 @@ namespace extra {
             {
                 if (core.phase == game::kReplayWatching)
                 {
-                    // Gentle 60fps 1.6px triangular bob in Watch mode.
                     int cyc = static_cast<int>(core.watchTicks % 60u);
                     float bob = (cyc < 30 ? (static_cast<float>(cyc) / 15.0f - 1.0f)
                                           : (1.0f - static_cast<float>(cyc - 30) / 15.0f)) * 1.6f;
@@ -376,6 +340,97 @@ namespace extra {
 #endif
         }
 
+        // Exact width measurement matching drawFooterBadges() with kBadgeDense + tight paired pills
+        // (e.g. discrete [X] [Y] Stock with zero slash, centered cleanly on both 16:9 and 4:3).
+        float denseBadgeWidth(const FooterBadgeItem& it, float badgeH, float xs, bool pairedPrev)
+        {
+            float scale = scaleForCap(kTypeMicro);
+            float gwPx = gfx::textWidth(it.glyph, scale);
+            float lwPx = gfx::textWidth(it.label, scale);
+            bool round = (it.flags & kBadgeRound) != 0;
+            float bw = round ? (badgeH * xs) : (gwPx + 12.0f * xs);
+            float minW = (round ? badgeH : (badgeH + 3.0f)) * xs;
+            if (bw < minW) bw = minW;
+            if (pairedPrev)
+            {
+                return bw + 2.5f * xs;
+            }
+            return bw + 3.5f * xs + lwPx + 6.5f * xs;
+        }
+
+        void drawWatchBadgeRow(float cy, const char* takeLbl, const char* pauseLbl, bool watchPaused, float xs)
+        {
+            const float badgeH = 14.0f;
+            const u8 denseFlags = kBadgeTightGap | kBadgeDense;
+            const char* rLbl = watchPaused ? "+1f" : "4x";
+            gfx::Rgba rCol = watchPaused ? kColTextGold : kColTextBright;
+
+            FooterBadgeItem items[8];
+            items[0].glyph = "A"; items[0].label = takeLbl; items[0].theme = kBtnA;
+            items[0].flags = kBadgeRound | denseFlags; items[0].labelCol = kColTextBright;
+            items[1].glyph = "D-Pad"; items[1].label = "Port"; items[1].theme = kBtnLight;
+            items[1].flags = denseFlags; items[1].labelCol = kColTextBright;
+            // Discrete [X] [Y] Stock pills (zero "X/Y" slash).
+            items[2].glyph = "X"; items[2].label = ""; items[2].theme = kBtnLight;
+            items[2].flags = denseFlags; items[2].labelCol = kColTextBright;
+            items[3].glyph = "Y"; items[3].label = "Stock"; items[3].theme = kBtnLight;
+            items[3].flags = denseFlags; items[3].labelCol = kColTextBright;
+            items[4].glyph = "Z"; items[4].label = pauseLbl; items[4].theme = kBtnZ;
+            items[4].flags = denseFlags; items[4].labelCol = kColTextBright;
+            items[5].glyph = "R"; items[5].label = rLbl; items[5].theme = kBtnLight;
+            items[5].flags = denseFlags; items[5].labelCol = rCol;
+            items[6].glyph = "B"; items[6].label = "Hide"; items[6].theme = kBtnB;
+            items[6].flags = kBadgeRound | denseFlags; items[6].labelCol = kColTextBright;
+            items[7].glyph = "START"; items[7].label = "Menu"; items[7].theme = kBtnLight;
+            items[7].flags = denseFlags; items[7].labelCol = kColTextBright;
+
+            float totalW = 0.0f;
+            for (int i = 0; i < 8; i++)
+            {
+                totalW += denseBadgeWidth(items[i], badgeH, xs, i == 2);
+            }
+            totalW -= 6.5f * xs; // no trailing pad after final badge
+
+            float curX = snapPx(320.0f - totalW * 0.5f);
+            if (curX < 36.0f)
+            {
+                curX = 36.0f;
+            }
+            for (int i = 0; i < 8; i++)
+            {
+                drawFooterBadges(curX, cy, badgeH, &items[i], 1);
+                curX += denseBadgeWidth(items[i], badgeH, xs, i == 2);
+            }
+        }
+
+        // Frameless top-right Live Takeover cue (zero scrim, zero slashes):
+        //   [D-Left] Retry  -  [START] Menu
+        void drawLiveTopRightCue(float tlCapY, float scLead, float xs)
+        {
+            const float badgeH = 14.0f;
+            const float scPill = scaleForCap(kTypeMicro);
+            float dLeftW = gfx::textWidth("D-Left", scPill) + 12.0f * xs;
+            float startW = gfx::textWidth("START", scPill) + 12.0f * xs;
+            float retryW = gfx::textWidth("Retry", scLead);
+            float sepW = gfx::textWidth(" - ", scLead);
+            float menuW = gfx::textWidth("Menu", scLead);
+            float gap = 4.0f * xs;
+            float totalW = dLeftW + gap + retryW + sepW + startW + gap + menuW;
+            float x = snapPx(608.0f - totalW);
+            float pillCy = tlCapY + 5.0f;
+            float txtY = textYForCap(tlCapY + 1.0f, scLead);
+
+            FooterBadgeItem dlItem = {"D-Left", "", kBtnLight, kBadgeTightGap | kBadgeDense, kColTextBright};
+            FooterBadgeItem stItem = {"START", "", kBtnLight, kBadgeTightGap | kBadgeDense, kColTextBright};
+            drawFooterBadges(x, pillCy, badgeH, &dlItem, 1);
+            x += dLeftW + gap;
+            x = outlinedText(x, txtY, "Retry", kColTextBright, kColOutline, scLead, xs);
+            x = outlinedText(x, txtY, " - ", kLabMutedText, kColOutline, scLead, xs);
+            drawFooterBadges(x, pillCy, badgeH, &stItem, 1);
+            x += startW + gap;
+            outlinedText(x, txtY, "Menu", kColTextBright, kColOutline, scLead, xs);
+        }
+
         void drawTimelineHud(const game::ReplayTakeoverCore& core)
         {
             const float xs = gfx::xScale();
@@ -388,7 +443,7 @@ namespace extra {
                     float a = core.whisperTimer >= 25u ? 1.0f : (static_cast<float>(core.whisperTimer) / 25.0f);
                     drawFeatheredWash(140.0f, 434.0f, 360.0f, 22.0f, scaleAlpha(kColWashWhisper, a));
                     float sc = scaleForCap(kTypeMicro);
-                    const char* msg = rhStr(40u);
+                    const char* msg = rhStr(10u);
                     float tw = gfx::textWidth(msg, sc);
                     float ty = textYForCap(441.0f, sc);
                     gfx::text(320.0f - tw * 0.5f + xs, ty + 1.0f, msg, scaleAlpha(kColShadow, a), sc);
@@ -406,13 +461,12 @@ namespace extra {
                 activePlayer = 0;
             }
 
-            // Resolve canonical fighter name for active port via zero-alloc fighterNameForPlayer().
             const char* fighterName = fighterNameForPlayer(activePlayer);
 
             // 1. Peripheral-first overhead locator ring + Brawl-official YOU emblem.
             drawOverheadPointer(core, activePlayer, refs, fighterCount);
 
-            // 2. TOP-LEFT: 100% FRAMELESS outlined/shadowed status (ZERO wash per locked v3.1!).
+            // 2. TOP-LEFT: 100% frameless outlined status (zero scrim wash).
             const float tlX = ui::layout::kSafeMarginX;
             const float tlCapY = ui::layout::kSafeMarginY + 1.0f;
             const float scLead = scaleForCap(kTypeMeta);
@@ -436,7 +490,7 @@ namespace extra {
             {
                 char preBuf[24];
                 u32 rem = core.prerollCountdown;
-                snprintf(preBuf, sizeof(preBuf), "PRE-ROLL %u.%us", static_cast<unsigned>(rem / 60u),
+                snprintf(preBuf, sizeof(preBuf), "LEAD-IN %u.%us", static_cast<unsigned>(rem / 60u),
                          static_cast<unsigned>(((rem % 60u) * 10u) / 60u));
                 outlinedText(curX, textYForCap(tlCapY, scLead), preBuf, kColSeekCyan, kColOutline, scLead, xs);
             }
@@ -461,29 +515,28 @@ namespace extra {
                 }
             }
 
-            // Top-right transient notice toast (frameless outlined gold, fades over last 20f;
-            // suppress redundant "Takeover Active" while top-left already shows LIVE).
+            // Top-right transient notice toast (frameless outlined gold, fades over last 20f).
             const bool suppressLiveEcho = isLive && core.modal.noticeKind == game::kReplayNoticeTakeover;
             const char* note = (!suppressLiveEcho && core.modal.noticeTimer > 0u) ? noticeLabel(core.modal.noticeKind) : NULL;
             if (note != NULL)
             {
                 float a = core.modal.noticeTimer >= 20u ? 1.0f : (static_cast<float>(core.modal.noticeTimer) / 20.0f);
                 float nw = gfx::textWidth(note, scLead);
-                float noteY = isLive ? (tlCapY + 26.0f) : (tlCapY + 1.0f);
+                float noteY = isLive ? (tlCapY + 24.0f) : (tlCapY + 1.0f);
                 outlinedText(608.0f - nw, textYForCap(noteY, scLead), note, scaleAlpha(kColSoloGold, a),
                              scaleAlpha(kColOutline, a), scLead, xs);
             }
 
             if (!isLive)
             {
-                // 3. WATCH 3-SEGMENT FEATHERED DARK WASH positioned cleanly ABOVE bottom P1-P4 portraits (y=346..390).
-                float stripW = wide ? 548.0f : 560.0f;
+                // 3. WATCH 3-segment feathered dark wash cleanly ABOVE bottom P1-P4 portraits (y=346..390).
+                float stripW = wide ? 548.0f : 568.0f;
                 float stripX = 320.0f - stripW * 0.5f;
                 float stripH = 44.0f;
                 float stripTop = 346.0f;
                 drawFeatheredWash(stripX, stripTop, stripW, stripH, kColWash);
 
-                // Upper row: tabular fixed-cell timestamp + 3px hairline seekbar + P1/P2/Gold/Cyan ticks + playhead dot.
+                // Upper row: tabular fixed-cell timestamp + 3px hairline seekbar + stock/bookmark ticks + playhead dot.
                 const float ty = stripTop + 12.0f;
                 const float scTime = scaleForCap(kTypeMicro);
                 u32 curF = core.watchFrame;
@@ -500,7 +553,6 @@ namespace extra {
                 gfx::textTabular(barX - 8.0f * xs - tw + xs, timeY + 1.0f, timeBuf, kColShadow, scTime);
                 gfx::textTabular(barX - 8.0f * xs - tw, timeY, timeBuf, kColTextBright, scTime);
 
-                // 3px hairline track + Solo-Gold elapsed fill
                 gfx::fillRect(barX, ty - 1.5f, barW, 3.0f, kColSeekTrack);
                 float frac = static_cast<float>(curF) / static_cast<float>(span);
                 if (frac < 0.0f) frac = 0.0f;
@@ -511,7 +563,6 @@ namespace extra {
                     gfx::fillRect(barX, ty - 1.5f, px - barX, 3.0f, kColSoloGold);
                 }
 
-                // Event ticks: P1 crimson / P2 blue stock losses + Solo-Gold bookmarks
                 for (int m = 0; m < static_cast<int>(core.markers.count); m++)
                 {
                     const game::ReplayMarker& mk = core.markers.items[m];
@@ -530,186 +581,69 @@ namespace extra {
                     float sx = snapPx(barX + barW * (static_cast<float>(core.pendingSeekFrame) / static_cast<float>(span)));
                     gfx::fillRect(sx - 1.5f * xs, ty - 6.0f, 3.0f * xs, 12.0f, kColSeekCyan);
                 }
-                // Crisp white playhead dot with dark rim
                 gfx::fillEllipse(px, ty, 4.4f * xs, 4.4f, kColOutline);
                 gfx::fillEllipse(px, ty, 3.2f * xs, 3.2f, 0xFFFFFFFFu);
 
-                // Lower row: native glossy GCC badges (compact 5-item set on 4:3, full 7-item set on 16:9).
+                // Lower row: mathematically centered native glossy badges on BOTH 16:9 and 4:3.
                 char takeLbl[16];
                 snprintf(takeLbl, sizeof(takeLbl), "Take P%d", activePlayer + 1);
                 const char* pauseLbl = core.watchPaused != 0u ? "Play" : "Pause";
-                FooterBadgeItem items[7];
-                int nItems = 0;
-                items[nItems].glyph = "A"; items[nItems].label = takeLbl; items[nItems].theme = kBtnA;
-                items[nItems].flags = kBadgeRound | kBadgeTightGap | kBadgeDense; items[nItems].labelCol = kColTextBright; nItems++;
-                items[nItems].glyph = "D-Pad"; items[nItems].label = "Port"; items[nItems].theme = kBtnLight;
-                items[nItems].flags = kBadgeTightGap | kBadgeDense; items[nItems].labelCol = kColTextBright; nItems++;
-                items[nItems].glyph = "X/Y"; items[nItems].label = "Stock"; items[nItems].theme = kBtnLight;
-                items[nItems].flags = kBadgeTightGap | kBadgeDense; items[nItems].labelCol = kColTextBright; nItems++;
-                items[nItems].glyph = "Z"; items[nItems].label = pauseLbl; items[nItems].theme = kBtnZ;
-                items[nItems].flags = kBadgeTightGap | kBadgeDense; items[nItems].labelCol = kColTextBright; nItems++;
-                if (wide)
-                {
-                    items[nItems].glyph = "R"; items[nItems].label = "4x"; items[nItems].theme = kBtnLight;
-                    items[nItems].flags = kBadgeTightGap | kBadgeDense; items[nItems].labelCol = kColTextBright; nItems++;
-                }
-                items[nItems].glyph = "B"; items[nItems].label = "Hide"; items[nItems].theme = kBtnB;
-                items[nItems].flags = kBadgeRound | kBadgeTightGap | kBadgeDense; items[nItems].labelCol = kColTextBright; nItems++;
-                if (wide)
-                {
-                    items[nItems].glyph = "START"; items[nItems].label = "Menu"; items[nItems].theme = kBtnLight;
-                    items[nItems].flags = kBadgeTightGap | kBadgeDense; items[nItems].labelCol = kColTextBright; nItems++;
-                }
-                float startX = wide ? 86.0f : 72.0f;
-                drawFooterBadges(startX, stripTop + 31.5f, 14.0f, items, nItems);
+                drawWatchBadgeRow(stripTop + 31.5f, takeLbl, pauseLbl, core.watchPaused != 0u, xs);
             }
             else
             {
-                // Live Takeover frameless top-right hint (zero scrim box, single START pill + outlined label,
-                // razor-sharp on bright stages like Yoshi's Story and zero bottom portrait overlap).
-                FooterBadgeItem liveItem = {
-                    "START", "", kBtnLight, kBadgeTightGap | kBadgeDense, kColTextBright
-                };
-                float startX = wide ? 454.0f : 422.0f;
-                float lblX = drawFooterBadges(startX, tlCapY + 5.0f, 14.0f, &liveItem, 1);
-                outlinedText(lblX - 2.0f * xs, textYForCap(tlCapY + 1.0f, scLead), "Retry / Hold: Back", kColTextBright,
-                             kColOutline, scLead, xs);
-                if (core.holdStartTicks > 0u)
-                {
-                    float prog = static_cast<float>(core.holdStartTicks) / static_cast<float>(game::kReplayHoldStartFrames);
-                    if (prog > 1.0f) prog = 1.0f;
-                    float barW = 608.0f - startX;
-                    float barY = tlCapY + 15.0f;
-                    gfx::fillRect(startX, barY, barW, 3.0f, 0x05080DD8u);
-                    gfx::fillRect(startX, barY + 0.5f, barW * prog, 2.0f, kColSoloGold);
-                }
+                drawLiveTopRightCue(tlCapY, scLead, xs);
             }
         }
 
-        void drawPauseModal(const game::ReplayTakeoverCore& core)
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+        // Native Brawl-style mid-replay desync dialog (shown strictly on unexpected same-build checksum mismatch).
+        void drawDesyncDialog(const game::ReplayTakeoverCore& core)
         {
             static const ModalFrame kFrame = {
-                128.0f, 512.0f, 68.0f, 440.0f, 104.0f, 358.0f, 398.0f, 386.0f, kLabModalBackdropHeavy
+                160.0f, 480.0f, 146.0f, 334.0f, 182.0f, 294.0f, 296.0f, 322.0f, kLabModalBackdropHeavy
             };
-            drawModalFrame(kFrame, "Replay Takeover", 0.0f, 1.0f);
+            drawModalFrame(kFrame, "Replay Desynced", 0.0f, 1.0f);
 
-            const float rowLeft = 144.0f;
-            const float rowRight = 496.0f;
-            const float pillLeft = 374.0f;
-            const float pillRight = 496.0f;
-            const float rowTop = 114.0f;
-            const float rowH = 20.0f;
-            const float rowPitch = 23.8f;
-            const float scRow = scaleForCap(kTypeBody);
-            const float scVal = scaleForCap(kTypeMeta);
+            const float scBody = scaleForCap(kTypeBody);
+            const float scMeta = scaleForCap(kTypeMeta);
+            drawFitText(cx(320.0f), textYForCap(193.0f, scBody), "Replay desynced.", kText, scBody, w(280.0f), true);
 
-            game::FighterRef refs[game::kMaxFighters];
-            int fighterCount = game::listFighters(refs, game::kMaxFighters);
+            char subBuf[44];
+            snprintf(subBuf, sizeof(subBuf), "Playback diverged at frame %u.",
+                     static_cast<unsigned>(core.modal.desyncFrame));
+            drawFitText(cx(320.0f), textYForCap(211.0f, scMeta), subBuf, kLabDescText, scMeta, w(284.0f), true);
 
-            for (int i = 0; i < game::kReplayModalRowCount; i++)
+            static const char* const kActions[2] = {"Continue Watching", "Exit to Vault"};
+            const float rowLeft = 180.0f;
+            const float rowRight = 460.0f;
+            const float rowH = 22.0f;
+            const float rowY0 = 234.0f;
+            const float rowPitch = 28.0f;
+            for (int i = 0; i < 2; i++)
             {
-                float y = rowTop + static_cast<float>(i) * rowPitch;
-                bool sel = (static_cast<int>(core.modal.cursor) == i);
-                bool en = game::replayModalRowEnabled(core, i, fighterCount);
+                float y = rowY0 + static_cast<float>(i) * rowPitch;
+                bool sel = (core.modal.desyncCursor == static_cast<u8>(i));
                 drawSlantBar(rowLeft, rowRight, y, rowH, false, kLabRowSlateTop, kLabRowSlateBot, kLabRowSlateEdge);
                 if (sel)
                 {
-                    drawGoldBar(rowLeft, rowRight, y, rowH, 7.0f, false, pillLeft - 4.0f);
+                    drawGoldBar(rowLeft, rowRight, y, rowH, 7.0f, false, rowRight);
                 }
-
-                const char* label = "";
-                const char* val = NULL;
-                char valBuf[24];
-                bool valActive = false;
-                if (i == game::kReplayRowTakeoverP1)
-                {
-                    label = rhStr((core.phase == game::kReplayActive && core.targetPlayer == 0u) ? 29u : 28u);
-                }
-                else if (i == game::kReplayRowTakeoverP2)
-                {
-                    label = rhStr((core.phase == game::kReplayActive && core.targetPlayer == 1u) ? 31u : 30u);
-                }
-                else if (i == game::kReplayRowOpponent)
-                {
-                    label = rhStr(32u);
-                    val = oppModeLabel(core.opponentMode);
-                    valActive = (core.opponentMode != game::kReplayOppReplaySlice);
-                }
-                else if (i == game::kReplayRowPreroll)
-                {
-                    label = rhStr(33u);
-                    if (core.keyframes.prerollFrames == 0u) val = "Off";
-                    else
-                    {
-                        snprintf(valBuf, sizeof(valBuf), "%uf", static_cast<unsigned>(core.keyframes.prerollFrames));
-                        val = valBuf;
-                    }
-                    valActive = (core.keyframes.prerollFrames != 30u);
-                }
-                else if (i == game::kReplayRowTryEnds)
-                {
-                    label = rhStr(34u);
-                    val = tryEndLabel(core.tryEndMode);
-                    valActive = (core.tryEndMode != game::kReplayTryManual);
-                }
-                else if (i == game::kReplayRowSpeed)
-                {
-                    label = rhStr(35u);
-                    snprintf(valBuf, sizeof(valBuf), "%ux", static_cast<unsigned>(core.fastForwardMult));
-                    val = valBuf;
-                    valActive = (core.fastForwardMult > 1u);
-                }
-                else if (i == game::kReplayRowBookmark)
-                {
-                    label = rhStr(36u);
-                    if (core.markers.bookmarkCount > 0u)
-                    {
-                        snprintf(valBuf, sizeof(valBuf), "%u saved", static_cast<unsigned>(core.markers.bookmarkCount));
-                        val = valBuf;
-                        valActive = true;
-                    }
-                }
-                else if (i == game::kReplayRowReturnWatch)
-                {
-                    label = rhStr(37u);
-                }
-                else if (i == game::kReplayRowExportMoment)
-                {
-                    label = rhStr(38u);
-                }
-                else if (i == game::kReplayRowVanillaPause)
-                {
-                    label = rhStr(39u);
-                }
-
-                static const gfx::Rgba kModalDisabled = 0x8A98AAFFu;
-                gfx::Rgba lCol = !en ? kModalDisabled : (sel ? kLabBtnDarkText : kText);
-                drawFitText(cx(rowLeft + 24.0f), textYForCap(y + 4.5f, scRow), label, lCol, scRow, w(200.0f), false);
-
-                if (val != NULL)
-                {
-                    drawValuePill(pillLeft, pillRight, y, rowH, valActive, en, sel);
-                    gfx::Rgba vCol = !en ? kModalDisabled : (valActive ? kText : (sel ? kLabBtnDarkText : kText));
-                    drawFitText(cx((pillLeft + pillRight) * 0.5f), textYForCap(y + 5.0f, scVal), val, vCol, scVal,
-                                w(100.0f), true);
-                }
+                gfx::Rgba col = sel ? kLabBtnDarkText : kText;
+                drawFitText(cx(320.0f), textYForCap(y + 5.0f, scBody), kActions[i], col, scBody, w(240.0f), true);
             }
 
-            const char* desc = core.modal.cursor < game::kReplayModalRowCount
-                                   ? rhStr(static_cast<u8>(18u + core.modal.cursor))
-                                   : "";
-            if (desc[0] != '\0')
-            {
-                drawFitText(cx(320.0f), textYForCap(372.0f, scVal), desc, kLabDescText, scVal, w(356.0f), true);
-            }
-
-            static const FooterBadgeItem kFooter[3] = {
+            static const FooterBadgeItem kFooter[2] = {
                 {"A", "Select", kBtnA, kBadgeRound | kBadgeTightGap, kText},
-                {"D-Pad", "Adjust", kBtnLight, kBadgeTightGap, kText},
-                {"B", "Resume", kBtnB, kBadgeRound | kBadgeTightGap, kText}
+                {"B", "Continue", kBtnB, kBadgeRound | kBadgeTightGap, kText}
             };
-            drawFooterBadges(cx(148.0f), 417.0f, 16.0f, kFooter, 3);
+            drawFooterBadges(cx(218.0f), 314.0f, 16.0f, kFooter, 2);
         }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
     }
 
     bool replayHudWantsDraw(const game::MatchState& match)
@@ -718,7 +652,7 @@ namespace extra {
         {
             return false;
         }
-        if (game::replayModalOpen())
+        if (game::replayModalOpen() || replayMenuWantsDraw())
         {
             return true;
         }
@@ -732,13 +666,18 @@ namespace extra {
             return;
         }
         const game::ReplayTakeoverCore& core = game::replayCoreState();
-        if (core.modal.open != 0u)
+        if (core.modal.desyncOpen != 0u)
         {
-            drawPauseModal(core);
+            drawDesyncDialog(core);
+        }
+        else if (core.modal.open != 0u || replayMenuWantsDraw())
+        {
+            replayMenuDraw();
         }
         else
         {
             drawTimelineHud(core);
+            replayMenuDraw(); // draws 4f non-blocking exit animation when closing
         }
     }
 }

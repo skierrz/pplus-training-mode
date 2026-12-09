@@ -267,6 +267,7 @@ namespace game {
         u8 pendingSeekTimer;
         u8 holdStartTicks;
         u8 ffHoldActive;
+        u8 stepOneFrame;
         u8 divergenceFrames;
         u8 tryWasInCombo;
         u16 tryCount;
@@ -290,8 +291,28 @@ namespace game {
         kReplayActJumpNextMarker = 8,
         kReplayActTogglePlayPause = 9,
         kReplayActToggleHud = 10,
-        kReplayActRetry = 11
+        kReplayActRetry = 11,
+        kReplayActStepOneFrame = 12
     };
+
+    // Menu ordering puts default Original Inputs leftmost (index 0):
+    // 0 = Original Inputs (kReplayOppReplaySlice), 1 = Training CPU (kReplayOppLabCpu),
+    // 2 = Match AI (kReplayOppGameAi), 3 = Stand (kReplayOppStand).
+    static inline u8 replayOppModeToMenuIdx(u8 oppMode)
+    {
+        if (oppMode == kReplayOppReplaySlice) return 0u;
+        if (oppMode == kReplayOppLabCpu) return 1u;
+        if (oppMode == kReplayOppGameAi) return 2u;
+        return 3u;
+    }
+
+    static inline u8 replayMenuIdxToOppMode(u8 menuIdx)
+    {
+        if (menuIdx == 0u) return static_cast<u8>(kReplayOppReplaySlice);
+        if (menuIdx == 1u) return static_cast<u8>(kReplayOppLabCpu);
+        if (menuIdx == 2u) return static_cast<u8>(kReplayOppGameAi);
+        return static_cast<u8>(kReplayOppStand);
+    }
 
     static inline void replayCursorReset(ReplayCursorSnapshot& snap)
     {
@@ -1193,8 +1214,8 @@ namespace game {
             u32 chordHold = (portChordHold != NULL && portChordHold[port] != 0u)
                                 ? portChordHold[port]
                                 : static_cast<u32>(kReplayChordHold);
-            // Hold R (without L) while watching engages temporary 4x fast-forward.
-            if (core.phase == kReplayWatching && (cur & 0x0020u) != 0u && (cur & 0x0040u) == 0u)
+            // Hold R (without L) while watching (and unpaused) engages temporary 4x fast-forward.
+            if (core.phase == kReplayWatching && core.watchPaused == 0u && (cur & 0x0020u) != 0u && (cur & 0x0040u) == 0u)
             {
                 anyRHeld = true;
             }
@@ -1248,6 +1269,24 @@ namespace game {
                         action = kReplayActReturnToWatch;
                     }
                 }
+                continue;
+            }
+            if (core.phase == kReplayActive && (cur & chordHold) == 0u && port == static_cast<int>(core.livePort))
+            {
+                // Live Takeover: bare D-Pad Left -> Instant Retry.
+                if ((pressed & 0x0001u) != 0u)
+                {
+                    outLivePort = port;
+                    action = kReplayActRetry;
+                }
+                continue;
+            }
+            if (core.phase == kReplayWatching && core.watchPaused != 0u
+                && (pressed & 0x0020u) != 0u && (cur & 0x0040u) == 0u)
+            {
+                // R tap (without L) while Watch-paused -> +1f single-frame advance.
+                outLivePort = port;
+                action = kReplayActStepOneFrame;
                 continue;
             }
             if (core.phase == kReplayWatching && (cur & chordHold) == 0u)

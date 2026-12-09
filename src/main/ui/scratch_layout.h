@@ -33,6 +33,12 @@ namespace ui {
         kItemScratchOffset = 124,             // [124..127] ItemMenuState (4 B)
         kRecHmnSlotScratchOffset = 128,       // [128]     Recording P1 Slot UI index (0..11=Slot 1..12, 12=Random Mix)
         kRecCpuSlotScratchOffset = 129,       // [129]     Recording CPU Slot UI index (0..11=Slot 1..12, 12=Random Mix)
+        kReplayTargetScratchOffset = 130,     // [130]     Replay Pause Menu: selected occupied port index (0..3)
+        kReplayOppScratchOffset = 131,        // [131]     Replay Pause Menu: Opponent (0=Orig, 1=Train CPU, 2=Match AI, 3=Stand)
+        kReplayLeadInScratchOffset = 132,     // [132]     Replay Pause Menu: Lead-In (0=Off, 1=15f, 2=30f, 3=60f)
+        kReplayAutoRetryScratchOffset = 133,  // [133]     Replay Pause Menu: Auto-Retry (0=Manual, 1=Combo Ends, 2=10s, 3=20s)
+        kReplaySpeedScratchOffset = 134,      // [134]     Replay Pause Menu: Playback Speed (0=1x, 1=2x, 2=4x, 3=8x)
+        kReplayToggleScratchOffset = 135,     // [135]     Replay Pause Menu: Replay Takeover (0=Off, 1=On)
         kScratchBytes = 144
     };
 
@@ -56,5 +62,7 @@ namespace ui {
                      tm_scratch_item_fits);
     TM_STATIC_ASSERT(kRecCpuSlotScratchOffset + 1 <= kScratchBytes,
                      tm_scratch_rec_slots_fit);
+    TM_STATIC_ASSERT(kReplayToggleScratchOffset + 1 <= kScratchBytes,
+                     tm_scratch_replay_slots_fit);
 }
 }

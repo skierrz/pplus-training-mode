@@ -13,6 +13,7 @@
 #include "extra/drill_practice_driver.h"
 #include "extra/hud_draw.h"
 #include "extra/net_alloc.h"
+#include "extra/extra2_bridge.h"
 #include "extra/stage_options.h"
 
 #include <GX/GXTypes.h>
@@ -1444,7 +1445,12 @@ namespace extra {
         const bool simPaused = m.paused || game::frozen() || game::categoriesPaused();
         const u32 curFrame = game::frameCounter();
         DiStageLiveState stLive;
+        memset(&stLive, 0, sizeof(stLive));
+#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
+        extra2StageOptionsDiState(&stLive);
+#else
         stageOptionsDiState(stLive);
+#endif
         net->body.hasWind = stLive.whispyState != 0u;
         if (net->body.hasWind)
         {
