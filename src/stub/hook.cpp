@@ -14,7 +14,7 @@
 namespace tm {
 namespace hook {
     enum {
-        kMaxHooks = 10,     // 6 DOL hooks + 4 module hooks (reused across reloads)
+        kMaxHooks = 11,     // 7 DOL hooks + 4 module hooks (reused across reloads)
         kTrampWords = 13,   // 52 bytes per trampoline
         kNop = 0x60000000u
     };
@@ -161,6 +161,7 @@ namespace hook {
         int idx = existing >= 0 ? existing : (s_slotCount < kMaxHooks ? static_cast<int>(s_slotCount) : -1);
         if (idx < 0)
         {
+            TM_STUB_LOG("hook %s: pool full (%u/%u)\n", site.name, s_slotCount, static_cast<u32>(kMaxHooks));
             return false;
         }
         u32* slot = slotWords(static_cast<u32>(idx));
