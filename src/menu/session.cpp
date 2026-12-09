@@ -31,6 +31,7 @@ namespace menu {
         }
         else
         {
+            s_session->pendingSequence = drills::kPendingSeqNone;
             bests::ensureTable(*s_session);
             // Back from a match: what it raised goes to the card.
             bests::save(*s_session);

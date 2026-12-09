@@ -75,6 +75,11 @@ namespace drills {
         return drill;
     }
 
+    enum PendingSequence {
+        kPendingSeqNone = 0,
+        kPendingSeqReplay = 1
+    };
+
     enum {
         kSessionMagic = 0x544D444C, // "TMDL"
         kSessionVersion = 6,        // 2..5: drill/best/card; 6: perCharPtr + perCharCardSum + resetBestsPending
@@ -106,7 +111,7 @@ namespace drills {
         u8 resetBestsPending;     // 1: mid-match Reset Personal Bests requested; menu flushes zeroed v2 save
         u8 perCharLoadIncomplete; // 1: v2 card loaded while PerCharBests alloc failed; do not overwrite card
         u8 swapAllowMask;         // bit i: mid-match Fighter Swap authorized for player slot i during active drill
-        u8 pad;
+        u8 pendingSequence;       // PendingSequence: 1 = redirect sqTraining exit directly into sqReplay
     };
     TM_STATIC_ASSERT(sizeof(Session) == kSessionSize, tm_drill_session_size);
     TM_STATIC_ASSERT(offsetof(Session, cardNewer) == 13, tm_drill_session_card_newer_offset);
@@ -119,6 +124,7 @@ namespace drills {
     TM_STATIC_ASSERT(offsetof(Session, perCharCardSum) == 92, tm_drill_session_per_char_sum_offset);
     TM_STATIC_ASSERT(offsetof(Session, resetBestsPending) == 96, tm_drill_session_reset_bests_offset);
     TM_STATIC_ASSERT(offsetof(Session, swapAllowMask) == 98, tm_drill_session_swap_allow_offset);
+    TM_STATIC_ASSERT(offsetof(Session, pendingSequence) == 99, tm_drill_session_pending_seq_offset);
     TM_STATIC_ASSERT(kSessionOffset + kSessionSize <= block::kDrillSessionEnd, tm_drill_session_in_its_range);
     TM_STATIC_ASSERT(kBestSlotUsedCount <= kBestSlots, tm_drill_bests_fit);
 
