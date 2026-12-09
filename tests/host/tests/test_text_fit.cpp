@@ -1406,13 +1406,17 @@ TEST(text_fit, recording_bar_and_watermark)
     for (int a = 0; a < 2; a++)
     {
         gfx::setXScale(kAspects[a]);
-        const record::HudInfo infos[4] = {
-            {record::kHudRecord, record::kMaxFrames, 0, false, NULL},
-            {record::kHudControl, record::kMaxFrames, 0, false, NULL},
-            {record::kHudPlayback, record::kMaxFrames, record::kMaxFrames, false, NULL},
-            {record::kHudPlayback, record::kMaxFrames, record::kMaxFrames, true, NULL},
+        const record::HudInfo infos[8] = {
+            {record::kHudRecord, record::kMaxFrames, 0, false, NULL, 2u, 12u},
+            {record::kHudArmed, 0, 0, false, NULL, 2u, 12u},
+            {record::kHudControl, record::kMaxFrames, 0, false, NULL, 0u, 0u},
+            {record::kHudWaitInput, 0, record::kMaxFrames, false, NULL, 0u, 0u},
+            {record::kHudReRecordPlay, record::kMaxFrames, record::kMaxFrames, false, NULL, 0u, 0u},
+            {record::kHudLiveCancelled, record::kMaxFrames, record::kMaxFrames, false, NULL, 0u, 0u},
+            {record::kHudPlayback, record::kMaxFrames, record::kMaxFrames, false, NULL, 0u, 0u},
+            {record::kHudPlayback, record::kMaxFrames, record::kMaxFrames, true, NULL, 0u, 0u},
         };
-        for (int k = 0; k < 4; k++)
+        for (int k = 0; k < 8; k++)
         {
             s_checked += a == 0 ? 1 : 0;
             canvas::clear();

@@ -38,6 +38,7 @@ namespace record {
     bool hudVisible();
     bool barVisible();
     RecordingPhase currentPhase();
+    int stopEscapeKind();
     bool playbackActive();
     void stopPlayback();
     // Smart D-Pad Left savestate routing: redirects to kSlotRecording when a
@@ -52,11 +53,18 @@ namespace record {
     void resavePositions();
     void prunePositions();
     void deletePositions();
-    // Double-press guarded menu callbacks and confirm labels ("A: Confirm").
+    // Double-press guarded menu callbacks and confirm/preview labels.
     extern char g_deletePosLabel[];
     extern char g_deleteSlotLabel[];
+    extern char g_resavePosLabel[];
+    extern char g_copySlotLabel[];
+    extern char g_trimLabel[];
     void deletePositionsPressed();
     void deleteManagedSlotPressed();
+    void resavePositionsPressed();
+    void prunePositionsPressed();
+    void copyManagedSlotPressed();
+    void refreshTrimLabel();
     void clearDeleteConfirm();
     // A row of the Recording page changed.
     void hmnModeChanged();
@@ -70,14 +78,21 @@ namespace record {
     // mode, restores m_controllerNo, and deletes saved positions and slots.
     void prepareSwap();
     // Rows available now.
-    bool cpuRowsAvailable();    // positions saved and CPU Control is Lab
-    bool modeRowsAvailable();   // positions saved
-    bool loopRowsAvailable();   // positions saved, nothing recording
-    bool recordingModeActive(); // positions saved, a side in Record or Re-Record
-    bool mirrorRowAvailable();  // positions saved, a side playing back, nothing recording
+    bool cpuRowsAvailable();      // CPU Control is Lab (Zero-Lockout: works before saving positions)
+    bool cpuCounterRowAvailable();// positions saved and CPU Control is Lab
+    bool modeRowsAvailable();     // always true (Zero-Lockout: Record auto-saves positions)
+    bool loopRowsAvailable();     // positions saved, nothing recording
+    bool recordingModeActive();   // positions saved, a side in Record or Re-Record
+    bool mirrorRowAvailable();    // positions saved, a side playing back, nothing recording
+    bool trimRowAvailable();      // positions saved and current frame > 0
+    bool anySlotHasInputs();      // any P1 or CPU slot has recorded inputs
     bool slotHasInputs(int side, int slot);
+    u32 occupiedSlotMask(int side);
+    u32 slotFrameCount(int side, int slot);
+    u32 currentFrame();
     // Slot chances: slot `slot` of `side` changed; the others are rebalanced to 100.
     void chanceChanged(int side, int slot);
+    void equalizeChances(int side);
     // Slot Management.
     void deleteManagedSlot();
     void copyManagedSlot();

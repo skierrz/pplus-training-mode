@@ -31,6 +31,7 @@
 #include "main/game/pad_inmatch.h"
 #include "main/game/techniques.h"
 #include "main/record/record.h"
+#include "main/record/slots.h"
 #include "main/services.h"
 #include "main/settings.h"
 #include "main/ui/osd.h"
@@ -868,7 +869,12 @@ namespace record {
 
     bool cpuRowsAvailable()
     {
-        return host::fakes::s_recording.rows;
+        return main::settings().cpu.options.control == cpu::kControlLab;
+    }
+
+    bool cpuCounterRowAvailable()
+    {
+        return host::fakes::s_recording.positions && host::fakes::s_recording.rows;
     }
 
     bool loopRowsAvailable()
@@ -883,7 +889,7 @@ namespace record {
 
     bool modeRowsAvailable()
     {
-        return host::fakes::s_recording.rows;
+        return true;
     }
 
     bool recordingModeActive()
@@ -891,9 +897,57 @@ namespace record {
         return host::fakes::s_recording.rows;
     }
 
-    bool slotHasInputs(int, int)
+    bool trimRowAvailable()
     {
+        return host::fakes::s_recording.positions && host::fakes::s_recording.rows;
+    }
+
+    bool slotHasInputs(int side, int slot)
+    {
+        if (storageReady() && side >= 0 && side < kSides && slot >= 0 && slot < kSlotCount)
+        {
+            Slot* s = slotAt(side, slot);
+            return s != NULL && !slotEmpty(*s);
+        }
         return host::fakes::s_recording.rows;
+    }
+
+    u32 occupiedSlotMask(int side)
+    {
+        if (storageReady() && side >= 0 && side < kSides)
+        {
+            u32 mask = 0u;
+            for (int i = 0; i < kSlotCount; i++)
+            {
+                Slot* s = slotAt(side, i);
+                if (s != NULL && !slotEmpty(*s))
+                {
+                    mask |= (1u << i);
+                }
+            }
+            return mask;
+        }
+        return host::fakes::s_recording.rows ? 0xFFFu : 0u;
+    }
+
+    bool anySlotHasInputs()
+    {
+        return (occupiedSlotMask(kHmn) | occupiedSlotMask(kCpu)) != 0u;
+    }
+
+    u32 slotFrameCount(int side, int slot)
+    {
+        if (storageReady() && side >= 0 && side < kSides && slot >= 0 && slot < kSlotCount)
+        {
+            Slot* s = slotAt(side, slot);
+            return s != NULL && !slotEmpty(*s) ? s->end : 0u;
+        }
+        return host::fakes::s_recording.rows ? 144u : 0u;
+    }
+
+    u32 currentFrame()
+    {
+        return host::fakes::s_recording.rows ? 42u : 0u;
     }
 
     void showMessage(const char*) {}

@@ -22,10 +22,16 @@ namespace pages {
         lab::applyPercent(main::kSideCpu);
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     bool cpuLabControl()
     {
         return main::settings().cpu.options.control == cpu::kControlLab;
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
 #ifdef __MWERKS__
     extern const char* kTdiLabels = NULL;

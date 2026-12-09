@@ -158,6 +158,9 @@ namespace record {
     void chanceChanged(int, int)
     {
     }
+    void equalizeChances(int)
+    {
+    }
     void copyManagedSlot()
     {
     }
@@ -172,10 +175,25 @@ namespace record {
     }
     char g_deletePosLabel[12];
     char g_deleteSlotLabel[12];
+    char g_resavePosLabel[12];
+    char g_copySlotLabel[16];
+    char g_trimLabel[16];
     void deletePositionsPressed()
     {
     }
     void deleteManagedSlotPressed()
+    {
+    }
+    void resavePositionsPressed()
+    {
+    }
+    void prunePositionsPressed()
+    {
+    }
+    void copyManagedSlotPressed()
+    {
+    }
+    void refreshTrimLabel()
     {
     }
     void clearDeleteConfirm()
@@ -198,6 +216,10 @@ namespace record {
     }
     void slotChanged()
     {
+    }
+    int stopEscapeKind()
+    {
+        return kStopNone;
     }
     bool playbackActive()
     {

@@ -31,6 +31,8 @@ namespace ui {
         kSlotChancesScratchBase = 107,        // [107]     Reserved
         kOlimarScratchOffset = 108,           // [108..123] OlimarMenuState (16 B)
         kItemScratchOffset = 124,             // [124..127] ItemMenuState (4 B)
+        kRecHmnSlotScratchOffset = 128,       // [128]     Recording P1 Slot UI index (0..11=Slot 1..12, 12=Random Mix)
+        kRecCpuSlotScratchOffset = 129,       // [129]     Recording CPU Slot UI index (0..11=Slot 1..12, 12=Random Mix)
         kScratchBytes = 144
     };
 
@@ -52,5 +54,7 @@ namespace ui {
                      tm_scratch_item_after_olimar);
     TM_STATIC_ASSERT(kItemScratchOffset + 4 <= kScratchBytes,
                      tm_scratch_item_fits);
+    TM_STATIC_ASSERT(kRecCpuSlotScratchOffset + 1 <= kScratchBytes,
+                     tm_scratch_rec_slots_fit);
 }
 }

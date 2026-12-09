@@ -82,6 +82,7 @@ namespace pages {
     bool osdApplyPresetToScope(u8 preset, u8 activeDrill, u8 activeScenario);
     void clearResetDataConfirm();
     void syncSlotChancesSide();
+    void autoSelectSlotChancesSide();
 
 #ifdef __MWERKS__
     struct RowSpec {

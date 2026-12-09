@@ -1756,14 +1756,20 @@ TEST(lab_menu, progressive_disclosure_hides_child_rows_until_parent_enabled)
     ui::menuStep(menu, st, inDown);
     CHECK_EQ(7, static_cast<int>(st.cursor[ui::pages::P_CPU]));
 
-    // 3. Recording: post-save rows hidden when !positionsSaved; only row 0 visible.
+    // 3. Recording (Zero-Lockout): before positions saved, 6 live rows stay open
+    //    (Save Positions, P1 Mode, P1 Slot, CPU Mode, CPU Slot, Record on First Input);
+    //    post-save rows (After Playback..Delete Positions) fold away cleanly.
     host::fakes::recording().positions = false;
     host::fakes::recording().rows = false;
     const u8 recPath[] = {ui::pages::P_RECORDING};
     REQUIRE(ui::menuJump(menu, st, recPath, 1));
     CHECK_EQ(0, static_cast<int>(st.cursor[ui::pages::P_RECORDING]));
     ui::menuStep(menu, st, inDown);
-    CHECK_EQ(0, static_cast<int>(st.cursor[ui::pages::P_RECORDING]));
+    CHECK_EQ(1, static_cast<int>(st.cursor[ui::pages::P_RECORDING])); // P1 Mode live pre-save
+    for (int k = 0; k < 4; k++) ui::menuStep(menu, st, inDown);
+    CHECK_EQ(10, static_cast<int>(st.cursor[ui::pages::P_RECORDING])); // Record on First Input (row 10, bottom of 6 pre-save rows)
+    ui::menuStep(menu, st, inDown);
+    CHECK_EQ(10, static_cast<int>(st.cursor[ui::pages::P_RECORDING])); // post-save rows 11..16 stay hidden
 
     // 4. Individual OSDs: Advantage Tolerance cut (silent 1f); row 5 Hit Advantage steps directly to row 6 Fighter Tech.
     const u8 osdIndivPath[] = {ui::pages::P_OSD_MENU, ui::pages::P_OSD_INDIVIDUAL};
@@ -2941,7 +2947,8 @@ TEST(lab_menu, commit5_ux_flow_slide_recording_preview_and_drill_rail)
     }
     CHECK_EQ(0, host::canvas::scissorPushes());
 
-    // 2. Recording before Save Positions: all core rows render visibly (disabled, NOT hidden).
+    // 2. Recording before Save Positions: Zero-Lockout shows 6 live rows upfront
+    //    with no grey lock wall; post-save rows stay hidden until Save Positions.
     host::fakes::recording().positions = false;
     host::fakes::recording().rows = false;
     const u8 recPath[] = {ui::pages::P_RECORDING};
@@ -2950,10 +2957,13 @@ TEST(lab_menu, commit5_ux_flow_slide_recording_preview_and_drill_rail)
     ui::menuDraw(menu, st);
     CHECK(menuCanvasDrew("Save Positions"));
     CHECK(menuCanvasDrew("P1 Mode"));
+    CHECK(menuCanvasDrew("P1 Slot"));
     CHECK(menuCanvasDrew("CPU Mode"));
-    CHECK(menuCanvasDrew("After Playback"));
-    CHECK(menuCanvasDrew("Recording Slots"));
-    CHECK(strstr(extra::optionDesc(ui::pages::P_RECORDING, 0), "unlock input recording") != NULL);
+    CHECK(menuCanvasDrew("CPU Slot"));
+    CHECK(menuCanvasDrew("Record on First Input"));
+    CHECK(!menuCanvasDrew("After Playback"));
+    CHECK(!menuCanvasDrew("Recording Slots"));
+    CHECK(strstr(extra::optionDesc(ui::pages::P_RECORDING, 0), "Save starting positions") != NULL);
 
     // 3. Internal backing page P_SCENARIOS hides Preset [0] when a drill is active.
     st.railFocus = false;
@@ -4111,14 +4121,14 @@ TEST(lab_menu, phase4_general_lab_reorg_and_audit_contracts)
     CHECK(ui::menuStep(menu, st, inA)); // A wraps past unavailable Off straight to Track
     CHECK_EQ(static_cast<int>(cpu::kAdaptiveTrack), static_cast<int>(main::settings().cpu.options.adaptiveMode));
 
-    // 7. Unified Random Slot Odds (P_SLOT_CHANCES) has 12 slots and switches side offsets dynamically!
-    CHECK_EQ(12, static_cast<int>(ui::pages::kSlotChances.count));
+    // 7. Unified Depth-1 Random Slot Odds (P_SLOT_CHANCES): Row 0 Player + 12 slots + Row 13 Equalize Odds!
+    CHECK_EQ(14, static_cast<int>(ui::pages::kSlotChances.count));
     main::settings().recording.manageSide = main::kSideHuman;
     ui::pages::syncSlotChancesSide();
-    CHECK_EQ(static_cast<u16>(offsetof(main::Settings, recording.hmnChance[0])), ui::pages::kSlotChances.options[0].offset);
+    CHECK_EQ(static_cast<u16>(offsetof(main::Settings, recording.hmnChance[0])), ui::pages::kSlotChances.options[1].offset);
     main::settings().recording.manageSide = main::kSideCpu;
     ui::pages::syncSlotChancesSide();
-    CHECK_EQ(static_cast<u16>(offsetof(main::Settings, recording.cpuChance[0])), ui::pages::kSlotChances.options[0].offset);
+    CHECK_EQ(static_cast<u16>(offsetof(main::Settings, recording.cpuChance[0])), ui::pages::kSlotChances.options[1].offset);
     main::settings().recording.manageSide = main::kSideHuman;
     ui::pages::syncSlotChancesSide();
 
@@ -4326,15 +4336,15 @@ TEST(lab_menu, wave2b_menu_consolidation_empty_slot_skip_and_overlay_reset)
     }
     CHECK_EQ(1, static_cast<int>(game::kOverlaySound));
 
-    // 4. Unified Random Slot Odds (P_SLOT_CHANCES) follows Recording Slots > Player (HMN vs CPU).
+    // 4. Unified Depth-1 Random Slot Odds (P_SLOT_CHANCES) follows Player (HMN vs CPU) on rows 1..12.
     main::settings().recording.hmnChance[0] = 60;
     main::settings().recording.cpuChance[0] = 25;
     main::settings().recording.manageSide = 0; // HMN
     ui::pages::syncSlotChancesSide();
-    CHECK_EQ(60, ui::optionValue(menu, ui::pages::kSlotChances.options[0]));
+    CHECK_EQ(60, ui::optionValue(menu, ui::pages::kSlotChances.options[1]));
     main::settings().recording.manageSide = 1; // CPU
     ui::pages::syncSlotChancesSide();
-    CHECK_EQ(25, ui::optionValue(menu, ui::pages::kSlotChances.options[0]));
+    CHECK_EQ(25, ui::optionValue(menu, ui::pages::kSlotChances.options[1]));
 
     // 5. Wave 2B Bucket 1 menu gates:
     //    (a) Combo Lab: switching Combo Escape -> Counter seeds non-zero default counters when all 3 were 0.

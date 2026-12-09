@@ -681,7 +681,12 @@ FILE_RULES = {
     ],
     "main/record/record_menu.cpp": [
         Rule(lambda l: l.name == "message", kind="bar-message"),
-        Rule(lambda l: l.name == "strcpy" and "g_delete" in l.first, kind="menu-value", buf=12.0),
+        Rule(lambda l: l.name == "strcpy" and ("g_delete" in l.first or "g_resave" in l.first),
+             kind="menu-value", buf=12.0),
+        Rule(lambda l: l.name == "strcpy" and ("g_copySlot" in l.first or "g_trim" in l.first),
+             kind="menu-value", buf=16.0),
+        Rule(lambda l: l.name == "snprintf" and "g_trimLabel" in l.first and l.arg == 2,
+             kind="menu-value", buf=16.0, expand=4),
         _take_rule(lambda l: l.func == "savePositions" and bool(re.search(r"why =$", l.stmt))),
     ],
     "main/record/record_rewind.cpp": [
