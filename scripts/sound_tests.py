@@ -108,11 +108,11 @@ def run(emu, s, state):
     s.expect("menu", "launcher: opening by itself", lambda: None, [])
     if s.since(0):
         raise SoundError(f"sounds before any press: {s.since(0)}")
-    # Page 0 ("All Modes"): row 0 = Training Lab, row 1 = Combo Lab.
+    # Page 0 ("All Modes"): row 0 = Training Lab, row 1 = Replays.
     s.expect("menu", "launcher: stick up on the first row", lambda: press(stick=UP), [])
-    s.expect("menu", "launcher: down to Combo Lab", lambda: press(stick=DOWN), [MOVE])
+    s.expect("menu", "launcher: down to Replays", lambda: press(stick=DOWN), [MOVE])
     s.expect("menu", "launcher: back up to Training Lab", lambda: press(stick=UP), [MOVE])
-    # Switch sections with R: All Modes -> Scenarios (10 rows) -> Tech & Arcade (7 rows) -> All Modes.
+    # Switch sections with R: All Modes -> Scenarios (10 rows) -> Tech & Arcade (8 rows) -> All Modes.
     s.expect("menu", "launcher: R to Scenarios page", lambda: press(["R"]), [MOVE])
     if DT.last_page(emu) != "Scenarios":
         raise SoundError(f"expected Scenarios after R, got {DT.last_page(emu)!r}")
@@ -126,9 +126,14 @@ def run(emu, s, state):
     if DT.last_page(emu) != "All Modes":
         raise SoundError(f"expected All Modes after R wrap, got {DT.last_page(emu)!r}")
 
-    s.expect("menu", "launcher: Y opens Quick Setup", lambda: press(["Y"]), [CONFIRM])
-    s.expect("menu", "Quick Setup: B returns to launcher", lambda: press(["B"]), [MOVE])
-    s.expect("menu", "launcher: X opens the browser", lambda: press(["X"]), [CONFIRM])
+    # X/Y/Z shortcuts are removed: navigate down to Quick Setup (row 20) & Saved Lab Setups (row 21).
+    s.expect("menu", "launcher: X/Y/Z silent on Boot Menu", lambda: (press(["X"]), press(["Y"]), press(["Z"])), [])
+    s.moves("menu", "launcher: down to Quick Setup (row 20)",
+            lambda: [press(stick=DOWN) for _ in range(DT.ALL_MODES_QUICK_SETUP)], lambda pos: DT.ALL_MODES_QUICK_SETUP)
+    s.expect("menu", "launcher: A opens Quick Setup", lambda: press(["A"]), [CONFIRM])
+    s.expect("menu", "Quick Setup: B returns to launcher", lambda: press(["B"]), [BACK])
+    s.expect("menu", "launcher: down to Saved Lab Setups (row 21)", lambda: press(stick=DOWN), [MOVE])
+    s.expect("menu", "launcher: A opens Saved Lab Setups", lambda: press(["A"]), [CONFIRM])
     if not re.search(r"\] browser: 0 recording\(s\) listed", emu.log_text()):
         raise SoundError("the browser lists recordings: this test expects none on the card")
     state["step"] = "the browser"
@@ -137,6 +142,8 @@ def run(emu, s, state):
     s.expect("menu", "browser: the stick with nothing listed", lambda: press(stick=DOWN), [])
     s.expect("menu", "browser: B goes back", lambda: press(["B"]), [BACK])
     state["step"] = "the launcher again"
+    s.moves("menu", "launcher: up back to Training Lab (row 0)",
+            lambda: [press(stick=UP) for _ in range(DT.ALL_MODES_SAVED_SETUPS)], lambda pos: DT.ALL_MODES_SAVED_SETUPS)
     s.expect("menu", "launcher: A on Training Lab", lambda: press(["A"]), [CONFIRM])
     if nav.drill_list_state(emu) != "closed":
         raise SoundError("Training Lab did not close the launcher")

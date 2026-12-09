@@ -22,6 +22,7 @@ namespace addrs {
     // Stock Brawl DOL symbols and data (RSBE01 rev 2).
     namespace dol {
         static const u32 kSetLayerDispStatus = 0x8000D234u;     // gfSceneRoot::setLayerDispStatus
+        static const u32 kSceneMgrSetNextSeq = 0x8002D640u;     // gfSceneManager::setNextSequence(const char*, s32)
         static const u32 kIpPadConfigRebuild = 0x8004A5D8u;     // ipPadConfig reverse port->player rebuild
         static const u32 kIpSwitchStopPlay = 0x8004AD24u;       // ipSwitch::stopPlay()
         static const u32 kEcEndEffect = 0x80060C54u;            // ecMgr::endEffect(u32)

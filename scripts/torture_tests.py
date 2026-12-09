@@ -1340,18 +1340,18 @@ def run_cat4(rel):
             # Hop all 3 Boot tabs -> wrap around.
             for tab in ("Scenarios", "Tech & Arcade", "All Modes"):
                 DT.go_to_page(emu, tab, "R")
-            # Z: Credits modal (open, scroll down & up, close).
+            # Credits modal (All Modes row 22 + A: open, scroll down & up, close).
             cpos = len(emu.log_text())
-            emu.press(0, ["Z"], frames=4, after=8)
+            DT.open_all_modes_row(emu, DT.ALL_MODES_CREDITS)
             ST.wait_line(emu, f"{aspect_tag} Boot Credits open", r"drills: credits opened", cpos, 180)
             for _ in range(4):
                 emu.press(0, ["DDOWN"], frames=3, after=5)
             for _ in range(4):
                 emu.press(0, ["DUP"], frames=3, after=5)
             emu.press(0, ["B"], frames=4, after=10)
-            # Y: Quick Setup (open, toggle row, enter All OSDs, back, close).
+            # Quick Setup (All Modes row 20 + A: open, toggle row, enter All OSDs, back, close).
             qpos = len(emu.log_text())
-            emu.press(0, ["Y"], frames=4, after=8)
+            DT.open_all_modes_row(emu, DT.ALL_MODES_QUICK_SETUP)
             ST.wait_line(emu, f"{aspect_tag} Quick Setup open", r"osdquick: opened", qpos, 180)
             emu.press(0, ["DRIGHT"], frames=3, after=6)
             for _ in range(8):
@@ -1359,9 +1359,10 @@ def run_cat4(rel):
             emu.press(0, ["A"], frames=3, after=6)  # All OSDs sub-view (row 8)
             emu.press(0, ["B"], frames=3, after=6)  # back to Quick Setup root
             emu.press(0, ["B"], frames=4, after=10) # close Quick Setup
-            # X: Recordings Browser (open, close).
+            # Saved Lab Setups Browser (All Modes row 21 + A: open, close).
             ST.open_browser(emu)
             emu.press(0, ["B"], frames=4, after=10)
+            DT.go_to_row(emu, 0)
 
         # ---- 16:9 full mode/drill/Lab hop ----
         LT.set_aspect(emu, "16:9", lambda _m: None)
@@ -1910,9 +1911,9 @@ def run_cat8(rel):
         # ---- 8a. Boot Menu & Credits Modal across GC Port 1, GC Port 2, Classic, Nunchuk, Sideways ----
         print("  [8a] Hybrid 4-controller Boot Menu & Credits Modal")
         before_css = DT.css_snapshot(emu)
-        # GC Port 1 opens & closes Credits Modal.
+        # GC Port 1 opens & closes Credits Modal via All Modes row 22 + A.
         cpos = len(emu.log_text())
-        emu.press(0, ["Z"], frames=4, after=8)
+        DT.open_all_modes_row(emu, DT.ALL_MODES_CREDITS)
         ST.wait_line(emu, "cat8a GC1 Credits open", r"drills: credits opened", cpos, 120)
         emu.press(0, ["DDOWN"], frames=3, after=6)
         emu.press(0, ["B"], frames=4, after=10)
@@ -1930,17 +1931,10 @@ def run_cat8(rel):
             hpos = len(emu.log_text())
             DT.wii_press(emu, ctrl["down"], port=4)
             emu.advance(8)
-            DT.wii_press(emu, ctrl["down"], port=4)
-            DT.wii_press(emu, ctrl["up"], port=4)
-            # Open Credits modal with each Wii controller's Credits binding:
-            # Classic '+', Nunchuk '1', Sideways '- + 2'
+            DT.wii_go_to_row(emu, ctrl, DT.ALL_MODES_CREDITS, port=4)
+            # Open Credits modal via explicit row confirm on every Wii controller.
             c_open_pos = len(emu.log_text())
-            if label == "classic":
-                DT.wii_press(emu, ctrl["start"], port=4)
-            elif label == "nunchuk":
-                DT.wii_press(emu, ctrl["one"], port=4)
-            else:
-                DT.wii_press(emu, {"wiimote": {"Buttons/-": 1, "Buttons/2": 1}}, port=4)
+            DT.wii_press(emu, ctrl["confirm"], port=4)
             ST.wait_line(emu, f"cat8a {label} Credits open", r"drills: credits opened", c_open_pos, 180)
             DT.wii_press(emu, ctrl["down"], port=4)
             DT.wii_press(emu, ctrl["back"], port=4)
@@ -2342,9 +2336,9 @@ def run_cat3(rel):
             pos0 = len(emu.log_text())
             nav.boot_to_training_css(emu, drill_list="keep")
             emu.wait_for("Boot Menu open", lambda: nav.drill_list_state(emu) == "open", 600, every=5)
-            # Open Quick Setup, attempt edit & close -> MUST stay read-only!
+            # Open Quick Setup via All Modes row 20 + A, attempt edit & close -> MUST stay read-only!
             qpos = len(emu.log_text())
-            emu.press(0, ["Y"], frames=4, after=8)
+            DT.open_all_modes_row(emu, DT.ALL_MODES_QUICK_SETUP)
             ST.wait_line(emu, "cat3 BootB Quick Setup", r"osdquick: opened", qpos, 180)
             emu.press(0, ["DRIGHT"], frames=3, after=6)
             emu.press(0, ["B"], frames=4, after=15)
@@ -2521,7 +2515,7 @@ def run_cat11(rel):
             nav.boot_to_training_css(emu, drill_list="keep")
             emu.wait_for("Boot Menu open", lambda: nav.drill_list_state(emu) == "open", 600, every=5)
             qpos = len(emu.log_text())
-            emu.press(0, ["Y"], frames=4, after=8)
+            DT.open_all_modes_row(emu, DT.ALL_MODES_QUICK_SETUP)
             ST.wait_line(emu, "11c Quick Setup open", r"osdquick: opened", qpos, 180)
             # Row 0 is OSD Preset (starts on All Off=4 -> press Left twice for Movement=2, which enables P+ Tech OSD!).
             emu.press(0, ["DLEFT"], frames=3, after=8)

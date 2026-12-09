@@ -3,6 +3,7 @@
 #include <gf/gf_pad_system.h>
 #include <gf/gf_scene.h>
 #include <gm/gm_global.h>
+#include <string.h>
 
 #include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
@@ -293,6 +294,52 @@ namespace training {
         // sqTraining::setNext takes state 6 into setupTraining and the match,
         // keeping every player setting muSelCharTask::setToGlobal just wrote.
         word(m->m_currentSequence, kSeqState) = kStateStageSelectLeft;
+        return NULL;
+    }
+
+    const char* openReplays(int port)
+    {
+        if (!selectRunning())
+        {
+            return "the character select is not running";
+        }
+        u32 musicAddr = game::code_probe::resolveMusicSelectStep();
+        if (musicAddr != 0u && *reinterpret_cast<const volatile u32*>(musicAddr) == 1u)
+        {
+            return "My Music is pending";
+        }
+        gfSceneManager* m = manager();
+        if (m == NULL)
+        {
+            return "no scene manager";
+        }
+        if (port < 0 || port >= iface::kPadCount)
+        {
+            port = 0;
+        }
+        setControllingPort(port);
+#ifdef __MWERKS__
+        typedef void (*SetNextSequenceFn)(gfSceneManager*, const char*, s32);
+        if (!game::code_probe::inMem1Code(addrs::dol::kSceneMgrSetNextSeq, 4u))
+        {
+            return "setNextSequence address unavailable";
+        }
+        reinterpret_cast<SetNextSequenceFn>(addrs::dol::kSceneMgrSetNextSeq)(m, "sqReplay", 0);
+#else
+        m->m_nextSequence = NULL;
+        for (int i = 0; i < m->m_sequenceCount && i < 50; i++)
+        {
+            if (isRam(m->m_sequences[i]) && isRam(m->m_sequences[i]->m_sequenceName)
+                && strcmp(m->m_sequences[i]->m_sequenceName, "sqReplay") == 0)
+            {
+                m->m_nextSequence = m->m_sequences[i];
+                break;
+            }
+        }
+#endif
+        m->m_nextScene = NULL;
+        m->unk1 = 0;
+        m->processStep = kProcessExit;
         return NULL;
     }
 }

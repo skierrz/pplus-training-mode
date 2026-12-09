@@ -35,25 +35,25 @@ import wii_strict_tests as WS  # noqa: E402
 from harness import HarnessError, Timeout  # noqa: E402
 
 # (cell_id, all_modes_row, solo, p1, cpu, stage, action_kind)
-# Row indices match kAllModesIndices in src/menu/drill_list.cpp (rows 1..17).
+# Row indices match kAllModesIndices in src/menu/drill_list.cpp (rows 2..18; row 1 is Replays).
 MATRIX = [
-    ("01-combolab-squirtle",     1,  False, "squirtle",     "bowser",       "yoshis_story",      "combat"),
-    ("02-techchase-sheik-ic",    2,  False, "sheik",        "ice_climbers", "battlefield",       "combat"),
-    ("03-edgeguard-mewtwo-snake",3,  False, "mewtwo",       "snake",        "smashville",        "specials"),
-    ("04-shieldpress-yoshi-oli", 4,  False, "yoshi",        "olimar",       "battlefield",       "combat"),
-    ("05-lcancel-olimar",        5,  False, "olimar",       "bowser",       "battlefield",       "olimar"),
-    ("06-wavedash-ic",           6,  True,  "ice_climbers", "fox",          "pokemon_stadium_2", "wavedash"),
-    ("07-ledgedash-mewtwo",      7,  True,  "mewtwo",       "fox",          "final_destination", "ledgedash"),
-    ("08-powershield-lucas",     8,  False, "lucas",        "fox",          "final_destination", "shield"),
-    ("09-btt-zelda-sheik",       9,  True,  "zelda",        "fox",          "final_destination", "zelda_transform"),
-    ("10-shielddrop-peach",      10, False, "peach",        "bowser",       "battlefield",       "shield"),
-    ("11-ledgetech-snake",       11, False, "snake",        "marth",        "smashville",        "specials"),
-    ("12-slideoff-squirtle",     12, False, "squirtle",     "marth",        "pokemon_stadium_2", "combat"),
-    ("13-grabdef-bowser-ic",     13, False, "bowser",       "ice_climbers", "final_destination", "combat"),
-    ("14-sdi-yoshi",             14, False, "yoshi",        "fox",          "yoshis_story",      "combat"),
-    ("15-floorhug-olimar",       15, False, "olimar",       "fox",          "battlefield",       "olimar"),
-    ("16-floathover-peach",      16, True,  "peach",        "fox",          "final_destination", "float"),
-    ("17-footstool-falco",       17, False, "falco",        "fox",          "battlefield",       "combat"),
+    ("01-combolab-squirtle",     2,  False, "squirtle",     "bowser",       "yoshis_story",      "combat"),
+    ("02-techchase-sheik-ic",    3,  False, "sheik",        "ice_climbers", "battlefield",       "combat"),
+    ("03-edgeguard-mewtwo-snake",4,  False, "mewtwo",       "snake",        "smashville",        "specials"),
+    ("04-shieldpress-yoshi-oli", 5,  False, "yoshi",        "olimar",       "battlefield",       "combat"),
+    ("05-lcancel-olimar",        6,  False, "olimar",       "bowser",       "battlefield",       "olimar"),
+    ("06-wavedash-ic",           7,  True,  "ice_climbers", "fox",          "pokemon_stadium_2", "wavedash"),
+    ("07-ledgedash-mewtwo",      8,  True,  "mewtwo",       "fox",          "final_destination", "ledgedash"),
+    ("08-powershield-lucas",     9,  False, "lucas",        "fox",          "final_destination", "shield"),
+    ("09-btt-zelda-sheik",       10, True,  "zelda",        "fox",          "final_destination", "zelda_transform"),
+    ("10-shielddrop-peach",      11, False, "peach",        "bowser",       "battlefield",       "shield"),
+    ("11-ledgetech-snake",       12, False, "snake",        "marth",        "smashville",        "specials"),
+    ("12-slideoff-squirtle",     13, False, "squirtle",     "marth",        "pokemon_stadium_2", "combat"),
+    ("13-grabdef-bowser-ic",     14, False, "bowser",       "ice_climbers", "final_destination", "combat"),
+    ("14-sdi-yoshi",             15, False, "yoshi",        "fox",          "yoshis_story",      "combat"),
+    ("15-floorhug-olimar",       16, False, "olimar",       "fox",          "battlefield",       "olimar"),
+    ("16-floathover-peach",      17, True,  "peach",        "fox",          "final_destination", "float"),
+    ("17-footstool-falco",       18, False, "falco",        "fox",          "battlefield",       "combat"),
 ]
 
 CELL_NAMES = [c[0] for c in MATRIX]

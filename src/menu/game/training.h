@@ -69,6 +69,11 @@ namespace training {
     // just wrote (keeping costumes, tags, ports and solo/CPU rules). NULL on
     // success, else why not (nothing was written).
     const char* skipStageSelect(u16 stage);
+
+    // Transitions cleanly from Training's character select into Brawl's native
+    // Vault -> Replays sequence ("sqReplay"), assigning `port` as the active
+    // menu controller. NULL on success, else why not.
+    const char* openReplays(int port);
 }
 }
 }

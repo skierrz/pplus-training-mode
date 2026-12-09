@@ -233,7 +233,7 @@ def _capture_aspect_pass(emu, aspect, out_dir, records):
         emu.wait_for("drill list open", lambda: nav.drill_list_state(emu) == "open", 180, every=2)
     emu.advance(6)
     DT.go_to_page(emu, "All Modes", "R")
-    DT.go_to_row(emu, 7)  # Ledgedash (kAllModesIndices)
+    DT.go_to_row(emu, 8)  # Ledgedash (kAllModesIndices; row 1 is Replays)
     pos = len(emu.log_text())
     pre_att = emu.log_text().count("] menu: attached")
     emu.press(0, ["A"], frames=4, after=8)

@@ -1136,19 +1136,17 @@ TEST(text_fit, drill_list)
         }
         list::s_starting = false;
 
-        // Per-controller footer badges & banner shoulder pills across all 4 controller types.
+        // Per-controller minimal 2-item footer badges across all 4 controller types.
         static const struct {
             int port;
             u32 type;
             const char* confirmGlyph;
             const char* closeGlyph;
-            const char* importGlyph;
-            const char* osdGlyph;
         } kFooterCases[] = {
-            {0, gfPadType::GCC, "A", "B", "X", "Y"},
-            {4, gfPadType::WII_CLASSIC, "A", "B", "X", "Y"},
-            {4, gfPadType::WIIMOTE, "2", "1", "A", "-+A"},
-            {4, gfPadType::NUNCHUK, "A", "B", "C", "Z"},
+            {0, gfPadType::GCC, "A", "B"},
+            {4, gfPadType::WII_CLASSIC, "A", "B"},
+            {4, gfPadType::WIIMOTE, "2", "1"},
+            {4, gfPadType::NUNCHUK, "A", "B"},
         };
         for (u32 c = 0; c < sizeof(kFooterCases) / sizeof(kFooterCases[0]); c++)
         {
@@ -1163,12 +1161,10 @@ TEST(text_fit, drill_list)
             drawList();
             REQUIRE(runOf(kFooterCases[c].confirmGlyph) != NULL);
             REQUIRE(runOf(kFooterCases[c].closeGlyph) != NULL);
-            REQUIRE(runOf(kFooterCases[c].importGlyph) != NULL);
-            REQUIRE(runOf(kFooterCases[c].osdGlyph) != NULL);
             REQUIRE(runOf("Select") != NULL);
             REQUIRE(runOf("Close") != NULL);
-            REQUIRE(runOf("Recordings") != NULL);
-            REQUIRE(runOf("Quick Setup") != NULL);
+            REQUIRE(runOf("Recordings") == NULL);
+            REQUIRE(runOf("Quick Setup") == NULL);
             for (int k = 0; k < canvas::runs(); k++)
             {
                 const canvas::Run& run = canvas::run(k);
