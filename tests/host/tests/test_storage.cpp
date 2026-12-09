@@ -13,6 +13,7 @@
 #include <memory.h>
 #include <sr/sr_common.h>
 
+#include "host/canvas.h"
 #include "host/card.h"
 #include "host/fakes.h"
 #include "host/log.h"
@@ -2009,7 +2010,7 @@ TEST(record_slots, a_full_table_stores_the_nearest_value)
 // ---- the recording file -----------------------------------------------------
 
 namespace {
-    const char kRecording[] = "260102-030405.tmr";
+    const char kRecording[] = "Mario-Kirby-SV-0102-0304.tmr";
 
     // A match with positions saved and two slots recorded, exported.
     bool exported(Settings& atExport)
@@ -2067,8 +2068,8 @@ TEST(recording_file, export_writes_the_header_the_browser_lists)
 {
     Settings atExport;
     REQUIRE(exported(atExport));
-    CHECK_LOG("storage: exported 260102-030405.tmr");
-    CHECK_LOG("storage: notice: Exported 260102-030405.tmr - load from Training Menu (X)");
+    CHECK_LOG("storage: exported Mario-Kirby-SV-0102-0304.tmr");
+    CHECK_LOG("storage: notice: Exported! Load via Mode Select -> Saved Lab Setups");
     CHECK_EQ(0, host::fakes::heapBlocks(Heaps::Network)); // the temporary buffer is back
 
     const u8* file = host::card::data(kRecording);
@@ -2085,7 +2086,7 @@ TEST(recording_file, export_writes_the_header_the_browser_lists)
                                                 storage::kRecordingFormat, false));
 
     const storage::RecordingInfo* info = reinterpret_cast<const storage::RecordingInfo*>(file + sizeof(storage::FileHeader));
-    CHECK_STR("260102-030405", info->name);
+    CHECK_STR("Mario-Kirby-SV-0102-0304", info->name);
     CHECK_EQ(0x00, info->hmnKind);
     CHECK_EQ(1, info->hmnColorFile);
     CHECK_EQ(2, info->hmnColor);
@@ -2120,7 +2121,7 @@ TEST(recording_file, a_second_export_in_the_same_second_gets_another_name)
     REQUIRE(exported(atExport));
     storage::exportRecording();
     frames();
-    CHECK(host::card::has("260102-030405-2.tmr"));
+    CHECK(host::card::has("Mario-Kirby-SV-0102-0304-2.tmr"));
     storage::detach();
     record::storageFree();
 }
@@ -2137,8 +2138,8 @@ TEST(recording_file, export_captures_stage_hazard_off_and_older_files_default_on
     host::fakes::setHazardOff(true);
     storage::exportRecording();
     frames();
-    REQUIRE(host::card::has("260102-030405-2.tmr"));
-    const u8* offFile = host::card::data("260102-030405-2.tmr");
+    REQUIRE(host::card::has("Mario-Kirby-SV-0102-0304-2.tmr"));
+    const u8* offFile = host::card::data("Mario-Kirby-SV-0102-0304-2.tmr");
     const storage::RecordingInfo* infoOff =
         reinterpret_cast<const storage::RecordingInfo*>(offFile + sizeof(storage::FileHeader));
     CHECK_EQ(1, infoOff->hazardOff);
@@ -2148,7 +2149,7 @@ TEST(recording_file, export_captures_stage_hazard_off_and_older_files_default_on
 
     // Older .tmr files had zeroed reserved[4] at offset 0x5C..0x5F: decode as Hazards ON (0).
     u8 legacy[0x4000];
-    u32 onCard = host::card::size("260102-030405-2.tmr");
+    u32 onCard = host::card::size("Mario-Kirby-SV-0102-0304-2.tmr");
     REQUIRE(onCard <= sizeof(legacy));
     memcpy(legacy, offFile, onCard);
     memset(legacy + sizeof(storage::FileHeader) + offsetof(storage::RecordingInfo, hazardOff), 0, 4);
@@ -2202,7 +2203,7 @@ TEST(recording_file, export_then_import_restores_slots_placements_and_settings)
     host::fakes::match().paused = false;
     frames();
 
-    CHECK_LOG("storage: notice: Loaded 260102-030405");
+    CHECK_LOG("storage: notice: Loaded Mario-Kirby-SV-0102-0304");
     CHECK_EQ(0, host::fakes::heapBlocks(Heaps::Network));
     CHECK_SLOT(*record::slotAt(0, 0), 0, 300);
     CHECK_SLOT(*record::slotAt(1, 2), 20, 120);
@@ -2216,10 +2217,12 @@ TEST(recording_file, export_then_import_restores_slots_placements_and_settings)
     CHECK(memcmp(&r.imported[1], &r.place[1], sizeof(float) * 6) == 0);
     CHECK_EQ(false, r.imported[1].haveShield);
 
-    // The Recording and CPU areas come from the file; the CPU's damage and
-    // its lock stay this match's; nothing else changes.
+    // The Recording and CPU areas come from the file, with active recorded slots
+    // coerced into ready-to-play Playback; the CPU's damage and lock stay this match's.
     Settings expected = defaults;
     expected.recording = atExport.recording;
+    expected.recording.hmnMode = 2; // Playback (coerced from Off on export/import)
+    expected.recording.cpuMode = 3; // Playback (coerced from Off on export/import)
     expected.cpu = atExport.cpu;
     expected.cpuTables = atExport.cpuTables;
     expected.cpu.percent = 150;
@@ -2528,7 +2531,7 @@ TEST(recording_file, unshielded_garbage_and_negative_shield_load)
     place[0].x = -3500.0f;
     reseal(kRecording);
     runImport(kRecording, size);
-    CHECK_LOG("storage: notice: Loaded 260102-030405");
+    CHECK_LOG("storage: notice: Loaded Mario-Kirby-SV-0102-0304");
     CHECK_EQ(1, host::fakes::recording().imports);
     CHECK(!host::fakes::recording().imported[0].haveShield);
     CHECK_EQ(0.0f, host::fakes::recording().imported[0].shield);
@@ -2545,7 +2548,7 @@ TEST(recording_file, unshielded_garbage_and_negative_shield_load)
     place[0].shield = -15.0f;
     reseal(kRecording);
     runImport(kRecording, size);
-    CHECK_LOG("storage: notice: Loaded 260102-030405");
+    CHECK_LOG("storage: notice: Loaded Mario-Kirby-SV-0102-0304");
     CHECK_EQ(1, host::fakes::recording().imports);
     CHECK(host::fakes::recording().imported[0].haveShield);
     CHECK_EQ(-15.0f, host::fakes::recording().imported[0].shield);
@@ -2630,7 +2633,7 @@ TEST(recording_file, import_refreshes_advanced_counter_page)
     storage::attach(block);
     frames();
 
-    CHECK_LOG("storage: notice: Loaded 260102-030405");
+    CHECK_LOG("storage: notice: Loaded Mario-Kirby-SV-0102-0304");
     CHECK_EQ(1, s.cpu.options.advHit);
     CHECK_EQ(static_cast<int>(cpu::kLogicCustom), static_cast<int>(s.cpu.options.advLogic));
     CHECK_EQ(13, s.cpu.options.advGround);
@@ -2695,7 +2698,7 @@ TEST(recording_file, imported_out_of_range_settings_are_sanitized)
     storage::attach(block);
     frames();
 
-    CHECK_LOG("storage: notice: Loaded 260102-030405");
+    CHECK_LOG("storage: notice: Loaded Mario-Kirby-SV-0102-0304");
     const Settings& s = main::settings();
     for (int h = 0; h < cpu::kAdvancedHits; h++)
     {
@@ -2850,6 +2853,159 @@ TEST(recording_file, browser_short_read_uses_heap_and_does_not_double_free)
     CHECK(!starting);
     CHECK_EQ(0, host::fakes::heapBlocks(Heaps::Network));
     CHECK_EQ(0, host::fakes::heapBlocks(Heaps::MenuInstance));
+    menu::browser::detach();
+}
+
+TEST(recording_file, browser_readable_sort_custom_name_costumes_replay_tag_and_delete_color)
+{
+    Settings atExport;
+    REQUIRE(exported(atExport));
+    const u8* orig = host::card::data(kRecording);
+    u32 origSize = host::card::size(kRecording);
+    REQUIRE(orig != NULL && origSize > sizeof(storage::FileHeader) + sizeof(storage::RecordingInfo));
+
+    // Build three valid .tmr files with different timestamps, a PC-renamed filename,
+    // and the replay-moment origin flag to verify browser sorting & metadata display.
+    static u8 olderBuf[8192];
+    static u8 newerBuf[8192];
+    static u8 customBuf[8192];
+    REQUIRE(origSize <= sizeof(olderBuf));
+    memcpy(olderBuf, orig, origSize);
+    memcpy(newerBuf, orig, origSize);
+    memcpy(customBuf, orig, origSize);
+
+    // 1. Alphabetically high filename ("Zelda-...") with OLDER timestamp (2026-01-01 08:00).
+    {
+        storage::FileHeader* fh = reinterpret_cast<storage::FileHeader*>(olderBuf);
+        storage::RecordingInfo* ri = reinterpret_cast<storage::RecordingInfo*>(olderBuf + sizeof(storage::FileHeader));
+        memset(ri->name, 0, sizeof(ri->name));
+        snprintf(ri->name, sizeof(ri->name), "Zelda-Marth-BF-0101-0800");
+        ri->hmnKind = 0x0E; // Zelda
+        ri->cpuKind = 0x13; // Marth
+        ri->hmnColor = 0;   // Costume 1 (1-based display)
+        ri->cpuColor = 2;   // Costume 3 (1-based display)
+        ri->year = 2026;
+        ri->month = 1;
+        ri->day = 1;
+        ri->hour = 8;
+        ri->minute = 0;
+        ri->second = 0;
+        ri->reserved[0] = 0;
+        fh->checksum = storage::checksum(olderBuf + storage::kChecksumFrom, fh->size - storage::kChecksumFrom);
+    }
+
+    // 2. Alphabetically lower filename ("Fox-...") with NEWER timestamp (2026-12-09 18:30)
+    //    plus From Match Replay origin flag.
+    {
+        storage::FileHeader* fh = reinterpret_cast<storage::FileHeader*>(newerBuf);
+        storage::RecordingInfo* ri = reinterpret_cast<storage::RecordingInfo*>(newerBuf + sizeof(storage::FileHeader));
+        memset(ri->name, 0, sizeof(ri->name));
+        snprintf(ri->name, sizeof(ri->name), "Fox-Falco-FD-1209-1830");
+        ri->hmnKind = 0x07; // Fox
+        ri->cpuKind = 0x15; // Falco
+        ri->hmnColor = 0;   // Costume 1
+        ri->cpuColor = 1;   // Costume 2
+        ri->stage = 0x02;   // Final Destination
+        ri->year = 2026;
+        ri->month = 12;
+        ri->day = 9;
+        ri->hour = 18;
+        ri->minute = 30;
+        ri->second = 0;
+        ri->reserved[0] = static_cast<u8>(storage::kRecordingInfoFlagReplayMoment);
+        fh->checksum = storage::checksum(newerBuf + storage::kChecksumFrom, fh->size - storage::kChecksumFrom);
+    }
+
+    // 3. PC-renamed filename ("edgeguard_drill.tmr") whose info.name still holds the
+    //    original auto-name, with middle timestamp (2026-06-15 12:00).
+    {
+        storage::FileHeader* fh = reinterpret_cast<storage::FileHeader*>(customBuf);
+        storage::RecordingInfo* ri = reinterpret_cast<storage::RecordingInfo*>(customBuf + sizeof(storage::FileHeader));
+        memset(ri->name, 0, sizeof(ri->name));
+        snprintf(ri->name, sizeof(ri->name), "Mario-Kirby-SV-0615-1200");
+        ri->year = 2026;
+        ri->month = 6;
+        ri->day = 15;
+        ri->hour = 12;
+        ri->minute = 0;
+        ri->second = 0;
+        ri->reserved[0] = 0;
+        fh->checksum = storage::checksum(customBuf + storage::kChecksumFrom, fh->size - storage::kChecksumFrom);
+    }
+
+    storage::detach();
+    record::storageFree();
+    host::card::reset();
+    host::card::put("Zelda-Marth-BF-0101-0800.tmr", olderBuf, origSize);
+    host::card::put("Fox-Falco-FD-1209-1830.tmr", newerBuf, origSize);
+    host::card::put("edgeguard_drill.tmr", customBuf, origSize);
+
+    menu::browser::attach();
+    menu::browser::open(0, gfPadType::GCC);
+    for (int i = 0; i < 20; i++)
+    {
+        menu::browser::update();
+    }
+
+    // Draw row 0: MUST be newest timestamp (Fox vs Falco), NOT Zelda!
+    host::canvas::clear();
+    menu::browser::draw();
+    bool sawTitle = false;
+    bool sawCostume1Based = false;
+    bool sawReplayTag = false;
+    bool sawSlotCount = false;
+    bool sawCustomName = false;
+    float foxY = -1.0f;
+    float customY = -1.0f;
+    float zeldaY = -1.0f;
+    for (int i = 0; i < host::canvas::runs(); i++)
+    {
+        const host::canvas::Run& run = host::canvas::run(i);
+        if (strcmp(run.text, "Saved Lab Setups") == 0) sawTitle = true;
+        if (strstr(run.text, "Fox (Costume 1) vs Falco (Costume 2)") != NULL) sawCostume1Based = true;
+        if (strstr(run.text, "From Match Replay") != NULL) sawReplayTag = true;
+        if (strstr(run.text, "2 Slots  P1: 1  CPU: 3") != NULL) sawSlotCount = true;
+        if (strcmp(run.text, "Fox vs Falco") == 0 && foxY < 0.0f) foxY = run.y;
+        if (strcmp(run.text, "edgeguard_drill") == 0)
+        {
+            sawCustomName = true;
+            if (customY < 0.0f) customY = run.y;
+        }
+        if (strcmp(run.text, "Zelda vs Marth") == 0 && zeldaY < 0.0f) zeldaY = run.y;
+    }
+    CHECK(sawTitle);
+    CHECK(sawCostume1Based);
+    CHECK(sawReplayTag);
+    CHECK(sawSlotCount);
+    CHECK(sawCustomName);
+    CHECK(foxY > 0.0f && customY > foxY && zeldaY > customY);
+
+    // Delete row 0 (X -> A confirm): status message MUST render in green kOk (0x8DFF6EFF), NOT red!
+    menu::browser::Input in = {0, 0, 0, 0, gfPadType::GCC};
+    bool starting = false;
+    menu::browser::step(0, in, starting); // clear waitRelease
+    in.pressed = 0x0400; // GCC X -> askDelete
+    menu::browser::step(0, in, starting);
+    in.pressed = 0x0100; // GCC A -> doDelete
+    menu::browser::step(0, in, starting);
+    for (int i = 0; i < 8; i++)
+    {
+        menu::browser::update();
+    }
+    host::canvas::clear();
+    menu::browser::draw();
+    u32 deletedColor = 0u;
+    for (int i = 0; i < host::canvas::runs(); i++)
+    {
+        const host::canvas::Run& run = host::canvas::run(i);
+        if (strstr(run.text, "Deleted Fox-Falco-FD-1209-1830.tmr.") != NULL)
+        {
+            deletedColor = run.color;
+            break;
+        }
+    }
+    CHECK_EQ(0x8DFF6EFFu, deletedColor);
+
     menu::browser::detach();
 }
 
@@ -3870,11 +4026,12 @@ TEST(recording_file, v2_high_slots_rle_roundtrip_and_corrupt_rejection)
     s.recording.hmnChanceExt[3] = 70; // Slot 10
     s.recording.cpuChanceExt[5] = 100; // Slot 12
 
-    storage::exportRecording();
+    const char kRecV2[] = "Mario-Fox-FD-0102-0304.tmr";
+    storage::exportRecording(true);
     frames();
-    REQUIRE(host::card::has(kRecording));
+    REQUIRE(host::card::has(kRecV2));
 
-    const u8* file = host::card::data(kRecording);
+    const u8* file = host::card::data(kRecV2);
     const storage::FileHeader* fh = reinterpret_cast<const storage::FileHeader*>(file);
     CHECK_EQ(storage::kRecordingMagic, fh->magic);
     CHECK_EQ(storage::kRecordingFormatV2, fh->format);
@@ -3883,6 +4040,7 @@ TEST(recording_file, v2_high_slots_rle_roundtrip_and_corrupt_rejection)
     CHECK(fh->size < 900u);
 
     const storage::RecordingInfo* info = reinterpret_cast<const storage::RecordingInfo*>(file + sizeof(storage::FileHeader));
+    CHECK_EQ(static_cast<u8>(storage::kRecordingInfoFlagReplayMoment), info->reserved[0]);
     CHECK_EQ(0x01u, static_cast<unsigned>(info->hmnSlots));
     CHECK_EQ(0x02u, static_cast<unsigned>(info->hmnSlotsHi)); // bit (9 - 8) = 1
     CHECK_EQ(0x00u, static_cast<unsigned>(info->cpuSlots));
@@ -3900,11 +4058,15 @@ TEST(recording_file, v2_high_slots_rle_roundtrip_and_corrupt_rejection)
     storage::Handoff* ho = storage::blockHandoff(blk);
     memset(ho, 0, sizeof(*ho));
     ho->magic = storage::kHandoffMagic;
-    memcpy(ho->name, kRecording, strlen(kRecording) + 1);
+    memcpy(ho->name, kRecV2, strlen(kRecV2) + 1);
     ho->size = fh->size;
     storage::recordingAttach(blk);
     frames();
     storage::recordingDetach();
+
+    CHECK_EQ(2u, static_cast<unsigned>(main::settings().recording.hmnMode));
+    CHECK_EQ(3u, static_cast<unsigned>(main::settings().recording.cpuMode));
+    CHECK_EQ(1u, static_cast<unsigned>(main::settings().recording.autoRestore));
 
     CHECK_EQ(10u, static_cast<unsigned>(main::settings().recording.hmnSlot));
     CHECK_EQ(12u, static_cast<unsigned>(main::settings().recording.cpuSlot));
@@ -3943,6 +4105,69 @@ TEST(recording_file, v2_high_slots_rle_roundtrip_and_corrupt_rejection)
     storage::detach();
     record::storageFree();
     CHECK_EQ(0, host::fakes::heapBlocks(Heaps::Network));
+}
+
+TEST(recording_file, export_and_import_coerce_record_modes_to_ready_playback_without_mutating_live)
+{
+    boot();
+    REQUIRE(slots() != NULL);
+    fill(*record::slotAt(1, 0), 0, 90);
+    host::fakes::Recording& r = host::fakes::recording();
+    r.positions = true;
+    r.who.hmn = 0;
+    r.who.cpu = 1;
+    record::LitePlacement p0 = {-20.0f, 0.0f, 0.0f, 1.0f, 0.0f, 60.0f, true};
+    record::LitePlacement p1 = {20.0f, 0.0f, 0.0f, -1.0f, 0.0f, 60.0f, true};
+    r.place[0] = p0;
+    r.place[1] = p1;
+    host::fakes::setPlayer(0, 0x07, 0, 0, 0); // Fox
+    host::fakes::setPlayer(1, 0x15, 1, 0, 0); // Falco
+    host::fakes::setStage(0x02);              // FD
+
+    // Live match is currently in Record mode with Off after-playback & empty CPU slot.
+    Settings& s = main::settings();
+    s.recording.hmnMode = 1; // Record
+    s.recording.cpuMode = 2; // Record
+    s.recording.cpuSlot = 5; // empty slot
+    s.recording.loop = 0;
+    s.recording.autoRestore = 0;
+    s.cpu.options.control = 0; // Vanilla
+
+    storage::exportRecording(false);
+    frames();
+    // Live match settings MUST NOT be mutated by export.
+    CHECK_EQ(1u, static_cast<unsigned>(s.recording.hmnMode));
+    CHECK_EQ(2u, static_cast<unsigned>(s.recording.cpuMode));
+    CHECK_EQ(5u, static_cast<unsigned>(s.recording.cpuSlot));
+    CHECK_EQ(0u, static_cast<unsigned>(s.recording.autoRestore));
+    CHECK_EQ(0u, static_cast<unsigned>(s.cpu.options.control));
+
+    const char kFile[] = "Fox-Falco-FD-0102-0304.tmr";
+    REQUIRE(host::card::has(kFile));
+    u32 sz = header(kFile)->size;
+    storage::detach();
+
+    // Import into a clean match -> CPU Playback + Slot 1 + Auto Restore + Lab control ready on frame 1.
+    u8* blk = host::fakes::block();
+    memset(blk, 0, iface::kSettingsBlockSize);
+    main::loadSettings(blk);
+    record::slotClear(*record::slotAt(1, 0));
+    storage::Handoff* ho = storage::blockHandoff(blk);
+    memset(ho, 0, sizeof(*ho));
+    ho->magic = storage::kHandoffMagic;
+    ho->size = sz;
+    strcpy(ho->name, kFile);
+    storage::attach(blk);
+    frames();
+
+    const Settings& after = main::settings();
+    CHECK_EQ(0u, static_cast<unsigned>(after.recording.hmnMode));
+    CHECK_EQ(3u, static_cast<unsigned>(after.recording.cpuMode));
+    CHECK_EQ(1u, static_cast<unsigned>(after.recording.cpuSlot));
+    CHECK_EQ(1u, static_cast<unsigned>(after.recording.autoRestore));
+    CHECK_EQ(static_cast<u32>(cpu::kControlLab), static_cast<u32>(after.cpu.options.control));
+    storage::detach();
+    record::storageFree();
 }
 
 // Loading an exact v1.0.1-pre3 (layout 1, 16-area) SD file cleanly migrates/defaults

@@ -1038,7 +1038,7 @@ namespace game {
                     record::slotCopy(*dst, *src);
                 }
             }
-            if (storage::exportRecording())
+            if (storage::exportRecording(true))
             {
                 replaySetNotice(core, kReplayNoticeExported);
                 TM_LOG("replay: exported moment (.tmr)\n");
