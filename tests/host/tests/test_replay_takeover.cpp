@@ -23,12 +23,15 @@ TEST(replay_takeover, load_policy_opt_in_netplay_block_and_mode_gate)
     CHECK(!policy::replayTakeoverOptIn(NULL));
     u8* block = host::fakes::block();
     memset(block, 0, iface::kSettingsBlockSize);
-    CHECK(!policy::replayTakeoverOptIn(block));
-    block[block::kReplayTakeoverOffset] = 1;
-    CHECK(!policy::replayTakeoverOptIn(block));
+    // Uninitialized settings block defaults Replay Takeover ON (first-boot Vault -> Replays).
+    CHECK(policy::replayTakeoverOptIn(block));
 
     main::loadSettings(block);
-    CHECK_EQ(0u, main::settings().controls.replayTakeover);
+    CHECK_EQ(1u, main::settings().controls.replayTakeover);
+    CHECK(policy::replayTakeoverOptIn(block));
+
+    // Explicitly toggling Off disables Replay Takeover on stock sqReplay.
+    main::settings().controls.replayTakeover = 0;
     CHECK(!policy::replayTakeoverOptIn(block));
 
     main::settings().controls.replayTakeover = 7;
@@ -45,6 +48,7 @@ TEST(replay_takeover, load_policy_opt_in_netplay_block_and_mode_gate)
     in.replayOptInEnabled = true;
     in.assistTrophiesEnabled = false;
     in.pokeBallsEnabled = false;
+    in.sdBrepArmed = false;
 
     // Standard VS & Special VS replays load match (OverlayMenu) + extra (PokemonResource).
     CHECK_EQ(static_cast<int>(policy::kPlanMatchAndExtra), static_cast<int>(policy::decideReplayLoad(in)));
@@ -62,10 +66,17 @@ TEST(replay_takeover, load_policy_opt_in_netplay_block_and_mode_gate)
     CHECK_EQ(static_cast<int>(policy::kPlanMatchAndExtra), static_cast<int>(policy::decideReplayLoad(in)));
     CHECK_EQ(static_cast<int>(policy::kExtraHeapPokemon), static_cast<int>(policy::decideReplayExtraHeap(in)));
 
-    // Opt-in OFF -> kPlanNone.
+    // Opt-in OFF -> kPlanNone for stock replays, but armed SD .brep still loads playback engine.
     in.gameMode = policy::kMeleeGameMode;
     in.replayOptInEnabled = false;
     CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideReplayLoad(in)));
+    in.sdBrepArmed = true;
+    CHECK_EQ(static_cast<int>(policy::kPlanMatchAndExtra), static_cast<int>(policy::decideReplayLoad(in)));
+    // Netplay ALWAYS blocked even when SD .brep is armed.
+    in.isNetplayGct = true;
+    CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideReplayLoad(in)));
+    in.isNetplayGct = false;
+    in.sdBrepArmed = false;
     in.replayOptInEnabled = true;
 
     // Netplay ALWAYS blocked even when opted in.

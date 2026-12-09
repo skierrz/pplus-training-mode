@@ -606,7 +606,7 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(ctrls.options[10].name, "Skip Ready... Go!") == 0);
     CHECK_EQ(0, static_cast<int>(ctrls.options[10].def));
     CHECK(strcmp(ctrls.options[11].name, "Replay Takeover") == 0);
-    CHECK_EQ(0, static_cast<int>(ctrls.options[11].def));
+    CHECK_EQ(1, static_cast<int>(ctrls.options[11].def));
     CHECK(strcmp(ctrls.options[12].name, "Offline VS Displays") == 0);
     CHECK_EQ(0, static_cast<int>(ctrls.options[12].def));
     CHECK(strcmp(ctrls.options[13].name, "Allow P+ Code Menu") == 0);
@@ -4082,10 +4082,10 @@ TEST(lab_menu, phase4_general_lab_reorg_and_audit_contracts)
     CHECK_EQ(0, static_cast<int>(main::settings().general.diDisplay));
     CHECK_EQ(0, static_cast<int>(main::settings().display.diVectorMode));
 
-    // 3. Controls default guardrails: Allow P+ Code Menu, Skip Ready... Go!, Replay Takeover all default Off.
+    // 3. Controls default guardrails: Allow P+ Code Menu & Skip Ready... Go! default Off; Replay Takeover defaults On.
     CHECK_EQ(0, static_cast<int>(main::settings().controls.allowCodeMenu));
     CHECK_EQ(0, static_cast<int>(main::settings().controls.skipReadyGo));
-    CHECK_EQ(0, static_cast<int>(main::settings().controls.replayTakeover));
+    CHECK_EQ(1, static_cast<int>(main::settings().controls.replayTakeover));
 
     // 4. Show CPU OSDs defaults Off (0 = P1 Only) and toggles cleanly via P_OSD_MENU row 3.
     CHECK_EQ(0, static_cast<int>(main::settings().osdPresets.flags & main::kOsdFlagShowCpu));

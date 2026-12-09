@@ -31,6 +31,19 @@ namespace policy {
         bool replayOptInEnabled;
         bool assistTrophiesEnabled;
         bool pokeBallsEnabled;
+        bool sdBrepArmed;
+        ReplayGateInput()
+            : sceneIsMelee(false),
+              isSqReplay(false),
+              gameMode(0),
+              isNetplayGct(false),
+              isNetplayVsync(false),
+              replayOptInEnabled(false),
+              assistTrophiesEnabled(false),
+              pokeBallsEnabled(false),
+              sdBrepArmed(false)
+        {
+        }
     };
 
     struct ExternalReplayGateInput {
@@ -83,21 +96,33 @@ namespace policy {
         return settingsHeaderValid(b) && b[block::kOfflineVersusOffset] != 0;
     }
 
-    // True when the stub's resident settings block holds an initialized
-    // Settings struct with controls.replayTakeover enabled.
+    // True when Replay Takeover is enabled for sqReplay: defaults ON before
+    // Settings are initialized (first-boot Vault -> Replays) and honors
+    // controls.replayTakeover once the Settings block is valid.
     static inline bool replayTakeoverOptIn(const u8* b)
     {
-        return settingsHeaderValid(b) && b[block::kReplayTakeoverOffset] != 0;
+        if (b == NULL)
+        {
+            return false;
+        }
+        if (!settingsHeaderValid(b))
+        {
+            return true;
+        }
+        return b[block::kReplayTakeoverOffset] != 0;
     }
 
     // Pure sqReplay -> scMelee load + extra-heap decision. Prefers
     // AssistFigureResource (leaving all 1,024 KiB of PokemonResource untouched)
     // when Poke Balls are on and Assist Trophies are off, and otherwise loads
     // extra into PokemonResource (leaving >= 680 KiB free alongside extra).
+    // An armed SD .brep handoff always loads match + extra so playback runs
+    // even when Replay Takeover chrome is toggled Off.
     static inline MatchPlan decideReplayPlacement(const ReplayGateInput& in, ExtraHeapChoice& outExtraHeap)
     {
         outExtraHeap = kExtraHeapNone;
-        if (!in.sceneIsMelee || !in.isSqReplay || !in.replayOptInEnabled || in.isNetplayGct || in.isNetplayVsync)
+        if (!in.sceneIsMelee || !in.isSqReplay || (!in.replayOptInEnabled && !in.sdBrepArmed) || in.isNetplayGct
+            || in.isNetplayVsync)
         {
             return kPlanNone;
         }

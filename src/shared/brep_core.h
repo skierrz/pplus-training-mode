@@ -1,0 +1,1549 @@
+#pragma once
+
+#include <string.h>
+#include <types.h>
+
+#include "shared/replay_bin_core.h"
+
+// Pure C++03 Brawl Online `.brep` container, `INFO` / `SETP` JSON, `MatchSeeds`,
+// `SetupKey` / Code Menu validator, `CountdownSlots`, `FRMS` delta-XOR pad
+// decoder, `record::Input` converter, and PowerPC-endian-safe `ComputeFrameChecksum`.
+// Zero STL, zero `<random>`, zero heap allocations, zero Brawl/Wii headers.
+namespace tm {
+namespace brep {
+    enum {
+        kFileHdrSize = 32u,
+        kChunkHdrSize = 20u,
+        kTrailerSize = 16u,
+        kChunkFlagDeflate = 1u << 0,
+        kPadBytes = 64u,
+        kMaxFrmsCount = 600u,
+        kMaxTaskLists = 71u,
+        kMaxSetupKeyBytes = 640u,
+        kPortValuesBytes = 60u,
+        kPadLayoutBytes = 45u,
+        kMaxCodeMenuLines = 96u,
+        kMaxJsonDepth = 16,
+        kTagMax = 16u,
+        kHoldButtonsMask = 0x0F7Fu,
+        kHoldTypeMask = 0x3000u,
+        kHoldTypeShift = 12u,
+        kCodeMenuClassCompared = 0u,
+        kCodeMenuClassOurs = 1u,
+        kCodeMenuClassRecorded = 2u
+    };
+
+    struct FileHeader {
+        u16 major;
+        u16 minor;
+        u32 hdrSize;
+        u8 gameUid[16];
+    };
+
+    struct ChunkHeader {
+        char tag[4];
+        u32 flags;
+        u32 storedLen;
+        u32 rawLen;
+        u32 crc32;
+    };
+
+    struct Trailer {
+        u32 endgOff;
+        u32 lastFrame;
+        u32 crc32;
+    };
+
+    struct InfoMeta {
+        u16 stageId;
+        u16 asl;
+        u8 isTeams;
+        u8 playerCount;
+        u8 activeMask;
+        u8 pad;
+        u8 charKind[4];
+        u8 costume[4];
+        u8 team[4];
+        char tag[4][kTagMax];
+    };
+
+    struct SetpPlayer {
+        u8 present;
+        u8 charKind;
+        u8 costume;      // low 5 bits (0..31)
+        u8 altFlags;     // 0x40 (R-alt) or 0x80 (Z-alt)
+        u8 team;         // 0xFF when FFA
+        u8 hasPortValues;
+        u8 pad[2];
+        u8 portValues[kPortValuesBytes];
+    };
+
+    struct SetpData {
+        u32 v;
+        u32 sim;
+        u32 seed;
+        u32 matchIndex;
+        u32 startFrame;
+        u16 stageKind;
+        u16 aslButtons;
+        u16 gameIndex;
+        u16 holds[4];
+        u16 setupKeyLen;
+        u8 ports;
+        u8 syncTaskOrder;
+        u8 hasInit;
+        u8 hasSetupKey;
+        u8 hasSync;
+        u8 hasStartPos;
+        u8 init[32];
+        u8 setupKey[kMaxSetupKeyBytes];
+        SetpPlayer players[4];
+        u8 syncGameFrame[24];
+        u32 syncApp;
+        u32 syncRng[3];
+        u32 syncSerial;
+        u32 syncStartPos[4];
+    };
+
+    struct SetupKeyInfo {
+        u8 isTeams;
+        u8 hasStockControl;
+        u8 hazardsOff;
+        u8 hasRestoreTail;
+        u16 ruleOff;
+        u16 hazOff;
+        u16 itemOff;
+        u16 cmOff;
+        u16 codeMenuCount;
+        u16 extraTailBytes;
+    };
+
+    struct CodeMenuLine {
+        u32 addr;
+        u32 value;
+        u8 cls; // kCodeMenuClass*
+        u8 isAutosave;
+        u8 pad[2];
+    };
+
+    struct FrmsHeader {
+        u32 firstFrame;
+        u16 count;
+        u8 ports;
+        u8 reserved;
+    };
+
+    struct BrepRecordInput {
+        float x;
+        float y;
+        float cx;
+        float cy;
+        float l;
+        float r;
+        u32 buttons;
+        u8 press;
+        u8 pad[3];
+    };
+
+    static inline u16 readLe16(const u8* p)
+    {
+        return static_cast<u16>(static_cast<u16>(p[0]) | (static_cast<u16>(p[1]) << 8));
+    }
+
+    static inline u32 readLe32(const u8* p)
+    {
+        return static_cast<u32>(p[0]) | (static_cast<u32>(p[1]) << 8)
+               | (static_cast<u32>(p[2]) << 16) | (static_cast<u32>(p[3]) << 24);
+    }
+
+    static inline u32 readBe32(const u8* p)
+    {
+        return (static_cast<u32>(p[0]) << 24) | (static_cast<u32>(p[1]) << 16)
+               | (static_cast<u32>(p[2]) << 8) | static_cast<u32>(p[3]);
+    }
+
+    static inline u16 readBe16(const u8* p)
+    {
+        return static_cast<u16>((static_cast<u16>(p[0]) << 8) | static_cast<u16>(p[1]));
+    }
+
+    static inline bool tagEquals(const char tag[4], const char* four)
+    {
+        return tag[0] == four[0] && tag[1] == four[1] && tag[2] == four[2] && tag[3] == four[3];
+    }
+
+    static inline bool parseFileHeader(const u8* buf, u32 len, FileHeader& out)
+    {
+        memset(&out, 0, sizeof(out));
+        if (buf == NULL || len < kFileHdrSize || !replay::binIsBrepMagic(buf, len))
+        {
+            return false;
+        }
+        out.major = readLe16(buf + 8u);
+        out.minor = readLe16(buf + 10u);
+        out.hdrSize = readLe32(buf + 12u);
+        if (out.major != 1u || out.hdrSize < kFileHdrSize || out.hdrSize > 256u)
+        {
+            return false;
+        }
+        memcpy(out.gameUid, buf + 16u, 16u);
+        return true;
+    }
+
+    static inline bool parseChunkHeader(const u8* buf, u32 len, ChunkHeader& out)
+    {
+        memset(&out, 0, sizeof(out));
+        if (buf == NULL || len < kChunkHdrSize)
+        {
+            return false;
+        }
+        memcpy(out.tag, buf, 4u);
+        out.flags = readLe32(buf + 4u);
+        out.storedLen = readLe32(buf + 8u);
+        out.rawLen = readLe32(buf + 12u);
+        out.crc32 = readLe32(buf + 16u);
+        return true;
+    }
+
+    static inline bool parseTrailer(const u8* buf, u32 len, Trailer& out)
+    {
+        memset(&out, 0, sizeof(out));
+        if (buf == NULL || len < kTrailerSize)
+        {
+            return false;
+        }
+        if (buf[0] != 'B' || buf[1] != 'R' || buf[2] != 'P' || buf[3] != 'T')
+        {
+            return false;
+        }
+        out.endgOff = readLe32(buf + 4u);
+        out.lastFrame = readLe32(buf + 8u);
+        out.crc32 = readLe32(buf + 12u);
+        return true;
+    }
+
+    // Exact ISO C++ [rand.util.seedseq] for std::seed_seq{seed, matchIndex, "PP+1"}
+    // -> generate(out, out+3) with out[0], out[1] masked to 31 bits (verified across
+    // MSVC STL, GCC libstdc++, and 2,137/2,137 live CRC-32 frames).
+    static inline u32 seedT(u32 x)
+    {
+        return x ^ (x >> 27);
+    }
+
+    static inline void matchSeeds(u32 seed, u32 matchIndex, u32 out[3])
+    {
+        u32 v[3];
+        v[0] = seed;
+        v[1] = matchIndex;
+        v[2] = 0x50502B31u; // "PP+1"
+        out[0] = 0x8B8B8B8Bu;
+        out[1] = 0x8B8B8B8Bu;
+        out[2] = 0x8B8B8B8Bu;
+        for (u32 k = 0u; k < 4u; k++)
+        {
+            u32 r1 = 1664525u * seedT(out[0] ^ out[1] ^ out[2]);
+            u32 r2 = r1 + (k == 0u ? 3u : ((k % 3u) + v[k - 1u]));
+            out[(k + 1u) % 3u] += r1;
+            out[(k + 2u) % 3u] += r2;
+            out[k % 3u] = r2;
+        }
+        for (u32 k = 4u; k < 7u; k++)
+        {
+            u32 r3 = 1566083941u * seedT(out[0] + out[1] + out[2]);
+            u32 r4 = r3 - (k % 3u);
+            out[(k + 1u) % 3u] ^= r3;
+            out[(k + 2u) % 3u] ^= r4;
+            out[k % 3u] = r4;
+        }
+        out[0] &= 0x7FFFFFFFu;
+        out[1] &= 0x7FFFFFFFu;
+    }
+
+    // Endian-independent IEEE 802.3 CRC-32 over u32 words serialized as 4
+    // little-endian bytes each (matches Dolphin x86-64/ARM64 host-order CRC).
+    static inline u32 crc32LeWords(const u32* words, u32 count)
+    {
+        u32 crc = 0xFFFFFFFFu;
+        for (u32 i = 0u; i < count; i++)
+        {
+            u32 w = words[i];
+            crc = replay::crc32UpdateByte(crc, static_cast<u8>(w & 0xFFu));
+            crc = replay::crc32UpdateByte(crc, static_cast<u8>((w >> 8) & 0xFFu));
+            crc = replay::crc32UpdateByte(crc, static_cast<u8>((w >> 16) & 0xFFu));
+            crc = replay::crc32UpdateByte(crc, static_cast<u8>((w >> 24) & 0xFFu));
+        }
+        return crc ^ 0xFFFFFFFFu;
+    }
+
+    static inline u32 computeFrameChecksum(u32 gameFrame, const u32 rng[3], const u32 fighterFields[4][6])
+    {
+        u32 fightersCrc = crc32LeWords(&fighterFields[0][0], 24u);
+        u32 top[5];
+        top[0] = gameFrame;
+        top[1] = rng[0];
+        top[2] = rng[1];
+        top[3] = rng[2];
+        top[4] = fightersCrc;
+        return crc32LeWords(top, 5u);
+    }
+
+    // Walks live P+ Code Menu buffer (`0x804E0000`, `0x2520` B) using Brawl Online's
+    // exact 6-rule scanner (excluding "Character Select"), returning 81 lines for
+    // P+ 3.2.1 `data.cmnu` / `dnet.cmnu`.
+    static inline bool strStartsWith(const char* s, u32 len, const char* prefix)
+    {
+        u32 i = 0u;
+        while (prefix[i] != '\0')
+        {
+            if (i >= len || s[i] != prefix[i])
+            {
+                return false;
+            }
+            i++;
+        }
+        return true;
+    }
+
+    static inline bool strContains(const char* s, u32 len, const char* needle)
+    {
+        u32 nLen = static_cast<u32>(strlen(needle));
+        if (nLen == 0u || nLen > len)
+        {
+            return false;
+        }
+        for (u32 i = 0u; i <= len - nLen; i++)
+        {
+            u32 k = 0u;
+            while (k < nLen && s[i + k] == needle[k])
+            {
+                k++;
+            }
+            if (k == nLen)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static inline u32 scanCodeMenuLines(const u8* base, u32 baseAddr, u32 regionSize,
+                                        const u32 slotColourAddrs[4],
+                                        CodeMenuLine* out, u32 maxOut)
+    {
+        if (base == NULL || regionSize < 0x20u)
+        {
+            return 0u;
+        }
+        u32 count = 0u;
+        for (u32 o = 0u; o + 0x20u <= regionSize; o += 4u)
+        {
+            const u8* l = base + o;
+            u16 size = readBe16(l);
+            u8 type = l[2];
+            u8 text = l[6];
+            if ((size & 3u) != 0u || size < 0x20u || size > 0x400u || o + static_cast<u32>(size) > regionSize)
+            {
+                continue;
+            }
+            if (type > 2u || text < 0x1Cu || text >= size)
+            {
+                continue;
+            }
+            if (type == 0u)
+            {
+                u32 options = readBe32(l + 0x18u);
+                if (options < baseAddr || options >= baseAddr + regionSize)
+                {
+                    continue;
+                }
+            }
+            else if (text != 0x20u)
+            {
+                continue;
+            }
+            const char* t = reinterpret_cast<const char*>(l + text);
+            u32 maxText = static_cast<u32>(size - text);
+            if (maxText == 0u)
+            {
+                continue;
+            }
+            char c0 = t[0];
+            if (!((c0 >= 'A' && c0 <= 'Z') || (c0 >= 'a' && c0 <= 'z')))
+            {
+                continue;
+            }
+            u32 pct = 0u;
+            bool ok = false;
+            for (u32 k = 0u; k < maxText; k++)
+            {
+                unsigned char ch = static_cast<unsigned char>(t[k]);
+                if (ch == '%')
+                {
+                    pct = k;
+                    ok = true;
+                    break;
+                }
+                if (ch < 0x20u || ch > 0x7Eu)
+                {
+                    break;
+                }
+            }
+            if (!ok || pct == 0u || strContains(t, pct, "Character Select"))
+            {
+                continue;
+            }
+            if (out != NULL && count < maxOut)
+            {
+                u32 lineAddr = baseAddr + o;
+                u8 cls = kCodeMenuClassCompared;
+                u8 isAuto = 0u;
+                if (slotColourAddrs != NULL)
+                {
+                    for (int p = 0; p < 4; p++)
+                    {
+                        if (slotColourAddrs[p] == lineAddr)
+                        {
+                            cls = kCodeMenuClassRecorded;
+                            break;
+                        }
+                    }
+                }
+                if (strStartsWith(t, pct, "Autosave Replays:"))
+                {
+                    cls = kCodeMenuClassOurs;
+                    isAuto = 1u;
+                }
+                else if (strStartsWith(t, pct, "Code Menu Activation:"))
+                {
+                    cls = kCodeMenuClassOurs;
+                }
+                out[count].addr = lineAddr;
+                out[count].value = readBe32(l + 8u);
+                out[count].cls = cls;
+                out[count].isAutosave = isAuto;
+                out[count].pad[0] = 0u;
+                out[count].pad[1] = 0u;
+            }
+            count++;
+        }
+        return count;
+    }
+
+    // Validates `SETP.setup_key` structure and same-build compatibility against
+    // `liveCodeMenuCount` (81 on P+ 3.2.1). Returns false on cross-build mismatch.
+    static inline bool parseSetupKey(const u8* key, u32 keyLen, u32 liveCodeMenuCount, SetupKeyInfo& out)
+    {
+        memset(&out, 0, sizeof(out));
+        if (key == NULL || keyLen < 0x85u || liveCodeMenuCount == 0u || liveCodeMenuCount > kMaxCodeMenuLines)
+        {
+            return false;
+        }
+        u8 isTeams = key[0x0B] != 0u ? 1u : 0u;
+        u32 o = 0x20u + 4u * (isTeams != 0u ? 5u : 4u);
+        o += 52u; // g_PadConfig (4*12 + 4)
+        if (o + 16u > keyLen)
+        {
+            return false;
+        }
+        u32 ruleOff = o;
+        o += 16u;
+        u8 stockCtrl = (key[ruleOff + 5u] == 2u) ? 1u : 0u;
+        if (stockCtrl != 0u)
+        {
+            o += 8u;
+        }
+        if (o + 17u > keyLen)
+        {
+            return false;
+        }
+        u32 hazOff = o;
+        u8 hazOffFlag = (key[hazOff] & 0x20u) != 0u ? 1u : 0u;
+        o += 1u;
+        u32 itemOff = o;
+        o += 16u;
+        u32 cmOff = o;
+        u32 cmBytes = liveCodeMenuCount * 4u;
+        if (cmOff > keyLen || cmBytes > keyLen - cmOff)
+        {
+            return false;
+        }
+        u32 tail = keyLen - (cmOff + cmBytes);
+        // Valid tails: 0 (normal), 24 (desync restore), 84 (special rules),
+        // 108 (restore + special), or +1088 All-Star tables.
+        bool tailOk = (tail == 0u || tail == 24u || tail == 84u || tail == 108u
+                       || tail == 84u + 1088u || tail == 108u + 1088u);
+        if (!tailOk)
+        {
+            return false;
+        }
+        out.isTeams = isTeams;
+        out.hasStockControl = stockCtrl;
+        out.hazardsOff = hazOffFlag;
+        out.hasRestoreTail = (tail == 24u || tail == 108u || tail == 108u + 1088u) ? 1u : 0u;
+        out.ruleOff = static_cast<u16>(ruleOff);
+        out.hazOff = static_cast<u16>(hazOff);
+        out.itemOff = static_cast<u16>(itemOff);
+        out.cmOff = static_cast<u16>(cmOff);
+        out.codeMenuCount = static_cast<u16>(liveCodeMenuCount);
+        out.extraTailBytes = static_cast<u16>(tail);
+        return true;
+    }
+
+    static inline void sanitizePortLayout(const u8 portValues[kPortValuesBytes],
+                                          const u8 defaultLayout[kPadLayoutBytes],
+                                          u8 outLayout[kPadLayoutBytes])
+    {
+        if ((portValues[0] & 1u) == 0u)
+        {
+            memcpy(outLayout, defaultLayout, kPadLayoutBytes);
+            return;
+        }
+        for (u32 k = 0u; k < kPadLayoutBytes; k++)
+        {
+            u8 v = portValues[0x0Cu + k];
+            if (k == 0x0Bu || k == 0x2Cu)
+            {
+                outLayout[k] = static_cast<u8>(v & 0xF0u);
+            }
+            else if (k == 0x1Fu)
+            {
+                outLayout[k] = static_cast<u8>(v & 0xC3u);
+            }
+            else
+            {
+                outLayout[k] = (v <= 0x0Eu) ? v : defaultLayout[k];
+            }
+        }
+    }
+
+    static inline void buildCountdownSlots(u8 ports, const u16 holds[4], u8 outPads[4][kPadBytes])
+    {
+        memset(outPads, 0, 4u * kPadBytes);
+        for (int p = 0; p < 4; p++)
+        {
+            u8* pad = outPads[p];
+            if ((ports & (1u << p)) == 0u)
+            {
+                pad[0x38] = 0xFFu;
+                continue;
+            }
+            u16 h = static_cast<u16>(holds[p] & kHoldButtonsMask);
+            pad[0x02] = static_cast<u8>(h >> 8);
+            pad[0x03] = static_cast<u8>(h & 0xFFu);
+            pad[0x06] = pad[0x02];
+            pad[0x07] = pad[0x03];
+            pad[0x38] = 0x00u;
+            pad[0x3F] = static_cast<u8>((holds[p] & kHoldTypeMask) >> kHoldTypeShift);
+        }
+    }
+
+    static inline void sanitizeBrepPad(u8 pad[kPadBytes], bool maskStart)
+    {
+        if (pad[0x39] == 'G' && pad[0x3A] == 'O' && pad[0x3B] == 'N')
+        {
+            memset(pad, 0, kPadBytes);
+            return;
+        }
+        if ((pad[0x3C] | pad[0x3D] | pad[0x3E]) != 0u || pad[0x3F] > 3u)
+        {
+            pad[0x3C] = 0u;
+            pad[0x3D] = 0u;
+            pad[0x3E] = 0u;
+            pad[0x3F] = 0u;
+        }
+        u8 err = pad[0x38];
+        if (err != 0x00u && err != 0xFFu && err != 0xFEu && err != 0xFDu)
+        {
+            pad[0x38] = 0u;
+        }
+        // Sanitize 6 BE floats at +0x18..+0x2F (non-finite or |f| > 1e6).
+        for (u32 off = 0x18u; off <= 0x2Cu; off += 4u)
+        {
+            u32 bits = readBe32(pad + off);
+            u32 exp = (bits >> 23) & 0xFFu;
+            // 1e6f = 0x49742400 -> exp >= 0x92 and abs > 0x49742400, or NaN/Inf (exp == 0xFF).
+            if (exp == 0xFFu || (bits & 0x7FFFFFFFu) > 0x49742400u)
+            {
+                pad[off + 0u] = 0u;
+                pad[off + 1u] = 0u;
+                pad[off + 2u] = 0u;
+                pad[off + 3u] = 0u;
+            }
+        }
+        if (maskStart)
+        {
+            pad[0x02] = static_cast<u8>(pad[0x02] & ~0x10u);
+            pad[0x06] = static_cast<u8>(pad[0x06] & ~0x10u);
+        }
+    }
+
+    static inline bool isWiiBrepPad(const u8 pad[kPadBytes])
+    {
+        return pad[0x3C] == 0u && pad[0x3D] == 0u && pad[0x3E] == 0u
+               && pad[0x3F] >= 1u && pad[0x3F] <= 3u;
+    }
+
+    // Decodes an inflated `FRMS` payload (port-major XOR-delta 64 B pads + LE
+    // checksums) into frame-major `outPads[frame * 4 * 64 + port * 64]`.
+    static inline bool decodeFrmsChunk(const u8* raw, u32 rawLen, FrmsHeader& hdr,
+                                       u8* outPads, u32 maxFrames, u32* outChecksums)
+    {
+        memset(&hdr, 0, sizeof(hdr));
+        if (raw == NULL || outPads == NULL || rawLen < 8u)
+        {
+            return false;
+        }
+        hdr.firstFrame = readLe32(raw + 0u);
+        hdr.count = readLe16(raw + 4u);
+        hdr.ports = raw[6];
+        hdr.reserved = raw[7];
+        if (hdr.count == 0u || hdr.count > maxFrames || hdr.count > kMaxFrmsCount
+            || hdr.ports == 0u || (hdr.ports & ~0x0Fu) != 0u)
+        {
+            return false;
+        }
+        u32 activePorts = 0u;
+        for (int p = 0; p < 4; p++)
+        {
+            if ((hdr.ports & (1u << p)) != 0u)
+            {
+                activePorts++;
+            }
+        }
+        u32 padBytesTotal = activePorts * static_cast<u32>(hdr.count) * kPadBytes;
+        u32 crcBytesTotal = static_cast<u32>(hdr.count) * 4u;
+        if (padBytesTotal > rawLen - 8u || crcBytesTotal > (rawLen - 8u) - padBytesTotal)
+        {
+            return false;
+        }
+        u32 off = 8u;
+        for (int p = 0; p < 4; p++)
+        {
+            if ((hdr.ports & (1u << p)) == 0u)
+            {
+                for (u32 f = 0u; f < static_cast<u32>(hdr.count); f++)
+                {
+                    u8* dst = outPads + (f * 4u + static_cast<u32>(p)) * kPadBytes;
+                    memset(dst, 0, kPadBytes);
+                    dst[0x38] = 0xFFu;
+                }
+                continue;
+            }
+            for (u32 f = 0u; f < static_cast<u32>(hdr.count); f++)
+            {
+                u8* dst = outPads + (f * 4u + static_cast<u32>(p)) * kPadBytes;
+                if (f == 0u)
+                {
+                    memcpy(dst, raw + off, kPadBytes);
+                }
+                else
+                {
+                    const u8* prev = outPads + ((f - 1u) * 4u + static_cast<u32>(p)) * kPadBytes;
+                    for (u32 k = 0u; k < kPadBytes; k++)
+                    {
+                        dst[k] = static_cast<u8>(raw[off + k] ^ prev[k]);
+                    }
+                }
+                off += kPadBytes;
+            }
+        }
+        if (outChecksums != NULL)
+        {
+            for (u32 f = 0u; f < static_cast<u32>(hdr.count); f++)
+            {
+                outChecksums[f] = readLe32(raw + off + f * 4u);
+            }
+        }
+        return true;
+    }
+
+    static inline float brepNormStick(s8 v)
+    {
+        float f = static_cast<float>(v) / 80.0f;
+        if (f > 1.0f) f = 1.0f;
+        else if (f < -1.0f) f = -1.0f;
+        return f == 0.0f ? 0.0f : f;
+    }
+
+    static inline float brepNormTrig(u8 a, bool dig)
+    {
+        if (a > 0u)
+        {
+            return a >= 150u ? 1.0f : (static_cast<float>(a) / 150.0f);
+        }
+        return dig ? 1.0f : 0.0f;
+    }
+
+    // Direct 64 B `gfPadStatus` -> `record::Input` conversion for zero-latency
+    // Takeover opponent slice playback.
+    static inline void brepPadToRecordInput(const u8 pad[kPadBytes], bool& prevCActive,
+                                            float& prevL, float& prevR, BrepRecordInput& out)
+    {
+        memset(&out, 0, sizeof(out));
+        if (pad[0x38] != 0u)
+        {
+            prevCActive = false;
+            prevL = 0.0f;
+            prevR = 0.0f;
+            return;
+        }
+        u32 raw = readBe32(pad);
+        s8 sx = static_cast<s8>(pad[0x30]);
+        s8 sy = static_cast<s8>(pad[0x31]);
+        s8 cx = static_cast<s8>(pad[0x32]);
+        s8 cy = static_cast<s8>(pad[0x33]);
+        bool digL = (raw & 0x0040u) != 0u;
+        bool digR = (raw & 0x0020u) != 0u;
+
+        out.x = brepNormStick(sx);
+        out.y = brepNormStick(sy);
+        out.cx = brepNormStick(cx);
+        out.cy = brepNormStick(cy);
+        out.l = brepNormTrig(pad[0x34], digL);
+        out.r = brepNormTrig(pad[0x35], digR);
+
+        u32 btns = 0u;
+        if ((raw & 0x0100u) != 0u) btns |= 0x0001u; // A
+        if ((raw & 0x0200u) != 0u) btns |= 0x0002u; // B
+        if ((raw & 0x0C00u) != 0u) btns |= 0x0004u; // X | Y
+        if ((raw & 0x0010u) != 0u) btns |= 0x0009u; // Z (grab = attack + shield)
+        if ((raw & 0x0008u) != 0u) btns |= 0x0400u; // D-Up
+        if ((raw & 0x0004u) != 0u) btns |= 0x1000u; // D-Down
+        if ((raw & 0x0001u) != 0u) btns |= 0x2800u; // D-Left
+        if ((raw & 0x0002u) != 0u) btns |= 0x4800u; // D-Right
+        if (digL || digR || out.l > 0.0f || out.r > 0.0f)
+        {
+            btns |= 0x0008u;
+        }
+        bool cAct = (cx <= -28 || cx >= 28 || cy <= -28 || cy >= 28);
+        if (cAct)
+        {
+            btns |= 0x0100u;
+            if (!prevCActive)
+            {
+                btns |= 0x0021u;
+            }
+        }
+        prevCActive = cAct;
+        out.buttons = btns;
+
+        bool lOn = (out.l >= 0.3f);
+        bool rOn = (out.r >= 0.3f);
+        if (!lOn && !rOn)
+        {
+            out.press = 0u;
+        }
+        else if ((lOn && prevL < 0.3f) || (rOn && prevR < 0.3f))
+        {
+            out.press = 1u;
+        }
+        else
+        {
+            out.press = 2u;
+        }
+        prevL = out.l;
+        prevR = out.r;
+    }
+
+    // --- Minimal zero-alloc, non-recursive JSON scanner for INFO & SETP ---
+    struct JsonCursor {
+        const char* p;
+        const char* end;
+    };
+
+    static inline void jsonSkipWs(JsonCursor& c)
+    {
+        while (c.p < c.end)
+        {
+            char ch = *c.p;
+            if (ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n')
+            {
+                c.p++;
+            }
+            else
+            {
+                break;
+            }
+        }
+    }
+
+    static inline bool jsonReadString(JsonCursor& c, char* out, u32 cap, u32* outLen)
+    {
+        jsonSkipWs(c);
+        if (c.p >= c.end || *c.p != '"')
+        {
+            return false;
+        }
+        c.p++;
+        u32 n = 0u;
+        while (c.p < c.end)
+        {
+            char ch = *c.p++;
+            if (ch == '"')
+            {
+                if (out != NULL && cap > 0u)
+                {
+                    out[n < cap ? n : cap - 1u] = '\0';
+                }
+                if (outLen != NULL)
+                {
+                    *outLen = n;
+                }
+                return true;
+            }
+            if (ch == '\\')
+            {
+                if (c.p >= c.end)
+                {
+                    return false;
+                }
+                char esc = *c.p++;
+                if (esc == 'u')
+                {
+                    if (c.end - c.p < 4)
+                    {
+                        return false;
+                    }
+                    c.p += 4;
+                    ch = '?';
+                }
+                else if (esc == 'n') ch = '\n';
+                else if (esc == 'r') ch = '\r';
+                else if (esc == 't') ch = '\t';
+                else ch = esc;
+            }
+            if (out != NULL && n + 1u < cap)
+            {
+                out[n] = ch;
+            }
+            n++;
+        }
+        return false;
+    }
+
+    static inline bool jsonReadStringSpan(JsonCursor& c, const char*& outStart, u32& outLen)
+    {
+        jsonSkipWs(c);
+        if (c.p >= c.end || *c.p != '"')
+        {
+            return false;
+        }
+        c.p++;
+        outStart = c.p;
+        while (c.p < c.end)
+        {
+            char ch = *c.p++;
+            if (ch == '"')
+            {
+                outLen = static_cast<u32>((c.p - 1) - outStart);
+                return true;
+            }
+            if (ch == '\\')
+            {
+                if (c.p >= c.end)
+                {
+                    return false;
+                }
+                c.p++;
+            }
+        }
+        return false;
+    }
+
+    static inline bool jsonReadU32(JsonCursor& c, u32& out)
+    {
+        jsonSkipWs(c);
+        if (c.p >= c.end)
+        {
+            return false;
+        }
+        bool neg = false;
+        if (*c.p == '-')
+        {
+            neg = true;
+            c.p++;
+        }
+        if (c.p >= c.end || *c.p < '0' || *c.p > '9')
+        {
+            return false;
+        }
+        u32 v = 0u;
+        while (c.p < c.end && *c.p >= '0' && *c.p <= '9')
+        {
+            v = v * 10u + static_cast<u32>(*c.p - '0');
+            c.p++;
+        }
+        // Skip optional fractional/exponent part cleanly.
+        if (c.p < c.end && *c.p == '.')
+        {
+            c.p++;
+            while (c.p < c.end && *c.p >= '0' && *c.p <= '9') c.p++;
+        }
+        if (c.p < c.end && (*c.p == 'e' || *c.p == 'E'))
+        {
+            c.p++;
+            if (c.p < c.end && (*c.p == '+' || *c.p == '-')) c.p++;
+            while (c.p < c.end && *c.p >= '0' && *c.p <= '9') c.p++;
+        }
+        out = neg ? static_cast<u32>(-static_cast<s32>(v)) : v;
+        return true;
+    }
+
+    static inline bool jsonReadBool(JsonCursor& c, u8& out)
+    {
+        jsonSkipWs(c);
+        if (c.end - c.p >= 4 && memcmp(c.p, "true", 4u) == 0)
+        {
+            c.p += 4;
+            out = 1u;
+            return true;
+        }
+        if (c.end - c.p >= 5 && memcmp(c.p, "false", 5u) == 0)
+        {
+            c.p += 5;
+            out = 0u;
+            return true;
+        }
+        return false;
+    }
+
+    // Iterative (non-recursive) JSON value skipper with strict nesting cap so
+    // deeply nested adversarial input can never overflow the PowerPC stack.
+    static inline bool jsonSkipValue(JsonCursor& c)
+    {
+        jsonSkipWs(c);
+        if (c.p >= c.end)
+        {
+            return false;
+        }
+        char ch = *c.p;
+        if (ch == '"')
+        {
+            return jsonReadString(c, NULL, 0u, NULL);
+        }
+        if (ch != '{' && ch != '[')
+        {
+            // Primitive: number, true, false, null.
+            const char* start = c.p;
+            while (c.p < c.end)
+            {
+                char t = *c.p;
+                if (t == ',' || t == '}' || t == ']' || t == ' ' || t == '\t' || t == '\r' || t == '\n')
+                {
+                    break;
+                }
+                c.p++;
+            }
+            return c.p > start;
+        }
+        int depth = 0;
+        while (c.p < c.end)
+        {
+            char t = *c.p;
+            if (t == '"')
+            {
+                if (!jsonReadString(c, NULL, 0u, NULL))
+                {
+                    return false;
+                }
+                continue;
+            }
+            c.p++;
+            if (t == '{' || t == '[')
+            {
+                depth++;
+                if (depth > kMaxJsonDepth)
+                {
+                    return false;
+                }
+            }
+            else if (t == '}' || t == ']')
+            {
+                depth--;
+                if (depth == 0)
+                {
+                    return true;
+                }
+                if (depth < 0)
+                {
+                    return false;
+                }
+            }
+        }
+        return false;
+    }
+
+    static inline int hexNibble(char ch)
+    {
+        if (ch >= '0' && ch <= '9') return ch - '0';
+        if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
+        if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
+        return -1;
+    }
+
+    static inline bool parseHexSpan(const char* hex, u32 hexLen, u8* out, u32 outCap, u32& outLen)
+    {
+        outLen = 0u;
+        if (hex == NULL || out == NULL || (hexLen & 1u) != 0u || (hexLen >> 1) > outCap)
+        {
+            return false;
+        }
+        u32 n = hexLen >> 1;
+        for (u32 i = 0u; i < n; i++)
+        {
+            int hi = hexNibble(hex[i * 2u]);
+            int lo = hexNibble(hex[i * 2u + 1u]);
+            if (hi < 0 || lo < 0)
+            {
+                return false;
+            }
+            out[i] = static_cast<u8>((hi << 4) | lo);
+        }
+        outLen = n;
+        return true;
+    }
+
+    static inline bool jsonConsumeChar(JsonCursor& c, char want)
+    {
+        jsonSkipWs(c);
+        if (c.p >= c.end || *c.p != want)
+        {
+            return false;
+        }
+        c.p++;
+        return true;
+    }
+
+    static inline void sanitizeAsciiTag(const char* in, char out[kTagMax])
+    {
+        u32 n = 0u;
+        for (u32 i = 0u; in[i] != '\0' && n + 1u < kTagMax; i++)
+        {
+            unsigned char ch = static_cast<unsigned char>(in[i]);
+            if (ch >= 0x20u && ch <= 0x7Eu && ch != '%')
+            {
+                out[n++] = static_cast<char>(ch);
+            }
+        }
+        while (n > 0u && out[n - 1u] == ' ')
+        {
+            n--;
+        }
+        out[n] = '\0';
+    }
+
+    // Parses `.brep` `INFO` chunk JSON for fast Vault metadata listing.
+    static inline bool parseInfoJson(const char* json, u32 len, InfoMeta& out)
+    {
+        memset(&out, 0, sizeof(out));
+        memset(out.team, 0xFF, sizeof(out.team));
+        if (json == NULL || len == 0u)
+        {
+            return false;
+        }
+        JsonCursor c;
+        c.p = json;
+        c.end = json + len;
+        if (!jsonConsumeChar(c, '{'))
+        {
+            return false;
+        }
+        bool first = true;
+        while (c.p < c.end)
+        {
+            jsonSkipWs(c);
+            if (c.p < c.end && *c.p == '}')
+            {
+                c.p++;
+                return out.playerCount > 0u;
+            }
+            if (!first && !jsonConsumeChar(c, ','))
+            {
+                return false;
+            }
+            first = false;
+            char key[24];
+            if (!jsonReadString(c, key, sizeof(key), NULL) || !jsonConsumeChar(c, ':'))
+            {
+                return false;
+            }
+            if (strcmp(key, "stageId") == 0)
+            {
+                u32 v = 0u;
+                if (!jsonReadU32(c, v)) return false;
+                out.stageId = static_cast<u16>(v);
+            }
+            else if (strcmp(key, "asl") == 0)
+            {
+                u32 v = 0u;
+                if (!jsonReadU32(c, v)) return false;
+                out.asl = static_cast<u16>(v);
+            }
+            else if (strcmp(key, "isTeams") == 0)
+            {
+                if (!jsonReadBool(c, out.isTeams)) return false;
+            }
+            else if (strcmp(key, "players") == 0)
+            {
+                if (!jsonConsumeChar(c, '[')) return false;
+                bool pFirst = true;
+                u32 fallbackIdx = 0u;
+                while (c.p < c.end)
+                {
+                    jsonSkipWs(c);
+                    if (c.p < c.end && *c.p == ']')
+                    {
+                        c.p++;
+                        break;
+                    }
+                    if (!pFirst && !jsonConsumeChar(c, ',')) return false;
+                    pFirst = false;
+                    if (!jsonConsumeChar(c, '{')) return false;
+                    u32 portNum = fallbackIdx + 1u;
+                    u32 charId = 0u;
+                    u32 cost = 0u;
+                    u8 teamVal = 0xFFu;
+                    char nameBuf[kTagMax];
+                    nameBuf[0] = '\0';
+                    bool fFirst = true;
+                    while (c.p < c.end)
+                    {
+                        jsonSkipWs(c);
+                        if (c.p < c.end && *c.p == '}')
+                        {
+                            c.p++;
+                            break;
+                        }
+                        if (!fFirst && !jsonConsumeChar(c, ',')) return false;
+                        fFirst = false;
+                        char pk[20];
+                        if (!jsonReadString(c, pk, sizeof(pk), NULL) || !jsonConsumeChar(c, ':'))
+                        {
+                            return false;
+                        }
+                        if (strcmp(pk, "port") == 0)
+                        {
+                            if (!jsonReadU32(c, portNum)) return false;
+                        }
+                        else if (strcmp(pk, "characterId") == 0)
+                        {
+                            if (!jsonReadU32(c, charId)) return false;
+                        }
+                        else if (strcmp(pk, "costume") == 0)
+                        {
+                            if (!jsonReadU32(c, cost)) return false;
+                        }
+                        else if (strcmp(pk, "displayName") == 0)
+                        {
+                            char tmp[kTagMax];
+                            if (!jsonReadString(c, tmp, sizeof(tmp), NULL)) return false;
+                            sanitizeAsciiTag(tmp, nameBuf);
+                        }
+                        else if (strcmp(pk, "teamId") == 0)
+                        {
+                            jsonSkipWs(c);
+                            if (c.p < c.end && *c.p >= '0' && *c.p <= '9')
+                            {
+                                u32 tv = 0u;
+                                if (!jsonReadU32(c, tv)) return false;
+                                teamVal = static_cast<u8>(tv);
+                            }
+                            else if (!jsonSkipValue(c))
+                            {
+                                return false;
+                            }
+                        }
+                        else if (!jsonSkipValue(c))
+                        {
+                            return false;
+                        }
+                    }
+                    u32 slot = (portNum >= 1u && portNum <= 4u) ? (portNum - 1u) : fallbackIdx;
+                    if (slot < 4u && (out.activeMask & (1u << slot)) == 0u)
+                    {
+                        out.activeMask |= static_cast<u8>(1u << slot);
+                        out.charKind[slot] = static_cast<u8>(charId);
+                        out.costume[slot] = static_cast<u8>(cost);
+                        out.team[slot] = teamVal;
+                        memcpy(out.tag[slot], nameBuf, kTagMax);
+                        out.playerCount++;
+                    }
+                    fallbackIdx++;
+                }
+            }
+            else if (!jsonSkipValue(c))
+            {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    static inline bool parseSetpMatchSetup(JsonCursor& c, SetpData& out)
+    {
+        if (!jsonConsumeChar(c, '{')) return false;
+        bool first = true;
+        while (c.p < c.end)
+        {
+            jsonSkipWs(c);
+            if (c.p < c.end && *c.p == '}')
+            {
+                c.p++;
+                return true;
+            }
+            if (!first && !jsonConsumeChar(c, ',')) return false;
+            first = false;
+            char k[16];
+            if (!jsonReadString(c, k, sizeof(k), NULL) || !jsonConsumeChar(c, ':')) return false;
+            if (strcmp(k, "asl") == 0)
+            {
+                u32 v = 0u;
+                if (!jsonReadU32(c, v)) return false;
+                out.aslButtons = static_cast<u16>(v);
+            }
+            else if (strcmp(k, "stage") == 0)
+            {
+                u32 v = 0u;
+                if (!jsonReadU32(c, v)) return false;
+                out.stageKind = static_cast<u16>(v);
+            }
+            else if (strcmp(k, "game") == 0)
+            {
+                u32 v = 0u;
+                if (!jsonReadU32(c, v)) return false;
+                out.gameIndex = static_cast<u16>(v);
+            }
+            else if (strcmp(k, "players") == 0)
+            {
+                if (!jsonConsumeChar(c, '[')) return false;
+                bool pFirst = true;
+                u32 idx = 0u;
+                while (c.p < c.end)
+                {
+                    jsonSkipWs(c);
+                    if (c.p < c.end && *c.p == ']')
+                    {
+                        c.p++;
+                        break;
+                    }
+                    if (!pFirst && !jsonConsumeChar(c, ',')) return false;
+                    pFirst = false;
+                    if (!jsonConsumeChar(c, '[')) return false;
+                    u32 charId = 0u, costAlt = 0u, teamVal = 0xFFu, portIdx = idx;
+                    const char* pvSpan = NULL;
+                    u32 pvSpanLen = 0u;
+                    if (!jsonReadU32(c, charId) || !jsonConsumeChar(c, ',')
+                        || !jsonReadU32(c, costAlt) || !jsonConsumeChar(c, ',')
+                        || !jsonReadStringSpan(c, pvSpan, pvSpanLen))
+                    {
+                        return false;
+                    }
+                    jsonSkipWs(c);
+                    if (c.p < c.end && *c.p == ',')
+                    {
+                        c.p++;
+                        if (!jsonReadU32(c, teamVal) || !jsonConsumeChar(c, ',') || !jsonReadU32(c, portIdx))
+                        {
+                            return false;
+                        }
+                    }
+                    if (!jsonConsumeChar(c, ']')) return false;
+                    if (portIdx < 4u)
+                    {
+                        SetpPlayer& pl = out.players[portIdx];
+                        pl.present = 1u;
+                        pl.charKind = static_cast<u8>(charId);
+                        pl.costume = static_cast<u8>(costAlt & 0x1Fu);
+                        pl.altFlags = static_cast<u8>(costAlt & 0xC0u);
+                        pl.team = static_cast<u8>(teamVal);
+                        u32 pvLen = 0u;
+                        if (pvSpanLen == kPortValuesBytes * 2u
+                            && parseHexSpan(pvSpan, pvSpanLen, pl.portValues, kPortValuesBytes, pvLen)
+                            && pvLen == kPortValuesBytes)
+                        {
+                            pl.hasPortValues = 1u;
+                        }
+                    }
+                    idx++;
+                }
+            }
+            else if (!jsonSkipValue(c))
+            {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    static inline bool parseSetpSync(JsonCursor& c, SetpData& out)
+    {
+        if (!jsonConsumeChar(c, '{')) return false;
+        bool first = true;
+        bool gotGf = false, gotRng = false;
+        while (c.p < c.end)
+        {
+            jsonSkipWs(c);
+            if (c.p < c.end && *c.p == '}')
+            {
+                c.p++;
+                out.hasSync = (gotGf && gotRng) ? 1u : 0u;
+                return true;
+            }
+            if (!first && !jsonConsumeChar(c, ',')) return false;
+            first = false;
+            char k[16];
+            if (!jsonReadString(c, k, sizeof(k), NULL) || !jsonConsumeChar(c, ':')) return false;
+            if (strcmp(k, "app") == 0)
+            {
+                if (!jsonReadU32(c, out.syncApp)) return false;
+            }
+            else if (strcmp(k, "serial") == 0)
+            {
+                if (!jsonReadU32(c, out.syncSerial)) return false;
+            }
+            else if (strcmp(k, "game_frame") == 0)
+            {
+                const char* sp = NULL;
+                u32 sl = 0u, dec = 0u;
+                if (!jsonReadStringSpan(c, sp, sl)
+                    || !parseHexSpan(sp, sl, out.syncGameFrame, sizeof(out.syncGameFrame), dec) || dec != 24u)
+                {
+                    return false;
+                }
+                gotGf = true;
+            }
+            else if (strcmp(k, "rng") == 0)
+            {
+                if (!jsonConsumeChar(c, '[')) return false;
+                for (int i = 0; i < 3; i++)
+                {
+                    if (i > 0 && !jsonConsumeChar(c, ',')) return false;
+                    if (!jsonReadU32(c, out.syncRng[i])) return false;
+                }
+                if (!jsonConsumeChar(c, ']')) return false;
+                gotRng = true;
+            }
+            else if (strcmp(k, "start_pos") == 0)
+            {
+                if (!jsonConsumeChar(c, '[')) return false;
+                for (int i = 0; i < 4; i++)
+                {
+                    if (i > 0 && !jsonConsumeChar(c, ',')) return false;
+                    if (!jsonReadU32(c, out.syncStartPos[i])) return false;
+                }
+                if (!jsonConsumeChar(c, ']')) return false;
+                out.hasStartPos = 1u;
+            }
+            else if (!jsonSkipValue(c))
+            {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    // Parses `.brep` `SETP` JSON into `SetpData` (zero allocs, non-recursive).
+    static inline bool parseSetpJson(const char* json, u32 len, SetpData& out)
+    {
+        memset(&out, 0, sizeof(out));
+        out.startFrame = 120u;
+        for (int i = 0; i < 4; i++)
+        {
+            out.players[i].team = 0xFFu;
+        }
+        if (json == NULL || len == 0u)
+        {
+            return false;
+        }
+        JsonCursor c;
+        c.p = json;
+        c.end = json + len;
+        if (!jsonConsumeChar(c, '{'))
+        {
+            return false;
+        }
+        bool first = true;
+        while (c.p < c.end)
+        {
+            jsonSkipWs(c);
+            if (c.p < c.end && *c.p == '}')
+            {
+                c.p++;
+                return out.hasInit != 0u && out.hasSetupKey != 0u && out.ports != 0u && (out.ports & ~0x0Fu) == 0u;
+            }
+            if (!first && !jsonConsumeChar(c, ',')) return false;
+            first = false;
+            char key[24];
+            if (!jsonReadString(c, key, sizeof(key), NULL) || !jsonConsumeChar(c, ':')) return false;
+            if (strcmp(key, "v") == 0)
+            {
+                if (!jsonReadU32(c, out.v)) return false;
+            }
+            else if (strcmp(key, "sim") == 0)
+            {
+                if (!jsonReadU32(c, out.sim)) return false;
+            }
+            else if (strcmp(key, "seed") == 0)
+            {
+                if (!jsonReadU32(c, out.seed)) return false;
+            }
+            else if (strcmp(key, "match_index") == 0)
+            {
+                if (!jsonReadU32(c, out.matchIndex)) return false;
+            }
+            else if (strcmp(key, "ports") == 0)
+            {
+                u32 v = 0u;
+                if (!jsonReadU32(c, v)) return false;
+                out.ports = static_cast<u8>(v);
+            }
+            else if (strcmp(key, "start_frame") == 0)
+            {
+                if (!jsonReadU32(c, out.startFrame)) return false;
+            }
+            else if (strcmp(key, "sync_task_order") == 0)
+            {
+                if (!jsonReadBool(c, out.syncTaskOrder)) return false;
+            }
+            else if (strcmp(key, "init") == 0)
+            {
+                const char* sp = NULL;
+                u32 sl = 0u, dec = 0u;
+                if (!jsonReadStringSpan(c, sp, sl) || !parseHexSpan(sp, sl, out.init, 32u, dec) || dec != 32u)
+                {
+                    return false;
+                }
+                out.hasInit = 1u;
+            }
+            else if (strcmp(key, "setup_key") == 0)
+            {
+                const char* sp = NULL;
+                u32 sl = 0u, dec = 0u;
+                if (!jsonReadStringSpan(c, sp, sl)
+                    || !parseHexSpan(sp, sl, out.setupKey, kMaxSetupKeyBytes, dec) || dec == 0u)
+                {
+                    return false;
+                }
+                out.setupKeyLen = static_cast<u16>(dec);
+                out.hasSetupKey = 1u;
+            }
+            else if (strcmp(key, "holds") == 0)
+            {
+                if (!jsonConsumeChar(c, '[')) return false;
+                bool hFirst = true;
+                int hi = 0;
+                while (c.p < c.end)
+                {
+                    jsonSkipWs(c);
+                    if (c.p < c.end && *c.p == ']')
+                    {
+                        c.p++;
+                        break;
+                    }
+                    if (!hFirst && !jsonConsumeChar(c, ',')) return false;
+                    hFirst = false;
+                    u32 v = 0u;
+                    if (!jsonReadU32(c, v)) return false;
+                    if (hi < 4)
+                    {
+                        out.holds[hi] = static_cast<u16>(v);
+                    }
+                    hi++;
+                }
+            }
+            else if (strcmp(key, "match_setup") == 0)
+            {
+                if (!parseSetpMatchSetup(c, out)) return false;
+            }
+            else if (strcmp(key, "sync") == 0)
+            {
+                if (!parseSetpSync(c, out)) return false;
+            }
+            else if (!jsonSkipValue(c))
+            {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    // Streaming zero-alloc walker over `SETP.tasks` (71 scheduler lists).
+    // Calls `onTask(listIdx, name, ctx)` for each name, then `onListEnd(listIdx, ctx)`.
+    typedef void (*TaskNameFn)(u32 listIdx, const char* name, void* ctx);
+    typedef void (*TaskListEndFn)(u32 listIdx, void* ctx);
+
+    static inline bool walkSetpTasks(const char* json, u32 len, TaskNameFn onTask,
+                                     TaskListEndFn onListEnd, void* ctx)
+    {
+        if (json == NULL || len == 0u)
+        {
+            return false;
+        }
+        JsonCursor c;
+        c.p = json;
+        c.end = json + len;
+        if (!jsonConsumeChar(c, '{'))
+        {
+            return false;
+        }
+        bool first = true;
+        while (c.p < c.end)
+        {
+            jsonSkipWs(c);
+            if (c.p < c.end && *c.p == '}')
+            {
+                return false; // no "tasks" key
+            }
+            if (!first && !jsonConsumeChar(c, ',')) return false;
+            first = false;
+            char key[24];
+            if (!jsonReadString(c, key, sizeof(key), NULL) || !jsonConsumeChar(c, ':')) return false;
+            if (strcmp(key, "tasks") != 0)
+            {
+                if (!jsonSkipValue(c)) return false;
+                continue;
+            }
+            if (!jsonConsumeChar(c, '[')) return false;
+            bool lFirst = true;
+            u32 listIdx = 0u;
+            while (c.p < c.end)
+            {
+                jsonSkipWs(c);
+                if (c.p < c.end && *c.p == ']')
+                {
+                    c.p++;
+                    return listIdx > 0u;
+                }
+                if (!lFirst && !jsonConsumeChar(c, ',')) return false;
+                lFirst = false;
+                if (!jsonConsumeChar(c, '[')) return false;
+                bool nFirst = true;
+                while (c.p < c.end)
+                {
+                    jsonSkipWs(c);
+                    if (c.p < c.end && *c.p == ']')
+                    {
+                        c.p++;
+                        break;
+                    }
+                    if (!nFirst && !jsonConsumeChar(c, ',')) return false;
+                    nFirst = false;
+                    char name[48];
+                    if (!jsonReadString(c, name, sizeof(name), NULL)) return false;
+                    if (listIdx < kMaxTaskLists && onTask != NULL)
+                    {
+                        onTask(listIdx, name, ctx);
+                    }
+                }
+                if (listIdx < kMaxTaskLists && onListEnd != NULL)
+                {
+                    onListEnd(listIdx, ctx);
+                }
+                listIdx++;
+            }
+            return false;
+        }
+        return false;
+    }
+}
+}

@@ -850,7 +850,7 @@ TEST(settings_reset, sensible_defaults_contract)
     CHECK_EQ(static_cast<int>(main::kStudyOff), static_cast<int>(s.inputViewerOpts.moveFrameData));
     CHECK_EQ(static_cast<int>(main::kStudyOff), static_cast<int>(s.inputViewerOpts.hitboxArrows));
     CHECK_EQ(0u, static_cast<unsigned>(s.osdPresets.flags)); // Show CPU OSDs = Off, Misses Only = Off
-    CHECK_EQ(0, static_cast<int>(s.controls.replayTakeover));
+    CHECK_EQ(1, static_cast<int>(s.controls.replayTakeover));
     CHECK_EQ(0, static_cast<int>(s.controls.allowCodeMenu));
     CHECK_EQ(0, static_cast<int>(s.controls.skipReadyGo));
 }
