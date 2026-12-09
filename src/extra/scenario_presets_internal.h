@@ -94,7 +94,7 @@ namespace extra {
         float cpuFreezeY;
         bool slidePassDisabled;
         bool dropIntangActive;
-        bool ledgetechWallWarned;
+        u8 ledgetechWallWarnMask;
         bool pendingRevivalExit;
         bool fromBootMenu;
         u8 techFlashFrames;

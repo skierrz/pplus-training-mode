@@ -439,7 +439,16 @@ namespace extra {
     {
         if (in.ledgetechMode == kLtModeOffstageSpike)
         {
-            if ((st.flags & kCpuFlagDone) != 0u) return;
+            if ((st.flags & kCpuFlagDone) != 0u)
+            {
+                // Re-arm Timed Offstage Spike cleanly once CPU lands back onstage (supports Auto-Reset: Off).
+                if (in.ledgetechTiming == kLtTimeTimed && !in.cpuAir && cpuGndAct && in.hmnHitstun == 0)
+                {
+                    st.flags &= static_cast<u8>(~kCpuFlagDone);
+                    cpuResetPhase(st, 12, false);
+                }
+                return;
+            }
             if (in.ledgetechTiming == kLtTimeHoldActive)
             {
                 if (in.hmnHitstun > 0) { st.flags |= kCpuFlagDone; return; }
@@ -454,8 +463,14 @@ namespace extra {
                 float tLead = i2f(10 + startup);
                 float predX = in.hmnX + in.hmnVx * tLead;
                 float predY = in.hmnY + in.hmnVy * tLead;
-                if (cpuGndAct && in.hmnHitstun == 0 && math::absf(predX - in.ledgeX) <= 22.0f
-                    && predY >= in.ledgeY - 34.0f && predY <= in.ledgeY + 18.0f)
+                bool tetherReeling = in.hmnStatus == game::kStatusAirLassoRewind
+                                     || (in.hmnStatus == game::kStatusAirLassoHang && in.hmnY >= in.ledgeY - 40.0f);
+                bool upBApproach = (in.hmnStatus == game::kStatusSpecialHi || in.hmnStatus == game::kStatusSpecialS)
+                                   && math::absf(in.hmnX - in.ledgeX) <= 26.0f && in.hmnY >= in.ledgeY - 36.0f;
+                if (cpuGndAct && in.hmnHitstun == 0
+                    && (tetherReeling || upBApproach
+                        || (math::absf(predX - in.ledgeX) <= 22.0f && predY >= in.ledgeY - 34.0f
+                            && predY <= in.ledgeY + 18.0f)))
                 {
                     out.stickX = in.outward;
                     cpuSetPhase(st, 1);
@@ -494,39 +509,135 @@ namespace extra {
         }
 
         u8 atk = ledgetechPresetAttack(kLtModeBelowLedge, in.ledgetechPreset, in.ledgetechAttack);
-        if (atk == kLtAtkDair && st.phase > 0)
+        bool isDropAerial = (atk == kLtAtkDair || atk == kLtAtkDropBair);
+        bool isLedgeDrop = (atk == kLtAtkLedgeBair);
+        if ((isDropAerial || isLedgeDrop) && st.phase > 0)
         {
-            out.active = true;
+            if (isDropAerial)
+            {
+                // Phase 1: run offstage -> Phase 2: throw Dair or Bair -> Phase 3: drift back & hand off.
+                if (st.phase == 1)
+                {
+                    out.active = true;
+                    out.stickX = in.outward;
+                    st.timer++;
+                    if (in.cpuAir) cpuSetPhase(st, 2);
+                    else if (st.timer >= 18) cpuResetPhase(st, 12, false);
+                }
+                else if (st.phase == 2)
+                {
+                    out.active = true;
+                    st.timer++;
+                    if (atk == kLtAtkDair) cpuCStick(out, 0.0f, -1.0f);
+                    else emitAirAtk(out, 1, in.cpuLr);
+                    cpuSetPhase(st, 3);
+                }
+                else
+                {
+                    st.timer++;
+                    if (!in.cpuAir || st.timer >= 18) cpuResetPhase(st, 16, false);
+                    else { out.active = true; out.stickX = -in.outward; }
+                }
+                return;
+            }
+            // Ledge-Drop Bair: phase 1 run off to grab ledge -> phase 2 ledge drop -> phase 3 bair.
             if (st.phase == 1)
             {
+                out.active = true;
                 st.timer++;
-                if (in.cpuAir) { emitAirAtk(out, 3, in.cpuLr); cpuSetPhase(st, 2); }
-                else if (st.timer >= 10) cpuResetPhase(st, 0, false);
+                if (in.cpuStatus == game::kStatusCliffCatch || in.cpuStatus == game::kStatusCliffWait)
+                {
+                    cpuSetPhase(st, 2);
+                }
+                else if (st.timer >= 28) cpuResetPhase(st, 16, false);
+                else out.stickX = in.cpuAir ? -in.outward : in.outward;
             }
-            else { out.stickX = -toward * 0.35f; cpuAirWaitEnd(st, in.cpuAir, 24, 20, false); }
+            else if (st.phase == 2)
+            {
+                out.active = true;
+                st.timer++;
+                if (in.cpuStatus == game::kStatusCliffWait && st.timer >= 3)
+                {
+                    out.stickX = in.outward * 0.65f;
+                    cpuSetPhase(st, 3);
+                }
+                else if (in.cpuStatus != game::kStatusCliffCatch && in.cpuStatus != game::kStatusCliffWait)
+                {
+                    cpuSetPhase(st, 3);
+                }
+            }
+            else if (st.phase == 3)
+            {
+                out.active = true;
+                st.timer++;
+                if (in.cpuAir && in.cpuStatus != game::kStatusCliffWait)
+                {
+                    emitAirAtk(out, 1, in.cpuLr);
+                    cpuSetPhase(st, 4);
+                }
+                else if (st.timer >= 10) cpuResetPhase(st, 16, false);
+            }
+            else
+            {
+                st.timer++;
+                if (!in.cpuAir || st.timer >= 16) cpuResetPhase(st, 18, false);
+                else { out.active = true; out.stickX = -in.outward; }
+            }
             return;
         }
+
         if (tickCooldown(st)) return;
         float tLead = i2f(ledgetechMoveStartup(kLtModeBelowLedge, in.ledgetechPreset, atk));
         float predX = in.hmnX + in.hmnVx * tLead;
         float predY = in.hmnY + in.hmnVy * tLead;
         float lenAdj = in.leniency == 0 ? -1.5f : (in.leniency == 2 ? 2.0f : 0.0f);
         float maxX = (atk >= kLtAtkNeutralB ? 16.0f : 12.4f) + maxf(0.0f, i2f(in.spacingOffset)) + lenAdj;
+        bool tetherTrigger = in.hmnStatus == game::kStatusAirLassoRewind
+                             || (in.hmnStatus == game::kStatusAirLassoHang && in.hmnY >= in.ledgeY - 40.0f
+                                 && (in.hmnVy > 0.1f || math::absf(in.hmnX - in.ledgeX) <= 22.0f));
+        bool upBTrigger = (in.hmnStatus == game::kStatusSpecialHi || in.hmnStatus == game::kStatusSpecialS)
+                          && math::absf(in.hmnX - in.ledgeX) <= 28.0f && in.hmnY >= in.ledgeY - 36.0f
+                          && in.hmnY <= in.ledgeY + 14.0f
+                          && (in.hmnVy > 0.6f || math::absf(in.hmnX - in.ledgeX) <= 18.0f);
         bool inBox = in.ledgetechTiming == kLtTimeHoldActive
+                     || tetherTrigger || upBTrigger
                      || (math::absf(predX - in.cpuX) <= maxX && predY >= in.cpuY - 16.0f && predY <= in.cpuY + 18.0f)
                      || (absDx <= maxX && in.hmnY >= in.cpuY - 18.0f && in.hmnY <= in.cpuY + 20.0f);
         if (cpuGndAct && inBox && in.hmnHitstun == 0)
         {
             out.active = true;
+            if (isDropAerial || isLedgeDrop)
+            {
+                out.stickX = in.outward;
+                cpuSetPhase(st, 1);
+                return;
+            }
             if (cpuFaceTarget(in, toward, out)) return;
-            if (atk == kLtAtkDair) { cpuEmit(out, cpu::button::kJump, toward * 0.20f, 0.0f); cpuSetPhase(st, 1); return; }
             struct LtAtkSpec { u8 btn; s8 sx20; s8 sy20; u8 cd; };
             static const LtAtkSpec kLt[7] = {
                 {kBtnCStk, 0, -20, 26}, {kBtnAtk, 0, -11, 16}, {kBtnAtk, 11, 0, 18},
                 {kBtnCStk, 20, 0, 28}, {0, 0, 0, 0}, {kBtnSpec, 0, 0, 24}, {kBtnSpec, 20, 0, 28}
             };
-            emitScaled(out, kLt[atk].btn, toward, kLt[atk].sx20, kLt[atk].sy20);
-            st.cooldown = kLt[atk].cd;
+            u8 idx = atk < 7 ? atk : 0u;
+            emitScaled(out, kLt[idx].btn, toward, kLt[idx].sx20, kLt[idx].sy20);
+            st.cooldown = kLt[idx].cd;
+        }
+        else if (in.ledgetechTiming == kLtTimeTimed && cpuGndAct && in.outward != 0.0f)
+        {
+            // Auto re-space CPU back to its edgeguard anchor if pushed away during Timed reps.
+            float inset = clampf(ledgetechCpuInwardOffset(atk) + i2f(in.spacingOffset), 2.5f, 20.0f);
+            float anchorX = in.ledgeX - in.outward * inset;
+            float err = anchorX - in.cpuX;
+            if (math::absf(err) > 2.5f)
+            {
+                out.active = true;
+                out.stickX = clampf(err * 0.25f, -0.65f, 0.65f);
+            }
+            else if (in.cpuLr * in.outward < 0.0f)
+            {
+                out.active = true;
+                out.stickX = in.outward * 0.45f;
+            }
         }
     }
 #pragma dont_inline reset

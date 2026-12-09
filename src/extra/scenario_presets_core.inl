@@ -369,8 +369,8 @@ namespace extra {
 
     float ledgetechCpuInwardOffset(u8 atk)
     {
-        static const u8 kOffsets10[7] = {42, 45, 50, 60, 38, 65, 65};
-        return i2fScale(atk < 7 ? kOffsets10[atk] : 42, 0.1f);
+        static const u8 kOffsets10[9] = {42, 45, 50, 60, 55, 65, 65, 55, 55};
+        return i2fScale(atk < 9 ? kOffsets10[atk] : 42, 0.1f);
     }
 
 #pragma dont_inline on
@@ -385,7 +385,7 @@ namespace extra {
         {
             return kMap[preset];
         }
-        return customAtk < 7 ? customAtk : static_cast<u8>(kLtAtkDsmash);
+        return customAtk < kLtAtkRandom ? customAtk : static_cast<u8>(kLtAtkDsmash);
     }
 
     float ledgetechEffectiveInwardOffset(const ScenarioConfig& cfg)
@@ -399,7 +399,7 @@ namespace extra {
         {
             return i2fScale(kBelowOff10[cfg.ledgetechPreset], 0.1f);
         }
-        u8 atk = cfg.ledgetechAttack < 7 ? cfg.ledgetechAttack : static_cast<u8>(kLtAtkDsmash);
+        u8 atk = cfg.ledgetechAttack < kLtAtkRandom ? cfg.ledgetechAttack : static_cast<u8>(kLtAtkDsmash);
         return ledgetechCpuInwardOffset(atk);
     }
 
@@ -415,8 +415,8 @@ namespace extra {
         {
             return kBelowSt[preset];
         }
-        static const u8 kCustomSt[7] = {8, 7, 8, 11, 11, 12, 12};
-        return customAtk < 7 ? kCustomSt[customAtk] : 8u;
+        static const u8 kCustomSt[9] = {8, 7, 8, 11, 12, 12, 12, 12, 14};
+        return customAtk < kLtAtkRandom ? kCustomSt[customAtk] : 8u;
     }
 
     u8 scenarioCanonicalCpuGmKind(const ScenarioConfig& cfg)
@@ -1037,7 +1037,7 @@ namespace extra {
         // 87..90: slide-off outcome labels
         "Slid Off\0Tech Roll\0Launched\0Stuck\0"
         // 91..98: ledgetech attack labels
-        "D-Smash\0D-Tilt\0F-Tilt\0F-Smash\0Dair\0Neutral B\0Side B\0Random\0"
+        "D-Smash\0D-Tilt\0F-Tilt\0F-Smash\0Drop Dair\0Neutral B\0Side B\0Random\0"
         // 99..102: ledgetech below presets
         "Marth F-Sm\0Marth D-Tlt\0Roy F-Sm\0Falco D-Sm\0"
         // 103..105: ledgetech spike presets
@@ -1054,7 +1054,9 @@ namespace extra {
         "Floorhug\0Floorhug\0Crouch Cancel\0ASDI-Down\0Too High %\0No Down\0"
         // 129..144: Shield Pressure Offense & Defense FSM labels / formats
         "Gap\0Adv\0String\0Hold Shield\0Hit\0Stuffed!\0Shield Break\0Cross-up\0"
-        "Safe\0Escaped\0Disengaged\0Pressure\0Punished (f%u)\0%uf\0+%df\0%df";
+        "Safe\0Escaped\0Disengaged\0Pressure\0Punished (f%u)\0%uf\0+%df\0%df\0"
+        // 145..149: Ledgetech Pass D labels / formats
+        "Drop Bair\0Ledge Bair\0No Contest\0f%u/20  SDI %u\0Lockout: %uf";
 #endif
 
     static const char* plateStr(int idx)
@@ -1102,7 +1104,7 @@ namespace extra {
     static void formatLtFailTiming(const ScenarioState& st, ScenarioHudRow& row, bool noWallCase)
     {
         if (noWallCase && !st.ltTouchedWall && st.ltFrameInWin > 0u) fmtRow1(row, 13, 67, kScenarioPlateAmber, st.ltFrameInWin);
-        else if (st.ltLockoutLeft > 0u) fmtRow1(row, 13, 68, kScenarioPlateAmber, st.ltLockoutLeft);
+        else if (st.ltLockoutLeft > 0u) fmtRow1(row, 13, 149, kScenarioPlateAmber, st.ltLockoutLeft);
         else if (st.ltDeltaFrames < -static_cast<s16>(kTechWindowFrames)) fmtRow1(row, 13, 69, kScenarioPlateAmber, static_cast<unsigned>(-st.ltDeltaFrames - kTechWindowFrames));
         else if (st.ltDeltaFrames > 0) fmtRow1(row, 13, 51, kScenarioPlateAmber, static_cast<unsigned>(st.ltDeltaFrames));
         else setRowI(row, 13, 48, kScenarioPlateAmber);
@@ -1309,7 +1311,9 @@ namespace extra {
             if (st.ltOutcome >= kLtOutWallTech && st.ltOutcome <= kLtOutCeilTech)
             {
                 setRowI(out.rows[0], 10, static_cast<u8>(106u + (st.ltOutcome - kLtOutWallTech)), kScenarioPlateGreen);
-                fmtRow1(out.rows[1], 13, 57, kScenarioPlateWhite, st.ltFrameInWin > 0u ? st.ltFrameInWin : 1u);
+                unsigned fw = st.ltFrameInWin > 0u ? st.ltFrameInWin : 1u;
+                if (st.ltDispSdiCount > 0u) fmtRow2(out.rows[1], 13, 148, kScenarioPlateWhite, fw, st.ltDispSdiCount);
+                else fmtRow1(out.rows[1], 13, 57, kScenarioPlateWhite, fw);
             }
             else if (st.ltOutcome == kLtOutWallBounce || st.ltOutcome == kLtOutNoTech)
             {
@@ -1324,8 +1328,9 @@ namespace extra {
             }
             else
             {
-                setRowI(out.rows[0], 10, st.sawWallTech ? 42 : 23,
-                        st.sawWallTech ? kScenarioPlateGreen : kScenarioPlateMuted);
+                u8 resIdx = st.ltPhase == kLtNoContest ? 147u : (st.sawWallTech ? 42u : 23u);
+                u32 resCol = (st.ltPhase != kLtNoContest && st.sawWallTech) ? kScenarioPlateGreen : kScenarioPlateMuted;
+                setRowI(out.rows[0], 10, resIdx, resCol);
                 if (cfg.ledgetechMode == kLtModeOffstageSpike)
                 {
                     setRowI(out.rows[1], 14,
@@ -1340,8 +1345,9 @@ namespace extra {
                 {
                     u8 atk = (cfg.ledgetechAttack == kLtAtkRandom && st.resetCount > 0u) ? st.resolvedLedgetechAttack
                                                                                          : cfg.ledgetechAttack;
-                    setRowI(out.rows[1], 15, static_cast<u8>(91u + (atk < kLtAtkCount ? atk : kLtAtkDsmash)),
-                            kScenarioPlateWhite);
+                    u8 sIdx = atk < 7u ? static_cast<u8>(91u + atk)
+                                       : (atk == kLtAtkDropBair ? 145u : (atk == kLtAtkLedgeBair ? 146u : 98u));
+                    setRowI(out.rows[1], 15, sIdx, kScenarioPlateWhite);
                 }
             }
         }

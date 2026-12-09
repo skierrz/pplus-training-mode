@@ -371,6 +371,25 @@ namespace cpu {
         return base != NULL && base[kGuard4Prev] >= 40 && base[kGuard4Count] < 20;
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
+    bool techTriggerState(Fighter* fighter, u8& outPrev, u8& outCount)
+    {
+        enum { kGuard4Prev = 88 + 2 * 4, kGuard4Count = 89 + 2 * 4 };
+        const u8* base = controllerBase(fighter);
+        if (base == NULL)
+        {
+            return false;
+        }
+        outPrev = base[kGuard4Prev];
+        outCount = base[kGuard4Count];
+        return true;
+    }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
+
     void spoofWallTechTrigger(Fighter* fighter)
     {
         enum {

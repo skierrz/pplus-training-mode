@@ -3981,3 +3981,160 @@ TEST(scenario_presets, explicit_fsm_deadlock_regressions_across_all_scenarios)
     CHECK(!st.sawGrabEscape);
     CHECK_EQ(static_cast<int>(kGdThrownEval), static_cast<int>(st.gdPhase));
 }
+
+TEST(scenario_presets, pass_d_ledgetech_wall_geom_trigger_lockout_sdi_and_smart_cpu)
+{
+    // 1. Sloped/undercut wall geometry: wallXAt interpolates inward; Ness/Lucas get >=16u clearance;
+    //    Yoshi DJ-spent Deep Low clamps above ledge.y - 20; wallBottomY clamps Deep Low spawn Y.
+    StageGeometry sloped = makeBattlefieldGeometry();
+    sloped.hasWall[0] = true;
+    sloped.wallXAtMid[0] = sloped.leftLedge.x + 10.0f; // undercut 10u inward at y = -16
+    sloped.wallBottomY[0] = -20.0f;
+    CHECK_NEAR(sloped.leftLedge.x + 10.0f, stageWallXAt(sloped, 0, -16.0f), 0.01f);
+
+    ScenarioConfig lt = makeCfg(kScenarioLedgetech);
+    lt.side = kScenarioSideLeft;
+    lt.ledgetechMode = kLtModeBelowLedge;
+    lt.ledgetechPreset = kLtBelowCustom;
+    lt.ledgetechSpawn = kLtSpawnDeepLow;
+    lt.ledgetechDj = kLtDjSpent;
+    u32 rng = 0x12345u;
+    ScenarioSpawns sp;
+    // Ness (0x0A): >= 16u outward from wallXAt(hy), and hy clamped by wallBottomY - 8 = -28.
+    computeScenarioSpawnsEx(lt, 0x06, rng, sloped, sp, NULL, 0x0A);
+    CHECK(sp.valid);
+    CHECK(sp.hmnY >= -28.05f);
+    float wallAtNess = stageWallXAt(sloped, 0, sp.hmnY);
+    CHECK(wallAtNess - sp.hmnX >= 15.9f);
+
+    // Yoshi (0x04) with DJ spent: clamped >= ledge.y - 20.0.
+    computeScenarioSpawnsEx(lt, 0x06, rng, sloped, sp, NULL, 0x04);
+    CHECK(sp.hmnY >= sloped.leftLedge.y - 20.05f);
+
+    // 2. Real engine m_triggerData[4] lockout & SDI count on Panel B + No Contest clears stale outcome.
+    main::Settings s;
+    memset(&s, 0, sizeof(s));
+    ScenarioState st;
+    scenarioStateInit(st);
+    ScenarioStepInput in = makeIdleInput(sloped);
+    ScenarioStepAction act;
+    lt.autoReset = 0;
+    stepScenario(st, lt, in, s, act); // initial warp
+
+    // Press Z/L while engine reports prev = 25 (< 40) -> true 15f lockout!
+    in.hmnTechValid = 1u;
+    in.hmnTechPrev = 25u;
+    in.hmnTechCount = 0u;
+    in.hmnButtons = 1u << 3;
+    stepScenario(st, lt, in, s, act);
+    CHECK_EQ(15u, static_cast<unsigned>(st.ltLockoutLeft));
+
+    // Advance 1 frame so m_triggerData[4].count ticks > 0, then take hit with valid press (prev = 60 >= 40)
+    // and 2 SDI inputs -> PassiveWall -> Panel B shows SDI count ("f.../20  SDI 2").
+    in.hmnButtons = 0u;
+    in.hmnTechCount = 1u;
+    stepScenario(st, lt, in, s, act);
+    in.hmnTechPrev = 60u;
+    in.hmnTechCount = 0u;
+    in.hmnHitlag = 6;
+    in.hmnDamageHitlag = true;
+    in.hmnHitstun = 30;
+    in.hmnAir = true;
+    in.hmnX = sloped.leftLedge.x - 4.0f;
+    in.hmnY = -12.0f;
+    stepScenario(st, lt, in, s, act); // enter kLtHitTaken + clear lockout via prev >= 40
+    CHECK_EQ(0u, static_cast<unsigned>(st.ltLockoutLeft));
+    in.hmnTechCount = 1u;
+    in.hmnX += 3.0f; // SDI 1
+    stepScenario(st, lt, in, s, act);
+    in.hmnX += 3.0f; // SDI 2
+    stepScenario(st, lt, in, s, act);
+    in.hmnHitlag = 0;
+    in.hmnDamageHitlag = false;
+    in.hmnStatus = game::kStatusPassiveWall;
+    stepScenario(st, lt, in, s, act);
+    CHECK_EQ(static_cast<int>(kLtOutWallTech), static_cast<int>(st.ltOutcome));
+    CHECK_EQ(2u, static_cast<unsigned>(st.ltDispSdiCount));
+    ScenarioHudPlate plate;
+    CHECK(formatScenarioStatPlate(st, lt, plate));
+    CHECK(strstr(plate.rows[1].value, "SDI 2") != NULL);
+
+    // Dynamic hitstun-aware No Tech timeout: while in airborne hitstun at 28f post-launch, do NOT grade No Tech yet;
+    // grade No Tech once hitstun expires (or at 48f cap).
+    scenarioStateInit(st);
+    in = makeIdleInput(sloped);
+    stepScenario(st, lt, in, s, act);
+    in.hmnHitlag = 4;
+    in.hmnDamageHitlag = true;
+    in.hmnHitstun = 35;
+    in.hmnAir = true;
+    stepScenario(st, lt, in, s, act);
+    in.hmnHitlag = 0;
+    in.hmnDamageHitlag = false;
+    for (int f = 0; f < 30; f++)
+    {
+        stepScenario(st, lt, in, s, act);
+    }
+    CHECK_EQ(static_cast<int>(kLtHitTaken), static_cast<int>(st.ltPhase)); // still flying in hitstun
+    in.hmnHitstun = 0;
+    stepScenario(st, lt, in, s, act);
+    CHECK_EQ(static_cast<int>(kLtGradedFail), static_cast<int>(st.ltPhase));
+    CHECK_EQ(static_cast<int>(kLtOutNoTech), static_cast<int>(st.ltOutcome));
+
+    // Entering kLtNoContest via ledge grab clears stale ltOutcome on Panel B.
+    scenarioStateInit(st);
+    st.ltOutcome = kLtOutWallBounce;
+    in = makeIdleInput(sloped);
+    stepScenario(st, lt, in, s, act);
+    st.ltOutcome = kLtOutWallBounce;
+    in.hmnStatus = game::kStatusCliffCatchMove;
+    stepScenario(st, lt, in, s, act);
+    CHECK_EQ(static_cast<int>(kLtNoContest), static_cast<int>(st.ltPhase));
+    CHECK_EQ(static_cast<int>(kLtOutNone), static_cast<int>(st.ltOutcome));
+    CHECK(formatScenarioStatPlate(st, lt, plate));
+    CHECK(strcmp(plate.rows[0].value, "No Contest") == 0);
+
+    // 3. Smart Timed Ledgetech CPU: triggers immediately on tether reel-in (0x82) and Up-B charge,
+    //    auto re-spaces when drifted >2.5u, and Offstage Spike clears kCpuFlagDone on landing.
+    ScenarioCpuState cst;
+    scenarioCpuStateReset(cst);
+    ScenarioCpuInput cin;
+    memset(&cin, 0, sizeof(cin));
+    cin.preset = kScenarioLedgetech;
+    cin.ledgetechMode = kLtModeBelowLedge;
+    cin.ledgetechPreset = kLtBelowMarthFsmash;
+    cin.ledgetechTiming = kLtTimeTimed;
+    cin.ledgeX = 68.4f;
+    cin.ledgeY = 0.0f;
+    cin.outward = 1.0f;
+    cin.cpuCanAct = true;
+    cin.cpuLr = 1.0f;
+    cin.cpuX = 62.0f;
+    cin.cpuY = 0.0f;
+    cin.hmnX = 92.0f;
+    cin.hmnY = -28.0f;
+    cin.hmnStatus = game::kStatusAirLassoRewind; // 0x82 tether reel-in!
+    ScenarioCpuOutput cout;
+    stepScenarioCpu(cin, cst, cout);
+    CHECK(cout.active);
+    CHECK(cout.stickX > 0.5f || cout.buttons != 0u);
+
+    // Auto re-space when CPU drifted inland (>2.5u from anchor).
+    scenarioCpuStateReset(cst);
+    cin.hmnStatus = game::kStatusFall;
+    cin.hmnX = 120.0f;
+    cin.hmnY = -50.0f;
+    cin.cpuX = 48.0f; // far inland from ledge anchor (~64.2)
+    stepScenarioCpu(cin, cst, cout);
+    CHECK(cout.active);
+    CHECK(cout.stickX > 0.2f); // walks back toward ledge anchor
+
+    // Offstage Spike Timed clears kCpuFlagDone when CPU lands onstage.
+    scenarioCpuStateReset(cst);
+    cst.flags = 1u << 2; // kCpuFlagDone
+    cin.ledgetechMode = kLtModeOffstageSpike;
+    cin.cpuAir = false;
+    cin.cpuCanAct = true;
+    stepScenarioCpu(cin, cst, cout);
+    CHECK_EQ(0u, static_cast<unsigned>(cst.flags & (1u << 2)));
+}

@@ -98,7 +98,12 @@ namespace extra {
 
         inline bool isLedgeStatus(int s)
         {
-            return s == game::kStatusCliffCatch || s == game::kStatusCliffWait;
+            return s == game::kStatusCliffCatchMove || s == game::kStatusCliffCatch || s == game::kStatusCliffWait;
+        }
+
+        inline bool isTetherGrabStatus(int s)
+        {
+            return s >= game::kStatusAirLasso && s <= game::kStatusAirLassoRewind;
         }
 
     }
@@ -141,7 +146,7 @@ namespace extra {
                                    ScenarioSpawns& out);
 
     void computeScenarioSpawnsEx(const ScenarioConfig& rawCfg, int cpuFtKind, u32& rng, const StageGeometry& geom,
-                                 ScenarioSpawns& out, const TechCustomSpot* customSpot)
+                                 ScenarioSpawns& out, const TechCustomSpot* customSpot, int hmnFtKind)
     {
         memset(&out, 0, sizeof(out));
         if (!geom.floor.valid)
@@ -302,18 +307,35 @@ namespace extra {
         case kScenarioLedgetech:
         {
             const LedgeInfo& ledge = leftSide ? geom.leftLedge : geom.rightLedge;
+            int wSide = leftSide ? 0 : 1;
             float outward = leftSide ? -1.0f : 1.0f;
             float maxOut = minf(50.0f, ledgeMaxOut(geom, leftSide, 24.0f));
             u8 spawnMode = cfg.ledgetechSpawn == kLtSpawnRandom ? static_cast<u8>(geomNextRng(rng) % 4u)
                                                                 : cfg.ledgetechSpawn;
+            float minOut = (hmnFtKind == 0x0A || hmnFtKind == 0x1A) ? 16.0f : 6.0f;
             if (cfg.ledgetechMode == kLtModeOffstageSpike)
             {
                 // Close Low, Deep Low, Far Out, High (aligned honestly to kLedgetechSpawns labels).
                 static const s8 kSpkPos[4][2] = {{10, -10}, {14, -24}, {28, -6}, {18, 10}};
-                float wantOut = i2f(kSpkPos[spawnMode][0]);
-                float outDist = maxOut >= 6.0f ? clampf(wantOut, 6.0f, maxOut) : maxOut;
-                float hx = ledge.x + outward * outDist;
-                float hy = clampBlastY(geom, ledge.y + i2f(kSpkPos[spawnMode][1]), 36.0f, ledge.y - 44.0f);
+                float rawY = ledge.y + i2f(kSpkPos[spawnMode][1]);
+                if (geom.hasWall[wSide] && spawnMode <= kLtSpawnDeepLow)
+                {
+                    float wallLo = geom.wallBottomY[wSide] - 8.0f;
+                    if (rawY < wallLo) rawY = wallLo;
+                }
+                if (hmnFtKind == 0x04 && cfg.ledgetechDj == kLtDjSpent && rawY < ledge.y - 20.0f)
+                {
+                    rawY = ledge.y - 20.0f;
+                }
+                float hy = clampBlastY(geom, rawY, 36.0f, ledge.y - 44.0f);
+                float baseWallX = stageWallXAt(geom, wSide, hy);
+                float maxWallOut = leftSide ? (baseWallX - geom.blast.left - 24.0f)
+                                            : (geom.blast.right - baseWallX - 24.0f);
+                if (!geom.blast.valid) maxWallOut = maxOut;
+                float wantOut = maxf(minOut, i2f(kSpkPos[spawnMode][0]));
+                float outDist = maxWallOut >= minOut ? clampf(wantOut, minOut, minf(50.0f, maxWallOut))
+                                                     : maxf(0.0f, maxWallOut);
+                float hx = baseWallX + outward * outDist;
                 if (cfg.ledgetechTiming == kLtTimeHoldActive)
                 {
                     float cpuOut = clampf(8.5f + i2f(cfg.spacingOffset), 5.0f, minf(18.0f, maxOut >= 5.0f ? maxOut : 5.0f));
@@ -332,13 +354,28 @@ namespace extra {
             else
             {
                 static const s8 kLtPos[4][2] = {{8, -20}, {12, -36}, {26, -12}, {18, 10}};
-                float outDist = maxOut >= 6.0f ? clampf(i2f(kLtPos[spawnMode][0]), 6.0f, maxOut) : maxOut;
+                float rawY = ledge.y + i2f(kLtPos[spawnMode][1]);
+                if (geom.hasWall[wSide] && spawnMode <= kLtSpawnDeepLow)
+                {
+                    float wallLo = geom.wallBottomY[wSide] - 8.0f;
+                    if (rawY < wallLo) rawY = wallLo;
+                }
+                if (hmnFtKind == 0x04 && cfg.ledgetechDj == kLtDjSpent && rawY < ledge.y - 20.0f)
+                {
+                    rawY = ledge.y - 20.0f;
+                }
+                float hy = clampBlastY(geom, rawY, 36.0f, ledge.y - 44.0f);
+                float baseWallX = stageWallXAt(geom, wSide, hy);
+                float maxWallOut = leftSide ? (baseWallX - geom.blast.left - 24.0f)
+                                            : (geom.blast.right - baseWallX - 24.0f);
+                if (!geom.blast.valid) maxWallOut = maxOut;
+                float wantOut = maxf(minOut, i2f(kLtPos[spawnMode][0]));
+                float outDist = maxWallOut >= minOut ? clampf(wantOut, minOut, minf(50.0f, maxWallOut))
+                                                     : maxf(0.0f, maxWallOut);
                 float maxInward = minf(22.0f, halfW * 0.45f);
                 float inwardOff = clampf(ledgetechEffectiveInwardOffset(cfg) + i2f(cfg.spacingOffset), 1.8f, maxInward);
                 float cx = clampFloorX(geom, ledge.x - outward * inwardOff, 1.8f);
-                setSpawnPair(out, ledge.x + outward * outDist,
-                             clampBlastY(geom, ledge.y + i2f(kLtPos[spawnMode][1]), 36.0f, ledge.y - 44.0f), -outward,
-                             cx, ledge.y, outward);
+                setSpawnPair(out, baseWallX + outward * outDist, hy, -outward, cx, ledge.y, outward);
             }
             out.hmnFalling = true;
             out.hmnRevivalPlat = cfg.ledgetechStart == kLtStartRevival;
@@ -527,11 +564,12 @@ namespace extra {
     }
 
     static void triggerWarp(ScenarioState& st, const ScenarioConfig& cfg, int cpuFtKind, const StageGeometry& geom,
-                            const main::Settings& s, ScenarioStepAction& act, bool warpHmn, bool warpCpu)
+                            const main::Settings& s, ScenarioStepAction& act, bool warpHmn, bool warpCpu,
+                            int hmnFtKind = -1)
     {
         st.resolvedMultiHit = resolveMultiHitMove(cfg.multiHitMove, cpuFtKind);
         st.resolvedLedgetechAttack = cfg.ledgetechAttack == kLtAtkRandom
-                                         ? static_cast<u8>(geomNextRng(st.rng) % 7u)
+                                         ? static_cast<u8>(geomNextRng(st.rng) % 9u)
                                          : cfg.ledgetechAttack;
         st.resolvedShieldDefAtk = cfg.shieldDefAttack == kShieldDefRandom
                                       ? static_cast<u8>(geomNextRng(st.rng) % 5u)
@@ -554,7 +592,7 @@ namespace extra {
         resolvedCfg.shieldDropAttack = st.resolvedShieldDropAtk;
         resolvedCfg.slideOffAttack = st.resolvedSlideOffAtk;
         ScenarioSpawns sp;
-        computeScenarioSpawnsEx(resolvedCfg, cpuFtKind, st.rng, geom, sp, &st.techCustom);
+        computeScenarioSpawnsEx(resolvedCfg, cpuFtKind, st.rng, geom, sp, &st.techCustom, hmnFtKind);
         if (!sp.valid)
         {
             return;
@@ -755,6 +793,7 @@ namespace extra {
     {
         st.ltPhase = kLtGradedPass;
         st.ltOutcome = outcome;
+        st.ltDispSdiCount = st.ltSdiCount;
         st.ltJumpWatch = jumpWatch;
         computeLtSuccessFrame(st);
         if (!st.sawWallTech) { st.sawWallTech = true; st.completionCount++; }
@@ -786,22 +825,49 @@ namespace extra {
 
         const u32 kGuardBit = 1u << 3;
         bool guardNow = ((in.hmnButtons | in.hmnTriggerButtons) & kGuardBit) != 0u;
-        if (guardNow && !st.ltPrevGuardHeld)
+        bool engineTechEdge = in.hmnTechValid != 0u && in.hmnTechCount == 0u
+                              && (st.ltPrevTechCount > 0u || !st.havePrev);
+        if ((guardNow && !st.ltPrevGuardHeld) || engineTechEdge)
         {
-            u32 guardDelta = st.ltTick - st.ltLastGuardTick;
-            if (st.ltLastGuardTick != 0u && guardDelta < kTechLockoutFrames)
+            if (in.hmnTechValid != 0u)
             {
-                st.ltLockoutLeft = static_cast<u8>(kTechLockoutFrames - guardDelta);
-                st.ltPrevGuardTick = st.ltLastGuardTick;
+                if (in.hmnTechPrev < 40u)
+                {
+                    st.ltLockoutLeft = static_cast<u8>(40u - in.hmnTechPrev);
+                    st.ltPrevGuardTick = st.ltLastGuardTick;
+                }
+                else
+                {
+                    st.ltPrevGuardTick = st.ltLastGuardTick;
+                    st.ltLastGuardTick = st.ltTick != 0u ? st.ltTick : 1u;
+                    st.ltLockoutLeft = 0u;
+                }
             }
             else
             {
-                st.ltPrevGuardTick = st.ltLastGuardTick;
-                st.ltLastGuardTick = st.ltTick != 0u ? st.ltTick : 1u;
-                st.ltLockoutLeft = 0u;
+                u32 guardDelta = st.ltTick - st.ltLastGuardTick;
+                if (st.ltLastGuardTick != 0u && guardDelta < kTechLockoutFrames)
+                {
+                    st.ltLockoutLeft = static_cast<u8>(kTechLockoutFrames - guardDelta);
+                    st.ltPrevGuardTick = st.ltLastGuardTick;
+                }
+                else
+                {
+                    st.ltPrevGuardTick = st.ltLastGuardTick;
+                    st.ltLastGuardTick = st.ltTick != 0u ? st.ltTick : 1u;
+                    st.ltLockoutLeft = 0u;
+                }
             }
         }
+        else if (in.hmnTechValid == 0u && st.ltLockoutLeft > 0u && st.ltPhase == kLtApproach)
+        {
+            st.ltLockoutLeft--;
+        }
         st.ltPrevGuardHeld = guardNow;
+        if (in.hmnTechValid != 0u)
+        {
+            st.ltPrevTechCount = in.hmnTechCount;
+        }
 
         bool hmnInDamageLag = in.hmnHitlag > 0 && in.hmnDamageHitlag;
         if (hmnInDamageLag && st.ltPhase != kLtHitTaken && st.ltPhase != kLtGradedPass && st.ltPhase != kLtGradedFail)
@@ -811,14 +877,35 @@ namespace extra {
             st.ltTouchedWall = false;
             st.ltWallContactTick = 0u;
             st.ltLaunchTick = 0u;
+            st.ltSdiCount = 0u;
+            st.sdiPrevX = in.hmnX;
+            st.sdiPrevY = in.hmnY;
             st.repNoContest = false;
         }
+        else if (hmnInDamageLag && st.ltPhase == kLtHitTaken)
+        {
+            float dx = (in.hmnX - st.sdiPrevX) - (in.sdiGroundDx + in.sdiFloorDx);
+            float dy = (in.hmnY - st.sdiPrevY) - (in.sdiGroundDy + in.sdiFloorDy);
+            if (math::absf(dx) < 15.0f && math::absf(dy) < 15.0f)
+            {
+                float d2 = dx * dx + dy * dy;
+                bool flickOk = in.sdiSampleValid == 0u || in.sdiFlickX == 254u || in.sdiFlickY == 254u;
+                if (d2 >= 1.0f && flickOk && st.ltSdiCount < 255u)
+                {
+                    st.ltSdiCount++;
+                }
+            }
+            st.sdiPrevX = in.hmnX;
+            st.sdiPrevY = in.hmnY;
+        }
         bool leftSide = st.resolvedSide == kScenarioSideLeft;
-        const LedgeInfo& ledge = leftSide ? in.geom.leftLedge : in.geom.rightLedge;
+        int wSide = leftSide ? 0 : 1;
+        float wallX = stageWallXAt(in.geom, wSide, in.hmnY);
         float inwardWallDir = leftSide ? 1.0f : -1.0f;
         if (hmnInDamageLag && !st.ltTouchedWall)
         {
-            bool nearWall = in.geom.hasLedges && math::absf(in.hmnX - ledge.x) <= 8.0f;
+            bool yInWall = !in.geom.hasWall[wSide] || in.hmnY >= in.geom.wallBottomY[wSide] - 6.0f;
+            bool nearWall = in.geom.hasLedges && yInWall && math::absf(in.hmnX - wallX) <= 9.0f;
             bool sdiInFlick = nearWall && in.sdiSampleValid != 0u && in.sdiFlickNoResetX < 4u
                               && (in.hmnStickX * inwardWallDir) >= 0.70f;
             if (in.hmnTouchWall || sdiInFlick)
@@ -876,10 +963,15 @@ namespace extra {
             recordRepTip(st, false, kFailLtMissedWall);
         }
         else if (!graded && st.ltPhase == kLtHitTaken
-                 && (hmnDanger || (st.ltLaunchTick > 0u && (st.ltTick - st.ltLaunchTick) >= kNoTechTimeoutFrames)))
+                 && (hmnDanger
+                     || (in.hmnStatus >= game::kStatusDown && in.hmnStatus <= game::kStatusDownContinue)
+                     || (st.ltLaunchTick > 0u
+                         && (((st.ltTick - st.ltLaunchTick) >= kNoTechTimeoutFrames && (in.hmnHitstun <= 0 || !in.hmnAir))
+                             || (st.ltTick - st.ltLaunchTick) >= kNoTechMaxCapFrames))))
         {
             st.ltPhase = kLtGradedFail;
             st.ltOutcome = kLtOutNoTech;
+            st.ltDispSdiCount = st.ltSdiCount;
             st.graceFrames = 0;
             recordRepTip(st, false, classifyLtFailDiagnostic(st, true));
         }
@@ -930,6 +1022,8 @@ namespace extra {
         else if (isLedgeStatus(in.hmnStatus) || hmnOnStage)
         {
             st.ltPhase = kLtNoContest;
+            st.ltOutcome = kLtOutNone;
+            st.ltDispSdiCount = 0u;
             st.repNoContest = true;
             st.sdiNoContest = true;
             graceLim = specGrace;
@@ -2550,7 +2644,7 @@ namespace extra {
             }
             else
             {
-                triggerWarp(st, cfg, in.cpuFtKind, in.geom, s, act, resetHmn, resetCpu);
+                triggerWarp(st, cfg, in.cpuFtKind, in.geom, s, act, resetHmn, resetCpu, in.hmnFtKind);
             }
         }
     }

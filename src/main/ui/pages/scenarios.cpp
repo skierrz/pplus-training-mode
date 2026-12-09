@@ -205,7 +205,8 @@ namespace pages {
         TM_L("Close Low") TM_L("Deep Low") TM_L("Far Out") TM_L("High") TM_L("Random")
     TM_LABELS_END
     TM_LABELS_BEGIN(kLedgetechAttacks)
-        TM_L("D-Smash") TM_L("D-Tilt") TM_L("F-Tilt") TM_L("F-Smash") TM_L("Dair") TM_L("Neutral B") TM_L("Side B") TM_L("Random")
+        TM_L("D-Smash") TM_L("D-Tilt") TM_L("F-Tilt") TM_L("F-Smash") TM_L("Drop-Zone Dair")
+        TM_L("Neutral B") TM_L("Side B") TM_L("Drop-Zone Bair") TM_L("Ledge-Drop Bair") TM_L("Random")
     TM_LABELS_END
     TM_LABELS_BEGIN(kShieldDropPlats) TM_L("Left") TM_L("Right") TM_L("Top") TM_L("Random") TM_LABELS_END
     TM_LABELS_BEGIN(kShieldDropAttacks)
@@ -306,7 +307,7 @@ namespace pages {
         TM_ROW_CHOICE_P(::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled,
                         TM_SCEN_OFF(ledgetechDj), 2, 0, "P1 Double Jump", kEdgeDjs, main::extraScenarioChanged,
                         scenarioLedgetechActive),
-        TM_SCEN_CHOICE("CPU Edgeguard", ledgetechAttack, kLedgetechAttacks, 8, 0, scenarioLedgetechActive),
+        TM_SCEN_CHOICE("CPU Edgeguard", ledgetechAttack, kLedgetechAttacks, 10, 0, scenarioLedgetechActive),
         // Shield Drop rows
         TM_SCEN_CHOICE("Platform", shieldDropPlat, kShieldDropPlats, 4, 0, scenarioShieldDropActive),
         TM_SCEN_CHOICE("CPU Attack", shieldDropAttack, kShieldDropAttacks, 5, 0, scenarioShieldDropActive),

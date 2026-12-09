@@ -62,6 +62,8 @@ namespace cpu {
     // True if the fighter's controller already has a live guard tech window
     // (m_triggerData[4]: prev >= 40 && count < 20).
     bool techWindowActive(Fighter* fighter);
+    // Reads live P+ engine guard trigger ring entry m_triggerData[4] (+96 prev, +97 count).
+    bool techTriggerState(Fighter* fighter, u8& outPrev, u8& outCount);
     // Spoofs guard trigger indices 3 and 4 on soControllerImpl while a CPU is
     // recovering with a non-None tech option and Tech Trap off.
     void spoofWallTechTrigger(Fighter* fighter);
