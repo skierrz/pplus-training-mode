@@ -986,6 +986,11 @@ namespace extra {
         bool techWasPassive;
         bool prevHmnAttackActive;
         u8 hmnGuardWindow;
+        u8 sdResolveTimer;
+        u8 spOffPressureTimer;
+        u8 gdResolveTimer;
+        u8 ccPhaseTimer;
+        u8 slidePhaseTimer;
         u16 graceFrames;
         u16 sinceResetFrames;
     };
@@ -1099,12 +1104,12 @@ namespace extra {
     }
 
     // True when Mode 1 Offstage Spike Hold Active should suspend CPU gravity
-    // while starting up or holding D-Air offstage.
+    // while starting up or holding D-Air offstage (never when CPU itself is in hitstun/hitlag).
     inline bool shouldHoverLedgetechSpike(u8 mode, u8 timingMode, bool cpuAir, bool hmnHitOrGrabbed,
-                                          bool hmnOnLedge, bool hmnOutOfPlay)
+                                          bool hmnOnLedge, bool hmnOutOfPlay, bool cpuHitOrLag = false)
     {
         return mode == kLtModeOffstageSpike && timingMode == kLtTimeHoldActive && cpuAir && !hmnHitOrGrabbed
-               && !hmnOnLedge && !hmnOutOfPlay;
+               && !hmnOnLedge && !hmnOutOfPlay && !cpuHitOrLag;
     }
 
     // P+ 3.2.1 verified 44-fighter table mapping ftKind -> best multihit move.

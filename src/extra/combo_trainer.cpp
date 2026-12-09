@@ -414,7 +414,7 @@ namespace extra {
             }
         }
         StageGeometry geom;
-        bool haveGeom = trainerOn ? queryStageGeometry(geom) : false;
+        bool haveGeom = trainerOn ? queryStageGeometry(geom, false, true) : false;
 
         for (int i = 0; i < n; i++)
         {
@@ -465,15 +465,14 @@ namespace extra {
 
             if (haveGeom && geom.floor.valid)
             {
-                in.offstage = isOffstageGeom(geom, fs.x, fs.y, 0.0f);
+                bool onSurface = isOnStageSurface(geom, fs.x, fs.y, in.air, 2.5f);
+                in.offstage = !onSurface && isOffstageGeom(geom, fs.x, fs.y, 2.5f);
                 float lowY = maxf(geom.blast.bottom + 24.0f, stageLowestFloorY(geom) - 95.0f);
-                bool below = fs.y < lowY;
+                bool below = fs.y < lowY || (cfg.recoveryTrainer && in.outOfPlay);
                 if (!below && geom.blast.valid && cfg.recoveryTrainer && net->slots[p].recoveryAirFrames >= 2)
                 {
-                    bool koTumble = in.hitstun > 0 || (fs.status >= 0x45 && fs.status <= 0x49);
-                    if (koTumble
-                        && (fs.x < geom.blast.left + 20.0f || fs.x > geom.blast.right - 20.0f
-                            || fs.y > geom.blast.top - 20.0f))
+                    if (fs.x < geom.blast.left + 20.0f || fs.x > geom.blast.right - 20.0f
+                        || fs.y > geom.blast.top - 20.0f)
                     {
                         below = true;
                     }
@@ -486,7 +485,7 @@ namespace extra {
                     actionable = cpu::readView(ref.fighter, cv) && cpu::canAct(cv);
                 }
                 in.landedSafeOnStage = isLandedSafeOnStage(fs.status, in.air, actionable, in.hitstun, in.hitlag, fs.x,
-                                                           geom.floor.leftX, geom.floor.rightX);
+                                                           geom.floor.leftX, geom.floor.rightX, onSurface);
             }
 
             // Compute all floating meters for every fighter (human and CPU).

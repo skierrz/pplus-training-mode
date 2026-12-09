@@ -113,8 +113,23 @@ namespace extra {
         int m_count;
     };
 
+    enum RecoveryPhase {
+        kRecIdle = 0,
+        kRecOffstageFree = 1,
+        kRecJumpRise = 2,
+        kRecSpecialActive = 3,
+        kRecPkThunderAim = 4,
+        kRecTether = 5,
+        kRecGlide = 6,
+        kRecFloat = 7,
+        kRecWall = 8,
+        kRecCliffWait = 9,
+        kRecSpecialFall = 10
+    };
+
     struct RecoveryState {
         u8 initialized;
+        u8 phase; // RecoveryPhase
         u8 option; // RecoveryOption
         u8 highMixup;
         u8 timer;
@@ -122,9 +137,10 @@ namespace extra {
         u8 holdFrames;
         u8 usedFloat;
         u8 ledgeWaitFrames;
-        s16 prevStatus;
         u8 cliffChoice;
+        u8 cliffDropped;
         u8 ledgeWaitTarget;
+        s16 prevStatus;
     };
 
     struct RecoveryInput {

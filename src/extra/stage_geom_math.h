@@ -66,6 +66,32 @@ namespace extra {
         return x < g.floor.leftX - margin || x > g.floor.rightX + margin || y < g.floor.centerY - 2.0f;
     }
 
+    // Unified stage surface predicate shared by P+ Recovery and Combo/Edgeguard resets:
+    // true when (x, y) is supported on the main floor (with +/- lipMargin tolerance for
+    // cliff-lip landings) OR on any live stage platform (including overhanging platforms).
+    inline bool isOnStageSurface(const StageGeometry& g, float x, float y, bool air, float lipMargin = 2.5f)
+    {
+        if (air || !g.floor.valid)
+        {
+            return false;
+        }
+        if (x >= g.floor.leftX - lipMargin && x <= g.floor.rightX + lipMargin && y >= g.floor.centerY - 12.0f)
+        {
+            return true;
+        }
+        int pc = g.platformCount < kMaxStagePlatforms ? g.platformCount : kMaxStagePlatforms;
+        for (int i = 0; i < pc; i++)
+        {
+            const StagePlatform& pl = g.platforms[i];
+            if (pl.valid && x >= pl.leftX - 1.5f && x <= pl.rightX + 1.5f
+                && y >= pl.y - 3.0f && y <= pl.y + 6.0f)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
 #if defined(__MWERKS__) && !defined(TM_STAGE_GEOM_IMPL)
     float stageLowestFloorY(const StageGeometry& g);
     u32 geomNextRng(u32& state);

@@ -681,15 +681,19 @@ namespace extra {
             st.snapPending = 1u;
             st.snapRetries = 0u;
         }
-        if (st.snapWatchdog > 0u && --st.snapWatchdog == 0u && !onLedge && !in.hmnOutOfPlay && st.snapRetries == 0u)
+        if (st.snapWatchdog > 0u && --st.snapWatchdog == 0u && !onLedge && !in.hmnOutOfPlay && st.snapRetries < 4u)
         {
-            st.snapRetries = 1u;
+            st.snapRetries++;
             st.snapPending = 1u;
         }
         if (st.snapPending && in.hmnStatus != 0xBD && in.hmnStatus != 0x10B)
         {
+            u8 wd = st.snapRetries == 0u ? 6u
+                    : (st.snapRetries == 1u ? 12u
+                       : (st.snapRetries == 2u ? 20u
+                          : (st.snapRetries == 3u ? 30u : 45u)));
             st.snapPending = 0u;
-            st.snapWatchdog = 6u;
+            st.snapWatchdog = wd;
             st.snapCount++;
             act.doSnap = true;
             act.clearGrabCounter |= unlim;

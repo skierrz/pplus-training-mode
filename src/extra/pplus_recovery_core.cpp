@@ -364,7 +364,7 @@ namespace extra {
             // Up-B continuations
             {kMatchUpB, 0x06, 0x07, 0x07}, {kMatchUpB, 0x13, 0x07, 0x07}, {kMatchUpB, 0x2C, 0x07, 0x07},
             {kMatchUpB, 0x07, 0x07, 0x07}, {kMatchUpB, 0x09, 0x09, 0x0A}, {kMatchUpB, 0x14, 0x09, 0x0A},
-            {kMatchUpB, 0x0A, 0x0A, 0x0C}, {kMatchUpB, 0x1A, 0x0A, 0x0C},
+            {kMatchUpB, 0x0A, 0x0A, 0x0D}, {kMatchUpB, 0x1A, 0x0A, 0x0C},
             {kMatchUpB, 0x0D, 0x07, 0x0C}, {kMatchUpB, 0x0E, 0x07, 0x0D},
             {kMatchUpB, 0x0F, 0x08, 0x0F}, {kMatchUpB, 0x10, 0x08, 0x0F},
             {kMatchUpB, 0x1B, 0x15, 0x15}, {kMatchUpB, 0x1B, 0x17, 0x17},
@@ -383,7 +383,7 @@ namespace extra {
             // Special fall continuations
             {kMatchSpecFall, 0x06, 0x08, 0x08}, {kMatchSpecFall, 0x07, 0x08, 0x08},
             {kMatchSpecFall, 0x08, 0x0B, 0x0B}, {kMatchSpecFall, 0x13, 0x08, 0x08},
-            {kMatchSpecFall, 0x1A, 0x0E, 0x0E}, {kMatchSpecFall, 0x2C, 0x08, 0x08},
+            {kMatchSpecFall, 0x0A, 0x0E, 0x0E}, {kMatchSpecFall, 0x1A, 0x0E, 0x0E}, {kMatchSpecFall, 0x2C, 0x08, 0x08},
             {kMatchSpecFall, 0x22, 0x0D, 0x0D}, {kMatchSpecFall, 0x2E, 0x08, 0x08}
         };
         for (int i = 0; i < static_cast<int>(sizeof(kRanges) / sizeof(kRanges[0])); i++)
@@ -471,11 +471,13 @@ namespace extra {
         // 2a. Special Fall (0x10, Spacie 0x118, Ike 0x11D, Snake 0x118): drift directly toward stage center.
         if (matchFtStatus(kMatchSpecFall, ft, in.status))
         {
+            st.phase = kRecSpecialFall;
             out.stickX = in.ceilingAbove ? -stageCenterDir : stageCenterDir;
         }
         // 2b. Glide (0x84 GlideStart / 0x85 Glide): {GLIDE} pitch + cancel.
         else if (in.status == game::kStatusGlideStart)
         {
+            st.phase = kRecGlide;
             out.stickX = towardGoal;
         }
         else if (in.status == game::kStatusGlide)
@@ -538,10 +540,16 @@ namespace extra {
         {
             if ((flg & kRfPkThunder) != 0)
             {
+                st.phase = kRecPkThunderAim;
+                if (st.timer == 0 && !matchFtStatus(kMatchUpB, ft, st.prevStatus))
+                {
+                    st.timer = pktOrbitTime(ft);
+                }
                 steerPkThunder(in, st, toLedgeX, toLedgeY, towardGoal, stageCenterDir, out);
             }
             else if ((flg & kRf360Aim) != 0)
             {
+                st.phase = kRecSpecialActive;
                 if (((ft == 0x06 || ft == 0x13 || ft == 0x2C) && in.status == 0x117)
                     || ((ft == 0x0E || ft == 0x26) && in.subaction == 0x1DF)
                     || (ft == 0x0D && in.status == 0x119))
@@ -708,10 +716,11 @@ namespace extra {
             if ((st.mashPhase % 3u) != 2u) press = kRecBtnSpecial;
             out.stickX = towardGoal;
         }
-        // 2j. Active aerial jump rising.
+        // 2j. Active aerial jump rising (hold Ness/Lucas DJC downward dip so PKT does not fire mid-DJ).
         else if ((in.status == game::kStatusJump || in.status == game::kStatusJumpAerial || in.status == game::kStatusFly)
-                 && (in.vy > 0.0f || iAnim < R16(4)))
+                 && (in.vy > 0.0f || iAnim < ((ft == 0x0A || ft == 0x1A) ? R16(16) : R16(4))))
         {
+            st.phase = kRecJumpRise;
             out.stickX = (in.ceilingAbove || ix > R16(5) || overStageSurface) ? driftX : 0.0f;
             if (st.option == kOptFloat && (flg & kRfFloat) != 0)
             {
@@ -721,6 +730,7 @@ namespace extra {
         }
         else
         {
+            st.phase = kRecOffstageFree;
             handled = false;
         }
         if (handled)
@@ -995,6 +1005,7 @@ namespace extra {
 
         if (in.status >= game::kStatusCliffCatchMove && in.status <= game::kStatusCliffJump3 && in.status != game::kStatusCliffJump2)
         {
+            st.phase = kRecCliffWait;
             out.active = true;
             if (in.status == game::kStatusCliffWait)
             {
@@ -1006,11 +1017,11 @@ namespace extra {
                     u32 r = geomNextRng(rng) % 9u;
                     u8 ch = static_cast<u8>(r >> 1);
                     if (ch == 4
-                        && ((st.cliffChoice & 0x80u) != 0 || in.recoveryMixup == kMixupDirect || spec.upBY == 0))
+                        && (st.cliffDropped != 0u || in.recoveryMixup == kMixupDirect || spec.upBY == 0))
                     {
                         ch = static_cast<u8>(geomNextRng(rng) & 3u);
                     }
-                    st.cliffChoice = static_cast<u8>((st.cliffChoice & 0x80u) | ch);
+                    st.cliffChoice = ch;
                 }
                 if (st.ledgeWaitFrames < 255) st.ledgeWaitFrames++;
                 if (st.ledgeWaitFrames >= st.ledgeWaitTarget)
@@ -1019,7 +1030,7 @@ namespace extra {
                     float stageDir = in.ledgeDir != 0.0f ? in.ledgeDir : -math::signf(in.x);
                     if (ch == 4)
                     {
-                        st.cliffChoice |= 0x80u;
+                        st.cliffDropped = 1u;
                         st.initialized = 0;
                         out.stickX = -stageDir;
                         out.stickY = 0.0f;
@@ -1039,8 +1050,9 @@ namespace extra {
         }
         st.ledgeWaitFrames = 0;
 
-        bool onStageFloor = !in.air && in.x >= in.stageLeftX - 2.0f && in.x <= in.stageRightX + 2.0f;
-        bool overStage = in.x >= in.stageLeftX + 2.0f && in.x <= in.stageRightX - 2.0f && in.y >= in.stageY - 6.0f;
+        bool onStageFloor = !in.air
+                            && ((in.x >= in.stageLeftX - 2.5f && in.x <= in.stageRightX + 2.5f) || in.floorBelow);
+        bool overStage = in.x >= in.stageLeftX + 1.5f && in.x <= in.stageRightX - 1.5f && in.y >= in.stageY - 6.0f;
         bool safeLandingStatus =
             (in.status <= game::kStatusLandingFallSpecial && in.status != game::kStatusFallSpecial) || (in.ftKind == 0x26 && in.status == 0x11E);
         if (onStageFloor || (overStage && in.floorBelow && !in.ceilingAbove && safeLandingStatus))

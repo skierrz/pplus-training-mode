@@ -17,21 +17,28 @@ namespace extra {
         kCorrectGroundCliffStop = 2, // soGroundShapeImpl::Correct_Ground_Cliff_Stop
         kCorrectAir = 5,             // soGroundShapeImpl::Correct_Air
         kRecoveryGraceFrames = 28,   // grace delay after actionable onstage / ledge / KO before next rep
+        kRecoveryRepWatchdog = 600,  // hard ceiling so no fighter/stage can ever wedge Edgeguard
+        kRecoveryLedgeCap = 150,     // ceiling for Stage Safe ledge-drop regrab loops
+        kComboIdleCeiling = 180,     // hard ceiling once hitstun/extension ends without escape
         kComboKoResetFrames = 15     // brief 0.25s celebratory beat after KO (0xBD Dead) before Combo Lab reset
     };
 
-    // True only when grounded on the main stage floor AND truly actionable in a
-    // neutral/defensive ground status (Wait/Walk/Dash/Run/Turn/Squat/Guard) or
-    // Teeter (Ottoto 0x7C / Ottoto_Wait 0x7D). Never true during Landing
-    // (0x16..0x18), LandingFallSpecial (0x19), hitstun, or hitlag.
+    // True when grounded on the stage floor (with +/- 2.5u cliff-lip margin matching
+    // pplus_recovery) or an overhanging stage platform in a safe non-landing-lag state.
     inline bool isLandedSafeOnStage(int status, bool air, bool actionable, int hitstun, int hitlag, float x,
-                                    float floorLeftX, float floorRightX)
+                                    float floorLeftX, float floorRightX, bool onPlatformSurface = false)
     {
-        if (air || hitstun > 0 || hitlag > 0 || x < floorLeftX || x > floorRightX)
+        if (air || hitstun > 0 || hitlag > 0)
         {
             return false;
         }
-        if (status >= 0x16 && status <= 0x19)
+        if (!onPlatformSurface && (x < floorLeftX - 2.5f || x > floorRightX + 2.5f))
+        {
+            return false;
+        }
+        if ((status >= 0x16 && status <= 0x19) || (status >= 0x3D && status <= 0x49)
+            || (status >= 0x56 && status <= 0x5F) || (status >= 0xC7 && status <= 0xCB)
+            || status == 0xBD || status == 0xBE || status == 0x10B)
         {
             return false;
         }
@@ -43,8 +50,10 @@ namespace extra {
         {
             return false;
         }
+        // Accept neutral/defensive ground states, rolls/spotdodge, guard-off, glide-landing,
+        // and grounded fighter-specific actionable states (>= 0x112).
         return (status >= 0x00 && status <= 0x09) || (status >= 0x11 && status <= 0x15)
-               || status == 0x1A || status == 0x1B;
+               || (status >= 0x1A && status <= 0x20) || status == 0x86 || status >= 0x112;
     }
 
     enum ComboResetPhase {
@@ -60,6 +69,9 @@ namespace extra {
         u8 comboPhase;          // ComboResetPhase
         int postResetTimer;
         int recoveryAirFrames;
+        u16 recoveryRepFrames;
+        u16 comboIdleFrames;
+        u8 recoveryLedgeFrames;
         u8 recoveryGraceFrames; // countdown before next recovery rep warps
         u8 koResetTimer;        // brief celebratory beat on KO (0xBD Dead) before Combo Lab reset
         int maxHitlag;
@@ -190,11 +202,14 @@ namespace extra {
     {
         st.comboPhase = kCrIdle;
         st.postResetTimer = 0;
+        st.comboIdleFrames = 0;
         st.koResetTimer = 0;
         if (isRecovery)
         {
             st.recoveryResets++;
             st.recoveryAirFrames = 0;
+            st.recoveryRepFrames = 0;
+            st.recoveryLedgeFrames = 0;
             st.recoveryGraceFrames = 0;
             act.doWarp = true;
             act.warpFalling = true;
@@ -387,21 +402,46 @@ namespace extra {
         // grabs ledge or becomes truly actionable back on stage.
         if (cfg.recoveryTrainer)
         {
+            if (st.recoveryRepFrames < 0xFFFFu)
+            {
+                st.recoveryRepFrames++;
+            }
             if (in.air)
             {
                 st.recoveryAirFrames++;
             }
+            if (in.onLedge && in.ignoreLedgeReset)
+            {
+                if (st.recoveryLedgeFrames < 255u) st.recoveryLedgeFrames++;
+            }
+            else if (!in.onLedge)
+            {
+                st.recoveryLedgeFrames = 0;
+            }
             bool ledgeTriggersReset = !in.ignoreLedgeReset && in.onLedge;
             bool initialPlace = st.recoveryResets == 0 && st.recoveryAirFrames < 12
                                 && (in.landedSafeOnStage || ledgeTriggersReset);
-            bool graceTrigger = st.recoveryAirFrames >= 12
-                                && (in.landedSafeOnStage || ledgeTriggersReset)
+            bool airSettled = st.recoveryAirFrames >= 12 || (st.recoveryResets > 0 && st.recoveryRepFrames >= 16u);
+            bool graceTrigger = airSettled && (in.landedSafeOnStage || ledgeTriggersReset)
                                 && in.hitstun == 0 && in.hitlag == 0;
-            bool needRespawn = in.belowRecoveryReset || initialPlace;
+            bool watchdogHit = st.recoveryRepFrames >= kRecoveryRepWatchdog
+                               || (in.ignoreLedgeReset && st.recoveryLedgeFrames >= kRecoveryLedgeCap);
+            bool needRespawn = in.belowRecoveryReset || initialPlace || watchdogHit;
             if (!needRespawn)
             {
-                if (graceTrigger) needRespawn = tickRecoveryGrace(st, kRecoveryGraceFrames + 1);
-                else st.recoveryGraceFrames = 0;
+                if (graceTrigger)
+                {
+                    needRespawn = tickRecoveryGrace(st, kRecoveryGraceFrames + 1);
+                }
+                else if (in.hitstun > 0 || in.hitlag > 0 || in.offstage)
+                {
+                    st.recoveryGraceFrames = 0;
+                }
+                else if (st.recoveryGraceFrames > 0)
+                {
+                    // Tolerate brief 1-frame status flickers onstage without wiping grace.
+                    st.recoveryGraceFrames--;
+                }
             }
             if (needRespawn)
             {
@@ -437,6 +477,7 @@ namespace extra {
                 {
                     st.comboPhase = kCrInCombo;
                     st.postResetTimer = 0;
+                    st.comboIdleFrames = 0;
                     return;
                 }
             }
@@ -446,19 +487,25 @@ namespace extra {
                 {
                     st.comboPhase = kCrInCombo;
                     st.postResetTimer = 0;
+                    st.comboIdleFrames = 0;
                     return;
                 }
                 if (in.hitstun == 0 && totalDelay > 0)
                 {
-                    if (in.offstage || isOffstageRecoveryStatus(in.status)
-                        || (in.status >= 0x16 && in.status <= 0x19) || in.status == 0x49)
+                    if (st.comboIdleFrames < 0xFFFFu) st.comboIdleFrames++;
+                    if (st.comboIdleFrames >= kComboIdleCeiling)
                     {
-                        st.comboPhase = kCrInCombo;
-                        st.postResetTimer = 0;
+                        emitComboWarp(cfg, st, act, false, in.hasQuickSavestate);
                         return;
                     }
                     if (st.comboPhase == kCrInCombo)
                     {
+                        if (in.offstage || isOffstageRecoveryStatus(in.status)
+                            || (in.status >= 0x16 && in.status <= 0x19) || in.status == 0x49)
+                        {
+                            st.postResetTimer = 0;
+                            return;
+                        }
                         const bool escapedIntang = !in.onLedge
                                                    && (in.bodyIntangible || in.xluFrames > 0 || in.invFrames > 0);
                         const bool escaped = in.hasActiveHitbox || in.hasSuperArmor || escapedIntang

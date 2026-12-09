@@ -3848,3 +3848,136 @@ TEST(scenario_presets, shield_defense_hit_in_punish_window_ledgetech_no_autorese
         CHECK(!st.sawWallTech);
     }
 }
+
+TEST(scenario_presets, explicit_fsm_deadlock_regressions_across_all_scenarios)
+{
+    StageGeometry bf = makeBattlefieldGeometry();
+    main::Settings s;
+    memset(&s, 0, sizeof(s));
+    ScenarioState st;
+    ScenarioStepInput in;
+    ScenarioStepAction act;
+
+    // 1. Multi-Hit SDI: Lucas D-Air -> U-Smash where player SDI's out of D-Air (so U-Smash misses)
+    //    must grade Escaped instead of hanging forever; 0-hit whiff must resolve kSdiWhiffed.
+    scenarioStateInit(st);
+    ScenarioConfig sdi = makeCfg(kScenarioMultiHitSdi);
+    sdi.sdiPreset = kSdiPresetLucasUsmash;
+    sdi.sdiLucasSetup = kSdiLucasDairConfirm;
+    sdi.autoReset = 1;
+    in = makeIdleInput(bf);
+    stepScenario(st, sdi, in, s, act); // initial warp
+    in.hmnHitlag = 5;
+    in.hmnDamageHitlag = true;
+    in.hmnHitstun = 12;
+    in.hmnStatus = 0x45;
+    in.hmnX = 0.0f;
+    stepScenario(st, sdi, in, s, act);
+    in.hmnX = 6.0f; // SDI shift 1 during D-Air
+    stepScenario(st, sdi, in, s, act);
+    in.hmnX = 11.0f; // SDI shift 2 during D-Air
+    stepScenario(st, sdi, in, s, act);
+    in.hmnHitlag = 0;
+    in.hmnDamageHitlag = false;
+    in.hmnHitstun = 0;
+    in.hmnStatus = game::kStatusWait;
+    in.cpuStatus = game::kStatusWait;
+    in.cpuAir = false;
+    in.cpuActionable = true;
+    bool sdiResolved = false;
+    for (int f = 0; f < 90; f++)
+    {
+        stepScenario(st, sdi, in, s, act);
+        if (st.sdiPhase == kSdiGraded || act.warpHmn)
+        {
+            sdiResolved = true;
+            break;
+        }
+    }
+    CHECK(sdiResolved);
+    CHECK_EQ(static_cast<int>(kSdiOutEscaped), static_cast<int>(st.sdiOutcome));
+
+    // 2. Shield Drop: dropping onto a side platform (above floor.centerY + 4.0) must settle & reset,
+    //    and missed block 1 must release kSdCpuFlashed intangibility cleanly.
+    scenarioStateInit(st);
+    ScenarioConfig sd = makeCfg(kScenarioShieldDrop);
+    sd.shieldDropPlat = kPlatSlotTop;
+    sd.autoReset = 1;
+    in = makeIdleInput(bf);
+    stepScenario(st, sd, in, s, act);
+    in.hmnStatus = game::kStatusGuard;
+    stepScenario(st, sd, in, s, act);
+    in.hmnStatus = game::kStatusPass;
+    in.hmnEnteredPass = true;
+    in.hmnAir = true;
+    stepScenario(st, sd, in, s, act);
+    CHECK_EQ(static_cast<int>(kSdExitPass), static_cast<int>(st.sdExitKind));
+    // Land on side platform at y = 27 (well above floor.centerY = 0) -> must still settle & reset!
+    in.hmnEnteredPass = false;
+    in.hmnAir = false;
+    in.hmnStatus = game::kStatusWait;
+    in.hmnY = 27.0f;
+    in.hmnActionable = true;
+    bool sdReset = false;
+    for (int f = 0; f < 50; f++)
+    {
+        stepScenario(st, sd, in, s, act);
+        if (act.warpHmn) { sdReset = true; break; }
+    }
+    CHECK(sdReset);
+
+    // 3. Slide-Off: frame-1 ASDI-Down instant cancel into EscapeAir (without kStatusFall) must pass,
+    //    and grabbing ledge afterwards must settle & reset.
+    scenarioStateInit(st);
+    ScenarioConfig sl = makeCfg(kScenarioSlideOff);
+    sl.autoReset = 1;
+    in = makeIdleInput(bf);
+    stepScenario(st, sl, in, s, act);
+    in.hmnAir = false;
+    in.hmnStatus = game::kStatusWait;
+    in.hmnX = st.slideTargetEdgeX - st.slideOutDir * 5.0f;
+    in.hmnY = st.slideTargetPlatY;
+    stepScenario(st, sl, in, s, act);
+    in.hmnHitstun = 16;
+    in.hmnStatus = game::kStatusDamage;
+    stepScenario(st, sl, in, s, act);
+    // Slide off into direct frame-1 EscapeAir cancel (no kStatusFall!)
+    in.hmnAir = true;
+    in.hmnHitstun = 0;
+    in.hmnStatus = game::kStatusEscapeAir;
+    in.hmnX = st.slideTargetEdgeX + st.slideOutDir * 2.0f;
+    stepScenario(st, sl, in, s, act);
+    CHECK_EQ(static_cast<int>(kSlideOutPass), static_cast<int>(st.slideOutcome));
+    CHECK(st.sawSlideOff);
+
+    // 4. Shield Pressure Offense: grabbing CPU out of shield from kSpOffReady must grade Stuffed & reset.
+    scenarioStateInit(st);
+    ScenarioConfig spOff = makeCfg(kScenarioShieldPressure);
+    spOff.shieldRole = kShieldRoleOffense;
+    spOff.autoReset = 1;
+    in = makeIdleInput(bf);
+    stepScenario(st, spOff, in, s, act);
+    in.cpuStatus = game::kStatusCaptureWait;
+    stepScenario(st, spOff, in, s, act);
+    CHECK_EQ(static_cast<int>(kSpOffResolved), static_cast<int>(st.spOffPhase));
+    CHECK_EQ(static_cast<int>(kSpOffOutStuffed), static_cast<int>(st.spOffResult));
+
+    // 5. Ledgetech Offstage Spike Hold Active must NOT hover CPU while CPU itself is in hitstun.
+    CHECK(shouldHoverLedgetechSpike(kLtModeOffstageSpike, kLtTimeHoldActive, true, false, false, false, false));
+    CHECK(!shouldHoverLedgetechSpike(kLtModeOffstageSpike, kLtTimeHoldActive, true, false, false, false, true));
+
+    // 6. Grab Defense: direct CaptureWait -> DamageFly throw must NOT misgrade as Grab Escape!
+    scenarioStateInit(st);
+    ScenarioConfig gd = makeCfg(kScenarioGrabEscape);
+    gd.autoReset = 1;
+    in = makeIdleInput(bf);
+    stepScenario(st, gd, in, s, act);
+    in.hmnStatus = game::kStatusCaptureWait;
+    stepScenario(st, gd, in, s, act);
+    CHECK_EQ(static_cast<int>(kGdHeld), static_cast<int>(st.gdPhase));
+    in.hmnStatus = game::kStatusDamageFly;
+    in.hmnHitstun = 24;
+    stepScenario(st, gd, in, s, act);
+    CHECK(!st.sawGrabEscape);
+    CHECK_EQ(static_cast<int>(kGdThrownEval), static_cast<int>(st.gdPhase));
+}

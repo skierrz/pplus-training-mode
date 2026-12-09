@@ -380,10 +380,10 @@ TEST(tech_practice, ledgedash_cliff_box_snap_camera_and_driver)
     stepLedgeDriver(in, cfg, st, act);
     CHECK(act.doSnap);
 
-    // Watchdog retries at most once if fighter never catches ledge (no infinite loop).
+    // Watchdog retries with bounded backoff (max 4 retries) if fighter never catches ledge (no infinite loop).
     in.hmnStatus = 0x00;
     int retries = 0;
-    for (int f = 0; f < 30; f++)
+    for (int f = 0; f < 140; f++)
     {
         stepLedgeDriver(in, cfg, st, act);
         if (act.doSnap)
@@ -391,7 +391,7 @@ TEST(tech_practice, ledgedash_cliff_box_snap_camera_and_driver)
             retries++;
         }
     }
-    CHECK_EQ(1, retries);
+    CHECK_EQ(4, retries);
 
     // With Auto-Reset Off, completing a rep does NOT auto-snap.
     cfg.ledgeAutoReset = 0;

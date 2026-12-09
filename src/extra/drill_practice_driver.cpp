@@ -1071,8 +1071,13 @@ namespace extra {
         if (d == kPracticeDrillPowershield)
         {
             PsCpuState& ps = net.sub.psCpu[slot];
-            if (ps.phase == kPsCpuIdle && (v.hitstun > 0 || v.hitlag > 0 || v.air))
+            if (v.hitstun > 0 || v.hitlag > 0 || cpuOop || (ps.phase == kPsCpuIdle && v.air))
             {
+                if (v.hitstun > 0 || v.hitlag > 0 || cpuOop)
+                {
+                    ps.phase = kPsCpuIdle;
+                    ps.timer = 0u;
+                }
                 return false;
             }
             ps.rng ^= game::frameCounter() * 0x9E3779B9u + static_cast<u32>(slot);

@@ -279,8 +279,13 @@ namespace extra {
         in.wallAhead = rayCheckWall(v.x, v.y + 6.0f, towardDir, 45.0f, &in.wallDist);
 
         float floorY = 0.0f;
-        in.floorBelow = rayCheckGround(v.x, v.y + 4.0f, 120.0f, floorY, true);
+        in.floorBelow = rayCheckGround(v.x, v.y + 4.0f, 400.0f, floorY, true);
         in.yDistFloor = in.floorBelow ? (v.y - floorY) : -1.0f;
+        if (!v.air && isOnStageSurface(geom, v.x, v.y, false, 2.5f))
+        {
+            in.floorBelow = true;
+            if (in.yDistFloor < 0.0f) in.yDistFloor = 0.0f;
+        }
 
         // Fighter-specific LA resource reads (bounds-checked).
         if (spec.laResourceIdx != 0)
@@ -311,7 +316,7 @@ namespace extra {
         }
 
         // PK Thunder weapon search for Ness (0x0A) and Lucas (0x1A).
-        if ((spec.flags & kRfPkThunder) != 0 && v.status >= 0x114 && v.status <= 0x11C)
+        if ((spec.flags & kRfPkThunder) != 0 && v.status >= 0x114 && v.status <= 0x11D)
         {
             int founderTaskId = reinterpret_cast<const gfTask*>(f)->getTaskId();
             in.hasPkt = findPkThunderWeapon(founderTaskId, in.pktX, in.pktY, in.pktVx, in.pktVy);
