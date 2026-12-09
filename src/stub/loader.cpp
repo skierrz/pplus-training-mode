@@ -95,6 +95,7 @@ namespace loader {
     static u32 s_loadedCount = 0;
 #if !defined(TM_TEST_TELEMETRY) || (TM_TEST_TELEMETRY != 0)
     static bool s_otherAllocationLogged = false;
+    static u8 s_sharedMask = 0u;
 #endif
 
     // Module kinds are four-letter tags ("MTCH"); logs print them as text.
@@ -424,11 +425,13 @@ namespace loader {
         }
         u32 bytes = blockSize(*image);
         game::HeapUsage before;
-        bool heapOk = heapFits(heap, place.onlyIfEmpty, bytes, before);
+        bool onlyIfEmpty = place.onlyIfEmpty;
+        bool heapOk = heapFits(heap, onlyIfEmpty, bytes, before);
         if (!heapOk && place.hasFallback && place.fallbackHeap != heap
             && heapFits(place.fallbackHeap, place.fallbackOnlyIfEmpty, bytes, before))
         {
             heap = place.fallbackHeap;
+            onlyIfEmpty = place.fallbackOnlyIfEmpty;
             heapOk = true;
             TM_STUB_LOG("module " TM_KIND ": heap fallback %s\n", TM_KIND_ARG(kind), game::heapName(heap));
         }
@@ -566,6 +569,8 @@ namespace loader {
         mod.scene = scene;
         mod.before = before;
 #if !defined(TM_TEST_TELEMETRY) || (TM_TEST_TELEMETRY != 0)
+        u8 bit = static_cast<u8>(1u << (s_loadedCount - 1u));
+        s_sharedMask = onlyIfEmpty ? static_cast<u8>(s_sharedMask & ~bit) : static_cast<u8>(s_sharedMask | bit);
         s_otherAllocationLogged = false;
         u32 micros = OS_TICKS_TO_USEC(OSGetTick() - startTick);
         game::HeapUsage after;
@@ -686,6 +691,10 @@ namespace loader {
 #if !defined(TM_TEST_TELEMETRY) || (TM_TEST_TELEMETRY != 0)
         for (u32 i = 0; i < s_loadedCount && !s_otherAllocationLogged; i++)
         {
+            if ((s_sharedMask & (1u << i)) != 0u)
+            {
+                continue;
+            }
             const Loaded& mod = s_mods[i];
             game::HeapUsage now;
             if (game::heapUsage(mod.heap, now) && now.allocated != mod.before.allocated + 1)
