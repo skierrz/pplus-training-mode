@@ -605,7 +605,7 @@ namespace storage {
 
     static void startSave()
     {
-        if (s_file == NULL)
+        if (s_file == NULL || s_state == NULL || s_v1Pending)
         {
             return;
         }

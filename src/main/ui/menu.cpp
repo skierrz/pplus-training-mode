@@ -1384,6 +1384,7 @@ namespace ui {
             RailUtilSlot utils[kMaxRailUtils];
             int uCount = collectRailUtils(def, utils);
             int totalRail = def.categoryCount + uCount;
+            bool railActedA = false;
             if (totalRail > 0)
             {
                 if (state.railCursor >= totalRail)
@@ -1441,6 +1442,7 @@ namespace ui {
                 }
                 if (in.a)
                 {
+                    railActedA = true;
                     clearRailWrapDetent();
                     g_menuCore.anim.valid = 0;
                     if (state.railCursor < def.categoryCount)
@@ -1481,7 +1483,7 @@ namespace ui {
                     }
                 }
             }
-            if (in.b)
+            if (in.b && !railActedA)
             {
                 clearRailWrapDetent();
                 u8 commitCat = state.committedCategory < def.categoryCount ? state.committedCategory : 0;
@@ -1515,7 +1517,8 @@ namespace ui {
         }
 
         u8 pageId = state.stack[state.depth];
-        if (pageId != pages::P_RESET_DATA || in.up != 0 || in.down != 0 || in.b)
+        if (pageId != pages::P_RESET_DATA || in.up != 0 || in.down != 0 || in.left != 0 || in.right != 0
+            || in.pageStep != 0 || in.b)
         {
             pages::clearResetDataConfirm();
         }
@@ -1612,12 +1615,15 @@ namespace ui {
                     TM_LOG("ui: walltap (handle %d)\n", game::playMenuWallTap());
                 }
             }
+            bool actedA = false;
             if (in.a && !on)
             {
                 sound = game::kSoundError;
+                actedA = true;
             }
             else if (in.a)
             {
+                actedA = true;
                 g_menuCore.anim.valid = 0;
                 if (o.kind == kKindMenu && state.depth + 1 < kMaxDepth && o.max >= 0 && o.max < def.pageCount)
                 {
@@ -1661,9 +1667,20 @@ namespace ui {
                 state.railFocus = false;
             }
             // If an onChange callback hid, disabled, or changed Menu Style, snap cleanly.
-            if (state.stack[state.depth] == pageId && (cur >= p.count || !selectable(p.options[cur])))
+            // Re-read the page because callbacks like onStopEscapeRow() can mutate its options.
+            const Page& afterPage = pageAt(def, pageId);
+            if (state.stack[state.depth] == pageId && (cur >= afterPage.count || !selectable(afterPage.options[cur])))
             {
-                cur = static_cast<u8>(nearestSelectable(p, cur));
+                cur = static_cast<u8>(nearestSelectable(afterPage, cur));
+            }
+            if (actedA)
+            {
+                if (sound >= 0)
+                {
+                    menuSound(sound);
+                }
+                syncCurrentScroll(def, state);
+                return true;
             }
         }
         bool top = false;

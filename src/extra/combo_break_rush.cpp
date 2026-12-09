@@ -967,7 +967,6 @@ namespace extra {
         }
         if (phase == iface::kPadsSystem)
         {
-            bool anyHeld = false;
             bool sawConn = false;
             bool sawHuman = false;
             int hPort = game::primaryHumanPort();
@@ -986,7 +985,7 @@ namespace extra {
                 if (conn) net->prevConn |= bit;
                 else net->prevConn &= static_cast<u8>(~bit);
                 net->releaseMask[i] = same ? (net->releaseMask[i] & held) : 0u;
-                if (conn && held) anyHeld = true;
+                if (!conn || held == 0u) net->waitRelease &= static_cast<u8>(~bit);
                 if (conn && i == hPort)
                 {
                     sawHuman = true;
@@ -997,7 +996,7 @@ namespace extra {
                     sawConn = true;
                     net->lastPadType = static_cast<u8>(ct);
                 }
-                if (net->timeUpPhase == 2u && !net->waitRelease && !act && pr)
+                if (net->timeUpPhase == 2u && (net->waitRelease & bit) == 0u && !act && pr)
                 {
                     const game::PadMap& pm = game::padMap(ct);
                     act = (pr & (pm.confirm | game::kPadA)) ? 1 : (pr & (pm.back | game::kPadB)) ? 2 : 0;
@@ -1022,18 +1021,15 @@ namespace extra {
                         }
                         net->timeUpPhase = (action == kRushTimeUpModeSelect) ? 3u : 2u;
                         net->timeUpTicks = 0u;
-                        net->waitRelease = 1u;
+                        net->waitRelease = 0xFFu;
                         net->modalAnim = 0u;
                     }
                 }
                 else if (net->timeUpPhase == 2u)
                 {
-                    if (net->waitRelease && !anyHeld)
+                    if (act)
                     {
                         net->waitRelease = 0u;
-                    }
-                    else if (act)
-                    {
                         memcpy(net->releaseMask, net->prevHeld, sizeof(net->releaseMask));
                         lab::latchButtonsUntilReleased(pads);
                         if (act == 1)
@@ -1204,7 +1200,7 @@ namespace extra {
             else game::playSound(kSfxGuardBreak, false);
             net.timeUpPhase = 1u;
             net.timeUpTicks = 0u;
-            net.waitRelease = 1u;
+            net.waitRelease = 0xFFu;
             net.newRecPlayed = 0u;
             net.modalAnim = 0u;
             net.st.hitEvent = 0u;

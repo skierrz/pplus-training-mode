@@ -3,6 +3,9 @@
 #include <types.h>
 
 #include "main/storage/settings_file.h"
+#ifdef __MWERKS__
+#include "main/extra.h"
+#endif
 
 // Brawl/P+-styled v1 -> v2 Settings Update Modal shown once on Training match
 // entry when a valid older layout (v1) save is detected on the SD card.
@@ -19,7 +22,11 @@ namespace ui {
     void settingsModalAttach();
     inline bool settingsModalOpen()
     {
+#ifdef __MWERKS__
+        return main::extraLoaded() && storage::settingsUpgradePending();
+#else
         return storage::settingsUpgradePending();
+#endif
     }
     int settingsModalCursor();
     // Pure single-frame step for host tests and match pads. Returns true on confirm.

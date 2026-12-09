@@ -71,6 +71,7 @@ namespace extra {
         float glidePos[game::kMaxFighters][4];
         u8 glideCount[game::kMaxFighters];
         u8 glideKind[game::kMaxFighters];
+        u8 lastMode;
 #if TM_TEST_TELEMETRY
         TimingMeterDebugBlock debug;
 #endif
@@ -158,6 +159,11 @@ namespace extra {
         net->debug.mode = mode;
 #endif
 
+        if (mode != net->lastMode)
+        {
+            timingMeterReset();
+            net->lastMode = mode;
+        }
         if (mode == main::kTimingMeterOff)
         {
             for (int i = 0; i < game::kMaxFighters; i++)
@@ -372,10 +378,10 @@ namespace extra {
             {
                 return;
             }
-            int js = st.wdSquatLen >= 2 ? static_cast<int>(st.wdSquatLen) : 4;
+            int js = st.wdHoldSquatLen >= 2 ? static_cast<int>(st.wdHoldSquatLen) : 4;
             for (int pi = 0; pi < static_cast<int>(st.wdHoldPressCount) && targetCount < 4; pi++)
             {
-                int rel = static_cast<int>(st.wdHoldPressFrames[pi] - st.wdSquatStartFrame);
+                int rel = static_cast<int>(st.wdHoldPressFrames[pi] - st.wdHoldSquatStartFrame);
                 int cell = 7 + (rel - js);
                 if (cell < 0) cell = 0;
                 if (cell > 14) cell = 14;

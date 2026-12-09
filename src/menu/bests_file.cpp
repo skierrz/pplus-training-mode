@@ -47,6 +47,7 @@ namespace bests {
 
     static storage::DualSlotFile s_driver;
     static bool s_pendingResetClear = false;
+    static bool s_again = false;
     static Session* s_session = NULL;
     static u32 s_pendingSum = 0;
     static u32 s_pendingPerCharSum = 0;
@@ -134,6 +135,9 @@ namespace bests {
 
     void load(Session& s)
     {
+        s_session = &s;
+        s_again = false;
+        s_driver.resetOnAttach();
         PerCharBests* t = ensureTable(s);
         storage::DualSlotLoad res;
         s_driver.load(kSpec, res);
@@ -252,9 +256,14 @@ namespace bests {
         u32 sum = sumOf(s.best);
         u32 pcSum = drills::perCharChecksum(t);
         bool dirty = (sum != s.cardSum) || (pcSum != s.perCharCardSum) || (s.resetBestsPending != 0u);
-        if (s_driver.busy() || !dirty)
+        if (!dirty)
         {
             return false;
+        }
+        if (s_driver.busy())
+        {
+            s_again = true;
+            return true;
         }
         if (s.cardNewer != 0)
         {
@@ -332,18 +341,42 @@ namespace bests {
 
     void update()
     {
-        if (s_driver.poll() == storage::DualSlotFile::kPollWriteDone)
+        int ev = s_driver.poll();
+        if (ev == storage::DualSlotFile::kPollWriteDone)
         {
             finished();
+        }
+        if (ev != storage::DualSlotFile::kPollNone && s_again && s_session != NULL)
+        {
+            s_again = false;
+            saveImpl(*s_session);
         }
     }
 
     void detach()
     {
-        if (s_driver.finish())
+        if (!s_driver.active())
         {
-            finished();
+            s_driver.poll();
         }
+        bool flushedAgain = false;
+        while (s_driver.active() || (!flushedAgain && s_again && s_session != NULL))
+        {
+            if (!s_driver.active())
+            {
+                flushedAgain = true;
+                s_again = false;
+                if (s_driver.stale() || !saveImpl(*s_session) || !s_driver.active())
+                {
+                    break;
+                }
+            }
+            if (s_driver.finish())
+            {
+                finished();
+            }
+        }
+        s_again = false;
         s_session = NULL;
     }
 }

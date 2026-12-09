@@ -1589,4 +1589,60 @@ TEST(wave3_viz, state_colors_colorblind_perceptual_distance_audit)
         }
     }
 }
+TEST(timing_meter, wavedash_hold_snapshot_survives_next_jump_and_cleans_phases)
+{
+    TimingSlotState st;
+    tmResetSlot(st);
+    // Complete a f1 wavedash starting at frame 100 (js=4 -> jump at 104, airdodge at 104, land at 105).
+    TimingStepInput in = makeInput(100, game::kStatusJumpSquat, game::kStatusWait, kTmModeWavedash);
+    in.jumpSquatLen = 4;
+    addEv(in, game::kStatusJumpSquat, game::kStatusWait);
+    tmStepSlot(st, in);
+
+    in = makeInput(104, game::kStatusEscapeAir, game::kStatusJump, kTmModeWavedash);
+    in.guardEdge = 1u;
+    addEv(in, game::kStatusJump, game::kStatusJumpSquat);
+    addEv(in, game::kStatusEscapeAir, game::kStatusJump);
+    tmStepSlot(st, in);
+
+    in = makeInput(105, game::kStatusLandingFallSpecial, game::kStatusEscapeAir, kTmModeWavedash);
+    addEv(in, game::kStatusLandingFallSpecial, game::kStatusEscapeAir);
+    tmStepSlot(st, in);
+    CHECK_EQ(static_cast<int>(kTmPhaseHold), static_cast<int>(st.view.phase));
+    CHECK_EQ(100, static_cast<int>(st.wdHoldSquatStartFrame));
+    CHECK_EQ(4, static_cast<int>(st.wdHoldSquatLen));
+    CHECK_EQ(1, static_cast<int>(st.wdHoldPressCount));
+
+    // A brand-new JumpSquat at frame 150 with js=6 MUST NOT clobber the held snapshot.
+    in = makeInput(150, game::kStatusJumpSquat, game::kStatusWait, kTmModeWavedash);
+    in.jumpSquatLen = 6;
+    addEv(in, game::kStatusJumpSquat, game::kStatusWait);
+    tmStepSlot(st, in);
+    CHECK_EQ(150, static_cast<int>(st.wdSquatStartFrame));
+    CHECK_EQ(6, static_cast<int>(st.wdSquatLen));
+    CHECK_EQ(100, static_cast<int>(st.wdHoldSquatStartFrame));
+    CHECK_EQ(4, static_cast<int>(st.wdHoldSquatLen));
+
+    // wdPhase == 3 without matching EscapeAir exit event must drop back to idle when status changes.
+    in = makeInput(156, game::kStatusEscapeAir, game::kStatusJump, kTmModeWavedash);
+    addEv(in, game::kStatusJump, game::kStatusJumpSquat);
+    addEv(in, game::kStatusEscapeAir, game::kStatusJump);
+    tmStepSlot(st, in);
+    CHECK_EQ(3, static_cast<int>(st.wdPhase));
+    in = makeInput(157, game::kStatusWait, game::kStatusWait, kTmModeWavedash);
+    tmStepSlot(st, in);
+    CHECK_EQ(0, static_cast<int>(st.wdPhase));
+
+    // lcLandingListen must clear on abortState and on mode switch away from L-Cancel.
+    st.lcLandingListen = 1u;
+    in = makeInput(158, game::kStatusWait, game::kStatusWait, kTmModeWavedash);
+    tmStepSlot(st, in);
+    CHECK_EQ(0u, static_cast<unsigned>(st.lcLandingListen));
+
+    st.lcLandingListen = 1u;
+    in = makeInput(159, game::kStatusDamage, game::kStatusWait, kTmModeLCancel);
+    in.hitstun = 10;
+    tmStepSlot(st, in);
+    CHECK_EQ(0u, static_cast<unsigned>(st.lcLandingListen));
+}
 } // namespace tmeter_unit

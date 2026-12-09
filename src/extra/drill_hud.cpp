@@ -1594,7 +1594,7 @@ namespace extra {
             if (isValidSkillDrill(st.activeDrill) && !st.modalOpen)
             {
                 drillHudComplete(st);
-                s_rt.waitRelease = 1;
+                s_rt.waitRelease = 0xFFu;
                 saveBest = true;
             }
         }
@@ -1760,7 +1760,7 @@ namespace extra {
             }
             if (modalTriggered)
             {
-                s_rt.waitRelease = 1;
+                s_rt.waitRelease = 0xFFu;
                 ui::menuSound(game::kSoundConfirm);
             }
         }
@@ -1845,8 +1845,7 @@ namespace extra {
         if (phase == iface::kPadsSystem)
         {
             game::MatchState m = game::matchState();
-            bool liveMatch = m.running && m.training && !m.paused;
-            bool anyHeld = false;
+            bool liveMatch = m.running && m.training && !m.paused && !lab::menuOpen();
             bool sawConn = false;
             bool sawHuman = false;
             int hPort = game::primaryHumanPort();
@@ -1871,9 +1870,9 @@ namespace extra {
                     s_rt.prevConn &= static_cast<u8>(~bit);
                 }
                 s_rt.releaseMask[i] = same ? (s_rt.releaseMask[i] & held) : 0u;
-                if (conn && held)
+                if (!conn || held == 0u)
                 {
-                    anyHeld = true;
+                    s_rt.waitRelease &= static_cast<u8>(~bit);
                 }
                 if (conn && i == hPort)
                 {
@@ -1885,7 +1884,7 @@ namespace extra {
                     sawConn = true;
                     s_rt.lastPadType = static_cast<u8>(ct);
                 }
-                if (st.modalOpen && !s_rt.waitRelease && !act && pr)
+                if (st.modalOpen && (s_rt.waitRelease & bit) == 0u && !act && pr)
                 {
                     const game::PadMap& pm = game::padMap(ct);
                     act = (pr & (pm.confirm | game::kPadA)) ? 1 : (pr & (pm.back | game::kPadB)) ? 2 : 0;
@@ -1963,12 +1962,9 @@ namespace extra {
 
             if (st.modalOpen)
             {
-                if (s_rt.waitRelease && !anyHeld)
+                if (act)
                 {
                     s_rt.waitRelease = 0;
-                }
-                else if (act)
-                {
                     memcpy(s_rt.releaseMask, s_rt.prevHeld, sizeof(s_rt.releaseMask));
                     lab::latchButtonsUntilReleased(pads);
                     unpauseIfNeeded(s_rt);

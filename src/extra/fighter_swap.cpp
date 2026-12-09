@@ -608,6 +608,8 @@ namespace extra {
         {
             net.swapInProgress = false;
             net.p1Swapped = false;
+            net.hadActiveScenario = false;
+            memset(net.pending, 0, sizeof(net.pending));
             setSwapAllowMask(0u);
 #if TM_TEST_TELEMETRY
             net.debug.inProgress = 0;
@@ -641,7 +643,7 @@ namespace extra {
                 bool foundNew = false;
                 for (int i = 0; i < n; i++)
                 {
-                    if (refs[i].playerNo == p && refs[i].entryId != net.pending[p].oldEntryId
+                    if (refs[i].playerNo == p && refs[i].entryId >= 0 && refs[i].entryId != net.pending[p].oldEntryId
                         && game::fighterModules(refs[i].fighter) != NULL)
                     {
                         foundNew = true;
@@ -709,11 +711,18 @@ namespace extra {
                 // Keep gmPlayerInitData and gmSelCharData synced on a rare timeout.
                 u8* players = modePlayers();
                 u8* sel = selCharData();
+                bool p1Completed = false;
                 for (int p = 0; p < game::kMaxFighters; p++)
                 {
                     const PendingSlot& ps = net.pending[p];
-                    if (!ps.active || liveEntryId(p) != ps.oldEntryId)
+                    if (!ps.active)
                     {
+                        continue;
+                    }
+                    s32 curId = liveEntryId(p);
+                    if (curId >= 0 && curId != ps.oldEntryId)
+                    {
+                        if (p == 0) p1Completed = true;
                         continue;
                     }
                     if (players != NULL)
@@ -741,7 +750,24 @@ namespace extra {
                     scenarioPresetsRestoreAfterSwap(net.savedScenarioMenu, net.savedScenarioExt);
 #endif
                 }
+                bool didP1 = net.p1Swapped && p1Completed;
                 net.p1Swapped = false;
+#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
+                if (didP1)
+                {
+                    extra2SwapOp(kE2PostSwapDone, &net, NULL);
+                }
+#else
+                if (didP1)
+                {
+                    drillHudOnFighterSwap();
+                    comboBreakRushOnFighterSwap();
+                }
+                if (didP1 && drillHudActiveId() != 0)
+                {
+                    drillPracticeReset();
+                }
+#endif
                 memset(net.pending, 0, sizeof(net.pending));
                 TM_LOG("swap: wait timed out after %u frames\n", net.waitFrames);
             }

@@ -5,6 +5,9 @@
 // airdodge angle. Stays visible for 300 frames after each ledgedash.
 namespace tm {
 namespace ui {
+    void ledgedashHudReset();
+    void ledgedashHudDismiss();
+    void ledgedashHudSyncDismiss();
     bool ledgedashHudVisible();
     // The most cells its bar shows (Max Frames, 30 to 64).
     int ledgedashCells();

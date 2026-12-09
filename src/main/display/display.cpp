@@ -379,7 +379,14 @@ namespace display {
             clearStaling();
         }
         applySpeed(live && !menuOpen, settings().general.gameSpeed);
-        main::extraDiHideDrawDi(m.running && settings().general.diDisplay != 0);
+        static u8 s_prevDiDisplay = 0;
+        u8 diMode = settings().general.diDisplay;
+        if (diMode == 0u && s_prevDiDisplay != 0u)
+        {
+            main::extraDiReset();
+        }
+        s_prevDiDisplay = diMode;
+        main::extraDiHideDrawDi(m.running && diMode != 0);
         if (m.running)
         {
             applyCamera(m);

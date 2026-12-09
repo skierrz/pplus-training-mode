@@ -778,6 +778,36 @@ namespace game {
         return kReplayRoleStand;
     }
 
+    // True while the opponent is still locked in hitstun, damage, grab/throw,
+    // knockdown, bury/ice/sleep, footstool, or shield break (for Combo Drops Auto-Retry).
+    static inline bool replayIsComboExtensionStatus(int status, int hitstun)
+    {
+        if (hitstun > 0)
+        {
+            return true;
+        }
+        if (status >= 0x3D && status <= 0x42) // CapturePulled..CaptureThrown
+        {
+            return true;
+        }
+        if (status >= 0x43 && status <= 0x4E) // Damage..DownWaitContinue
+        {
+            return true;
+        }
+        if (status == 0x54 || status == 0x55 || status == 0x56) // DownDamage/Reflect, ShieldBreakFly
+        {
+            return true;
+        }
+        if ((status >= 0x59 && status <= 0x5F) // FuraFura, Sleep/Song, Bind
+            || (status >= 0x6E && status <= 0x71) // TreadDamage..TreadFall (footstool)
+            || (status >= 0xC7 && status <= 0xCB) // Bury..IceJump
+            || (status >= 0x107 && status <= 0x10A)) // Yoshi Capture
+        {
+            return true;
+        }
+        return false;
+    }
+
     // Savestates allowed after takeover in 2-fighter or 3-fighter replays.
     static inline bool replaySavestateAllowed(const ReplayTakeoverCore& core, int fighterCount)
     {

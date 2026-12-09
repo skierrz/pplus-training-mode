@@ -75,7 +75,8 @@ namespace osdQuick {
         kNoteConfirmReset = 3,
         kNoteResetSettings = 4,
         kNoteResetBests = 5,
-        kNoteResetAll = 6
+        kNoteResetAll = 6,
+        kNoteSaveFailed = 7
     };
 
 #ifndef __MWERKS__
@@ -245,6 +246,10 @@ namespace osdQuick {
 
     static const char* statusNoteText(u8 id)
     {
+        if (id == kNoteSaveFailed)
+        {
+            return "Could not save to SD card.";
+        }
 #ifdef __MWERKS__
         return menuStrNth(kMs_oq_statusNotes, id);
 #else
@@ -636,6 +641,7 @@ namespace osdQuick {
     static bool s_hasCard = false;
     static bool s_newerOnCard = false;
     static bool s_olderLayoutOnCard = false;
+    static bool s_needCardReload = false;
 
     static bool s_open = false;
     static u8 s_view = kViewMain;
@@ -737,129 +743,147 @@ namespace osdQuick {
     }
 #pragma dont_inline reset
 
-    static void loadFromCardAndLive()
+    static void loadFromCardAndLive(bool metadataOnly = false)
     {
         finishPendingWrite();
-        defaultQuickSetupData(s_data);
-        memset(&s_osdPresets, 0, sizeof(s_osdPresets));
+        if (!metadataOnly)
+        {
+            defaultQuickSetupData(s_data);
+            memset(&s_osdPresets, 0, sizeof(s_osdPresets));
+            s_statusNote = kNoteDefault;
+        }
         s_hasCard = false;
         s_cardSize = 0;
         s_cardSeq = 0;
         s_cardSlot = 1;
         s_newerOnCard = false;
         s_olderLayoutOnCard = false;
-        s_statusNote = kNoteDefault;
-        if (s_cardBuf == NULL)
+        s_needCardReload = false;
+        if (s_driver.stale())
         {
-            s_cardBuf = storage::allocWriteBuffer(storage::kSettingsFileCap);
+            s_needCardReload = true;
         }
+        else
+        {
+            if (s_cardBuf == NULL)
+            {
+                s_cardBuf = storage::allocWriteBuffer(storage::kSettingsFileCap);
+            }
 
-        storage::DualSlotLoad res;
-        s_driver.load(kSpec, res);
-        s_cardSlot = res.nextSlot;
-        s_cardSeq = res.sequence;
-        if (res.buf != NULL && s_cardBuf != NULL)
-        {
-            memcpy(s_cardBuf, res.buf, res.size);
-            s_cardSize = res.size;
-        }
-        storage::freeReadBuffer(res.buf, storage::kOk, 0);
+            storage::DualSlotLoad res;
+            s_driver.load(kSpec, res);
+            s_cardSlot = res.nextSlot;
+            s_cardSeq = res.sequence;
+            if (res.buf != NULL && s_cardBuf != NULL)
+            {
+                memcpy(s_cardBuf, res.buf, res.size);
+                s_cardSize = res.size;
+            }
+            storage::freeReadBuffer(res.buf, storage::kOk, 0);
 
-        if (res.newer)
-        {
-            s_newerOnCard = true;
-            s_statusNote = kNoteNewer;
-        }
-        else if (res.best >= 0 && res.results[res.best] == storage::kOk && s_cardBuf != NULL)
-        {
-            const SettingsHead* head = reinterpret_cast<const SettingsHead*>(s_cardBuf + sizeof(FileHeader));
-            if (head->layout > main::kSettingsVersion)
+            if (res.newer)
             {
                 s_newerOnCard = true;
                 s_statusNote = kNoteNewer;
             }
-            else if (head->layout < main::kSettingsVersion)
+            else if (res.best >= 0 && res.results[res.best] == storage::kOk && s_cardBuf != NULL)
             {
-                s_olderLayoutOnCard = true;
-                s_statusNote = kNoteOlder;
-            }
-            else
-            {
-                s_hasCard = true;
-                u32 tableOff = sizeof(FileHeader) + sizeof(SettingsHead);
-                const AreaEntry* entries = reinterpret_cast<const AreaEntry*>(s_cardBuf + tableOff);
-                struct LoadDst {
-                    u8 id;
-                    u16 maxBytes;
-                    void* dst;
-                };
-                const LoadDst dsts[4] = {
-                    {storage::kAreaGeneral, kGeneralUsed, &s_data.general},
-                    {storage::kAreaDisplay, kDisplayUsed, &s_data.display},
-                    {storage::kAreaOsd, kOsdUsed, &s_data.osd},
-                    {storage::kAreaOsdPresets, kOsdPresetsUsed, &s_osdPresets}
-                };
-                bool preWave1a = false;
-                u32 areaMask = 0u;
-                for (u16 i = 0; i < head->areaCount; i++)
+                const SettingsHead* head = reinterpret_cast<const SettingsHead*>(s_cardBuf + sizeof(FileHeader));
+                if (head->layout > main::kSettingsVersion)
                 {
-                    const AreaEntry& e = entries[i];
-                    if (e.id < 32u)
-                    {
-                        areaMask |= storage::areaBit(e.id);
-                    }
-                    if ((e.id == storage::kAreaGeneral && e.generation == 1 && e.used < kGeneralUsed)
-                        || (e.id == storage::kAreaOsd && e.generation == 1 && e.used < kOsdUsed)
-                        || (e.id == storage::kAreaOsdPresets && e.generation == 1 && e.used < kOsdPresetsUsed)
-                        || (e.id == storage::kAreaStageOptions && e.generation == 1
-                            && e.used < offsetof(main::StageOptionsSettings, reserved))
-                        || (e.id == storage::kAreaComboTrainer
-                            && (e.generation < 3
-                                || (e.generation == 3 && e.used < sizeof(main::ComboTrainerSettings))))
-                        || (e.id == storage::kAreaInputViewer && e.generation == 1
-                            && e.used < offsetof(main::InputViewerSettings, reserved)))
-                    {
-                        preWave1a = true;
-                    }
-                    if (e.id == storage::kAreaCpu)
-                    {
-                        if (e.generation == kCpuAreaGen && e.used > kCpuTechOsdOff)
-                        {
-                            s_data.techTrackerOsd = s_cardBuf[e.offset + kCpuTechOsdOff] != 0 ? 1 : 0;
-                        }
-                        continue;
-                    }
-                    if (e.generation != kAreaGen) continue;
-                    for (int k = 0; k < 4; k++)
-                    {
-                        if (e.id == dsts[k].id)
-                        {
-                            u32 n = e.used < dsts[k].maxBytes ? e.used : dsts[k].maxBytes;
-                            memcpy(dsts[k].dst, s_cardBuf + e.offset, n);
-                        }
-                    }
+                    s_newerOnCard = true;
+                    s_statusNote = kNoteNewer;
                 }
-                if ((head->areaCount > 5 && (areaMask & storage::areaBit(storage::kAreaInputViewer)) == 0u)
-                    || s_data.display.hitboxColorMode == 3u || s_data.display.hitboxColorMode == 4u
-                    || (s_data.display.diVectorMode >= 4u && s_data.display.diVectorMode <= 9u))
+                else if (head->layout < main::kSettingsVersion)
                 {
-                    preWave1a = true;
-                }
-                if (preWave1a)
-                {
-                    static const u8 kOldTimingToNew[5] = {
-                        main::kTimingMeterOff, main::kTimingMeterOff, main::kTimingMeterLCancel,
-                        main::kTimingMeterWavedash, main::kTimingMeterOff
-                    };
-                    if (s_data.osd.timingMeter < 5u)
-                    {
-                        s_data.osd.timingMeter = kOldTimingToNew[s_data.osd.timingMeter];
-                    }
-                    // Keep card read-only from CSS until match startup upgrades all 19 areas atomically.
                     s_olderLayoutOnCard = true;
                     s_statusNote = kNoteOlder;
                 }
+                else
+                {
+                    s_hasCard = true;
+                    if (!metadataOnly)
+                    {
+                        u32 tableOff = sizeof(FileHeader) + sizeof(SettingsHead);
+                        const AreaEntry* entries = reinterpret_cast<const AreaEntry*>(s_cardBuf + tableOff);
+                        struct LoadDst {
+                            u8 id;
+                            u16 maxBytes;
+                            void* dst;
+                        };
+                        const LoadDst dsts[4] = {
+                            {storage::kAreaGeneral, kGeneralUsed, &s_data.general},
+                            {storage::kAreaDisplay, kDisplayUsed, &s_data.display},
+                            {storage::kAreaOsd, kOsdUsed, &s_data.osd},
+                            {storage::kAreaOsdPresets, kOsdPresetsUsed, &s_osdPresets}
+                        };
+                        bool preWave1a = false;
+                        u32 areaMask = 0u;
+                        for (u16 i = 0; i < head->areaCount; i++)
+                        {
+                            const AreaEntry& e = entries[i];
+                            if (e.id < 32u)
+                            {
+                                areaMask |= storage::areaBit(e.id);
+                            }
+                            if ((e.id == storage::kAreaGeneral && e.generation == 1 && e.used < kGeneralUsed)
+                                || (e.id == storage::kAreaOsd && e.generation == 1 && e.used < kOsdUsed)
+                                || (e.id == storage::kAreaOsdPresets && e.generation == 1 && e.used < kOsdPresetsUsed)
+                                || (e.id == storage::kAreaStageOptions && e.generation == 1
+                                    && e.used < offsetof(main::StageOptionsSettings, reserved))
+                                || (e.id == storage::kAreaComboTrainer
+                                    && (e.generation < 3
+                                        || (e.generation == 3 && e.used < sizeof(main::ComboTrainerSettings))))
+                                || (e.id == storage::kAreaInputViewer && e.generation == 1
+                                    && e.used < offsetof(main::InputViewerSettings, reserved)))
+                            {
+                                preWave1a = true;
+                            }
+                            if (e.id == storage::kAreaCpu)
+                            {
+                                if (e.generation == kCpuAreaGen && e.used > kCpuTechOsdOff)
+                                {
+                                    s_data.techTrackerOsd = s_cardBuf[e.offset + kCpuTechOsdOff] != 0 ? 1 : 0;
+                                }
+                                continue;
+                            }
+                            if (e.generation != kAreaGen) continue;
+                            for (int k = 0; k < 4; k++)
+                            {
+                                if (e.id == dsts[k].id)
+                                {
+                                    u32 n = e.used < dsts[k].maxBytes ? e.used : dsts[k].maxBytes;
+                                    memcpy(dsts[k].dst, s_cardBuf + e.offset, n);
+                                }
+                            }
+                        }
+                        if ((head->areaCount > 5 && (areaMask & storage::areaBit(storage::kAreaInputViewer)) == 0u)
+                            || s_data.display.hitboxColorMode == 3u || s_data.display.hitboxColorMode == 4u
+                            || (s_data.display.diVectorMode >= 4u && s_data.display.diVectorMode <= 9u))
+                        {
+                            preWave1a = true;
+                        }
+                        if (preWave1a)
+                        {
+                            static const u8 kOldTimingToNew[5] = {
+                                main::kTimingMeterOff, main::kTimingMeterOff, main::kTimingMeterLCancel,
+                                main::kTimingMeterWavedash, main::kTimingMeterOff
+                            };
+                            if (s_data.osd.timingMeter < 5u)
+                            {
+                                s_data.osd.timingMeter = kOldTimingToNew[s_data.osd.timingMeter];
+                            }
+                            // Keep card read-only from CSS until match startup upgrades all 19 areas atomically.
+                            s_olderLayoutOnCard = true;
+                            s_statusNote = kNoteOlder;
+                        }
+                    }
+                }
             }
+        }
+        if (metadataOnly)
+        {
+            return;
         }
 
         Settings* live = liveSettings();
@@ -903,28 +927,27 @@ namespace osdQuick {
         }
     }
 
-    static void flushChanges()
+    static bool flushChanges()
     {
-        if (!s_dirty) return;
+        if (!s_dirty) return true;
         pushLive();
 
         if (s_newerOnCard || s_olderLayoutOnCard)
         {
             s_dirty = false;
-            return;
+            return false;
         }
-        // Keep s_dirty set while an async write (e.g. post-reset save) is in
-        // flight so update()/detach() flushes the queued edit once idle.
-        if (s_driver.busy())
+        // Keep s_dirty set while an async write or stale SDIO job is in flight
+        // so update()/detach() reloads card metadata (if needed) and flushes once idle.
+        if (s_driver.busy() || s_needCardReload)
         {
-            return;
+            return true;
         }
-        s_dirty = false;
         int w = storage::writable();
         if (w != storage::kOk)
         {
             TM_LOG("osdquick: not saved: %s\n", storage::resultText(w));
-            return;
+            return false;
         }
         u32 nextSeq = storage::nextSequence(s_cardSeq);
         u32 outSz = 0;
@@ -932,7 +955,7 @@ namespace osdQuick {
         if (writeBuf == NULL)
         {
             TM_LOG("osdquick: not saved: %s\n", storage::resultText(storage::kNoMemory));
-            return;
+            return false;
         }
         const u8* baseCard = (s_hasCard && s_cardBuf != NULL) ? s_cardBuf : NULL;
         if (!patchQuickSetupAreasInFile(baseCard, baseCard != NULL ? s_cardSize : 0, s_data,
@@ -940,10 +963,16 @@ namespace osdQuick {
         {
             storage::freeWriteBuffer(writeBuf, storage::kOk);
             TM_LOG("osdquick: patch failed\n");
-            return;
+            return false;
         }
         u8 slot = static_cast<u8>(s_cardSlot ^ 1);
-        s_driver.beginWrite(kSpec.names[slot], slot, nextSeq, writeBuf, outSz, true);
+        if (!s_driver.beginWrite(kSpec.names[slot], slot, nextSeq, writeBuf, outSz, true))
+        {
+            TM_LOG("osdquick: beginWrite failed\n");
+            return false;
+        }
+        s_dirty = false;
+        return true;
     }
 #pragma dont_inline reset
 
@@ -1171,17 +1200,27 @@ namespace osdQuick {
 #pragma dont_inline reset
 
 #pragma dont_inline on
-    static void resetSettingsFromQuickSetup()
+    static bool resetSettingsFromQuickSetup()
     {
+        if (storage::writable() != storage::kOk)
+        {
+            TM_LOG("osdquick: settings reset refused: card not writable\n");
+            return false;
+        }
         defaultQuickSetupData(s_data);
         memset(&s_osdPresets, 0, sizeof(s_osdPresets));
         s_hasCard = false;
         s_cardSize = 0;
+        s_dirty = true;
+        if (!flushChanges())
+        {
+            return false;
+        }
         u8* block = services().settings();
         if (block != NULL)
         {
-            // Force match's settings loader to re-initialize all 17 areas from
-            // shipped defaults + the clean default file written below.
+            // Force match's settings loader to re-initialize all 19 areas from
+            // shipped defaults + the clean default file queued above.
             Settings* live = reinterpret_cast<Settings*>(block + block::kSettings);
             live->magic = 0u;
             storage::State* st = storage::blockState(block);
@@ -1190,8 +1229,7 @@ namespace osdQuick {
                 st->magic = 0u;
             }
         }
-        s_dirty = true;
-        flushChanges();
+        return true;
     }
 
     static void handleResetAction(u8 idx)
@@ -1210,14 +1248,23 @@ namespace osdQuick {
             sound(game::kSoundError);
             return;
         }
+        bool ok = true;
         if (idx != 1u && !s_newerOnCard && !s_olderLayoutOnCard)
         {
-            resetSettingsFromQuickSetup();
+            ok = resetSettingsFromQuickSetup() && ok;
         }
         if (idx != 0u)
         {
-            bests::resetAndSave(session());
+            bool bestsOk = bests::resetAndSave(session());
             select::refreshPill();
+            ok = bestsOk && ok;
+        }
+        if (!ok)
+        {
+            s_statusNote = kNoteSaveFailed;
+            TM_LOG("osdquick: reset action %u failed\n", static_cast<unsigned>(idx));
+            sound(game::kSoundError);
+            return;
         }
         s_statusNote = static_cast<u8>(kNoteResetSettings + (idx < 3u ? idx : 2u));
         TM_LOG("osdquick: reset action %u\n", static_cast<unsigned>(idx));
@@ -1330,6 +1377,10 @@ namespace osdQuick {
         {
             s_cursor[view]--;
             s_resetArmed = 0;
+            if (s_statusNote == kNoteConfirmReset && !s_newerOnCard && !s_olderLayoutOnCard)
+            {
+                s_statusNote = kNoteDefault;
+            }
             keepVisible(view);
             sound(game::kSoundMove);
         }
@@ -1337,6 +1388,10 @@ namespace osdQuick {
         {
             s_cursor[view]++;
             s_resetArmed = 0;
+            if (s_statusNote == kNoteConfirmReset && !s_newerOnCard && !s_olderLayoutOnCard)
+            {
+                s_statusNote = kNoteDefault;
+            }
             keepVisible(view);
             sound(game::kSoundMove);
         }
@@ -1404,6 +1459,11 @@ namespace osdQuick {
         int ev = s_driver.poll(s_cardBuf);
         if (ev == storage::DualSlotFile::kPollStaleDrained)
         {
+            if (s_needCardReload)
+            {
+                s_needCardReload = false;
+                loadFromCardAndLive(s_dirty);
+            }
             if (s_dirty) flushChanges();
             return;
         }

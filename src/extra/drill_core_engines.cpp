@@ -15,6 +15,7 @@
 #include "main/game/fighters.h"
 #include "main/game/status_ids.h"
 #include "main/game/techniques.h"
+#include "main/ui/ledgedash_hud.h"
 #include "main/ui/state_colors.h"
 #include "shared/game/mem.h"
 #include "shared/pplus_addrs.h"
@@ -361,6 +362,13 @@ namespace extra {
                 game::Ledgedash le;
                 if (ledgeCoreToOsd(slot.ledge.last, ledgeEv, t->playerNo, static_cast<s8>(slotIdx), le, tech))
                 {
+                    if (!t->cpu)
+                    {
+                        ui::ledgedashHudSyncDismiss();
+                    }
+                    u32 nextSeq = net.ledgeHud.seq + 1u;
+                    if (nextSeq == 0u) nextSeq = 1u;
+                    le.seq = nextSeq;
                     net.ledgeEvent = le;
                     if (!t->cpu)
                     {

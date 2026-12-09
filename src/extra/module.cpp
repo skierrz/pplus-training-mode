@@ -78,14 +78,38 @@ namespace extra {
         kLineSize = 96
     };
 
+    enum SessionMode {
+        kModeTraining = 0,
+        kModeVsReadOnly = 1,
+        kModeReplayWatch = 2,
+        kModeReplayTakeover = 3
+    };
+
     static bool s_logged = false;
-    static bool s_vsReadOnly = false;
-    static bool s_replaySession = false;
-    static bool s_replayPromoted = false;
+    static SessionMode s_mode = kModeTraining;
     static bool s_replaySubsAttached = false;
     static const Extra2Bridge* s_extra2 = NULL;
     static main::ExtraHooks s_trainHooks;
     static void syncReplayPromotion();
+
+    static bool isReplayMode()
+    {
+        return s_mode == kModeReplayWatch || s_mode == kModeReplayTakeover;
+    }
+
+    static bool isTrainingMode()
+    {
+        return s_mode == kModeTraining;
+    }
+
+    static void onReplayStepPads(u32 phase, gfPadStatus* pads, const game::MatchState& match)
+    {
+        game::replayStepPads(phase, pads, match);
+        if (isReplayMode())
+        {
+            syncReplayPromotion();
+        }
+    }
 
     bool extra2CpuInStandby()
     {
@@ -140,11 +164,11 @@ namespace extra {
 
     static void onRender(u32 call, const game::MatchState& match)
     {
-        if (s_replaySession)
+        if (isReplayMode())
         {
             syncReplayPromotion();
         }
-        if (!s_vsReadOnly)
+        if (isTrainingMode())
         {
             fighterSwapTick(match);
             if (s_extra2 != NULL && s_extra2->onPreRender != NULL)
@@ -163,19 +187,20 @@ namespace extra {
             describe(line, sizeof(line));
             TM_LOG("%s (render call %u)\n", line, call);
         }
-        const bool vsRo = s_vsReadOnly;
+        const bool inTraining = isTrainingMode();
+        const bool inReplay = isReplayMode();
         const bool modalUp = ui::settingsModalOpen();
-        const bool replayModal = s_replaySession && game::replayModalOpen();
+        const bool replayModal = inReplay && game::replayModalOpen();
         const bool liveHud = !modalUp && !match.paused && !lab::menuOpen() && !replayModal;
-        const bool liveTrain = !vsRo && liveHud;
-        bool drawExtra2 = !vsRo && s_extra2 != NULL && s_extra2->wantsRender2d != NULL
+        const bool liveTrain = inTraining && liveHud;
+        bool drawExtra2 = inTraining && s_extra2 != NULL && s_extra2->wantsRender2d != NULL
                           && s_extra2->wantsRender2d(match, modalUp, liveTrain);
-        bool drawAdap = (liveTrain || (s_replayPromoted && liveHud)) && !extra2CpuInStandby()
+        bool drawAdap = (liveTrain || (s_mode == kModeReplayTakeover && liveHud)) && !extra2CpuInStandby()
                         && main::settings().cpu.options.control == cpu::kControlLab
                         && main::settings().cpu.options.adaptiveMode != cpu::kAdaptiveOff;
         bool drawLog = liveHud && main::settings().general.actionLog != main::kActionLogOff;
         bool drawCpuTag = liveTrain && match.training;
-        bool drawReplay = s_replaySession && replayHudWantsDraw(match);
+        bool drawReplay = inReplay && replayHudWantsDraw(match);
         if (drawExtra2 || drawAdap || drawLog || drawCpuTag || drawReplay)
         {
             gfx::begin();
@@ -214,9 +239,9 @@ namespace extra {
     // Once per finished tracker frame.
     static void onFrame()
     {
-        if (s_vsReadOnly)
+        if (!isTrainingMode())
         {
-            if (s_replaySession)
+            if (isReplayMode())
             {
                 syncReplayPromotion();
                 game::replayOnFrame();
@@ -227,7 +252,7 @@ namespace extra {
             hoverPsFrame();
             pplusTechFrame();
             actionLogFrame();
-            if (s_replayPromoted)
+            if (s_mode == kModeReplayTakeover)
             {
                 adaptiveCpuFrame();
                 storage::recordingUpdate();
@@ -254,9 +279,17 @@ namespace extra {
         extraFrameSnapshotReset();
         frameDataReset();
         coreDrillEnginesSavestateReset();
+        ui::ledgedashHudReset();
         hoverPsResetTransient();
         pplusTechReset();
         actionLogReset();
+    }
+
+    static void onReplayTakeoverReset()
+    {
+        onVsReadOnlyReset();
+        pplusRecoveryReset(-1);
+        adaptiveCpuReset();
     }
 
     static void onComboReset()
@@ -265,6 +298,7 @@ namespace extra {
         frameDataReset();
         pplusRecoveryReset(-1);
         coreDrillEnginesSavestateReset();
+        ui::ledgedashHudReset();
         hoverPsResetTransient();
         pplusTechReset();
         if (s_extra2 != NULL && s_extra2->onComboReset != NULL)
@@ -276,7 +310,7 @@ namespace extra {
 
     static float osdTopStartYHook(bool isTopRight)
     {
-        return hudOsdTopStartY(isTopRight, s_vsReadOnly);
+        return hudOsdTopStartY(isTopRight, !isTrainingMode());
     }
 
     static bool onCpuStep(const cpu::Owner& who, const cpu::View& v, Fighter* f, cpu::Frame& out, u32 lastButtons)
@@ -556,7 +590,7 @@ namespace extra {
         osdTopStartYHook,  NULL,               NULL,               NULL,
         NULL,              NULL,               ui::drawDebugOverlay,
         record::hudDraw,   NULL,               NULL,
-        NULL,              onVsReadOnlyBackendHook, game::replayStepPads,
+        NULL,              onVsReadOnlyBackendHook, onReplayStepPads,
         NULL,              record::storageAllocate,
         record::storageFree, onRecordStorageBase, record::slotWrite, record::slotRead,
         record::slotDropFront, NULL, NULL
@@ -578,7 +612,7 @@ namespace extra {
         osdTopStartYHook,  NULL,               NULL,               NULL,
         onLedgeHud,        onSettingsModal,    ui::drawDebugOverlay,
         record::hudDraw,   onMatchHud,         game::codeMenuSync,
-        onRecordingFile,   onBackendHook,      game::replayStepPads,
+        onRecordingFile,   onBackendHook,      onReplayStepPads,
         onPerCharBestsOp,  record::storageAllocate,
         record::storageFree, onRecordStorageBase, record::slotWrite, record::slotRead,
         record::slotDropFront, onMenuDraw,     NULL
@@ -589,14 +623,15 @@ namespace extra {
 #endif
     bool registerExtra2(const Extra2Bridge* bridge)
     {
-        if (s_vsReadOnly)
+        if (!isTrainingMode())
         {
             return false;
         }
         if (bridge == NULL)
         {
             fighterSwapSetCastFilter(NULL);
-            s_extra2 = NULL;
+            s_mode = kModeTraining;
+        s_extra2 = NULL;
             s_trainHooks = kHooks;
             main::setExtra2Exclusion(false);
             TM_LOG("extra: extra2 detached\n");
@@ -633,6 +668,7 @@ namespace extra {
         dst = kVsReadOnlyHooks;
         dst.pplusRecovery = pplusRecoveryStep;
         dst.pplusRecoveryReset = pplusRecoveryReset;
+        dst.comboReset = onReplayTakeoverReset;
         dst.adaptiveBias = adaptiveCpuBias;
         dst.adaptiveReset = adaptiveCpuReset;
         dst.recordingFile = onRecordingFile;
@@ -668,20 +704,24 @@ namespace extra {
 
     static void demoteReplayTakeover()
     {
-        if (!s_replayPromoted)
+        if (s_mode != kModeReplayTakeover)
         {
             return;
         }
         resetReplaySubsystems();
-        s_replayPromoted = false;
+        s_mode = kModeReplayWatch;
         main::setExtraHooks(&kVsReadOnlyHooks);
         TM_LOG("extra: replay takeover demoted to passive watch\n");
     }
 
     static void syncReplayPromotion()
     {
-        bool want = s_replaySession && game::replayActive();
-        if (want && !s_replayPromoted)
+        if (!isReplayMode())
+        {
+            return;
+        }
+        bool want = game::replayActive();
+        if (want && s_mode == kModeReplayWatch)
         {
             if (!s_replaySubsAttached)
             {
@@ -699,7 +739,7 @@ namespace extra {
             fillReplayPromotedHooks(s_trainHooks);
             if (main::setExtraHooks(&s_trainHooks))
             {
-                s_replayPromoted = true;
+                s_mode = kModeReplayTakeover;
                 TM_LOG("extra: replay takeover promoted\n");
             }
             else
@@ -707,7 +747,7 @@ namespace extra {
                 resetReplaySubsystems();
             }
         }
-        else if (!want && s_replayPromoted)
+        else if (!want && s_mode == kModeReplayTakeover)
         {
             demoteReplayTakeover();
         }
@@ -724,17 +764,15 @@ namespace extra {
         }
         s_logged = false;
         game::build_profile::logSummary(game::build_profile::refreshCurrent());
-        s_vsReadOnly = !game::trainingGameMode();
-        s_replaySession = false;
-        s_replayPromoted = false;
+        bool isTraining = game::trainingGameMode();
         s_replaySubsAttached = false;
-        if (s_vsReadOnly)
+        if (!isTraining)
         {
             bool isSqReplay = game::sequenceIs("sqReplay");
             bool isExtReplay = game::sequenceIs("sqVsMelee")
                                && replay::bridgeOfflinePlaybackArmed(main::services().settings());
             bool isReplay = isSqReplay || isExtReplay;
-            s_replaySession = isReplay;
+            s_mode = isReplay ? kModeReplayWatch : kModeVsReadOnly;
 #if TM_TEST_TELEMETRY
             setArenaHint(isReplay ? (72u * 1024u) : (60u * 1024u));
 #else
@@ -745,6 +783,7 @@ namespace extra {
             extraFrameSnapshotAttach();
             stageGeomAttach();
             coreDrillEnginesAttach();
+            ui::ledgedashHudReset();
             hoverPsAttach();
             pplusTechAttach();
             diAttach();
@@ -771,6 +810,7 @@ namespace extra {
                    isExtReplay ? "ext-replay" : (isSqReplay ? "sqReplay" : "read-only VS"), main::kModule.buildVersion);
             return true;
         }
+        s_mode = kModeTraining;
         s_extra2 = NULL;
 #if TM_TEST_TELEMETRY
         setArenaHint(68u * 1024u);
@@ -788,6 +828,7 @@ namespace extra {
         stageGeomAttach();
         pplusRecoveryAttach();
         coreDrillEnginesAttach();
+        ui::ledgedashHudReset();
         hoverPsAttach();
         pplusTechAttach();
         adaptiveCpuAttach();
@@ -824,11 +865,10 @@ namespace extra {
 
     static void detach()
     {
-        if (s_vsReadOnly)
+        if (!isTrainingMode())
         {
             demoteReplayTakeover();
             detachReplaySubsystems();
-            s_replaySession = false;
 #ifdef TM_ENABLE_TMS_STREAMER
             tmsStreamerDetach();
 #endif
@@ -851,10 +891,11 @@ namespace extra {
             extraFrameSnapshotDetach();
             game::statusNamesDetach();
             main::setExtraHooks(NULL);
-            s_vsReadOnly = false;
+            s_mode = kModeTraining;
             TM_LOG("extra: detaching\n");
             return;
         }
+        s_mode = kModeTraining;
         s_extra2 = NULL;
         main::setExtra2Exclusion(false);
         game::readyGoSkipRestore();

@@ -536,11 +536,22 @@ namespace browser {
             }
     }
 
+    bool pendingStart()
+    {
+        return s_open && s_startNow;
+    }
+
     void step(int port, const Input& in, bool& starting)
     {
         s_port = port;
         setControllerType(in.controllerType);
         const game::PadMap& map = menuPadMap(in.controllerType);
+        if (s_startNow)
+        {
+            s_startNow = false;
+            startMatch(s_entries[s_busyRow], starting);
+            return;
+        }
         if (s_waitRelease)
         {
             bool still = in.held != 0 || in.stickX > kStickDeadZone || in.stickX < -kStickDeadZone
@@ -550,12 +561,6 @@ namespace browser {
                 return;
             }
             s_waitRelease = false;
-        }
-        if (s_startNow)
-        {
-            s_startNow = false;
-            startMatch(s_entries[s_busyRow], starting);
-            return;
         }
         if (s_confirm)
         {
@@ -979,6 +984,8 @@ namespace browser {
         s_confirm = false;
         s_message = NULL;
         s_waitRelease = true;
+        s_startNow = false;
+        s_busyRow = 0;
         s_repeat[0].held = s_repeat[1].held = 0;
         s_row = 0;
 #ifdef __MWERKS__

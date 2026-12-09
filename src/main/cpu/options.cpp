@@ -1020,7 +1020,14 @@ namespace cpu {
             if ((main::extraDrill(0, NULL) & (1u | 128u)) != 0u && main::extraScenarioCpuStep(who, v, f, out, prevBtns))
             {
                 clearAction(kIdle);
-                recovering = false;
+                if (recovering)
+                {
+                    recovering = false;
+                    if (player >= 0)
+                    {
+                        main::extraPPlusRecoveryReset(player);
+                    }
+                }
             }
             else
             {
@@ -1047,8 +1054,9 @@ namespace cpu {
             int wallLead = techLeadForLockout(c.techLockout, kTechLead, kTechLeadEarly);
             bool wallTechSoon = state == kTechFall && c.tech != kTechNone && isAirTumble
                                 && framesToWall(wallLead, ecbLift()) >= 0;
+            bool activeCounterWork = state == kCounter && (!v.air || script != NULL || pending != NULL || playSlot >= 0);
             bool busyWithLab = state == kHit || state == kGrabbed || state == kClatter || state == kShieldStun
-                               || state == kDown || state == kCounter || wallTechSoon
+                               || state == kDown || activeCounterWork || wallTechSoon
                                || v.status == game::kStatusCaptureThrown || isDown
                                || (state == kTechFall && (isSlip || !v.air)) || q.state != kCueNone || q.hold
                                || (state == kAfter && (script != NULL || pending != NULL || playSlot >= 0));
@@ -1059,6 +1067,10 @@ namespace cpu {
                 bool hasFloor = !v.air || groundBetween(f, v.x, v.y + 4.0f, 0.0f, -kRayDown, floorY);
                 if (onCliff || (v.air && (!hasFloor || recovering)))
                 {
+                    if (state == kTechFall || state == kAfter || state == kCounter)
+                    {
+                        clearAction(kIdle);
+                    }
                     if (canSpoofWallTech(onCliff, hasFloor, c, now, techFrom))
                     {
                         spoofWallTechTrigger(f);

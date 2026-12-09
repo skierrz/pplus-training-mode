@@ -24,6 +24,7 @@ namespace browser {
     void open(int port, u32 controllerType = 0);
     void setControllerType(u32 controllerType);
     bool isOpen();
+    bool pendingStart();
     // One pass of input while open, for `port`. `starting` turns true once a match was started.
     void step(int port, const Input& in, bool& starting);
     // Every rendered frame: the requests in flight.

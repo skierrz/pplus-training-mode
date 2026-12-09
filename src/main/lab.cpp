@@ -593,12 +593,15 @@ namespace lab {
     }
 
 
-    static void onSystemPads(gfPadStatus* pads)
+    static void onSystemPads(gfPadStatus* pads, bool alreadyCaptured)
     {
         LabNet& net = *detail::s_net;
         MatchPadState& st = net.st;
         net.systemCalls++;
-        capture(st.sys, pads, true);
+        if (!alreadyCaptured)
+        {
+            capture(st.sys, pads, true);
+        }
         game::MatchState m = game::matchState();
         bool inPause = m.running && m.training && m.paused;
         bool inMatch = m.running && m.training && !m.paused;
@@ -840,13 +843,13 @@ namespace lab {
         {
             record::rewindRequest((dec & 2) != 0);
         }
+        updateReleaseWaits(pads);
         applyHiding(pads, m);
         if (st.startState == kStartInject && !st.startInjectedSystem && !m.paused && st.startPort < kPorts)
         {
             injectStart(pads[st.startPort]);
             st.startInjectedSystem = true;
         }
-        updateReleaseWaits(pads);
     }
 
     static void lockPercents(const game::MatchState& m)
@@ -1175,23 +1178,42 @@ namespace lab {
             {
                 capture(st.sys, pads, true);
                 int active = -1;
+                int firstNeutral = -1;
+                int firstConn = -1;
                 for (int i = 0; i < kPorts; i++)
                 {
                     if (!st.sys[i].connected)
                     {
+                        st.upgradeNeutralMask &= static_cast<u8>(~(1u << i));
                         continue;
+                    }
+                    if (firstConn < 0)
+                    {
+                        firstConn = i;
                     }
                     bool busy = st.sys[i].held != 0 || st.sys[i].stickX <= -kStickDeadZone
                                 || st.sys[i].stickX >= kStickDeadZone || st.sys[i].stickY <= -kStickDeadZone
                                 || st.sys[i].stickY >= kStickDeadZone;
-                    if (active < 0 || busy)
+                    u8 bit = static_cast<u8>(1u << i);
+                    if (!busy)
                     {
-                        active = i;
-                        if (busy)
+                        st.upgradeNeutralMask |= bit;
+                    }
+                    if ((st.upgradeNeutralMask & bit) != 0u)
+                    {
+                        if (firstNeutral < 0)
                         {
-                            break;
+                            firstNeutral = i;
+                        }
+                        if (busy && active < 0)
+                        {
+                            active = i;
                         }
                     }
+                }
+                if (active < 0)
+                {
+                    active = firstNeutral >= 0 ? firstNeutral : firstConn;
                 }
                 if (active >= 0)
                 {
@@ -1202,26 +1224,42 @@ namespace lab {
             }
             else if (phase == iface::kPadsGame)
             {
+                capture(st.game, pads, false);
+                bool startHeld = detail::firstPadPort(st.game, 1) >= 0;
                 game::setFrozen(true);
+                game::setGameplayPaused(startHeld);
+                game::trackerStepRuns(false);
             }
             hideAll(pads);
             display::clearPendingPads();
             if (confirmed)
             {
+                st.upgradeNeutralMask = 0u;
                 detail::latchReleaseWaits();
+                game::setGameplayPaused(false);
                 game::setFrozen(false);
                 detail::onSettingsUpgraded();
             }
             return;
         }
-        if (!net.vsReadOnly && !st.exiting && !st.open && main::extraDrill(phase, pads) != 0u)
+        st.upgradeNeutralMask = 0u;
+        bool sysCaptured = false;
+        if (!net.vsReadOnly && !st.exiting && !st.open && !game::matchState().paused)
         {
-            display::clearPendingPads();
-            return;
+            if (phase == iface::kPadsSystem)
+            {
+                capture(st.sys, pads, true);
+                sysCaptured = true;
+            }
+            if (main::extraDrill(phase, pads) != 0u)
+            {
+                display::clearPendingPads();
+                return;
+            }
         }
         if (phase == iface::kPadsSystem)
         {
-            onSystemPads(pads);
+            onSystemPads(pads, sysCaptured);
         }
         else if (phase == iface::kPadsGame)
         {

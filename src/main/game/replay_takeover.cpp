@@ -93,6 +93,7 @@ namespace game {
         u32 lastPassTick;
         u32 avgSimUs;
         u32 lastFfSteps;
+        u16 captureTicks;
         bool ffBurstRan;
         bool sliceStorageMine;
         int lastWatchCursorIdx;
@@ -643,7 +644,7 @@ namespace game {
                     if (refs[i].playerNo != static_cast<int>(core.targetPlayer))
                     {
                         FighterState fs;
-                        if (readState(refs[i], fs) && (fs.hitstun > 0 || (fs.status >= 0x43 && fs.status <= 0x4B)))
+                        if (readState(refs[i], fs) && replayIsComboExtensionStatus(fs.status, fs.hitstun))
                         {
                             oppInHitstun = true;
                         }
@@ -784,6 +785,7 @@ namespace game {
             releaseSliceStorageIfMine();
             return false;
         }
+        s_net->captureTicks = 0u;
         TM_LOG("replay: Method B2 slice capture started (opp P%d, up to %u frames)\n", opponentPlayer + 1,
                static_cast<unsigned>(core.slice.maxFrames));
         return true;
@@ -906,7 +908,6 @@ namespace game {
             replaySetNotice(core, kReplayNoticeNoKeyframe);
             return false;
         }
-        releaseSliceStorageIfMine();
         if (!savestate::restoreDirect(kf.savestateSlot))
         {
             return false;
@@ -915,6 +916,7 @@ namespace game {
         {
             return false;
         }
+        releaseSliceStorageIfMine();
         restorePadConfigIfSaved();
         returnToWatch(kf.frame);
         TM_LOG("replay: returned to passive watch at frame %u (slot %u)\n", kf.frame,
@@ -1788,6 +1790,13 @@ namespace game {
             }
             if (core.slice.capturing != 0u)
             {
+                if (++s_net->captureTicks > 600u)
+                {
+                    TM_LOG("replay: Method B2 slice capture safety cap hit (%u frames captured)\n",
+                           static_cast<unsigned>(core.slice.capturedFrames));
+                    finishMethodB2SliceCapture(fighterCount);
+                    return;
+                }
                 u32 rem = static_cast<u32>(core.slice.maxFrames - core.slice.capturedFrames);
                 u32 burstN = rem < 30u ? rem : 30u;
                 forgetPadFrames();

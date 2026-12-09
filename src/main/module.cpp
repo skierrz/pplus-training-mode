@@ -59,10 +59,15 @@ namespace main {
         return NULL;
     }
 
+    enum SessionMode {
+        kSessionTraining = 0,
+        kSessionVsReadOnly = 1,
+        kSessionReplay = 2
+    };
+
     static const iface::Services kNoServices = {ignoreLog, noSettings};
     static iface::Interface* s_iface = NULL;
-    static bool s_vsReadOnly = false;
-    static bool s_replaySession = false;
+    static SessionMode s_sessionMode = kSessionTraining;
     static bool s_vsPrevRan = false;
 
 #pragma force_active on
@@ -145,7 +150,7 @@ namespace main {
             game::trackerHandOver();
         }
         // Draw the save flash first so the HUD and overlays render above it.
-        if (!s_vsReadOnly && (!s_replaySession || game::replayActive()))
+        if (s_sessionMode == kSessionTraining || (s_sessionMode == kSessionReplay && game::replayActive()))
         {
             TM_PERF_SCOPE(kSavestateRender);
             savestate::onRender(match);
@@ -154,7 +159,7 @@ namespace main {
             TM_PERF_SCOPE(kLabRender);
             lab::onRender(call, match);
         }
-        if (!s_vsReadOnly && !s_replaySession && match.running && !match.paused && !lab::menuOpen()
+        if (s_sessionMode == kSessionTraining && match.running && !match.paused && !lab::menuOpen()
             && !ui::settingsModalOpen() && record::hudVisible())
         {
             TM_PERF_SCOPE(kRecordHud);
@@ -167,12 +172,12 @@ namespace main {
             extraRender(call, match);
         }
         // after everything that asks for the match timer
-        if (!s_vsReadOnly && !s_replaySession)
+        if (s_sessionMode == kSessionTraining)
         {
             TM_PERF_SCOPE(kMatchHud);
             extraMatchHud(3u, 0, &match);
         }
-        if (!s_vsReadOnly)
+        if (s_sessionMode != kSessionVsReadOnly)
         {
             TM_PERF_SCOPE(kStorage);
             storage::onRender(match);
@@ -362,18 +367,18 @@ namespace main {
             return false;
         }
         s_iface = iface;
-        s_replaySession = game::sequenceIs("sqReplay")
-                          || (game::sequenceIs("sqVsMelee") && replay::bridgeOfflinePlaybackArmed(block));
-        s_vsReadOnly = !game::trainingGameMode() && !s_replaySession;
+        bool isReplay = game::sequenceIs("sqReplay")
+                        || (game::sequenceIs("sqVsMelee") && replay::bridgeOfflinePlaybackArmed(block));
+        s_sessionMode = isReplay ? kSessionReplay : (game::trainingGameMode() ? kSessionTraining : kSessionVsReadOnly);
         s_vsPrevRan = false;
 #ifdef __MWERKS__
         {
             u32 slabHint = 48u * 1024u;
-            if (s_vsReadOnly)
+            if (s_sessionMode == kSessionVsReadOnly)
             {
                 slabHint = 16u * 1024u;
             }
-            else if (!s_replaySession)
+            else if (s_sessionMode == kSessionTraining)
             {
                 game::HeapUsage su;
                 const u32 kStockNeed = game::kStockPackReserve + game::kPoolBlockHeader + 24u * 1024u;
@@ -393,7 +398,7 @@ namespace main {
         perf::announce("main", perf::kMainNames, perf::kMainSections);
 #endif
         bindSettings(block);
-        if (s_replaySession)
+        if (s_sessionMode == kSessionReplay)
         {
 #ifdef __MWERKS__
             cpu::actionsAttach();
@@ -412,7 +417,7 @@ namespace main {
             iface->callbacks.fighterFixCamera = NULL;
             return true;
         }
-        if (s_vsReadOnly)
+        if (s_sessionMode == kSessionVsReadOnly)
         {
             sanitizeSettings(settings());
             lab::attach();
@@ -465,7 +470,7 @@ namespace main {
     static void detach()
     {
         game::endFighterCache();
-        if (s_replaySession)
+        if (s_sessionMode == kSessionReplay)
         {
             game::replayDetach();
             game::overlaysDetach();
@@ -479,20 +484,20 @@ namespace main {
 #ifdef TM_PERF
             perf::detach();
 #endif
-            s_replaySession = false;
+            s_sessionMode = kSessionTraining;
             s_vsPrevRan = false;
             s_cpuInput = NULL;
             s_iface = NULL;
             return;
         }
-        if (s_vsReadOnly)
+        if (s_sessionMode == kSessionVsReadOnly)
         {
             lab::detach();
             TM_LOG("main: detaching\n");
 #ifdef TM_PERF
             perf::detach();
 #endif
-            s_vsReadOnly = false;
+            s_sessionMode = kSessionTraining;
             s_vsPrevRan = false;
             s_iface = NULL;
             return;

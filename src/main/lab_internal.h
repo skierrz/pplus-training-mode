@@ -80,6 +80,7 @@ namespace lab {
         u8 stickWaitTicks; // 60f failsafe so analog stick drift cannot lock out inputs forever
         u8 cStickWaitMask; // bit i: C-stick only hidden on port i until back to neutral
         u8 cStickWaitTicks; // 60f failsafe for auto-reset C-stick bleed guard
+        u8 upgradeNeutralMask; // bit i: port i reached neutral while v1 upgrade modal is open
         s8 owner;
         s8 pausePort;
         u8 startState;

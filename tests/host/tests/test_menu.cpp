@@ -4712,3 +4712,51 @@ TEST(lab_menu, playtest_polish_rail_entry_parked_resume_and_dynamic_footers)
     main::setExtraHooks(NULL);
     storage::detach();
 }
+
+TEST(lab_menu, same_frame_ab_does_not_double_act_and_reset_data_disarms_on_horizontal)
+{
+    bootLab();
+    const ui::MenuDef& menu = ui::labMenu();
+    ui::MenuState st;
+    ui::menuReset(menu, st);
+    main::settings().controls.menuStyle = main::kMenuStyleRail;
+
+    // Rail focus: pressing A+B on the same frame enters Lab category without closing the menu.
+    st.railFocus = true;
+    st.railCursor = 0;
+    ui::MenuInput inAB = {0, 0, 0, 0, true, true, false, false};
+    CHECK(ui::menuStep(menu, st, inAB));
+    CHECK(!st.railFocus);
+
+    // Pane focus: pressing A+B on a submenu row enters submenu without immediately backing out.
+    const u8 ctrlPath[] = {ui::pages::P_CONTROLS};
+    REQUIRE(ui::menuJump(menu, st, ctrlPath, 1));
+    int resetRow = -1;
+    const ui::Page* ctrlPg = menu.pages[ui::pages::P_CONTROLS];
+    for (int i = 0; i < ctrlPg->count; i++)
+    {
+        if (ctrlPg->options[i].kind == ui::kKindMenu && ctrlPg->options[i].max == ui::pages::P_RESET_DATA)
+        {
+            resetRow = i;
+            break;
+        }
+    }
+    REQUIRE(resetRow >= 0);
+    st.cursor[ui::pages::P_CONTROLS] = static_cast<u8>(resetRow);
+    CHECK(ui::menuStep(menu, st, inAB));
+    CHECK_EQ(ui::pages::P_RESET_DATA, ui::currentPage(st));
+
+    // P_RESET_DATA: arming row 0 with A, then pressing Right disarms confirm so next A re-arms instead of firing.
+    ui::MenuInput inA = {0, 0, 0, 0, true, false, false, false};
+    ui::MenuInput inRight = {0, 0, 0, 1, false, false, false, false};
+    st.cursor[ui::pages::P_RESET_DATA] = 0;
+    main::settings().general.playerPercent = 42;
+    CHECK(ui::menuStep(menu, st, inA)); // arms confirm
+    CHECK_EQ(42, static_cast<int>(main::settings().general.playerPercent));
+    CHECK(ui::menuStep(menu, st, inRight)); // must disarm
+    CHECK(ui::menuStep(menu, st, inA)); // re-arms, must NOT wipe playerPercent!
+    CHECK_EQ(42, static_cast<int>(main::settings().general.playerPercent));
+
+    ui::pages::clearResetDataConfirm();
+    storage::detach();
+}
