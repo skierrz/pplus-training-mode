@@ -296,8 +296,11 @@ def into_quick_lab(emu):
 
 
 def open_browser(emu):
+    import drill_tests as DT
+    DT.go_to_page(emu, "All Modes", "R")
+    DT.go_to_row(emu, DT.ALL_MODES_SAVED_SETUPS)
     pos = len(emu.log_text())
-    emu.press(0, ["X"], frames=4, after=6)
+    emu.press(0, ["A"], frames=4, after=6)
     wait_line(emu, "the browser to open", r"browser: opened", pos, 120)
     m = wait_line(emu, "the browser's listing", r"browser: (\d+) recording\(s\) listed", pos, 120)
     return int(m.group(1)), pos

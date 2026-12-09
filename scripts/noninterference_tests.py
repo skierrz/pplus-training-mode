@@ -277,25 +277,25 @@ def run_lab_isolation():
 
         # Exit General Lab -> cycle through all 17 Curated Modes across every
         # curated family (Scenarios, Skill Drills, Break the Targets!) -> return to General Lab.
-        # Row indices match kAllModesIndices in src/menu/drill_list.cpp (rows 1..17).
+        # Row indices match kAllModesIndices in src/menu/drill_list.cpp (rows 2..18; row 1 is Replays).
         curated_rows = [
-            ("Combo Lab",          1,  False, "mario",  "fox",    "battlefield"),
-            ("Techchase",          2,  False, "sheik",  "fox",    "battlefield"),
-            ("Edgeguard",          3,  False, "marth",  "fox",    "final_destination"),
-            ("Shield Pressure",    4,  False, "fox",    "mario",  "battlefield"),
-            ("L-Cancel",           5,  False, "fox",    "bowser", "battlefield"),
-            ("Wavedash",           6,  True,  "luigi",  "fox",    "pokemon_stadium_2"),
-            ("Ledgedash",          7,  True,  "fox",    "fox",    "final_destination"),
-            ("Powershield",        8,  False, "mario",  "fox",    "final_destination"),
-            ("Break the Targets!", 9,  True,  "mewtwo", "fox",    "final_destination"),
-            ("Shield Drop",        10, False, "marth",  "fox",    "battlefield"),
-            ("Ledgetech",          11, False, "fox",    "marth",  "final_destination"),
-            ("Slide-Off",          12, False, "marth",  "fox",    "battlefield"),
-            ("Grab Defense",       13, False, "mario",  "fox",    "final_destination"),
-            ("Multi-Hit SDI",      14, False, "fox",    "mario",  "yoshis_story"),
-            ("Crouch Cancelling",  15, False, "falco",  "fox",    "final_destination"),
-            ("Float / Hover",      16, True,  "peach",  "fox",    "final_destination"),
-            ("Footstool",          17, False, "falco",  "fox",    "battlefield"),
+            ("Combo Lab",          2,  False, "mario",  "fox",    "battlefield"),
+            ("Techchase",          3,  False, "sheik",  "fox",    "battlefield"),
+            ("Edgeguard",          4,  False, "marth",  "fox",    "final_destination"),
+            ("Shield Pressure",    5,  False, "fox",    "mario",  "battlefield"),
+            ("L-Cancel",           6,  False, "fox",    "bowser", "battlefield"),
+            ("Wavedash",           7,  True,  "luigi",  "fox",    "pokemon_stadium_2"),
+            ("Ledgedash",          8,  True,  "fox",    "fox",    "final_destination"),
+            ("Powershield",        9,  False, "mario",  "fox",    "final_destination"),
+            ("Break the Targets!", 10, True,  "mewtwo", "fox",    "final_destination"),
+            ("Shield Drop",        11, False, "marth",  "fox",    "battlefield"),
+            ("Ledgetech",          12, False, "fox",    "marth",  "final_destination"),
+            ("Slide-Off",          13, False, "marth",  "fox",    "battlefield"),
+            ("Grab Defense",       14, False, "mario",  "fox",    "final_destination"),
+            ("Multi-Hit SDI",      15, False, "fox",    "mario",  "yoshis_story"),
+            ("Crouch Cancelling",  16, False, "falco",  "fox",    "final_destination"),
+            ("Float / Hover",      17, True,  "peach",  "fox",    "final_destination"),
+            ("Footstool",          18, False, "falco",  "fox",    "battlefield"),
         ]
         for title, row_idx, _solo, p1, cpu, stage in curated_rows:
             nav.finish_training(emu)

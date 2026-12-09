@@ -17,8 +17,10 @@
 #include "main/ui/info_display.h"
 #include "main/ui/osd.h"
 #include "menu/game/training.h"
+#include "menu/services.h"
 #include "menu/sound.h"
 #include "shared/game/pad_map.h"
+#include "shared/log.h"
 
 // Functions of sources that are not in the PC build which the sources that
 // are in it name without the tests ever depending on their answer: what the
@@ -252,9 +254,10 @@ namespace savestate {
 }
 
 namespace menu {
-    // src/menu/sound.cpp: no sound.
-    void sound(int)
+    // src/menu/module.cpp: log menu sounds on PC so host tests can verify SFX parity.
+    void sound(int id)
     {
+        TM_LOG("menu: sound %d\n", id);
     }
 
 namespace select {

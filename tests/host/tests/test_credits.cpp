@@ -305,7 +305,7 @@ TEST(credits, lab_menu_utility_row_and_boot_menu_shortcut)
 
     main::setExtraHooks(NULL);
 
-    // 2. Boot Menu: Z opens Credits, D-Pad scrolls, B closes without closing Boot Menu.
+    // 2. Boot Menu: Z no longer jumps to Credits; navigate to All Modes row 22 (Credits) + A, B closes cleanly.
     gfPadStatus pads[iface::kPadCount];
     initPads(pads, 1u << 0, gfPadType::GCC);
     host::fakes::setMenuPort(0);
@@ -316,8 +316,21 @@ TEST(credits, lab_menu_utility_row_and_boot_menu_shortcut)
 
     // Neutral clears wait-release.
     menu::list::onPads(iface::kPadsSystem, pads);
-    // Press Z -> opens Credits.
+    // Z must not jump to Credits.
     pads[0].m_buttonsCurrentFrame.bits = game::kPadZ;
+    menu::list::onPads(iface::kPadsSystem, pads);
+    CHECK(!host::log::contains("drills: credits opened"));
+    pads[0].m_buttonsCurrentFrame.bits = 0;
+    menu::list::onPads(iface::kPadsSystem, pads);
+    // Navigate down 22 rows in All Modes to Credits and press A.
+    for (int i = 0; i < 22; i++)
+    {
+        pads[0].m_buttonsCurrentFrame.bits = game::kPadDDown;
+        menu::list::onPads(iface::kPadsSystem, pads);
+        pads[0].m_buttonsCurrentFrame.bits = 0;
+        menu::list::onPads(iface::kPadsSystem, pads);
+    }
+    pads[0].m_buttonsCurrentFrame.bits = game::kPadA;
     menu::list::onPads(iface::kPadsSystem, pads);
     CHECK(host::log::contains("drills: credits opened"));
     // Neutral clears wait-release inside Credits.

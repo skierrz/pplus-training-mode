@@ -30,6 +30,7 @@
 #include "menu/game/training.h"
 #include "menu/osd_quick.h"
 #include "menu/session.h"
+#include "shared/game/menu_sound.h"
 #include "shared/game/pad_map.h"
 #include "shared/interface.h"
 #include "shared/per_char_bests.h"
@@ -80,6 +81,17 @@ namespace {
     void stepFrame(gfPadStatus pads[iface::kPadCount])
     {
         menu::list::onPads(iface::kPadsSystem, pads);
+    }
+
+    void tapDown(gfPadStatus pads[iface::kPadCount], int port, int count, u32 downBtn = kDpadDown)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            setPadInput(pads[port], downBtn);
+            stepFrame(pads);
+            setPadInput(pads[port], 0);
+            stepFrame(pads);
+        }
     }
 
     void seedRecordingAndStartPath()
@@ -375,8 +387,14 @@ TEST(drill_list, browser_load_uses_new_owner_port_after_takeover)
     menu::list::attach();
     stepFrame(pads); // neutral frame clears wait-release
 
-    // Port 1 opens the recordings browser (caches port 0 on open).
+    // Port 1 opens Saved Lab Setups via All Modes row 21 (X shortcut removed).
     setPadInput(pads[0], kButtonX);
+    stepFrame(pads);
+    CHECK(!host::log::contains("browser: opened"));
+    setPadInput(pads[0], 0);
+    stepFrame(pads);
+    tapDown(pads, 0, 21);
+    setPadInput(pads[0], kButtonA);
     stepFrame(pads);
     CHECK(host::log::contains("browser: opened for port 1"));
     setPadInput(pads[0], 0);
@@ -502,22 +520,22 @@ TEST(drill_list, sideways_and_nunchuk_actions_reopen_and_selective_hiding)
     setPadInput(pads[4], 0);
     stepFrame(pads);
 
-    // Nunchuk A selects the highlighted row with stick held (down moves 0 -> 1 Combo Lab);
+    // Nunchuk A selects the highlighted row with stick held up (stays on row 0 Training Lab);
     // stick stays hidden until neutral.
     host::log::clear();
-    setPadInput(pads[4], game::kPadA | game::kPadWiiA, 0, -80);
+    setPadInput(pads[4], game::kPadA | game::kPadWiiA, 0, 80);
     stepFrame(pads);
-    CHECK(host::log::contains("drills: list closed (Combo Lab)"));
+    CHECK(host::log::contains("drills: list closed (Training Lab)"));
     CHECK_EQ(0u, pads[4].m_buttonsCurrentFrame.bits);
     CHECK_EQ(0, static_cast<int>(pads[4].m_stickY));
-    setPadInput(pads[4], 0, 0, -80);
+    setPadInput(pads[4], 0, 0, 80);
     stepFrame(pads);
     CHECK_EQ(0, static_cast<int>(pads[4].m_stickY));
     setPadInput(pads[4], 0, 0, 0);
     stepFrame(pads);
-    setPadInput(pads[4], 0, 0, -80);
+    setPadInput(pads[4], 0, 0, 80);
     stepFrame(pads);
-    CHECK_EQ(-80, static_cast<int>(pads[4].m_stickY));
+    CHECK_EQ(80, static_cast<int>(pads[4].m_stickY));
 
     // Nunchuk C alone does not reopen; C+Z reopens and hides both buttons.
     setPadInput(pads[4], game::kPadX | game::kPadNunchukC);
@@ -581,8 +599,14 @@ TEST(drill_list, wii_browser_load_writes_wii_controller_slot)
     menu::list::attach();
     stepFrame(pads); // neutral clears wait-release
 
-    // Sideways A (0x200000) opens the recordings browser.
+    // Sideways navigates down to All Modes row 21 (Saved Lab Setups) and presses 2 (confirm).
     setPadInput(pads[4], game::kPadWiiA);
+    stepFrame(pads);
+    CHECK(!host::log::contains("browser: opened"));
+    setPadInput(pads[4], 0);
+    stepFrame(pads);
+    tapDown(pads, 4, 21, game::kPadDDown);
+    setPadInput(pads[4], game::kPadA | game::kPadWii2);
     stepFrame(pads);
     CHECK(host::log::contains("browser: opened for port 5"));
     setPadInput(pads[4], 0);
@@ -716,8 +740,9 @@ TEST(drill_list, wii_disconnect_clears_release_mask_and_stick_wait)
     menu::list::attach();
     stepFrame(pads); // neutral clears wait-release
 
-    // Close the list with A held and stick tilted: both stay hidden until released.
-    setPadInput(pads[4], game::kPadA | game::kPadWiiA, 0, -80);
+    // Close the list with A held and stick tilted (up stays on row 0 Training Lab):
+    // both stay hidden until released.
+    setPadInput(pads[4], game::kPadA | game::kPadWiiA, 0, 80);
     stepFrame(pads);
     CHECK(host::log::contains("drills: list closed ("));
     CHECK_EQ(0u, pads[4].m_buttonsCurrentFrame.bits);
@@ -726,17 +751,17 @@ TEST(drill_list, wii_disconnect_clears_release_mask_and_stick_wait)
     // Disconnect port 4 for one frame while release mask and stick wait are set.
     pads[4].m_error = gfPadError::NO_CONTROLLER;
     host::fakes::setPadConnected(4, false);
-    setPadInput(pads[4], game::kPadA | game::kPadWiiA, 0, -80);
+    setPadInput(pads[4], game::kPadA | game::kPadWiiA, 0, 80);
     stepFrame(pads);
 
     // Reconnect port 4 holding the same button and stick: neither mask nor stick
     // wait may have stuck across the disconnect.
     pads[4].m_error = gfPadError::NONE;
     host::fakes::setPadConnected(4, true);
-    setPadInput(pads[4], game::kPadA | game::kPadWiiA, 0, -80);
+    setPadInput(pads[4], game::kPadA | game::kPadWiiA, 0, 80);
     stepFrame(pads);
     CHECK_EQ(static_cast<u32>(game::kPadA | game::kPadWiiA), pads[4].m_buttonsCurrentFrame.bits);
-    CHECK_EQ(-80, static_cast<int>(pads[4].m_stickY));
+    CHECK_EQ(80, static_cast<int>(pads[4].m_stickY));
     menu::list::detach();
 }
 
@@ -798,7 +823,8 @@ TEST(drill_list, browser_load_passes_recording_hazard_off_to_stage_data)
         menu::list::attach();
         stepFrame(pads);
 
-        setPadInput(pads[0], kButtonX);
+        tapDown(pads, 0, 21);
+        setPadInput(pads[0], kButtonA);
         stepFrame(pads);
         setPadInput(pads[0], 0);
         for (int i = 0; i < 4; i++)
@@ -831,7 +857,7 @@ TEST(drill_list, per_controller_footer_and_browser_labels)
     menu::list::attach();
     stepFrame(pads); // neutral clears wait-release
 
-    // GC owner draws GC footer strip, All Modes section & L/R banner pills.
+    // GC owner draws minimal 2-item GC footer strip (Select / Close), All Modes section & L/R banner pills.
     host::canvas::clear();
     menu::list::onRender(0);
     CHECK(canvasDrew("Training Mode"));
@@ -842,12 +868,10 @@ TEST(drill_list, per_controller_footer_and_browser_labels)
     CHECK(canvasDrew("Select"));
     CHECK(canvasDrew("B"));
     CHECK(canvasDrew("Close"));
-    CHECK(canvasDrew("X"));
-    CHECK(canvasDrew("Recordings"));
-    CHECK(canvasDrew("Y"));
-    CHECK(canvasDrew("Quick Setup"));
+    CHECK(!canvasDrew("Recordings"));
+    CHECK(!canvasDrew("Quick Setup"));
 
-    // Sideways Wii Remote takes over -> draws Sideways footer & -/+ banner pills immediately.
+    // Sideways Wii Remote takes over -> draws Sideways minimal footer & -/+ banner pills immediately.
     setPadInput(pads[4], game::kPadWiiA);
     stepFrame(pads);
     setPadInput(pads[4], 0);
@@ -858,10 +882,10 @@ TEST(drill_list, per_controller_footer_and_browser_labels)
     CHECK(canvasDrew("+"));
     CHECK(canvasDrew("2"));
     CHECK(canvasDrew("1"));
-    CHECK(canvasDrew("A"));
 
-    // Open recordings browser on Sideways -> Sideways badges, page pills, delete confirm.
-    setPadInput(pads[4], game::kPadWiiA);
+    // Open Saved Lab Setups via All Modes row 21 on Sideways -> Sideways badges, page pills, delete confirm.
+    tapDown(pads, 4, 21, game::kPadDDown);
+    setPadInput(pads[4], game::kPadA | game::kPadWii2);
     stepFrame(pads);
     setPadInput(pads[4], 0);
     for (int i = 0; i < 4; i++)
@@ -912,7 +936,7 @@ TEST(drill_list, per_controller_footer_and_browser_labels)
     CHECK(canvasDrew("Page 1/1"));
     CHECK(canvasDrew("+"));
 
-    // Leave browser with Nunchuk B -> boot menu shows Nunchuk footer & -/+ pills.
+    // Leave browser with Nunchuk B -> boot menu shows Nunchuk minimal footer (A/B) & -/+ pills.
     setPadInput(pads[4], game::kPadB | game::kPadWiiB);
     stepFrame(pads);
     setPadInput(pads[4], 0);
@@ -921,7 +945,7 @@ TEST(drill_list, per_controller_footer_and_browser_labels)
     menu::list::onRender(0);
     CHECK(canvasDrew("A"));
     CHECK(canvasDrew("B"));
-    CHECK(canvasDrew("C"));
+    CHECK(!canvasDrew("C"));
     menu::list::detach();
 }
 
@@ -934,29 +958,38 @@ TEST(drill_list, scenarios_page_navigation_pending_handoff_and_section_cycling)
     menu::list::attach();
     stepFrame(pads); // neutral clears wait-release
 
-    // Starts on Page 0 (All Modes, 21 curated rows: top 10 flagship spread visible on frame 1).
+    // Starts on Page 0 (All Modes, 23 rows: Training Lab, Replays, 18 curated modes, divider + 3 utility rows).
     CHECK_EQ(0, static_cast<int>(menu::session().pendingScenario));
 
-    for (int i = 0; i < 10; i++)
-    {
-        setPadInput(pads[0], kDpadDown);
-        stepFrame(pads);
-        setPadInput(pads[0], 0);
-        stepFrame(pads);
-    }
-    CHECK(host::log::contains("drills: row 1 Combo Lab"));
-    CHECK(host::log::contains("drills: row 2 Techchase"));
-    CHECK(host::log::contains("drills: row 3 Edgeguard"));
-    CHECK(host::log::contains("drills: row 4 Shield Pressure"));
-    CHECK(host::log::contains("drills: row 5 L-Cancel"));
-    CHECK(host::log::contains("drills: row 6 Wavedash"));
-    CHECK(host::log::contains("drills: row 7 Ledgedash"));
-    CHECK(host::log::contains("drills: row 8 Powershield"));
-    CHECK(host::log::contains("drills: row 9 Break the Targets!"));
-    CHECK(host::log::contains("drills: row 10 Shield Drop"));
+    tapDown(pads, 0, 22);
+    CHECK(host::log::contains("drills: row 1 Replays"));
+    CHECK(host::log::contains("drills: row 2 Combo Lab"));
+    CHECK(host::log::contains("drills: row 3 Techchase"));
+    CHECK(host::log::contains("drills: row 4 Edgeguard"));
+    CHECK(host::log::contains("drills: row 5 Shield Pressure"));
+    CHECK(host::log::contains("drills: row 6 L-Cancel"));
+    CHECK(host::log::contains("drills: row 7 Wavedash"));
+    CHECK(host::log::contains("drills: row 8 Ledgedash"));
+    CHECK(host::log::contains("drills: row 9 Powershield"));
+    CHECK(host::log::contains("drills: row 10 Break the Targets!"));
+    CHECK(host::log::contains("drills: row 11 Shield Drop"));
+    CHECK(host::log::contains("drills: row 20 Quick Setup"));
+    CHECK(host::log::contains("drills: row 21 Saved Lab Setups"));
+    CHECK(host::log::contains("drills: row 22 Credits"));
 
-    // X footer action opens Recording Browser directly, and B returns to Boot Menu.
-    setPadInput(pads[0], game::kPadX);
+    // X/Y/Z shortcuts are removed; move up 1 to Saved Lab Setups (row 21) and press A.
+    setPadInput(pads[0], game::kPadX | game::kPadY | game::kPadZ);
+    stepFrame(pads);
+    CHECK(!host::log::contains("browser: opened"));
+    CHECK(!host::log::contains("osdquick: opened"));
+    CHECK(!host::log::contains("drills: credits opened"));
+    setPadInput(pads[0], 0);
+    stepFrame(pads);
+    setPadInput(pads[0], game::kPadDUp);
+    stepFrame(pads);
+    setPadInput(pads[0], 0);
+    stepFrame(pads);
+    setPadInput(pads[0], kButtonA);
     stepFrame(pads);
     CHECK(host::log::contains("browser: opened for port 1"));
     setPadInput(pads[0], 0);
@@ -1399,7 +1432,14 @@ TEST(drill_list, y_quick_osds_patches_osd_area_in_place_without_clobbering_other
     menu::list::attach();
     stepFrame(pads);
 
+    // Open Quick Setup via All Modes row 20 + A (Y shortcut removed).
     setPadInput(pads[0], game::kPadY);
+    stepFrame(pads);
+    CHECK(!menu::osdQuick::isOpen());
+    setPadInput(pads[0], 0);
+    stepFrame(pads);
+    tapDown(pads, 0, 20);
+    setPadInput(pads[0], kButtonA);
     stepFrame(pads);
     CHECK(menu::osdQuick::isOpen());
     CHECK(host::log::contains("osdquick: opened for port 1"));
@@ -1503,8 +1543,9 @@ TEST(drill_list, y_quick_osds_blocks_edits_on_v1_and_newer_saves)
         menu::list::attach();
         stepFrame(pads);
 
-        // Open Quick OSDs with Y.
-        setPadInput(pads[0], game::kPadY);
+        // Open Quick Setup via All Modes row 20 + A.
+        tapDown(pads, 0, 20);
+        setPadInput(pads[0], kButtonA);
         stepFrame(pads);
         CHECK(menu::osdQuick::isOpen());
         setPadInput(pads[0], 0);
@@ -1649,7 +1690,7 @@ TEST(drill_list, y_quick_setup_partial_save_and_custom_presets)
     CHECK_EQ(1, static_cast<int>(main::settings().cpu.options.techTrackerOsd));
     CHECK_EQ(main::settings().osdPresets.customMask[0], (1u << 19) | (1u << 7) | main::kOsdCustomSavedBit);
 
-    // 3. Selecting Essentials in Y: Quick Setup applies Essentials OSD mask without touching Home Lab custom slots.
+    // 3. Selecting Essentials in Quick Setup applies Essentials OSD mask without touching Home Lab custom slots.
     host::fakes::reset();
     host::card::reset();
     main::loadSettings(host::fakes::block());
@@ -1662,7 +1703,8 @@ TEST(drill_list, y_quick_setup_partial_save_and_custom_presets)
     host::fakes::setTrainingSelectRunning(true);
     menu::list::attach();
     stepFrame(pads);
-    setPadInput(pads[0], game::kPadY);
+    tapDown(pads, 0, 20);
+    setPadInput(pads[0], kButtonA);
     stepFrame(pads);
     REQUIRE(menu::osdQuick::isOpen());
     setPadInput(pads[0], 0);
@@ -2024,5 +2066,78 @@ TEST(drill_list, any_port_takeover_updates_controlling_port_and_rebuilds_css)
     setPadInput(pads[2], game::kPadA);
     stepFrame(pads);
     CHECK_EQ(2, menu::training::controllingPort());
+    menu::list::detach();
+}
+
+TEST(drill_list, replays_row_launches_sq_replay_and_osd_quick_sfx)
+{
+    gfPadStatus pads[iface::kPadCount];
+    initPads(pads, 1u << 0);
+    host::fakes::setMenuPort(0);
+    host::fakes::setTrainingSelectRunning(true);
+
+    // Register a fake sqReplay sequence in simulated Wii RAM so isRam() accepts it.
+    gfSequence* sqReplay = host::mem::make<gfSequence>();
+    char* seqName = static_cast<char*>(host::mem::alloc(16));
+    strcpy(seqName, "sqReplay");
+    sqReplay->m_sequenceName = seqName;
+    gfSceneManager* mgr = gfSceneManager::getInstance();
+    mgr->m_sequences[0] = sqReplay;
+    mgr->m_sequenceCount = 1;
+
+    menu::list::attach();
+    stepFrame(pads);
+
+    // Quick Setup SFX check: subpage B plays kSoundMove, root close B plays kSoundBack.
+    tapDown(pads, 0, 20);
+    setPadInput(pads[0], kButtonA);
+    stepFrame(pads);
+    REQUIRE(menu::osdQuick::isOpen());
+    setPadInput(pads[0], 0);
+    stepFrame(pads);
+    // Move to All OSDs > (row 6) and open subpage.
+    tapDown(pads, 0, 6);
+    setPadInput(pads[0], kButtonA);
+    stepFrame(pads);
+    setPadInput(pads[0], 0);
+    stepFrame(pads);
+    host::log::clear();
+    setPadInput(pads[0], kButtonB); // back from All OSDs subpage -> kSoundMove
+    stepFrame(pads);
+    CHECK(menu::osdQuick::isOpen());
+    char wantMove[32];
+    char wantBack[32];
+    snprintf(wantMove, sizeof(wantMove), "menu: sound %d", static_cast<int>(game::kSoundMove));
+    snprintf(wantBack, sizeof(wantBack), "menu: sound %d", static_cast<int>(game::kSoundBack));
+    CHECK(host::log::contains(wantMove));
+    CHECK(!host::log::contains(wantBack));
+    setPadInput(pads[0], 0);
+    stepFrame(pads);
+    host::log::clear();
+    setPadInput(pads[0], kButtonB); // close Quick Setup root -> kSoundBack
+    stepFrame(pads);
+    CHECK(!menu::osdQuick::isOpen());
+    CHECK(host::log::contains(wantBack));
+    CHECK(!host::log::contains(wantMove));
+    setPadInput(pads[0], 0);
+    stepFrame(pads);
+
+    // Navigate back up to row 1 (Replays) and press A -> launches sqReplay.
+    for (int i = 0; i < 19; i++)
+    {
+        setPadInput(pads[0], game::kPadDUp);
+        stepFrame(pads);
+        setPadInput(pads[0], 0);
+        stepFrame(pads);
+    }
+    host::log::clear();
+    setPadInput(pads[0], kButtonA);
+    stepFrame(pads);
+    CHECK(host::log::contains("drills: launching Vault Replays"));
+    CHECK(host::log::contains("drills: list closed (Replays)"));
+    CHECK(mgr->m_nextSequence == sqReplay);
+    CHECK(mgr->m_nextScene == NULL);
+    CHECK_EQ(0, mgr->unk1);
+    CHECK_EQ(2, mgr->processStep);
     menu::list::detach();
 }

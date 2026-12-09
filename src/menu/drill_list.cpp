@@ -55,8 +55,12 @@ namespace list {
 
     enum LauncherRowKind {
         kRowLab,
+        kRowReplays,
         kRowScenario,
-        kRowSkillDrill
+        kRowSkillDrill,
+        kRowQuickSetup,
+        kRowBrowser,
+        kRowCredits
     };
 
 #ifdef __MWERKS__
@@ -82,6 +86,7 @@ namespace list {
     // Row indices referenced by section tables below (must stay 1:1 with kAllRows).
     enum {
         kIdxLab = 0,
+        kIdxReplays,
         kIdxLCancel,
         kIdxWavedash,
         kIdxLedgedash,
@@ -99,7 +104,10 @@ namespace list {
         kIdxFloorhug,
         kIdxComboBreakRush,
         kIdxFootstoolAgt,
-        kIdxItemTraining
+        kIdxItemTraining,
+        kIdxQuickSetup,
+        kIdxSavedSetups,
+        kIdxCredits
     };
 
     static const LauncherRow kAllRows[] = {
@@ -108,6 +116,11 @@ namespace list {
                 "savestates, CPU controls, frame",
                 "data, hitboxes, and recordings.",
                 "Free Lab", "All Tools", ""),
+        TM_LROW(Replays, "Replays", kRowReplays, 0,
+                "Watch saved replays in Brawl's",
+                "Vault and take control of any",
+                "fighter mid-match to practice.",
+                "Vault & SD", "Replay Takeover", "Start: Pause Menu  -  D-Left: Retry"),
         TM_LROW(LCancel, "L-Cancel", kRowSkillDrill, drills::kDrillLCancel,
                 "Drill L-cancels on whiff, hit,",
                 "and shield against a standing,",
@@ -197,16 +210,32 @@ namespace list {
                 "Practice glide tosses, AGT,",
                 "platform Z-drops, Z-catches,",
                 "and item juggling with any fighter.",
-                "1P / Dummy", "5 Focuses", "L + D-Pad Up: Focus - D-Pad Right: Give Item")
+                "1P / Dummy", "5 Focuses", "L + D-Pad Up: Focus - D-Pad Right: Give Item"),
+        TM_LROW(QuickSetup, "Quick Setup", kRowQuickSetup, 0,
+                "Toggle common OSDs, layouts,",
+                "and default lab settings before",
+                "picking fighters and a stage.",
+                "Saved to SD", "OSDs & Defaults", ""),
+        TM_LROW(SavedSetups, "Saved Lab Setups", kRowBrowser, 0,
+                "Browse saved .tmr training",
+                "recordings and setups on your",
+                "SD card and launch them directly.",
+                "SD Card", ".tmr Setups", ""),
+        TM_LROW(Credits, "Credits", kRowCredits, 0,
+                "Project+ Training Mode credits,",
+                "open-source libraries, and",
+                "community acknowledgements.",
+                "GPL-3.0", "Contributors", "")
     };
 #undef TM_LROW
 
-    // 3 clean Boot Menu tabs: All Modes (19) | Scenarios (10) | Tech & Arcade (8).
+    // 3 clean Boot Menu tabs: All Modes (23) | Scenarios (10) | Tech & Arcade (8).
     static const u8 kAllModesIndices[] = {
-        kIdxLab,         kIdxComboLab,       kIdxTechchase,   kIdxEdgeguard,     kIdxShieldPressure,
-        kIdxLCancel,     kIdxWavedash,       kIdxLedgedash,   kIdxPowershield,   kIdxComboBreakRush,
-        kIdxShieldDrop,  kIdxLedgetech,      kIdxSlideOff,    kIdxGrabDefense,   kIdxMultiHitSdi,
-        kIdxFloorhug,    kIdxFloatHover,     kIdxFootstoolAgt, kIdxItemTraining
+        kIdxLab,         kIdxReplays,        kIdxComboLab,    kIdxTechchase,     kIdxEdgeguard,
+        kIdxShieldPressure, kIdxLCancel,     kIdxWavedash,    kIdxLedgedash,     kIdxPowershield,
+        kIdxComboBreakRush, kIdxShieldDrop,  kIdxLedgetech,   kIdxSlideOff,      kIdxGrabDefense,
+        kIdxMultiHitSdi, kIdxFloorhug,       kIdxFloatHover,  kIdxFootstoolAgt,  kIdxItemTraining,
+        kIdxQuickSetup,  kIdxSavedSetups,    kIdxCredits
     };
     static const u8 kScenariosIndices[] = {
         kIdxComboLab,  kIdxTechchase,   kIdxEdgeguard, kIdxShieldPressure, kIdxShieldDrop,
@@ -562,7 +591,7 @@ namespace list {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-    static void selectRow(u32)
+    static void selectRow(u32 type)
     {
         const LauncherRow& r = current();
         if (r.kind == kRowLab)
@@ -573,6 +602,22 @@ namespace list {
             sound(game::kSoundConfirm);
             select::refreshPill();
             rebuildIfNeeded();
+            return;
+        }
+        if (r.kind == kRowReplays)
+        {
+            const char* why = training::openReplays(s_owner);
+            if (why != NULL)
+            {
+                TM_LOG("drills: replays refused (%s)\n", why);
+                sound(game::kSoundError);
+                return;
+            }
+            session().pendingScenario = 0;
+            session().drill = drills::kDrillNone;
+            TM_LOG("drills: launching Vault Replays (port %d)\n", s_owner + 1);
+            close("Replays");
+            sound(game::kSoundConfirm);
             return;
         }
         if (r.kind == kRowScenario)
@@ -598,6 +643,28 @@ namespace list {
             sound(game::kSoundConfirm);
             select::refreshPill();
             rebuildIfNeeded();
+            return;
+        }
+        if (r.kind == kRowQuickSetup)
+        {
+            sound(game::kSoundConfirm);
+            osdQuick::open(s_owner, type);
+            resetWaitRelease();
+            return;
+        }
+        if (r.kind == kRowBrowser)
+        {
+            sound(game::kSoundConfirm);
+            browser::open(s_owner, type);
+            resetWaitRelease();
+            return;
+        }
+        if (r.kind == kRowCredits)
+        {
+            sound(game::kSoundConfirm);
+            common::creditsModalOpen(s_credits, static_cast<u8>(type));
+            resetWaitRelease();
+            TM_LOG("drills: credits opened\n");
             return;
         }
         sound(game::kSoundError);
@@ -627,46 +694,6 @@ namespace list {
         keepRowVisible();
         TM_LOG("drills: row %d %s\n", s_row, rowName(current()));
         sound(game::kSoundMove);
-    }
-
-    static bool osdQuickPressed(const Raw& in)
-    {
-        if (in.type == gfPadType::GCC || in.type == gfPadType::WII_CLASSIC)
-        {
-            return (in.pressed & game::kPadY) != 0;
-        }
-        if (in.type == gfPadType::NUNCHUK)
-        {
-            return (in.pressed & game::kPadZ) != 0;
-        }
-        if (in.type == gfPadType::WIIMOTE)
-        {
-            return (in.held & game::kPadWiiMinus) != 0 && (in.held & game::kPadWiiA) != 0
-                   && (in.pressed & (game::kPadWiiMinus | game::kPadWiiA)) != 0;
-        }
-        return false;
-    }
-
-    static bool creditsPressed(const Raw& in)
-    {
-        if (in.type == gfPadType::GCC)
-        {
-            return (in.pressed & game::kPadZ) != 0;
-        }
-        if (in.type == gfPadType::WII_CLASSIC)
-        {
-            return (in.pressed & (game::kPadStart | game::kPadClassicPlus)) != 0;
-        }
-        if (in.type == gfPadType::NUNCHUK)
-        {
-            return (in.pressed & game::kPadWii1) != 0;
-        }
-        if (in.type == gfPadType::WIIMOTE)
-        {
-            return (in.held & game::kPadWiiMinus) != 0 && (in.held & game::kPadWii2) != 0
-                   && (in.pressed & (game::kPadWiiMinus | game::kPadWii2)) != 0;
-        }
-        return false;
     }
 
     static void step()
@@ -822,21 +849,6 @@ namespace list {
             rebuildIfNeeded();
             return;
         }
-        if (osdQuickPressed(in))
-        {
-            sound(game::kSoundConfirm);
-            osdQuick::open(s_owner, in.type);
-            resetWaitRelease();
-            return;
-        }
-        if (creditsPressed(in))
-        {
-            sound(game::kSoundConfirm);
-            common::creditsModalOpen(s_credits, static_cast<u8>(in.type));
-            resetWaitRelease();
-            TM_LOG("drills: credits opened\n");
-            return;
-        }
         bool pagePrev = (in.pressed & map.pagePrev) != 0 && (in.held & map.pageNext) == 0;
         bool pageNext = (in.pressed & map.pageNext) != 0 && (in.held & map.pagePrev) == 0;
         if (pagePrev)
@@ -860,12 +872,6 @@ namespace list {
         if (moveDown)
         {
             moveRow(1);
-        }
-        if (in.pressed & map.alt)
-        {
-            sound(game::kSoundConfirm);
-            browser::open(s_owner, in.type);
-            return;
         }
         if (in.pressed & map.confirm)
         {
@@ -1100,9 +1106,18 @@ namespace list {
             }
             bool selected = passMode == 2 ? true : (passMode == 0 && idx == s_row);
             float rxOff = (passMode == 2 && s_anim.openTick == 0) ? c.slidePx : rowOffPx[idx - drawStart];
+            const LauncherRow& r = rowAt(*c.sec, idx);
+            if (passMode != 2 && r.kind == kRowQuickSetup && idx > 0)
+            {
+                float divY = snapPx(y - 3.0f);
+                if (divY >= kColTop && divY < kCardBottom)
+                {
+                    gfx::fillRect(cx(kColLeft + 8.0f) + rxOff, divY, w((kColBarRight - kColLeft) - 18.0f), 1.5f,
+                                  scaleAlpha(kRowEdge, edgeA));
+                }
+            }
             gfx::Rgba col = selected ? kLabGoldInk : scaleAlpha(kText, edgeA);
-            drawFitText(c.textX + rxOff, textYForCap(y + c.capOffset, c.scale), rowName(rowAt(*c.sec, idx)), col,
-                        c.scale, c.textMaxW);
+            drawFitText(c.textX + rxOff, textYForCap(y + c.capOffset, c.scale), rowName(r), col, c.scale, c.textMaxW);
         }
     }
 
@@ -1313,22 +1328,11 @@ namespace list {
         gfx::fillRect(0.0f, kStripTop, 640.0f, 2.0f, kRowEdge);
 
         BtnGlyphs g = btnGlyphs(type);
-        const u8 kDense = kBadgeMicro | kBadgeTightGap;
-        const FooterBadgeItem items[5] = {
-            {g.ok, "Select", kBtnA, static_cast<u8>(kBadgeRound | kDense), kText},
-            {g.back, "Close", kBtnB, static_cast<u8>(kBadgeRound | kDense), kText},
-            {g.alt, "Recordings", kBtnAmber, static_cast<u8>(kBadgeRound | kDense), kText},
-            {type == gfPadType::WIIMOTE ? "-+A" : (type == gfPadType::NUNCHUK ? "Z" : "Y"), "Quick Setup", kBtnLight,
-             static_cast<u8>((type != gfPadType::WIIMOTE ? kBadgeRound : 0) | kDense), kText},
-            {type == gfPadType::WIIMOTE ? "-+2"
-                                        : (type == gfPadType::NUNCHUK ? "1"
-                                                                      : (type == gfPadType::WII_CLASSIC ? "+" : "Z")),
-             "Credits", static_cast<u8>(type == gfPadType::GCC ? kBtnZ : kBtnLight),
-             static_cast<u8>(((type == gfPadType::NUNCHUK || type == gfPadType::WII_CLASSIC) ? kBadgeRound : 0)
-                             | kDense),
-             kText}
+        const FooterBadgeItem items[2] = {
+            {g.ok, "Select", kBtnA, static_cast<u8>(kBadgeRound | kBadgeTightGap), kText},
+            {g.back, "Close", kBtnB, static_cast<u8>(kBadgeRound | kBadgeTightGap), kText}
         };
-        drawFooterBadges(cx(kColLeft), kStripCenterY, 16.0f, items, 5);
+        drawFooterBadges(cx(kColLeft), kStripCenterY, 16.0f, items, 2);
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset

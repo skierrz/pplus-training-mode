@@ -101,7 +101,7 @@ def go_to_page(emu, title, button="R"):
 
 
 def go_to_row(emu, row):
-    for _ in range(30):
+    for _ in range(32):
         now = last_row(emu)
         if now == row:
             return
@@ -109,6 +109,32 @@ def go_to_row(emu, row):
         emu.press(0, stick=DOWN if row > now else UP, frames=3, after=4)
         wait_count(emu, f"the list to move toward row {row}", r"\] drills: row ", n + 1, 120)
     raise nav.NavError(f"the list did not reach row {row} (at {last_row(emu)})")
+
+
+ALL_MODES_REPLAYS = 1
+ALL_MODES_QUICK_SETUP = 20
+ALL_MODES_SAVED_SETUPS = 21
+ALL_MODES_CREDITS = 22
+ALL_MODES_LAST_ROW = 22
+
+
+def open_all_modes_row(emu, row):
+    """Switch to All Modes, move to `row`, and press A."""
+    go_to_page(emu, "All Modes", "R")
+    go_to_row(emu, row)
+    emu.press(0, ["A"], frames=4, after=6)
+
+
+def wii_go_to_row(emu, ctrl, row, port=4):
+    """Step a Wii controller in Boot Mode Select to `row` on the active page."""
+    for _ in range(32):
+        now = last_row(emu)
+        if now == row:
+            return
+        n = count(emu, r"\] drills: row ")
+        wii_press(emu, ctrl["down"] if row > now else ctrl["up"], port=port)
+        wait_count(emu, f"wii list move toward row {row}", r"\] drills: row ", n + 1, 120)
+    raise nav.NavError(f"wii list did not reach row {row} (at {last_row(emu)})")
 
 
 def css_snapshot(emu):
@@ -166,31 +192,31 @@ def check_list_screens(emu, taken, notes):
         raise nav.NavError(f"the highlight is not on Training Lab alone (row 0 {c0}, row 1 {c1})")
 
     before = css_snapshot(emu)
-    # On All Modes (Page 0, 18 rows), step down to row 1 (Combo Lab).
+    # On All Modes (Page 0, 23 rows), step down to row 1 (Replays).
     n = count(emu, r"\] drills: row ")
     emu.press(0, ["DDOWN"], frames=4, after=10)
-    wait_count(emu, "row 1 (Combo Lab)", r"\] drills: row ", n + 1, 90)
+    wait_count(emu, "row 1 (Replays)", r"\] drills: row ", n + 1, 90)
     if last_row(emu) != 1:
         raise nav.NavError(f"expected row 1 after Down on All Modes, at {last_row(emu)}")
     path = shot(emu, taken, "drills-list-row1")
     hi0, c0 = row_highlighted(path, 0)
     hi1, c1 = row_highlighted(path, 1)
     if hi0 or not hi1:
-        raise nav.NavError(f"the highlight is not on Combo Lab alone (row 0 {c0}, row 1 {c1})")
+        raise nav.NavError(f"the highlight is not on Replays alone (row 0 {c0}, row 1 {c1})")
 
-    # Hold Down with key repeat to bottom of All Modes (row 18: Item Training) and verify clamp.
+    # Hold Down with key repeat to bottom of All Modes (row 22: Credits) and verify clamp.
     emu.hold(0, stick=DOWN)
-    emu.advance(200)
+    emu.advance(240)
     emu.neutral(0)
     emu.advance(10)
-    if last_row(emu) != 18:
-        raise nav.NavError(f"Down repeat did not reach bottom All Modes row 18, at {last_row(emu)}")
+    if last_row(emu) != ALL_MODES_LAST_ROW:
+        raise nav.NavError(f"Down repeat did not reach bottom All Modes row {ALL_MODES_LAST_ROW}, at {last_row(emu)}")
     emu.hold(0, stick=DOWN)
     emu.advance(20)
     emu.neutral(0)
     emu.advance(10)
-    if last_row(emu) != 18:
-        raise nav.NavError(f"Down at bottom row moved off row 18 to {last_row(emu)}")
+    if last_row(emu) != ALL_MODES_LAST_ROW:
+        raise nav.NavError(f"Down at bottom row moved off row {ALL_MODES_LAST_ROW} to {last_row(emu)}")
     path = shot(emu, taken, "drills-list-all-bottom")
     hi9, c9 = row_highlighted(path, 9)
     hi8, c8 = row_highlighted(path, 8)
@@ -240,30 +266,24 @@ def check_list_screens(emu, taken, notes):
     go_to_page(emu, "All Modes", "R")
     emu.advance(10)
 
-    # Inputs that would act on the character select: none may reach it.
+    # Alt buttons X/Y/Z/START must NOT jump screens or leak to CSS.
     for buttons in (["X"], ["Y"], ["Z"], ["START"]):
-        if buttons == ["X"]:
-            # X opens Recordings browser over the list; B goes back to it.
-            n = count(emu, r"\] browser: (opened|closed)")
-            emu.press(0, buttons, frames=4, after=6)
-            emu.wait_for("the recordings browser", lambda: count(emu, r"\] browser: (opened|closed)") >= n + 1, 60,
-                         every=2)
-            emu.press(0, ["B"], frames=4, after=6)
-            emu.wait_for("the drill list again", lambda: count(emu, r"\] browser: (opened|closed)") >= n + 2, 60,
-                         every=2)
-        elif buttons == ["Y"]:
-            # Y opens Quick OSDs over the list; B returns to the boot menu.
-            n = count(emu, r"\] osdquick: (opened|closed)")
-            emu.press(0, buttons, frames=4, after=6)
-            emu.wait_for("Quick OSDs screen", lambda: count(emu, r"\] osdquick: (opened|closed)") >= n + 1, 60,
-                         every=2)
-            emu.advance(8)
-            shot(emu, taken, "drills-osd-quick")
-            emu.press(0, ["B"], frames=4, after=6)
-            emu.wait_for("the drill list after Quick OSDs", lambda: count(emu, r"\] osdquick: (opened|closed)") >= n + 2,
-                         60, every=2)
-        else:
-            emu.press(0, buttons, frames=4, after=6)
+        emu.press(0, buttons, frames=4, after=6)
+    # Quick Setup and Saved Lab Setups open cleanly from All Modes utility rows + A.
+    n = count(emu, r"\] osdquick: (opened|closed)")
+    open_all_modes_row(emu, ALL_MODES_QUICK_SETUP)
+    emu.wait_for("Quick OSDs screen", lambda: count(emu, r"\] osdquick: (opened|closed)") >= n + 1, 60, every=2)
+    emu.advance(8)
+    shot(emu, taken, "drills-osd-quick")
+    emu.press(0, ["B"], frames=4, after=6)
+    emu.wait_for("the drill list after Quick OSDs", lambda: count(emu, r"\] osdquick: (opened|closed)") >= n + 2,
+                 60, every=2)
+    n = count(emu, r"\] browser: (opened|closed)")
+    open_all_modes_row(emu, ALL_MODES_SAVED_SETUPS)
+    emu.wait_for("Saved Lab Setups browser", lambda: count(emu, r"\] browser: (opened|closed)") >= n + 1, 60,
+                 every=2)
+    emu.press(0, ["B"], frames=4, after=6)
+    emu.wait_for("the drill list again", lambda: count(emu, r"\] browser: (opened|closed)") >= n + 2, 60, every=2)
     emu.hold(0, stick=(228, 128))
     emu.advance(30)
     emu.hold(0, stick=(28, 200))
@@ -617,15 +637,17 @@ def check_wii_controller(emu, state, notes, label, ext, pad_type, controls, expe
     wii_press(emu, controls["page_prev"])
     wait_count(emu, f"{label} to return to All Modes page", r"\] drills: page All Modes", n_page + 1, 90)
 
-    # Open and leave the recordings browser.
+    # Open and leave Saved Lab Setups browser via All Modes row 21 + confirm.
     state["step"] = f"wii ({label}): open and leave recordings browser"
+    wii_go_to_row(emu, controls, ALL_MODES_SAVED_SETUPS)
     n_open = count(emu, r"\] browser: opened for port 5")
-    wii_press(emu, controls["browser"])
+    wii_press(emu, controls["confirm"])
     wait_count(emu, f"{label} to open recordings browser", r"\] browser: opened for port 5", n_open + 1, 120)
     emu.advance(10)
     n_bclose = count(emu, r"\] browser: closed")
     wii_press(emu, controls["back"])
     wait_count(emu, f"{label} to leave recordings browser", r"\] browser: closed", n_bclose + 1, 120)
+    wii_go_to_row(emu, controls, 0)
 
     if css_snapshot(emu) != before:
         raise nav.NavError(f"{label}: character select changed while list/browser was open:\n"
@@ -1030,10 +1052,11 @@ def run_wii_start_paused(emu, notes, state):
     emu.advance(20)
     wii_set_extension(emu, "none", PAD_TYPE_WIIMOTE)
 
-    # Open recordings browser with sideways A, load the Start Paused recording with sideways 2.
+    # Open Saved Lab Setups browser via All Modes row 21 + sideways 2, load recording with sideways 2.
     state["step"] = "wii-record: import Start Paused recording via browser"
+    wii_go_to_row(emu, sideways, ALL_MODES_SAVED_SETUPS)
     n_open = count(emu, r"\] browser: opened for port 5")
-    wii_press(emu, sideways["browser"])
+    wii_press(emu, sideways["confirm"])
     wait_count(emu, "browser opened (wii-record)", r"\] browser: opened for port 5", n_open + 1, 120)
     emu.advance(90)  # let async header read finish
     n_start = count(emu, r"\] browser: starting 260102-030405\.tmr")
@@ -1156,14 +1179,16 @@ def run_wii_inmatch(emu, notes, state, taken):
     emu.advance(12)
     taken.append(emu.screenshot("wii-list-sideways"))
 
+    wii_go_to_row(emu, sideways, ALL_MODES_SAVED_SETUPS)
     n_bopen = count(emu, r"\] browser: opened for port 5")
-    wii_press(emu, sideways["browser"])
+    wii_press(emu, sideways["confirm"])
     wait_count(emu, "wii-inmatch: browser open (Sideways)", r"\] browser: opened for port 5", n_bopen + 1, 120)
     emu.advance(20)
     taken.append(emu.screenshot("wii-browser-sideways"))
     n_bclose = count(emu, r"\] browser: closed")
     wii_press(emu, sideways["back"])
     wait_count(emu, "wii-inmatch: browser close (Sideways)", r"\] browser: closed", n_bclose + 1, 120)
+    wii_go_to_row(emu, sideways, 0)
     emu.advance(10)
 
     # Enter Training Lab (Mario vs Fox on FD).

@@ -1389,12 +1389,12 @@ namespace osdQuick {
                 s_anim.hasCursor = 0;
                 s_anim.hasScroll = 0;
                 startSlide(5, -1);
-                        sound(game::kSoundBack);
+                sound(game::kSoundMove);
                 return;
             }
             flushChanges();
             s_open = false;
-            sound(game::kSoundMove);
+            sound(game::kSoundBack);
             TM_LOG("osdquick: closed\n");
         }
     }
