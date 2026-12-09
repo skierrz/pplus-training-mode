@@ -87,7 +87,7 @@ namespace browser {
         "Damaged",
         "%s (Costume %u) vs %s (Costume %u)",
         "%s, %u-%02u-%02u %02u:%02u, %s",
-        "%u Slots  P1: %s  CPU: %s",
+        "%u %s  P1: %s  CPU: %s",
         "Saved Lab Setups",
         "  From Match Replay"
     };
@@ -862,7 +862,8 @@ namespace browser {
             char cpu[24];
             slotsText(hmn, sizeof(hmn), hMask);
             slotsText(cpu, sizeof(cpu), cMask);
-            snprintf(line, sizeof(line), btext(kBtSlotsFmt), static_cast<unsigned>(slotTotal), hmn, cpu);
+            snprintf(line, sizeof(line), btext(kBtSlotsFmt), static_cast<unsigned>(slotTotal),
+                     slotTotal == 1u ? "Slot" : "Slots", hmn, cpu);
             descLine(2, line, kLabDescText, dy);
         }
         snprintf(line, sizeof(line), "File %s", e.file);

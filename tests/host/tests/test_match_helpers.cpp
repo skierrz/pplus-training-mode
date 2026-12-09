@@ -553,7 +553,7 @@ TEST(names, menu_strings_roundtrip_and_detached_safety)
     CHECK_STR("Max OSDs", menu::menuStrNth(menu::kMs_oq_subNames, 1));
     CHECK_STR("Still reading the card...", menu::menuStrNth(menu::kMs_browser, 0));
     CHECK_STR("No saved lab setups found on the SD card.", menu::menuStrNth(menu::kMs_browser, 8));
-    CHECK_STR("%u Slots  P1: %s  CPU: %s", menu::menuStrNth(menu::kMs_browser, 16));
+    CHECK_STR("%u %s  P1: %s  CPU: %s", menu::menuStrNth(menu::kMs_browser, 16));
 
     // Every compressed Credits string matches credits_modal.h verbatim.
     CHECK_STR(TM_CREDITS_TITLE, menu::menuStrNth(menu::kMs_credits, 0));
