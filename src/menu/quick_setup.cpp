@@ -686,6 +686,17 @@ namespace quickSetup {
         s_data.techTrackerOsd = static_cast<s8>((mask >> 19) & 1u);
         s_data.rarOsd = static_cast<u8>((mask >> 20) & 1u);
         s_data.bReverseOsd = static_cast<u8>((mask >> 21) & 1u);
+        if (mask != 0u)
+        {
+            Settings* live = liveSettings();
+            if (live != NULL)
+            {
+                for (int i = 0; i < main::kDrillOsdSlotCount; i++)
+                {
+                    live->drillOsds.slots[i].mutedMask &= ~mask;
+                }
+            }
+        }
     }
 
 #pragma dont_inline on

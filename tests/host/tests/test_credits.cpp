@@ -129,6 +129,8 @@ TEST(credits, verbatim_attributions)
     CHECK(std::strstr(all, "Brawl disassembly & documentation") != NULL);
     CHECK(std::strstr(all, "Brawl Online & Brawlback") != NULL);
     CHECK(std::strstr(all, "sarahkittyy & the Brawlback team") != NULL);
+    CHECK(std::strstr(all, "Ethical Melee Unlocked") != NULL);
+    CHECK(std::strstr(all, "0xburn - Replay Takeover HUD (GPL-2.0-or-later)") != NULL);
 }
 
 TEST(credits, scroll_clamping_and_open_close_transitions)
