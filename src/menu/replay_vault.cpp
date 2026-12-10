@@ -40,8 +40,6 @@
 #include "shared/replay_bridge.h"
 #include "stub/load_policy_core.h"
 
-extern "C" void CXUncompressLZ(const void* src, void* dst);
-
 namespace tm {
 namespace menu {
 namespace replayVault {
@@ -111,6 +109,7 @@ namespace replayVault {
         char pat[kPathCap];
         char full[kPathCap];
         char subdirs[kMaxSubdirs][kSubdirCap];
+        ReplayEntry swapTmp;
     };
 
     struct VaultState {
@@ -328,6 +327,10 @@ namespace replayVault {
         }
         do
         {
+            if ((static_cast<u8>(lb->e._flag) & 0x10u) != 0u || lb->e.size <= 0)
+            {
+                continue;
+            }
             bool hasLfn = lb->e.name[0] != '\0';
             const char* name = hasLfn ? lb->e.name : lb->e.shortname;
             u32 cap = hasLfn ? 255u : static_cast<u32>(sizeof(lb->e.shortname));
@@ -367,6 +370,10 @@ namespace replayVault {
         {
             do
             {
+                if ((static_cast<u8>(lb->e._flag) & 0x10u) == 0u)
+                {
+                    continue;
+                }
                 bool hasLfn = lb->e.name[0] != '\0';
                 const char* name = hasLfn ? lb->e.name : lb->e.shortname;
                 u32 cap = hasLfn ? 255u : static_cast<u32>(sizeof(lb->e.shortname));
@@ -427,24 +434,23 @@ namespace replayVault {
             {
                 base[--bl] = '\0';
             }
-            char modRep[64];
-            if (snprintf(modRep, sizeof(modRep), "%s/replays", base) > 0)
+            char modPath[64];
+            if (snprintf(modPath, sizeof(modPath), "%s/replays", base) > 0)
             {
-                scanRoot(modRep, kSrcBrawlback, lb);
+                scanRoot(modPath, kSrcBrawlback, lb);
             }
-            char modRp[64];
-            if (snprintf(modRp, sizeof(modRp), "%s/rp", base) > 0)
+            if (snprintf(modPath, sizeof(modPath), "%s/rp", base) > 0)
             {
-                scanRoot(modRp, kSrcSd, lb);
+                scanRoot(modPath, kSrcSd, lb);
             }
         }
         scanRoot("/Project+/replays", kSrcBrawlback, lb);
         scanRoot("/replays", kSrcBrawlback, lb);
         scanRoot("/Project+/rp", kSrcSd, lb);
         scanRoot("/private/wii/app/RSBE/rp", kSrcWiiSd, lb);
-        free(lb);
 
-        // Sort entries newest-first by folder (descending), then filename (descending).
+        // Sort entries newest-first by folder (descending), then filename (descending),
+        // reusing heap ListBuf::swapTmp to keep scanSdReplays's PPC stack frame shallow.
         for (int i = 0; i < s_v->count; i++)
         {
             for (int j = i + 1; j < s_v->count; j++)
@@ -458,12 +464,13 @@ namespace replayVault {
                 }
                 if (cmp > 0)
                 {
-                    ReplayEntry tmp = s_v->entries[i];
+                    lb->swapTmp = s_v->entries[i];
                     s_v->entries[i] = s_v->entries[j];
-                    s_v->entries[j] = tmp;
+                    s_v->entries[j] = lb->swapTmp;
                 }
             }
         }
+        free(lb);
         TM_LOG("vault: scanned %d SD replay(s)\n", s_v->count);
     }
 
@@ -502,7 +509,7 @@ namespace replayVault {
         // Walk first few chunks to find INFO (usually right at hdrSize).
         u32 off = fhdr.hdrSize;
         bool ok = false;
-        for (int tries = 0; tries < 4 && off + brep::kChunkHdrSize <= e.fileSize; tries++)
+        for (int tries = 0; tries < 4 && off <= e.fileSize && brep::kChunkHdrSize <= e.fileSize - off; tries++)
         {
             u8 chBuf[brep::kChunkHdrSize];
             if (FAFseek(fh, static_cast<s32>(off), 0) != 0
@@ -517,8 +524,8 @@ namespace replayVault {
             {
                 break;
             }
-            if (brep::tagEquals(ch.tag, "INFO") && ch.storedLen <= kInfoMaxStored && ch.rawLen <= kInfoMaxRaw
-                && ch.rawLen > 0u)
+            if (brep::tagEquals(ch.tag, "INFO") && ch.storedLen > 0u && ch.storedLen <= kInfoMaxStored
+                && ch.rawLen > 0u && ch.rawLen <= kInfoMaxRaw)
             {
                 u8* comp = static_cast<u8*>(gfHeapManager::alloc(Heaps::MenuResource, ch.storedLen));
                 u8* raw = static_cast<u8*>(gfHeapManager::alloc(Heaps::MenuResource, ch.rawLen));
@@ -610,13 +617,16 @@ namespace replayVault {
         {
             const u8* dec = fileBuf + replay::kBinOuterHdrSize;
             u32 decLen = hdr.decompLen;
+            bool decOk = true;
             if (hdr.isLz11 != 0u)
             {
-                CXUncompressLZ(fileBuf + replay::kBinOuterHdrSize, decBuf);
+                decOk = replay::binLz11Decompress(fileBuf + replay::kBinOuterHdrSize, hdr.compLen, decBuf,
+                                                  hdr.decompLen, decLen)
+                        && decLen == hdr.decompLen;
                 dec = decBuf;
             }
             replay::BinMeta meta;
-            if (replay::binParseDecompressedMeta(dec, decLen, meta))
+            if (decOk && replay::binParseDecompressedMeta(dec, decLen, meta))
             {
                 e.stageKind = meta.stageKind;
                 e.frameCount = meta.frameCount;
@@ -692,10 +702,16 @@ namespace replayVault {
                     u32 tableOff = sizeof(storage::FileHeader) + sizeof(storage::SettingsHead);
                     const storage::AreaEntry* areas =
                         reinterpret_cast<const storage::AreaEntry*>(s_v->cardBuf + tableOff);
-                    for (u16 i = 0u; i < head->areaCount; i++)
+                    u32 maxAreas = (s_v->cardSize > tableOff)
+                                       ? (s_v->cardSize - tableOff) / static_cast<u32>(sizeof(storage::AreaEntry))
+                                       : 0u;
+                    u32 areaCnt = static_cast<u32>(head->areaCount) < maxAreas ? static_cast<u32>(head->areaCount)
+                                                                               : maxAreas;
+                    for (u32 i = 0u; i < areaCnt; i++)
                     {
                         if (areas[i].id == storage::kAreaControls && areas[i].used > kControlsTakeoverField
-                            && areas[i].offset + kControlsTakeoverField < s_v->cardSize)
+                            && areas[i].offset < s_v->cardSize
+                            && kControlsTakeoverField < s_v->cardSize - areas[i].offset)
                         {
                             s_v->takeoverOn = (s_v->cardBuf[areas[i].offset + kControlsTakeoverField] != 0u);
                             break;
@@ -726,10 +742,14 @@ namespace replayVault {
             u32 tableOff = sizeof(storage::FileHeader) + sizeof(storage::SettingsHead);
             const storage::AreaEntry* areas =
                 reinterpret_cast<const storage::AreaEntry*>(s_v->cardBuf + tableOff);
-            for (u16 i = 0u; i < head->areaCount; i++)
+            u32 maxAreas = (s_v->cardSize > tableOff)
+                               ? (s_v->cardSize - tableOff) / static_cast<u32>(sizeof(storage::AreaEntry))
+                               : 0u;
+            u32 areaCnt = static_cast<u32>(head->areaCount) < maxAreas ? static_cast<u32>(head->areaCount) : maxAreas;
+            for (u32 i = 0u; i < areaCnt; i++)
             {
                 if (areas[i].id == storage::kAreaControls && areas[i].used > kControlsTakeoverField
-                    && areas[i].offset + kControlsTakeoverField < s_v->cardSize)
+                    && areas[i].offset < s_v->cardSize && kControlsTakeoverField < s_v->cardSize - areas[i].offset)
                 {
                     s_v->cardBuf[areas[i].offset + kControlsTakeoverField] = val;
                     storage::FileHeader* fh = reinterpret_cast<storage::FileHeader*>(s_v->cardBuf);
@@ -811,12 +831,15 @@ namespace replayVault {
         {
             const u8* dec = fileBuf + replay::kBinOuterHdrSize;
             u32 decLen = hdr.decompLen;
+            bool decOk = true;
             if (hdr.isLz11 != 0u)
             {
-                CXUncompressLZ(fileBuf + replay::kBinOuterHdrSize, decBuf);
+                decOk = replay::binLz11Decompress(fileBuf + replay::kBinOuterHdrSize, hdr.compLen, decBuf,
+                                                  hdr.decompLen, decLen)
+                        && decLen == hdr.decompLen;
                 dec = decBuf;
             }
-            if (decLen > replay::kBinWrapperLen + 4u
+            if (decOk && decLen > replay::kBinWrapperLen + 4u
                 && dec[replay::kBinWrapperLen + 0u] == 'P' && dec[replay::kBinWrapperLen + 1u] == 'R'
                 && dec[replay::kBinWrapperLen + 2u] == '0' && dec[replay::kBinWrapperLen + 3u] == '5')
             {
@@ -912,7 +935,7 @@ namespace replayVault {
         u32 off = fhdr.hdrSize;
         u32 setpOff = 0u, setpStored = 0u, setpRaw = 0u, setpFlags = 0u, setpCrc = 0u;
         u32 firstFrmsOff = 0u;
-        while (off + brep::kChunkHdrSize <= e.fileSize)
+        while (off <= e.fileSize && brep::kChunkHdrSize <= e.fileSize - off)
         {
             u8 chBuf[brep::kChunkHdrSize];
             if (FAFseek(fh, static_cast<s32>(off), 0) != 0
@@ -1361,6 +1384,66 @@ namespace replayVault {
         drawFooterBadges(cx(left43 + 14.0f), stripTop + stripH * 0.5f, 15.0f, items, 2);
     }
 
+    static void drawDrawerDetail(float descX, float dY0, float dY1, float descMaxW, float pScale)
+    {
+        if (s_v->notice[0] != '\0')
+        {
+            drawFitText(descX, dY0, s_v->notice, s_v->noticeError ? kHudRed : kLabFocusGold, pScale, descMaxW);
+            return;
+        }
+        if (s_v->count <= 0)
+        {
+            return;
+        }
+        const ReplayEntry& e = s_v->entries[s_v->row];
+        char line0[96];
+        char line1[96];
+        if (e.state == kStateReady)
+        {
+            char tags[56];
+            tags[0] = '\0';
+            u32 pos = 0u;
+            for (int p = 0; p < 4; p++)
+            {
+                if ((e.activeMask & (1u << p)) != 0u && e.tag[p][0] != '\0')
+                {
+                    int wn = snprintf(tags + pos, sizeof(tags) - pos, "%sP%d: %s", pos > 0u ? "  " : "", p + 1,
+                                      e.tag[p]);
+                    if (wn > 0 && pos + static_cast<u32>(wn) < sizeof(tags))
+                    {
+                        pos += static_cast<u32>(wn);
+                    }
+                }
+            }
+            if (tags[0] != '\0')
+            {
+                snprintf(line0, sizeof(line0), "%s - %s", stageName(e.stageKind), tags);
+            }
+            else
+            {
+                snprintf(line0, sizeof(line0), "%s", stageName(e.stageKind));
+            }
+        }
+        else if (e.state == kStateWiiEncrypted)
+        {
+            copyShortStr(line0, sizeof(line0), "Encrypted Wii Vault export - open on the native SD tab.");
+        }
+        else
+        {
+            copyShortStr(line0, sizeof(line0), baseNameOf(e.path));
+        }
+        if (e.folder[0] != '\0')
+        {
+            snprintf(line1, sizeof(line1), "%s - %s", e.folder, baseNameOf(e.path));
+        }
+        else
+        {
+            copyShortStr(line1, sizeof(line1), baseNameOf(e.path));
+        }
+        drawFitText(descX, dY0, line0, kText, pScale, descMaxW);
+        drawFitText(descX, dY1, line1, kLabMutedText, pScale, descMaxW);
+    }
+
     static void drawDrawer()
     {
         float scale = scaleForCap(kRowCap);
@@ -1447,60 +1530,7 @@ namespace replayVault {
         float descMaxW = w(inR43 - inL43 - 2.0f * kFibPad);
         float dY0 = textYForCap(kRowsBandBottom + dy + 8.0f, pScale);
         float dY1 = textYForCap(kRowsBandBottom + dy + 23.0f, pScale);
-        if (s_v->notice[0] != '\0')
-        {
-            drawFitText(descX, dY0, s_v->notice, s_v->noticeError ? kHudRed : kLabFocusGold, pScale, descMaxW);
-        }
-        else if (s_v->count > 0)
-        {
-            const ReplayEntry& e = s_v->entries[s_v->row];
-            char line0[96];
-            char line1[96];
-            if (e.state == kStateReady)
-            {
-                char tags[56];
-                tags[0] = '\0';
-                u32 pos = 0u;
-                for (int p = 0; p < 4; p++)
-                {
-                    if ((e.activeMask & (1u << p)) != 0u && e.tag[p][0] != '\0')
-                    {
-                        int wn = snprintf(tags + pos, sizeof(tags) - pos, "%sP%d: %s", pos > 0u ? "  " : "", p + 1,
-                                          e.tag[p]);
-                        if (wn > 0 && pos + static_cast<u32>(wn) < sizeof(tags))
-                        {
-                            pos += static_cast<u32>(wn);
-                        }
-                    }
-                }
-                if (tags[0] != '\0')
-                {
-                    snprintf(line0, sizeof(line0), "%s - %s", stageName(e.stageKind), tags);
-                }
-                else
-                {
-                    snprintf(line0, sizeof(line0), "%s", stageName(e.stageKind));
-                }
-            }
-            else if (e.state == kStateWiiEncrypted)
-            {
-                copyShortStr(line0, sizeof(line0), "Encrypted Wii Vault export - open on the native SD tab.");
-            }
-            else
-            {
-                copyShortStr(line0, sizeof(line0), baseNameOf(e.path));
-            }
-            if (e.folder[0] != '\0')
-            {
-                snprintf(line1, sizeof(line1), "%s - %s", e.folder, baseNameOf(e.path));
-            }
-            else
-            {
-                copyShortStr(line1, sizeof(line1), baseNameOf(e.path));
-            }
-            drawFitText(descX, dY0, line0, kText, pScale, descMaxW);
-            drawFitText(descX, dY1, line1, kLabMutedText, pScale, descMaxW);
-        }
+        drawDrawerDetail(descX, dY0, dY1, descMaxW, pScale);
 
         // Minimal cohesive footer.
         float fy = kFootTop + dy + kFibHair + (inBot - (kFootTop + dy + kFibHair)) * 0.5f;
@@ -1512,33 +1542,23 @@ namespace replayVault {
         u32 zFlags = isWiiBasic ? kBadgeRound : 0u;
         const char* tkText = s_v->takeoverOn ? "Takeover: ON" : "Takeover: OFF";
         gfx::Rgba tkCol = s_v->takeoverOn ? kLabFocusGold : kLabMutedText;
+        FooterBadgeItem foot[4];
+        int footN = 0;
+        if (s_v->count > 0)
+        {
+            FooterBadgeItem playItem = {g.ok, "Play", kBtnA, kBadgeRound, kLabMutedText};
+            foot[footN++] = playItem;
+        }
+        FooterBadgeItem tkItem = {zGlyph, tkText, zCol, zFlags, tkCol};
+        foot[footN++] = tkItem;
+        FooterBadgeItem backItem = {g.back, "Back", kBtnB, kBadgeRound, kLabMutedText};
+        foot[footN++] = backItem;
         if (s_v->count > kPageRows)
         {
-            const FooterBadgeItem foot[4] = {
-                {g.ok, "Play", kBtnA, kBadgeRound, kLabMutedText},
-                {zGlyph, tkText, zCol, zFlags, tkCol},
-                {g.back, "Back", kBtnB, kBadgeRound, kLabMutedText},
-                {g.pagePair, "Page", kBtnLight, 0, kLabMutedText}
-            };
-            drawFooterBadges(fx, fy, 16.0f, foot, 4);
+            FooterBadgeItem pageItem = {g.pagePair, "Page", kBtnLight, 0, kLabMutedText};
+            foot[footN++] = pageItem;
         }
-        else if (s_v->count > 0)
-        {
-            const FooterBadgeItem foot[3] = {
-                {g.ok, "Play", kBtnA, kBadgeRound, kLabMutedText},
-                {zGlyph, tkText, zCol, zFlags, tkCol},
-                {g.back, "Back", kBtnB, kBadgeRound, kLabMutedText}
-            };
-            drawFooterBadges(fx, fy, 16.0f, foot, 3);
-        }
-        else
-        {
-            const FooterBadgeItem foot[2] = {
-                {zGlyph, tkText, zCol, zFlags, tkCol},
-                {g.back, "Back", kBtnB, kBadgeRound, kLabMutedText}
-            };
-            drawFooterBadges(fx, fy, 16.0f, foot, 2);
-        }
+        drawFooterBadges(fx, fy, 16.0f, foot, footN);
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset

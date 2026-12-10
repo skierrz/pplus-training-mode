@@ -762,9 +762,9 @@ FILE_RULES = {
         _fit_rule(lambda l: l.func == "sourceLabel", 12.0, 140.0),
         _fit_rule(lambda l: l.func == "drawVaultRows", 12.0, 180.0),
         _fit_rule(lambda l: l.func == "drawStockStrip", 8.5, 160.0),
-        _squeeze_rule(lambda l: l.func == "drawDrawer" and l.name == "snprintf" and l.arg == 2,
+        _squeeze_rule(lambda l: l.func in ("drawDrawer", "drawDrawerDetail") and l.name == "snprintf" and l.arg == 2,
                       8.5, 504.0, buf=96.0),
-        _squeeze_rule(lambda l: l.func == "drawDrawer", 8.5, 504.0),
+        _squeeze_rule(lambda l: l.func in ("drawDrawer", "drawDrawerDetail"), 8.5, 504.0),
     ],
 }
 
