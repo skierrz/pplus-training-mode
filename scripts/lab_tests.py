@@ -638,12 +638,16 @@ class Lab:
                 self.tap(stick=stick)
         raise LabError(f"value at +{offset:#x} stuck at {self.setting(offset, True)}, wanted {target}")
 
-    def set_choice(self, offset, target, limit=40):
+    def set_choice(self, offset, target, limit=40, order=None):
         for _ in range(limit):
             v = self.setting(offset)
             if v == target:
                 return
-            self.tap(stick=RIGHT if target > v else LEFT)
+            if order is not None and v in order and target in order:
+                stick = RIGHT if order.index(target) > order.index(v) else LEFT
+            else:
+                stick = RIGHT if target > v else LEFT
+            self.tap(stick=stick)
         raise LabError(f"choice at +{offset:#x} stuck at {self.setting(offset)}, wanted {target}")
 
     def toggle_on(self, offset):
