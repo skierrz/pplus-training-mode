@@ -1937,7 +1937,7 @@ def run_cat8(rel):
             hpos = len(emu.log_text())
             DT.wii_press(emu, ctrl["down"], port=4)
             emu.advance(8)
-            DT.wii_go_to_row(emu, ctrl, DT.ALL_MODES_CREDITS, port=4)
+            DT.wii_go_to_row(emu, DT.ALL_MODES_CREDITS, ctrl)
             # Open Credits modal via explicit row confirm on every Wii controller.
             c_open_pos = len(emu.log_text())
             DT.wii_press(emu, ctrl["confirm"], port=4)
