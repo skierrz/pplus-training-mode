@@ -178,13 +178,15 @@ namespace extra {
         return false;
     }
 
+    enum { kMaxRecoveryStates = cpu::kMaxSlots * 2 };
+
     void pplusRecoveryAttach()
     {
         freeNetPtr(s_states);
-        s_states = allocNetArray<RecoveryState>(cpu::kMaxSlots);
+        s_states = allocNetArray<RecoveryState>(kMaxRecoveryStates);
         if (s_states != NULL)
         {
-            for (int i = 0; i < cpu::kMaxSlots; i++)
+            for (int i = 0; i < kMaxRecoveryStates; i++)
             {
                 recoveryStateReset(s_states[i]);
             }
@@ -205,7 +207,7 @@ namespace extra {
         }
         if (playerNo < 0)
         {
-            for (int i = 0; i < cpu::kMaxSlots; i++)
+            for (int i = 0; i < kMaxRecoveryStates; i++)
             {
                 recoveryStateReset(s_states[i]);
             }
@@ -213,7 +215,8 @@ namespace extra {
         }
         if (playerNo < cpu::kMaxSlots)
         {
-            recoveryStateReset(s_states[playerNo]);
+            recoveryStateReset(s_states[playerNo * 2]);
+            recoveryStateReset(s_states[playerNo * 2 + 1]);
         }
     }
 
@@ -326,7 +329,8 @@ namespace extra {
 
         s_rng ^= game::frameCounter() * 0x9E3779B9u;
         RecoveryOutput recOut;
-        stepRecovery(in, s_states[who.playerNo], s_rng, recOut);
+        int stateIdx = who.playerNo * 2 + (who.sub ? 1 : 0);
+        stepRecovery(in, s_states[stateIdx], s_rng, recOut);
         if (!recOut.active)
         {
             return false;

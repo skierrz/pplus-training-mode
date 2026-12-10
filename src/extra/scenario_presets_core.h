@@ -867,6 +867,7 @@ namespace extra {
         float cpuSpawnY;
 
         u32 resetCount;
+        u32 autoResetRepDone;
         u32 completionCount;
         u32 shieldHitCount;
         u32 oosPunishCount;
@@ -1308,7 +1309,7 @@ namespace extra {
     // completionCount / resetCount deltas for Edgeguard and the 5 pass/fail scenarios.
     // Returns true if techBest or scenarioBest improved.
     inline bool scenarioSyncStreakAfterStep(ScenarioState& st, u8 prevPreset, u32 prevCompletions, u32 prevResets,
-                                            u16 prevTechBest, u16 prevScenarioBest)
+                                            u16 prevTechBest, u16 prevScenarioBest, u32 prevAutoDone = 0xFFFFFFFFu)
     {
         if (st.activePreset != prevPreset)
         {
@@ -1332,7 +1333,9 @@ namespace extra {
                 st.scenarioRepArmed = true;
                 st.scenarioRepCleared = true;
             }
-            if (st.resetCount > prevResets)
+            bool repEnded = (st.resetCount > prevResets)
+                            || (prevAutoDone != 0xFFFFFFFFu && st.autoResetRepDone > prevAutoDone);
+            if (repEnded)
             {
                 if (st.scenarioRepArmed && !st.scenarioRepCleared && !st.sdiNoContest)
                 {

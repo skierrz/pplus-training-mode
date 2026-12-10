@@ -81,11 +81,18 @@ namespace extra {
         cpuEmit(out, decodeBtn(btnKind), toward * i2fScale(sx20, 0.05f), i2fScale(sy20, 0.05f));
     }
 
-    // 0 = Nair, 1 = Fair, 2 = Uair, 3 = Dair
+    // 0 = Nair, 1 = Fair, 2 = Uair, 3 = Dair, 4 = Bair
     static void emitAirAtk(ScenarioCpuOutput& out, u8 dir, float lr)
     {
         if (dir == 0) out.buttons = cpu::button::kAttack;
-        else cpuCStick(out, dir == 1 ? lr : 0.0f, dir == 2 ? 1.0f : (dir == 3 ? -1.0f : 0.0f));
+        else cpuCStick(out, dir == 1 ? lr : (dir == 4 ? -lr : 0.0f), dir == 2 ? 1.0f : (dir == 3 ? -1.0f : 0.0f));
+    }
+
+    static bool isRecoveryApproachStatus(int s)
+    {
+        return s == game::kStatusSpecialHi || s == game::kStatusSpecialS
+               || (s >= 0x117 && s < 0x130) // PKT2, teleports, Cypher, R.O.B. boost, Float/Hover
+               || (s >= 0x84 && s <= 0x88); // Glides (Meta Knight, Charizard, Pit)
     }
 
     static float stickDivClamp(float num, float div, float lim)
@@ -305,18 +312,29 @@ namespace extra {
                 if (in.cpuAir) out.stickX = stickDivClamp(in.hmnX - in.cpuX, 9.0f, 1.0f);
                 else cpuSetPhase(st, 6);
             }
+            else if (st.phase == 6 && !in.cpuAir && cpuGndAct && in.hmnHitstun == 0 && ++st.timer >= 36)
+            {
+                cpuResetPhase(st, 24, true);
+            }
             return;
         }
 
         if (in.sdiPreset == kSdiPresetLucasUsmash && in.sdiLucasSetup == kSdiLucasDairConfirm)
         {
             if (tickCooldown(st) || cpuWaitDelay(st, in.rng, 8, 16)) return;
-            if (stepShDairFastfall(in, st, out, dx, absDx, toward, 10.5f, 0.70f, 0.1f) && st.phase == 4)
+            if (stepShDairFastfall(in, st, out, dx, absDx, toward, 10.5f, 0.70f, 0.1f))
             {
-                if (cpuGndAct && !cpuApproachOrFace(in, absDx, toward, 7.0f, 0.70f, true, out))
+                if (st.phase == 4)
                 {
-                    cpuCStick(out, 0.0f, 1.0f);
-                    cpuSetPhase(st, 5);
+                    if (cpuGndAct && !cpuApproachOrFace(in, absDx, toward, 7.0f, 0.70f, true, out))
+                    {
+                        cpuCStick(out, 0.0f, 1.0f);
+                        cpuSetPhase(st, 5);
+                    }
+                }
+                else if (st.phase == 5 && !in.cpuAir && cpuGndAct && in.hmnHitstun == 0 && ++st.timer >= 36)
+                {
+                    cpuResetPhase(st, 24, true);
                 }
             }
             return;
@@ -330,6 +348,10 @@ namespace extra {
             {
                 cpuCStick(out, 0.0f, 1.0f);
                 cpuSetPhase(st, 2);
+            }
+            else if (st.phase == 2 && !in.cpuAir && cpuGndAct && in.hmnHitstun == 0 && ++st.timer >= 36)
+            {
+                cpuResetPhase(st, 24, true);
             }
             return;
         }
@@ -345,6 +367,10 @@ namespace extra {
                     if (cpuGndAct) { cpuEmit(out, cpu::button::kSpecial, 0.0f, -1.0f); cpuSetPhase(st, 5); }
                 }
                 else if (st.phase == 5 && ++st.timer >= 10) { out.buttons = cpu::button::kJump; cpuSetPhase(st, 6); }
+                else if (st.phase == 6 && !in.cpuAir && cpuGndAct && in.hmnHitstun == 0 && ++st.timer >= 36)
+                {
+                    cpuResetPhase(st, 24, true);
+                }
             }
             return;
         }
@@ -465,7 +491,7 @@ namespace extra {
                 float predY = in.hmnY + in.hmnVy * tLead;
                 bool tetherReeling = in.hmnStatus == game::kStatusAirLassoRewind
                                      || (in.hmnStatus == game::kStatusAirLassoHang && in.hmnY >= in.ledgeY - 40.0f);
-                bool upBApproach = (in.hmnStatus == game::kStatusSpecialHi || in.hmnStatus == game::kStatusSpecialS)
+                bool upBApproach = isRecoveryApproachStatus(in.hmnStatus)
                                    && math::absf(in.hmnX - in.ledgeX) <= 26.0f && in.hmnY >= in.ledgeY - 36.0f;
                 if (cpuGndAct && in.hmnHitstun == 0
                     && (tetherReeling || upBApproach
@@ -529,7 +555,7 @@ namespace extra {
                     out.active = true;
                     st.timer++;
                     if (atk == kLtAtkDair) cpuCStick(out, 0.0f, -1.0f);
-                    else emitAirAtk(out, 1, in.cpuLr);
+                    else emitAirAtk(out, 4, in.cpuLr);
                     cpuSetPhase(st, 3);
                 }
                 else
@@ -572,7 +598,7 @@ namespace extra {
                 st.timer++;
                 if (in.cpuAir && in.cpuStatus != game::kStatusCliffWait)
                 {
-                    emitAirAtk(out, 1, in.cpuLr);
+                    emitAirAtk(out, 4, in.cpuLr);
                     cpuSetPhase(st, 4);
                 }
                 else if (st.timer >= 10) cpuResetPhase(st, 16, false);
@@ -595,7 +621,7 @@ namespace extra {
         bool tetherTrigger = in.hmnStatus == game::kStatusAirLassoRewind
                              || (in.hmnStatus == game::kStatusAirLassoHang && in.hmnY >= in.ledgeY - 40.0f
                                  && (in.hmnVy > 0.1f || math::absf(in.hmnX - in.ledgeX) <= 22.0f));
-        bool upBTrigger = (in.hmnStatus == game::kStatusSpecialHi || in.hmnStatus == game::kStatusSpecialS)
+        bool upBTrigger = isRecoveryApproachStatus(in.hmnStatus)
                           && math::absf(in.hmnX - in.ledgeX) <= 28.0f && in.hmnY >= in.ledgeY - 36.0f
                           && in.hmnY <= in.ledgeY + 14.0f
                           && (in.hmnVy > 0.6f || math::absf(in.hmnX - in.ledgeX) <= 18.0f);
@@ -742,7 +768,7 @@ namespace extra {
                 if ((absDx <= 15.0f && math::absf(in.hmnY - in.cpuY) <= 18.0f) || st.timer >= 12)
                 {
                     if (in.hmnY < in.cpuY - 8.0f) cpuCStick(out, 0.0f, -1.0f);
-                    else emitAirAtk(out, (toward * in.cpuLr < 0.0f) ? 1 : 0, in.cpuLr);
+                    else emitAirAtk(out, (toward * in.cpuLr < 0.0f) ? 4 : 0, in.cpuLr);
                     st.flags |= kCpuFlagDone;
                 }
                 else
@@ -797,7 +823,7 @@ namespace extra {
         float predY = in.hmnY + in.hmnVy * 10.0f;
         bool tetherTrig = in.hmnStatus == game::kStatusAirLassoRewind
                           || (in.hmnStatus == game::kStatusAirLassoHang && in.hmnY >= in.ledgeY - 40.0f);
-        bool upBTrig = (in.hmnStatus == game::kStatusSpecialHi || in.hmnStatus == game::kStatusSpecialS)
+        bool upBTrig = isRecoveryApproachStatus(in.hmnStatus)
                        && math::absf(in.hmnX - in.ledgeX) <= 26.0f && in.hmnY >= in.ledgeY - 34.0f
                        && in.hmnY <= in.ledgeY + 14.0f;
         bool inBox = tetherTrig || upBTrig
@@ -952,6 +978,7 @@ namespace extra {
                 if ((st.flags & kCpuFlagUsedDj) != 0u)
                 {
                     runGroundPoke(in, st, out, 1, absDx, toward);
+                    if (st.phase == 0) st.flags = 0u;
                     return;
                 }
                 if (stepShDairFastfall(in, st, out, dx, absDx, toward, 11.0f, 0.70f, 0.0f))
@@ -1187,8 +1214,7 @@ namespace extra {
                     if (secondary) out.stickX = toward * 0.6f;
                     else out.stickY = -0.7f;
                 }
-                st.cooldown = 28;
-                st.flags = 0u;
+                cpuResetPhase(st, 28, true);
             }
             break;
         }

@@ -253,7 +253,7 @@ namespace extra {
         if (net->tcPlaceMode != 0u && !lab::menuOpen())
         {
             const char* pTxt = net->tcPlaceMode == 1u ? "MOVE CPU: A / D-Right Pin   B Cancel"
-                                                      : "MOVE HMN: A / D-Right Pin   B Cancel";
+                                                      : "MOVE PLAYER: A / D-Right Pin   B Cancel";
             drawShortcutHint(pTxt, kShortcutHintFrames - 6, wide);
             return;
         }
