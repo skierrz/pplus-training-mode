@@ -62,6 +62,12 @@ namespace extra {
         kFcMissLCancel = 3
     };
 
+    enum FcTechKind {
+        kFcTechFloat = 0,
+        kFcTechHover = 1,
+        kFcTechDeadMansFloat = 2
+    };
+
     enum DjcGrade {
         kDjcNone = 0,
         kDjcInstant = 1,
@@ -119,7 +125,8 @@ namespace extra {
     struct FloatDjcResult {
         // Latest Float / Hover Cancel landing result.
         u8 fcOutcome;           // FcOutcome
-        u8 fcIsHover;           // 0 = Peach Float, 1 = Mewtwo Hover
+        u8 fcIsHover;           // 0 = Peach Float / Ganon DMF, 1 = Mewtwo Hover
+        u8 fcTechKind;          // FcTechKind (0 = Float, 1 = Hover, 2 = Dead Man's Float)
         u8 fcLandingLCancelled; // for kFcMissFullLag: 1 if L-cancelled
         s16 fcDurationFrames;
         s16 fcAerialFrame;      // 1-based float/hover frame when aerial began
@@ -182,6 +189,29 @@ namespace extra {
     inline bool isFloatCapable(int ftKind)
     {
         return ftKind == kDrillFtPeach || ftKind == kDrillFtMewtwo || ftKind == kDrillFtGanondorf;
+    }
+
+    inline u8 floatTechKindFor(const FloatDjcSlot& st)
+    {
+        if (st.last.fcTechKind == kFcTechHover || st.last.fcIsHover != 0)
+        {
+            return kFcTechHover;
+        }
+        if (st.last.fcTechKind == kFcTechDeadMansFloat || st.lastFtKind == kDrillFtGanondorf)
+        {
+            return kFcTechDeadMansFloat;
+        }
+        return kFcTechFloat;
+    }
+
+    inline int floatDjcTimingPointerCell(s16 frameNum, int cellCount = 10)
+    {
+        if (frameNum < 1)
+        {
+            return -1;
+        }
+        int c = static_cast<int>(frameNum) - 1;
+        return c >= cellCount ? (cellCount - 1) : c;
     }
 
     inline bool isDjcCapable(int ftKind)
@@ -300,6 +330,10 @@ namespace extra {
 
         st.last.fcOutcome = outcome;
         st.last.fcIsHover = st.isHover ? 1 : 0;
+        st.last.fcTechKind = st.isHover
+                                 ? static_cast<u8>(kFcTechHover)
+                                 : (st.lastFtKind == kDrillFtGanondorf ? static_cast<u8>(kFcTechDeadMansFloat)
+                                                                       : static_cast<u8>(kFcTechFloat));
         st.last.fcLandingLCancelled = lCancelled ? 1 : 0;
         st.last.fcDurationFrames = st.floatDuration > 0 ? st.floatDuration : 1;
         if (st.floatStartFrame != kFdNoFrame && st.floatAerialStartFrame != kFdNoFrame

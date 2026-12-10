@@ -114,6 +114,10 @@ namespace extra {
             u8 synced;
             u8 pausedByUs;
             u16 shortcutHintTimer;
+            FloatDjcResult latchedFd;
+            u8 latchedFdKind;     // 0=none, 1=FC/HC/DMF, 2=DJC (calmly held across mid-air DJC)
+            u8 latchedFdTechKind; // FcTechKind for latched FC/HC/DMF
+            int latchedFdFtKind;  // active fighter kind for Fighter Swap clearing
         };
 
         static Runtime* s_rtPtr = NULL;
@@ -207,7 +211,32 @@ namespace extra {
                 "Best\0"         // 66
                 "AGT\0"          // 67
                 "Glide Toss\0"   // 68
-                "Drop OK";       // 69
+                "Drop OK\0"      // 69
+                "Landing\0"      // 70
+                "Missed LC\0"    // 71
+                "Clean FC\0"     // 72
+                "Clean Hover\0"  // 73
+                "Clean DMF\0"    // 74
+                "Float Cancel\0" // 75
+                "Hover Cancel\0" // 76
+                "Dead Man's Float\0" // 77
+                "Dropped Float\0"// 78
+                "Missed L-Cancel\0" // 79
+                "DJC\0"          // 80
+                "f1\0"           // 81
+                "f10\0"          // 82
+                "Footstool\0"    // 83
+                "Follow-Up\0"    // 84
+                "Locks\0"        // 85
+                "Short-Hop\0"    // 86
+                "Full-Hop\0"     // 87
+                "Air Short-Hop\0"// 88
+                "Air Full-Hop\0" // 89
+                "Locked!\0"      // 90
+                "Missed Tech\0"  // 91
+                "Teched\0"       // 92
+                "Clean\0"        // 93
+                "Airborne";      // 94
             return drillNthStr(kLiveStr, idx);
 #endif
         }
@@ -233,6 +262,10 @@ namespace extra {
             s_rt.hitFlashTimer = 0u;
             s_rt.hudFade = 0u;
             s_rt.hudExitFade = 0u;
+            s_rt.latchedFdKind = 0u;
+            s_rt.latchedFdTechKind = 0u;
+            s_rt.latchedFdFtKind = -1;
+            memset(&s_rt.latchedFd, 0, sizeof(s_rt.latchedFd));
             if (clearModal)
             {
                 s_rt.modalAnim = 0u;
@@ -338,37 +371,6 @@ namespace extra {
             return slot;
         }
 
-        void formatPanelBFeedback(const char* fb, char* out, size_t outSize)
-        {
-            // Packed NUL-separated (from, to) pairs terminated by an empty string.
-            static const char kMap[] =
-                "INSTANT DJC \0DJC \0"
-                "DROPPED FLOAT\0Dropped\0"
-                "FLOAT CANCEL\0Float Ok\0"
-                "HOVER CANCEL\0Hover Ok\0"
-                "EARLY \0Early \0"
-                "LATE \0Late \0"
-                "INTO TARGET\0Target\0"
-                "READY\0Ready\0";
-            for (const char* p = kMap; *p != '\0';)
-            {
-                size_t len = strlen(p);
-                const char* to = p + len + 1;
-                if (strncmp(fb, p, len) == 0)
-                {
-                    snprintf(out, outSize, "%s%s", to, fb + len);
-                    return;
-                }
-                p = to + strlen(to) + 1;
-            }
-            if (strncmp(fb, "GATE ", 5) == 0)
-            {
-                snprintf(out, outSize, "Gate %.3s", fb + 5);
-                return;
-            }
-            snprintf(out, outSize, "%s", fb);
-        }
-
         void drawLiveHud(const DrillHudState& st, float alphaOverride = -1.0f)
         {
             Runtime& s_rt = *s_rtPtr;
@@ -382,6 +384,7 @@ namespace extra {
             char val0[28];
             char val1[24];
             char val2[24];
+            char lbl2Buf[20];
             const char* v0 = val0;
             const char* v1 = val1;
             const char* v2 = val2;
@@ -389,32 +392,18 @@ namespace extra {
             const gfx::Rgba cbGood = ui::gradeColor(ui::kGradeGood, cbMode);
             const gfx::Rgba cbOkay = ui::gradeColor(ui::kGradeOkay, cbMode);
             const gfx::Rgba cbBad = ui::gradeColor(ui::kGradeBad, cbMode);
-            const gfx::Rgba gradeLut[5] = {
-                kGradeCols[0],
-                cbMode == main::kColorblindOff ? kHudGold : cbGood,
-                cbGood,
-                cbBad,
-                cbOkay
-            };
             const char* lbl0 = liveStr(0);
             const char* lbl1 = liveStr(1);
             const char* lbl2 = liveStr(2);
-            gfx::Rgba col0 = gradeLut[g];
+            gfx::Rgba col0 = kGradeCols[g];
             gfx::Rgba col1 = kHudTextValue;
+            gfx::Rgba col2 = kHudTextValue;
 
-            const char* fb = st.lastFeedback;
             bool wdTargetCue = (d == drills::kDrillWavedash && drillPracticeConfig().wdTargetZone != 0u);
-            if (wdTargetCue && strcmp(fb, liveStr(3)) == 0)
-            {
-                fb = liveStr(4);
-            }
+            v0 = liveStr(21);
             if (st.alcNotice)
             {
                 v0 = (d == drills::kDrillLCancel) ? liveStr(5) : liveStr(6);
-            }
-            else
-            {
-                formatPanelBFeedback(fb, val0, sizeof(val0));
             }
             if (st.sessionBest)
             {
@@ -438,7 +427,7 @@ namespace extra {
                          static_cast<unsigned>(st.totalAtt));
             }
 
-            // Zone 1: Top-Center Timing / State Bar (symmetric Early / Title / Late) or Rep-History Strip.
+            // Zone 1: Top-Center Timing / State Bar (symmetric Early / Title / Late or adaptive f1..f10).
             gfx::Rgba cells[64];
             int cellCount = 15;
             int ptrCell = -1;
@@ -447,7 +436,6 @@ namespace extra {
             const char* leftLbl = NULL;
             const char* rightLbl = NULL;
             char caption[40];
-            char repTagBuf[24];
             const char* capStr = NULL;
             TimingBarFx fx;
             memset(&fx, 0, sizeof(fx));
@@ -919,106 +907,267 @@ namespace extra {
                     v1 = val1;
                 }
             }
-            else
+            else if (d == drills::kDrillFloatDjc)
             {
-                // Distinct discrete streak/rep pip strip (no timing pointer, no Early/Late framing).
-                int pips = target > 0 ? static_cast<int>(target) : kDrillFreePips;
-                if (pips > kDrillMaxSetReps) pips = kDrillMaxSetReps;
-                cellCount = pips;
-                for (int i = 0; i < cellCount; i++)
-                {
-                    u8 p = st.repPips[i];
-                    cells[i] = p == 0 ? kHudCellEmpty : gradeLut[p < 5 ? p : 0];
-                }
-                fx.isRepStrip = true;
-                if (d == drills::kDrillFloatDjc && !st.alcNotice && st.totalAtt > 0u)
-                {
-                    const FloatDjcSlot* fd = slot >= 0 ? floatPsFloatDjcSlot(slot) : NULL;
-                    if (fd != NULL)
-                    {
-                        const FloatDjcResult& fl = fd->last;
-                        if (fl.djcEventFrame > fl.fcEventFrame && fl.djcFrame > 0)
-                        {
-                            int df = static_cast<int>(fl.djcFrame);
-                            if (fl.djcLandOutcome == kDjcLandLCancelOk)
-                            {
-                                snprintf(val0, sizeof(val0), "DJC f%d + LC", df);
-                                col0 = fl.djcGrade <= kDjcLowRising ? cbGood : cbOkay;
-                            }
-                            else if (fl.djcLandOutcome == kDjcLandAutocancel)
-                            {
-                                snprintf(val0, sizeof(val0), "DJC f%d + AC", df);
-                                col0 = fl.djcGrade <= kDjcLowRising ? cbGood : cbOkay;
-                            }
-                            else if (fl.djcLandOutcome == kDjcLandLCancelMiss)
-                            {
-                                snprintf(val0, sizeof(val0), "DJC f%d Miss", df);
-                                col0 = cbBad;
-                            }
-                            else
-                            {
-                                snprintf(val0, sizeof(val0), "DJC f%d", df);
-                                col0 = fl.djcGrade == kDjcInstant ? cbGood
-                                                                  : (fl.djcGrade == kDjcLowRising ? cbOkay : cbBad);
-                            }
-                            v0 = val0;
-                        }
-                        else if (fl.fcEventFrame > 0)
-                        {
-                            if (fl.fcOutcome == kFcSuccess)
-                            {
-                                if (fl.fcActFrame > 0)
-                                {
-                                    snprintf(val0, sizeof(val0), "%s Act f%d", fl.fcIsHover ? liveStr(57) : liveStr(58),
-                                             static_cast<int>(fl.fcActFrame));
-                                    v0 = val0;
-                                }
-                                else
-                                {
-                                    v0 = fl.fcIsHover ? liveStr(52) : liveStr(53);
-                                }
-                                col0 = cbGood;
-                            }
-                            else if (fl.fcOutcome == kFcMissLCancel)
-                            {
-                                v0 = liveStr(54);
-                                col0 = cbBad;
-                            }
-                            else if (fl.fcOutcome == kFcMissFullLag)
-                            {
-                                v0 = liveStr(55);
-                                col0 = cbBad;
-                            }
-                        }
-                    }
-                }
+                const FloatDjcSlot* fd = slot >= 0 ? floatPsFloatDjcSlot(slot) : NULL;
+                const ExtraFrameSnapshot* snap = extraFrameSnapshot();
+                int curFt = (snap != NULL && slot >= 0 && snap->slots[slot].valid)
+                                ? snap->slots[slot].ftKind
+                                : (fd != NULL ? fd->lastFtKind : -1);
+                const gfx::Rgba cbAmber = ui::remapGradeColor(0xFA961CFFu, cbMode);
+                const gfx::Rgba cbLime = ui::timingWavedashColor(1, cbMode);
+                cellCount = 10;
+                lbl0 = liveStr(11); // "Timing"
+                lbl1 = liveStr(70); // "Landing"
                 if (target > 0)
                 {
-                    capStr = drillHudTitle(d);
-                    snprintf(repTagBuf, sizeof(repTagBuf), "%u/%u Reps", static_cast<unsigned>(st.repsDone),
-                             static_cast<unsigned>(target));
-                    fx.repTag = repTagBuf;
+                    lbl2 = liveStr(7); // "Set"
+                    snprintf(val2, sizeof(val2), "%u/%u (%u)", static_cast<unsigned>(st.repsDone),
+                             static_cast<unsigned>(target), static_cast<unsigned>(st.repsHit));
                 }
                 else
                 {
-                    if (st.mode == kDrillModeFree)
+                    lbl2 = liveStr(1); // "Streak"
+                    u16 best = st.bestStreakFull > st.sessionBest ? st.bestStreakFull : st.sessionBest;
+                    snprintf(val2, sizeof(val2), "%u (Best %u)", static_cast<unsigned>(st.streakFull),
+                             static_cast<unsigned>(best));
+                }
+                v2 = val2;
+
+                if (st.alcNotice)
+                {
+                    for (int i = 0; i < 10; i++) cells[i] = kHudCellEmpty;
+                    capStr = drillMsgStr(31);
+                    v0 = liveStr(6); // "Check Cast"
+                    col0 = cbOkay;
+                    v1 = liveStr(22); // "--"
+                    col1 = kHudTextValue;
+                }
+                else
+                {
+                    const FloatDjcResult* fl = s_rt.latchedFdKind != 0u ? &s_rt.latchedFd : NULL;
+                    bool showDjc = (s_rt.latchedFdKind == 2u);
+                    bool showFc = (s_rt.latchedFdKind == 1u);
+
+                    leftLbl = liveStr(81);  // "f1"
+                    rightLbl = liveStr(82); // "f10"
+                    fx.flankLabels = 1u;
+
+                    if (showDjc)
                     {
-                        capStr = drillHudTitle(d);
-                    }
-                    else
-                    {
-                        snprintf(caption, sizeof(caption), "%s  -  %s", drillHudTitle(d), drillModeLabel(st.mode));
+                        // DJC 10-cell terrain: f1-f2 Emerald Instant | f3-f6 Gold/Amber Low Rising | f7-f10 Red Late.
+                        for (int i = 0; i < 10; i++)
+                        {
+                            cells[i] = i <= 1 ? cbGood : (i <= 3 ? cbOkay : (i <= 5 ? cbAmber : cbBad));
+                        }
+                        int df = static_cast<int>(fl->djcFrame);
+                        ptrCell = floatDjcTimingPointerCell(fl->djcFrame, cellCount);
+                        snprintf(caption, sizeof(caption), "DJC  f%d", df);
                         capStr = caption;
+                        snprintf(val0, sizeof(val0), "DJC f%d", df);
+                        v0 = val0;
+                        bool missLc = (fl->djcLandOutcome == kDjcLandLCancelMiss);
+                        col0 = (missLc || df >= 7) ? cbBad : (df <= 2 ? cbGood : (df <= 4 ? cbOkay : cbAmber));
+                        if (fl->djcLandOutcome == kDjcLandLCancelOk)
+                        {
+                            v1 = liveStr(24); // "L-Cancel"
+                            col1 = cbGood;
+                        }
+                        else if (fl->djcLandOutcome == kDjcLandAutocancel)
+                        {
+                            v1 = liveStr(28); // "Autocancel"
+                            col1 = cbGood;
+                        }
+                        else if (missLc)
+                        {
+                            v1 = liveStr(71); // "Missed LC"
+                            col1 = cbBad;
+                        }
+                        else if (fl->djcLandOutcome == kDjcLandAirborneEnd)
+                        {
+                            v1 = liveStr(94); // "Airborne"
+                            col1 = kHudTextValue;
+                        }
+                        else
+                        {
+                            v1 = liveStr(22); // "--"
+                            col1 = kHudTextValue;
+                        }
                     }
-                    if (st.streakFull > 0u)
+                    else if (showFc)
                     {
-                        snprintf(repTagBuf, sizeof(repTagBuf), "Streak %u", static_cast<unsigned>(st.streakFull));
-                        fx.repTag = repTagBuf;
+                        u8 fKind = s_rt.latchedFdTechKind;
+                        const char* fcName = liveStr(fKind == kFcTechHover ? 76
+                                                                           : (fKind == kFcTechDeadMansFloat ? 77 : 75));
+                        if (fl->fcOutcome == kFcSuccess)
+                        {
+                            // Float/Hover/DMF 10-cell terrain: f1 Emerald | f2-f3 Lime/Gold | f4-f6 Amber | f7-f10 Red.
+                            cells[0] = cbGood;
+                            cells[1] = cbLime;
+                            cells[2] = cbOkay;
+                            for (int i = 3; i <= 5; i++) cells[i] = cbAmber;
+                            for (int i = 6; i < 10; i++) cells[i] = cbBad;
+                            if (fl->fcActFrame > 0)
+                            {
+                                int af = static_cast<int>(fl->fcActFrame);
+                                ptrCell = floatDjcTimingPointerCell(fl->fcActFrame, cellCount);
+                                snprintf(caption, sizeof(caption), "%s  Act f%d", fcName, af);
+                                capStr = caption;
+                                snprintf(val0, sizeof(val0), "Act f%d", af);
+                                v0 = val0;
+                                col0 = af == 1 ? cbGood
+                                               : (af == 2 ? cbLime : (af == 3 ? cbOkay : (af <= 6 ? cbAmber : cbBad)));
+                            }
+                            else
+                            {
+                                capStr = fcName;
+                                v0 = liveStr(93); // "Clean"
+                                col0 = cbGood;
+                            }
+                            v1 = liveStr(fKind == kFcTechHover ? 73 : (fKind == kFcTechDeadMansFloat ? 74 : 72));
+                            col1 = cbGood;
+                        }
+                        else
+                        {
+                            leftLbl = NULL;
+                            rightLbl = NULL;
+                            fx.flankLabels = 0u;
+                            for (int i = 0; i < 10; i++) cells[i] = cbBad;
+                            if (fl->fcOutcome == kFcMissLCancel)
+                            {
+                                capStr = liveStr(79); // "Missed L-Cancel"
+                                v0 = liveStr(22);     // "--"
+                                col0 = kHudTextValue;
+                                v1 = liveStr(71);     // "Missed LC"
+                                col1 = cbBad;
+                            }
+                            else
+                            {
+                                capStr = liveStr(78); // "Dropped Float"
+                                v0 = liveStr(55);     // "Dropped"
+                                col0 = cbBad;
+                                if (fl->fcLandingLCancelled)
+                                {
+                                    v1 = liveStr(24); // "L-Cancel"
+                                    col1 = cbOkay;
+                                }
+                                else
+                                {
+                                    v1 = liveStr(71); // "Missed LC"
+                                    col1 = cbBad;
+                                }
+                            }
+                        }
                     }
                     else
                     {
-                        fx.repTag = liveStr(1);
+                        if (isFloatCapable(curFt))
+                        {
+                            cells[0] = cbGood;
+                            cells[1] = cbLime;
+                            cells[2] = cbOkay;
+                            for (int i = 3; i <= 5; i++) cells[i] = cbAmber;
+                            for (int i = 6; i < 10; i++) cells[i] = cbBad;
+                            capStr = liveStr(curFt == kDrillFtMewtwo ? 76
+                                                                     : (curFt == kDrillFtGanondorf ? 77 : 75));
+                        }
+                        else
+                        {
+                            for (int i = 0; i < 10; i++)
+                            {
+                                cells[i] = i <= 1 ? cbGood : (i <= 3 ? cbOkay : (i <= 5 ? cbAmber : cbBad));
+                            }
+                            capStr = liveStr(80); // "DJC"
+                        }
+                        v0 = liveStr(21); // "Ready"
+                        col0 = kHudTextValue;
+                        v1 = liveStr(22); // "--"
+                        col1 = kHudTextValue;
                     }
+                }
+            }
+            else if (d == drills::kDrillFootstool)
+            {
+                // Clean Open Sky (no top bar) + 3-row Panel B (Footstool / Follow-Up / Locks).
+                const FootstoolAgtState* fa = slot >= 0 ? pplusTechFootstoolAgt(slot) : NULL;
+                lbl0 = liveStr(83); // "Footstool"
+                lbl1 = liveStr(84); // "Follow-Up"
+                u32 locks = fa != NULL ? fa->lockCount : 0u;
+                if (target > 0)
+                {
+                    if (locks > 0u)
+                    {
+                        snprintf(lbl2Buf, sizeof(lbl2Buf), "Set (%u Locks)", static_cast<unsigned>(locks));
+                        lbl2 = lbl2Buf;
+                    }
+                    else
+                    {
+                        lbl2 = liveStr(7); // "Set"
+                    }
+                    snprintf(val2, sizeof(val2), "%u/%u (%u)", static_cast<unsigned>(st.repsDone),
+                             static_cast<unsigned>(target), static_cast<unsigned>(st.repsHit));
+                }
+                else
+                {
+                    lbl2 = liveStr(85); // "Locks"
+                    snprintf(val2, sizeof(val2), "%u (Streak %u)", static_cast<unsigned>(locks),
+                             static_cast<unsigned>(st.streakFull));
+                }
+                v2 = val2;
+                if (st.totalAtt > 0u && fa != NULL && fa->lastFootstool.outcome != kFootstoolNone)
+                {
+                    const FootstoolResult& r = fa->lastFootstool;
+                    if (r.outcome == kFootstoolFailTauntLockout)
+                    {
+                        snprintf(val0, sizeof(val0), "Lockout (-%df)",
+                                 footstoolLockoutRemaining(r.tauntLockoutFrames));
+                        v0 = val0;
+                        col0 = cbBad;
+                        v1 = liveStr(22); // "--"
+                        col1 = kHudTextValue;
+                    }
+                    else
+                    {
+                        bool air = (r.outcome == kFootstoolAirborne);
+                        bool sh = (r.shortHop != 0);
+                        v0 = liveStr(air ? (sh ? 88 : 89) : (sh ? 86 : 87));
+                        col0 = sh ? cbGood : cbOkay;
+                        if (r.footstoolLockHit != 0)
+                        {
+                            if (r.lockElapsedFrames > 0)
+                            {
+                                snprintf(val1, sizeof(val1), "Locked! (%df)", static_cast<int>(r.lockElapsedFrames));
+                                v1 = val1;
+                            }
+                            else
+                            {
+                                v1 = liveStr(90); // "Locked!"
+                            }
+                            col1 = cbMode == main::kColorblindOff ? kHudGold : cbGood;
+                        }
+                        else if (r.victimMissedTech != 0)
+                        {
+                            v1 = liveStr(91); // "Missed Tech"
+                            col1 = cbOkay;
+                        }
+                        else if (r.victimTeched != 0)
+                        {
+                            v1 = liveStr(92); // "Teched"
+                            col1 = cbBad;
+                        }
+                        else
+                        {
+                            v1 = liveStr(22); // "--"
+                            col1 = kHudTextValue;
+                        }
+                    }
+                }
+                else
+                {
+                    v0 = liveStr(21); // "Ready"
+                    col0 = kHudTextValue;
+                    v1 = liveStr(22); // "--"
+                    col1 = kHudTextValue;
                 }
             }
 
@@ -1030,7 +1179,7 @@ namespace extra {
                 s_rt.ptrVisual = -1.0f;
                 s_rt.hitFlashTimer = 0u;
             }
-            if (!fx.isRepStrip && ptrCell >= 0)
+            if (ptrCell >= 0)
             {
                 float targetPtr = i2f(ptrCell);
                 if (s_rt.ptrVisual < 0.0f || game::frozen())
@@ -1086,9 +1235,10 @@ namespace extra {
             const bool itemBarOff = (d == drills::kDrillItemTraining
                                      && ui::pages::itemMenuState()->focus != kItemFocusAgt
                                      && ui::pages::itemMenuState()->focus != kItemFocusGlideToss);
+            const bool footstoolBarOff = (d == drills::kDrillFootstool);
             const bool ledgePlateOff = ledgeBarOff
                                        || (d == drills::kDrillLedgedash && main::settings().general.ledgePanel == 0);
-            if (!ledgeBarOff && !itemBarOff)
+            if (!ledgeBarOff && !itemBarOff && !footstoolBarOff)
             {
                 drawTimingBar(cells, cellCount, ptrCell, legendCount > 0 ? legend : NULL, legendCount,
                               legendCount == 0 ? capStr : NULL, wide, leftLbl, rightLbl, &fx, hudAlpha);
@@ -1111,7 +1261,7 @@ namespace extra {
                 }
                 if (lbl2 != NULL && v2 != NULL)
                 {
-                    rows[rc].label = lbl2; rows[rc].value = v2; rows[rc].valueColor = kHudTextValue;
+                    rows[rc].label = lbl2; rows[rc].value = v2; rows[rc].valueColor = ui::remapGradeColor(col2, cbMode);
                     rc++;
                 }
                 if (rc > 0)
@@ -1765,6 +1915,47 @@ namespace extra {
                 saveBest = true;
                 modalTriggered = true;
             }
+            if (d == drills::kDrillFloatDjc)
+            {
+                if (s_rt.latchedFdFtKind < 0 && ftKind >= 0)
+                {
+                    s_rt.latchedFdFtKind = ftKind;
+                }
+                if (st.totalAtt == 0u || (ftKind >= 0 && ftKind != s_rt.latchedFdFtKind))
+                {
+                    s_rt.latchedFdKind = 0u;
+                    s_rt.latchedFdTechKind = 0u;
+                    s_rt.latchedFdFtKind = ftKind;
+                    memset(&s_rt.latchedFd, 0, sizeof(s_rt.latchedFd));
+                }
+                if (feed.fd != NULL && st.totalAtt > 0u)
+                {
+                    const FloatDjcResult& fl = feed.fd->last;
+                    if (st.totalAtt != prevAtt)
+                    {
+                        bool djcReady = (fl.djcEventFrame > 0 && fl.djcFrame > 0
+                                         && fl.djcLandOutcome != kDjcLandPending);
+                        bool fcReady = (fl.fcEventFrame > 0 && fl.fcOutcome != kFcNone);
+                        if (djcReady && (!fcReady || fl.djcEventFrame > fl.fcEventFrame))
+                        {
+                            s_rt.latchedFd = fl;
+                            s_rt.latchedFdKind = 2u;
+                        }
+                        else if (fcReady)
+                        {
+                            s_rt.latchedFd = fl;
+                            s_rt.latchedFdKind = 1u;
+                            s_rt.latchedFdTechKind = floatTechKindFor(*feed.fd);
+                        }
+                    }
+                    else if (s_rt.latchedFdKind == 1u && fl.fcOutcome == kFcSuccess
+                             && fl.fcEventFrame == s_rt.latchedFd.fcEventFrame
+                             && fl.fcActFrame != s_rt.latchedFd.fcActFrame)
+                    {
+                        s_rt.latchedFd.fcActFrame = fl.fcActFrame;
+                    }
+                }
+            }
             if (modalTriggered)
             {
                 s_rt.waitRelease = 0xFFu;
@@ -1793,10 +1984,14 @@ namespace extra {
             bool tc = scenarioPresetsWantsTopBand(game::matchState());
             const main::GeneralSettings& gen = main::settings().general;
             bool ledgeDrillHudOff = active && st.activeDrill == drills::kDrillLedgedash && gen.ledgeHud == 0;
+            bool footstoolOpenSky = active && st.activeDrill == drills::kDrillFootstool;
+            bool itemOpenSky = active && st.activeDrill == drills::kDrillItemTraining
+                               && ui::pages::itemMenuState()->focus != kItemFocusAgt
+                               && ui::pages::itemMenuState()->focus != kItemFocusGlideToss;
             bool topHud = active || tc;
             if (phase == 2u && topHud)
             {
-                if (ledgeDrillHudOff)
+                if (ledgeDrillHudOff || footstoolOpenSky || itemOpenSky)
                 {
                     ui::layout::setLabBand(ui::layout::none());
                 }

@@ -84,7 +84,7 @@ namespace extra {
     };
 
     // Optional visual extras for drawTimingBar (pointer glide, multi-press arrows,
-    // Landing/Release seam divider, hit flash, end ticks, rep-pip mode).
+    // Landing/Release seam divider, hit flash, end ticks).
     struct TimingBarFx {
         float pointerPos; // >= 0.0f: continuous cell index for smooth pointer glide (overrides pointerCell)
         int flashCell;    // >= 0: cell index receiving landed hit flash
@@ -93,18 +93,19 @@ namespace extra {
         int tickEndCell;
         const char* tickStartLabel;
         const char* tickEndLabel;
-        const char* repTag; // non-NULL: right-side micro-label for rep-history strips ("Streak" / "Reps")
-        bool isRepStrip;    // true: render spaced discrete streak/rep pips instead of timing bar cells
         float yOffset;      // optional vertical shift (e.g. step cleanly below Brawl's match timer)
         int seamCell;       // > 0: bright vertical Landing/Release divider on left edge of seamCell
         u8 extraPtrCount;   // 0..3 additional press pointers (for multi-press mashing)
         u8 extraPtrStack[3]; // vertical stack tier (0 or 1) when multiple presses hit the same frame
         float extraPtrPos[3];
+        u8 flankLabels;     // 1: draw leftLabel/rightLabel flanking bar ends (caption centered alone above)
     };
 
     // Unified Zone 1 Top-Center Timing / State Bar:
-    //  - when `leftLabel`/`rightLabel` are set, draws the calm 3-zone header
-    //    (Early left | Drill Title center | Late right) on a smoked scrim strip
+    //  - when `leftLabel`/`rightLabel` are set and `fx->flankLabels == 0`, draws the
+    //    calm 3-zone header (Early left | Drill Title center | Late right) above the bar
+    //  - when `fx->flankLabels != 0`, centers `caption` alone above the bar and draws
+    //    `leftLabel`/`rightLabel` vertically centered flanking the left/right bar ends
     //  - otherwise draws the calm white swatch-legend or centered caption row
     //  - crisp color cells inside a dark-outlined trough (widescreen expanded)
     //  - clean white upward pointer arrow (^) at `pointerCell` (-1 = none)
