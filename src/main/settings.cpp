@@ -191,6 +191,7 @@ namespace main {
             TM_CLAMP(controls.replayTakeover, 0, 1),
             TM_CLAMP(controls.drillSuccessSound, 0, game::kDrillSfxSuccessCount - 1),
             TM_CLAMP(controls.drillMissSound, 0, game::kDrillSfxMissCount - 1),
+            TM_CLAMP(controls.hideShortReplays, 0, 1),
             TM_CLAMP(recording.takeover, 0, 2),
             TM_CLAMP(display.psaInspector, 0, kPsaTargetCount - 1),
             TM_CLAMP(info[0].size, 0, kInfoSizeCount - 1),

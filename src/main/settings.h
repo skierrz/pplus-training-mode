@@ -108,7 +108,8 @@ namespace main {
         u8 replayTakeover;    // 0: Off; 1: Replay Takeover in local sqReplay (default On)
         u8 drillSuccessSound; // game::DrillSuccessCue (0 Off, 1 Coin [def], 2 Chime, 3 Confirm, 4 Impact)
         u8 drillMissSound;    // game::DrillMissCue (0 Off, 1 Beep [def], 2 Tick, 3 Buzz)
-        u8 reserved[2];
+        u8 hideShortReplays;  // 0: Off; 1: Hide <30s SD replays in SD Replays browser (default On)
+        u8 reserved[1];
     };
 
     enum RewindButton {
@@ -827,6 +828,8 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, controls.skipReadyGo) == 34, tm_settings_skip_ready_go_at_34);
     TM_STATIC_ASSERT(offsetof(Settings, controls.replayTakeover) == block::kReplayTakeoverOffset,
                      tm_settings_replay_takeover_at_35);
+    TM_STATIC_ASSERT(offsetof(Settings, controls.hideShortReplays) == block::kHideShortReplaysOffset,
+                     tm_settings_hide_short_replays_at_38);
     TM_STATIC_ASSERT(offsetof(Settings, cpu) == 120, tm_settings_cpu_at_120);
     TM_STATIC_ASSERT(offsetof(Settings, recording.randomPercent) == 184, tm_settings_random_percent_at_184);
     TM_STATIC_ASSERT(offsetof(Settings, recording.hmnMode) == 186, tm_settings_recording_modes_at_186);

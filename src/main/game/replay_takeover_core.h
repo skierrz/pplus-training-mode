@@ -384,6 +384,45 @@ namespace game {
         return !hideShort || totalFrames == 0u || totalFrames >= kReplayShortGameFrames;
     }
 
+    // Filters scanned browser entries into `outVisible[0..outVisCount)` while counting
+    // ready entries hidden for being < 30s (`kReplayShortGameFrames`) and preserving
+    // selection on `keepEntryIdx` when still visible.
+    static inline int replayFilterBrowserEntries(const u8* readyFlags, const u32* frameCounts, int count,
+                                                 bool hideShort, int keepEntryIdx, int prevRow, u8* outVisible,
+                                                 int& outVisCount, int& outHiddenShort)
+    {
+        outVisCount = 0;
+        outHiddenShort = 0;
+        int keptRow = -1;
+        for (int i = 0; i < count; i++)
+        {
+            bool isShort = readyFlags[i] != 0u && !replayShouldShowInBrowser(frameCounts[i], hideShort);
+            if (isShort)
+            {
+                outHiddenShort++;
+                continue;
+            }
+            if (i == keepEntryIdx)
+            {
+                keptRow = outVisCount;
+            }
+            outVisible[outVisCount++] = static_cast<u8>(i);
+        }
+        if (outVisCount <= 0)
+        {
+            return 0;
+        }
+        if (keptRow >= 0)
+        {
+            return keptRow;
+        }
+        if (prevRow < 0)
+        {
+            return 0;
+        }
+        return prevRow < outVisCount ? prevRow : (outVisCount - 1);
+    }
+
     // Jumps -60f (-1s) before the prev/next stock loss or bookmark marker using the 4s music-player prev rule.
     static inline bool replayPlanMarkerJump(const ReplayMarkerRing& ring, u32 curFrame, int dir, u32& outTargetFrame)
     {

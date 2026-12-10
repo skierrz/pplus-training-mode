@@ -607,13 +607,15 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK_EQ(0, static_cast<int>(ctrls.options[10].def));
     CHECK(strcmp(ctrls.options[11].name, "Replay Takeover") == 0);
     CHECK_EQ(1, static_cast<int>(ctrls.options[11].def));
-    CHECK(strcmp(ctrls.options[12].name, "Offline VS Displays") == 0);
-    CHECK_EQ(0, static_cast<int>(ctrls.options[12].def));
-    CHECK(strcmp(ctrls.options[13].name, "Allow P+ Code Menu") == 0);
+    CHECK(strcmp(ctrls.options[12].name, "Hide Short Replays") == 0);
+    CHECK_EQ(1, static_cast<int>(ctrls.options[12].def));
+    CHECK(strcmp(ctrls.options[13].name, "Offline VS Displays") == 0);
     CHECK_EQ(0, static_cast<int>(ctrls.options[13].def));
-    CHECK_EQ(15, static_cast<int>(ctrls.count));
-    CHECK(strcmp(ctrls.options[14].name, "Reset Data") == 0);
-    CHECK_EQ(ui::pages::P_RESET_DATA, ctrls.options[14].max);
+    CHECK(strcmp(ctrls.options[14].name, "Allow P+ Code Menu") == 0);
+    CHECK_EQ(0, static_cast<int>(ctrls.options[14].def));
+    CHECK_EQ(16, static_cast<int>(ctrls.count));
+    CHECK(strcmp(ctrls.options[15].name, "Reset Data") == 0);
+    CHECK_EQ(ui::pages::P_RESET_DATA, ctrls.options[15].max);
     const ui::Page& resetData = ui::pages::kResetData;
     CHECK_EQ(3, static_cast<int>(resetData.count));
     CHECK(strcmp(resetData.options[0].name, "Reset Settings") == 0);
@@ -2927,7 +2929,7 @@ TEST(lab_menu, commit5_ux_flow_slide_recording_preview_and_drill_rail)
     // Enter Controls > Reset Data -> depth 1, 7f slide; exit via B -> depth 0, 5f slide -> settles at rest.
     const u8 ctrlTopPath[] = {ui::pages::P_CONTROLS};
     REQUIRE(ui::menuJump(menu, st, ctrlTopPath, 1));
-    st.cursor[ui::pages::P_CONTROLS] = 14; // Reset Data
+    st.cursor[ui::pages::P_CONTROLS] = 15; // Reset Data
     ui::menuStep(menu, st, inA);
     CHECK_EQ(1, static_cast<int>(st.depth));
     CHECK_EQ(ui::pages::P_RESET_DATA, ui::currentPage(st));
@@ -3986,7 +3988,7 @@ TEST(lab_menu, master_detail_focus_preview_revert_commit_and_reopen)
     ui::menuReset(menu, st);
     const u8 ctrlSubPath[] = {ui::pages::P_CONTROLS};
     REQUIRE(ui::menuJump(menu, st, ctrlSubPath, 1));
-    st.cursor[ui::pages::P_CONTROLS] = 14; // Reset Data
+    st.cursor[ui::pages::P_CONTROLS] = 15; // Reset Data
     CHECK(ui::menuStep(menu, st, inA));
     CHECK_EQ(1, static_cast<int>(st.depth));
     CHECK_EQ(ui::pages::P_RESET_DATA, ui::currentPage(st));

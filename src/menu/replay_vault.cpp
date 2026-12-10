@@ -11,6 +11,7 @@
 #include <string.h>
 #include <sy_core.h>
 
+#include "main/game/replay_takeover_core.h"
 #include "main/gfx/draw.h"
 #include "main/gfx/text.h"
 #include "main/settings.h"
@@ -82,6 +83,7 @@ namespace replayVault {
         kWorkPreloadOff = 0x1D18u,
         kCodeMenuRegionSize = 0x2520u,
         kControlsTakeoverField = offsetof(main::ControlSettings, replayTakeover),
+        kControlsHideShortField = offsetof(main::ControlSettings, hideShortReplays),
         kInfoMaxStored = 4096u,
         kInfoMaxRaw = 8192u,
         kSetpMaxStored = 16384u,
@@ -125,11 +127,15 @@ namespace replayVault {
         u8 cardSlot;
         bool hasCard;
         bool takeoverOn;
+        bool hideShortOn;
         bool drawerOpen;
         bool scanned;
         bool launching;
         bool waitRelease;
         int count;
+        int visCount;
+        int hiddenShortCount;
+        u8 visible[kMaxEntries];
         int row;
         int hydrateIdx;
         u32 controllerType;
@@ -410,6 +416,8 @@ namespace replayVault {
         }
     }
 
+    static void rebuildVisibleList(int keepEntryIdx);
+
     static void scanSdReplays()
     {
         if (s_v == NULL)
@@ -472,6 +480,7 @@ namespace replayVault {
             }
         }
         free(lb);
+        rebuildVisibleList(-1);
         TM_LOG("vault: scanned %d SD replay(s)\n", s_v->count);
     }
 
@@ -648,12 +657,40 @@ namespace replayVault {
         return ok;
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static void rebuildVisibleList(int keepEntryIdx)
+    {
+        if (s_v == NULL)
+        {
+            return;
+        }
+        u8 ready[kMaxEntries];
+        u32 frames[kMaxEntries];
+        int n = s_v->count < kMaxEntries ? s_v->count : static_cast<int>(kMaxEntries);
+        for (int i = 0; i < n; i++)
+        {
+            ready[i] = (s_v->entries[i].state == kStateReady) ? 1u : 0u;
+            frames[i] = s_v->entries[i].frameCount;
+        }
+        s_v->row = game::replayFilterBrowserEntries(ready, frames, n, s_v->hideShortOn, keepEntryIdx, s_v->row,
+                                                    s_v->visible, s_v->visCount, s_v->hiddenShortCount);
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
     static void hydrateStep()
     {
         if (s_v == NULL || !s_v->drawerOpen || !s_v->scanned)
         {
             return;
         }
+        bool updated = false;
+        int curEntry = (s_v->visCount > 0 && s_v->row >= 0 && s_v->row < s_v->visCount)
+                           ? static_cast<int>(s_v->visible[s_v->row])
+                           : -1;
         for (int step = 0; step < 2 && s_v->hydrateIdx < s_v->count; step++)
         {
             ReplayEntry& e = s_v->entries[s_v->hydrateIdx++];
@@ -669,6 +706,11 @@ namespace replayVault {
             {
                 hydrateBin(e);
             }
+            updated = true;
+        }
+        if (updated)
+        {
+            rebuildVisibleList(curEntry);
         }
     }
 
@@ -678,10 +720,12 @@ namespace replayVault {
     {
         if (s_v == NULL) return;
         s_v->takeoverOn = true; // default On
+        s_v->hideShortOn = true; // default On (<30s hidden)
         u8* block = services().settings();
         if (policy::settingsHeaderValid(block))
         {
             s_v->takeoverOn = (block[block::kReplayTakeoverOffset] != 0);
+            s_v->hideShortOn = (block[block::kHideShortReplaysOffset] != 0);
         }
         else if (replay::bridgeVaultTakeoverPref(block) != 0u)
         {
@@ -702,7 +746,7 @@ namespace replayVault {
                 memcpy(s_v->cardBuf, res.buf, res.size);
                 s_v->cardSize = res.size;
                 s_v->hasCard = true;
-                if (!policy::settingsHeaderValid(block) && replay::bridgeVaultTakeoverPref(block) == 0u)
+                if (!policy::settingsHeaderValid(block))
                 {
                     u32 tableOff = sizeof(storage::FileHeader) + sizeof(storage::SettingsHead);
                     const storage::AreaEntry* areas =
@@ -714,11 +758,19 @@ namespace replayVault {
                                                                                : maxAreas;
                     for (u32 i = 0u; i < areaCnt; i++)
                     {
-                        if (areas[i].id == storage::kAreaControls && areas[i].used > kControlsTakeoverField
-                            && areas[i].offset < s_v->cardSize
-                            && kControlsTakeoverField < s_v->cardSize - areas[i].offset)
+                        if (areas[i].id == storage::kAreaControls && areas[i].offset < s_v->cardSize)
                         {
-                            s_v->takeoverOn = (s_v->cardBuf[areas[i].offset + kControlsTakeoverField] != 0u);
+                            if (replay::bridgeVaultTakeoverPref(block) == 0u
+                                && areas[i].used > kControlsTakeoverField
+                                && kControlsTakeoverField < s_v->cardSize - areas[i].offset)
+                            {
+                                s_v->takeoverOn = (s_v->cardBuf[areas[i].offset + kControlsTakeoverField] != 0u);
+                            }
+                            if (areas[i].used > kControlsHideShortField
+                                && kControlsHideShortField < s_v->cardSize - areas[i].offset)
+                            {
+                                s_v->hideShortOn = (s_v->cardBuf[areas[i].offset + kControlsHideShortField] != 0u);
+                            }
                             break;
                         }
                     }
@@ -1345,7 +1397,7 @@ namespace replayVault {
                 continue;
             }
             bool selected = passMode == 2 ? true : (passMode == 0 && idx == s_v->row);
-            const ReplayEntry& e = s_v->entries[idx];
+            const ReplayEntry& e = s_v->entries[s_v->visible[idx]];
             bool playable = (e.state == kStateReady || e.state == kStateUnread);
             float y = textYForCap(rowY + capOffset, c.scale);
             formatMatchup(e, titleBuf, sizeof(titleBuf));
@@ -1459,9 +1511,9 @@ namespace replayVault {
     {
         char line1[96];
         line1[0] = '\0';
-        if (s_v->count > 0)
+        if (s_v->visCount > 0)
         {
-            const ReplayEntry& e = s_v->entries[s_v->row];
+            const ReplayEntry& e = s_v->entries[s_v->visible[s_v->row]];
             if (e.folder[0] != '\0')
             {
                 snprintf(line1, sizeof(line1), "%s - %s", e.folder, baseNameOf(e.path));
@@ -1480,11 +1532,11 @@ namespace replayVault {
             }
             return;
         }
-        if (s_v->count <= 0)
+        if (s_v->visCount <= 0)
         {
             return;
         }
-        const ReplayEntry& e = s_v->entries[s_v->row];
+        const ReplayEntry& e = s_v->entries[s_v->visible[s_v->row]];
         char line0[96];
         gfx::Rgba line0Col = kText;
         if (e.state == kStateReady)
@@ -1561,31 +1613,56 @@ namespace replayVault {
         float pScale = scaleForCap(kTypeMeta);
         float pTextY = textYForCap(hdrMid - kTypeMeta * 0.5f, pScale);
 
-        if (s_v->count > 0)
+        if (s_v->visCount > 0)
         {
-            int pages = (s_v->count + kPageRows - 1) / kPageRows;
+            int pages = (s_v->visCount + kPageRows - 1) / kPageRows;
             if (pages > 1)
             {
                 float pillW = gw(22.0f);
                 float lPillX = cx(412.0f);
                 float rPillX = cx(inR43 - kFibPad) - pillW;
                 drawHeaderShoulderPills(lPillX, rPillX, hdrMid, pillW, 18.0f, s_v->controllerType);
-                char page[24];
-                snprintf(page, sizeof(page), "Page %d of %d", s_v->row / kPageRows + 1, pages);
-                float pgW = gfx::textWidth(page, pScale);
-                gfx::text((lPillX + pillW + rPillX - pgW) * 0.5f, pTextY, page, kLabDescText, pScale);
+                char page[32];
+                if (s_v->hiddenShortCount > 0)
+                {
+                    snprintf(page, sizeof(page), "Page %d/%d (%d short)", s_v->row / kPageRows + 1, pages,
+                             s_v->hiddenShortCount);
+                }
+                else
+                {
+                    snprintf(page, sizeof(page), "Page %d of %d", s_v->row / kPageRows + 1, pages);
+                }
+                float gapLeft = lPillX + pillW + gw(4.0f);
+                float gapW = rPillX - gw(4.0f) - gapLeft;
+                drawFitText(gapLeft + gapW * 0.5f, pTextY, page, kLabDescText, pScale, gapW, true);
             }
             else
             {
-                char cntTag[20];
-                snprintf(cntTag, sizeof(cntTag), "%d %s", s_v->count, s_v->count == 1 ? "file" : "files");
+                char cntTag[32];
+                if (s_v->hiddenShortCount > 0)
+                {
+                    snprintf(cntTag, sizeof(cntTag), "%d %s (%d short)", s_v->visCount,
+                             s_v->visCount == 1 ? "file" : "files", s_v->hiddenShortCount);
+                }
+                else
+                {
+                    snprintf(cntTag, sizeof(cntTag), "%d %s", s_v->visCount, s_v->visCount == 1 ? "file" : "files");
+                }
                 float cw = gfx::textWidth(cntTag, pScale);
                 gfx::text(cx(inR43 - kFibPad) - cw, pTextY, cntTag, kLabDescText, pScale);
             }
         }
         else
         {
-            const char* emptyTag = "0 files";
+            char emptyTag[32];
+            if (s_v->hiddenShortCount > 0)
+            {
+                snprintf(emptyTag, sizeof(emptyTag), "0 files (%d short)", s_v->hiddenShortCount);
+            }
+            else
+            {
+                copyShortStr(emptyTag, sizeof(emptyTag), "0 files");
+            }
             float ew = gfx::textWidth(emptyTag, pScale);
             gfx::text(cx(inR43 - kFibPad) - ew, pTextY, emptyTag, kLabMutedText, pScale);
         }
@@ -1596,20 +1673,30 @@ namespace replayVault {
             kPanelLeft + kLabBorder, kTitleBandBottom, kScrollLeft - 2.0f, kRowsBandBottom - kFibHair, kScrollLeft
         };
         RowsCtx rowsCtx = {dy, inL43 + kFibGap + sxOff, sxOff, scale, paneAlpha};
-        SlideListDyn listDyn = {s_v->count, s_v->row, first, dy, sxOff, 0.0f, paneAlpha, 0.0f, 0, &s_v->anim};
+        SlideListDyn listDyn = {s_v->visCount, s_v->row, first, dy, sxOff, 0.0f, paneAlpha, 0.0f, 0, &s_v->anim};
         drawSlidingList(kListGeom, listDyn, drawVaultRows, &rowsCtx);
 
-        if (s_v->count == 0)
+        if (s_v->visCount == 0)
         {
             float listMidY = (kRowTop + kRowsBandBottom) * 0.5f + dy;
             float midX = cx((inL43 + inR43) * 0.5f);
             float maxW = w(inR43 - inL43 - 2.0f * kFibPad);
             float headScale = scaleForCap(kTypeBody);
-            drawFitText(midX, textYForCap(listMidY - 16.0f, headScale), "No SD replays found.", kText, headScale, maxW,
-                        true);
-            drawFitText(midX, textYForCap(listMidY + 8.0f, pScale),
-                        "Place .bin or .brep replays in /Project+/replays/ or /replays/.", kLabDescText, pScale, maxW,
-                        true);
+            if (s_v->hiddenShortCount > 0)
+            {
+                drawFitText(midX, textYForCap(listMidY - 16.0f, headScale), "All SD replays are under 30s.", kText,
+                            headScale, maxW, true);
+                drawFitText(midX, textYForCap(listMidY + 8.0f, pScale),
+                            "Turn off Hide Short Replays in Controls to show them.", kLabDescText, pScale, maxW, true);
+            }
+            else
+            {
+                drawFitText(midX, textYForCap(listMidY - 16.0f, headScale), "No SD replays found.", kText, headScale,
+                            maxW, true);
+                drawFitText(midX, textYForCap(listMidY + 8.0f, pScale),
+                            "Place .bin or .brep replays in /Project+/replays/ or /replays/.", kLabDescText, pScale,
+                            maxW, true);
+            }
         }
 
         // Detail / notice band.
@@ -1632,9 +1719,9 @@ namespace replayVault {
         gfx::Rgba tkCol = s_v->takeoverOn ? kLabFocusGold : kLabMutedText;
         FooterBadgeItem foot[4];
         int footN = 0;
-        bool rowPlayable = s_v->count > 0
-                           && (s_v->entries[s_v->row].state == kStateReady
-                               || s_v->entries[s_v->row].state == kStateUnread);
+        bool rowPlayable = s_v->visCount > 0
+                           && (s_v->entries[s_v->visible[s_v->row]].state == kStateReady
+                               || s_v->entries[s_v->visible[s_v->row]].state == kStateUnread);
         if (rowPlayable)
         {
             FooterBadgeItem playItem = {g.ok, "Play", kBtnA, kBadgeRound | kBadgeTightGap, kLabMutedText};
@@ -1644,7 +1731,7 @@ namespace replayVault {
         foot[footN++] = tkItem;
         FooterBadgeItem backItem = {g.back, "Back", kBtnB, kBadgeRound | kBadgeTightGap, kLabMutedText};
         foot[footN++] = backItem;
-        if (s_v->count > kPageRows)
+        if (s_v->visCount > kPageRows)
         {
             FooterBadgeItem pageItem = {g.pagePair, "Page", kBtnLight, kBadgeTightGap, kLabMutedText};
             foot[footN++] = pageItem;
@@ -1915,32 +2002,32 @@ namespace replayVault {
             toggleTakeover();
             return;
         }
-        if (s_v->count <= 0)
+        if (s_v->visCount <= 0)
         {
             return;
         }
         int move = stepRepeat(s_v->repeat[1], dnHeld) - stepRepeat(s_v->repeat[0], upHeld);
         if (move != 0)
         {
-            s_v->row = (s_v->row + move + s_v->count) % s_v->count;
+            s_v->row = (s_v->row + move + s_v->visCount) % s_v->visCount;
             setNotice(NULL, false);
             sound(game::kSoundMove);
             return;
         }
-        if (prevEdge != 0u && s_v->count > kPageRows)
+        if (prevEdge != 0u && s_v->visCount > kPageRows)
         {
             int curPage = s_v->row / kPageRows;
-            int pages = (s_v->count + kPageRows - 1) / kPageRows;
+            int pages = (s_v->visCount + kPageRows - 1) / kPageRows;
             curPage = (curPage + pages - 1) % pages;
             s_v->row = curPage * kPageRows;
             setNotice(NULL, false);
             sound(game::kSoundMove);
             return;
         }
-        if (nextEdge != 0u && s_v->count > kPageRows)
+        if (nextEdge != 0u && s_v->visCount > kPageRows)
         {
             int curPage = s_v->row / kPageRows;
-            int pages = (s_v->count + kPageRows - 1) / kPageRows;
+            int pages = (s_v->visCount + kPageRows - 1) / kPageRows;
             curPage = (curPage + 1) % pages;
             s_v->row = curPage * kPageRows;
             setNotice(NULL, false);
@@ -1949,13 +2036,18 @@ namespace replayVault {
         }
         if (okEdge != 0u && work != NULL)
         {
-            ReplayEntry& e = s_v->entries[s_v->row];
+            int entryIdx = static_cast<int>(s_v->visible[s_v->row]);
+            ReplayEntry& e = s_v->entries[entryIdx];
             if (e.state == kStateUnread)
             {
                 if (e.kind == kEntryBrep) hydrateBrep(e);
                 else hydrateBin(e);
             }
             bool ok = (e.kind == kEntryBrep) ? launchBrepReplay(e, work) : launchBinReplay(e, work);
+            if (!ok)
+            {
+                rebuildVisibleList(entryIdx);
+            }
             sound(ok ? game::kSoundConfirm : game::kSoundError);
         }
     }
