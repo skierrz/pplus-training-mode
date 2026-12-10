@@ -1189,14 +1189,48 @@ class TestRealBuildSmoke(unittest.TestCase):
                 ],
             }]
         )
+        # Verify callee-saved r31 survives bl (LK=1), nop does not clear r0,
+        # and li r3, simm (addi r3, 0, simm) does not falsely pair with lis r0.
+        bl_leak_bytes = build_ppc_elf(
+            functions=[{
+                "name": "callee_saved_bl",
+                "insns": [
+                    insn_lis(31, 0x544D),
+                    insn_bl(8),
+                    insn_addi(3, 31, 0x4954),  # TMIT across bl
+                    insn_blr(),
+                ],
+            }, {
+                "name": "nop_r0_leak",
+                "insns": [
+                    insn_lis(0, 0x544D),
+                    0x60000000,                # nop (ori r0, r0, 0)
+                    (24 << 26) | (0 << 21) | (0 << 16) | 0x4954,  # ori r0, r0, 0x4954 -> TMIT
+                    insn_blr(),
+                ],
+            }, {
+                "name": "li_not_r0",
+                "insns": [
+                    insn_lis(0, 0x544D),
+                    insn_addi(3, 0, 0x4954),   # li r3, 0x4954 (ignores r0!)
+                    insn_blr(),
+                ],
+            }]
+        )
         with tempfile.TemporaryDirectory() as td:
             elf_path = os.path.join(td, "Clean.elf")
             with open(elf_path, "wb") as f:
                 f.write(clean_bytes)
             self.assertEqual(VR._scan_elf_telemetry_leaks(elf_path), [])
 
-        # Confirm all 27 debug probe magics are registered and live TELEMETRY=1 build passes selftest when present.
-        self.assertGreaterEqual(len(VR.RELEASE_PROBE_MAGICS), 27)
+            bl_path = os.path.join(td, "BlLeak.elf")
+            with open(bl_path, "wb") as f:
+                f.write(bl_leak_bytes)
+            leaks = VR._scan_elf_telemetry_leaks(bl_path)
+            self.assertEqual(leaks, ["BlLeak.elf:lis/addi(TMIT)", "BlLeak.elf:lis/ori(TMIT)"])
+
+        # Confirm all 28 debug probe magics are registered and live TELEMETRY=1 build passes selftest when present.
+        self.assertGreaterEqual(len(VR.RELEASE_PROBE_MAGICS), 28)
         if all(os.path.isfile(p) for p in self.expected_elfs):
             ok, row = VR.check_telemetry_scrub_selftest()
             self.assertTrue(ok, row)

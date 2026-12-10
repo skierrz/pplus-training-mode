@@ -245,5 +245,7 @@ namespace ui {
     // Sets every stored non-scratch option whose storage bytes fall inside
     // `[offset, offset + size)` to its default.
     void defaultRange(const MenuDef& def, u16 offset, u16 size);
+    // True while bulk defaultPage() / defaultRange() is executing onChange callbacks.
+    bool menuResettingDefaults();
 }
 }

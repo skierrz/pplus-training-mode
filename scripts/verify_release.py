@@ -67,6 +67,7 @@ RELEASE_PROBE_MAGICS = {
     0x544D4756: "TMGV",
     0x544D4843: "TMHC",
     0x544D484D: "TMHM",
+    0x544D4954: "TMIT",
     0x544D4956: "TMIV",
     0x544D4D4E: "TMMN",
     0x544D5044: "TMPD",
@@ -345,8 +346,8 @@ def _scan_elf_telemetry_leaks(elf_path):
                             # ori rA, rS, uimm
                             val = (hi << 16) | (w2 & 0xFFFF)
                             kind = "lis/ori"
-                        elif op2 == 14 and ((w2 >> 16) & 0x1F) == rd:
-                            # addi rD2, rA, simm
+                        elif op2 == 14 and rd != 0 and ((w2 >> 16) & 0x1F) == rd:
+                            # addi rD2, rA, simm (rA=0 is li, ignoring r0)
                             lo = w2 & 0xFFFF
                             lo_s = lo - 0x10000 if lo >= 0x8000 else lo
                             val = ((hi << 16) + lo_s) & 0xFFFFFFFF
@@ -354,14 +355,18 @@ def _scan_elf_telemetry_leaks(elf_path):
                         if val is not None and val in RELEASE_PROBE_MAGICS:
                             leaks.append(f"{mod_label}:{kind}({RELEASE_PROBE_MAGICS[val]})")
                             break
+                        if w2 == 0x60000000:
+                            # Canonical PPC nop (ori r0, r0, 0) does not clobber r0.
+                            continue
                         # Stop tracking once rd is overwritten or control transfers away,
                         # so a later unrelated lis+addi (e.g. TMRB followed by SDBR on r3)
                         # cannot synthesize a ghost magic across a clobbered register.
+                        # Preserve callee-saved r14..r31 across bl (LK=1) calls.
                         if op2 in (14, 15, 32, 33, 34, 35, 40, 41, 42, 43) and ((w2 >> 21) & 0x1F) == rd:
                             break
                         if op2 in (24, 25, 26, 27, 28, 29) and ((w2 >> 16) & 0x1F) == rd:
                             break
-                        if op2 == 18:
+                        if op2 == 18 and ((w2 & 1) == 0 or rd < 14):
                             break
         elif name in (".rodata", ".data", ".sdata", ".sdata2"):
             for p in range(0, sh_size - 3, 4):

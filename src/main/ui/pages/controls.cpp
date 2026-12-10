@@ -75,7 +75,10 @@ namespace pages {
         {
             c.decrementButton = main::kDecrementNone;
             menuScratch()[kCtrlDecScratchOffset] = 0u;
-            storage::notice(storage::kNoticeOk, "Frame Rewind cleared (same button)");
+            if (!menuResettingDefaults())
+            {
+                storage::notice(storage::kNoticeOk, "Frame Rewind cleared (same button)");
+            }
         }
     }
 

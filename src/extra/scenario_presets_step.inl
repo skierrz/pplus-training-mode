@@ -901,9 +901,16 @@ namespace extra {
                 }
             }
         }
-        else if (in.hmnTechValid == 0u && st.ltLockoutLeft > 0u && st.ltPhase == kLtApproach)
+        else if (st.ltLockoutLeft > 0u && st.ltPhase == kLtApproach)
         {
-            st.ltLockoutLeft--;
+            if (in.hmnTechValid != 0u && in.hmnTechCount >= 40u)
+            {
+                st.ltLockoutLeft = 0u;
+            }
+            else
+            {
+                st.ltLockoutLeft--;
+            }
         }
         st.ltPrevGuardHeld = guardNow;
         if (in.hmnTechValid != 0u)
@@ -2652,6 +2659,10 @@ namespace extra {
                         st.egLastOutcome = kEgOutKoFail;
                         st.egLastCpuGuard = st.egResolvedCpuGuard;
                         st.egDefTimer = 0u;
+                        if (!autoReset)
+                        {
+                            st.scenarioStreak = 0u;
+                        }
                     }
                     else if (cfg.edgeguardReset == kEgResetLedgeGrab && isLedgeStatus(in.hmnStatus)
                              && in.hmnHitstun == 0 && in.hmnHitlag == 0)
@@ -2689,11 +2700,13 @@ namespace extra {
                     {
                         if (st.egDefTimer >= 36u) wantReset = true;
                     }
-                    else if (st.egDefTimer >= 36u && isOffstageGeom(in.geom, in.hmnX, in.hmnY, 6.0f))
+                    else if (st.egDefTimer >= 36u && !hmnDanger && !in.hmnOutOfPlay
+                             && isOffstageGeom(in.geom, in.hmnX, in.hmnY, 6.0f))
                     {
                         st.egDefPhase = kEgDefRecovering;
                         st.egDefTimer = 0u;
                         st.egDefSafeFrames = 0u;
+                        st.sinceResetFrames = 0u;
                         st.egResolvedCpuGuard = cfg.edgeguardCpuGuard == kEgCpuMix
                                                     ? static_cast<u8>(kEgCpuHoldLedge + (geomNextRng(st.rng) % 4u))
                                                     : cfg.edgeguardCpuGuard;

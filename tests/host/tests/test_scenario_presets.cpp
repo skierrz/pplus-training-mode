@@ -4043,8 +4043,22 @@ TEST(scenario_presets, pass_d_ledgetech_wall_geom_trigger_lockout_sdi_and_smart_
     stepScenario(st, lt, in, s, act);
     CHECK_EQ(15u, static_cast<unsigned>(st.ltLockoutLeft));
 
-    // Advance 1 frame so m_triggerData[4].count ticks > 0, then take hit with valid press (prev = 60 >= 40)
+    // With hmnTechValid==1 on Wii/Dolphin, lockout still expires across kLtApproach frames.
+    in.hmnButtons = 0u;
+    in.hmnTechCount = 1u;
+    stepScenario(st, lt, in, s, act);
+    CHECK_EQ(14u, static_cast<unsigned>(st.ltLockoutLeft));
+    in.hmnTechCount = 40u;
+    stepScenario(st, lt, in, s, act);
+    CHECK_EQ(0u, static_cast<unsigned>(st.ltLockoutLeft));
+
+    // Re-trigger lockout, then take hit with valid press (prev = 60 >= 40)
     // and 2 SDI inputs -> PassiveWall -> Panel B shows SDI count ("f.../20  SDI 2").
+    in.hmnTechPrev = 25u;
+    in.hmnTechCount = 0u;
+    in.hmnButtons = 1u << 3;
+    stepScenario(st, lt, in, s, act);
+    CHECK_EQ(15u, static_cast<unsigned>(st.ltLockoutLeft));
     in.hmnButtons = 0u;
     in.hmnTechCount = 1u;
     stepScenario(st, lt, in, s, act);
@@ -4288,4 +4302,50 @@ TEST(scenario_presets, pass_d_edgeguard_defense_fsm_overrides_5_styles_and_panel
     CHECK_EQ(1, static_cast<int>(s.comboTrainer.recoveryTrainer));
     CHECK_EQ(static_cast<int>(kEgOutNone), static_cast<int>(st.egLastOutcome));
     CHECK(st.pendingReset);
+
+    // 6. Auto-Reset: Off Defense re-arm resets 600f timer, clears streak on KO, and ignores dead/rebirth offstage.
+    egDef.edgeguardRole = kEgRoleDefense;
+    egDef.autoReset = 0;
+    CHECK(applyScenarioConfig(st, egDef, s));
+    in = makeIdleInput(bf);
+    in.hmnX = bf.rightLedge.x + 25.0f;
+    in.hmnY = -8.0f;
+    in.hmnAir = true;
+    stepScenario(st, egDef, in, s, act); // initial warp -> kEgDefLaunch
+    for (int f = 0; f < 14; f++) stepScenario(st, egDef, in, s, act); // -> kEgDefRecovering
+    CHECK_EQ(static_cast<int>(kEgDefRecovering), static_cast<int>(st.egDefPhase));
+    // Recover on stage to build streak = 1, wait >600 frames total, then jump offstage again.
+    in.hmnX = 0.0f;
+    in.hmnY = 0.0f;
+    in.hmnAir = false;
+    in.hmnStatus = game::kStatusWait;
+    in.hmnActionable = true;
+    u32 prevComp = st.completionCount, prevRes = st.resetCount;
+    for (int f = 0; f < 14; f++) stepScenario(st, egDef, in, s, act);
+    scenarioSyncStreakAfterStep(st, st.activePreset, prevComp, prevRes, st.techBest, st.scenarioBest);
+    CHECK_EQ(static_cast<int>(kEgDefResolved), static_cast<int>(st.egDefPhase));
+    CHECK_EQ(1u, static_cast<unsigned>(st.scenarioStreak));
+    st.sinceResetFrames = 700u;
+    st.egDefTimer = 40u;
+    // Offstage while dead/outOfPlay must NOT re-arm.
+    in.hmnX = bf.rightLedge.x + 25.0f;
+    in.hmnY = -8.0f;
+    in.hmnAir = true;
+    in.hmnOutOfPlay = true;
+    stepScenario(st, egDef, in, s, act);
+    CHECK_EQ(static_cast<int>(kEgDefResolved), static_cast<int>(st.egDefPhase));
+    // Live offstage re-arms cleanly and resets sinceResetFrames so next frame is NOT instant KO.
+    in.hmnOutOfPlay = false;
+    stepScenario(st, egDef, in, s, act);
+    CHECK_EQ(static_cast<int>(kEgDefRecovering), static_cast<int>(st.egDefPhase));
+    CHECK_EQ(0u, static_cast<unsigned>(st.sinceResetFrames));
+    stepScenario(st, egDef, in, s, act);
+    CHECK_EQ(static_cast<int>(kEgDefRecovering), static_cast<int>(st.egDefPhase));
+    // KO with Auto-Reset: Off must zero scenarioStreak immediately.
+    in.hmnStatus = game::kStatusDead;
+    in.hmnOutOfPlay = true;
+    stepScenario(st, egDef, in, s, act);
+    CHECK_EQ(static_cast<int>(kEgDefResolved), static_cast<int>(st.egDefPhase));
+    CHECK_EQ(static_cast<int>(kEgOutKoFail), static_cast<int>(st.egLastOutcome));
+    CHECK_EQ(0u, static_cast<unsigned>(st.scenarioStreak));
 }
