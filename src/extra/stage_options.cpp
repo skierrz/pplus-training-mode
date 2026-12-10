@@ -17,7 +17,7 @@
 #include <st/st_trigger.h>
 #include <st/stage.h>
 
-#include "extra/combo_break_rush.h"
+#include "extra/break_targets.h"
 #include "extra/net_alloc.h"
 #include "extra/stage_geom.h"
 #include "extra/stage_options_logic.h"
@@ -922,9 +922,9 @@ namespace extra {
 #if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
                 extra2SwapOp(kE2StageLayoutChanged, NULL, NULL);
 #else
-                if (comboBreakRushActive())
+                if (breakTargetsActive())
                 {
-                    comboBreakRushOnStageLayoutChanged();
+                    breakTargetsOnStageLayoutChanged();
                 }
 #endif
                 u8 preset = ui::pages::scenarioMenuState()->preset;

@@ -10,7 +10,7 @@
 #include <string.h>
 
 #define TM_CPU_BRAIN_PURE_ONLY
-#include "extra/combo_break_rush_core.h"
+#include "extra/break_targets_core.h"
 #include "extra/curated_isolation_core.h"
 #include "extra/di_cstick_core.h"
 #include "host/card.h"

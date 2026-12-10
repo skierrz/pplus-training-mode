@@ -1,4 +1,4 @@
-#include "extra/drill_hover_ps_engines.h"
+#include "extra/drill_float_ps_engines.h"
 
 #include <so/so_module_accesser.h>
 #include <so/work/so_work_manage_module_impl.h>
@@ -14,26 +14,26 @@
 
 namespace tm {
 namespace extra {
-    struct HoverPsState {
-        FloatDjcSlot floatDjc[kHoverPsMaxSlots];
-        PsSlot ps[kHoverPsMaxSlots];
-        bool slotActive[kHoverPsMaxSlots];
+    struct FloatPsState {
+        FloatDjcSlot floatDjc[kFloatPsMaxSlots];
+        PsSlot ps[kFloatPsMaxSlots];
+        bool slotActive[kFloatPsMaxSlots];
 #if TM_TEST_TELEMETRY
-        HoverPsDebugBlock debug;
+        FloatPsDebugBlock debug;
 #endif
     };
 
-    static HoverPsState* s_state = NULL;
+    static FloatPsState* s_state = NULL;
 
 #if TM_TEST_TELEMETRY
     static void syncDebugSlot(int i, const game::Tracked* t, int ftKind, s16 motionKind)
     {
-        HoverPsState* st = s_state;
+        FloatPsState* st = s_state;
         if (st == NULL)
         {
             return;
         }
-        HoverPsDebugSlot& d = st->debug.slots[i];
+        FloatPsDebugSlot& d = st->debug.slots[i];
         const FloatDjcSlot& fd = st->floatDjc[i];
         const PsSlot& ps = st->ps[i];
 
@@ -81,14 +81,14 @@ namespace extra {
     static inline void syncDebugSlot(int, const game::Tracked*, int, s16) {}
 #endif
 
-    void hoverPsResetAll()
+    void floatPsResetAll()
     {
-        HoverPsState* st = s_state;
+        FloatPsState* st = s_state;
         if (st == NULL)
         {
             return;
         }
-        for (int i = 0; i < kHoverPsMaxSlots; i++)
+        for (int i = 0; i < kFloatPsMaxSlots; i++)
         {
             floatDjcResetAll(st->floatDjc[i]);
             psResetAll(st->ps[i]);
@@ -96,23 +96,23 @@ namespace extra {
         }
 #if TM_TEST_TELEMETRY
         memset(&st->debug, 0, sizeof(st->debug));
-        st->debug.magic = kHoverPsDebugMagic;
-        st->debug.version = kHoverPsDebugVersion;
-        for (int i = 0; i < kHoverPsMaxSlots; i++)
+        st->debug.magic = kFloatPsDebugMagic;
+        st->debug.version = kFloatPsDebugVersion;
+        for (int i = 0; i < kFloatPsMaxSlots; i++)
         {
             syncDebugSlot(i, NULL, -1, -1);
         }
 #endif
     }
 
-    void hoverPsResetTransient()
+    void floatPsResetTransient()
     {
-        HoverPsState* st = s_state;
+        FloatPsState* st = s_state;
         if (st == NULL)
         {
             return;
         }
-        for (int i = 0; i < kHoverPsMaxSlots; i++)
+        for (int i = 0; i < kFloatPsMaxSlots; i++)
         {
             floatDjcResetTransient(st->floatDjc[i]);
             psResetTransient(st->ps[i]);
@@ -127,11 +127,11 @@ namespace extra {
 #endif
     }
 
-    void hoverPsAttach()
+    void floatPsAttach()
     {
         freeNetPtr(s_state);
-        s_state = allocNetArray<HoverPsState>(1);
-        hoverPsResetAll();
+        s_state = allocNetArray<FloatPsState>(1);
+        floatPsResetAll();
 #if TM_TEST_TELEMETRY
         if (s_state != NULL)
         {
@@ -140,15 +140,15 @@ namespace extra {
 #endif
     }
 
-    void hoverPsDetach()
+    void floatPsDetach()
     {
-        hoverPsResetAll();
+        floatPsResetAll();
         freeNetPtr(s_state);
     }
 
-    void hoverPsFrame()
+    void floatPsFrame()
     {
-        HoverPsState* state = s_state;
+        FloatPsState* state = s_state;
         const ExtraFrameSnapshot* snap = extraFrameSnapshot();
         if (state == NULL || snap == NULL)
         {
@@ -157,13 +157,13 @@ namespace extra {
         const s32 frame = snap->frame;
         if (snap->rewound)
         {
-            hoverPsResetTransient();
+            floatPsResetTransient();
         }
 #if TM_TEST_TELEMETRY
         state->debug.frame = static_cast<u32>(frame >= 0 ? frame : 0);
 #endif
 
-        const int limit = game::kMaxTracked < kHoverPsMaxSlots ? game::kMaxTracked : kHoverPsMaxSlots;
+        const int limit = game::kMaxTracked < kFloatPsMaxSlots ? game::kMaxTracked : kFloatPsMaxSlots;
         for (int i = 0; i < limit; i++)
         {
             const ExtraSlotSnap& ss = snap->slots[i];
@@ -295,18 +295,18 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma force_active on
 #endif
-    const FloatDjcSlot* hoverPsFloatDjcSlot(int trackedIndex)
+    const FloatDjcSlot* floatPsFloatDjcSlot(int trackedIndex)
     {
-        if (s_state == NULL || trackedIndex < 0 || trackedIndex >= kHoverPsMaxSlots)
+        if (s_state == NULL || trackedIndex < 0 || trackedIndex >= kFloatPsMaxSlots)
         {
             return NULL;
         }
         return &s_state->floatDjc[trackedIndex];
     }
 
-    const PsSlot* hoverPsPowershieldSlot(int trackedIndex)
+    const PsSlot* floatPsPowershieldSlot(int trackedIndex)
     {
-        if (s_state == NULL || trackedIndex < 0 || trackedIndex >= kHoverPsMaxSlots)
+        if (s_state == NULL || trackedIndex < 0 || trackedIndex >= kFloatPsMaxSlots)
         {
             return NULL;
         }

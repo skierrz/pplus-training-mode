@@ -6,7 +6,7 @@
 #include <math.h>
 #include <string.h>
 
-#include "extra/combo_break_rush_core.h"
+#include "extra/break_targets_core.h"
 #include "extra/curated_isolation_core.h"
 #include "extra/di_picker_core.h"
 #include "extra/fighter_swap_core.h"

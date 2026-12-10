@@ -7,7 +7,7 @@
 #include <sr/sr_common.h>
 #include <string.h>
 
-#include "extra/combo_break_rush_core.h"
+#include "extra/break_targets_core.h"
 #include "extra/ui_assets_core.h"
 #include "host/card.h"
 #include "host/fakes.h"

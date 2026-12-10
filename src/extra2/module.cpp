@@ -4,7 +4,7 @@
 
 #include "extra/curated_menu.h"
 #include "extra/character_rng.h"
-#include "extra/combo_break_rush.h"
+#include "extra/break_targets.h"
 #include "extra/combo_trainer.h"
 #include "extra/credits_modal.h"
 #include "extra/curated_isolation.h"
@@ -60,7 +60,7 @@ namespace extra2 {
     {
         bool drawDrill = !modalUp && (drillHudHook(0, NULL) & 1u) != 0u;
         bool drawScen = liveTrain && scenarioPresetsWantsDraw(match);
-        bool drawRush = liveTrain && comboBreakRushActive();
+        bool drawRush = liveTrain && breakTargetsActive();
         bool drawMeters = liveTrain && main::settings().comboTrainer.enabledMeters != 0u;
         bool drawTiming = liveTrain && main::settings().osd.timingMeter != main::kTimingMeterOff;
         bool drawCredits = creditsModalVisible();
@@ -91,9 +91,9 @@ namespace extra2 {
             {
                 scenarioPresetsDraw(match);
             }
-            if (liveTrain && comboBreakRushActive())
+            if (liveTrain && breakTargetsActive())
             {
-                comboBreakRushDraw(match);
+                breakTargetsDraw(match);
             }
             return;
         }
@@ -114,7 +114,7 @@ namespace extra2 {
         movementFxFrame();
         wolfFlashFrame();
         timingMeterFrame();
-        comboBreakRushFrame();
+        breakTargetsFrame();
     }
 
     static void onComboReset()
@@ -128,7 +128,7 @@ namespace extra2 {
         movementFxReset();
         wolfFlashReset();
         timingMeterReset();
-        comboBreakRushReset();
+        breakTargetsReset();
     }
 
     static void onTimingAndPracticeDraw(const game::MatchState& match)
@@ -136,7 +136,7 @@ namespace extra2 {
         timingMeterDraw(match);
         wolfFlashDraw3d(match);
         drillPracticeDraw(match);
-        comboBreakRushDraw3d(match);
+        breakTargetsDraw3d(match);
         ledgePocketDraw3d(match);
         scenarioPresetsDraw3d(match);
     }
@@ -145,7 +145,7 @@ namespace extra2 {
     {
         if (pads != NULL)
         {
-            u32 rushBits = comboBreakRushHook(phase, pads);
+            u32 rushBits = breakTargetsHook(phase, pads);
             return rushBits | drillHudHook(phase, pads);
         }
         u32 bits = drillHudHook(phase, pads);
@@ -157,14 +157,14 @@ namespace extra2 {
         {
             bits |= 8u;
         }
-        if (comboBreakRushActive())
+        if (breakTargetsActive())
         {
-            if (phase == 2u && !comboBreakRushModalOpen())
+            if (phase == 2u && !breakTargetsModalOpen())
             {
                 ui::layout::setLabBand(ui::layout::comboBreakHudBox(gfx::widescreen()));
             }
             bits |= 1u | 8u;
-            if (comboBreakRushModalOpen())
+            if (breakTargetsModalOpen())
             {
                 bits |= 2u;
             }
@@ -193,7 +193,7 @@ namespace extra2 {
         {
             scenarioPresetsPrepareSwap();
             drillHudPrepareSwap();
-            comboBreakRushPrepareSwap();
+            breakTargetsPrepareSwap();
             itemTrainingPrepareSwap();
             comboTrainerReset();
             drillPracticeReset();
@@ -213,7 +213,7 @@ namespace extra2 {
             if (argA != NULL)
             {
                 drillHudOnFighterSwap();
-                comboBreakRushOnFighterSwap();
+                breakTargetsOnFighterSwap();
             }
             if (drillHudActiveId() != 0)
             {
@@ -222,9 +222,9 @@ namespace extra2 {
         }
         else if (op == kE2StageLayoutChanged)
         {
-            if (comboBreakRushActive())
+            if (breakTargetsActive())
             {
-                comboBreakRushOnStageLayoutChanged();
+                breakTargetsOnStageLayoutChanged();
             }
         }
     }
@@ -235,9 +235,9 @@ namespace extra2 {
         {
             return drillPracticeCpuInStandby() ? 1u : 0u;
         }
-        if (q == kE2RushActive)
+        if (q == kE2BreakTargetsActive)
         {
-            return comboBreakRushActive() ? 1u : 0u;
+            return breakTargetsActive() ? 1u : 0u;
         }
         if (q == kE2DrillHudId)
         {
@@ -335,7 +335,7 @@ namespace extra2 {
         itemTrainingAttach();
         drillPracticeAttach();
         drillHudAttach();
-        comboBreakRushAttach();
+        breakTargetsAttach();
         creditsModalAttach();
         ui::settingsModalAttach();
         game::codeMenuMatchAttach();
@@ -353,7 +353,7 @@ namespace extra2 {
         registerExtra2(NULL);
         game::codeMenuMatchDetach();
         creditsModalDetach();
-        comboBreakRushDetach();
+        breakTargetsDetach();
         drillHudDetach();
         drillPracticeDetach();
         itemTrainingDetach();

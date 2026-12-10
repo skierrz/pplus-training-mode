@@ -1,6 +1,6 @@
 // Challenge drill and Combo-Break Rush tests.
 #include "extra/challenge_backends.h"
-#include "extra/combo_break_rush_core.h"
+#include "extra/break_targets_core.h"
 #include "host/fixtures.h"
 #include "host/test.h"
 #include "shared/drill_session.h"

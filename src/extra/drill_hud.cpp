@@ -8,14 +8,14 @@
 #include <string.h>
 
 #include "extra/curated_menu.h"
-#include "extra/combo_break_rush.h"
-#include "extra/combo_break_rush_core.h"
+#include "extra/break_targets.h"
+#include "extra/break_targets_core.h"
 #include "extra/curated_isolation.h"
 #include "extra/curated_isolation_core.h"
 #include "extra/drill_core_engines.h"
 #include "extra/drill_float_djc_core.h"
 #include "extra/drill_frame_snapshot.h"
-#include "extra/drill_hover_ps_engines.h"
+#include "extra/drill_float_ps_engines.h"
 #include "extra/drill_hud_core.h"
 #include "extra/drill_pplus_tech_engines.h"
 #include "extra/drill_practice_driver.h"
@@ -629,7 +629,7 @@ namespace extra {
                 capStr = liveStr(31);
                 lbl0 = liveStr(11);
                 lbl1 = liveStr(32);
-                const PsSlot* ps = slot >= 0 ? hoverPsPowershieldSlot(slot) : NULL;
+                const PsSlot* ps = slot >= 0 ? floatPsPowershieldSlot(slot) : NULL;
                 if (ps != NULL && ps->stats.attempts > 0u)
                 {
                     const PsResult& r = ps->last;
@@ -933,7 +933,7 @@ namespace extra {
                 fx.isRepStrip = true;
                 if (d == drills::kDrillFloatDjc && !st.alcNotice && st.totalAtt > 0u)
                 {
-                    const FloatDjcSlot* fd = slot >= 0 ? hoverPsFloatDjcSlot(slot) : NULL;
+                    const FloatDjcSlot* fd = slot >= 0 ? floatPsFloatDjcSlot(slot) : NULL;
                     if (fd != NULL)
                     {
                         const FloatDjcResult& fl = fd->last;
@@ -1341,7 +1341,7 @@ namespace extra {
         void resetDrillRunRuntime(Runtime& s_rt, bool warpHuman)
         {
             coreDrillEnginesRepReset();
-            hoverPsResetTransient();
+            floatPsResetTransient();
             pplusTechReset();
             drillPracticeReset();
             if (s_rt.st.activeDrill == drills::kDrillItemTraining)
@@ -1546,7 +1546,7 @@ namespace extra {
         }
         Runtime& s_rt = *s_rtPtr;
         unpauseIfNeeded(s_rt);
-        comboBreakRushSetActive(kRushOff);
+        breakTargetsSetActive(kRushOff);
         activateDrill(s_rt, drillId, true);
     }
 
@@ -1682,14 +1682,14 @@ namespace extra {
                 feed.autoLCancel = coreDrillAutoLCancelActive();
                 break;
             case drills::kDrillFloatDjc:
-                feed.fd = hoverPsFloatDjcSlot(slot);
+                feed.fd = floatPsFloatDjcSlot(slot);
                 if (ftKind >= 0)
                 {
                     feed.ineligibleFighter = !isFloatCapable(ftKind) && !isDjcCapable(ftKind);
                 }
                 break;
             case drills::kDrillPowershield:
-                feed.ps = hoverPsPowershieldSlot(slot);
+                feed.ps = floatPsPowershieldSlot(slot);
                 break;
             case drills::kDrillFootstool:
                 feed.fa = pplusTechFootstoolAgt(slot);
@@ -2121,7 +2121,7 @@ namespace extra {
 
     void drillHudDisable()
     {
-        comboBreakRushSetActive(kRushOff);
+        breakTargetsSetActive(kRushOff);
         ui::menuScratch()[ui::kLedgeDismissScratchOffset]++;
         if (s_rtPtr == NULL)
         {

@@ -1,7 +1,7 @@
 // Drill engine core tests (ledge, wavedash, L-cancel, float/DJC, powershield, RAR, DACUS, B-reverse, floorhug, footstool/AGT).
 #include "extra/drill_core_engines.h"
 #include "extra/drill_float_djc_core.h"
-#include "extra/drill_hover_ps_engines.h"
+#include "extra/drill_float_ps_engines.h"
 #include "extra/drill_powershield_core.h"
 #include "extra/drill_pplus_tech_engines.h"
 #include "host/test.h"
@@ -1524,10 +1524,10 @@ TEST(stage4a_hover_ps, verified_fighter_kind_ids_and_debug_block_layout)
     CHECK(!isDjcCapable(0x00)); // Mario
 
     // Exact big-endian Python struct layout check for TM4P debug block.
-    CHECK_EQ(0x544D3450u, static_cast<unsigned>(kHoverPsDebugMagic));
-    CHECK_EQ(152u, static_cast<unsigned>(sizeof(HoverPsDebugSlot)));
-    CHECK_EQ(16u, static_cast<unsigned>(offsetof(HoverPsDebugBlock, slots)));
-    CHECK_EQ(16u + 8u * 152u, static_cast<unsigned>(sizeof(HoverPsDebugBlock)));
+    CHECK_EQ(0x544D3450u, static_cast<unsigned>(kFloatPsDebugMagic));
+    CHECK_EQ(152u, static_cast<unsigned>(sizeof(FloatPsDebugSlot)));
+    CHECK_EQ(16u, static_cast<unsigned>(offsetof(FloatPsDebugBlock, slots)));
+    CHECK_EQ(16u + 8u * 152u, static_cast<unsigned>(sizeof(FloatPsDebugBlock)));
 }
 
 TEST(stage4a_hover_ps, peach_float_cancel_success_and_act_oo_fc)

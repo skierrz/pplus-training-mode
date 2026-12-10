@@ -6,7 +6,7 @@
 #include <ip/ip_padconfig.h>
 #include <string.h>
 
-#include "extra/combo_break_rush.h"
+#include "extra/break_targets.h"
 #include "extra/di_cstick_core.h"
 #include "extra/drill_hud.h"
 #include "extra/drill_practice_driver.h"
@@ -672,10 +672,10 @@ namespace extra {
         }
         if (!match.running || !match.training || match.paused || !display::hudShown()
 #if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
-            || extra2DrillHudActiveId() != 0 || extra2RushActive() || extra2CpuInStandby()
+            || extra2DrillHudActiveId() != 0 || extra2BreakTargetsActive() || extra2CpuInStandby()
             || ui::pages::scenarioMenuState()->preset != ui::pages::kPresetOff || extra2ScenarioWantsDraw(match)
 #else
-            || drillHudActiveId() != 0 || comboBreakRushActive() || drillPracticeCpuInStandby()
+            || drillHudActiveId() != 0 || breakTargetsActive() || drillPracticeCpuInStandby()
             || ui::pages::scenarioMenuState()->preset != ui::pages::kPresetOff || scenarioPresetsWantsDraw(match)
 #endif
             || gfx::lineHeight(0.5f) <= 0.0f)

@@ -6,7 +6,7 @@
 #include "extra/challenge_backends.h"
 #include "extra/drill_common_core.h"
 #include "extra/drill_core_engines.h"
-#include "extra/drill_hover_ps_engines.h"
+#include "extra/drill_float_ps_engines.h"
 #include "extra/drill_hud.h"
 #include "extra/drill_hud_core.h"
 #include "extra/drill_pplus_tech_engines.h"
@@ -512,7 +512,7 @@ TEST(drill_hud, drill_stats_and_debug_block_layouts)
 
     // Preserve Dolphin DebugBlock RAM layouts bit-for-bit.
     CHECK_EQ(28u, static_cast<unsigned>(sizeof(DrillHudDebugBlock)));
-    CHECK_EQ(152u, static_cast<unsigned>(sizeof(HoverPsDebugSlot)));
+    CHECK_EQ(152u, static_cast<unsigned>(sizeof(FloatPsDebugSlot)));
     CHECK_EQ(152u, static_cast<unsigned>(sizeof(PPlusTechDebugSlot)));
     CHECK_EQ(200u, static_cast<unsigned>(sizeof(ChallengeDebugSlot)));
     CHECK_EQ(28u, static_cast<unsigned>(sizeof(CancelSprintStats)));
