@@ -997,16 +997,23 @@ namespace extra {
 
         u8 activeCanonicalCpuGmKind()
         {
+#if defined(TM_MODULE_EXTRA2) && !defined(TM_MODULE_EXTRA_SCEN)
+            return 0xFFu;
+#else
             ScenarioConfig tmp;
             memset(&tmp, 0, sizeof(tmp));
             tmp.preset = ui::pages::scenarioMenuState()->preset;
             const ui::pages::ScenarioExtMenuState* ext = ui::pages::scenarioExtMenuState();
             memcpy(&tmp.leniency, ext, sizeof(*ext));
             return scenarioCanonicalCpuGmKind(tmp);
+#endif
         }
 
         void syncSwapCpuLabel()
         {
+#if defined(TM_MODULE_EXTRA2) && !defined(TM_MODULE_EXTRA_SCEN)
+            s_swapCpuLabel[0] = '\0';
+#else
             u8 gm = activeCanonicalCpuGmKind();
             const char* name = scenarioCanonicalCpuName(gm);
             if (name == NULL)
@@ -1024,6 +1031,7 @@ namespace extra {
             {
                 snprintf(s_swapCpuLabel, sizeof(s_swapCpuLabel), "%s", name);
             }
+#endif
         }
 
         bool swapCpuEnabled()

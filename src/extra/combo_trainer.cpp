@@ -18,6 +18,7 @@
 #include "extra/net_alloc.h"
 #include "extra/pplus_recovery.h"
 #include "extra/scenario_presets.h"
+#include "extra/scenario_presets_core.h"
 #include "extra/stage_geom.h"
 #include "main/cpu/options.h"
 #include "main/cpu/view.h"
@@ -230,7 +231,12 @@ namespace extra {
 
         const int p = cpuRef.playerNo;
         ComboNet* net = s_net;
-        const bool comboActive = (net != NULL && main::settings().comboTrainer.enabled != 0 && drillHudActiveId() == 0);
+#if defined(TM_MODULE_EXTRA2) && !defined(TM_MODULE_EXTRA_DRILLS)
+        const bool drillActive = false;
+#else
+        const bool drillActive = drillHudActiveId() != 0;
+#endif
+        const bool comboActive = (net != NULL && main::settings().comboTrainer.enabled != 0 && !drillActive);
         if (comboActive)
         {
             if (p >= 0 && p < game::kMaxFighters)
@@ -255,10 +261,12 @@ namespace extra {
                 net->hmnAnchors[hp].valid = true;
             }
         }
+#if !defined(TM_MODULE_EXTRA2) || defined(TM_MODULE_EXTRA_DRILLS)
         if (p >= 0 && p < game::kMaxFighters)
         {
             drillPracticeSyncTargetAnchor(p, targetX, targetY, cpuLr);
         }
+#endif
         const float cpuDmg = comboActive ? i2f(main::settings().cpu.percent) : -1.0f;
         warpGroundCleanPartner(cpuRef, targetX, targetY, partnerX, cpuDmg, cpuLr, true);
         if (p >= 0 && p < game::kMaxFighters)
@@ -363,7 +371,11 @@ namespace extra {
 #endif
         memset(net->meterValid, 0, sizeof(net->meterValid));
 
+#if defined(TM_MODULE_EXTRA2) && !defined(TM_MODULE_EXTRA_DRILLS)
+        const bool trainerOn = cfg.enabled != 0;
+#else
         const bool trainerOn = cfg.enabled != 0 && drillHudActiveId() == 0;
+#endif
         if (!trainerOn && cfg.enabledMeters == 0)
         {
             for (int p = 0; p < game::kMaxFighters; p++)
@@ -449,7 +461,11 @@ namespace extra {
             in.invFrames = haveBody ? static_cast<int>(body.invFrames) : 0;
             in.bodyIntangible = haveBody && body.intangible != 0;
             in.onLedge = fs.status >= kCliffFirst && fs.status <= kCliffLast;
+#if defined(TM_MODULE_EXTRA2) && !defined(TM_MODULE_EXTRA_SCEN)
+            in.ignoreLedgeReset = false;
+#else
             in.ignoreLedgeReset = !scenarioPresetsEdgeguardResetOnLedge();
+#endif
             in.air = isFighterAir(m);
             in.outOfPlay = game::outOfPlay(fs.status, true);
             in.hasQuickSavestate = savestate::hasQuickState();
@@ -525,7 +541,11 @@ namespace extra {
                     float wy = st.anchorY;
                     if (act.pickOffstagePos && haveGeom)
                     {
+#if defined(TM_MODULE_EXTRA2) && !defined(TM_MODULE_EXTRA_SCEN)
+                        sampleRecoveryCandidate(geom, s_rng, wx, wy, kScenarioSideRandom);
+#else
                         sampleRecoveryCandidate(geom, s_rng, wx, wy, scenarioPresetsEdgeguardSide());
+#endif
                     }
                     else if (act.pickRandomPos && haveGeom)
                     {
@@ -541,6 +561,9 @@ namespace extra {
                         dmg = i2f(cfg.fixedDamageMode != main::kComboDmgCpu ? cfg.fixedDamage
                                                                             : main::settings().cpu.percent);
                     }
+#if defined(TM_MODULE_EXTRA2) && !defined(TM_MODULE_EXTRA_SCEN)
+                    bool customEdgeguard = false;
+#else
                     bool customEdgeguard = act.pickOffstagePos && haveGeom
                                            && scenarioPresetsEdgeguardRespawn(ref, geom, s_rng, dmg);
                     if (!customEdgeguard && !act.pickOffstagePos && !act.pickRandomPos && haveGeom)
@@ -562,6 +585,7 @@ namespace extra {
                             }
                         }
                     }
+#endif
                     if (!customEdgeguard)
                     {
                         if (act.warpFalling)

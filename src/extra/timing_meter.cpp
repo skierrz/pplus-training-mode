@@ -13,6 +13,7 @@
 #include "extra/frame_data.h"
 #include "extra/hud_draw.h"
 #include "extra/net_alloc.h"
+#include "extra/scenario_presets.h"
 #include "main/display/display.h"
 #include "main/game/body.h"
 #include "main/game/fighters.h"
@@ -251,8 +252,15 @@ namespace extra {
     {
         TimingMeterNet* net = s_net;
         u8 mode = main::settings().osd.timingMeter;
+#if defined(TM_MODULE_EXTRA_DRILLS) || !defined(TM_MODULE_EXTRA2)
+        const bool topHudActive = (drillHudHook(0, NULL) & 1u) != 0u;
+#elif defined(TM_MODULE_EXTRA_SCEN)
+        const bool topHudActive = scenarioPresetsWantsTopBand(match);
+#else
+        const bool topHudActive = false;
+#endif
         if (net == NULL || !match.running || match.paused || mode == main::kTimingMeterOff
-            || gfx::lineHeight(0.5f) <= 0.0f || (drillHudHook(0, NULL) & 1u) != 0u)
+            || gfx::lineHeight(0.5f) <= 0.0f || topHudActive)
         {
             return;
         }

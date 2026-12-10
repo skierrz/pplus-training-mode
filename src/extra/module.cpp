@@ -5,7 +5,7 @@
 
 #include "extra/action_log.h"
 #include "extra/adaptive_cpu.h"
-#include "extra/brep_player.h"
+#include "extra/brep_orphan.h"
 #include "extra/di_display.h"
 #include "extra/di_picker_core.h"
 #include "extra/drill_core_engines.h"
@@ -13,6 +13,7 @@
 #include "extra/drill_float_ps_engines.h"
 #include "extra/drill_pplus_tech_engines.h"
 #include "extra/extra2_bridge.h"
+#include "extra/extra_replay_bridge.h"
 #include "extra/fighter_swap.h"
 #include "extra/frame_data.h"
 #include "extra/grab_visualizer.h"
@@ -24,8 +25,6 @@
 #include "extra/net_alloc.h"
 #include "extra/pplus_recovery.h"
 #include "extra/psa_inspector.h"
-#include "extra/replay_hud.h"
-#include "extra/replay_menu.h"
 #include "extra/stage_geom.h"
 #include "main/savestate/tms_format.h"
 #include "extra/ui_assets.h"
@@ -34,7 +33,6 @@
 #include "shared/game/build_profile.h"
 #include "main/game/match.h"
 #include "main/game/ready_go_skip.h"
-#include "main/game/replay_takeover.h"
 #include "main/game/status_names.h"
 #include "main/game/tracker.h"
 #include "main/gfx/draw.h"
@@ -67,6 +65,10 @@
 // with the extra hooks, and logs one line per match from what it reads in the
 // match module.
 
+#ifndef TM_STUB_MODULE_ID
+#define TM_STUB_MODULE_ID 21581
+#endif
+
 namespace tm {
 namespace extra {
     enum {
@@ -85,9 +87,11 @@ namespace extra {
     static SessionMode s_mode = kModeTraining;
     static bool s_replaySubsAttached = false;
     static const Extra2Bridge* s_extra2 = NULL;
+    static const ExtraReplayBridge* s_extraReplay = NULL;
     static main::ExtraHooks s_trainHooks;
     static main::ExtraHooks s_replayWatchHooks;
     static void syncReplayPromotion();
+    static void demoteReplayTakeover();
 
     static bool isReplayMode()
     {
@@ -101,7 +105,10 @@ namespace extra {
 
     static void onReplayStepPads(u32 phase, gfPadStatus* pads, const game::MatchState& match)
     {
-        game::replayStepPads(phase, pads, match);
+        if (s_extraReplay != NULL && s_extraReplay->stepPads != NULL)
+        {
+            s_extraReplay->stepPads(phase, pads, match);
+        }
         if (isReplayMode())
         {
             syncReplayPromotion();
@@ -171,7 +178,10 @@ namespace extra {
     {
         if (isReplayMode())
         {
-            brepPlayerRestorePads();
+            if (s_extraReplay != NULL && s_extraReplay->onRenderPre != NULL)
+            {
+                s_extraReplay->onRenderPre(match);
+            }
             syncReplayPromotion();
         }
         if (isTrainingMode())
@@ -197,7 +207,8 @@ namespace extra {
         const bool inReplay = isReplayMode();
         const bool modalUp = inTraining && s_extra2 != NULL && s_extra2->query != NULL
                              && s_extra2->query(kE2SettingsModalOpen, NULL) != 0u;
-        const bool replayModal = inReplay && game::replayModalOpen();
+        const bool replayModal = inReplay && s_extraReplay != NULL && s_extraReplay->isModalOpen != NULL
+                                 && s_extraReplay->isModalOpen();
         const bool liveHud = !modalUp && !match.paused && !lab::menuOpen() && !replayModal;
         const bool liveTrain = inTraining && liveHud;
         bool drawExtra2 = inTraining && s_extra2 != NULL && s_extra2->wantsRender2d != NULL
@@ -207,7 +218,8 @@ namespace extra {
                         && main::settings().cpu.options.adaptiveMode != cpu::kAdaptiveOff;
         bool drawLog = liveHud && main::settings().general.actionLog != main::kActionLogOff;
         bool drawCpuTag = liveTrain && match.training;
-        bool drawReplay = inReplay && replayHudWantsDraw(match);
+        bool drawReplay = inReplay && s_extraReplay != NULL && s_extraReplay->wantsRender2d != NULL
+                          && s_extraReplay->wantsRender2d(match);
         if (drawExtra2 || drawAdap || drawLog || drawCpuTag || drawReplay)
         {
             gfx::begin();
@@ -235,9 +247,9 @@ namespace extra {
             {
                 s_extra2->onRender2d(match, modalUp, liveTrain, 2u);
             }
-            if (drawReplay)
+            if (drawReplay && s_extraReplay->onRender2d != NULL)
             {
-                replayHudDraw(match);
+                s_extraReplay->onRender2d(match);
             }
             gfx::end();
         }
@@ -251,7 +263,10 @@ namespace extra {
             if (isReplayMode())
             {
                 syncReplayPromotion();
-                game::replayOnFrame();
+                if (s_extraReplay != NULL && s_extraReplay->onFrame != NULL)
+                {
+                    s_extraReplay->onFrame();
+                }
             }
             extraFrameSnapshotCapture();
             frameDataFrame();
@@ -301,6 +316,7 @@ namespace extra {
 
     static void onComboReset()
     {
+        stageGeomReset();
         extraFrameSnapshotReset();
         frameDataReset();
         pplusRecoveryReset(-1);
@@ -452,33 +468,11 @@ namespace extra {
 
     static u32 onBackendHook(u32 op, u32 arg, const void* ptr)
     {
-        if (op == 6u)
+        if (op >= 6u && op <= 12u)
         {
-            game::replayAttach(arg != 0u);
-        }
-        else if (op == 7u)
-        {
-            game::replayDetach();
-        }
-        else if (op == 8u)
-        {
-            return game::replaySession() ? 1u : 0u;
-        }
-        else if (op == 9u)
-        {
-            return game::replayActive() ? 1u : 0u;
-        }
-        else if (op == 10u)
-        {
-            return game::replayIsLabCpu(static_cast<int>(arg)) ? 1u : 0u;
-        }
-        else if (op == 11u)
-        {
-            return game::replayModalOpen() ? 1u : 0u;
-        }
-        else if (op == 12u)
-        {
-            game::replayOnFighterInput(static_cast<const iface::FighterInput*>(ptr));
+            return (s_extraReplay != NULL && s_extraReplay->backendOp != NULL)
+                       ? s_extraReplay->backendOp(op, arg, ptr)
+                       : 0u;
         }
         else if (op == 16u)
         {
@@ -614,15 +608,17 @@ namespace extra {
             s_mode = kModeTraining;
             s_extra2 = NULL;
             s_trainHooks = kHooks;
-            main::setExtra2Exclusion(false);
+            main::setSlot2Exclusion(0u);
             TM_LOG("extra: extra2 detached\n");
             return true;
         }
         if (bridge->abiMagic != kExtra2BridgeMagic || bridge->abiVersion != kExtra2BridgeVersion
-            || bridge->abiSize != static_cast<u16>(sizeof(Extra2Bridge)))
+            || bridge->abiSize != static_cast<u16>(sizeof(Extra2Bridge))
+            || bridge->moduleId < static_cast<u32>(TM_STUB_MODULE_ID + 5)
+            || bridge->moduleId > static_cast<u32>(TM_STUB_MODULE_ID + 8))
         {
-            TM_LOG("extra: extra2 ABI mismatch (%08x/%u/%u)\n", bridge->abiMagic,
-                   static_cast<u32>(bridge->abiVersion), static_cast<u32>(bridge->abiSize));
+            TM_LOG("extra: extra2 ABI/id mismatch (%08x/%u/%u id=%u)\n", bridge->abiMagic,
+                   static_cast<u32>(bridge->abiVersion), static_cast<u32>(bridge->abiSize), bridge->moduleId);
             return false;
         }
         s_extra2 = bridge;
@@ -643,8 +639,35 @@ namespace extra {
         s_trainHooks.labMenuStep = bridge->labMenuStep;
         s_trainHooks.trainingDamageStep = bridge->trainingDamageStep;
         s_trainHooks.overlaysOp = bridge->overlaysOp;
-        main::setExtra2Exclusion(true);
-        TM_LOG("extra: extra2 registered\n");
+        main::setSlot2Exclusion(bridge->moduleId);
+        TM_LOG("extra: extra2 registered (id %u)\n", bridge->moduleId);
+        return true;
+    }
+
+    bool registerExtraReplay(const ExtraReplayBridge* bridge)
+    {
+        if (!isReplayMode())
+        {
+            return false;
+        }
+        if (bridge == NULL)
+        {
+            demoteReplayTakeover();
+            s_extraReplay = NULL;
+            main::setSlot2Exclusion(0u);
+            TM_LOG("extra: extra_replay detached\n");
+            return true;
+        }
+        if (bridge->abiMagic != kExtraReplayBridgeMagic || bridge->abiVersion != kExtraReplayBridgeVersion
+            || bridge->abiSize != static_cast<u16>(sizeof(ExtraReplayBridge)))
+        {
+            TM_LOG("extra: extra_replay ABI mismatch (%08x/%u/%u)\n", bridge->abiMagic,
+                   static_cast<u32>(bridge->abiVersion), static_cast<u32>(bridge->abiSize));
+            return false;
+        }
+        s_extraReplay = bridge;
+        main::setSlot2Exclusion(TM_STUB_MODULE_ID + 4);
+        TM_LOG("extra: extra_replay registered\n");
         return true;
     }
 #ifdef __MWERKS__
@@ -716,7 +739,7 @@ namespace extra {
         {
             return;
         }
-        bool want = game::replayActive();
+        bool want = s_extraReplay != NULL && s_extraReplay->isActive != NULL && s_extraReplay->isActive();
         if (want && s_mode == kModeReplayWatch)
         {
             if (!s_replaySubsAttached)
@@ -762,6 +785,7 @@ namespace extra {
         game::build_profile::logSummary(game::build_profile::refreshCurrent());
         bool isTraining = game::trainingGameMode();
         s_replaySubsAttached = false;
+        s_extraReplay = NULL;
         if (!isTraining)
         {
             bool isSqReplay = game::sequenceIs("sqReplay");
@@ -807,9 +831,6 @@ namespace extra {
             if (isReplay)
             {
                 menuDescAttach();
-                brepPlayerAttach(main::services().settings());
-                replayMenuAttach();
-                game::replayAttach(true);
                 fillReplayWatchHooks(s_replayWatchHooks);
             }
             if (!main::setExtraHooks(isReplay ? &s_replayWatchHooks : &kVsReadOnlyHooks))
@@ -879,9 +900,12 @@ namespace extra {
             const bool wasReplay = isReplayMode();
             demoteReplayTakeover();
             detachReplaySubsystems();
-            game::replayDetach();
-            replayMenuDetach();
-            brepPlayerDetach(main::services().settings());
+            s_extraReplay = NULL;
+            main::setSlot2Exclusion(0u);
+            if (wasReplay)
+            {
+                brepPlayerDiscardOrphan(main::services().settings());
+            }
             menuDescDetach();
             actionLogDetach();
             psaInspectorDetach();
@@ -912,7 +936,7 @@ namespace extra {
         }
         s_mode = kModeTraining;
         s_extra2 = NULL;
-        main::setExtra2Exclusion(false);
+        main::setSlot2Exclusion(0u);
         game::readyGoSkipRestore();
 #if TM_TEST_TELEMETRY
         cpu::scriptDetach();

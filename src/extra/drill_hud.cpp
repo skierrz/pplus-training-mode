@@ -1686,6 +1686,10 @@ namespace extra {
         Runtime& s_rt = *s_rtPtr;
         s_rt.fresh = 1;
         s_rt.sess = drills::sessionIn(main::services().settings());
+        if (s_rt.sess != NULL && s_rt.sess->drill == 0xFFu)
+        {
+            s_rt.sess->drill = drills::kDrillNone;
+        }
 
         u8 id = (s_rt.sess && isValidSkillDrill(s_rt.sess->drill)) ? s_rt.sess->drill
                                                                    : static_cast<u8>(drills::kDrillNone);
@@ -1981,7 +1985,11 @@ namespace extra {
         if (pads == NULL)
         {
             bool active = isValidSkillDrill(st.activeDrill);
+#if defined(TM_MODULE_EXTRA_DRILLS)
+            bool tc = false;
+#else
             bool tc = scenarioPresetsWantsTopBand(game::matchState());
+#endif
             const main::GeneralSettings& gen = main::settings().general;
             bool ledgeDrillHudOff = active && st.activeDrill == drills::kDrillLedgedash && gen.ledgeHud == 0;
             bool footstoolOpenSky = active && st.activeDrill == drills::kDrillFootstool;
