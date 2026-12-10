@@ -1011,7 +1011,7 @@ namespace replayVault {
         }
 
         // Up-front same-build check against live Code Menu (81 lines in P+ 3.2.1).
-        const brep::SetpData& setp = s_v->setpWork;
+        brep::SetpData& setp = s_v->setpWork;
         const u32* slotColorPtrs = reinterpret_cast<const u32*>(addrs::pplus::kCodeMenuSlotColourLines);
         u32 liveCmCount = brep::scanCodeMenuLines(
             reinterpret_cast<const u8*>(addrs::pplus::kCodeMenuBase), addrs::pplus::kCodeMenuBase,
@@ -1022,6 +1022,12 @@ namespace replayVault {
         {
             e.state = kStateBadVersion;
             setNotice("Different P+ version.", true);
+            return false;
+        }
+        brep::fillMissingSetupFromKey(skInfo, setp);
+        if (setp.stageKind == 0u || setp.stageKind >= 0x80u)
+        {
+            setNotice("Unsupported .brep stage.", true);
             return false;
         }
 
@@ -1120,9 +1126,13 @@ namespace replayVault {
                 bool isWii = (sp.hasPortValues != 0u && (sp.portValues[0x3Bu] & 1u) != 0u);
                 u8 padIdx = static_cast<u8>(isWii ? (i + 4) : i);
                 ho->portPad[i] = padIdx;
-                if (sp.hasPortValues != 0u)
+                if (sp.hasPortValues == 1u)
                 {
                     brep::sanitizePortLayout(sp.portValues, defLayout, ho->padLayouts[i]);
+                }
+                else if (sp.hasPortValues == 2u)
+                {
+                    brep::sanitizeGcLayoutOnly(sp.portValues + 0x0Cu, defLayout, ho->padLayouts[i]);
                 }
                 else
                 {
