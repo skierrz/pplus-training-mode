@@ -178,7 +178,7 @@ namespace record {
             }
             return;
         }
-        if (!positionsSaved() && settings().controls.decrementButton != main::kDecrementNone
+        if (!positionsSaved() && settings().controls.rewindButton != main::kRewindNone
             && !s_faAnchor && !s_faAnchorPending && !s_faAnchorFailed)
         {
             s_storageWanted = true;

@@ -250,7 +250,7 @@ TEST(controller_remap, four_controller_pad_tables_and_connection_matrix)
         {game::kPadWiiMinus, game::kPadWiiA, game::kPadWiiA, game::kPadWiiMinus, game::kPadWiiB | game::kPadL},
         {game::kPadWii1, game::kPadZ, game::kPadX | game::kPadNunchukC, game::kPadWiiMinus, game::kPadWii2}
     };
-    static const u8 kDecToAdv[main::kDecrementButtonCount] = {0xFF, 1, 0, 4, 2, 3};
+    static const u8 kDecToAdv[main::kRewindButtonCount] = {0xFF, 1, 0, 4, 2, 3};
     for (u32 ct = 0; ct < 4u; ct++)
     {
         for (u8 b = 0; b < main::kAdvanceButtonCount; b++)
@@ -258,7 +258,7 @@ TEST(controller_remap, four_controller_pad_tables_and_connection_matrix)
             CHECK_EQ(kAdvExpected[ct][b], game::faButtonBits(ct, b, false));
         }
         CHECK_EQ(0u, game::faButtonBits(ct, 0, true)); // Decrement None
-        for (u8 d = 1; d < main::kDecrementButtonCount; d++)
+        for (u8 d = 1; d < main::kRewindButtonCount; d++)
         {
             CHECK_EQ(kAdvExpected[ct][kDecToAdv[d]], game::faButtonBits(ct, d, true));
         }
@@ -607,7 +607,7 @@ TEST(controller_remap, frame_advance_chords_and_custom_remaps_all_four_controlle
         for (u8 adv = 0; adv < main::kAdvanceButtonCount; adv++)
         {
             main::settings().controls.advanceButton = adv;
-            main::settings().controls.decrementButton = 0; // None
+            main::settings().controls.rewindButton = 0; // None
             u32 faMask = game::faButtonBits(ct, adv, false);
 
             // Simulate custom-remapped fighter pressing FA button + A simultaneously (e.g., L=Jump, X=Special, Z=Shield)

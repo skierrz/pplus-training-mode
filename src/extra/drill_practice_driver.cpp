@@ -105,7 +105,7 @@ namespace extra {
             u8 d = net.activeDrill;
             return (d == kPracticeDrillLCancel)
                        ? net.cfg.lcancelTarget
-                       : (d == kPracticeDrillHoverFloat ? net.cfg.floatDjcTarget : static_cast<u8>(kTargetOff));
+                       : (d == kPracticeDrillFloatDjc ? net.cfg.floatDjcTarget : static_cast<u8>(kTargetOff));
         }
 
         // Restores the hidden CPU's native soCameraModule defaults after a

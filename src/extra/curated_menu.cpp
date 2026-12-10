@@ -630,7 +630,7 @@ namespace extra {
              kCmDynamicSolo | kCmShowSuggested | kCmBlockSavestates | kCmGateSpeedByMode
                  | kCmBlockDpadDownInSet | kCmKeepDpadUp | kCmKeepDpadDown | kCmHasSub,
              31, 0,
-             kCurModeHoverFloat, kCurVisNoDi, 5, 6,
+             kCurModeFloatDjc, kCurVisNoDi, 5, 6,
              14, 15, 25, 7, 9, 17, 22, 24, 9, 0},
 
             // 6: Powershield
@@ -752,7 +752,7 @@ namespace extra {
              kCmShowSuggested | kCmBlockSavestates | kCmGateSpeedByMode
                  | kCmBlockDpadDownInSet | kCmKeepDpadDown | kCmHasSub | kCmSanitizeCpuInit,
              222, 6,
-             kCurModeFootstoolAgt, kCurVisNoDi, 5, 3,
+             kCurModeFootstool, kCurVisNoDi, 5, 3,
              50, 50, 25, 7, 9, 50, 22, 24, 9, 0},
 
             // 18: Item Training (D-Pad Right hard-bound to Give Item -> omit kCmKeepSavestateDp;
@@ -856,7 +856,7 @@ namespace extra {
                 {
                     return pm->lcancelTarget == 0u;
                 }
-                if (s_activeMode == kCurModeHoverFloat)
+                if (s_activeMode == kCurModeFloatDjc)
                 {
                     return pm->floatDjcTarget == 0u;
                 }
@@ -1731,12 +1731,12 @@ namespace extra {
                     if (s_activeMode == kCurModeComboLab) return curDesc(52);
                     if (s_activeMode == kCurModeTechchase) return curDesc(53);
                     if (s_activeMode == kCurModeLedgedash || s_activeMode == kCurModePowershield
-                        || s_activeMode == kCurModeFootstoolAgt)
+                        || s_activeMode == kCurModeFootstool)
                     {
                         return curDesc(62);
                     }
                     if (s_activeMode == kCurModeBtt || s_activeMode == kCurModeWavedash
-                        || s_activeMode == kCurModeLCancel || s_activeMode == kCurModeHoverFloat
+                        || s_activeMode == kCurModeLCancel || s_activeMode == kCurModeFloatDjc
                         || s_activeMode == kCurModeItemTraining)
                     {
                         return curDesc(51);
@@ -1814,8 +1814,8 @@ namespace extra {
     u8 curatedModeForDrill(u8 drillId)
     {
         if (drillId >= 1u && drillId <= 5u) return static_cast<u8>(kCurModeLedgedash + (drillId - 1u));
-        if (drillId == drills::kDrillComboBreakRush) return static_cast<u8>(kCurModeBtt);
-        if (drillId == drills::kDrillFootstoolAgt) return static_cast<u8>(kCurModeFootstoolAgt);
+        if (drillId == drills::kDrillBreakTargets) return static_cast<u8>(kCurModeBtt);
+        if (drillId == drills::kDrillFootstool) return static_cast<u8>(kCurModeFootstool);
         if (drillId == drills::kDrillItemTraining) return static_cast<u8>(kCurModeItemTraining);
         return static_cast<u8>(kCurModeNone);
     }

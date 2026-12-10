@@ -77,7 +77,7 @@
 namespace tm {
 namespace extra {
     using namespace scen_detail;
-    TM_STATIC_ASSERT(kScenarioCount == ui::pages::kPresetFloorhug + 1, tm_scen_enum_matches_pages);
+    TM_STATIC_ASSERT(kScenarioCount == ui::pages::kPresetCrouchCancel + 1, tm_scen_enum_matches_pages);
     TM_STATIC_ASSERT(offsetof(ScenarioConfig, spacingOffset) == sizeof(ui::pages::ScenarioMenuState),
                      tm_scen_cfg_menu_prefix_match);
 
@@ -331,7 +331,7 @@ namespace extra {
         }
         if (preset == kScenarioOff)
         {
-            if (curatedMenuActiveMode() >= kCurModeComboLab && curatedMenuActiveMode() < kCurModeFootstoolAgt)
+            if (curatedMenuActiveMode() >= kCurModeComboLab && curatedMenuActiveMode() < kCurModeFootstool)
             {
                 bool was = curatedMenuUninstall();
                 curatedIsolationExitRuntime();
@@ -475,7 +475,7 @@ namespace extra {
         }
         bool leftToOff = prevPreset != kScenarioOff && st.activePreset == kScenarioOff;
         applyBothPercents(s.general.playerPercent != prevHmn || leftToOff
-                              || (prevPreset == kScenarioGrabEscape && st.activePreset != kScenarioGrabEscape),
+                              || (prevPreset == kScenarioGrabDefense && st.activePreset != kScenarioGrabDefense),
                           s.cpu.percent != prevCpu || leftToOff);
     }
 
@@ -878,7 +878,7 @@ namespace extra {
             drillPracticeApplyMenu();
             if ((ui::pages::practiceMenuState()->activeDrill >= 1u
                  && ui::pages::practiceMenuState()->activeDrill <= 5u)
-                || ui::pages::practiceMenuState()->activeDrill == drills::kDrillFootstoolAgt)
+                || ui::pages::practiceMenuState()->activeDrill == drills::kDrillFootstool)
             {
                 drillHudSetMode(ui::pages::practiceMenuState()->mode);
             }
@@ -896,7 +896,7 @@ namespace extra {
                 ui::pages::scenarioMenuState()->preset = ui::pages::kPresetOff;
                 scenarioPresetsCall(main::kScenarioChanged);
             }
-            drillHudStartDrill(static_cast<u8>(drills::kDrillHoverFloat));
+            drillHudStartDrill(static_cast<u8>(drills::kDrillFloatDjc));
         }
         else if (call == main::kScenarioStopDrill)
         {
@@ -949,7 +949,7 @@ namespace extra {
                 coreDrillEnginesRepReset();
                 hoverPsResetTransient();
                 drillPracticeReset();
-                if ((cur >= 1u && cur <= 8u) || cur == drills::kDrillFootstoolAgt)
+                if ((cur >= 1u && cur <= 8u) || cur == drills::kDrillFootstool)
                 {
                     drillHudSetMode(0u);
                 }

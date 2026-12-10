@@ -1078,7 +1078,7 @@ namespace extra {
             break;
         }
 
-        case kScenarioGrabEscape:
+        case kScenarioGrabDefense:
         {
             if (in.grabAction == kGrabActStand) return;
             out.active = true;
@@ -1141,7 +1141,7 @@ namespace extra {
             break;
         }
 
-        case kScenarioFloorhug:
+        case kScenarioCrouchCancel:
         {
             out.active = true;
             if (tickCooldown(st) || cpuWaitDelay(st, in.rng, 16, 20)) return;

@@ -414,9 +414,9 @@ TEST(select_rules, set_helpers_handle_any_single_multi_and_full_7_icon_sets)
 
 TEST(select_rules, hover_float_is_solo_with_6_filtered_p1_icons_including_ganondorf)
 {
-    const drills::SelectRule* r = drills::selectRuleOf(drills::kDrillHoverFloat);
+    const drills::SelectRule* r = drills::selectRuleOf(drills::kDrillFloatDjc);
     REQUIRE(r != NULL);
-    CHECK_EQ(static_cast<int>(drills::kDrillHoverFloat), static_cast<int>(r->drill));
+    CHECK_EQ(static_cast<int>(drills::kDrillFloatDjc), static_cast<int>(r->drill));
     // Solo CSS view trims P1 to the 6 hover/float/DJC fighters while addCpu spawns Target CPU.
     CHECK_EQ(1, static_cast<int>(r->solo));
     CHECK(!drills::anyIcon(r->player));
@@ -459,7 +459,7 @@ TEST(select_rules, strictly_solo_and_2p_drill_classification_is_complete)
         drills::kDrillLedgedash,
         drills::kDrillWavedash,
         drills::kDrillLCancel,
-        drills::kDrillComboBreakRush
+        drills::kDrillBreakTargets
     };
     for (u32 i = 0; i < sizeof(kSoloAny) / sizeof(kSoloAny[0]); i++)
     {
@@ -484,7 +484,7 @@ TEST(select_rules, strictly_solo_and_2p_drill_classification_is_complete)
         drills::kDrillReactionLab,
         drills::kDrillTechchaseEscape,
         drills::kDrillFloorhug,
-        drills::kDrillFootstoolAgt,
+        drills::kDrillFootstool,
         16, // reserved kTechBestSlot
         -1,
         drills::kDrillIdCount,
@@ -498,7 +498,7 @@ TEST(select_rules, strictly_solo_and_2p_drill_classification_is_complete)
     // Soft default CPU preselection for Powershield (Falco) without locking CSS picks.
     CHECK_EQ(static_cast<int>(drills::kIconFalco), static_cast<int>(drills::drillDefaultCpuIcon(drills::kDrillPowershield)));
     CHECK_EQ(static_cast<int>(drills::kIconEnd), static_cast<int>(drills::drillDefaultCpuIcon(drills::kDrillWavedash)));
-    CHECK_EQ(static_cast<int>(drills::kIconEnd), static_cast<int>(drills::drillDefaultCpuIcon(drills::kDrillFootstoolAgt)));
+    CHECK_EQ(static_cast<int>(drills::kIconEnd), static_cast<int>(drills::drillDefaultCpuIcon(drills::kDrillFootstool)));
     CHECK_EQ(static_cast<int>(drills::kIconFalco),
              static_cast<int>(drills::defaultSoftCpuIcon(drills::kDrillPowershield, 0u)));
     CHECK_EQ(static_cast<int>(drills::kIconEnd),

@@ -39,7 +39,7 @@ namespace ui {
         kReplaySpeedScratchOffset = 134,      // [134]     Replay Pause Menu: Playback Speed (0=1x, 1=2x, 2=4x, 3=8x)
         kReplayToggleScratchOffset = 135,     // [135]     Replay Pause Menu: Replay Takeover (0=Off, 1=On)
         kCtrlAdvScratchOffset = 136,          // [136]     Controls: Frame Advance Button UI order (L/R/Z/X/Y)
-        kCtrlDecScratchOffset = 137,          // [137]     Controls: Frame Rewind Button UI order (Off/L/R/Z/X/Y)
+        kCtrlRewindScratchOffset = 137,          // [137]     Controls: Frame Rewind Button UI order (Off/L/R/Z/X/Y)
         kRecTakeoverScratchOffset = 138,      // [138]     Recording: Cancel on Input UI order (Off/Player/CPU)
         kScratchBytes = 144
     };

@@ -17,7 +17,7 @@ namespace ui {
         TM_STATIC_ASSERT(drills::kDrillRecoverySweetspot == 13, tm_sug_drill_recovery_13);
         TM_STATIC_ASSERT(drills::kDrillFloorhug == 14, tm_sug_drill_floorhug_14);
         TM_STATIC_ASSERT(drills::kDrillIdCount == 20, tm_sug_drill_count_20);
-        if (activeDrill == drills::kDrillHoverFloat)
+        if (activeDrill == drills::kDrillFloatDjc)
         {
             return kSugActOoLag | kSugActOoAirborne;
         }
@@ -39,9 +39,9 @@ namespace ui {
             kSugActOos,                         // kPresetShieldDrop (5)
             kSugLockoutTimers,                  // kPresetLedgetech (6)
             kSugActOoHitstun,                   // kPresetSlideOff (7)
-            kSugGrabBreakout,                   // kPresetGrabEscape (8)
+            kSugGrabBreakout,                   // kPresetGrabDefense (8)
             kSugActOoHitstun,                   // kPresetMultiHitSdi (9): Panel B already tracks SDI shifts/dist
-            kSugActOoHitstun                    // kPresetFloorhug (10)
+            kSugActOoHitstun                    // kPresetCrouchCancel (10)
         };
         TM_STATIC_ASSERT(sizeof(kScenMasks) / sizeof(kScenMasks[0]) == main::kDrillOsdScenarioCount + 1,
                          tm_sug_scen_masks_count);
@@ -63,7 +63,7 @@ namespace ui {
         {
             return static_cast<int>(activeDrill - 1);
         }
-        if (activeDrill == drills::kDrillFootstoolAgt)
+        if (activeDrill == drills::kDrillFootstool)
         {
             return static_cast<int>(main::kDrillOsdDrillCount + main::kDrillOsdScenarioCount);
         }
@@ -247,7 +247,7 @@ namespace ui {
                                          : (i < main::kDrillOsdDrillCount + main::kDrillOsdScenarioCount
                                                 ? suggestedOsdMaskForScenario(static_cast<u8>(i - main::kDrillOsdDrillCount + 1))
                                                 : (i == main::kDrillOsdDrillCount + main::kDrillOsdScenarioCount
-                                                       ? suggestedOsdMaskForDrill(drills::kDrillFootstoolAgt)
+                                                       ? suggestedOsdMaskForDrill(drills::kDrillFootstool)
                                                        : 0u)));
                     if ((sug & b) == 0u)
                     {

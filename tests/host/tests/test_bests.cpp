@@ -618,7 +618,7 @@ TEST(per_char_bests, css_pill_mode_for_every_mode_and_scenario)
     CHECK_EQ(static_cast<int>(drills::kBestSlotMaxCombo), combo.slot);
 
     // Break the Targets
-    drills::CssPillMode btt = drills::cssPillModeFor(drills::kDrillComboBreakRush, 0);
+    drills::CssPillMode btt = drills::cssPillModeFor(drills::kDrillBreakTargets, 0);
     CHECK(btt.visible);
     CHECK(strcmp(btt.label, "Personal Best") == 0);
     CHECK_EQ(static_cast<int>(drills::kBestSlotBreakTargets), btt.slot);
@@ -648,7 +648,7 @@ TEST(per_char_bests, css_pill_mode_for_every_mode_and_scenario)
         {extra::kScenarioShieldDrop, drills::kBestSlotShieldDrop},
         {extra::kScenarioLedgetech, drills::kBestSlotLedgetech},
         {extra::kScenarioSlideOff, drills::kBestSlotSlideOff},
-        {extra::kScenarioGrabEscape, drills::kBestSlotGrabDefense},
+        {extra::kScenarioGrabDefense, drills::kBestSlotGrabDefense},
         {extra::kScenarioMultiHitSdi, drills::kBestSlotMultiHitSdi}
     };
     for (int i = 0; i < 7; i++)
@@ -922,7 +922,7 @@ TEST(per_char_bests, scenario_streaks_and_pb_flush_across_edgeguard_and_5_pass_f
         extra::kScenarioShieldDrop,
         extra::kScenarioLedgetech,
         extra::kScenarioSlideOff,
-        extra::kScenarioGrabEscape,
+        extra::kScenarioGrabDefense,
         extra::kScenarioMultiHitSdi
     };
     for (int idx = 0; idx < 5; idx++)
@@ -1002,7 +1002,7 @@ TEST(per_char_bests, scenario_streaks_and_pb_flush_across_edgeguard_and_5_pass_f
                     stepAndSync(st, cfg, in, settings, &sess, kGmFox, act);
                 }
             }
-            else if (p == extra::kScenarioGrabEscape)
+            else if (p == extra::kScenarioGrabDefense)
             {
                 in = makeNeutralInput(geom);
                 in.hmnStatus = 0x3E; // CaptureWait

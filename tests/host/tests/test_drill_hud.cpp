@@ -30,7 +30,7 @@ TEST(drill_hud, session_ids_and_layout_stable)
     CHECK_EQ(1, static_cast<int>(drills::kDrillLedgedash));
     CHECK_EQ(2, static_cast<int>(drills::kDrillWavedash));
     CHECK_EQ(3, static_cast<int>(drills::kDrillLCancel));
-    CHECK_EQ(4, static_cast<int>(drills::kDrillHoverFloat));
+    CHECK_EQ(4, static_cast<int>(drills::kDrillFloatDjc));
     CHECK_EQ(5, static_cast<int>(drills::kDrillPowershield));
     CHECK_EQ(6, static_cast<int>(drills::kDrillRar));
     CHECK_EQ(7, static_cast<int>(drills::kDrillDacus));
@@ -42,11 +42,11 @@ TEST(drill_hud, session_ids_and_layout_stable)
     CHECK_EQ(13, static_cast<int>(drills::kDrillRecoverySweetspot));
     CHECK_EQ(14, static_cast<int>(drills::kDrillFloorhug));
     CHECK_EQ(15, static_cast<int>(drills::kDrillSnakeRecovery));
-    CHECK_EQ(17, static_cast<int>(drills::kDrillComboBreakRush));
-    CHECK_EQ(18, static_cast<int>(drills::kDrillFootstoolAgt));
+    CHECK_EQ(17, static_cast<int>(drills::kDrillBreakTargets));
+    CHECK_EQ(18, static_cast<int>(drills::kDrillFootstool));
     CHECK_EQ(19, static_cast<int>(drills::kDrillItemTraining));
     CHECK_EQ(20, static_cast<int>(drills::kDrillIdCount));
-    CHECK_EQ(26, drills::drillBestSlot(drills::kDrillFootstoolAgt));
+    CHECK_EQ(26, drills::drillBestSlot(drills::kDrillFootstool));
     CHECK_EQ(27, drills::drillBestSlot(drills::kDrillItemTraining));
     CHECK(static_cast<int>(drills::kDrillIdCount) <= static_cast<int>(drills::kBestSlots));
     CHECK_EQ(100u, static_cast<unsigned>(sizeof(drills::Session)));
@@ -318,7 +318,7 @@ TEST(drill_hud, hover_ps_and_split_pplus_tech_drills)
 {
     // Drill 4: Float / Hover & DJC ineligible fighter warning before any rep completes.
     DrillHudState fdHud;
-    drillHudInit(fdHud, drills::kDrillHoverFloat, 0);
+    drillHudInit(fdHud, drills::kDrillFloatDjc, 0);
     FloatDjcSlot fd;
     floatDjcResetAll(fd);
     DrillEngineFeed ff = emptyFeed();
@@ -464,11 +464,11 @@ TEST(drill_hud, title_case_names_and_mode_labels)
     CHECK(strcmp(drillHudTitle(drills::kDrillLedgedash), "Ledgedash") == 0);
     CHECK(strcmp(drillHudTitle(drills::kDrillWavedash), "Wavedash") == 0);
     CHECK(strcmp(drillHudTitle(drills::kDrillLCancel), "L-Cancel") == 0);
-    CHECK(strcmp(drillHudTitle(drills::kDrillHoverFloat), "Float & DJC") == 0);
+    CHECK(strcmp(drillHudTitle(drills::kDrillFloatDjc), "Float & DJC") == 0);
     CHECK(strcmp(drillHudTitle(drills::kDrillPowershield), "Powershield") == 0);
     CHECK(strcmp(drillHudTitle(drills::kDrillFloorhug), "Crouch Cancel") == 0);
-    CHECK(strcmp(drillHudTitle(drills::kDrillComboBreakRush), "Break the Targets!") == 0);
-    CHECK(strcmp(drillHudTitle(drills::kDrillFootstoolAgt), "Footstool") == 0);
+    CHECK(strcmp(drillHudTitle(drills::kDrillBreakTargets), "Break the Targets!") == 0);
+    CHECK(strcmp(drillHudTitle(drills::kDrillFootstool), "Footstool") == 0);
     CHECK(strcmp(drillModeLabel(kDrillModeSet10), "10-Rep") == 0);
     CHECK(strcmp(drillModeLabel(kDrillModeSet20), "20-Rep") == 0);
     CHECK(strcmp(drillModeLabel(kDrillModeTimed60), "60s") == 0);

@@ -276,7 +276,7 @@ namespace extra {
                 break;
             }
 
-            case kScenarioGrabEscape:
+            case kScenarioGrabDefense:
                 cpuOpts.grabEscape = cfg.grabAction == kGrabActStand ? cpu::kMashHigh : cpu::kMashNone;
                 if (cfg.grabAction >= kGrabActRandThrow && cfg.grabAction <= kGrabActDThrow)
                 {
@@ -291,7 +291,7 @@ namespace extra {
                 }
                 break;
 
-            case kScenarioFloorhug:
+            case kScenarioCrouchCancel:
             {
                 static const u8 kCcPcts[4] = {0, 15, 30, 50};
                 u8 ci = cfg.ccPercent < 4u ? cfg.ccPercent : 1u;
@@ -454,7 +454,7 @@ namespace extra {
             static const u8 kSlideGm[kSlidePresetCount] = {0x13, 0x32, 0x07, 0xFF};
             return cfg.slideOffPreset < kSlidePresetCount ? kSlideGm[cfg.slideOffPreset] : 0xFFu;
         }
-        if (cfg.preset == kScenarioFloorhug)
+        if (cfg.preset == kScenarioCrouchCancel)
         {
             static const u8 kCcGm[kCcPresetCount] = {0x07, 0x13, 0x0F, 0xFF};
             return cfg.ccPreset < kCcPresetCount ? kCcGm[cfg.ccPreset] : 0xFFu;
@@ -844,7 +844,7 @@ namespace extra {
         return preset == kScenarioComboLab || preset == kScenarioTechchase
                || (preset == kScenarioEdgeguard && edgeguardRole == kEgRoleOffense)
                || (preset == kScenarioShieldPressure && shieldRole == kShieldRoleOffense)
-               || (preset == kScenarioGrabEscape && grabAction == kGrabActStand);
+               || (preset == kScenarioGrabDefense && grabAction == kGrabActStand);
     }
 
     void scenarioStateInit(ScenarioState& st)
@@ -926,14 +926,14 @@ namespace extra {
                 || (cfg.preset == kScenarioTechchase && techOptsChanged)
                 || (cfg.preset == kScenarioShieldDrop && cfg.shieldDropAttack != prev.shieldDropAttack)
                 || (cfg.preset == kScenarioEdgeguard && edgeMixupChanged)
-                || (cfg.preset == kScenarioGrabEscape && (cfg.grabAction != prev.grabAction || cfg.grabPctMode != prev.grabPctMode));
+                || (cfg.preset == kScenarioGrabDefense && (cfg.grabAction != prev.grabAction || cfg.grabPctMode != prev.grabPctMode));
             if (needReapply)
             {
                 if (st.snapshotActive) copySnapshotTo(st, s);
                 applyPresetOverrides(cfg, s);
             }
             if (extChanged || (cfg.preset == kScenarioShieldPressure && cfg.shieldRole != prev.shieldRole)
-                || (cfg.preset == kScenarioGrabEscape && cfg.grabAction != prev.grabAction))
+                || (cfg.preset == kScenarioGrabDefense && cfg.grabAction != prev.grabAction))
             {
                 clearEventTelemetry(st);
                 st.lastFailReason = kFailNone;
@@ -1386,7 +1386,7 @@ namespace extra {
                 }
             }
         }
-        else if (p == kScenarioGrabEscape)
+        else if (p == kScenarioGrabDefense)
         {
             formatStreakRow(st, out.rows[2]);
             if (cfg.grabAction >= kGrabActRandThrow && cfg.grabAction <= kGrabActDThrow)
@@ -1471,7 +1471,7 @@ namespace extra {
             }
             else setRowI(out.rows[1], 20, 24, kScenarioPlateMuted);
         }
-        else if (p == kScenarioFloorhug)
+        else if (p == kScenarioCrouchCancel)
         {
             formatStreakRow(st, out.rows[2]);
             if (st.ccOutcome == kCcOutPunished) setRowI(out.rows[0], 10, 29, kScenarioPlateGreen);

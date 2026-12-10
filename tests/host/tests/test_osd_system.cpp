@@ -659,7 +659,7 @@ TEST(osd_theme, suggested_osds_mask_non_destructive_across_drills_and_scenarios)
     CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillPowershield, ui::pages::kPresetOff));
     CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillDacus, ui::pages::kPresetOff));
     CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillFloorhug, ui::pages::kPresetOff));
-    CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillComboBreakRush, ui::pages::kPresetOff));
+    CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillBreakTargets, ui::pages::kPresetOff));
     CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillSnakeRecovery, ui::pages::kPresetOff));
 
     // Dedicated Scenarios enable only non-redundant relevant OSDs (Panel B already reports SDI).
@@ -676,11 +676,11 @@ TEST(osd_theme, suggested_osds_mask_non_destructive_across_drills_and_scenarios)
     CHECK_EQ(static_cast<u32>(ui::kSugActOoHitstun),
              ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetSlideOff));
     CHECK_EQ(static_cast<u32>(ui::kSugGrabBreakout),
-             ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetGrabEscape));
+             ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetGrabDefense));
     CHECK_EQ(static_cast<u32>(ui::kSugActOoHitstun),
              ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetMultiHitSdi));
     CHECK_EQ(static_cast<u32>(ui::kSugActOoHitstun),
-             ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetFloorhug));
+             ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetCrouchCancel));
 
     // Active drill takes precedence over any stale scenario value.
     CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillWavedash, ui::pages::kPresetShieldPressure));
@@ -760,10 +760,10 @@ TEST(drill_osds, block_layout_settings_abi_and_area18_bounds)
 TEST(drill_osds, slot_mapping_covers_drills_scenarios_and_lab)
 {
     CHECK_EQ(-1, ui::drillOsdSlot(drills::kDrillNone, ui::pages::kPresetOff));
-    CHECK_EQ(27, ui::drillOsdSlot(drills::kDrillFootstoolAgt, ui::pages::kPresetOff));
+    CHECK_EQ(27, ui::drillOsdSlot(drills::kDrillFootstool, ui::pages::kPresetOff));
     CHECK_EQ(15, ui::drillOsdSlot(drills::kDrillItemTraining, ui::pages::kPresetOff));
     CHECK_EQ(-1, ui::drillOsdSlot(20, ui::pages::kPresetOff));
-    CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillFootstoolAgt, ui::pages::kPresetOff));
+    CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillFootstool, ui::pages::kPresetOff));
     CHECK_EQ(26, ui::drillOsdSlot(0, 10));
     CHECK_EQ(-1, ui::drillOsdSlot(0, 11));
     CHECK_EQ(-1, ui::drillOsdSlot(255, 255));
@@ -914,7 +914,7 @@ TEST(drill_osds, effective_mask_display_states_and_toggling)
 
     // Turning a bit OFF in General Lab must NOT unmute suggested bits muted inside modes,
     // while clearing dangling mutes on modes that do not suggest that bit.
-    const u8 ge = ui::pages::kPresetGrabEscape; // does NOT suggest Act OoS (bit 3)
+    const u8 ge = ui::pages::kPresetGrabDefense; // does NOT suggest Act OoS (bit 3)
     ui::toggleOsdBit(s, noDr, sd, 3); // mute Act OoS in Shield Drop (suggested!)
     ui::toggleOsdBit(s, noDr, ge, 3); // mute Act OoS in Grab Escape (not suggested)
     int geSlot = ui::drillOsdSlot(noDr, ge);
@@ -1020,7 +1020,7 @@ TEST(drill_osds, storage_round_trip_sanitization_and_partial_reset)
     main::settings().osd.lCancel = 1;
     ui::toggleOsdBit(main::settings(), drills::kDrillWavedash, ui::pages::kPresetOff, 1);  // mute Home L-Cancel in drill
     ui::toggleOsdBit(main::settings(), drills::kDrillWavedash, ui::pages::kPresetOff, 14); // add SDI in drill
-    ui::applyOsdMaskToScope(main::settings(), drills::kDrillNone, ui::pages::kPresetGrabEscape,
+    ui::applyOsdMaskToScope(main::settings(), drills::kDrillNone, ui::pages::kPresetGrabDefense,
                             ui::kSugGrabBreakout | ui::kSugTechTracker);
     closeAndFlush();
     REQUIRE(host::card::has(kFileA));
@@ -1034,7 +1034,7 @@ TEST(drill_osds, storage_round_trip_sanitization_and_partial_reset)
     CHECK_EQ(ui::kSugSdi,
              ui::effectiveOsdMask(main::settings(), drills::kDrillWavedash, ui::pages::kPresetOff));
     CHECK_EQ(ui::kSugGrabBreakout | ui::kSugTechTracker,
-             ui::effectiveOsdMask(main::settings(), drills::kDrillNone, ui::pages::kPresetGrabEscape));
+             ui::effectiveOsdMask(main::settings(), drills::kDrillNone, ui::pages::kPresetGrabDefense));
 
     // Corrupt bits >= 22 and overlapping added/muted bits are sanitized cleanly.
     main::settings().drillOsds.slots[5].addedMask = 0xFFC0000Fu;

@@ -87,7 +87,7 @@ namespace lab {
             return false;
         }
         u32 bits = game::faButtonBits(gfPadType::WIIMOTE, main::settings().controls.advanceButton, false)
-                   | game::faButtonBits(gfPadType::WIIMOTE, main::settings().controls.decrementButton, true);
+                   | game::faButtonBits(gfPadType::WIIMOTE, main::settings().controls.rewindButton, true);
         return (bits & game::kPadWiiMinus) != 0;
     }
     void osdSettingsChanged()

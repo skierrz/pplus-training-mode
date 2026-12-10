@@ -215,7 +215,7 @@ TEST(fighter_truth, all_44_ftkinds_covered_across_recovery_tracker_sdi_and_tech_
 
 TEST(fighter_truth, float_hover_djc_and_cancel_sprint_roster_parity)
 {
-    const drills::SelectRule* hfRule = drills::selectRuleOf(drills::kDrillHoverFloat);
+    const drills::SelectRule* hfRule = drills::selectRuleOf(drills::kDrillFloatDjc);
     REQUIRE(hfRule != NULL);
     CHECK(drills::selectRuleOf(drills::kDrillCancelSprint) == NULL);
     CHECK(drills::selectRuleOf(drills::kDrillSnakeRecovery) == NULL);

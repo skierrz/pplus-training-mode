@@ -31,7 +31,7 @@ namespace extra {
         kCurModeLedgedash = 2,
         kCurModeWavedash = 3,
         kCurModeLCancel = 4,
-        kCurModeHoverFloat = 5,
+        kCurModeFloatDjc = 5,
         kCurModePowershield = 6,
         kCurModeComboLab = 7,
         kCurModeTechchase = 8,
@@ -43,7 +43,7 @@ namespace extra {
         kCurModeShieldDrop = 14,
         kCurModeShieldPressure = 15,
         kCurModeGrabDefense = 16,
-        kCurModeFootstoolAgt = 17,
+        kCurModeFootstool = 17,
         kCurModeItemTraining = 18,
         kCurModeCount = 19
     };

@@ -201,7 +201,7 @@ TEST(set_guard, drill_guard_honors_per_port_swap_allow_mask_and_blocks_others)
     u8* players = NULL;
     u8* loader = NULL;
     setupGameGlobal(players, loader);
-    drills::Session* s = initDrillSession(drills::kDrillComboBreakRush, 1);
+    drills::Session* s = initDrillSession(drills::kDrillBreakTargets, 1);
 
     // Authorize only P1 (port 0) during Break the Targets!.
     s->swapAllowMask = 1u << 0;

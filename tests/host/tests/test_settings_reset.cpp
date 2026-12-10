@@ -98,7 +98,7 @@ namespace {
         s.controls.startOpensMenu = main::kDefaultStartOpensMenu;
         s.controls.dpadLeft = 1;
         s.controls.dpadRight = 1;
-        s.controls.decrementButton = main::kDecrementZ;
+        s.controls.rewindButton = main::kRewindZ;
         s.controls.dpadUp = main::kUpNone;
         s.controls.dpadDown = main::kDownFrameAdvance;
         s.controls.allowCodeMenu = 1;

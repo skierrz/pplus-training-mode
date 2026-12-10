@@ -931,7 +931,7 @@ namespace extra {
                     cells[i] = p == 0 ? kHudCellEmpty : gradeLut[p < 5 ? p : 0];
                 }
                 fx.isRepStrip = true;
-                if (d == drills::kDrillHoverFloat && !st.alcNotice && st.totalAtt > 0u)
+                if (d == drills::kDrillFloatDjc && !st.alcNotice && st.totalAtt > 0u)
                 {
                     const FloatDjcSlot* fd = slot >= 0 ? hoverPsFloatDjcSlot(slot) : NULL;
                     if (fd != NULL)
@@ -1129,7 +1129,7 @@ namespace extra {
                 else
                 {
                     bool hidePlaceCpu = main::settings().controls.dpadDown != main::kDownPlaceCpu
-                                        || ((d == drills::kDrillLCancel || d == drills::kDrillHoverFloat)
+                                        || ((d == drills::kDrillLCancel || d == drills::kDrillFloatDjc)
                                             && activeTargetMode(d, drillPracticeConfig()) == kTargetOff);
                     drawShortcutHint(shortcutHintLabel(d, 0, 0, hidePlaceCpu), s_rt.shortcutHintTimer, wide);
                     if (!game::frozen())
@@ -1419,7 +1419,7 @@ namespace extra {
             u8 cm = curatedModeForDrill(drillId);
             if (cm != kCurModeNone)
             {
-                fighterSwapSetCastFilter(drillId == drills::kDrillHoverFloat ? floatDjcCastFilter : NULL);
+                fighterSwapSetCastFilter(drillId == drills::kDrillFloatDjc ? floatDjcCastFilter : NULL);
                 bool freeMode = (mode == kDrillModeFree);
                 u32 allow = curatedMenuIsolationAllow(cm, freeMode);
                 bool isoOk = curatedIsolationIsActive();
@@ -1434,8 +1434,8 @@ namespace extra {
                 // Drills with an active target/shooter CPU need Lab Brain ownership
                 // while keeping all other Home Lab CPU counters/DI/reversals zeroed.
                 if (isoOk
-                    && (drillId == drills::kDrillLCancel || drillId == drills::kDrillHoverFloat
-                        || drillId == drills::kDrillPowershield || drillId == drills::kDrillFootstoolAgt
+                    && (drillId == drills::kDrillLCancel || drillId == drills::kDrillFloatDjc
+                        || drillId == drills::kDrillPowershield || drillId == drills::kDrillFootstool
                         || drillId == drills::kDrillItemTraining))
                 {
                     main::settings().cpu.options.control = cpu::kControlLab;
@@ -1446,7 +1446,7 @@ namespace extra {
                 {
                     main::settings().general.ledgeHud = 1;
                 }
-                if (newly && isoOk && drillId == drills::kDrillFootstoolAgt)
+                if (newly && isoOk && drillId == drills::kDrillFootstool)
                 {
                     main::settings().cpu.options.behavior = cpu::kBehaviorStand;
                     main::settings().cpu.options.tech = cpu::kTechNone;
@@ -1472,7 +1472,7 @@ namespace extra {
                 lab::frameAdvanceChanged();
             }
             else if ((curatedMenuActiveMode() >= kCurModeLedgedash && curatedMenuActiveMode() <= kCurModePowershield)
-                     || curatedMenuActiveMode() == kCurModeFootstoolAgt
+                     || curatedMenuActiveMode() == kCurModeFootstool
                      || curatedMenuActiveMode() == kCurModeItemTraining)
             {
                 syncItemTrainingRuntime(false);
@@ -1681,7 +1681,7 @@ namespace extra {
                 feed.lc = coreDrillLCancelState(slot);
                 feed.autoLCancel = coreDrillAutoLCancelActive();
                 break;
-            case drills::kDrillHoverFloat:
+            case drills::kDrillFloatDjc:
                 feed.fd = hoverPsFloatDjcSlot(slot);
                 if (ftKind >= 0)
                 {
@@ -1691,7 +1691,7 @@ namespace extra {
             case drills::kDrillPowershield:
                 feed.ps = hoverPsPowershieldSlot(slot);
                 break;
-            case drills::kDrillFootstoolAgt:
+            case drills::kDrillFootstool:
                 feed.fa = pplusTechFootstoolAgt(slot);
                 break;
             default:
@@ -1939,7 +1939,7 @@ namespace extra {
                     bool allowMinus = !lab::minusBoundToFrameAdvance(m);
                     u32 modBit = game::hotkeyModifierBit(ct);
                     bool wantReset = false;
-                    if (st.activeDrill == drills::kDrillFootstoolAgt || st.activeDrill == drills::kDrillItemTraining)
+                    if (st.activeDrill == drills::kDrillFootstool || st.activeDrill == drills::kDrillItemTraining)
                     {
                         // Footstool & Item Training require L+D-Left for full reset.
                         wantReset = game::dpadModifierReady(ct, held, allowMinus) && modBit != 0u

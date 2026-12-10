@@ -21,7 +21,7 @@ namespace drills {
         kDrillLedgedash = 1,
         kDrillWavedash = 2,
         kDrillLCancel = 3,
-        kDrillHoverFloat = 4,
+        kDrillFloatDjc = 4,
         kDrillPowershield = 5,
         kDrillRar = 6,
         kDrillDacus = 7,
@@ -36,8 +36,8 @@ namespace drills {
         kDrillSnakeRecovery = 15,
         // Slot 16 is occupied by scenario_presets_core.h (kTechBestSlot = 16).
         // Reserved enum ID for Combo-Break Rush (attached into Challenges at merge).
-        kDrillComboBreakRush = 17,
-        kDrillFootstoolAgt = 18,
+        kDrillBreakTargets = 17,
+        kDrillFootstool = 18,
         kDrillItemTraining = 19,
         kDrillIdCount = 20
     };
@@ -55,7 +55,7 @@ namespace drills {
         kBestSlotGrabDefense = 23,
         kBestSlotMultiHitSdi = 24,
         kBestSlotBreakTargets30 = 25,
-        kBestSlotFootstoolAgt = 26,
+        kBestSlotFootstool = 26,
         kBestSlotItemTraining = 27,
         kBestSlotRecovery = 28, // Edgeguard > Role: Defense (Recovery Practice)
         kBestSlotUsedCount = 29
@@ -65,9 +65,9 @@ namespace drills {
     // and Edgeguard, so Footstool & Item Training use slots 26 & 27).
     inline int drillBestSlot(int drill)
     {
-        if (drill == kDrillFootstoolAgt)
+        if (drill == kDrillFootstool)
         {
-            return static_cast<int>(kBestSlotFootstoolAgt);
+            return static_cast<int>(kBestSlotFootstool);
         }
         if (drill == kDrillItemTraining)
         {

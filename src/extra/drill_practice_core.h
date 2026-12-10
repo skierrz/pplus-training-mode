@@ -30,7 +30,7 @@ namespace extra {
         kPracticeDrillLedgedash = 1,
         kPracticeDrillWavedash = 2,
         kPracticeDrillLCancel = 3,
-        kPracticeDrillHoverFloat = 4,
+        kPracticeDrillFloatDjc = 4,
         kPracticeDrillPowershield = 5,
         kPracticeDrillRar = 6,
         kPracticeDrillDacus = 7,
@@ -710,7 +710,7 @@ namespace extra {
         {
             return cfg.lcancelTarget < kTargetModeCount ? cfg.lcancelTarget : static_cast<u8>(kTargetOff);
         }
-        if (activeDrill == kPracticeDrillHoverFloat)
+        if (activeDrill == kPracticeDrillFloatDjc)
         {
             return cfg.floatDjcTarget < kTargetModeCount ? cfg.floatDjcTarget : static_cast<u8>(kTargetOff);
         }
@@ -989,7 +989,7 @@ namespace extra {
         {
             return cfg.lcancelTarget == kTargetOff;
         }
-        if (activeDrill == kPracticeDrillHoverFloat)
+        if (activeDrill == kPracticeDrillFloatDjc)
         {
             return cfg.floatDjcTarget == kTargetOff;
         }

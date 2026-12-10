@@ -2537,7 +2537,7 @@ TEST(fuzz_challenges, all_five_challenge_cores_and_drill_hud_state_machine)
 
         static const u8 kHudDrills[] = {
             drills::kDrillLedgedash, drills::kDrillWavedash, drills::kDrillLCancel,
-            drills::kDrillHoverFloat, drills::kDrillPowershield, drills::kDrillFootstoolAgt
+            drills::kDrillFloatDjc, drills::kDrillPowershield, drills::kDrillFootstool
         };
         for (u32 di = 0u; di < sizeof(kHudDrills) / sizeof(kHudDrills[0]); di++)
         {

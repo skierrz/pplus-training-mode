@@ -71,10 +71,10 @@ namespace pages {
     {
         main::ControlSettings& c = main::settings().controls;
         c.advanceButton = main::advanceButtonUiToStored(menuScratch()[kCtrlAdvScratchOffset]);
-        if (main::frameAdvRewindConflict(c.advanceButton, c.decrementButton))
+        if (main::frameAdvRewindConflict(c.advanceButton, c.rewindButton))
         {
-            c.decrementButton = main::kDecrementNone;
-            menuScratch()[kCtrlDecScratchOffset] = 0u;
+            c.rewindButton = main::kRewindNone;
+            menuScratch()[kCtrlRewindScratchOffset] = 0u;
             if (!menuResettingDefaults())
             {
                 storage::notice(storage::kNoticeOk, "Frame Rewind cleared (same button)");
@@ -82,23 +82,23 @@ namespace pages {
         }
     }
 
-    static bool decrementButtonGate()
+    static bool rewindButtonGate()
     {
-        menuScratch()[kCtrlDecScratchOffset] =
-            main::decrementButtonStoredToUi(main::settings().controls.decrementButton);
+        menuScratch()[kCtrlRewindScratchOffset] =
+            main::rewindButtonStoredToUi(main::settings().controls.rewindButton);
         return true;
     }
 
-    static void decrementButtonChanged()
+    static void rewindButtonChanged()
     {
         main::ControlSettings& c = main::settings().controls;
-        u8 next = main::decrementButtonUiToStored(menuScratch()[kCtrlDecScratchOffset]);
+        u8 next = main::rewindButtonUiToStored(menuScratch()[kCtrlRewindScratchOffset]);
         if (main::frameAdvRewindConflict(c.advanceButton, next))
         {
-            next = main::kDecrementNone;
-            menuScratch()[kCtrlDecScratchOffset] = 0u;
+            next = main::kRewindNone;
+            menuScratch()[kCtrlRewindScratchOffset] = 0u;
         }
-        c.decrementButton = next;
+        c.rewindButton = next;
     }
 
     static void drillSuccessSoundChanged()
@@ -138,7 +138,7 @@ namespace pages {
 
 #ifndef __MWERKS__
     TM_LABELS_BEGIN(kAdvanceButton) TM_L("L") TM_L("R") TM_L("Z") TM_L("X") TM_L("Y") TM_LABELS_END
-    TM_LABELS_BEGIN(kDecrementButton) TM_L("Off") TM_L("L") TM_L("R") TM_L("Z") TM_L("X") TM_L("Y") TM_LABELS_END
+    TM_LABELS_BEGIN(kRewindButton) TM_L("Off") TM_L("L") TM_L("R") TM_L("Z") TM_L("X") TM_L("Y") TM_LABELS_END
     TM_LABELS_BEGIN(kDpadUp) TM_L("Taunt") TM_L("None") TM_LABELS_END
     TM_LABELS_BEGIN(kDpadDown) TM_L("Place CPU") TM_L("Frame Advance") TM_L("None") TM_LABELS_END
     TM_LABELS_BEGIN(kDpadLeft) TM_L("Load State") TM_L("None") TM_LABELS_END
@@ -154,7 +154,7 @@ namespace pages {
         TM_L("Off") TM_L("Beep") TM_L("Tick") TM_L("Buzz")
     TM_LABELS_END
     TM_LABELS_ASSERT(kAdvanceButton, main::kAdvanceButtonCount, tm_adv_btn_labels_match);
-    TM_LABELS_ASSERT(kDecrementButton, main::kDecrementButtonCount, tm_dec_btn_labels_match);
+    TM_LABELS_ASSERT(kRewindButton, main::kRewindButtonCount, tm_dec_btn_labels_match);
     TM_LABELS_ASSERT(kDpadDown, main::kDownCount, tm_dpad_down_labels_match);
     TM_LABELS_ASSERT(kMenuStyle, main::kMenuStyleCount, tm_menu_style_labels_match);
     TM_LABELS_ASSERT(kMenuAccentLabels, main::kMenuAccentCount, tm_menu_accent_labels_match);
@@ -164,8 +164,8 @@ namespace pages {
     static const Option kRows[] = {
         TM_ROW_CHOICE_P(::tm::ui::kFlagScratch, kCtrlAdvScratchOffset, main::kAdvanceButtonCount, 0,
                         "Frame Advance Button", kAdvanceButton, advanceButtonChanged, advanceButtonGate),
-        TM_ROW_CHOICE_P(::tm::ui::kFlagScratch, kCtrlDecScratchOffset, main::kDecrementButtonCount, 0,
-                        "Frame Rewind Button", kDecrementButton, decrementButtonChanged, decrementButtonGate),
+        TM_ROW_CHOICE_P(::tm::ui::kFlagScratch, kCtrlRewindScratchOffset, main::kRewindButtonCount, 0,
+                        "Frame Rewind Button", kRewindButton, rewindButtonChanged, rewindButtonGate),
         TM_CHOICE_P("D-Pad Up", controls.dpadUp, kDpadUp, 2, main::kUpTaunt, NULL),
         TM_CHOICE_P("D-Pad Down", controls.dpadDown, kDpadDown, main::kDownCount, main::kDownPlaceCpu, NULL),
         TM_CHOICE_P("D-Pad Left", controls.dpadLeft, kDpadLeft, 2, savestate::kLeftLoadState, NULL),

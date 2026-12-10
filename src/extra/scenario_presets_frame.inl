@@ -523,7 +523,7 @@ namespace extra {
         in.hmnEnteredTechRoll = evTechRoll;
         in.hmnEnteredMissFoot = evMissFoot;
 
-        if ((cfg.preset == kScenarioFloorhug || s_state.activePreset == kScenarioFloorhug) && hmnTrIdx >= 0)
+        if ((cfg.preset == kScenarioCrouchCancel || s_state.activePreset == kScenarioCrouchCancel) && hmnTrIdx >= 0)
         {
             if (const FloorhugState* fh = pplusTechFloorhug(hmnTrIdx))
             {
@@ -583,7 +583,7 @@ namespace extra {
             }
             net->sdPrevStatus = static_cast<s16>(hmnFs.status);
         }
-        if (s_state.activePreset == kScenarioGrabEscape)
+        if (s_state.activePreset == kScenarioGrabDefense)
         {
             in.hmnClatter = haveHmnBody ? hmnBody.clatter : 0.0f;
             if (game::isRam(hm->m_controllerModule))
@@ -1106,7 +1106,7 @@ namespace extra {
         bool wantDefXlu = (s_state.activePreset == kScenarioShieldPressure && cfg.shieldRole == kShieldRoleDefense
                            && s_state.spDefFlashed
                            && (s_state.spDefPhase == kSpDefPunishWin || s_state.spDefPhase == kSpDefResolved))
-                          || (s_state.activePreset == kScenarioFloorhug && s_state.ccPhase == kCcLateFlashed)
+                          || (s_state.activePreset == kScenarioCrouchCancel && s_state.ccPhase == kCcLateFlashed)
                           || (s_state.activePreset == kScenarioShieldDrop && s_state.sdCpuPunishPhase == kSdCpuFlashed);
         if (wantDefXlu && !in.cpuAir && in.cpuActionable && in.cpuHitstun == 0 && in.cpuHitlag == 0)
         {
