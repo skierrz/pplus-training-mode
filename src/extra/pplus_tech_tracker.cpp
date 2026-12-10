@@ -87,7 +87,7 @@ namespace extra {
             "\0JC Shine\0Float Cancel\0Hover / TP\0DJC / Parry\0DJC / PSI\0Shellshift\0"
             "Beam / Tether\0SWD / Zair\0Bomb AGT\0Banana AGT\0Gyro AGT\0Zair / Tether\0"
             "ASC\0Quick Draw JC\0Glide Cancel\0Wall Climb\0Needle / Trans\0IC Desync\0"
-            "Tipper\0Sweetspot\0Sweet Knee\0Rest\0Misfire\0Cypher Cancel\0Judge\0Spin Dash JC\0Pluck/Whistle";
+            "Tipper\0Sweetspot\0Sweet Knee\0Rest\0Misfire\0Cypher Cancel\0Judge\0Spin Dash JC\0Pluck & Whistle";
 #endif
 
         const char* uniqueFighterMenuLabel(int ftKind)

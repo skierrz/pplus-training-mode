@@ -80,7 +80,7 @@ namespace pages {
         osdApplyPreset();
     }
 
-    static char s_fighterTechRowName[24];
+    static char s_fighterTechRowName[32];
     static char s_saveCustomVal[20];
     static u8 s_saveCustomSlot = 0;
     static u8 s_saveCustomLastPreset = 0xFF;

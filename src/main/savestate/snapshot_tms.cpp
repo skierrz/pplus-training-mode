@@ -358,6 +358,10 @@ namespace savestate {
                                 op == 13u ? "Saved slot%d.tms to SD" : "Loaded slot%d.tms (loads on resume)",
                                 arg + 1);
             }
+            else if (op == 13u && r == kTmsErrIoOpen)
+            {
+                storage::notice(storage::kNoticeError, "SD card locked or unavailable");
+            }
             else
             {
                 storage::notice(storage::kNoticeError, "%s", tmsResultMessageText(r));
