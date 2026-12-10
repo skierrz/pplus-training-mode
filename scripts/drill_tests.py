@@ -1081,12 +1081,15 @@ def run_wii_start_paused(emu, notes, state):
     if (flags_after & 0x2) != 0 or t_after == 0:
         raise nav.NavError(f"wii-record: match did not advance after Start Paused release (t={t_after}, flags={flags_after:#x})")
 
-    # Leave Training Lab via Lab Menu ('+' opens Lab Menu, '-' jumps to Brawl's
-    # Training pause, then Finish).
+    # Leave Training Lab via Lab Menu ('+' opens Lab Menu on Stop Playback row,
+    # '1' steps back to Left Rail, Up x3 -> Brawl Training, '2' opens Brawl's pause).
     state["step"] = "wii-record: leave Training Lab via Lab Menu -> Brawl pause Finish"
     wii_menu_open(emu, sideways, "wii-record: Sideways '+' opens Lab Menu")
-    wii_press(emu, sideways["minus"], frames=10, after=16)
-    emu.wait_for("wii-record: Sideways '-' jumps to Brawl pause", lambda: nav.training_paused(emu), 240, every=4)
+    wii_press(emu, sideways["back"], frames=10, after=12)
+    for _ in range(3):
+        wii_press(emu, sideways["up"], frames=8, after=10)
+    wii_press(emu, sideways["confirm"], frames=10, after=16)
+    emu.wait_for("wii-record: Sideways Brawl Training rail row jumps to Brawl pause", lambda: nav.training_paused(emu), 240, every=4)
     wii_finish_from_pause(emu, sideways, "wii-record")
     emu.h.call("wiimote_input", index=0, clear=True)
     notes.append("wii-record (no GC): Start Paused imported via browser, held, released on sideways input, "
