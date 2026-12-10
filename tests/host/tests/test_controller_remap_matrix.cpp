@@ -1217,7 +1217,7 @@ TEST(controller_remap, cstick_config_info_display_ports_and_training_controller)
     CHECK(canvasHasSub("Stick (Raw): (+1.0000,+0.0000)"));
     CHECK(canvasHasSub("C-Stick (Raw): (+0.0000,+1.0000)"));
     CHECK(canvasHasSub("Trig (Raw): (+0.59,+0.00)"));
-    CHECK(canvasHasSub("Trig (Game): (+0.300)"));
+    CHECK(canvasHasSub("Trig (Game): 0.300"));
 
     // 2. P1 on Wii Classic port 4 -> reads m_gameWiiPads[0]!
     host::fakes::setPlayerPort(0, 4);
@@ -1233,7 +1233,7 @@ TEST(controller_remap, cstick_config_info_display_ports_and_training_controller)
     ui::drawInfo();
     CHECK(canvasHasSub("Stick (Raw): (-1.0000,+0.0000)"));
     CHECK(canvasHasSub("Trig (Raw): (+0.00,+0.75)"));
-    CHECK(canvasHasSub("Trig (Game): (+1.000)"));
+    CHECK(canvasHasSub("Trig (Game): 1.000"));
 
     // 3. Hot-unplugged Wii port 4 -> raw pad rows draw blank (no stale values!), Trig (Game) draws +0.000.
     g_gfPadSystem->m_gameWiiPads[0].m_error = static_cast<s8>(gfPadError::NO_CONTROLLER);
@@ -1242,7 +1242,7 @@ TEST(controller_remap, cstick_config_info_display_ports_and_training_controller)
     ui::drawInfo();
     CHECK(!canvasHasSub("Stick (Raw):"));
     CHECK(!canvasHasSub("Trig (Raw):"));
-    CHECK(canvasHasSub("Trig (Game): (+0.000)"));
+    CHECK(canvasHasSub("Trig (Game): 0.000"));
 
     // Reset fakes cleanly.
     host::fakes::setPlayerPort(0, 0);

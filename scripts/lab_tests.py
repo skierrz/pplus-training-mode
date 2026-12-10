@@ -1703,7 +1703,7 @@ class InfoProbe:
             if abs(x) > 1.5 or abs(y) > 1.5:
                 x = y = 0.0
             out["Stick (Game)"] = f"Stick (Game): ({x:+.4f},{y:+.4f})"
-            out["Trig (Game)"] = f"Trig (Game): ({f32(c, 0x38):+.3f})"
+            out["Trig (Game)"] = f"Trig (Game): {f32(c, 0x38):.3f}"
         out["Ledgegrab Timer"] = f"Ledgegrab Timer: {self.la(mods, 2)}"
         xlu, inv, whole = self.body_group(mods, st["x"])
         left = max(xlu, inv)
@@ -1743,8 +1743,8 @@ class InfoProbe:
         cam = e.ptr(CAMERA)
         if cam is not None:
             d = struct.unpack(">4f", e.read(cam + DEAD_RANGE, 16))
-            out["Blast L/R"] = f"Blast L/R: ({d[0]:+.3f},{d[1]:+.3f})"
-            out["Blast U/D"] = f"Blast U/D: ({d[2]:.2f},{d[3]:.2f})"
+            out["Blast L/R"] = f"Blast L/R: ({d[0]:+.2f},{d[1]:+.2f})"
+            out["Blast U/D"] = f"Blast U/D: ({d[2]:+.2f},{d[3]:+.2f})"
             if not d[2] > 0 > d[3]:
                 self.bad.append(f"blast zones +0x160/+0x164 are not top, bottom: {d}")
         return out
