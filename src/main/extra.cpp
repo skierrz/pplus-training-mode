@@ -525,28 +525,26 @@ namespace main {
 
     void extraOverlaysApply(bool live, const game::OverlayConfig& config)
     {
-#ifdef __MWERKS__
-        game::overlaysApply(live, config);
-#else
-        (void)live;
-        (void)config;
-#endif
+        if (s_hooks != NULL && s_hooks->overlaysOp != NULL)
+        {
+            s_hooks->overlaysOp(0u, live, &config);
+        }
     }
 
     void extraOverlaysClear()
     {
-#ifdef __MWERKS__
-        game::overlaysClear();
-#endif
+        if (s_hooks != NULL && s_hooks->overlaysOp != NULL)
+        {
+            s_hooks->overlaysOp(1u, false, NULL);
+        }
     }
 
     void extraOverlaysFixCamera(void* fighter)
     {
-#ifdef __MWERKS__
-        game::overlaysFixCamera(fighter);
-#else
-        (void)fighter;
-#endif
+        if (s_hooks != NULL && s_hooks->overlaysOp != NULL)
+        {
+            s_hooks->overlaysOp(2u, false, fighter);
+        }
     }
 
 #ifdef __MWERKS__

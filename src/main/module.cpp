@@ -434,7 +434,6 @@ namespace main {
 #endif
             loadSettings(block);
             storage::attach(block);
-            game::overlaysAttach();
             game::replayAttach(true);
             lab::attach();
             savestate::attach();
@@ -476,7 +475,6 @@ namespace main {
         // The SD card's settings (first match of the session), before the
         // features read them.
         storage::attach(block);
-        game::overlaysAttach();
         lab::attach();
         savestate::attach();
         iface->callbacks.render = onRender;
@@ -509,7 +507,6 @@ namespace main {
             cpu::moduleDetach();
             lab::detach();
             ui::labMenuDetach();
-            game::overlaysDetach();
 #ifdef __MWERKS__
             cpu::actionsDetach();
             ui::pages::pagesDetach();
@@ -542,7 +539,6 @@ namespace main {
         cpu::moduleDetach();
         lab::detach();
         ui::labMenuDetach();
-        game::overlaysDetach();
 #ifdef __MWERKS__
         cpu::actionsDetach();
         ui::pages::pagesDetach();

@@ -35,6 +35,7 @@
 #include "main/extra.h"
 #include "shared/game/build_profile.h"
 #include "main/game/match.h"
+#include "main/game/overlays.h"
 #include "main/game/ready_go_skip.h"
 #include "main/game/replay_takeover.h"
 #include "main/game/status_names.h"
@@ -570,6 +571,22 @@ namespace extra {
         }
     }
 
+    static void onOverlaysOp(u32 op, bool live, const void* arg)
+    {
+        if (op == 0u && arg != NULL)
+        {
+            game::overlaysApply(live, *static_cast<const game::OverlayConfig*>(arg));
+        }
+        else if (op == 1u)
+        {
+            game::overlaysClear();
+        }
+        else if (op == 2u)
+        {
+            game::overlaysFixCamera(const_cast<void*>(arg));
+        }
+    }
+
     static const main::ExtraHooks kVsReadOnlyHooks = {
         main::kExtraHooksMagic, main::kExtraHooksVersion, static_cast<u16>(sizeof(main::ExtraHooks)),
         onRender,          NULL,               NULL,               diDraw,
@@ -589,7 +606,7 @@ namespace extra {
         NULL,              onVsReadOnlyBackendHook, onReplayStepPads,
         NULL,              record::storageAllocate,
         record::storageFree, onRecordStorageBase, record::slotWrite, record::slotRead,
-        record::slotDropFront, NULL, NULL, NULL, NULL
+        record::slotDropFront, NULL, NULL, NULL, NULL, NULL
     };
 
     static const main::ExtraHooks kHooks = {
@@ -612,7 +629,7 @@ namespace extra {
         onPerCharBestsOp,  record::storageAllocate,
         record::storageFree, onRecordStorageBase, record::slotWrite, record::slotRead,
         record::slotDropFront, onMenuDraw,     NULL,               NULL,
-        NULL
+        NULL,              onOverlaysOp
     };
 
 #ifdef __MWERKS__
@@ -673,6 +690,7 @@ namespace extra {
         dst.ledgeHud = onLedgeHud;
         dst.matchHud = onMatchHud;
         dst.menuDraw = onMenuDraw;
+        dst.overlaysOp = onOverlaysOp;
     }
 
     static void fillReplayPromotedHooks(main::ExtraHooks& dst)
@@ -821,6 +839,7 @@ namespace extra {
             ui::infoReset();
             if (isReplay)
             {
+                game::overlaysAttach();
                 menuDescAttach();
                 brepPlayerAttach(main::services().settings());
                 replayMenuAttach();
@@ -845,6 +864,7 @@ namespace extra {
         setArenaHint(60u * 1024u);
 #endif
         game::statusNamesAttach();
+        game::overlaysAttach();
 #ifdef __MWERKS__
         ui::pages::pageStringsAttach();
 #endif
@@ -901,6 +921,10 @@ namespace extra {
             replayMenuDetach();
             brepPlayerDetach(main::services().settings());
             menuDescDetach();
+            if (wasReplay)
+            {
+                game::overlaysDetach();
+            }
             actionLogDetach();
             psaInspectorDetach();
             hitboxColorsDetach();
@@ -965,6 +989,7 @@ namespace extra {
         ui::pages::pageStringsDetach();
 #endif
         game::statusNamesDetach();
+        game::overlaysDetach();
         main::setExtraHooks(NULL);
         TM_LOG("extra: detaching\n");
     }
