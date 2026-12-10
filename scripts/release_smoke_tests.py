@@ -215,9 +215,9 @@ def cmd_test_release_smoke(rest):
             poke = table.get("PokemonResource")
             assist = table.get("AssistFigureResource")
             poke_ok = poke is not None and poke[2] == 2
-            assist_ok = assist is not None and assist[2] == 0
-            res.row("extra/extra2 co-located in PokemonResource; AssistFigureResource free",
-                    "2 blocks / 0 blocks", f"poke={poke}, assist={assist}", poke_ok and assist_ok)
+            assist_ok = assist is not None and assist[2] >= 1  # Brawl's native preloaded Assist Trophy
+            res.row("extra/extra2 co-located in PokemonResource; AssistFigureResource native",
+                    "poke=2 blocks / assist>=1", f"poke={poke}, assist={assist}", poke_ok and assist_ok)
 
             match_log = emu.log_text()[boot_pos:]
             telem_hits = TELEMETRY_LOG_RE.findall(match_log)

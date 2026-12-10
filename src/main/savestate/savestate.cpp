@@ -9,6 +9,8 @@
 #include <gf/gf_pad_status.h>
 #include <gm/gm_global.h>
 #include <if/if_mngr.h>
+#include <it/it_manager.h>
+#include <memory.h>
 #include <so/effect/so_effect_module_impl.h>
 #include <so/so_module_accesser.h>
 #include <so/status/so_status_module_impl.h>
@@ -737,6 +739,22 @@ namespace savestate {
             s_autoDone = true;
             return;
         }
+#ifdef __MWERKS__
+        // When AssistFigureResource is free for Brawl's initial 1-Assist
+        // preload (PokemonResource holds extra+extra2), wait for that initial
+        // Assist archive to queue & finish (capped at frame 120) so Skip
+        // Ready... Go! autoSave never races the Assist archive load.
+        if (m.training && !main::extraUsesHeap(static_cast<u32>(Heaps::AssistFigureResource)))
+        {
+            itManager* mgr = itManager::getInstance();
+            if (game::isRam(mgr) && mgr->m_frameCount < 120u
+                && *reinterpret_cast<const u8*>(reinterpret_cast<u32>(mgr) + 0x149Fu) != 0u
+                && *reinterpret_cast<const s32*>(reinterpret_cast<u32>(mgr) + 0x10BCu) == -1)
+            {
+                return;
+            }
+        }
+#endif
         const char* why = blocked(m);
         if (why != NULL)
         {
