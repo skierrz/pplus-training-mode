@@ -9,6 +9,7 @@
 #endif
 #include <string.h>
 
+#include "extra/brep_orphan.h"
 #include "extra/net_alloc.h"
 #include "main/game/brep_tramp.h"
 #include "main/game/freeze.h"
@@ -751,61 +752,6 @@ namespace extra {
                    sizeof(bp->injectedRawPads));
         }
 
-        static void restoreViewerGlobals(const replay::SdBrepHandoff* ho)
-        {
-            if (ho == NULL || ho->savedValid == 0u)
-            {
-                return;
-            }
-            if (game::isRam(g_GameGlobal))
-            {
-                if (game::isRam(g_GameGlobal->m_selCharData))
-                {
-                    u8* selChar = reinterpret_cast<u8*>(g_GameGlobal->m_selCharData);
-                    memcpy(selChar + 0xB8u, ho->savedSelChar, replay::kSdBrepSelCharBytes);
-                    selChar[0x33u] = ho->savedSelTeams;
-                }
-                if (game::isRam(g_GameGlobal->m_setRule))
-                {
-                    u8* rule = reinterpret_cast<u8*>(g_GameGlobal->m_setRule);
-                    memcpy(rule, ho->savedRule, 16u);
-                    memcpy(rule + 0x18u, ho->savedRuleSpecial, 8u);
-                }
-                if (game::isRam(g_GameGlobal->m_selStageData))
-                {
-                    reinterpret_cast<u8*>(g_GameGlobal->m_selStageData)[0x25u] = ho->savedHazardByte;
-                }
-                if (game::isRam(g_GameGlobal->m_record))
-                {
-                    u8* rec = reinterpret_cast<u8*>(g_GameGlobal->m_record);
-                    memcpy(rec + 0x810u, ho->savedMenuRec, 16u);
-                    rec[0x838u] = ho->savedAspectByte;
-                }
-            }
-            *reinterpret_cast<u16*>(addrs::pplus::kAslButtons) = ho->savedAslButtons;
-            for (int i = 0; i < 4; i++)
-            {
-                *reinterpret_cast<volatile u32*>(addrs::pplus::kAltCostumeWords + i * 0x5Cu) = ho->savedAltCostumes[i];
-            }
-            typedef void* (*ScreenMgrFn)();
-            typedef void (*SetAspectFn)(void*, int);
-            void* sm = reinterpret_cast<ScreenMgrFn>(addrs::dol::kScreenMgrGetInstance)();
-            if (game::isRam(sm))
-            {
-                reinterpret_cast<SetAspectFn>(addrs::dol::kScreenMgrSetAspect)(sm, ho->savedAspectWide != 0u ? 0 : 1);
-            }
-            u32 nCm = ho->savedCodeMenuCount <= replay::kSdBrepCodeMenuMax ? ho->savedCodeMenuCount
-                                                                           : replay::kSdBrepCodeMenuMax;
-            for (u32 i = 0u; i < nCm; i++)
-            {
-                u32 addr = ho->savedCodeMenuAddr[i];
-                if (addr >= addrs::pplus::kCodeMenuBase && addr < addrs::pplus::kCodeMenuBase + 0x2520u)
-                {
-                    *reinterpret_cast<u32*>(addr + 8u) = ho->savedCodeMenuVal[i];
-                }
-            }
-        }
-
         static bool computeLiveFrameChecksum(u32& outCrc, u32& outFc, u32 outRng[3], u32& outFcrc)
         {
             outFc = 0u;
@@ -922,7 +868,7 @@ namespace extra {
         if (bp == NULL)
         {
             TM_LOG("brep: runtime alloc failed\n");
-            restoreViewerGlobals(ho);
+            brepRestoreViewerGlobals(ho);
             free(ho);
             replay::bridgeClearSdBrep(settingsBlock);
             return false;
@@ -934,7 +880,7 @@ namespace extra {
             TM_LOG("brep: FAFopen failed for %s\n", ho->path);
             void* slot = bp;
             freeNetSlot(&slot);
-            restoreViewerGlobals(ho);
+            brepRestoreViewerGlobals(ho);
             free(ho);
             replay::bridgeClearSdBrep(settingsBlock);
             return false;
@@ -985,31 +931,11 @@ namespace extra {
             freeNetSlot(&slot);
             if (ho != NULL)
             {
-                restoreViewerGlobals(ho);
+                brepRestoreViewerGlobals(ho);
                 free(ho);
             }
         }
         replay::bridgeClearSdBrep(settingsBlock);
-#else
-        (void)settingsBlock;
-#endif
-    }
-
-    void brepPlayerDiscardOrphan(u8* settingsBlock)
-    {
-#ifdef __MWERKS__
-        if (!replay::bridgeSdBrepArmed(settingsBlock))
-        {
-            return;
-        }
-        const replay::ExternalReplayBridge* br = replay::bridgeIn(settingsBlock);
-        replay::SdBrepHandoff* ho = br != NULL ? reinterpret_cast<replay::SdBrepHandoff*>(br->pad0) : NULL;
-        replay::bridgeClearSdBrep(settingsBlock);
-        if (game::isRam(ho) && ho->magic == replay::kSdBrepMagic)
-        {
-            restoreViewerGlobals(ho);
-            free(ho);
-        }
 #else
         (void)settingsBlock;
 #endif
