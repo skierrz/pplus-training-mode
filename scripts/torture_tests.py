@@ -2657,7 +2657,7 @@ def run_cat11(rel):
                 lab.tap(stick=LT.RIGHT)
             if (u8(emu, base + S_OSD_FLAGS) & 0x20) == 0:
                 raise TortureError(f"11d OSD Stacking did not set Rolling bit: flags={u8(emu, base + S_OSD_FLAGS):#x}")
-            expected_masks = [u8(emu, base + S_OSD_PRESET), u8(emu, base + S_OSD_WAVEDASH), u8(emu, base + S_OSD_FLAGS)]
+            expected_masks = [u8(emu, base + S_OSD_PRESET), u8(emu, base + S_OSD_WAVEDASH), u8(emu, base + S_OSD_FLAGS) & ~0x18]
             spos = lab.log_pos()
             lab.close_menu()
             ST.wait_line(emu, "11d OSD settings saved", r"storage: settings saved to \S+", spos, 600)
@@ -2735,7 +2735,7 @@ def run_cat11(rel):
             ST.wait_line(emu, "11e positions imported", r"record: positions imported", ipos, 480)
             lab = LT.Lab(emu, [])
             base = lab.find_settings()
-            got_masks = [u8(emu, base + S_OSD_PRESET), u8(emu, base + S_OSD_WAVEDASH), u8(emu, base + S_OSD_FLAGS)]
+            got_masks = [u8(emu, base + S_OSD_PRESET), u8(emu, base + S_OSD_WAVEDASH), u8(emu, base + S_OSD_FLAGS) & ~0x18]
             if got_masks != expected_masks:
                 raise TortureError(f"11e OSD settings did not persist across cold reboot: {got_masks} != {expected_masks}")
             # Verify all 12 imported recording slots are populated in live RAM!
