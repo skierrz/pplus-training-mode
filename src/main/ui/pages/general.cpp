@@ -29,6 +29,7 @@ namespace pages {
         TM_CHOICE_P("Game Speed", general.gameSpeed, kGameSpeed, 5, 0, NULL),
         TM_TOGGLE("Move Staling", general.moveStaling, 1, NULL),
         TM_CHOICE_P("Camera", general.cameraMode, kCamera, 3, 0, NULL),
+        TM_TOGGLE("Respawn Auto-Drop", recording.respawnAutoDrop, 0, NULL),
         TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagTabsOnly, 0, 0, 0, 0, "Brawl Training", NULL,
                lab::openTrainingMenu, NULL),
         TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagTabsOnly | ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Credits",

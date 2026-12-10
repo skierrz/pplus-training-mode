@@ -897,7 +897,8 @@ TEST(galint_waveland, auto_lcancel_rule_emits_auto_and_manual_takes_priority)
     g_GameGlobal->m_modeMelee->raw[0xE5] |= 0x01u;
 
     // 1. Aerial landing with e.lCancel == 0 under Auto L-Cancel rule:
-    //    emits kLCancelAuto and keeps missedLCancel == false (no red Missed overlay).
+    //    emits kLCancelAuto and still sets missedLCancel == true so players practicing
+    //    with ALC on still get missed L-cancel overlay/flash feedback.
     game::g_testWorkLCancel = 0;
     s_testBody.lCancel = 0;
     fireStatusChange(u, game::kStatusFall, game::kStatusAttackAirFirst, Situation_Air);
@@ -910,7 +911,7 @@ TEST(galint_waveland, auto_lcancel_rule_emits_auto_and_manual_takes_priority)
     CHECK_EQ(1, static_cast<int>(s_sinkLog.lastLCancel.b));
     const game::TechniqueState* ts = game::galint_techniqueState(0);
     REQUIRE(ts != NULL);
-    CHECK(!ts->missedLCancel);
+    CHECK(ts->missedLCancel);
 
     // 2. Manual L-cancel hit (lCancel == 5 -> frame 8 - 5 = 3) takes priority over Auto L-Cancel rule.
     fireStatusChange(u, game::kStatusLandingAttackAir, game::kStatusAttackAirFirst, Situation_Air);

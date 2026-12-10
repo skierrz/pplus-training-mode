@@ -15,11 +15,13 @@
 #include <string.h>
 
 #include "extra/stage_geom_math.h"
+#include "extra/tech_osd_bridge.h"
 #include "host/canvas.h"
 #include "host/fakes.h"
 #include "host/log.h"
 #include "host/mem.h"
 #include "host/test.h"
+#include "main/cpu/driver.h"
 #include "main/cpu/fighter_input.h"
 #include "main/cpu/options.h"
 #include "main/cpu/view.h"
@@ -1152,4 +1154,85 @@ TEST(wii_lab, stick_and_cstick_release_waits_survive_apply_hiding)
     CHECK_EQ(-90, static_cast<int>(pads[0].m_subStickY));
 
     teardownLab();
+}
+
+TEST(wii_lab, snapback_filter_respawn_auto_drop_and_alc_miss_flash)
+{
+    // 1. OEM Snapback Filter core: suppresses 1-2f opposite bounce, passes full-rim opposite
+    //    dashback with 0 frames of lag, releases sustained gentle opposite tilt after 2f.
+    game::SnapbackAxis ax;
+    memset(&ax, 0, sizeof(ax));
+    CHECK_EQ(80, static_cast<int>(game::snapbackStepAxis(ax, 80)));
+    CHECK_EQ(0, static_cast<int>(game::snapbackStepAxis(ax, -36)));  // 1f bounce clamped
+    CHECK_EQ(0, static_cast<int>(game::snapbackStepAxis(ax, -22)));  // 2f bounce clamped
+    CHECK_EQ(-22, static_cast<int>(game::snapbackStepAxis(ax, -22))); // sustained opposite tilt released
+
+    memset(&ax, 0, sizeof(ax));
+    CHECK_EQ(80, static_cast<int>(game::snapbackStepAxis(ax, 80)));
+    CHECK_EQ(-78, static_cast<int>(game::snapbackStepAxis(ax, -78))); // full-rim dashback: 0f lag!
+    CHECK_EQ(0, static_cast<int>(game::snapbackStepAxis(ax, 30)));    // bounce back right clamped
+
+    // Live lab::onPads integration: strictly inactive when Off (default), active on GCC when On.
+    setupLab();
+    CHECK_EQ(0, static_cast<int>(main::settings().controls.snapbackFilter));
+    gfPadStatus pads[iface::kPadCount];
+    initLabPads(pads, 1u << 0, gfPadType::GCC);
+    host::fakes::setPlayerPort(0, 0);
+    setPad(pads[0], 0, 80, 0);
+    stepBoth(pads);
+    setPad(pads[0], 0, -34, 0);
+    lab_uut::onPads(iface::kPadsGame, pads);
+    CHECK_EQ(-34, static_cast<int>(pads[0].m_stickX)); // Off -> bit-exact passthrough!
+
+    main::settings().controls.snapbackFilter = 1;
+    setPad(pads[0], 0, 80, 0);
+    stepBoth(pads);
+    setPad(pads[0], 0, -34, 0);
+    lab_uut::onPads(iface::kPadsGame, pads);
+    CHECK_EQ(0, static_cast<int>(pads[0].m_stickX)); // On -> OEM bounce clamped to neutral!
+    setPad(pads[0], 0, 80, 0);
+    stepBoth(pads);
+    setPad(pads[0], 0, -76, 0);
+    lab_uut::onPads(iface::kPadsGame, pads);
+    CHECK_EQ(-76, static_cast<int>(pads[0].m_stickX)); // On -> full-rim dashback passes with 0f lag!
+    teardownLab();
+
+    // 2. Respawn Platform Auto-Drop: inert when Off or non-Rebirth or any player input;
+    //    alternates -1.0f / 0.0f on Rebirth when neutral (even with tap-jump flag set).
+    cpu::Frame prod = {cpu::button::kFlickJump, 0.0f, 0.0f};
+    cpu::Frame out = {0u, 0.0f, 0.0f};
+    CHECK(!cpu::applyHumanRespawnDrop(false, game::kStatusRebirth, 1u, prod, out));
+    CHECK(!cpu::applyHumanRespawnDrop(true, game::kStatusWait, 1u, prod, out));
+    CHECK(cpu::applyHumanRespawnDrop(true, game::kStatusRebirth, 1u, prod, out));
+    CHECK(out.y < -0.9f);
+    CHECK(cpu::applyHumanRespawnDrop(true, game::kStatusRebirth, 2u, prod, out));
+    CHECK(out.y == 0.0f);
+    prod.buttons = cpu::button::kJump;
+    CHECK(!cpu::applyHumanRespawnDrop(true, game::kStatusRebirth, 1u, prod, out));
+    prod.buttons = 0u;
+    prod.x = 0.5f;
+    CHECK(!cpu::applyHumanRespawnDrop(true, game::kStatusRebirth, 1u, prod, out));
+
+    // 3. Auto-L-Cancel miss flash bridge: kLcSuccessAuto sets missedOverlayOut = true and
+    //    preserves earlyFrames (7 + early) while kLcSuccessManual keeps missedOverlayOut = false.
+    extra::LcResult r;
+    memset(&r, 0, sizeof(r));
+    r.outcome = extra::kLcSuccessAuto;
+    r.earlyFrames = 3;
+    s16 hits = 0, lands = 0;
+    bool missedOv = false;
+    game::Technique tech;
+    CHECK(extra::lcCoreToOsd(r, true, 0, 0, hits, lands, missedOv, tech));
+    CHECK(missedOv);
+    CHECK_EQ(static_cast<int>(game::kLCancelAuto), static_cast<int>(tech.flag));
+    CHECK_EQ(10, static_cast<int>(tech.frame));
+    CHECK(!game::techniqueIsCleanSuccess(tech));
+
+    memset(&r, 0, sizeof(r));
+    r.outcome = extra::kLcSuccessManual;
+    r.pressFrame = 4;
+    CHECK(extra::lcCoreToOsd(r, true, 0, 0, hits, lands, missedOv, tech));
+    CHECK(!missedOv);
+    CHECK_EQ(static_cast<int>(game::kLCancelHit), static_cast<int>(tech.flag));
+    CHECK(game::techniqueIsCleanSuccess(tech));
 }

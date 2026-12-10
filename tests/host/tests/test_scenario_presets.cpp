@@ -705,9 +705,9 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     CHECK_EQ(static_cast<int>(kSlideStartStanding), static_cast<int>(clean.slideOffStart));
     CHECK_EQ(static_cast<int>(kEgResetStageSafe), static_cast<int>(clean.edgeguardReset));
 
-    // Lab (kGeneral) has 11 rows (Controls is top-level category 6 of 7).
+    // Lab (kGeneral) has 12 rows (Controls is top-level category 6 of 7).
     const ui::Page& gen = ui::pages::kGeneral;
-    REQUIRE(gen.count == 11);
+    REQUIRE(gen.count == 12);
     CHECK(strcmp(gen.options[6].name, "Move Staling") == 0);
     const ui::Page& disp = ui::pages::kDisplayOptions;
     REQUIRE(disp.count == 13);

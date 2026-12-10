@@ -5,6 +5,7 @@
 #include "main/extra.h"
 #include "main/game/advantage.h"
 #include "main/game/fighters.h"
+#include "main/game/snapback_core.h"
 #include "main/game/techniques.h"
 #include "main/game/tracker.h"
 #include "main/lab.h"
@@ -126,6 +127,7 @@ namespace lab {
         u32 gameCalls;
         u32 frozenGameCalls;
         u32 advancedSteps;
+        game::SnapbackPort snapback[4];
     };
 
     namespace detail {

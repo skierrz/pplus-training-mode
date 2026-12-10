@@ -76,14 +76,14 @@ namespace extra {
         {
             osdHits++;
         }
-        missedOverlayOut = (!manualHit && !autoHit);
+        missedOverlayOut = !manualHit;
 
         s16 frame = game::kNoValue;
         if (manualHit)
         {
             frame = r.pressFrame < 1 ? static_cast<s16>(1) : r.pressFrame;
         }
-        else if (r.outcome == kLcMissEarly && r.earlyFrames >= 1 && r.earlyFrames <= kOsdLCancelEarlyCap)
+        else if ((r.outcome == kLcMissEarly || autoHit) && r.earlyFrames >= 1 && r.earlyFrames <= kOsdLCancelEarlyCap)
         {
             frame = static_cast<s16>(kLcCoreWindowFrames + r.earlyFrames);
         }

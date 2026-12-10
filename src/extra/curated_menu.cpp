@@ -1529,13 +1529,13 @@ namespace extra {
             pCnt++;
 
             net.prefSrcActive[pCnt].page = ui::pages::P_GENERAL;
-            net.prefSrcActive[pCnt].row = 9; // Credits
-            net.prefOpts[pCnt] = base[ui::pages::P_GENERAL]->options[9];
+            net.prefSrcActive[pCnt].row = 10; // Credits
+            net.prefOpts[pCnt] = base[ui::pages::P_GENERAL]->options[10];
             pCnt++;
 
             net.prefSrcActive[pCnt].page = ui::pages::P_GENERAL;
-            net.prefSrcActive[pCnt].row = 10; // Return to Mode Select
-            net.prefOpts[pCnt] = base[ui::pages::P_GENERAL]->options[10];
+            net.prefSrcActive[pCnt].row = 11; // Return to Mode Select
+            net.prefOpts[pCnt] = base[ui::pages::P_GENERAL]->options[11];
             pCnt++;
 
             net.prefCount = static_cast<u8>(pCnt);

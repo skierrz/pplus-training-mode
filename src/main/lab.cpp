@@ -1025,6 +1025,17 @@ namespace lab {
         }
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static s8 stepSnapback(game::SnapbackAxis& ax, s8 raw)
+    {
+        return game::snapbackStepAxis(ax, raw);
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
     static void onGamePads(gfPadStatus* pads)
     {
         LabNet& net = *detail::s_net;
@@ -1154,6 +1165,21 @@ namespace lab {
             main::extraOlimarAction(main::kOlimarPreStep, dpadBits(st.sys, m, true), 0u);
         }
         logFighters(m);
+        if (!net.vsReadOnly && net.prevRan && !st.open && !st.exiting && settings().controls.snapbackFilter != 0)
+        {
+            for (int p = 0; p < 4; p++)
+            {
+                if (game::padConnectedInMatch(p, pads[p]) && pads[p].m_controllerType == gfPadType::GCC)
+                {
+                    pads[p].m_stickX = stepSnapback(net.snapback[p].x, static_cast<s8>(pads[p].m_stickX));
+                    pads[p].m_stickY = stepSnapback(net.snapback[p].y, static_cast<s8>(pads[p].m_stickY));
+                }
+            }
+        }
+        else if (st.open || m.paused || !m.running || settings().controls.snapbackFilter == 0)
+        {
+            memset(net.snapback, 0, sizeof(net.snapback));
+        }
         applyHiding(pads, m);
         if (st.exiting)
         {
@@ -1538,6 +1564,7 @@ namespace lab {
         if (detail::s_net != NULL)
         {
             memset(detail::s_net->playerShieldHit, 0, sizeof(detail::s_net->playerShieldHit));
+            memset(detail::s_net->snapback, 0, sizeof(detail::s_net->snapback));
             detail::s_net->st.hold = 0;
         }
     }
