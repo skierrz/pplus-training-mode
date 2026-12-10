@@ -5,6 +5,7 @@
 #include <string.h>
 
 #ifdef __MWERKS__
+#include <gf/gf_heap_manager.h>
 #include "main/game/overlays.h"
 #endif
 #include "main/record/slots.h"
@@ -77,15 +78,21 @@ namespace main {
     bool extraUsesHeap(u32 heapId)
     {
 #ifdef __MWERKS__
-        game::HeapUsage u;
-        if (!game::heapUsage(heapId, u))
+        if (heapId >= 0x47u)
         {
             return false;
         }
+        const void* pool = gfHeapManager::getHeap(static_cast<Heaps::HeapType>(heapId));
+        if (!game::isRam(pool))
+        {
+            return false;
+        }
+        u32 start = game::wordAt(pool, 0x4u);
+        u32 end = game::wordAt(pool, 0x8u);
         for (u32 i = 0u; i < 2u; i++)
         {
             u32 a = s_extraModAddr[i];
-            if (a != 0u && a >= u.start && a < u.end)
+            if (a != 0u && a >= start && a < end)
             {
                 return true;
             }
@@ -511,6 +518,10 @@ namespace main {
     }
 
     void extraCodeMenuSync() { callVoid(offsetof(ExtraHooks, codeMenuSync)); }
+    void extraTrainingDamageStep(const game::MatchState& match)
+    {
+        callMatch(offsetof(ExtraHooks, trainingDamageStep), match);
+    }
 
     void extraOverlaysApply(bool live, const game::OverlayConfig& config)
     {

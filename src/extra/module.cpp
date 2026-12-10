@@ -589,7 +589,7 @@ namespace extra {
         NULL,              onVsReadOnlyBackendHook, onReplayStepPads,
         NULL,              record::storageAllocate,
         record::storageFree, onRecordStorageBase, record::slotWrite, record::slotRead,
-        record::slotDropFront, NULL, NULL, NULL
+        record::slotDropFront, NULL, NULL, NULL, NULL
     };
 
     static const main::ExtraHooks kHooks = {
@@ -611,7 +611,8 @@ namespace extra {
         onRecordingFile,   onBackendHook,      onReplayStepPads,
         onPerCharBestsOp,  record::storageAllocate,
         record::storageFree, onRecordStorageBase, record::slotWrite, record::slotRead,
-        record::slotDropFront, onMenuDraw,     NULL,               NULL
+        record::slotDropFront, onMenuDraw,     NULL,               NULL,
+        NULL
     };
 
 #ifdef __MWERKS__
@@ -656,6 +657,7 @@ namespace extra {
         s_trainHooks.recordHudDraw = bridge->recordHudDraw;
         s_trainHooks.codeMenuSync = bridge->codeMenuSync;
         s_trainHooks.labMenuStep = bridge->labMenuStep;
+        s_trainHooks.trainingDamageStep = bridge->trainingDamageStep;
         main::setExtra2Exclusion(true);
         TM_LOG("extra: extra2 registered\n");
         return true;

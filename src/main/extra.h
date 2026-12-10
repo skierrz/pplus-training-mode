@@ -185,6 +185,8 @@ namespace main {
         const char* (*fighterTechName)();
         // Lab menu open/step driver (main/lab_menu_driver.cpp, linked in extra2).
         void (*labMenuStep)(int openPort, bool openStart);
+        // Training pause CPU damage guard (main/game/training_damage.cpp, linked in extra2).
+        void (*trainingDamageStep)(const game::MatchState& match);
     };
 
     static inline void initExtraHooks(ExtraHooks& hooks)
@@ -465,5 +467,7 @@ namespace main {
     u32 extraFighterSwapGrid(u32 op, const MenuPad* pad);
     // True when either `extra` or `extra2` is resident inside `heapId`.
     bool extraUsesHeap(u32 heapId);
+    // Training pause CPU damage guard (main/game/training_damage.cpp, linked in extra2).
+    void extraTrainingDamageStep(const game::MatchState& match);
 }
 }

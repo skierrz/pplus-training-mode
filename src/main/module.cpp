@@ -23,7 +23,6 @@
 #include "main/game/replay_takeover.h"
 #include "main/game/tracker.h"
 #include "main/game/training_controller.h"
-#include "main/game/training_damage.h"
 #include "main/gfx/draw.h"
 #include "main/lab.h"
 #include "main/record/record.h"
@@ -204,7 +203,7 @@ namespace main {
         if (phase == iface::kPadsGame)
         {
             TM_PERF_SCOPE(kPadsDamage);
-            game::trainingDamageStep(game::matchState());
+            main::extraTrainingDamageStep(game::matchState());
         }
         {
             TM_PERF_SCOPE(kPadsSavestate);
@@ -548,7 +547,6 @@ namespace main {
         cpu::actionsDetach();
         ui::pages::pagesDetach();
 #endif
-        game::trainingDamageRestore();
         game::trainingControllerRestore();
         TM_LOG("main: detaching\n");
 #ifdef TM_PERF

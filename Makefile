@@ -183,7 +183,7 @@ INFO_EXTRA_SRCS := src/main/ui/info_display.cpp src/main/game/status_names.cpp s
                    src/main/game/replay_takeover.cpp \
                    src/main/record/slots.cpp
 EXTRA2_MAIN_SRCS := src/main/lab_menu_driver.cpp src/main/record/hud.cpp src/main/ui/settings_modal.cpp \
-                    src/main/game/code_menu.cpp
+                    src/main/game/code_menu.cpp src/main/game/training_damage.cpp
 MAIN_MOVED_SRCS :=
 MAIN_SRCS   := $(filter-out $(INFO_EXTRA_SRCS) $(EXTRA2_MAIN_SRCS),$(sort $(call rwildcard,src/main,*.cpp))) $(MAIN_MOVED_SRCS) \
                $(filter-out src/shared/per_char_bests.cpp,$(SHARED_SRCS)) src/shared/game/menu_sound.cpp
