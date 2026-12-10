@@ -3,6 +3,7 @@
 #include <cstdarg>
 #include <cstdio>
 #ifdef __MWERKS__
+#include <OS/OSCache.h>
 #include <it/it_manager.h>
 #endif
 #include <string.h>
@@ -387,6 +388,9 @@ namespace main {
             return false;
         }
         s_iface = iface;
+#ifdef __MWERKS__
+        DCFlushRange(replay::bridgeIn(block), sizeof(replay::ExternalReplayBridge));
+#endif
         bool isReplay = game::sequenceIs("sqReplay")
                         || (game::sequenceIs("sqVsMelee") && replay::bridgeOfflinePlaybackArmed(block)
                             && !replay::bridgeSdBrepArmed(block));

@@ -1,16 +1,21 @@
 #include "stub/dispatch.h"
 
 #include <OS/OSError.h>
+#include <stddef.h>
 
 namespace tm {
 namespace dispatch {
     // Lives as long as the stub (the whole session), so a module's settings
     // survive it being unloaded between matches. Zero at boot.
-    static u32 s_settings[iface::kSettingsBlockSize / sizeof(u32)];
+    // Reserve +64 B so settingsBlock() is guaranteed 32-byte aligned with
+    // trailing cache-line isolation, placing ExternalReplayBridge (+0x3C0..+0x3FF)
+    // on two exclusive Broadway L1D cache lines regardless of REL bssAlign.
+    static u8 s_settingsRaw[iface::kSettingsBlockSize + 64u];
 
     static u8* settingsBlock()
     {
-        return reinterpret_cast<u8*>(s_settings);
+        size_t mis = reinterpret_cast<size_t>(s_settingsRaw) & 31u;
+        return s_settingsRaw + ((32u - mis) & 31u);
     }
 }
 }

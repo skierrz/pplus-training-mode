@@ -1,6 +1,7 @@
 // Which module loads in which scene, and into which heap.
 #include "stub/load_policy.h"
 
+#include <OS/OSCache.h>
 #include <gm/gm_global.h>
 #include <string.h>
 
@@ -73,7 +74,8 @@ namespace policy {
     // without allocating three gate-input structs on the stub's stack.
     u32 forSceneStart(const gfScene* scene, Placement out[kMaxPlacements])
     {
-        const u8* block = dispatch::table().services.settings();
+        u8* block = dispatch::table().services.settings();
+        DCFlushRange(replay::bridgeIn(block), sizeof(replay::ExternalReplayBridge));
         bool extBridgeArmed = replay::bridgeOfflinePlaybackArmed(block);
         bool sdBrepArmed = extBridgeArmed && replay::bridgeIn(block)->sourceKind == replay::kSrcSdBrep;
         bool netplay = isNetplay();
