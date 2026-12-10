@@ -1000,7 +1000,9 @@ class TestSdSubcommand(unittest.TestCase):
             {2: 14, 18: 8}, {(2, 0x07): 14, (2, 0x16): 6, (18, 0x07): 8}, sequence=4
         )
         bests_b = tm_cli.build_bests_v2_file(
-            {2: 25, 17: 1200}, {(2, 0x07): 25, (17, 0x00): 1200}, sequence=5
+            {2: 25, 17: 12, 25: 6, 27: 11, 28: 9},
+            {(2, 0x07): 25, (17, 0x00): 12, (25, 0x07): 6, (27, 0x1C): 11, (28, 0x13): 9},
+            sequence=5,
         )
         bests_v1 = make_sample_bests_v1_bytes({1: 9, 3: 21}, sequence=2)
         with tempfile.TemporaryDirectory() as td:
@@ -1026,6 +1028,9 @@ class TestSdSubcommand(unittest.TestCase):
             medals = {(e["slot"], e["scope"], e["fighter"]): (e["score"], e["medal"]) for e in doc["data"]["entries"]}
             self.assertEqual((25, "Gold"), medals[(2, "fighter", "Fox")])
             self.assertEqual((1200, "Gold"), medals[(17, "fighter", "Mario")])
+            self.assertEqual((600, "Silver"), medals[(25, "fighter", "Fox")])
+            self.assertEqual((11, "Silver"), medals[(27, "fighter", "Diddy Kong")])
+            self.assertEqual((9, "Bronze"), medals[(28, "fighter", "Marth")])
 
             rc, csv_out, err = run_cli("sd", "bests", pa, "--format", "csv")
             self.assertEqual(0, rc, err)
@@ -1395,10 +1400,15 @@ class TestBrepSubcommand(unittest.TestCase):
             self.assertAlmostEqual(22.25, ext["placements"][1]["x"], places=2)
             self.assertAlmostEqual(48.0, ext["placements"][1]["damage"], places=1)
 
-            # Output .tmr v2 must strictly validate!
+            # Output .tmr v2 must strictly validate and preserve ReplayMoment flag!
             rc, out, err = run_cli("tmr", "validate", tmr_p)
             self.assertEqual(0, rc, err)
             self.assertIn("VALID", out)
+            rc, out, err = run_cli("tmr", "inspect", tmr_p)
+            self.assertEqual(0, rc, err)
+            self.assertIn("Source: From Match Replay", out)
+            self.assertIn("Record on First Input=On", out)
+            self.assertIn("Fox-Falco-Poke-", out)
 
             # Corrupt critical INFO CRC must fail cleanly.
             bad = bytearray(blob)

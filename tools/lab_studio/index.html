@@ -182,7 +182,7 @@
 
 <nav>
   <button class="active" data-tab="share">Share Code Studio</button>
-  <button data-tab="tmr">Recording (.tmr) Viewer</button>
+  <button data-tab="tmr">Saved Lab Setup / Recording (.tmr) Viewer</button>
   <button data-tab="tms">Savestate (.tms) Inspector</button>
   <button data-tab="atk">[ATKDIFF] Patch Formatter</button>
 </nav>
@@ -224,7 +224,7 @@
   <!-- TAB 2: RECORDING (.tmr) VIEWER -->
   <section id="tab-tmr" class="tab">
     <div class="card">
-      <h2>Load Recording File (.tmr v1 / v2 RLE)</h2>
+      <h2>Load Saved Lab Setup / Recording (.tmr v1 / v2 RLE)</h2>
       <div id="tmr-drop" class="dropzone">
         Drop a <code>.tmr</code> file here or click to browse
         <input type="file" id="tmr-file" accept=".tmr,application/octet-stream" style="display:none">
@@ -369,7 +369,13 @@ const PPLUS_CODECS = (function () {
     0x2C: "Onett", 0x2D: "Dream Land", 0x2E: "Pokemon Stadium 2",
     0x2F: "Peach's Castle", 0x30: "Corneria", 0x31: "Big Blue",
     0x32: "Planet Zebes", 0x33: "Hyrule Castle", 0x35: "Stage Builder",
-    0x37: "Training Room", 0x40: "Dracula's Castle",
+    0x37: "Training Room", 0x40: "Dracula's Castle", 0x41: "Mario Circuit",
+    0x42: "Clock Town", 0x43: "Sky Sanctuary Zone", 0x44: "Dead Line",
+    0x45: "Dinosaur Land", 0x46: "Minecart Madness", 0x47: "Golden Temple",
+    0x48: "Bell Tower", 0x49: "Ceres Space Colony", 0x4A: "Cookie Country",
+    0x4B: "Venus Lighthouse", 0x4C: "Mushroom Kingdom", 0x4D: "WarioWare, Inc.",
+    0x4E: "Subspace", 0x4F: "Rainbow Cruise", 0x50: "Poke Floats",
+    0x51: "Pirate Ship", 0x52: "Venom",
   };
 
   const AREA_DEFS = [
@@ -380,11 +386,12 @@ const PPLUS_CODECS = (function () {
       ["moveStaling", 10, "B", 1], ["diDisplay", 11, "B", 1], ["playerInfiniteShields", 12, "B", 1],
       ["offlineVersus", 13, "B", 1], ["actionLog", 14, "B", 1], ["comboCounter", 15, "B", 1],
     ]},
-    { id: 2, name: "controls", gen: 1, used: 12, fields: [
+    { id: 2, name: "controls", gen: 1, used: 14, fields: [
       ["advanceButton", 0, "B", 1], ["advanceDelay", 1, "B", 1], ["startOpensMenu", 2, "B", 1],
       ["dpadLeft", 3, "B", 1], ["dpadRight", 4, "B", 1], ["decrementButton", 5, "B", 1],
       ["dpadUp", 6, "B", 1], ["dpadDown", 7, "B", 1], ["allowCodeMenu", 8, "B", 1],
       ["menuStyle", 9, "B", 1], ["skipReadyGo", 10, "B", 1], ["replayTakeover", 11, "B", 1],
+      ["drillSuccessSound", 12, "B", 1], ["drillMissSound", 13, "B", 1],
     ]},
     { id: 3, name: "display", gen: 1, used: 16, fields: [
       ["debugOverlay", 0, "B", 1], ["hud", 1, "B", 1], ["hitboxes", 2, "B", 1], ["models", 3, "B", 1],
@@ -461,8 +468,9 @@ const PPLUS_CODECS = (function () {
       ["olimarMaturity", 24, "B", 1], ["olimarPullAndWhistle", 25, "B", 1], ["olimarColorMatAndMode", 26, "H", 1],
       ["olimarStartLineup", 28, "H", 1], ["olimarDpadPresets", 30, "H", 1],
     ]},
-    { id: 17, name: "osd_presets", gen: 1, used: 15, fields: [
+    { id: 17, name: "osd_presets", gen: 1, used: 16, fields: [
       ["customMask", 0, "I", 3], ["techSparkleStyle", 12, "B", 1], ["rarOsd", 13, "B", 1], ["bReverseOsd", 14, "B", 1],
+      ["flags", 15, "B", 1],
     ]},
     { id: 18, name: "drill_osds", gen: 1, used: 224, fields: [["slotsFlat", 0, "I", 56]] },
     { id: 19, name: "input_viewer", gen: 1, used: 4, fields: [["mode", 0, "B", 1], ["labels", 1, "B", 1], ["moveFrameData", 2, "B", 1], ["hitboxArrows", 3, "B", 1]] },
@@ -778,6 +786,10 @@ const PPLUS_CODECS = (function () {
       hour: bytes[infoOff + 52], minute: bytes[infoOff + 53], second: bytes[infoOff + 54],
       hasSelect: bytes[infoOff + 55],
       hazardOff: bytes[infoOff + 60],
+      hmnSlotsHi: bytes[infoOff + 61],
+      cpuSlotsHi: bytes[infoOff + 62],
+      flags: bytes[infoOff + 63],
+      fromMatchReplay: Boolean(bytes[infoOff + 63] & 0x01),
     };
 
     const headOff = infoOff + 64; // 96
@@ -1051,7 +1063,7 @@ const PPLUS_CODECS = (function () {
   }
 
   return {
-    AREA_DEFS, AREA_BY_ID, characterName, stageName,
+    CHARACTER_NAMES, STAGE_NAMES, AREA_DEFS, AREA_BY_ID, characterName, stageName,
     fnv1a32, crc16CcittFalse, crc32Ieee,
     shareZeroRleEncode, shareZeroRleDecode,
     crockfordB32Encode, crockfordB32Decode,
@@ -1186,10 +1198,11 @@ const PPLUS_CODECS = (function () {
 
   // ---- Recording (.tmr) Viewer ----
   let activeTmr = null;
+  // Brawl/P+ ipPadButton bit layout (BrawlHeaders ip/ip_pad.h, tm_cli._TAS_BUTTON_MAP).
   const BTN_BITS = [
-    [0x0001, "A"], [0x0002, "B"], [0x0004, "X"], [0x0008, "Y"],
-    [0x0010, "Z"], [0x0020, "L"], [0x0040, "R"], [0x0100, "DU"],
-    [0x0200, "DD"], [0x0400, "DL"], [0x0800, "DR"],
+    [0x0001, "A"], [0x0002, "B"], [0x0004, "Jump"], [0x0008, "Shield"],
+    [0x0020, "Smash"], [0x0100, "C-Stick"], [0x0400, "D-Up"], [0x0800, "D-Side"],
+    [0x1000, "D-Down"], [0x2000, "D-Left"], [0x4000, "D-Right"], [0x8000, "TapJump"],
   ];
   function fmtBtns(mask) {
     const out = [];
@@ -1259,9 +1272,10 @@ const PPLUS_CODECS = (function () {
       setStatus($("tmr-status"), `Loaded ${fname}: .tmr v${rec.header.format} | ${rec.slotCount} slot(s) | ${rec.header.size} B | FNV-1a OK`, true);
       renderKv($("tmr-meta"), [
         ["Name", rec.info.name || "(unnamed)"],
-        ["HMN Fighter", C.characterName(rec.info.hmnKind)],
+        ["Player Fighter", C.characterName(rec.info.hmnKind)],
         ["CPU Fighter", C.characterName(rec.info.cpuKind)],
         ["Stage", C.stageName(rec.info.stage)],
+        ["Source", rec.info.fromMatchReplay ? "From Match Replay" : "Training Lab"],
         ["Total Frames", rec.info.frames],
         ["Format / Areas", `v${rec.header.format} / ${rec.areaCount} areas`],
       ]);
@@ -1270,7 +1284,8 @@ const PPLUS_CODECS = (function () {
       rec.slots.forEach((s, i) => {
         const opt = document.createElement("option");
         opt.value = String(i);
-        opt.textContent = `${s.sideName.toUpperCase()} Slot ${s.slot} (${s.frameCount}f, ${s.rle ? "RLE " + s.runCount + " runs" : "raw"})`;
+        const sideLabel = s.side === 0 ? "Player" : "CPU";
+        opt.textContent = `${sideLabel} Slot ${s.slot} (${s.frameCount}f, ${s.rle ? "RLE " + s.runCount + " runs" : "raw"})`;
         sel.appendChild(opt);
       });
       $("tmr-frame-idx").value = "0";

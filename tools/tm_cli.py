@@ -54,6 +54,7 @@ RECORDING_PALETTE_SIZE = 256
 RECORDING_SLOT_COUNT = 12
 RECORDING_V1_SLOT_COUNT = 6
 RECORDING_SLOT_SIDE_RLE = 0x80
+RECORDING_INFO_FLAG_REPLAY_MOMENT = 0x01
 RECORDING_TEMP_MAX = 0x30000  # 196,608 B Wii Network heap export/import cap
 RECORDING_AREAS_MASK = (1 << 7) | (1 << 8) | (1 << 12)  # cpu, recording, cpu_tables
 
@@ -220,9 +221,11 @@ BEST_SLOT_NAMES = {
     21: "Ledgetech",
     22: "Slide-Off",
     23: "Grab Defense / Throw DI",
-    24: "P+ Multi-Hit SDI",
+    24: "SDI Training",
     25: "Break the Targets! (30s)",
-    26: "Footstool & AGT",
+    26: "Footstool",
+    27: "Item Training",
+    28: "Recovery Practice",
 }
 
 TMS_ENCODING_NAMES = {
@@ -283,10 +286,17 @@ def resolve_stage_id(value):
     raise CliError("unknown stage id or name: %r" % value)
 
 
+def unpack_best_score(slot_id, raw_score):
+    """Unpack stored u16 personal best value (BTT slots 17 & 25 store score / 100)."""
+    if slot_id in (17, 25):
+        return int(raw_score) * 100
+    return int(raw_score)
+
+
 def best_medal(slot_id, score):
     if score <= 0:
         return "None"
-    if slot_id == 17:  # Break the Targets score
+    if slot_id in (17, 25):  # Break the Targets score (unpacked display value)
         if score >= 1000:
             return "Gold"
         if score >= 500:
@@ -2116,6 +2126,8 @@ def parse_tmr(data):
         "hazardOff": info_raw[25],
         "hmnSlotsHi": info_raw[26],
         "cpuSlotsHi": info_raw[27],
+        "flags": info_raw[28],
+        "fromMatchReplay": bool(info_raw[28] & RECORDING_INFO_FLAG_REPLAY_MOMENT),
         "reserved": info_raw[28],
     }
 
@@ -2463,7 +2475,10 @@ def default_recording_areas():
     out = []
     for aid in (7, 8, 12):
         defn = AREA_BY_ID[aid]
-        out.append({"id": aid, "generation": defn["gen"], "bytes": bytes(defn["used"])})
+        buf = bytearray(defn["used"])
+        if aid == 8 and len(buf) > 27:
+            buf[27] = 1  # startOnFirstInput default = On (src/main/ui/pages/recording.cpp)
+        out.append({"id": aid, "generation": defn["gen"], "bytes": bytes(buf)})
     return out
 
 
@@ -2577,7 +2592,7 @@ def encode_tmr_v2(recording):
         int(info.get("hazardOff", 0)) & 0xFF,
         int(info["hmnSlotsHi"]) & 0xFF,
         int(info["cpuSlotsHi"]) & 0xFF,
-        0,
+        int(info.get("flags", info.get("reserved", 0))) & 0xFF,
     )
     RECORDING_HEAD_STRUCT.pack_into(buf, head_off, area_count, len(slots), placements_off)
     buf[table_off:table_off + len(area_table_buf)] = area_table_buf
@@ -3086,7 +3101,9 @@ def compile_tas_script(text, hmn=None, cpu=None, stage=None, slot=None, side=Non
             "hazardOff": 0,
             "hmnSlotsHi": 0,
             "cpuSlotsHi": 0,
-            "reserved": 0,
+            "flags": RECORDING_INFO_FLAG_REPLAY_MOMENT,
+            "fromMatchReplay": True,
+            "reserved": RECORDING_INFO_FLAG_REPLAY_MOMENT,
         },
         "areas": default_recording_areas(),
         "placements": [
@@ -3291,7 +3308,9 @@ def import_dtm(
             "hazardOff": 0,
             "hmnSlotsHi": 0,
             "cpuSlotsHi": 0,
-            "reserved": 0,
+            "flags": RECORDING_INFO_FLAG_REPLAY_MOMENT,
+            "fromMatchReplay": True,
+            "reserved": RECORDING_INFO_FLAG_REPLAY_MOMENT,
         },
         "areas": default_recording_areas(),
         "placements": [
@@ -3708,8 +3727,19 @@ def extract_brep_moment(
         _brep_placement_at(parsed, hmn_port, rel_start, -20.0, 1.0),
         _brep_placement_at(parsed, cpu_port, rel_start, 20.0, -1.0),
     ]
-    rec_name = name if name else ("brep-%df" % (parsed["firstFrame"] + rel_start))
     now = datetime.datetime.now(datetime.timezone.utc)
+    if name:
+        rec_name = name
+    else:
+        def _short_tag(label, max_len):
+            s = re.sub(r"[^A-Za-z0-9]", "", label)
+            return s[:max_len] if s else "UNK"
+        rec_name = "%s-%s-%s-%02d%02d-%02d%02d" % (
+            _short_tag(character_name(hmn_kind), 5),
+            _short_tag(character_name(cpu_kind), 5),
+            _short_tag(stage_name(parsed["stageId"]), 4),
+            now.month, now.day, now.hour, now.minute,
+        )
     return {
         "brepMeta": {
             "stageId": parsed["stageId"],
@@ -3747,7 +3777,9 @@ def extract_brep_moment(
             "hazardOff": 0,
             "hmnSlotsHi": 0,
             "cpuSlotsHi": 0,
-            "reserved": 0,
+            "flags": RECORDING_INFO_FLAG_REPLAY_MOMENT,
+            "fromMatchReplay": True,
+            "reserved": RECORDING_INFO_FLAG_REPLAY_MOMENT,
         },
         "areas": default_recording_areas(),
         "placements": placements,
@@ -4060,26 +4092,30 @@ def parse_bests_file(data):
         mname = BEST_SLOT_NAMES.get(sl, "Slot %d" % sl)
         ov = overall[sl]
         if ov > 0:
+            disp_ov = unpack_best_score(sl, ov)
             entries.append({
                 "slot": sl,
                 "mode": mname,
                 "scope": "overall",
                 "fighterId": -1,
                 "fighter": "All Characters",
-                "score": ov,
-                "medal": best_medal(sl, ov),
+                "rawScore": ov,
+                "score": disp_ov,
+                "medal": best_medal(sl, disp_ov),
             })
         if sl < len(per_char):
             for fi, sc in enumerate(per_char[sl]):
                 if sc > 0:
+                    disp_sc = unpack_best_score(sl, sc)
                     entries.append({
                         "slot": sl,
                         "mode": mname,
                         "scope": "fighter",
                         "fighterId": fi,
                         "fighter": character_name(fi),
-                        "score": sc,
-                        "medal": best_medal(sl, sc),
+                        "rawScore": sc,
+                        "score": disp_sc,
+                        "medal": best_medal(sl, disp_sc),
                     })
 
     return {
@@ -4939,9 +4975,18 @@ def _cmd_tmr_inspect(args):
     hdr = rec["header"]
     print("Recording: %s (TMRF v%d, %d B logical / %d B on disk, FNV-1a 0x%08X OK)"
           % (info["name"], hdr["format"], hdr["size"], hdr["fileBytes"], hdr["checksum"]))
-    print("  Match: %s (HMN) vs %s (CPU) on %s (stage=0x%02X alt=0x%04X hazardOff=%d)"
+    print("  Match: %s (Player) vs %s (CPU) on %s (stage=0x%02X alt=0x%04X hazardOff=%d)"
           % (character_name(info["hmnKind"]), character_name(info["cpuKind"]),
              stage_name(info["stage"]), info["stage"], info["altStage"], info["hazardOff"]))
+    if info.get("fromMatchReplay"):
+        print("  Source: From Match Replay")
+    rec_area = next((a for a in rec.get("areas", []) if a.get("id") == 8), None)
+    if rec_area and rec_area.get("fields"):
+        rf = rec_area["fields"]
+        cancel_labels = {0: "Off", 1: "Player", 2: "CPU"}
+        cancel_s = cancel_labels.get(rf.get("takeover", 0), str(rf.get("takeover", 0)))
+        first_in_s = "On" if rf.get("startOnFirstInput", 0) else "Off"
+        print("  Recording Setup: Cancel on Input=%s | Record on First Input=%s" % (cancel_s, first_in_s))
     print("  Timestamp: %04d-%02d-%02d %02d:%02d:%02d | Longest: %d f | Payload RLE ratio: %.2f%%"
           % (info["year"], info["month"], info["day"], info["hour"], info["minute"], info["second"],
              info["frames"], rle_ratio * 100.0))
