@@ -521,3 +521,30 @@ TEST(drill_hud, drill_stats_and_debug_block_layouts)
     CHECK_EQ(48u, static_cast<unsigned>(sizeof(RecoveryFloorhugStats)));
     CHECK_EQ(32u, static_cast<unsigned>(sizeof(SnakeRecoveryStats)));
 }
+
+TEST(drill_hud, footstool_lock_updates_best_metric_without_double_counting_rep)
+{
+    DrillHudState hud;
+    drillHudInitMode(hud, drills::kDrillFootstool, 0, kDrillModeSet10);
+    FootstoolAgtState fa;
+    memset(&fa, 0, sizeof(fa));
+    DrillEngineFeed feed = emptyFeed();
+    feed.fa = &fa;
+    drillHudSyncBaselines(hud, feed);
+
+    // 1. Airborne footstool commits 1 rep.
+    fa.footstoolCount = 1u;
+    fa.lastFootstool.outcome = kFootstoolAirborne;
+    CHECK(drillHudStep(hud, feed));
+    CHECK_EQ(1, static_cast<int>(hud.repsDone));
+    CHECK_EQ(1, static_cast<int>(hud.repsHit));
+    CHECK_EQ(0, static_cast<int>(hud.bestMetric));
+
+    // 2. Follow-up jab lock updates feedback & Best Lock Chain WITHOUT adding a 2nd rep!
+    fa.lockCount = 1u;
+    CHECK(drillHudStep(hud, feed));
+    CHECK_EQ(1, static_cast<int>(hud.repsDone));
+    CHECK_EQ(1, static_cast<int>(hud.repsHit));
+    CHECK_EQ(1, static_cast<int>(hud.bestMetric));
+    CHECK(strcmp(hud.lastFeedback, "FOOTSTOOL LOCK!") == 0);
+}

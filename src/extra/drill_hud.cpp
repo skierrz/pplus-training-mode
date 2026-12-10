@@ -470,7 +470,7 @@ namespace extra {
                 lbl0 = liveStr(11);
                 lbl1 = liveStr(12);
                 const WdCoreState* wd = slot >= 0 ? coreDrillWavedashState(slot) : NULL;
-                if (wd != NULL && wd->seq > 0u)
+                if (st.totalAtt > 0u && wd != NULL && wd->seq > 0u)
                 {
                     const WdResult& r = wd->last;
                     ptrCell = wdTimingBarPointerCell(r, cellCount);
@@ -569,7 +569,7 @@ namespace extra {
                 lbl0 = liveStr(11);
                 lbl1 = liveStr(27);
                 LcSpliceBarInfo lcInfo;
-                if (slot >= 0 && coreDrillFillLcSpliceBar(slot, false, cbMode, cells, fx, lcInfo))
+                if (st.totalAtt > 0u && slot >= 0 && coreDrillFillLcSpliceBar(slot, false, cbMode, cells, fx, lcInfo))
                 {
                     cellCount = 21;
                     ptrCell = static_cast<int>(lcInfo.pressCell);
@@ -630,7 +630,7 @@ namespace extra {
                 lbl0 = liveStr(11);
                 lbl1 = liveStr(32);
                 const PsSlot* ps = slot >= 0 ? floatPsPowershieldSlot(slot) : NULL;
-                if (ps != NULL && ps->stats.attempts > 0u)
+                if (st.totalAtt > 0u && ps != NULL && ps->stats.attempts > 0u)
                 {
                     const PsResult& r = ps->last;
                     if (r.outcome == kPsPhysical || r.outcome == kPsReflect)
@@ -700,7 +700,7 @@ namespace extra {
                 lbl1 = liveStr(47);
                 lbl2 = liveStr(12);
                 const LedgeCoreState* lg = slot >= 0 ? coreDrillLedgeState(slot) : NULL;
-                if (lg != NULL && lg->seq > 0u)
+                if (st.totalAtt > 0u && lg != NULL && lg->seq > 0u)
                 {
                     const LedgeResult& r = lg->last;
                     const main::GeneralSettings& gen = main::settings().general;
@@ -1392,6 +1392,13 @@ namespace extra {
                 s.general.ledgeMaxFrames = 50;
                 s.general.ledgeGalint = 1;
                 s.general.ledgePanel = 1;
+            }
+            if (cur == drills::kDrillFootstool)
+            {
+                s.cpu.options.control = cpu::kControlLab;
+                s.cpu.options.behavior = cpu::kBehaviorStand;
+                s.cpu.options.tech = cpu::kTechNone;
+                s.cpu.options.recovery = cpu::kRecoveryPPlusAi;
             }
             if (cur == drills::kDrillItemTraining)
             {

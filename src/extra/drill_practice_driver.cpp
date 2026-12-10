@@ -440,12 +440,17 @@ namespace extra {
             clearTransient(net, refs, n, kFlagTargetCam | kFlagPsIntang | kFlagNoReact);
             net.camAnchorValid = 0u;
             net.camAnchorCpu = NULL;
+            u8 savedLedgeSide = net.sub.ledge.activeSide;
             memset(&net.sub, 0, sizeof(net.sub));
             for (int i = 0; i < game::kMaxFighters; i++)
             {
                 net.sub.psCpu[i].rng = 0x6A09E667u + static_cast<u32>(i);
                 net.sub.psCpu[i].cooldown = 20u;
                 net.sub.target[i].patrolDir = 1.0f;
+            }
+            if (!exitStandby)
+            {
+                net.sub.ledge.activeSide = savedLedgeSide;
             }
             net.sub.ledge.rng = 0xBB67AE85u;
             net.sub.ledge.snapPending = 1u;
@@ -1017,7 +1022,7 @@ namespace extra {
                     computeTargetAnchor(hmnFs.x, fighterFacing(hm), 12.0f, geom, ts.anchorX, ts.anchorY, ts.anchorLr);
                     ts.anchorValid = true;
                 }
-                else if (tMode == kTargetStationary || tMode == kTargetShielding)
+                else if (tMode == kTargetStationary || tMode == kTargetShielding || tMode == kTargetMoving)
                 {
                     game::FighterState cfs;
                     needPlace = game::readState(refs[i], cfs) && game::outOfPlay(cfs.status, true)

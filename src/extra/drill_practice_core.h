@@ -373,8 +373,11 @@ namespace extra {
         out.wantIntangible = (prof != NULL);
         if (prof == NULL)
         {
-            st.phase = kPsCpuIdle;
-            st.timer = 0u;
+            if (st.phase != kPsCpuIdle)
+            {
+                st.phase = kPsCpuIdle;
+                st.timer = 0u;
+            }
         }
         else if (st.phase == kPsCpuJumpSquat)
         {
