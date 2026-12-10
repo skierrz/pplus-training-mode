@@ -214,6 +214,7 @@ namespace main {
             TM_CLAMP(recording.autoRestore, 0, 2),
             TM_CLAMP(recording.startOnFirstInput, 0, 1),
             TM_CLAMP(recording.respawnAutoDrop, 0, 1),
+            TM_CLAMP(recording.savestateRng, 0, kSavestateRngCount - 1),
             TM_CLAMP(stageOptions.hazards, 0, kStageHazardCount - 1),
             TM_CLAMP(stageOptions.platformMode, 0, kStagePlatMaxChoices - 1),
             TM_CLAMP(stageOptions.fodLeft, 0, kFodHeightCount - 1),

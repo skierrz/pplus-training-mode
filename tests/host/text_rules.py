@@ -74,7 +74,7 @@ LOG_CALLS_IN = {}
 NOT_DRAWN_FILES = [
     (r"stub/", "the stub draws nothing"),
     (r".*/rel\.cpp$", "module entry"),
-    (r"main/savestate/snapshot(_\w+)?\.cpp$", "heap names and results for the log"),
+    (r"main/savestate/snapshot(_(bank|sound))?\.cpp$", "heap names and results for the log"),
     (r"main/savestate/trace\.cpp$", "log lines"),
     (r"main/record/start_state\.cpp$", "reasons for the log"),
     (r"main/cpu/driver\.cpp$", "reasons for the log"),
@@ -224,7 +224,6 @@ NUMBERS = {
     ("drill_hud.cpp", "%u-REP SET COMPLETE"): ["20"],
     ("drill_hud.cpp", "%u / %u  (%u%%)"): ["20", "20", "100"],
     ("drill_hud.cpp", "%u"): ["999"],
-    ("savestate.cpp", "%u:%02u ago"): ["99", "59"],
     ("recording_file.cpp", "%s-%d%s"): [None, "99", None],
     ("status_names.cpp", "0x%X"): ["FFF"],
     ("adaptive_cpu.cpp", "%u%%"): ["100"],
@@ -336,6 +335,9 @@ WORDS = {
     ("recording_file.cpp", "storage::resultText(result)"): file_results,
     ("recording_file.cpp", "why"): import_reasons,
     ("recording_file.cpp", "msg"): fail_notice_reasons,
+    ("snapshot_tms.cpp", "tmsResultMessageText(r)"): lambda sources: [
+        l.text for l in sources["main/savestate/snapshot_tms.cpp"].literals if l.func == "tmsResultMessageText"
+    ],
     ("recording_file.cpp", "s_name"): [RECORDING_FILE],
     ("recording_file.cpp", "name"): [RECORDING_FILE],
     ("settings_file.cpp", "storage::resultText(r)"): file_results,
@@ -723,9 +725,11 @@ FILE_RULES = {
     ],
     "main/savestate/savestate.cpp": [
         _take_rule(lambda l: l.name != "osd::post" and (l.name == "refusal" or l.func in ("blocked", "run"))),
-        Rule(lambda l: l.func == "updateStateText" and l.name == "snprintf" and l.arg == 2,
-             kind="menu-value", buf=40.0, expand=2),
-        _take_rule(lambda l: l.func == "updateStateText" and l.name == "snprintf"),
+        Rule(lambda l: l.func == "tmsResultMessage", kind="notice"),
+    ],
+    "main/savestate/snapshot_tms.cpp": [
+        Rule(lambda l: l.func == "tmsResultMessageText", kind="notice"),
+        _take_rule(lambda l: l.func == "tmsSlotOp" and l.name == "snprintf"),
     ],
     "main/lab.cpp": [
         _box_rule(lambda l: l.name == "gfx::textBox", 8.0, 520.0),
@@ -790,6 +794,10 @@ def lab_page(c, src):
             pass
         elif re.search(r"\.name = ", lit.stmt):
             c.item("menu-name", lit, lit.text)
+        elif base == "general.cpp" and (lit.func == "refreshSavestateSlotLabel" or "s_saveSlotVal" in lit.stmt):
+            t = "Slot 8 (Empty)" if "%d" in lit.text else lit.text
+            c.item("menu-value", lit, t)
+            c.buffer(lit, t, 20.0)
         elif base == "osd_menu.cpp" and (lit.func == "refreshSaveCustomLabel" or "s_saveCustomVal" in lit.stmt):
             t = "Custom 3 (Empty)" if "Empty" in lit.text else "Custom 3 (21)"
             c.item("menu-value", lit, t)

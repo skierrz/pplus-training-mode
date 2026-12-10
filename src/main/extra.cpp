@@ -11,6 +11,7 @@
 #include "main/record/slots.h"
 #include "main/record/start_state.h"
 #include "main/savestate/snapshot.h"
+#include "main/savestate/tms_format.h"
 #include "main/services.h"
 #ifndef __MWERKS__
 #include "main/lab_internal.h"
@@ -587,6 +588,14 @@ namespace main {
 
     void extraScriptClaim(const cpu::Owner& who) { callBackend(5u, 0u, &who); }
     u32 extraFighterSwapGrid(u32 op, const MenuPad* pad) { return callBackend(16u, op, pad); }
+    u32 extraTmsOp(u32 op, const void* req)
+    {
+        if (s_hooks == NULL || s_hooks->backendHook == NULL)
+        {
+            return static_cast<u32>(savestate::kTmsErrIoOpen);
+        }
+        return s_hooks->backendHook(op, 0u, req);
+    }
 
     void extraRecordMaxComboBest(u16 hits)
     {

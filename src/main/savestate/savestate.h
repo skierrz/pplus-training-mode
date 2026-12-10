@@ -3,6 +3,7 @@
 #include <types.h>
 
 #include "main/game/match.h"
+#include "main/savestate/tms_format.h"
 #include "shared/interface.h"
 
 struct gfPadStatus;
@@ -31,12 +32,36 @@ namespace savestate {
     // in the currently selected quick slot.
     bool hasQuickState();
     // Multi-slot bank control (default selected slot = 0 on attach/resetForSwap;
-    // D-pad Left/Right, requestSave(), requestLoad(), hasQuickState(), and
-    // g_stateText operate on the currently selected slot).
+    // D-pad Left/Right, requestSave(), requestLoad(), and hasQuickState()
+    // operate on the currently selected slot).
     bool selectSlot(int slot);
     int selectedSlot();
     int slotCount();
     bool slotHasState(int slot);
+    // True when `slot` holds any loadable state (manual save or match-start auto-save).
+    bool slotReady(int slot);
+    // Persistent SD savestate I/O for /Project+/tm/slot<N>.tms (1-based N = slot + 1).
+    TmsResult slotSdOp(int slot, bool load);
+    inline TmsResult saveSlotToSd(int slot) { return slotSdOp(slot, false); }
+    inline TmsResult loadSlotFromSd(int slot) { return slotSdOp(slot, true); }
+#ifndef __MWERKS__
+    const char* tmsResultMessage(TmsResult r);
+#endif
+    // Pure Savestate RNG re-seed policy helpers (Recordings & direct Replay loads stay deterministic).
+    inline bool shouldReseedRngOnLoad(int slot, bool direct, u8 savestateRngSetting)
+    {
+        return slot != 8 && !direct && savestateRngSetting != 0u;
+    }
+    inline u32 mixFreshRngSeed(u32 prevSeed, u32 entropy, u32 salt)
+    {
+        u32 v = (prevSeed ^ entropy ^ salt) * 1664525u + 1013904223u;
+        v ^= (v >> 16);
+        if (v == 0u || v == prevSeed)
+        {
+            v = (prevSeed ^ 0x9E3779B9u ^ salt) | 1u;
+        }
+        return v;
+    }
     // D-pad bits currently bound to Load State / Save State (0 when menu/drill active).
     u32 boundBits();
     // Raw unhidden system-pad held bits captured before savestate::hide() strips D-Left/D-Right.
@@ -71,8 +96,5 @@ namespace savestate {
     // Mid-match fighter swap: drops all savestate slots (freeing spare heaps)
     // and re-arms the automatic match-start savestate once the swap settles.
     void resetForSwap();
-    // The lab menu's State row (Recording page): the slot's frame and age.
-    enum { kStateTextSize = 40 };
-    extern char g_stateText[kStateTextSize];
 }
 }

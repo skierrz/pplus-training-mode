@@ -416,6 +416,13 @@ namespace main {
         cpu::CpuOptions options; // the lab's CPU control (main/cpu/cpu_settings.h)
     };
 
+    // Lab > Savestates > Savestate RNG.
+    enum SavestateRng {
+        kSavestateRngExact = 0, // Deterministic: keep captured PRNG seeds verbatim (default)
+        kSavestateRngFresh = 1, // Re-seed Brawl's PRNG on quick-slot load (Recordings stay exact)
+        kSavestateRngCount = 2
+    };
+
     // Recording, savestates and their subpages. Choice values are the
     // indices of the rows' labels in ui/pages/recording.cpp and its subpages.
     struct RecordingSettings {
@@ -439,7 +446,8 @@ namespace main {
         u8 hmnChanceExt[6];  // percent per slot 7-12 (Random; additive inside reserved)
         u8 cpuChanceExt[6];
         u8 respawnAutoDrop;  // 0: Off (default); 1: Auto-drop P1 off angel platform when neutral
-        u8 reserved[23];
+        u8 savestateRng;     // SavestateRng (0 Exact [default], 1 Fresh)
+        u8 reserved[22];
     };
 
     enum { kOverlayGroups = 17 };

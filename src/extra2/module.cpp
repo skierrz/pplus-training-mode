@@ -25,6 +25,7 @@
 #include "extra/movement_fx.h"
 #include "extra/theme_ini.h"
 #include "extra/timing_meter.h"
+#include "extra/tms_streamer.h"
 #include "extra/wolf_flash.h"
 #include "main/extra.h"
 #include "main/game/code_menu.h"
@@ -33,6 +34,7 @@
 #include "main/lab_internal.h"
 #include "main/module.h"
 #include "main/record/hud.h"
+#include "main/savestate/snapshot.h"
 #include "main/settings.h"
 #include "main/ui/hud_layout.h"
 #include "main/ui/pages/scenarios.h"
@@ -279,6 +281,16 @@ namespace extra2 {
         return 0u;
     }
 
+    static u32 onTmsOp(u32 op, const void* ptr)
+    {
+        if (ptr == NULL)
+        {
+            return static_cast<u32>(savestate::kTmsErrInvalidArg);
+        }
+        const savestate::TmsOpArgs* args = static_cast<const savestate::TmsOpArgs*>(ptr);
+        return savestate::tmsSlotOp(op, args->arg, args->loopPass, args->outMsg, args->notify);
+    }
+
     static const Extra2Bridge kBridge = {
         kExtra2BridgeMagic,
         kExtra2BridgeVersion,
@@ -309,7 +321,8 @@ namespace extra2 {
         record::hudDraw,
         game::codeMenuSync,
         lab::detail::stepMenuHook,
-        game::trainingDamageStep
+        game::trainingDamageStep,
+        onTmsOp
     };
 
     // Training-only backing buffer for MenuDescNet (~42.9 KiB) inside extra2's
@@ -364,6 +377,7 @@ namespace extra2 {
         drillPracticeDetach();
         itemTrainingDetach();
         timingMeterDetach();
+        tmsStreamerDetach();
         wolfFlashDetach();
         themeIniDetach();
         movementFxDetach();

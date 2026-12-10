@@ -250,7 +250,7 @@ namespace osd {
 
 namespace savestate {
     // src/main/savestate/savestate.cpp, snapshot.cpp.
-    char g_stateText[kStateTextSize] = "";
+    static int s_hostSelectedSlot = 0;
     bool recordingStateValid()
     {
         return false;
@@ -264,6 +264,47 @@ namespace savestate {
     bool hasQuickState()
     {
         return false;
+    }
+    bool selectSlot(int slot)
+    {
+        if (slot < 0 || slot >= 4)
+        {
+            return false;
+        }
+        s_hostSelectedSlot = slot;
+        return true;
+    }
+    int selectedSlot()
+    {
+        return s_hostSelectedSlot;
+    }
+    int slotCount()
+    {
+        return 4;
+    }
+    bool slotHasState(int slot)
+    {
+        return slot == 0;
+    }
+    bool slotReady(int slot)
+    {
+        return slot == 0;
+    }
+    bool modeBlocked()
+    {
+        return false;
+    }
+    TmsResult slotSdOp(int slot, bool load)
+    {
+        if (load)
+        {
+            return kTmsErrIoOpen;
+        }
+        return slot == 0 ? kTmsOk : kTmsErrInvalidArg;
+    }
+    const char* tmsResultMessage(TmsResult r)
+    {
+        return r == kTmsOk ? "OK" : "File not found or SD unavailable";
     }
     bool loadingFiles()
     {

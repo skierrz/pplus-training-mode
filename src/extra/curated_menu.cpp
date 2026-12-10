@@ -230,17 +230,18 @@ namespace extra {
             (1u << ui::pages::P_GENERAL) | (1u << ui::pages::P_SCENARIOS) | (1u << ui::pages::P_CPU)
             | (1u << ui::pages::P_RECORDING) | (1u << ui::pages::P_DISPLAY) | (1u << ui::pages::P_STAGE_CAST)
             | (1u << ui::pages::P_CONTROLS) | (1u << ui::pages::P_CPU_OVERLAYS) | (1u << ui::pages::P_CPU_INFO)
-            | (1u << ui::pages::P_OLIMAR) | (1u << ui::pages::P_RESET_DATA);
+            | (1u << ui::pages::P_OLIMAR) | (1u << ui::pages::P_RESET_DATA) | (1u << ui::pages::P_SAVESTATES);
 
         static const u32 kHideLo2p =
             (1u << ui::pages::P_GENERAL) | (1u << ui::pages::P_SCENARIOS) | (1u << ui::pages::P_CPU)
             | (1u << ui::pages::P_RECORDING) | (1u << ui::pages::P_DISPLAY) | (1u << ui::pages::P_STAGE_CAST)
-            | (1u << ui::pages::P_CONTROLS) | (1u << ui::pages::P_OLIMAR) | (1u << ui::pages::P_RESET_DATA);
+            | (1u << ui::pages::P_CONTROLS) | (1u << ui::pages::P_OLIMAR) | (1u << ui::pages::P_RESET_DATA)
+            | (1u << ui::pages::P_SAVESTATES);
 
         static const u32 kHideLoCombo =
             (1u << ui::pages::P_GENERAL) | (1u << ui::pages::P_SCENARIOS)
             | (1u << ui::pages::P_RECORDING) | (1u << ui::pages::P_DISPLAY)
-            | (1u << ui::pages::P_CONTROLS) | (1u << ui::pages::P_RESET_DATA);
+            | (1u << ui::pages::P_CONTROLS) | (1u << ui::pages::P_RESET_DATA) | (1u << ui::pages::P_SAVESTATES);
 
         // Flat zero-relocation row pool for all 17 Curated Tab-0 & Subpage Subpages.
         static const RowRef kRowPool[] = {

@@ -178,7 +178,7 @@ namespace pages {
         &kControls,        &kScenarios,    &kDebug,          &kTechOptions,    &kAdvancedCounter, &kRecordingSlots,
         &kFrameEditor,     &kSlotOdds,  &kP1Overlays,    &kCpuOverlays,    &kP1Info,        &kCpuInfo,
         &kFighterSwap,     &kCpuCounters,  &kCounterPool,    &kOlimar,         &kOsdIndividual,  &kTechWeights,
-        &kComboMeters,     &kHudOverlays,  &kResetData
+        &kComboMeters,     &kHudOverlays,  &kResetData,      &kSavestates
     };
 }
 }

@@ -154,8 +154,6 @@ namespace savestate {
         return false;
     }
 
-    static void updateStateText();
-
     // The human's HUD slot (the OSD stack a refusal goes to).
     static int humanSlot()
     {
@@ -226,6 +224,20 @@ namespace savestate {
     {
         s_random = s_random * 1103515245u + 12345u;
         return s_random >> 8;
+    }
+
+    static void reseedGameRng()
+    {
+#ifdef __MWERKS__
+        static const u32 kAddrs[3] = {addrs::dol::kRngSeed, addrs::dol::kRngOtherSeed, addrs::dol::kLibcRandSeed};
+        static const u32 kSalts[3] = {0xA5A5A5A5u, 0x5A5A5A5Au, 0x3C3C3C3Cu};
+        u32 ent = nextRandom() ^ OSGetTick();
+        for (int i = 0; i < 3; i++)
+        {
+            u32* p = reinterpret_cast<u32*>(kAddrs[i]);
+            *p = mixFreshRngSeed(*p, ent, kSalts[i]);
+        }
+#endif
     }
 
     // ---- preconditions --------------------------------------------------
@@ -686,6 +698,10 @@ namespace savestate {
             return;
         }
         s_loads++;
+        if (shouldReseedRngOnLoad(slot, direct, settings().recording.savestateRng))
+        {
+            reseedGameRng();
+        }
         cpu::driverLoaded(slot);
         cpu::optionsLoaded(slot);
         lab::savestateLoaded();
@@ -933,7 +949,6 @@ namespace savestate {
             s_effectiveBound = 0;
             clearManualFlags();
             s_selectedSlot = kSlotQuick;
-            updateStateText();
             if (hadRecording)
             {
                 tell(kSlotRecording, kEventRefused, false, "needs 2 or 3 fighters");
@@ -1078,10 +1093,6 @@ namespace savestate {
             if (s_recRequest != kNone)
             {
                 runRecording(m);
-            }
-            if (m.paused)
-            {
-                updateStateText();
             }
         }
         if (stalled)
@@ -1256,6 +1267,9 @@ namespace savestate {
     }
 #pragma force_active reset
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     int slotCount()
     {
         u32 bankCap = holdingBuffers() ? bankCapacityBytes() : probeEligibleBankBytes();
@@ -1275,7 +1289,6 @@ namespace savestate {
             return false;
         }
         s_selectedSlot = slot;
-        updateStateText();
         return true;
     }
 
@@ -1283,6 +1296,56 @@ namespace savestate {
     {
         return slot >= 0 && slot < kMaxQuickSlots && s_slotManual[slot] && slotInfo(slot).valid;
     }
+
+    bool slotReady(int slot)
+    {
+        return slot >= 0 && slot < kMaxQuickSlots && slotInfo(slot).valid;
+    }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
+
+    TmsResult slotSdOp(int slot, bool load)
+    {
+        if (load)
+        {
+            int count = slotCount();
+            if (slot < 0 || slot >= kMaxQuickSlots || (count > 0 && slot >= count))
+            {
+                return kTmsErrInvalidArg;
+            }
+        }
+        else if (!slotReady(slot))
+        {
+            return kTmsErrInvalidArg;
+        }
+        TmsOpArgs args;
+        args.arg = slot;
+        args.loopPass = s_loop;
+        args.outMsg = NULL;
+        args.notify = true;
+        TmsResult r = static_cast<TmsResult>(main::extraTmsOp(load ? 14u : 13u, &args));
+        if (load && r == kTmsOk)
+        {
+            s_slotManual[slot] = true;
+            if (slot == kSlotQuick)
+            {
+                s_autoHeld = false;
+            }
+            s_selectedSlot = slot;
+        }
+        return r;
+    }
+
+#ifndef __MWERKS__
+    const char* tmsResultMessage(TmsResult r)
+    {
+        const char* msg = NULL;
+        TmsOpArgs args = {static_cast<int>(r), 0u, &msg, false};
+        main::extraTmsOp(15u, &args);
+        return msg != NULL ? msg : "Savestate SD error";
+    }
+#endif
 
     bool modeBlocked()
     {
@@ -1332,32 +1395,9 @@ namespace savestate {
         s_effectiveBound = 0;
         s_lockout = 0;
         s_flash = false;
-        updateStateText();
         TM_LOG("savestate: cleared for fighter swap; match-start auto-save re-armed\n");
     }
 #pragma force_active reset
-
-    char g_stateText[kStateTextSize];
-
-    // The menu's State row shows g_stateText; written while the match is
-    // paused (the only time the menu is open).
-    static void updateStateText()
-    {
-        const SlotInfo& info = slotInfo(s_selectedSlot);
-        if (s_menuRequest != kNone)
-        {
-            snprintf(g_stateText, sizeof(g_stateText), "%s", s_menuRequest == kSave ? "Saves on resume"
-                                                                                      : "Loads on resume");
-            return;
-        }
-        if (!info.valid)
-        {
-            snprintf(g_stateText, sizeof(g_stateText), "Empty");
-            return;
-        }
-        u32 age = (s_loop - info.loopPass) / 60;
-        snprintf(g_stateText, sizeof(g_stateText), "%u:%02u ago", age / 60, age % 60);
-    }
 
     void attach()
     {
@@ -1379,7 +1419,6 @@ namespace savestate {
         memset(s_prevHeld, 0, sizeof(s_prevHeld));
         memset(s_prevType, 0xFF, sizeof(s_prevType));
         probeReset();
-        updateStateText();
         s_random = OSGetTick() | 1;
 #if TM_TEST_TELEMETRY
         TM_LOG("savestate: test block at %08x; layout %s\n", &g_probe, s_known ? "known" : "UNKNOWN");

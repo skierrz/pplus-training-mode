@@ -12,6 +12,7 @@
 #include "main/display/display.h"
 #include "main/game/fighters.h"
 #include "main/record/record.h"
+#include "main/savestate/savestate.h"
 #include "main/settings.h"
 #include "main/ui/pages/pages.h"
 #include "main/ui/suggested_osds.h"
@@ -349,6 +350,22 @@ namespace extra {
             {
                 return summarizeHudOverlays(s, buf, cap);
             }
+            else if (targetPageId == ui::pages::P_SAVESTATES)
+            {
+                int count = savestate::slotCount();
+                if (count <= 0)
+                {
+                    return copyStr(buf, cap, sumStr(0));
+                }
+                int sel = savestate::selectedSlot();
+                if (sel < 0 || sel >= count)
+                {
+                    sel = 0;
+                }
+                const char* st = savestate::slotHasState(sel) ? "Saved" : (savestate::slotReady(sel) ? "Auto" : "Empty");
+                snprintf(buf, cap, "Slot %d (%s)", sel + 1, st);
+                return buf;
+            }
             return lit != NULL ? copyStr(buf, cap, lit) : NULL;
         }
 #ifdef __MWERKS__
@@ -385,7 +402,8 @@ namespace extra {
         {
             return summarizePool(s, buf, cap);
         }
-        if (targetPageId >= ui::pages::P_OLIMAR && targetPageId <= ui::pages::P_HUD_OVERLAYS)
+        if ((targetPageId >= ui::pages::P_OLIMAR && targetPageId <= ui::pages::P_HUD_OVERLAYS)
+            || targetPageId == ui::pages::P_SAVESTATES)
         {
             return summarizeLatePageB(targetPageId, s, buf, cap);
         }

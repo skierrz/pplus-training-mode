@@ -9,14 +9,6 @@
 // between savestate chunk RAM and /Project+/tm/<name>.tms via Revolution OS FA.
 namespace tm {
 namespace extra {
-    struct TmsStreamRequest {
-        const char* fileName;
-        savestate::TmsHeader* hdr;
-        const savestate::TmsCompatContext* compat;
-        const savestate::TmsSpan* spans;
-        u32 spanCount;
-    };
-
     savestate::TmsResult tmsSaveSpansToSd(const char* fileName, savestate::TmsHeader& hdr,
                                           const savestate::TmsSpan* spans, u32 spanCount);
 

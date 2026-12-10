@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 
+#include "main/savestate/savestate.h"
 #include "main/settings.h"
 #include "main/ui/menu.h"
 
@@ -38,6 +39,7 @@ namespace pages {
         P_COMBO_METERS,
         P_HUD_OVERLAYS,
         P_RESET_DATA,
+        P_SAVESTATES,
         P_COUNT
     };
     enum { kCategoryCount = 7 };
@@ -77,12 +79,22 @@ namespace pages {
     extern TM_PAGE_QUAL Page kComboMeters;
     extern TM_PAGE_QUAL Page kHudOverlays;
     extern TM_PAGE_QUAL Page kResetData;
+    extern TM_PAGE_QUAL Page kSavestates;
 
     void osdApplyPreset();
     bool osdApplyPresetToScope(u8 preset, u8 activeDrill, u8 activeScenario);
     bool isOsdSaveCustomOption(const Option& o);
     bool osdStepSaveCustomSlot(int delta);
     void osdSaveCustomEdges(bool& atMin, bool& atMax);
+    bool isSavestateSlotOption(const Option& o);
+    bool stepSavestateSlot(int delta);
+    inline void savestateSlotEdges(bool& atMin, bool& atMax)
+    {
+        int count = savestate::slotCount();
+        int sel = savestate::selectedSlot();
+        atMin = (count <= 1 || sel <= 0);
+        atMax = (count <= 1 || sel + 1 >= count);
+    }
     void clearResetDataConfirm();
     void syncSlotOddsSide();
     void autoSelectSlotOddsSide();

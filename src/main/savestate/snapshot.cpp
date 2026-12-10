@@ -22,6 +22,7 @@
 #include "main/savestate/trace.h"
 #include "shared/log.h"
 #include "shared/perf.h"
+#include "shared/version.h"
 
 extern "C" void* memcpy(void* dst, const void* src, unsigned long n);
 extern "C" void* memset(void* dst, int c, unsigned long n);
@@ -951,9 +952,26 @@ namespace savestate {
     }
 
     // Where the set's heaps and modules are, and the resource heaps' files.
-    static bool fingerprint(u32& layout, u32& archives)
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
+    bool snap_detail::fingerprint(u32& layout, u32& archives)
     {
         return walkHeapsAndModules(NULL, &layout, &archives);
+    }
+
+    u32 snap_detail::tmsCodesetSig()
+    {
+        u32 h = mix(mix(mix(2166136261u, s_trissAddr), s_holdStartAddr), s_laRegionAddr);
+        return mix(h, fnv1aStr(TM_VERSION));
+    }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
+
+    u32 snap_detail::firstFixedAddr()
+    {
+        return kFixedAddr[0];
     }
 
     bool snap_detail::walkAll(Writer& w, u32* layout, u32* archives)
@@ -994,7 +1012,10 @@ namespace savestate {
 
     // Stage kind and each player's character, state (human, CPU, none) and
     // costume, as the menus handed them to the match.
-    static bool readSetup(u8* out)
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
+    bool snap_detail::readSetup(u8* out)
     {
         GameGlobal* global = g_GameGlobal;
         if (!game::isRam(global) || !game::isRam(global->m_modeMelee))
@@ -1013,6 +1034,9 @@ namespace savestate {
         }
         return true;
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     static bool sameSetup(const u8* a, const u8* b)
     {

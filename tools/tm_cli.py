@@ -538,7 +538,7 @@ AREA_DEFS = [
         "name": "controls",
         "gen": 1,
         "offset": 24,
-        "used": 14,
+        "used": 16,
         "size": 16,
         "fields": [
             ("advanceButton", 0, "B", 1),
@@ -555,6 +555,8 @@ AREA_DEFS = [
             ("replayTakeover", 11, "B", 1),
             ("drillSuccessSound", 12, "B", 1),
             ("drillMissSound", 13, "B", 1),
+            ("hideShortReplays", 14, "B", 1),
+            ("snapbackFilter", 15, "B", 1),
         ],
     },
     {
@@ -714,7 +716,7 @@ AREA_DEFS = [
         "name": "recording",
         "gen": 1,
         "offset": 184,
-        "used": 40,
+        "used": 42,
         "size": 64,
         "fields": [
             ("randomPercent", 0, "B", 2),
@@ -736,6 +738,8 @@ AREA_DEFS = [
             ("startOnFirstInput", 27, "B", 1),
             ("hmnChanceExt", 28, "B", 6),
             ("cpuChanceExt", 34, "B", 6),
+            ("respawnAutoDrop", 40, "B", 1),
+            ("savestateRng", 41, "B", 1),
         ],
     },
     {
