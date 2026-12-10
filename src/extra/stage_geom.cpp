@@ -836,6 +836,18 @@ namespace extra {
             {
                 continue;
             }
+            if (i == 1)
+            {
+                const soModuleEnumeration* pm = game::fighterModules(f);
+                if (pm != NULL)
+                {
+                    int pst = game::fighterStatus(pm);
+                    if (pst == game::kStatusStandby || pst == game::kStatusDead)
+                    {
+                        continue;
+                    }
+                }
+            }
             float fx = (i == 0) ? x : partnerX;
             float fy = (i == 0) ? y : partnerY;
             bool isCpu = ref.cpu || (i != 0);

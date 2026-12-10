@@ -351,8 +351,17 @@ namespace ui {
         return true;
     }
 
+    static bool s_bulkResetting = false;
+
+    bool menuResettingDefaults()
+    {
+        return s_bulkResetting;
+    }
+
     static void defaultInPages(const MenuDef& def, int pg, int endPg, u32 start, u32 end, bool respectScope)
     {
+        bool prevBulk = s_bulkResetting;
+        s_bulkResetting = true;
         for (; pg < endPg; pg++)
         {
             const Page& p = *def.pages[pg];
@@ -386,6 +395,7 @@ namespace ui {
                 }
             }
         }
+        s_bulkResetting = prevBulk;
     }
 #pragma dont_inline reset
 

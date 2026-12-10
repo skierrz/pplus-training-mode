@@ -180,6 +180,7 @@ namespace main {
     bool extraAlterRow() { return callBool(offsetof(ExtraHooks, alterRow)); }
     void extraAlterEdited() { callVoid(offsetof(ExtraHooks, alterEdited)); }
     bool extraLoaded() { return s_hooks != NULL; }
+    bool extraHasSettingsModal() { return s_hooks != NULL && s_hooks->settingsModal != NULL; }
 
     static bool rngCall(int call) { return callBoolInt(offsetof(ExtraHooks, characterRng), call); }
     static bool stageCall(int call) { return callBoolInt(offsetof(ExtraHooks, stageOptions), call); }

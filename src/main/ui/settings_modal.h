@@ -23,7 +23,7 @@ namespace ui {
     inline bool settingsModalOpen()
     {
 #ifdef __MWERKS__
-        return main::extraLoaded() && storage::settingsUpgradePending();
+        return main::extraHasSettingsModal() && storage::settingsUpgradePending();
 #else
         return storage::settingsUpgradePending();
 #endif
