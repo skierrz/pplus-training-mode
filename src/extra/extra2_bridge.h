@@ -72,6 +72,7 @@ namespace extra {
         void (*trainingDamageStep)(const game::MatchState& match);
         u32 (*tmsOp)(u32 op, const void* req);
         void (*overlaysOp)(u32 op, bool live, const void* arg);
+        u32 (*trainingControllerOp)(u32 op, u32 arg);
     };
 
     // Exported from extra (called by extra2::attach / extra2::detach):

@@ -496,6 +496,12 @@ namespace extra {
                        ? s_extra2->tmsOp(op, ptr)
                        : static_cast<u32>(savestate::kTmsErrIoOpen);
         }
+        else if (op >= 17u && op <= 20u)
+        {
+            return (s_extra2 != NULL && s_extra2->trainingControllerOp != NULL)
+                       ? s_extra2->trainingControllerOp(op - 17u, arg)
+                       : 0u;
+        }
         return 0u;
     }
 

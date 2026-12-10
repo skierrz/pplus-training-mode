@@ -7,6 +7,7 @@
 #ifdef __MWERKS__
 #include <gf/gf_heap_manager.h>
 #include "main/game/overlays.h"
+#include "main/game/training_controller.h"
 #endif
 #include "main/record/slots.h"
 #include "main/record/start_state.h"
@@ -695,6 +696,10 @@ namespace game {
         }
     }
     void replayOnFighterInput(const iface::FighterInput* call) { main::callBackend(12u, 0u, call); }
+
+    void trainingControllerSuppress(u32 owner, bool on) { main::callBackend(on ? 17u : 18u, owner, NULL); }
+    u32 trainingControllerOwners() { return main::callBackend(19u, 0u, NULL); }
+    void trainingControllerRestore() { main::callBackend(20u, 0u, NULL); }
 }
 
 namespace record {

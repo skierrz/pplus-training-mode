@@ -30,6 +30,7 @@
 #include "main/extra.h"
 #include "main/game/code_menu.h"
 #include "main/game/overlays.h"
+#include "main/game/training_controller.h"
 #include "main/game/training_damage.h"
 #include "main/gfx/draw.h"
 #include "main/lab_internal.h"
@@ -308,6 +309,24 @@ namespace extra2 {
         }
     }
 
+    static u32 onTrainingControllerOp(u32 op, u32 arg)
+    {
+        if (op == 0u || op == 1u)
+        {
+            game::trainingControllerSuppress(arg, op == 0u);
+            return 0u;
+        }
+        if (op == 2u)
+        {
+            return game::trainingControllerOwners();
+        }
+        if (op == 3u)
+        {
+            game::trainingControllerRestore();
+        }
+        return 0u;
+    }
+
     static const Extra2Bridge kBridge = {
         kExtra2BridgeMagic,
         kExtra2BridgeVersion,
@@ -340,7 +359,8 @@ namespace extra2 {
         lab::detail::stepMenuHook,
         game::trainingDamageStep,
         onTmsOp,
-        onOverlaysOp
+        onOverlaysOp,
+        onTrainingControllerOp
     };
 
     // Training-only backing buffer for MenuDescNet (~42.9 KiB) inside extra2's
@@ -388,6 +408,7 @@ namespace extra2 {
     static void detach()
     {
         registerExtra2(NULL);
+        game::trainingControllerRestore();
         game::trainingDamageRestore();
         game::codeMenuMatchDetach();
         creditsModalDetach();

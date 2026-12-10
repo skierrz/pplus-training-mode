@@ -160,10 +160,11 @@ namespace main {
         // Recording SD export/import (main/storage/recording_file.cpp, linked in extra).
         // op 0 = recordingUpdate, 1 = exportRecording, 2 = exportAvailable.
         u32 (*recordingFile)(u32 op);
-        // Backend helpers linked in extra (script_source, replay_takeover, tms_streamer).
+        // Backend helpers linked in extra/extra2 (script_source, replay_takeover, tms_streamer, training_controller).
         // op 5 = cpu::scriptClaim, 6 = replayAttach, 7 = replayDetach,
         // 8 = replaySession, 9 = replayActive, 10 = replayIsLabCpu,
-        // 11 = replayModalOpen, 12 = replayOnFighterInput, 13..15 = tms stream ops.
+        // 11 = replayModalOpen, 12 = replayOnFighterInput, 13..15 = tms stream ops,
+        // 16 = fighterSwapGrid, 17..20 = trainingController ops.
         u32 (*backendHook)(u32 op, u32 arg, const void* ptr);
         // Replay pad stepping (dedicated slot so training pad paths do not
         // merge statically with replay takeover's savestate capture stack).
