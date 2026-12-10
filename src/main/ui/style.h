@@ -138,11 +138,6 @@ namespace style {
 
     // ---- Neutral dark-slate palette (shared by CSS browser & drill list) ----
     static const gfx::Rgba kBorder = 0x4A5568FF;
-    static const gfx::Rgba kTitleBand = 0x12171FE0;
-    static const gfx::Rgba kRowsBand = 0x161D27D8;
-    static const gfx::Rgba kFooterBand = 0x10151CE0;
-    static const gfx::Rgba kRowBox = 0x222C3AD0;
-    static const gfx::Rgba kRowBoxOn = 0x256D4AD8;
     static const gfx::Rgba kScrollTrack = 0x64748BFF;
     static const gfx::Rgba kText = 0xF1F5F9FF;
     static const gfx::Rgba kTextDisabled = 0x7A8699FF;

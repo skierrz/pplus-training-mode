@@ -248,7 +248,7 @@ TEST(stage3f_clatter, mash_tiers_alternation_and_none_noop)
     }
 }
 
-// ---- 3. Clean-Room fudgepop01 Adaptive CPU Backend (adaptive_cpu_core.h) ----
+// ---- 3. fudgepop01 Adaptive CPU Backend (adaptive_cpu_core.h) ----
 
 TEST(stage3f_adaptive, movement_tracker_ring_wrap_and_markov_probabilities)
 {
@@ -772,6 +772,14 @@ TEST(cpu_actions, zero_dropped_labels_and_oos_aerial_specials_exposed)
             {
                 CHECK_EQ(static_cast<int>(kActionNone), actionKind(list, idx));
                 CHECK(strcmp(lbl, "None") == 0);
+            }
+            else if ((list == kListGround && idx == kGroundRandomCustom)
+                     || (list == kListAir && idx == kAirRandomCustom)
+                     || (list == kListShield && idx == kShieldRandomCustom))
+            {
+                // Hidden ABI-reserved RandomCustom placeholder slots map to kActionNone.
+                CHECK(lbl[0] == '\001');
+                CHECK_EQ(static_cast<int>(kActionNone), actionKind(list, idx));
             }
             else
             {

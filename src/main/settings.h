@@ -359,7 +359,7 @@ namespace main {
         u8 flags;                            // OsdFlag bitmask (default 0 = P1 Only)
     };
 
-    // OSDs > Tech Sparkle (clean-room native ef_common visual cue).
+    // Display > Overlays & Bars > Movement FX (native ef_common visual cue).
     enum TechSparkleMode {
         kTechSparkleOff = 0,
         kTechSparkleWavedash,

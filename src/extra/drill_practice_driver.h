@@ -10,7 +10,7 @@
 class Fighter;
 struct gfPadStatus;
 
-// Clean-room Project+ 3.2.1 Tech Practice runtime driver for Powershield
+// Project+ 3.2.1 Tech Practice runtime driver for Powershield
 // projectile/physical reps, Ledgedash active cliff-hang box snap & camera
 // framing, L-Cancel & Float/Hover/DJC targets, Wavedash GX Target Zone, and
 // shared Solo CPU Standby (used by solo drills and Break the Targets!).

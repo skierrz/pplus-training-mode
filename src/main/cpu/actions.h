@@ -181,7 +181,6 @@ namespace cpu {
         kActionNone,
         kActionScript,
         kActionRandom,
-        kActionRandomAdvanced,
         kActionPlaySlot,      // Play Slot 1-12
         kActionPlayRandomSlot, // Play Random Slot
         kActionCustomPool     // User-selected bitmask subset (CpuTables::poolBits)

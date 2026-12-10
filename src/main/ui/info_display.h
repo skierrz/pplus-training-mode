@@ -36,13 +36,13 @@ namespace ui {
         kInfoLineInfo,
         kInfoBlastzoneLeftRight,
         kInfoBlastzoneUpDown,
-        kInfoDamage,       // ours
+        kInfoDamage,       // current damage percent
         kInfoSubaction,    // ProjectPunch
         kInfoCancelFlags,  // ProjectPunch
-        kInfoActionable,   // ours
-        kInfoAirborne,     // ours
-        kInfoLastHit,      // ours
-        kInfoActIn,        // ours: frames until actionable, from the move's scripts (extra module)
+        kInfoActionable,   // actionable state and age
+        kInfoAirborne,     // grounded / airborne flag
+        kInfoLastHit,      // last attacker and frames ago
+        kInfoActIn,        // frames until actionable, from the move's scripts (extra module)
         kInfoWallCling,    // P+ wall cling / Knuckles wall climb
         kInfoValueCount
     };

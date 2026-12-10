@@ -494,7 +494,7 @@ TEST(text_fit, osd_messages)
             canvas::clear();
             osd::reset();
             host::fakes::setTrackerFrame(100);
-            REQUIRE(osd::post(0, osd::kIdMiscellaneous, osd::kWhite, "%s", text) != NULL);
+            REQUIRE(osd::post(0, osd::kIdLCancel, osd::kWhite, "%s", text) != NULL);
             osd::draw();
             int fgRuns = 0;
             for (int i = 0; i < canvas::runs(); i++)
@@ -572,7 +572,7 @@ TEST(text_fit, lab_menu_pages)
 {
     // Every page of the lab menu in both Draft C (Rail) and Draft A (Tabs),
     // every dynamic Stage & Cast preset, every deep breadcrumb, every
-    // controller bottom strip, and every clean-room 1-line description in
+    // controller bottom strip, and every 1-line description in
     // src/extra/menu_descriptions.cpp checked on 4:3 and 16:9.
     begin();
     bootLab();
@@ -605,7 +605,7 @@ TEST(text_fit, lab_menu_pages)
                 char where[96];
                 snprintf(where, sizeof(where), "lab menu (%s), page \"%s\", row \"%s\"",
                          style == main::kMenuStyleTabs ? "Tabs" : "Rail", page.title, o.name);
-                // Every row on every page must have a clean-room description in extra.
+                // Every row on every page must have a 1-line description in extra.
                 const char* d = extra::optionDesc(static_cast<u8>(p), static_cast<u8>(i));
                 if (d == NULL || d[0] == '\0')
                 {
@@ -783,7 +783,7 @@ TEST(text_fit, lab_menu_pages)
     main::setStagePlatformRowPreset(extra::kPresetNone);
     ui::setOptionValue(menu, platRow, keptPlat);
 
-    // Check every clean-room description literal from extra/menu_descriptions.cpp
+    // Check every description literal from extra/menu_descriptions.cpp
     // plus rail labels, deep breadcrumbs, and all 4 controller footers on 4:3 and 16:9.
     for (int a = 0; a < 2; a++)
     {
@@ -1930,7 +1930,7 @@ TEST(text_fit, multi_hud_non_overlap_43_and_169)
             host::fakes::setTrackerFrame(95);
             REQUIRE(osd_real::post(0, osd_real::kIdWavedash, osd_real::kWhite, "Ledge Hang\n4 Frames") != NULL);
             host::fakes::setTrackerFrame(100);
-            REQUIRE(osd_real::post(0, osd_real::kIdMiscellaneous, osd_real::kWhite, "GALINT\n+1 Frames") != NULL);
+            REQUIRE(osd_real::post(0, osd_real::kIdLCancel, osd_real::kWhite, "GALINT\n+1 Frames") != NULL);
             for (int ai = 0; ai < 3; ai++)
             {
                 host::fakes::setTrackerFrame(100 + kSampleAges[ai]);
