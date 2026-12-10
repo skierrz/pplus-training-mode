@@ -13,13 +13,14 @@
 // for Project+ 3.2.1b (zero UI/GX, zero heap, zero libm, zero universal techs).
 //
 // Verified P+ 3.2.1b ftKind IDs: BrawlHeaders ft/ft_entry.h + CloneEngine.asm:43-64
-// (Mewtwo 0x26, Roy 0x27, Knuckles 0x2D). Status IDs & work vars verified against
-// P+ 3.2.1b Fit*.pac and Source/.
+// (Mewtwo 0x26, Roy 0x27, Knuckles 0x2D). Status IDs, subactions, frame windows,
+// and work vars verified directly against P+ 3.2.1b Fit*.pac, FT_*.REL, & Source/.
 namespace tm {
 namespace extra {
     enum FighterTechConst {
         kFtTechMaxEvents = 8, kFtTechTextLen = 24, kFtTechNoFrame = -1,
-        kFtTechMotAirN = 0x62, kFtTechMotAirF = 0x63, kFtTechMotAirLw = 0x66
+        kFtTechMotAirN = 0x62, kFtTechMotAirF = 0x63, kFtTechMotAirB = 0x64,
+        kFtTechMotAirHi = 0x65, kFtTechMotAirLw = 0x66
     };
 
     enum FighterTechGrade {
@@ -47,20 +48,51 @@ namespace extra {
     // Verified P+ 3.2.1b fighter-specific status & subaction IDs (Fit*.pac).
     enum FtEvalStatusId {
         kFteStFalcoShineHit = 0x118, kFteStSpacieShineLoop = 0x11A, kFteStSpacieShineHit = 0x11B,
-        kFteStPeachFloat = 0x11E, kFteStMewtwoTpMove = 0x11B, kFteStMewtwoTpEnd = 0x11C,
-        kFteStMewtwoHover = 0x120, kFteStYoshiEggLand = 0x11F, kFteStPsiPktHold = 0x11A,
-        kFteStPsiPktRocket = 0x11C, kFteStNessMagHold = 0x11E, kFteStNessMagHit = 0x11F,
-        kFteStNessMagEnd = 0x120, kFteStLucasMagHold = 0x11F, kFteStLucasMagHit = 0x120,
-        kFteStLucasMagEnd = 0x121, kFteStSamusBombGround = 0x120, kFteStSamusSubAirCatch = 0xEA,
-        kFteStSquirtleWithdraw = 0x119, kFteStIvySubBeamG = 0x3D, kFteStIvySubBeamA = 0x3E,
-        kFteStIvySubBeamA2 = 0x3A, kFteStLucarioCharge = 0x117, kFteStLucarioChargeMax = 0x118,
-        kFteStLucarioAscCancel = 0x11E, kFteStIkeQdStart = 0x11A, kFteStIkeQdDash = 0x11B,
-        kFteStIkeQdEnd = 0x11C, kFteStSonicSpinRoll = 0x11E, kFteStSonicSpinTurn = 0x120,
-        kFteStSonicSpinJump = 0x122, kFteStSonicSpinHold = 0x124, kFteStKnucklesWall1 = 0x117,
-        kFteStKnucklesWall2 = 0x11C, kFteStZeldaEmerge = 0x11B, kFteStSheikNeedleLoop = 0x117,
-        kFteStSheikNeedleThrow = 0x118, kFteStSheikNeedleCancel = 0x119, kFteStSheikEmerge = 0x11E,
-        kFteStLuigiMisfireLaunch = 0x118, kFteStSnakeCypherHang = 0x117, kFteStSnakeCypherCut = 0x118,
-        kFteStOlimarPluckStart = 0x1CE, kFteStOlimarAirPluck = 0x1D0
+        kFteStPeachFloat = 0x11E,
+        kFteStMewtwoTpMove = 0x11B, kFteStMewtwoTpEnd = 0x11C, kFteStMewtwoHover = 0x120,
+        kFteStMewtwoSubTpGnd = 0x1DC, kFteStMewtwoSubTpAir = 0x1DD, kFteStMewtwoSubTpStale = 0x3B,
+        kFteStGanonWizFootEnd = 0x11E, kFteStGanonChokeGrab = 0x11B, kFteStGanonChokeAir = 0x11C,
+        kFteStYoshiEggLand = 0x11F,
+        kFteStPsiPktHold = 0x11A, kFteStPsiPktRocket = 0x11C, kFteStPsiPktBonk = 0x11D,
+        kFteStNessMagHold = 0x11E, kFteStNessMagHit = 0x11F, kFteStNessMagEnd = 0x120,
+        kFteStLucasMagHold = 0x11F, kFteStLucasMagHit = 0x120, kFteStLucasMagEnd = 0x121,
+        kFteStSamusBombGround = 0x120, kFteStSamusSubAirCatch = 0xEA,
+        kFteStSquirtleWithdraw = 0x119,
+        kFteStIvySubBeamG = 0x3D, kFteStIvySubBeamA = 0x3E, kFteStIvySubBeamA2 = 0x3A,
+        kFteStZssDivekick = 0x11B, kFteStZssFootstool = 0x11C,
+        kFteStDiddyPopgunAir = 0x118, kFteStRobBoostAir = 0x118,
+        kFteStLucarioCharge = 0x117, kFteStLucarioChargeMax = 0x118, kFteStLucarioAscCancel = 0x11E,
+        kFteStIkeQdStart = 0x11A, kFteStIkeQdDash = 0x11B, kFteStIkeQdEnd = 0x11C,
+        kFteStIkeSubQdHit = 0x2E, kFteStIkeSubQdCrit = 0x2F,
+        kFteStSonicHomingStart = 0x118, kFteStSonicSpinDashAir = 0x11A, kFteStSonicHomingBounce = 0x11C,
+        kFteStSonicSpinS = 0x11D, kFteStSonicSpinRoll = 0x11E, kFteStSonicSpinTurn = 0x120,
+        kFteStSonicSpinJump = 0x122, kFteStSonicSpinHold = 0x124,
+        kFteStCharizardSubGlideTurn = 0x59,
+        kFteStKnucklesWallCling = 0x117, kFteStKnucklesGlideCancelS = 0x118,
+        kFteStKnucklesSubGlideLoop = 0x3D, kFteStKnucklesSubGlideTurn = 0x1B, kFteStKnucklesSubGlideEnd = 0x1C,
+        kFteStKnucklesSpinHold = 0x11D, kFteStKnucklesSpinDash = 0x11E,
+        kFteStKnucklesSpinTurn = 0x120, kFteStKnucklesSpinJump = 0x122,
+        kFteStZeldaFaroreEnd = 0x11A, kFteStZeldaEmerge = 0x11B,
+        kFteStZeldaSubFaroreHi = 0x3C, kFteStZeldaSubFaroreS = 0x3D, kFteStZeldaSubFaroreLw = 0x3E,
+        kFteStSheikNeedleLoop = 0x117, kFteStSheikNeedleThrow = 0x118,
+        kFteStSheikNeedleCancel = 0x119, kFteStSheikEmerge = 0x11E,
+        kFteStIcBelaySolo = 0x118, kFteStIcBelayLinked = 0x119,
+        kFteStLuigiMisfireLaunch = 0x118, kFteStLuigiSubMisfire = 0x1D3,
+        kFteStSnakeCypherHang = 0x117, kFteStSnakeCypherCut = 0x118, kFteStSnakeStickyC4 = 0x12F,
+        kFteStGnwBucketBrake = 0x119,
+        kFteStOlimarPluckStart = 0x1CE, kFteStOlimarAirPluck = 0x1D0,
+        kFteStDkGiantPunch = 0x130, kFteStDkSubAirSlap = 0x3A,
+        kFteStDkSubGpFullG = 0x1E8, kFteStDkSubGpFullA = 0x1ED,
+        kFteStDkSubGpPartG = 0x1E7, kFteStDkSubGpPartA = 0x1EC,
+        kFteStKirbyCutterDash = 0x129, kFteStKirbySubCdGnd = 0x3A, kFteStKirbySubCdAir = 0x51,
+        kFteStKirbySubSlideHit = 0x1A,
+        kFteStPikachuQacEnd = 0x118,
+        kFteStBowserFortressGnd = 0x117, kFteStBowserFortressAir = 0x118,
+        kFteStBowserKlawStart = 0x11C, kFteStBowserKlawGrab = 0x11E, kFteStBowserKlawThrow = 0x121,
+        kFteStBowserSubAirHop = 0x1B,
+        kFteStWarioShoulderBash = 0x12C, kFteStWarioShoulderJc = 0x126, kFteStWarioManSquatCancel = 0x123,
+        kFteStWarioSubDairBounce = 0x1E5,
+        kFteStDededeWaddleToss = 0x129, kFteStDededeSuperJumpRise = 0x12A, kFteStDededeSuperJumpCancel = 0x12E
     };
 
     struct FighterTechStatusEv { s16 status; s16 prev; s16 motionKind; };
@@ -77,15 +109,23 @@ namespace extra {
         int ftKind;
         s16 status, motionKind, hitlag, hitstun;
         u8 airborne, actionable, outOfPlay, hitDealt, hitSweetspot, guardDamage;
-        u8 workBit;      // Peach LA-Bit[62], Mewtwo LA-Bit[97], DJC RA-Bit[33], Luigi LA-Bit[113]
-        s32 workInt;     // AGT LA-Basic[81], Sheik LA-Basic[64], G&W LA-Basic[68], Luigi LA-Basic[91]
-        float workFloat; // Ivysaur Solarbeam LA-Float[27] (0..26)
+        u8 lCancel;       // > 0 on landing (LA-Basic[90])
+        u8 isSopo;        // 1 if Popo started intentionally solo (gmKind 0x11)
+        u8 jumpGroupOpen; // 1 if ground/air jump interrupt group is enabled
+        u8 workBit;       // Primary bit (Mario LA-117, Kirby LA-119, Pikachu RA-28, Luigi LA-113, DJC RA-33)
+        u8 workBit2;      // Secondary bit (Mario LA-113, Yoshi RA-17, Ike RA-34, Snake LA-61)
+        s32 workInt;      // Primary int (AGT LA-81, Sheik LA-64, G&W LA-68, Luigi LA-91)
+        s32 workInt2;     // Secondary int (Falcon LA-67, Mewtwo LA-98, Ike RA-13, Ness/Lucas LA-55)
+        float workFloat;  // Ivysaur Solarbeam LA-Float[27] (0..26)
+        float animFrame;  // 1-indexed motion frame (motionFrame + 1; 0.0f if unavailable)
+        float selfDamageDelta; // Damage taken by self this frame (Yoshi DJ Armor Counter)
         float x, y, vx, vy, lr, stickX, stickY, hitDamage;
         u8 hasOpp;
         float oppX, oppY;
         u8 hasPartner;
         s16 partnerStatus;
         u8 partnerGrabbed;
+        u8 partnerHurt;
         float partnerX, partnerY;
         u8 hasLedge;
         float ledgeX, ledgeY;
@@ -97,28 +137,33 @@ namespace extra {
 
     struct FighterTechEvalState {
         s16 lastFtKind, prevStatus;
-        u8 phase, subPhase, flags, chainCount, auxCounter;
+        u8 phase, subPhase, flags, chainCount, auxCounter, prevWorkBit2;
         s8 dirSign;
         s32 startFrame, auxFrame;
         float prevWorkFloat, peakVx;
     };
 
-    // Bitmasks over ftKind 0x00..0x31 for fighters with a real unique detector.
-    // Namespace-scope enum avoids MWCC STB_WEAK @LOCAL@ symbols in inline funcs.
+    // Bitmasks over ftKind 0x00..0x31: 45/45 playable P+ 3.2.1b fighters (46 ftKinds incl. Nana 0x10).
+    // Non-playable slots (0x1C, 0x24, 0x28, 0x2A, 0x2B) remain strictly false.
     enum {
-        kFtUniqueMaskLo = (1u << kFtEvalLink) | (1u << kFtEvalSamus) | (1u << kFtEvalYoshi) | (1u << kFtEvalFox)
-                          | (1u << kFtEvalLuigi) | (1u << kFtEvalFalcon) | (1u << kFtEvalNess)
+        kFtUniqueMaskLo = (1u << kFtEvalMario) | (1u << kFtEvalDonkeyKong) | (1u << kFtEvalLink)
+                          | (1u << kFtEvalSamus) | (1u << kFtEvalYoshi) | (1u << kFtEvalKirby)
+                          | (1u << kFtEvalFox) | (1u << kFtEvalPikachu) | (1u << kFtEvalLuigi)
+                          | (1u << kFtEvalFalcon) | (1u << kFtEvalNess) | (1u << kFtEvalBowser)
                           | (1u << kFtEvalPeach) | (1u << kFtEvalZelda) | (1u << kFtEvalSheik)
                           | (1u << kFtEvalPopo) | (1u << kFtEvalNana) | (1u << kFtEvalMarth)
                           | (1u << kFtEvalGameWatch) | (1u << kFtEvalFalco) | (1u << kFtEvalGanondorf)
-                          | (1u << kFtEvalMetaKnight) | (1u << kFtEvalPit) | (1u << kFtEvalZss)
-                          | (1u << kFtEvalOlimar) | (1u << kFtEvalLucas) | (1u << kFtEvalDiddy)
-                          | (1u << kFtEvalCharizard) | (1u << kFtEvalSquirtle) | (1u << kFtEvalIvysaur),
-        kFtUniqueMaskHi = (1u << (kFtEvalLucario - 32)) | (1u << (kFtEvalIke - 32)) | (1u << (kFtEvalRob - 32))
+                          | (1u << kFtEvalWario) | (1u << kFtEvalMetaKnight) | (1u << kFtEvalPit)
+                          | (1u << kFtEvalZss) | (1u << kFtEvalOlimar) | (1u << kFtEvalLucas)
+                          | (1u << kFtEvalDiddy) | (1u << kFtEvalCharizard) | (1u << kFtEvalSquirtle)
+                          | (1u << kFtEvalIvysaur),
+        kFtUniqueMaskHi = (1u << (kFtEvalDedede - 32)) | (1u << (kFtEvalLucario - 32))
+                          | (1u << (kFtEvalIke - 32)) | (1u << (kFtEvalRob - 32))
                           | (1u << (kFtEvalJigglypuff - 32)) | (1u << (kFtEvalMewtwo - 32))
                           | (1u << (kFtEvalRoy - 32)) | (1u << (kFtEvalToonLink - 32))
                           | (1u << (kFtEvalWolf - 32)) | (1u << (kFtEvalKnuckles - 32))
                           | (1u << (kFtEvalSnake - 32)) | (1u << (kFtEvalSonic - 32))
+                          | (1u << (kFtEvalGigaBowser - 32)) | (1u << (kFtEvalWarioMan - 32))
     };
 
 #ifdef __MWERKS__
@@ -127,9 +172,8 @@ namespace extra {
 #define TM_FTE_FN inline
 #endif
 
-    // Returns true ONLY for fighters with a real character-specific detector.
-    // Returns false honestly for Mario, DK, Kirby, Pikachu, Bowser, Wario,
-    // Dedede, Giga Bowser, Wario-Man, and non-playable IDs.
+    // Returns true for all 45 playable P+ 3.2.1b fighters (+ Nana 0x10),
+    // and false for non-playable/invalid IDs.
     TM_FTE_FN bool fighterHasUniqueTech(int ftKind)
     {
         if (ftKind < 0 || ftKind > 0x31) return false;
@@ -145,49 +189,70 @@ namespace extra {
     }
     static inline bool fteIsJump(s16 s) { return s == game::kStatusJumpSquat || s == game::kStatusJump || s == game::kStatusJumpAerial; }
     static inline bool fteIsAerialSub(s16 mk) { return mk >= kFtTechMotAirN && mk <= kFtTechMotAirLw; }
-    static inline bool fteIsAttackStatus(s16 s)
-    {
-        return (s >= game::kStatusAttack && s <= game::kStatusAttackAir)
-               || (s >= game::kStatusSpecialN && s <= game::kStatusSpecialLw);
-    }
     static inline bool fteIsGrabStatus(s16 s)
     {
         return s == game::kStatusCatchPull || s == game::kStatusCatchDashPull
                || s == game::kStatusCatchWait || s == game::kStatusThrow;
     }
+    static inline bool fteIsIdleMovement(s16 s)
+    {
+        return (s >= game::kStatusWait && s <= game::kStatusTurnRunBrake)
+               || (s >= game::kStatusSquat && s <= game::kStatusLandingLight)
+               || s == game::kStatusFall || s == game::kStatusFallAerial;
+    }
 
     // Compact string table for all 45-fighter tech titles & details (compressed in kDescComp on Wii).
     enum FteStrId {
-        kFsSpace = 0, kFsMulX, kFsPctCarry, kFsPctSpeed, kFs20fLag, kFs28fLag, kFs4fLand, kFs9Hammer,
-        kFsAsc, kFsActive, kFsBRev, kFsBananaAgt, kFsBelay, kFsBombAgt, kFsCancel, kFsClimb,
-        kFsCrisp, kFsCypherCancel, kFsDjcAerial, kFsDroppedThrow, kFsEarlyNoRev, kFsEdgeCancel, kFsEggLedgeCancel, kFsFailed,
-        kFsFloatCancel, kFsGlideCancel, kFsGood, kFsGyroAgt, kFsHighAngle, kFsHit, kFsHitSp, kFsHoverCancel,
-        kFsHydroplane, kFsIasa, kFsIcDesync, kFsIcHandoff, kFsInner, kFsInstant, kFsJc, kFsJcShine,
-        kFsJudge, kFsJudge1, kFsJudge9, kFsLate, kFsLateEc, kFsLateReversal, kFsLinked, kFsLowAngle,
-        kFsMarthTipper, kFsMisfire, kFsMissedFc, kFsMissedHc, kFsMultishineX, kFsNeedleCancel, kFsOffAngle, kFsOptimal,
-        kFsOutOfRange, kFsPkt2, kFsPsiMagnet, kFsParry, kFsPerfect, kFsQuickDrawJc, kFsRest, kFsRoySweetspot,
-        kFsSwd, kFsSelfHit, kFsShellshift, kFsShield, kFsShort, kFsSlingjump, kFsSolarbeam, kFsSolo,
-        kFsSour, kFsSourKnee, kFsSourspot, kFsSpinDashJc, kFsSpinshot, kFsSweetAngle, kFsSweetKnee, kFsSweetspot,
-        kFsTeleport, kFsTether, kFsTight, kFsTipper, kFsTransformIasa, kFsTriggered, kFsTurnaround, kFsUpBSweet,
-        kFsValid, kFsWallClimb, kFsWeak, kFsWhiff, kFsWithdrawJc, kFsWrongWay, kFsYoshiParry, kFsZair,
-        kFsF, kFsSwdPerf, kFs0fLand, kFs4fLag, kFsPluckCancel, kFsPluckNil, kFsWhistleIasa
+        kFsSpace = 0, kFsMulX, kFsPctCarry, kFsPctSpeed, kFs0fLand, kFs20fLag, kFs24fLag, kFs28fLag,
+        kFs4fLag, kFs4fLand, kFs9Hammer, kFsActive, kFsAerial, kFsAirBrake, kFsAirHop, kFsAsc,
+        kFsBRev, kFsBananaAgt, kFsBelay, kFsBombAgt, kFsBoostAerial, kFsBucket, kFsCancel, kFsClean,
+        kFsClimb, kFsCounter, kFsCrisp, kFsCritical, kFsCutterDash, kFsCypher, kFsCypherCancel, kFsDairBounce,
+        kFsDivekick, kFsDjArmor, kFsDjcAerial, kFsDroppedThrow, kFsDunk, kFsEarlyNoRev, kFsEdgeCancel, kFsEggLedgeCancel,
+        kFsF, kFsFailed, kFsFair, kFsFarore, kFsFaroreCancel, kFsFastBounce, kFsFireDair, kFsFlameChoke,
+        kFsFlipJump, kFsFloatAerial, kFsFloatCancel, kFsFootstool, kFsFortressHog, kFsFullCharge, kFsGentleman, kFsGiantPunch,
+        kFsGlideCancel, kFsGlideToss, kFsGlideTurn, kFsGood, kFsGrab, kFsGyroAgt, kFsHandSlap, kFsHelpless,
+        kFsHighAngle, kFsHit, kFsHitSp, kFsHoming, kFsHoverCancel, kFsHydroplane, kFsIasa, kFsIcDesync,
+        kFsIcHandoff, kFsInner, kFsInstant, kFsJc, kFsJcShine, kFsJudge, kFsJudge1, kFsJudge9,
+        kFsKoopaKlaw, kFsLCanceled, kFsLandLag, kFsLate, kFsLateEc, kFsLateReversal, kFsLedgeHop, kFsLedgeSnap,
+        kFsLightningKick, kFsLinked, kFsLowAngle, kFsMarthTipper, kFsMeteor, kFsMid, kFsMisfire, kFsMissile,
+        kFsMissedFc, kFsMissedHc, kFsMissedLc, kFsMultishineX, kFsNeedleCancel, kFsOffAngle, kFsOptimal, kFsOutOfRange,
+        kFsPartial, kFsPerfect, kFsPkt2, kFsPlasmaWhip, kFsPluckCancel, kFsPluckNil, kFsPopgun, kFsPsiMagnet,
+        kFsQac, kFsQdCritical, kFsQdHit, kFsQdWalljump, kFsQuickDrawJc, kFsRaptorBoost, kFsRefreshed, kFsRest,
+        kFsRoySweetspot, kFsSelfHit, kFsShellshift, kFsShort, kFsShoulderBash, kFsSing, kFsSlash, kFsSlideKick,
+        kFsSlingjump, kFsSolarbeam, kFsSolo, kFsSour, kFsSourKnee, kFsSourspot, kFsSpinDash, kFsSpinDashJc,
+        kFsSpinJump, kFsSpinshot, kFsSquatCancel, kFsStaleFall, kFsStickyC4, kFsStored, kFsStuck, kFsSuperJump,
+        kFsSwd, kFsSwdPerf, kFsSweetAngle, kFsSweetKnee, kFsSweetspot, kFsTanked, kFsTeleAerial, kFsTeleport,
+        kFsTether, kFsTight, kFsTipper, kFsTooEarly, kFsTransformIasa, kFsTriggered, kFsTurnaround, kFsTurnipAgt,
+        kFsTurnipPull, kFsUpBAerial, kFsUpBSweet, kFsUpBWallJump, kFsUpSmash, kFsValid, kFsVineWhip, kFsWaddleDash,
+        kFsWallBonk, kFsWallClimb, kFsWeak, kFsWhiff, kFsWhistleIasa, kFsWithdrawJc, kFsWizardsFoot, kFsWrongWay,
+        kFsZair
     };
 
 #ifndef TM_MODULE_EXTRA
     static const char kFteStr[] =
-        " \0 x\0% Carry\0% Speed\0" "20f Lag\0" "28f Lag\0" "4f Land\0" "9 Hammer\0"
-        "ASC\0Active\0B-Rev\0Banana AGT\0Belay\0Bomb AGT\0Cancel\0Climb\0"
-        "Crisp\0Cypher Cancel\0DJC Aerial\0Dropped Throw\0Early / No Rev\0Edge Cancel\0Egg Ledge-Cancel\0Failed\0"
-        "Float Cancel\0Glide Cancel\0Good\0Gyro AGT\0High Angle\0Hit\0Hit \0Hover Cancel\0"
-        "Hydroplane\0IASA\0IC Desync\0IC Handoff\0Inner\0Instant\0JC\0JC Shine\0"
-        "Judge\0Judge 1\0Judge 9\0Late\0Late EC\0Late Reversal\0Linked\0Low Angle\0"
-        "Marth Tipper\0Misfire\0Missed FC\0Missed HC\0Multishine x\0Needle Cancel\0Off-Angle\0Optimal\0"
-        "Out of Range\0PKT2\0PSI Magnet\0Parry\0Perfect\0Quick Draw JC\0Rest\0Roy Sweetspot\0"
-        "SWD\0Self Hit\0Shellshift\0Shield\0Short\0Slingjump\0Solarbeam\0Solo\0"
-        "Sour\0Sour Knee\0Sourspot\0Spin Dash JC\0Spinshot\0Sweet Angle\0Sweet Knee\0Sweetspot\0"
-        "Teleport\0Tether\0Tight\0Tipper\0Transform IASA\0Triggered\0Turnaround\0Up-B Sweet\0"
-        "Valid\0Wall Climb\0Weak\0Whiff\0Withdraw JC\0Wrong Way\0Yoshi Parry\0Zair\0"
-        "f\0f41/42 Perfect\0" "0f Land\0" "4f Lag\0Pluck Cancel\0Pluck NIL\0Whistle IASA";
+        " \0 x\0% Carry\0% Speed\0" "0f Land\0" "20f Lag\0" "24f Lag\0" "28f Lag\0"
+        "4f Lag\0" "4f Land\0" "9 Hammer\0Active\0Aerial\0Air Brake\0Air Hop\0ASC\0"
+        "B-Rev\0Banana AGT\0Belay\0Bomb AGT\0Boost Aerial\0Bucket\0Cancel\0Clean\0"
+        "Climb\0Counter\0Crisp\0Critical\0Cutter Dash\0Cypher\0Cypher Cancel\0Dair Bounce\0"
+        "Divekick\0DJ Armor\0DJC Aerial\0Dropped Throw\0Dunk\0Early No Rev\0Edge Cancel\0Egg Ledge-Cancel\0"
+        "f\0Failed\0Fair\0Farore\0Farore Cancel\0Fast Bounce\0Fire Dair\0Flame Choke\0"
+        "Flip Jump\0Float Aerial\0Float Cancel\0Footstool\0Fortress Hog\0Full Charge\0Gentleman\0Giant Punch\0"
+        "Glide Cancel\0Glide Toss\0Glide Turn\0Good\0Grab\0Gyro AGT\0Hand Slap\0Helpless\0"
+        "High Angle\0Hit\0Hit \0Homing\0Hover Cancel\0Hydroplane\0IASA\0IC Desync\0"
+        "IC Handoff\0Inner\0Instant\0JC\0JC Shine\0Judge\0Judge 1\0Judge 9\0"
+        "Koopa Klaw\0L-Canceled\0Land Lag\0Late\0Late EC\0Late Reversal\0Ledge Hop\0Ledge Snap\0"
+        "Lightning Kick\0Linked\0Low Angle\0Marth Tipper\0Meteor\0Mid\0Misfire\0Missile\0"
+        "Missed FC\0Missed HC\0Missed LC\0Multishine x\0Needle Cancel\0Off-Angle\0Optimal\0Out of Range\0"
+        "Partial\0Perfect\0PKT2\0Plasma Whip\0Pluck Cancel\0Pluck NIL\0Popgun\0PSI Magnet\0"
+        "QAC\0QD Critical\0QD Hit\0QD Walljump\0Quick Draw JC\0Raptor Boost\0Refreshed\0Rest\0"
+        "Roy Sweetspot\0Self Hit\0Shellshift\0Short\0Shoulder Bash\0Sing\0Slash\0Slide Kick\0"
+        "Slingjump\0Solarbeam\0Solo\0Sour\0Sour Knee\0Sourspot\0Spin Dash\0Spin Dash JC\0"
+        "Spin Jump\0Spinshot\0Squat Cancel\0Stale Fall\0Sticky C4\0Stored\0Stuck\0Super Jump\0"
+        "SWD\0f41-42 Perfect\0Sweet Angle\0Sweet Knee\0Sweetspot\0Tanked\0Tele-Aerial\0Teleport\0"
+        "Tether\0Tight\0Tipper\0Too Early\0Transform IASA\0Triggered\0Turnaround\0Turnip AGT\0"
+        "Turnip Pull\0Up-B Aerial\0Up-B Sweet\0Up-B Wall Jump\0Up-Smash\0Valid\0Vine Whip\0Waddle Dash\0"
+        "Wall Bonk\0Wall Climb\0Weak\0Whiff\0Whistle IASA\0Withdraw JC\0Wizard's Foot\0Wrong Way\0"
+        "Zair";
 #endif
 
 #ifdef __MWERKS__
@@ -290,11 +355,48 @@ namespace extra {
         for (u8 i = 0; i < n; i++) { if (in.events[i].status == status) return true; }
         return false;
     }
+
+    // Per-move unstaled/stale-tolerant sweetspot damage midpoint for Marth & Roy true
+    // tipper/hilt moves only (excludes Jab, Nair, Dancing Blade, DED, Shield Breaker,
+    // Counter, and Roy U-Smash 0x5D which has no hilt/tipper split).
+    TM_FTE_FN bool fteSwordSweetspotThreshold(bool isMarth, s16 status, s16 mk, float& outMinDmg)
+    {
+        if (isMarth) {
+            if (status == game::kStatusAttackDash && mk == 0x4E) { outMinDmg = 11.4f; return true; }
+            if (status == game::kStatusAttackS3 && (mk == 0x4F || mk == 0x50 || mk == 0x53)) { outMinDmg = 10.8f; return true; }
+            if (status == game::kStatusAttackHi3 && mk == 0x54) { outMinDmg = 10.6f; return true; }
+            if (status == game::kStatusAttackLw3 && mk == 0x55) { outMinDmg = 9.4f; return true; }
+            if (status == game::kStatusAttackS4 && (mk == 0x57 || mk == 0x58 || mk == 0x5A)) { outMinDmg = 16.0f; return true; }
+            if (status == game::kStatusAttackHi4 && mk == 0x5D) { outMinDmg = 16.2f; return true; }
+            if (status == game::kStatusAttackLw4 && mk == 0x60) { outMinDmg = 13.0f; return true; }
+            if (status == game::kStatusAttackAir && (mk >= kFtTechMotAirF && mk <= kFtTechMotAirLw)) { outMinDmg = 11.0f; return true; }
+            if (status == game::kStatusSpecialHi && (mk == 0x1E8 || mk == 0x1E9)) { outMinDmg = 11.2f; return true; }
+            return false;
+        }
+        if (status == game::kStatusAttackDash && mk == 0x4E) { outMinDmg = 11.5f; return true; }
+        if (status == game::kStatusAttackS3) {
+            if (mk == 0x4F) { outMinDmg = 11.5f; return true; }
+            if (mk == 0x50) { outMinDmg = 10.5f; return true; }
+            if (mk == 0x53) { outMinDmg = 9.5f; return true; }
+            return false;
+        }
+        if (status == game::kStatusAttackHi3 && mk == 0x54) { outMinDmg = 10.2f; return true; }
+        if (status == game::kStatusAttackLw3 && mk == 0x55) { outMinDmg = 10.8f; return true; }
+        if (status == game::kStatusAttackS4 && (mk == 0x57 || mk == 0x58 || mk == 0x5A)) { outMinDmg = 15.5f; return true; }
+        if (status == game::kStatusAttackLw4 && mk == 0x60) { outMinDmg = 12.5f; return true; }
+        if (status == game::kStatusAttackAir) {
+            if (mk == kFtTechMotAirF) { outMinDmg = 10.2f; return true; }
+            if (mk == kFtTechMotAirB) { outMinDmg = 13.0f; return true; }
+            if (mk == kFtTechMotAirHi) { outMinDmg = 9.8f; return true; }
+            if (mk == kFtTechMotAirLw) { outMinDmg = 14.0f; return true; }
+        }
+        return false;
+    }
 #ifdef __MWERKS__
 #pragma dont_inline reset
 #endif
 
-    // 1. Spacies (Fox 0x06, Falco 0x13, Wolf 0x2C): JC Shine & Multishine xN.
+    // 1. Spacies (Fox 0x06, Falco 0x13, Wolf 0x2C): hitlag-safe JC Shine & Multishine xN.
     TM_FTE_FN void fteEvalSpacie(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
     {
         const bool isFalco = (in.ftKind == kFtEvalFalco);
@@ -302,20 +404,41 @@ namespace extra {
                              || (!isFalco && (in.status == kFteStSpacieShineLoop || in.status == kFteStSpacieShineHit))
                              || (isFalco && in.status == kFteStFalcoShineHit);
         if (inShine) {
-            if (st.phase == 0) { st.phase = 1; st.startFrame = in.frame; st.subPhase = 0; }
-            if (st.subPhase == 0) {
-                const s32 age = in.frame - st.startFrame;
-                if ((!isFalco && (in.status == kFteStSpacieShineLoop || age >= 3)) || (isFalco && age >= 3)) {
-                    st.subPhase = 1;
-                    st.startFrame = in.frame;
-                }
+            const bool windowOpen = (in.jumpGroupOpen != 0)
+                                    || (!isFalco && in.status == kFteStSpacieShineLoop);
+            if (st.phase == 0) {
+                st.phase = 1;
+                st.subPhase = windowOpen ? 1 : 0;
+                st.startFrame = in.frame;
+                st.auxCounter = 0;
+                return;
             }
+            if (st.subPhase == 0) {
+                if (windowOpen) {
+                    st.subPhase = 1;
+                    st.auxCounter = 0;
+                } else if (in.hitlag <= 0) {
+                    const s32 step = (in.frame > st.startFrame) ? (in.frame - st.startFrame) : 1;
+                    const int next = static_cast<int>(st.auxCounter) + static_cast<int>(step);
+                    st.auxCounter = static_cast<u8>(next > 255 ? 255 : next);
+                    if (st.auxCounter >= 3) {
+                        st.subPhase = 1;
+                        st.auxCounter = 0;
+                    }
+                }
+            } else if (in.hitlag <= 0) {
+                const s32 step = (in.frame > st.startFrame) ? (in.frame - st.startFrame) : 1;
+                const int next = static_cast<int>(st.auxCounter) + static_cast<int>(step);
+                st.auxCounter = static_cast<u8>(next > 255 ? 255 : next);
+            }
+            st.startFrame = in.frame;
             return;
         }
         if (st.phase != 0 && (fteIsJump(in.status) || fteHasEv(in, game::kStatusJumpSquat)
                               || fteHasEv(in, game::kStatusJump) || fteHasEv(in, game::kStatusJumpAerial))) {
-            const int jcF = (st.subPhase != 0) ? math::maxi(1, static_cast<int>(in.frame - st.startFrame))
-                                               : math::maxi(1, static_cast<int>(in.frame - st.startFrame) - 2);
+            const int step = (in.hitlag <= 0 && in.frame > st.startFrame) ? static_cast<int>(in.frame - st.startFrame) : 1;
+            const int jcF = (st.subPhase != 0) ? math::maxi(1, static_cast<int>(st.auxCounter) + step)
+                                               : math::maxi(1, static_cast<int>(st.auxCounter) + step - 2);
             if (st.auxFrame != kFtTechNoFrame && (in.frame - st.auxFrame) <= 18) {
                 if (st.chainCount < 99) st.chainCount++;
             } else {
@@ -333,45 +456,116 @@ namespace extra {
         }
         st.phase = 0;
         st.subPhase = 0;
+        st.auxCounter = 0;
     }
 
     // 2. Float / Hover & Teleport (Peach 0x0C, Mewtwo 0x26, Ganondorf 0x14).
     TM_FTE_FN void fteEvalFloatHover(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
     {
+        const bool isPeach = (in.ftKind == kFtEvalPeach);
         const bool isMewtwo = (in.ftKind == kFtEvalMewtwo);
         const bool isGanon = (in.ftKind == kFtEvalGanondorf);
 
+        if (isPeach) {
+            // Turnip Pull Edge-Cancel (0x115 -> 0x0E Fall airborne).
+            if (in.status == game::kStatusSpecialLw) {
+                st.subPhase = 4;
+            } else if (st.subPhase == 4) {
+                if ((in.status == game::kStatusFall || fteHasEv(in, game::kStatusFall)) && in.airborne != 0) {
+                    fteEmitI(ev, kFtTechGradeEmerald, kFsTurnipPull, kFsEdgeCancel);
+                }
+                st.subPhase = 0;
+                if (ev.fired) return;
+            }
+            // Turnip AGT (EscapeAir -> ItemThrow airborne).
+            if (in.status == game::kStatusEscapeAir) {
+                if (st.subPhase != 5) { st.subPhase = 5; st.auxFrame = in.frame; }
+            } else if (st.subPhase == 5) {
+                if (in.status == game::kStatusItemThrow || fteHasEv(in, game::kStatusItemThrow)) {
+                    fteEmitGradedI(ev, kFsTurnipAgt, math::maxi(1, static_cast<int>(in.frame - st.auxFrame)), 1, 3);
+                }
+                st.subPhase = 0;
+                if (ev.fired) return;
+            }
+        }
+
         if (isMewtwo) {
             if (in.status == kFteStMewtwoTpEnd) {
-                if (st.subPhase != 2) { st.subPhase = 2; st.auxFrame = in.frame; }
-                else if ((in.frame - st.auxFrame) >= 27 && (st.flags & 1u) == 0u) {
+                if (st.subPhase != 2) {
+                    st.subPhase = 2;
+                    st.auxFrame = in.frame;
+                    st.flags &= ~3u;
+                    if (in.motionKind == kFteStMewtwoSubTpAir) st.flags |= 2u;
+                    if (in.motionKind == kFteStMewtwoSubTpStale || in.workInt2 > 1) {
+                        st.flags |= 1u;
+                        fteEmitI(ev, kFtTechGradeRed, kFsTeleport, kFsStaleFall);
+                        return;
+                    }
+                } else if ((st.flags & 2u) == 0u && (in.frame - st.auxFrame) >= 27 && (st.flags & 1u) == 0u) {
                     st.flags |= 1u;
                     fteEmitI(ev, kFtTechGradeRed, kFsTeleport, kFs28fLag);
                 }
                 return;
             } else if (st.subPhase == 2) {
                 const int lag = math::maxi(1, static_cast<int>(in.frame - st.auxFrame));
-                const bool ec = (in.status == game::kStatusFall || in.status == game::kStatusJumpAerial
-                                 || in.status == game::kStatusAttackAir || in.airborne != 0);
-                if (ec && lag <= 10) fteEmitI(ev, lag <= 4 ? kFtTechGradeEmerald : kFtTechGradeGold, kFsTeleport, lag <= 4 ? kFsEdgeCancel : kFsLateEc);
-                else if ((st.flags & 1u) == 0u && lag >= 20) fteEmitI(ev, kFtTechGradeRed, kFsTeleport, kFs28fLag);
+                const bool isAirTp = ((st.flags & 2u) != 0u);
+                if ((st.flags & 1u) == 0u) {
+                    if (isAirTp) {
+                        if (in.status == game::kStatusAttackAir || in.status == game::kStatusJumpAerial
+                            || in.status == game::kStatusEscapeAir || in.status == game::kStatusFall) {
+                            fteEmitGradedI(ev, kFsTeleAerial, lag, 7, 10);
+                        }
+                    } else {
+                        const bool ec = (in.status == game::kStatusFall || in.status == game::kStatusJumpAerial
+                                         || in.status == game::kStatusAttackAir || in.airborne != 0);
+                        if (ec && lag <= 10) fteEmitI(ev, lag <= 4 ? kFtTechGradeEmerald : kFtTechGradeGold, kFsTeleport, lag <= 4 ? kFsEdgeCancel : kFsLateEc);
+                        else if (lag >= 20) fteEmitI(ev, kFtTechGradeRed, kFsTeleport, kFs28fLag);
+                    }
+                }
                 st.subPhase = 0;
-                st.flags &= ~1u;
+                st.flags &= ~3u;
                 if (ev.fired) return;
             }
         }
 
-        const bool inFloat = (in.ftKind == kFtEvalPeach && (in.status == kFteStPeachFloat || in.workBit != 0))
-                             || (isMewtwo && (in.status == kFteStMewtwoHover || in.workBit != 0))
+        if (isGanon) {
+            // Wizard's Foot Edge-Cancel (0x115 / 0x11E -> 0x0E airborne).
+            if (in.status == game::kStatusSpecialLw || in.status == kFteStGanonWizFootEnd) {
+                st.subPhase = 6;
+            } else if (st.subPhase == 6) {
+                if ((in.status == game::kStatusFall || fteHasEv(in, game::kStatusFall)) && in.airborne != 0) {
+                    fteEmitI(ev, kFtTechGradeEmerald, kFsWizardsFoot, kFsEdgeCancel);
+                }
+                st.subPhase = 0;
+                if (ev.fired) return;
+            }
+            // Flame Choke grab connect.
+            if ((in.status == kFteStGanonChokeGrab || in.status == kFteStGanonChokeAir)
+                && st.prevStatus != in.status) {
+                fteEmitI(ev, kFtTechGradeEmerald, kFsFlameChoke, kFsHit);
+                return;
+            }
+        }
+
+        // Strict active status checks (never rely on sticky Peach LA-Bit[62] after dropping float).
+        const bool inFloat = (isPeach && in.status == kFteStPeachFloat)
+                             || (isMewtwo && in.status == kFteStMewtwoHover)
                              || (isGanon && in.status == game::kStatusSpecialN && in.airborne != 0);
         if (inFloat) { st.phase = static_cast<u8>((fteIsAerialSub(in.motionKind) || in.status == game::kStatusAttackAir) ? 2 : 1); return; }
         if (isGanon && st.phase == 1 && in.status == game::kStatusAttackAir) { st.phase = 2; return; }
         if (st.phase == 2) {
             if (in.status == game::kStatusLanding || in.status == game::kStatusLandingLight || fteHasEv(in, game::kStatusLanding)) {
-                fteEmitI(ev, kFtTechGradeEmerald, isMewtwo ? kFsHoverCancel : kFsFloatCancel, kFs4fLand);
+                fteEmitI(ev, kFtTechGradeEmerald,
+                         isMewtwo ? kFsHoverCancel : (isGanon ? kFsFloatAerial : kFsFloatCancel),
+                         kFs4fLand);
                 st.phase = 0;
             } else if (in.status == game::kStatusLandingAttackAir || fteHasEv(in, game::kStatusLandingAttackAir)) {
-                fteEmitI(ev, kFtTechGradeRed, isMewtwo ? kFsHoverCancel : kFsFloatCancel, isMewtwo ? kFsMissedHc : kFsMissedFc);
+                if (isGanon) {
+                    const bool lc = (in.lCancel != 0);
+                    fteEmitI(ev, lc ? kFtTechGradeEmerald : kFtTechGradeRed, kFsFloatAerial, lc ? kFsLCanceled : kFsMissedLc);
+                } else {
+                    fteEmitI(ev, kFtTechGradeRed, isMewtwo ? kFsHoverCancel : kFsFloatCancel, isMewtwo ? kFsMissedHc : kFsMissedFc);
+                }
                 st.phase = 0;
             } else if (in.status != game::kStatusAttackAir) {
                 st.phase = 0;
@@ -388,6 +582,53 @@ namespace extra {
         const bool isNess = (in.ftKind == kFtEvalNess);
         const bool isLucas = (in.ftKind == kFtEvalLucas);
 
+        if (isYoshi) {
+            // Double-Jump Subtractive Armor Counter (P+ 3.2.1b Act 0x0C Armor State=4; no Melee shieldless parry).
+            if (in.status == game::kStatusJumpAerial) {
+                if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame; st.flags &= ~2u; }
+                if (in.selfDamageDelta > 0.0f && in.hitstun == 0 && (st.flags & 2u) == 0u) {
+                    st.flags |= 2u;
+                    fteEmitI(ev, kFtTechGradeEmerald, kFsDjArmor, kFsTanked);
+                    return;
+                }
+            } else if (st.phase == 1 && (in.status == game::kStatusAttackAir || fteHasEv(in, game::kStatusAttackAir))) {
+                if ((st.flags & 2u) != 0u) {
+                    fteEmitI(ev, kFtTechGradeEmerald, kFsDjArmor, kFsCounter);
+                } else {
+                    fteEmitGradedI(ev, kFsDjcAerial, math::maxi(1, static_cast<int>(in.frame - st.startFrame)), 2, 5, kFsInstant);
+                }
+                st.phase = 0;
+                st.flags &= ~2u;
+                return;
+            } else if (st.phase == 1) {
+                st.phase = 0;
+                st.flags &= ~2u;
+            }
+
+            // Egg Ledge-Cancel (0x114 spawns egg at f19; <19f deletes egg -> Red Too Early)
+            // vs Yoshi Bomb Ledge-Cancel (0x11F <=18f Emerald).
+            if (in.status == game::kStatusSpecialHi || in.status == kFteStYoshiEggLand) {
+                const u8 wantSub = static_cast<u8>(in.status == game::kStatusSpecialHi ? 2 : 4);
+                if (st.subPhase != wantSub) { st.subPhase = wantSub; st.auxFrame = in.frame; }
+            } else if (st.subPhase == 2 || st.subPhase == 4) {
+                const int cf = math::maxi(1, static_cast<int>(in.frame - st.auxFrame));
+                const bool exitedAir = (in.status == game::kStatusFall || in.status == game::kStatusJumpAerial
+                                        || in.status == game::kStatusAttackAir);
+                if (exitedAir && cf <= 34) {
+                    if (st.subPhase == 2) {
+                        const bool spawned = (in.workBit2 != 0) || (cf >= 19);
+                        if (spawned) fteEmitFrameI(ev, cf <= 24 ? kFtTechGradeEmerald : kFtTechGradeGold, kFsEggLedgeCancel, cf, kFsCancel);
+                        else fteEmitI(ev, kFtTechGradeRed, kFsEggLedgeCancel, kFsTooEarly);
+                    } else {
+                        fteEmitFrameI(ev, cf <= 18 ? kFtTechGradeEmerald : kFtTechGradeGold, kFsEggLedgeCancel, cf, kFsCancel);
+                    }
+                }
+                st.subPhase = 0;
+            }
+            return;
+        }
+
+        // Ness & Lucas DJC Aerial.
         if (in.status == game::kStatusJumpAerial) {
             if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame; }
         } else if (st.phase == 1 && (in.status == game::kStatusAttackAir || fteHasEv(in, game::kStatusAttackAir))) {
@@ -398,52 +639,64 @@ namespace extra {
             st.phase = 0;
         }
 
-        if (isYoshi) {
-            if (in.status == game::kStatusGuardOn) {
-                if (st.subPhase != 1) { st.subPhase = 1; st.auxFrame = in.frame; }
-                const int pf = math::maxi(1, static_cast<int>(in.frame - st.auxFrame) + 1);
-                if (in.guardDamage != 0 || fteHasEv(in, game::kStatusGuardDamage)) {
-                    fteEmitFrameI(ev, pf <= 6 ? kFtTechGradeEmerald : kFtTechGradeGold, kFsYoshiParry, pf, pf <= 6 ? kFsParry : kFsShield);
-                    st.subPhase = 0;
-                }
-            } else if (st.subPhase == 1 && (in.status == game::kStatusGuardDamage || in.status == game::kStatusGuardOff) && in.guardDamage != 0) {
-                const int pf = math::maxi(1, static_cast<int>(in.frame - st.auxFrame));
-                fteEmitFrameI(ev, pf <= 6 ? kFtTechGradeEmerald : kFtTechGradeGold, kFsYoshiParry, pf, pf <= 6 ? kFsParry : kFsShield);
-                st.subPhase = 0;
-            } else if (in.status == game::kStatusSpecialHi || in.status == kFteStYoshiEggLand) {
-                if (st.subPhase != 2) { st.subPhase = 2; st.auxFrame = in.frame; }
-            } else if (st.subPhase == 2) {
-                const int cf = math::maxi(1, static_cast<int>(in.frame - st.auxFrame));
-                if ((in.status == game::kStatusFall || in.status == game::kStatusJumpAerial || in.status == game::kStatusAttackAir) && cf <= 30) {
-                    fteEmitFrameI(ev, cf <= 18 ? kFtTechGradeEmerald : kFtTechGradeGold, kFsEggLedgeCancel, cf, kFsCancel);
-                }
-                st.subPhase = 0;
-            } else {
-                st.subPhase = 0;
+        // Lucas Rope Snake Tether (0x83 Failed / 0x7A Ledge Hop).
+        if (isLucas) {
+            if (in.status == game::kStatusAirLassoFailure && st.prevStatus != game::kStatusAirLassoFailure) {
+                fteEmitI(ev, kFtTechGradeRed, kFsTether, kFsFailed);
+                return;
             }
-            return;
+            if (in.status == game::kStatusCliffJump2 && st.prevStatus != game::kStatusCliffJump2) {
+                fteEmitI(ev, kFtTechGradeGold, kFsTether, kFsLedgeHop);
+                return;
+            }
         }
 
-        const bool inMag = (in.status == game::kStatusSpecialLw)
-                           || (isNess && (in.status == kFteStNessMagHold || in.status == kFteStNessMagHit || in.status == kFteStNessMagEnd))
-                           || (isLucas && (in.status == kFteStLucasMagHold || in.status == kFteStLucasMagHit || in.status == kFteStLucasMagEnd));
-        if (inMag) {
-            if (st.subPhase != 3) { st.subPhase = 3; st.auxFrame = in.frame; st.dirSign = static_cast<s8>((in.lr < 0.0f) ? -1 : 1); st.flags &= ~1u; }
+        // PSI Magnet B-Rev (Frame-5 LA-Basic[55] window) & Magnet JC (anchored strictly on Hold status).
+        const s16 holdSt = isNess ? static_cast<s16>(kFteStNessMagHold) : static_cast<s16>(kFteStLucasMagHold);
+        const bool inMagStart = (in.status == game::kStatusSpecialLw);
+        const bool inMagHold = (in.status == holdSt)
+                               || (isNess && (in.status == kFteStNessMagHit || in.status == kFteStNessMagEnd))
+                               || (isLucas && (in.status == kFteStLucasMagHit || in.status == kFteStLucasMagEnd));
+        if (inMagStart || inMagHold) {
+            if (st.subPhase != 3 && st.subPhase != 4) {
+                st.subPhase = 3;
+                st.auxFrame = in.frame;
+                st.dirSign = static_cast<s8>((in.lr < 0.0f) ? -1 : 1);
+                st.flags &= ~1u;
+            }
+            if (inMagHold && st.subPhase == 3) {
+                st.subPhase = 4;
+                st.auxFrame = in.frame + (isNess ? 2 : 1); // Ness 0x11E+2f, Lucas 0x11F+1f JC open
+            }
             if ((st.flags & 1u) == 0u && ((in.lr < 0.0f) ? -1 : 1) != st.dirSign) {
                 st.flags |= 1u;
-                const int tf = math::maxi(1, static_cast<int>(in.frame - st.auxFrame) + 1);
-                if (tf <= 4) fteEmitFrameI(ev, kFtTechGradeEmerald, kFsPsiMagnet, tf, kFsBRev);
+                const int tf = (st.subPhase == 3) ? math::maxi(1, static_cast<int>(in.frame - st.auxFrame) + 1) : 5;
+                if (tf <= 5 || in.workInt2 > 0) fteEmitFrameI(ev, kFtTechGradeEmerald, kFsPsiMagnet, tf, kFsBRev);
                 else fteEmitI(ev, kFtTechGradeGold, kFsPsiMagnet, kFsTurnaround);
                 return;
             }
-        } else if (st.subPhase == 3) {
+        } else if (st.subPhase == 3 || st.subPhase == 4) {
             if (fteIsJump(in.status)) {
                 const int cf = math::maxi(1, static_cast<int>(in.frame - st.auxFrame));
-                fteEmitFrameI(ev, cf <= 3 ? kFtTechGradeEmerald : kFtTechGradeGold, kFsPsiMagnet, cf, kFsJc);
+                fteEmitGradedI(ev, kFsPsiMagnet, cf, 2, 4, kFsJc);
             }
             st.subPhase = 0;
             st.flags &= ~1u;
             if (ev.fired) return;
+        }
+
+        // PKT2 Wall-Bonk Refresh (0x11D -> 0x0E -> 0x114).
+        if (in.status == kFteStPsiPktBonk) {
+            st.flags |= 4u;
+        } else if ((st.flags & 4u) != 0u) {
+            if (in.status == game::kStatusSpecialHi) {
+                st.flags &= ~4u;
+                fteEmitI(ev, kFtTechGradeEmerald, kFsPkt2, kFsWallBonk);
+                return;
+            }
+            if (in.airborne == 0 || (in.status != game::kStatusFall && in.status != game::kStatusFallAerial)) {
+                st.flags &= ~4u;
+            }
         }
 
         if (in.status == kFteStPsiPktRocket && st.prevStatus != kFteStPsiPktRocket) {
@@ -468,11 +721,14 @@ namespace extra {
         }
     }
 
-    // 4. Squirtle (0x1E): Shellshift, Slingjump, Hydroplane, Withdraw JC.
+    // 4. Squirtle (0x1E): Shellshift, Slingjump (reversed facing), Hydroplane (incl. JC U-Smash/Grab), Withdraw JC.
     TM_FTE_FN void fteEvalSquirtle(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
     {
         if (in.status == game::kStatusSpecialS || in.status == kFteStSquirtleWithdraw) {
-            if (st.subPhase != 2) { st.subPhase = 2; st.auxFrame = in.frame; }
+            if (st.subPhase != 2 || (in.status == kFteStSquirtleWithdraw && st.prevStatus != kFteStSquirtleWithdraw)) {
+                st.subPhase = 2;
+                st.auxFrame = in.frame;
+            }
             return;
         } else if (st.subPhase == 2) {
             st.subPhase = 0;
@@ -490,7 +746,12 @@ namespace extra {
             const int tf = math::maxi(1, static_cast<int>(in.frame - st.startFrame));
             const float avx = math::absf(in.vx);
             const s16 s = in.status;
-            if (s == game::kStatusJumpSquat) { st.phase = 2; st.auxCounter = static_cast<u8>(math::clampi(tf, 1, 255)); return; }
+            if (s == game::kStatusJumpSquat) {
+                st.phase = 2;
+                st.auxCounter = static_cast<u8>(math::clampi(tf, 1, 255));
+                st.dirSign = static_cast<s8>((in.lr < 0.0f) ? -1 : 1);
+                return;
+            }
             const bool isHydro = (s >= game::kStatusAttackS3 && s <= game::kStatusAttackHi4)
                                  || (s >= game::kStatusCatch && s <= game::kStatusCatchTurn && ((s & 1) == 0));
             if (isHydro) {
@@ -510,23 +771,32 @@ namespace extra {
             }
             st.phase = 0;
         } else if (st.phase == 2) {
-            if (in.status == game::kStatusJump || in.status == game::kStatusFall) {
-                const int pct = math::clampi(static_cast<int>((math::absf(in.vx) * 100.0f) / 2.00f + 0.5f), 0, 150);
-                const u8 g = pct >= 90 ? static_cast<u8>(kFtTechGradeEmerald)
-                                       : (pct >= 75 ? static_cast<u8>(kFtTechGradeGold) : static_cast<u8>(kFtTechGradeRed));
-                fteEmitPctI(ev, g, kFsSlingjump, pct, kFsPctCarry);
+            const s16 s = in.status;
+            if ((s >= game::kStatusAttackHi4Start && s <= game::kStatusAttackHi4) || s == game::kStatusCatch) {
+                const float avx = math::maxf(math::absf(in.vx), st.peakVx);
+                const int pct = math::clampi(static_cast<int>((avx * 100.0f) / 1.45f + 0.5f), 0, 199);
+                fteEmitPctI(ev, pct >= 95 ? kFtTechGradeEmerald : kFtTechGradeGold, kFsHydroplane, pct, kFsPctSpeed);
                 st.phase = 0;
-            } else if (in.status != game::kStatusJumpSquat) {
+            } else if (s == game::kStatusJump || s == game::kStatusFall) {
+                const bool revFacing = (in.vx * in.lr) < -0.1f;
+                if (revFacing) {
+                    const int pct = math::clampi(static_cast<int>((math::absf(in.vx) * 100.0f) / 2.00f + 0.5f), 0, 150);
+                    const u8 g = pct >= 90 ? static_cast<u8>(kFtTechGradeEmerald)
+                                           : (pct >= 75 ? static_cast<u8>(kFtTechGradeGold) : static_cast<u8>(kFtTechGradeRed));
+                    fteEmitPctI(ev, g, kFsSlingjump, pct, kFsPctCarry);
+                }
+                st.phase = 0;
+            } else if (s != game::kStatusJumpSquat) {
                 st.phase = 0;
             }
         }
     }
 
-    // 5. Samus (0x03): Super Wavedash (SWD f41/42) & Zair (Tipper/Inner/20f Lag).
+    // 5. Samus (0x03): Super Wavedash (SWD f41-42), Missile Cancel, & Zair (Tipper/Inner/20f Lag).
     TM_FTE_FN void fteEvalSamus(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
     {
         if (in.status == kFteStSamusBombGround) {
-            if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame; st.dirSign = 0; st.flags = 0; }
+            if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame; st.dirSign = 0; st.flags &= ~7u; }
             const int bf = static_cast<int>(in.frame - st.startFrame) + 1;
             const s8 sx = static_cast<s8>((in.stickX >= 0.25f) ? 1 : (in.stickX <= -0.25f ? -1 : 0));
             if (bf >= 32 && bf <= 40 && sx != 0) st.dirSign = sx;
@@ -544,7 +814,18 @@ namespace extra {
                 else if (st.dirSign != 0 && (st.flags & 1u) == 0u) fteEmitI(ev, kFtTechGradeRed, kFsSwd, kFsEarlyNoRev);
             }
             st.phase = 0;
-            st.flags = 0;
+            st.flags &= ~7u;
+            if (ev.fired) return;
+        }
+
+        // Missile Cancel (aerial SpecialS -> Landing/LandingLight).
+        if (in.status == game::kStatusSpecialS && in.airborne != 0) {
+            st.phase = 2;
+        } else if (st.phase == 2) {
+            if (in.status == game::kStatusLanding || in.status == game::kStatusLandingLight || fteHasEv(in, game::kStatusLanding)) {
+                fteEmitI(ev, kFtTechGradeEmerald, kFsMissile, kFsCancel);
+            }
+            st.phase = 0;
             if (ev.fired) return;
         }
 
@@ -552,9 +833,10 @@ namespace extra {
             if (st.subPhase != 1) { st.subPhase = 1; st.auxFrame = in.frame; st.flags &= ~8u; }
             if (in.hitDealt != 0 && (st.flags & 8u) == 0u) {
                 st.flags |= 8u;
-                const int zf = static_cast<int>(in.frame - st.auxFrame) + 1;
-                bool tipper = (zf >= 15 && zf <= 19) || (in.hitSweetspot != 0);
-                if (in.hasOpp != 0) {
+                const int zf = (in.animFrame > 0.0f) ? static_cast<int>(in.animFrame)
+                                                     : (static_cast<int>(in.frame - st.auxFrame) + 1);
+                bool tipper = (zf >= 15 && zf <= 19) || (in.hitSweetspot != 0) || (in.hitDamage >= 6.5f);
+                if (in.hasOpp != 0 && in.hitDamage < 6.5f) {
                     const float dx = in.oppX - in.x, dy = in.oppY - in.y;
                     const float dSq = dx * dx + dy * dy;
                     tipper = (dSq >= 26.0f * 26.0f && dSq <= 38.0f * 38.0f);
@@ -570,13 +852,17 @@ namespace extra {
         }
     }
 
-    // 6. Tether / Solarbeam / AGT (Ivysaur 0x1F, ZSS 0x18, Link 0x02, Toon Link 0x29, Diddy 0x1B, R.O.B. 0x23).
+    // 6. Tether / Solarbeam / AGT / ZSS / ROB / Diddy / Link / Toon Link.
     TM_FTE_FN void fteEvalTetherAgt(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
     {
         const bool isIvy = (in.ftKind == kFtEvalIvysaur);
-        const bool isAgt = (in.ftKind == kFtEvalLink || in.ftKind == kFtEvalToonLink
-                            || in.ftKind == kFtEvalDiddy || in.ftKind == kFtEvalRob);
-        const bool isTether = (isIvy || in.ftKind == kFtEvalZss || in.ftKind == kFtEvalLink || in.ftKind == kFtEvalToonLink);
+        const bool isZss = (in.ftKind == kFtEvalZss);
+        const bool isLink = (in.ftKind == kFtEvalLink);
+        const bool isToonLink = (in.ftKind == kFtEvalToonLink);
+        const bool isDiddy = (in.ftKind == kFtEvalDiddy);
+        const bool isRob = (in.ftKind == kFtEvalRob);
+        const bool isAgt = (isLink || isToonLink || isDiddy || isRob);
+        const bool isTether = (isIvy || isZss || isLink || isToonLink);
 
         if (isIvy) {
             const bool isBeamSub = (in.motionKind == kFteStIvySubBeamG || in.motionKind == kFteStIvySubBeamA || in.motionKind == kFteStIvySubBeamA2);
@@ -600,46 +886,119 @@ namespace extra {
                 if (ev.fired) return;
             }
             st.prevWorkFloat = in.workFloat;
+            // Vine Whip Tipper (0x114: 15% tip vs 11% sour).
+            if (in.status == game::kStatusSpecialHi && in.hitDealt != 0 && (st.flags & 4u) == 0u) {
+                st.flags |= 4u;
+                const bool tip = (in.hitSweetspot != 0) || (in.hitDamage >= 12.5f);
+                fteEmitI(ev, tip ? kFtTechGradeEmerald : kFtTechGradeGold, kFsVineWhip, tip ? kFsTipper : kFsSourspot);
+                return;
+            }
+            if (in.status != game::kStatusSpecialHi) st.flags &= ~4u;
+        }
+
+        if (isZss) {
+            if (in.status == kFteStZssFootstool && st.prevStatus != kFteStZssFootstool) {
+                fteEmitI(ev, kFtTechGradeEmerald, kFsFlipJump, kFsFootstool);
+                return;
+            }
+            if (in.status == kFteStZssDivekick && in.hitDealt != 0 && (st.flags & 4u) == 0u) {
+                st.flags |= 4u;
+                const bool sweet = (in.hitSweetspot != 0)
+                                   || (in.animFrame > 0.0f ? (in.animFrame <= 45.0f) : (in.hitDamage >= 11.0f));
+                fteEmitI(ev, sweet ? kFtTechGradeEmerald : kFtTechGradeGold, kFsDivekick, sweet ? kFsSweetspot : kFsSourspot);
+                return;
+            }
+            if (in.status != kFteStZssDivekick) st.flags &= ~4u;
+            if (in.status == game::kStatusSpecialS && in.hitDealt != 0 && (st.flags & 8u) == 0u) {
+                const bool tip = (in.hitSweetspot != 0)
+                                 || (in.animFrame >= 30.0f) || (in.hitDamage >= 6.0f);
+                if (tip) {
+                    st.flags |= 8u;
+                    fteEmitI(ev, kFtTechGradeEmerald, kFsPlasmaWhip, kFsTipper);
+                    return;
+                }
+            }
+            if (in.status != game::kStatusSpecialS) st.flags &= ~8u;
+        }
+
+        if (isRob) {
+            if (in.status == game::kStatusSpecialS || in.status == kFteStRobBoostAir) {
+                if (st.subPhase != 2) { st.subPhase = 2; st.auxFrame = in.frame; }
+            } else if (st.subPhase == 2) {
+                const int dt = static_cast<int>(in.frame - st.auxFrame);
+                if (in.status == game::kStatusAttackAir && dt >= 4) {
+                    fteEmitGradedI(ev, kFsBoostAerial, math::maxi(1, dt - 4), 2, 5);
+                }
+                st.subPhase = 0;
+                if (ev.fired) return;
+            }
+        }
+
+        if (isDiddy) {
+            if (in.status == kFteStDiddyPopgunAir) {
+                if (st.subPhase != 3) { st.subPhase = 3; st.auxFrame = in.frame; }
+            } else if (st.subPhase == 3) {
+                const int dt = static_cast<int>(in.frame - st.auxFrame);
+                if (in.status == game::kStatusEscapeAir && dt >= 8) {
+                    fteEmitGradedI(ev, kFsPopgun, math::maxi(1, dt - 8), 2, 4, kFsCancel);
+                }
+                st.subPhase = 0;
+                if (ev.fired) return;
+            }
+        }
+
+        if (isToonLink) {
+            if (in.status == game::kStatusAttackAir && in.motionKind == kFtTechMotAirLw
+                && in.hitDealt != 0 && (st.flags & 4u) == 0u) {
+                st.flags |= 4u;
+                const bool met = (in.hitSweetspot != 0)
+                                 || (in.animFrame > 0.0f ? (in.animFrame <= 17.0f) : (in.hitDamage >= 12.5f));
+                if (met) { fteEmitI(ev, kFtTechGradeEmerald, kFsFireDair, kFsMeteor); return; }
+            }
+            if (in.status != game::kStatusAttackAir) st.flags &= ~4u;
         }
 
         if (isAgt) {
             if (in.airborne == 0) st.chainCount = 0;
-            if (in.status == game::kStatusEscapeAir || in.status == game::kStatusEscapeF || in.status == game::kStatusEscapeB) {
+            if (in.status == game::kStatusEscapeAir) {
                 if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame; }
-            } else if (st.phase == 1 && (in.status == game::kStatusItemThrow || fteHasEv(in, game::kStatusItemThrow))) {
+            } else if (in.status == game::kStatusEscapeF || in.status == game::kStatusEscapeB) {
+                if (st.phase != 3) { st.phase = 3; st.startFrame = in.frame; }
+            } else if ((st.phase == 1 || st.phase == 3) && (in.status == game::kStatusItemThrow || fteHasEv(in, game::kStatusItemThrow))) {
                 const int af = math::maxi(1, static_cast<int>(in.frame - st.startFrame));
-                const int ch = (in.workInt > 0) ? static_cast<int>(in.workInt) : static_cast<int>(++st.chainCount);
-                const u8 baseIdx = (in.ftKind == kFtEvalDiddy) ? static_cast<u8>(kFsBananaAgt)
-                                                               : (in.ftKind == kFtEvalRob ? static_cast<u8>(kFsGyroAgt) : static_cast<u8>(kFsBombAgt));
-                char title[kFtTechTextLen];
-                int p = fteCopy(title, 0, kFtTechTextLen, fteStr(baseIdx));
-                if (ch >= 2) { p = fteCopy(title, p, kFtTechTextLen, fteStr(kFsMulX)); fteAppendInt(title, p, kFtTechTextLen, ch); }
-                fteEmitGraded(ev, title, af, 1, 3);
+                if (st.phase == 3) {
+                    fteEmitGradedI(ev, kFsGlideToss, af, 2, 5);
+                } else {
+                    const int ch = (in.workInt > 0) ? static_cast<int>(in.workInt) : static_cast<int>(++st.chainCount);
+                    const u8 baseIdx = isDiddy ? static_cast<u8>(kFsBananaAgt)
+                                               : (isRob ? static_cast<u8>(kFsGyroAgt) : static_cast<u8>(kFsBombAgt));
+                    char title[kFtTechTextLen];
+                    int p = fteCopy(title, 0, kFtTechTextLen, fteStr(baseIdx));
+                    if (ch >= 2) { p = fteCopy(title, p, kFtTechTextLen, fteStr(kFsMulX)); fteAppendInt(title, p, kFtTechTextLen, ch); }
+                    fteEmitGraded(ev, title, af, 1, 3);
+                }
                 st.phase = 0;
                 return;
-            } else if (st.phase == 1) {
+            } else if (st.phase == 1 || st.phase == 3) {
                 st.phase = 0;
             }
         }
 
         if (isTether) {
-            if (in.status == game::kStatusAirLasso && in.hitDealt != 0 && (st.flags & 2u) == 0u) {
+            if ((isLink || isToonLink) && in.status == game::kStatusAirLasso && in.hitDealt != 0 && (st.flags & 2u) == 0u) {
                 st.flags |= 2u;
-                fteEmitI(ev, kFtTechGradeEmerald, kFsZair, kFsHit);
+                const bool retractTip = isLink && (in.hitDamage >= 7.5f || in.hitSweetspot != 0);
+                fteEmitI(ev, kFtTechGradeEmerald, kFsZair, retractTip ? kFsTipper : kFsHit);
                 return;
             }
             if (in.status != game::kStatusAirLasso) st.flags &= ~2u;
-            if (in.status == game::kStatusAirLassoHang) {
-                if (st.phase != 2) { st.phase = 2; st.startFrame = in.frame; }
-            } else if (in.status == game::kStatusAirLassoFailure && st.prevStatus != game::kStatusAirLassoFailure) {
+            if (in.status == game::kStatusAirLassoFailure && st.prevStatus != game::kStatusAirLassoFailure) {
                 fteEmitI(ev, kFtTechGradeRed, kFsTether, kFsFailed);
-                st.phase = 0;
-            } else if (st.phase == 2) {
-                const bool ok = (in.status == game::kStatusAirLassoRewind || in.status == game::kStatusCliffCatchMove
-                                 || in.status == game::kStatusCliffCatch || in.status == game::kStatusJumpAerial
-                                 || in.status == game::kStatusFall || in.status == game::kStatusAttackAir);
-                if (ok) fteEmitGradedI(ev, kFsTether, math::maxi(1, static_cast<int>(in.frame - st.startFrame)), 4, 12, kFsOptimal);
-                st.phase = 0;
+                return;
+            }
+            // Occupied-edge Tether Hop (0x7A CliffJump2 via Tethers.asm; no PM 3.02 tether-cancel).
+            if (in.status == game::kStatusCliffJump2 && st.prevStatus != game::kStatusCliffJump2) {
+                fteEmitI(ev, kFtTechGradeGold, kFsTether, kFsLedgeHop);
             }
         }
     }
@@ -660,18 +1019,57 @@ namespace extra {
             return;
         }
         if (in.ftKind == kFtEvalIke) {
-            const bool inQd = (in.status == game::kStatusSpecialS || in.status == kFteStIkeQdStart
-                               || in.status == kFteStIkeQdDash || in.status == kFteStIkeQdEnd);
-            if (inQd) { if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame; } }
-            else if (st.phase == 1) {
-                if (fteIsJump(in.status)) fteEmitGradedI(ev, kFsQuickDrawJc, math::maxi(1, static_cast<int>(in.frame - st.startFrame)), 2, 4);
+            // Anchor strictly on 0x11B Quick Draw Dash (f2 ground jump open, f1 when Full Charge RA-Bit[34]).
+            if (in.status == kFteStIkeQdDash) {
+                if (st.phase != 1) {
+                    st.phase = 1;
+                    st.startFrame = in.frame + ((in.workBit2 != 0 || in.jumpGroupOpen != 0) ? 0 : 1);
+                }
+                return;
+            } else if (st.phase == 1) {
+                if (in.status == game::kStatusWallJump || fteHasEv(in, game::kStatusWallJump)) {
+                    fteEmitI(ev, kFtTechGradeEmerald, kFsQdWalljump, kFsPerfect);
+                } else if (fteIsJump(in.status) || fteHasEv(in, game::kStatusJumpSquat)) {
+                    fteEmitGradedI(ev, kFsQuickDrawJc, math::maxi(1, static_cast<int>(in.frame - st.startFrame)), 2, 4);
+                }
                 st.phase = 0;
+                if (ev.fired) return;
+            }
+            if (in.status == kFteStIkeQdEnd) {
+                if (in.motionKind == kFteStIkeSubQdCrit && (st.flags & 1u) == 0u) {
+                    st.flags |= 1u;
+                    fteEmitI(ev, kFtTechGradeEmerald, kFsQdCritical, kFsCritical);
+                } else if ((in.motionKind == kFteStIkeSubQdHit || in.workInt2 == kFteStIkeSubQdHit) && (st.flags & 2u) == 0u) {
+                    st.flags |= 2u;
+                    fteEmitI(ev, kFtTechGradeEmerald, kFsQdHit, kFsHit);
+                }
+            } else {
+                st.flags &= ~3u;
             }
             return;
         }
         if (in.ftKind == kFtEvalSonic) {
+            if (in.status == kFteStSonicHomingStart) {
+                st.subPhase = 1;
+            } else if (st.subPhase == 1) {
+                if (in.status == kFteStSonicHomingBounce) {
+                    fteEmitI(ev, kFtTechGradeEmerald, kFsHoming, kFsFastBounce);
+                }
+                st.subPhase = 0;
+                if (ev.fired) return;
+            }
+            if (in.status == kFteStSonicSpinDashAir) {
+                st.subPhase = 2;
+            } else if (st.subPhase == 2) {
+                if ((in.status == game::kStatusFall || fteHasEv(in, game::kStatusFall)) && in.airborne != 0) {
+                    fteEmitI(ev, kFtTechGradeEmerald, kFsSpinDash, kFsEdgeCancel);
+                }
+                st.subPhase = 0;
+                if (ev.fired) return;
+            }
             const bool inSpin = (in.status == game::kStatusSpecialS || in.status == game::kStatusSpecialLw
-                                 || in.status == kFteStSonicSpinRoll || in.status == kFteStSonicSpinTurn || in.status == kFteStSonicSpinHold);
+                                 || in.status == kFteStSonicSpinS || in.status == kFteStSonicSpinRoll
+                                 || in.status == kFteStSonicSpinTurn || in.status == kFteStSonicSpinHold);
             if (inSpin) { if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame; } }
             else if (st.phase == 1) {
                 if (in.status == kFteStSonicSpinJump) {
@@ -687,32 +1085,104 @@ namespace extra {
             return;
         }
 
-        if (in.status == game::kStatusGlideStart || in.status == game::kStatusGlide) {
-            if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame; }
-            return;
-        } else if (st.phase == 1) {
-            if (in.status == game::kStatusAttackAir || in.status == game::kStatusJumpAerial
-                || in.status == game::kStatusLanding || in.status == game::kStatusGlideAttack) {
-                fteEmitGradedI(ev, kFsGlideCancel, math::maxi(1, static_cast<int>(in.frame - st.startFrame)), 2, 5);
-            }
-            st.phase = 0;
-            if (ev.fired) return;
-        }
         if (in.ftKind == kFtEvalKnuckles) {
-            const bool onWall = (in.status == game::kStatusAttachWall || in.status == game::kStatusAttachWallWait
-                                 || in.status == kFteStKnucklesWall1 || in.status == kFteStKnucklesWall2);
-            if (onWall) { if (st.subPhase != 1) { st.subPhase = 1; st.auxFrame = in.frame; } }
-            else if (st.subPhase == 1) {
-                if (in.status == game::kStatusWallJump || in.status == game::kStatusCliffCatch || in.status == game::kStatusJumpAerial) {
+            // Knuckles Glide runs inside Act 0x113 sub {0x3D, 0x1B, 0x1C} (never 0x84/0x85; 0x3E is landing lag).
+            const bool inGlide = (in.status == game::kStatusSpecialS)
+                                 && (in.motionKind == kFteStKnucklesSubGlideLoop
+                                     || in.motionKind == kFteStKnucklesSubGlideTurn
+                                     || in.motionKind == kFteStKnucklesSubGlideEnd);
+            if (inGlide) {
+                if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame; }
+                return;
+            } else if (st.phase == 1) {
+                if (in.status == game::kStatusAttackAir || in.status == game::kStatusJumpAerial
+                    || in.status == game::kStatusWallJump || in.status == kFteStKnucklesWallCling
+                    || in.status == kFteStKnucklesGlideCancelS) {
+                    fteEmitGradedI(ev, kFsGlideCancel, math::maxi(1, static_cast<int>(in.frame - st.startFrame)), 2, 5);
+                }
+                st.phase = 0;
+                if (ev.fired) return;
+            }
+            // Wall Cling is Act 0x117 ONLY (common 0x68/0x69 disabled in CloneEngine.asm:63).
+            if (in.status == kFteStKnucklesWallCling) {
+                if (st.subPhase != 1) { st.subPhase = 1; st.auxFrame = in.frame; }
+            } else if (st.subPhase == 1) {
+                if (in.status == game::kStatusWallJump || in.status == game::kStatusCliffCatchMove
+                    || in.status == game::kStatusCliffCatch || in.status == game::kStatusAttackAir
+                    || in.status == 0x6A) {
                     const int wf = math::maxi(1, static_cast<int>(in.frame - st.auxFrame));
                     fteEmitFrameI(ev, wf <= 3 ? kFtTechGradeEmerald : kFtTechGradeGold, kFsWallClimb, wf, wf <= 3 ? kFsCrisp : kFsClimb);
                 }
                 st.subPhase = 0;
+                if (ev.fired) return;
             }
+            // Down-B Spin Jump (0x11D/0x11E/0x120 -> 0x122).
+            const bool inSpin = (in.status == kFteStKnucklesSpinHold || in.status == kFteStKnucklesSpinDash
+                                 || in.status == kFteStKnucklesSpinTurn);
+            if (inSpin) {
+                if (st.subPhase != 2) { st.subPhase = 2; st.auxFrame = in.frame; }
+            } else if (st.subPhase == 2) {
+                if (in.status == kFteStKnucklesSpinJump) {
+                    fteEmitGradedI(ev, kFsSpinJump, math::maxi(1, static_cast<int>(in.frame - st.auxFrame)), 2, 5);
+                }
+                st.subPhase = 0;
+            }
+            return;
+        }
+
+        if (in.ftKind == kFtEvalCharizard) {
+            // Charizard Glide: start on 0x85 (no 0x0D Fly exit), accept 0x88/0x87; 0x88 + sub 0x59 = Glide Turn.
+            if (in.status == game::kStatusGlideEnd && in.motionKind == kFteStCharizardSubGlideTurn && (st.flags & 1u) == 0u) {
+                st.flags |= 1u;
+                st.phase = 0;
+                fteEmitI(ev, kFtTechGradeEmerald, kFsGlideTurn, kFsPerfect);
+                return;
+            }
+            if (in.status != game::kStatusGlideEnd) st.flags &= ~1u;
+            if (in.status == game::kStatusGlide) {
+                if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame; }
+            } else if (st.phase == 1) {
+                if (in.status == game::kStatusGlideEnd || in.status == game::kStatusGlideAttack) {
+                    fteEmitGradedI(ev, kFsGlideCancel, math::maxi(1, static_cast<int>(in.frame - st.startFrame)), 2, 5);
+                }
+                st.phase = 0;
+            }
+            return;
+        }
+
+        if (in.ftKind == kFtEvalPit) {
+            // Pit: air 0x84 opens at 14 ticks (f15); ground 0x113 opens at 16 ticks (f17 due to FSM 1.1112).
+            if (in.status == game::kStatusGlideStart || in.status == game::kStatusSpecialS || in.status == game::kStatusGlide) {
+                if (st.phase != 1) {
+                    st.phase = 1;
+                    const int startup = (in.status == game::kStatusGlideStart) ? 14
+                                        : (in.status == game::kStatusSpecialS ? 16 : 0);
+                    st.startFrame = in.frame + startup;
+                }
+            } else if (st.phase == 1) {
+                if (in.status == game::kStatusAttackAir || in.status == game::kStatusFly
+                    || in.status == game::kStatusGlideEnd || in.status == game::kStatusGlideAttack) {
+                    fteEmitGradedI(ev, kFsGlideCancel, math::maxi(1, static_cast<int>(in.frame - st.startFrame)), 2, 5);
+                }
+                st.phase = 0;
+            }
+            return;
+        }
+
+        // Meta Knight (0x16) Glide Cancel.
+        if (in.status == game::kStatusGlideStart || in.status == game::kStatusGlide) {
+            if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame; }
+        } else if (st.phase == 1) {
+            if (in.status == game::kStatusAttackAir || in.status == game::kStatusJumpAerial
+                || in.status == game::kStatusLanding || in.status == game::kStatusGlideAttack
+                || in.status == game::kStatusGlideEnd) {
+                fteEmitGradedI(ev, kFsGlideCancel, math::maxi(1, static_cast<int>(in.frame - st.startFrame)), 2, 5);
+            }
+            st.phase = 0;
         }
     }
 
-    // 8. Zelda / Sheik (0x0D / 0x0E): Needle Cancel & Transform IASA (f8).
+    // 8. Zelda (0x0D) & Sheik (0x0E): Farore Cancel/Teledash, Lightning Kick, Needle Cancel (max 5), Transform IASA.
     TM_FTE_FN void fteEvalZeldaSheik(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
     {
         const bool isSheik = (in.ftKind == kFtEvalSheik);
@@ -724,29 +1194,84 @@ namespace extra {
             st.subPhase = 0;
             if (ev.fired) return;
         }
-        if (!isSheik) return;
+
+        if (!isSheik) {
+            // Zelda Farore Cancel (0x11A subs 0x3C..0x3E) & Edge-Cancel (0x11A -> 0x0E airborne).
+            if (in.status == kFteStZeldaFaroreEnd) {
+                const bool isCancelSub = (in.motionKind >= kFteStZeldaSubFaroreHi && in.motionKind <= kFteStZeldaSubFaroreLw);
+                if (st.phase != 1) {
+                    st.phase = 1;
+                    st.flags &= ~1u;
+                }
+                if (isCancelSub && (st.flags & 1u) == 0u) {
+                    st.flags |= 1u;
+                    fteEmitI(ev, kFtTechGradeEmerald, kFsFaroreCancel, kFsPerfect);
+                    return;
+                }
+            } else if (st.phase == 1) {
+                if ((in.status == game::kStatusFall || fteHasEv(in, game::kStatusFall)) && in.airborne != 0) {
+                    fteEmitI(ev, kFtTechGradeEmerald, kFsFarore, kFsEdgeCancel);
+                }
+                st.phase = 0;
+                st.flags &= ~1u;
+                if (ev.fired) return;
+            }
+            // Zelda Lightning Kick (Fair 0x63: 19/16 vs 8; Bair 0x64: 18/15 vs 8).
+            if (in.status == game::kStatusAttackAir && (in.motionKind == kFtTechMotAirF || in.motionKind == kFtTechMotAirB)
+                && in.hitDealt != 0 && (st.flags & 2u) == 0u) {
+                st.flags |= 2u;
+                const bool sweet = (in.hitSweetspot != 0) || (in.hitDamage >= 11.5f);
+                fteEmitI(ev, sweet ? kFtTechGradeEmerald : kFtTechGradeGold, kFsLightningKick, sweet ? kFsSweetspot : kFsSourspot);
+            } else if (in.status != game::kStatusAttackAir) {
+                st.flags &= ~2u;
+            }
+            return;
+        }
+
+        // Sheik Needle Cancel: P+ 3.2.1b max needles LA-Basic[64] == 5; preserving exits ONLY {0x119, 0x1F, 0x20}.
         if (in.status == game::kStatusSpecialN || in.status == kFteStSheikNeedleLoop) {
-            if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame; }
+            if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame; st.auxFrame = kFtTechNoFrame; }
+            if (in.workInt >= 5 && st.auxFrame == kFtTechNoFrame) {
+                st.auxFrame = in.frame;
+            }
         } else if (st.phase == 1) {
             if (in.status == kFteStSheikNeedleCancel || in.status == game::kStatusEscapeF
-                || in.status == game::kStatusEscapeB || fteIsJump(in.status) || in.status == game::kStatusEscapeAir) {
-                fteEmitGradedI(ev, kFsNeedleCancel, math::maxi(1, static_cast<int>(in.frame - st.startFrame)), 1, 3);
+                || in.status == game::kStatusEscapeB) {
+                if (st.auxFrame != kFtTechNoFrame) {
+                    fteEmitGradedI(ev, kFsNeedleCancel, math::maxi(1, static_cast<int>(in.frame - st.auxFrame)), 2, 5);
+                } else {
+                    fteEmitI(ev, kFtTechGradeEmerald, kFsNeedleCancel, kFsStored);
+                }
             } else if (in.status == kFteStSheikNeedleThrow) {
                 fteEmitI(ev, kFtTechGradeRed, kFsNeedleCancel, kFsDroppedThrow);
             }
             st.phase = 0;
+            st.auxFrame = kFtTechNoFrame;
         }
     }
 
-    // 9. Ice Climbers (Popo 0x0F, Nana 0x10): Desync, Handoff, Belay.
+    // 9. Ice Climbers (Popo 0x0F, Nana 0x10): Desync, Handoff, Belay (Sopo-safe).
     TM_FTE_FN void fteEvalIceClimbers(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
     {
+        if (in.hasPartner != 0) st.flags |= 4u; // remember true partner presence vs intentional Sopo
+
+        // Belay outcome: check actual 0x119 Linked vs 0x118 Solo (or SpecialHi range check); silent for intentional Sopo.
+        if (in.status == kFteStIcBelayLinked && st.prevStatus != kFteStIcBelayLinked) {
+            fteEmitI(ev, kFtTechGradeEmerald, kFsBelay, kFsLinked);
+            return;
+        }
+        if (in.status == kFteStIcBelaySolo && st.prevStatus != kFteStIcBelaySolo) {
+            if (in.isSopo == 0) {
+                fteEmitI(ev, kFtTechGradeRed, kFsBelay, in.hasPartner != 0 ? kFsOutOfRange : kFsSolo);
+            }
+            return;
+        }
         if (in.status == game::kStatusSpecialHi && st.prevStatus != game::kStatusSpecialHi) {
             if (in.hasPartner != 0) {
                 const float dx = in.partnerX - in.x, dy = in.partnerY - in.y;
                 const bool safe = (dx * dx + dy * dy) <= (45.0f * 45.0f);
                 fteEmitI(ev, safe ? kFtTechGradeEmerald : kFtTechGradeRed, kFsBelay, safe ? kFsLinked : kFsOutOfRange);
-            } else {
+            } else if (in.isSopo == 0) {
                 fteEmitI(ev, kFtTechGradeRed, kFsBelay, kFsSolo);
             }
             return;
@@ -766,7 +1291,10 @@ namespace extra {
         } else if (!selfGrab && !partGrab && st.auxFrame != kFtTechNoFrame && (in.frame - st.auxFrame) > 42) {
             st.subPhase = 0;
         }
-        if (in.status != in.partnerStatus) {
+        // Gate Desync on active action divergence (never fire on idle walk/stand drift or while Nana is hurt).
+        const bool realDesync = (in.status != in.partnerStatus) && (in.partnerHurt == 0)
+                                && !(fteIsIdleMovement(in.status) && fteIsIdleMovement(in.partnerStatus));
+        if (realDesync) {
             if (st.auxCounter < 255) st.auxCounter++;
             if (st.auxCounter > 6 && (st.flags & 2u) == 0u) { st.flags |= 2u; fteEmitI(ev, kFtTechGradeEmerald, kFsIcDesync, kFsActive); }
         } else {
@@ -776,64 +1304,133 @@ namespace extra {
     }
 
     // 10. Classic Cast Sweetspot / Signature Table: Marth, Roy, Falcon, Puff, Luigi, Snake, G&W.
-    // Dense classicIdx (0..5 from kArch) avoids a 188 B .data jump table over sparse ftKind IDs.
     TM_FTE_FN void fteEvalClassicSignature(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev,
                                            u8 classicIdx)
     {
         if (classicIdx == 0u) {
-            if (in.hitDealt != 0 && fteIsAttackStatus(in.status)) {
+            if (in.hitDealt != 0) {
                 const bool isMarth = (in.ftKind == kFtEvalMarth);
-                const bool sweet = (in.hitSweetspot != 0) || (in.hitDamage >= (isMarth ? 13.0f : 12.0f));
-                fteEmitI(ev, sweet ? kFtTechGradeEmerald : kFtTechGradeGold,
-                         isMarth ? kFsMarthTipper : kFsRoySweetspot,
-                         sweet ? (isMarth ? kFsTipper : kFsSweetspot) : kFsSour);
+                float minDmg = 0.0f;
+                if (fteSwordSweetspotThreshold(isMarth, in.status, in.motionKind, minDmg)) {
+                    const bool sweet = (in.hitSweetspot != 0) || (in.hitDamage >= minDmg);
+                    fteEmitI(ev, sweet ? kFtTechGradeEmerald : kFtTechGradeGold,
+                             isMarth ? kFsMarthTipper : kFsRoySweetspot,
+                             sweet ? (isMarth ? kFsTipper : kFsSweetspot) : kFsSour);
+                }
             }
             return;
         }
         if (classicIdx == 1u) {
+            // Captain Falcon: staling-proof Sweet Knee (animFrame 13..16), Gentleman (LA-Basic[67] >= 23), Raptor/Kick EC.
             if (in.hitDealt != 0 && in.status == game::kStatusAttackAir && in.motionKind == kFtTechMotAirF) {
-                const bool sweet = (in.hitSweetspot != 0) || (in.hitDamage >= 15.0f);
+                const bool sweet = (in.hitSweetspot != 0)
+                                   || (in.animFrame > 0.0f ? (in.animFrame >= 13.0f && in.animFrame <= 17.0f) : (in.hitDamage >= 15.0f));
                 fteEmitI(ev, sweet ? kFtTechGradeEmerald : kFtTechGradeRed, kFsSweetKnee, sweet ? kFsSweetspot : kFsSourKnee);
+                return;
+            }
+            if (in.status == game::kStatusAttack && in.motionKind == 0x4A && in.workInt2 >= 23 && (st.flags & 1u) == 0u) {
+                st.flags |= 1u;
+                fteEmitI(ev, kFtTechGradeEmerald, kFsGentleman, kFsClean);
+                return;
+            }
+            if (in.status != game::kStatusAttack) st.flags &= ~1u;
+            if (in.status == game::kStatusSpecialS || in.status == game::kStatusSpecialLw) {
+                st.phase = 1;
+            } else if (st.phase == 1) {
+                if ((in.status == game::kStatusFall || fteHasEv(in, game::kStatusFall)) && in.airborne != 0) {
+                    fteEmitI(ev, kFtTechGradeEmerald, kFsRaptorBoost, kFsEdgeCancel);
+                }
+                st.phase = 0;
             }
             return;
         }
         if (classicIdx == 2u) {
+            // Jigglypuff: Rest Whiff on Frame 3 (not f250!) + Ledge-Cancel Sing.
             if (in.status == game::kStatusSpecialLw) {
-                if (st.phase != 1) { st.phase = 1; st.flags &= ~1u; }
-                if (in.hitDealt != 0 && (st.flags & 1u) == 0u) { st.flags |= 1u; fteEmitI(ev, kFtTechGradeEmerald, kFsRest, kFsHit); }
+                if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame; st.flags &= ~3u; }
+                if (in.hitDealt != 0 && (st.flags & 1u) == 0u) {
+                    st.flags |= 1u;
+                    fteEmitI(ev, kFtTechGradeEmerald, kFsRest, kFsHit);
+                } else if ((st.flags & 3u) == 0u && (in.frame - st.startFrame) >= 3) {
+                    st.flags |= 2u;
+                    fteEmitI(ev, kFtTechGradeRed, kFsRest, kFsWhiff);
+                }
+                return;
             } else if (st.phase == 1) {
-                if ((st.flags & 1u) == 0u) fteEmitI(ev, kFtTechGradeRed, kFsRest, kFsWhiff);
+                if ((st.flags & 3u) == 0u) fteEmitI(ev, kFtTechGradeRed, kFsRest, kFsWhiff);
                 st.phase = 0;
-                st.flags &= ~1u;
+                st.flags &= ~3u;
+                if (ev.fired) return;
+            }
+            if (in.status == game::kStatusSpecialHi) {
+                st.subPhase = 1;
+            } else if (st.subPhase == 1) {
+                if ((in.status == game::kStatusFall || fteHasEv(in, game::kStatusFall)) && in.airborne != 0) {
+                    fteEmitI(ev, kFtTechGradeEmerald, kFsSing, kFsEdgeCancel);
+                }
+                st.subPhase = 0;
             }
             return;
         }
         if (classicIdx == 3u) {
-            if (in.status == kFteStLuigiMisfireLaunch && st.prevStatus != kFteStLuigiMisfireLaunch
-                && (in.workInt >= 7 || in.workBit != 0 || in.hitDamage >= 25.0f)) {
-                fteEmitI(ev, kFtTechGradeEmerald, kFsMisfire, kFsTriggered);
-                return;
+            // Luigi: fix inverted LA-Bit[113] (workBit==1 means Stored, NOT Triggered!).
+            if (in.status == kFteStLuigiMisfireLaunch && st.prevStatus != kFteStLuigiMisfireLaunch) {
+                if (in.workBit != 0) {
+                    fteEmitI(ev, kFtTechGradeEmerald, kFsMisfire, kFsStored);
+                    return;
+                }
+                if (in.motionKind == kFteStLuigiSubMisfire || in.workInt >= 7 || in.hitDamage >= 25.0f) {
+                    fteEmitI(ev, kFtTechGradeEmerald, kFsMisfire, kFsTriggered);
+                    return;
+                }
             }
             if (in.status == game::kStatusSpecialHi && in.hitDealt != 0) {
-                const bool sweet = (in.hitSweetspot != 0) || (in.hitDamage >= 18.0f);
+                const bool sweet = (in.hitSweetspot != 0) || (in.hitDamage >= 15.0f);
                 fteEmitI(ev, sweet ? kFtTechGradeEmerald : kFtTechGradeRed, kFsUpBSweet, sweet ? kFsSweetspot : kFsSour);
             }
             return;
         }
         if (classicIdx == 4u) {
-            if (in.status == game::kStatusSpecialHi || in.status == kFteStSnakeCypherHang) {
-                if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame; }
+            // Snake: Cypher Cancel anchored on 0x117 f5 (+4 ticks, valid exits {0x118,0x33,0x112,0x115,0x113}, NO 0x21!),
+            // Sticky C4 (0x12F), and Cypher Refresh (LA-Bit[61] 1 -> 0 while airborne).
+            if (in.status == kFteStSnakeStickyC4 && st.prevStatus != kFteStSnakeStickyC4) {
+                fteEmitI(ev, kFtTechGradeEmerald, kFsStickyC4, kFsStuck);
+                return;
+            }
+            if (st.prevWorkBit2 != 0 && in.workBit2 == 0 && in.airborne != 0) {
+                fteEmitI(ev, kFtTechGradeEmerald, kFsCypher, kFsRefreshed);
+                return;
+            }
+            if (in.status == kFteStSnakeCypherHang) {
+                if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame + 4; }
             } else if (st.phase == 1) {
                 if (in.status == kFteStSnakeCypherCut || in.status == game::kStatusAttackAir
-                    || in.status == game::kStatusEscapeAir || in.status == game::kStatusJumpAerial) {
+                    || in.status == game::kStatusSpecialN || in.status == game::kStatusSpecialLw
+                    || in.status == game::kStatusSpecialS) {
                     const int cf = math::maxi(1, static_cast<int>(in.frame - st.startFrame));
-                    fteEmitFrameI(ev, cf <= 4 ? kFtTechGradeEmerald : kFtTechGradeGold, kFsCypherCancel, cf, kFsCancel);
+                    fteEmitGradedI(ev, kFsCypherCancel, cf, 2, 5, kFsCancel);
                 }
                 st.phase = 0;
             }
             return;
         }
         if (classicIdx == 5u) {
+            // Mr. Game & Watch: Judge, Up-B Parachute Aerial (f30 IASA), & Bucket Air Brake (0x119).
+            if (in.status == kFteStGnwBucketBrake && st.prevStatus != kFteStGnwBucketBrake
+                && in.airborne != 0 && math::absf(in.vx) >= 1.2f) {
+                fteEmitI(ev, kFtTechGradeEmerald, kFsBucket, kFsAirBrake);
+                return;
+            }
+            if (in.status == game::kStatusSpecialHi) {
+                if (st.subPhase != 1) { st.subPhase = 1; st.auxFrame = in.frame; }
+            } else if (st.subPhase == 1) {
+                const int dt = static_cast<int>(in.frame - st.auxFrame);
+                if (in.status == game::kStatusAttackAir && dt >= 28) {
+                    fteEmitGradedI(ev, kFsUpBAerial, math::maxi(1, dt - 29), 2, 5);
+                }
+                st.subPhase = 0;
+                if (ev.fired) return;
+            }
             if (in.status == game::kStatusSpecialS) {
                 if (st.phase != 1) {
                     st.phase = 1;
@@ -852,7 +1449,6 @@ namespace extra {
     }
 
     // 11. Olimar (0x19): Air Pluck NIL (0x1D0), Ground Pluck Edge-Cancel (0x1CE), and Whistle IASA (0x115 f12).
-    // Verified against P+ 3.2.1b FitPikmin.pac, FitPikminMotionEtc.pac, ft_pikmin.rel, and MoveDef/Misc.asm.
     TM_FTE_FN void fteEvalOlimar(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
     {
         if (st.phase == 1u && in.status != game::kStatusSpecialN) {
@@ -893,6 +1489,245 @@ namespace extra {
         }
     }
 
+    // 12. Newly Promoted Roster Group A: Mario (0x00), DK (0x01), Kirby (0x05), Pikachu (0x07).
+    TM_FTE_FN void fteEvalPromotedA(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
+    {
+        if (in.ftKind == kFtEvalMario) {
+            // Up-B Wall Jump: 0x114 armed via LA-Bit[117] (f17-20, 4f window) -> 0x67 vs 0x10 helpless.
+            if (in.status == game::kStatusSpecialHi) {
+                if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame; st.flags &= ~1u; }
+                if (in.workBit != 0) st.flags |= 1u;
+                return;
+            } else if (st.phase == 1) {
+                const int dt = math::maxi(1, static_cast<int>(in.frame - st.startFrame));
+                if (in.status == game::kStatusWallJump || fteHasEv(in, game::kStatusWallJump)) {
+                    fteEmitFrameI(ev, kFtTechGradeEmerald, kFsUpBWallJump, dt + 1, kFsPerfect);
+                } else if ((st.flags & 1u) != 0u && (in.status == game::kStatusFallSpecial || in.status == game::kStatusLandingFallSpecial)) {
+                    fteEmitI(ev, kFtTechGradeRed, kFsUpBWallJump, kFsHelpless);
+                }
+                st.phase = 0;
+                st.flags &= ~1u;
+                if (ev.fired) return;
+            }
+            // Fair (0x63): early f16-17 (17%/16% ang 60) vs meteor dunk f18-22 (15% ang 280).
+            if (in.status == game::kStatusAttackAir && in.motionKind == kFtTechMotAirF && in.hitDealt != 0 && (st.flags & 2u) == 0u) {
+                st.flags |= 2u;
+                const bool dunk = (in.animFrame > 0.0f) ? (in.animFrame >= 18.0f) : (in.hitDamage <= 15.4f);
+                fteEmitI(ev, kFtTechGradeEmerald, kFsFair, dunk ? kFsDunk : kFsSweetspot);
+            } else if (in.status != game::kStatusAttackAir) {
+                st.flags &= ~2u;
+            }
+            return;
+        }
+
+        if (in.ftKind == kFtEvalDonkeyKong) {
+            // Air Hand Slap (0x115 / sub 0x3A: 12% sweet vs 5% late vs LandingHeavy ~9-10f lag).
+            if (in.status == game::kStatusSpecialLw && (in.airborne != 0 || in.motionKind == kFteStDkSubAirSlap)) {
+                if (st.phase != 1) { st.phase = 1; st.flags &= ~1u; }
+                if (in.hitDealt != 0 && (st.flags & 1u) == 0u) {
+                    st.flags |= 1u;
+                    const bool sweet = (in.hitSweetspot != 0) || (in.hitDamage >= 8.5f);
+                    fteEmitI(ev, sweet ? kFtTechGradeEmerald : kFtTechGradeGold, kFsHandSlap, sweet ? kFsSweetspot : kFsLate);
+                    return;
+                }
+            } else if (st.phase == 1) {
+                if ((st.flags & 1u) == 0u && (in.status == game::kStatusLanding || fteHasEv(in, game::kStatusLanding))) {
+                    fteEmitI(ev, kFtTechGradeRed, kFsHandSlap, kFsLandLag);
+                }
+                st.phase = 0;
+                st.flags &= ~1u;
+                if (ev.fired) return;
+            }
+            // Giant Punch (0x130: full 0x1E8/0x1ED vs partial 0x1E7/0x1EC vs whiff).
+            if (in.status == kFteStDkGiantPunch) {
+                if (st.subPhase != 1) {
+                    st.subPhase = 1;
+                    st.flags &= ~6u;
+                    if (in.motionKind == kFteStDkSubGpFullG || in.motionKind == kFteStDkSubGpFullA) st.flags |= 2u;
+                }
+                if (in.hitDealt != 0 && (st.flags & 4u) == 0u) {
+                    st.flags |= 4u;
+                    const bool full = ((st.flags & 2u) != 0u) || (in.hitDamage >= 20.0f);
+                    fteEmitI(ev, full ? kFtTechGradeEmerald : kFtTechGradeGold, kFsGiantPunch, full ? kFsFullCharge : kFsPartial);
+                }
+            } else if (st.subPhase == 1) {
+                if ((st.flags & 4u) == 0u) fteEmitI(ev, kFtTechGradeRed, kFsGiantPunch, kFsWhiff);
+                st.subPhase = 0;
+                st.flags &= ~6u;
+            }
+            return;
+        }
+
+        if (in.ftKind == kFtEvalKirby) {
+            // Cutter Dash (0x114 -> 0x129 with LA-Bit[119] / sub 0x3A or 0x51; f24 landing/NIL cancel).
+            if (in.status == kFteStKirbyCutterDash
+                && (in.workBit != 0 || in.motionKind == kFteStKirbySubCdGnd || in.motionKind == kFteStKirbySubCdAir)) {
+                if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame; }
+                return;
+            } else if (st.phase == 1) {
+                const int dt = math::maxi(1, static_cast<int>(in.frame - st.startFrame));
+                if (in.status == game::kStatusWait || in.status == game::kStatusLanding || in.status == game::kStatusFall
+                    || fteHasEv(in, game::kStatusWait)) {
+                    fteEmitGradedI(ev, kFsCutterDash, math::maxi(1, dt - 22), 2, 6, kFsCancel);
+                }
+                st.phase = 0;
+                if (ev.fired) return;
+            }
+            // Slide Kick Bounce (0x115 sub 0x1A -> f22 IASA).
+            if (in.status == game::kStatusSpecialLw && in.motionKind == kFteStKirbySubSlideHit) {
+                if (st.subPhase != 1) { st.subPhase = 1; st.auxFrame = in.frame; }
+            } else if (st.subPhase == 1) {
+                const int dt = static_cast<int>(in.frame - st.auxFrame);
+                if (dt >= 20 && dt <= 30 && in.status != game::kStatusFall && in.status != game::kStatusWait) {
+                    fteEmitGradedI(ev, kFsSlideKick, dt + 1, 22, 24, kFsIasa);
+                }
+                st.subPhase = 0;
+            }
+            return;
+        }
+
+        // Pikachu (0x07): QAC (0x118 w/ RA-Bit[28] f1-7 cancel vs 24f lag) + 2-Zip Edge Cancel + Up-Smash (18/13/7%).
+        if (in.status == kFteStPikachuQacEnd) {
+            if (st.phase != 1) {
+                st.phase = 1;
+                st.startFrame = in.frame;
+                st.flags = (in.workBit != 0) ? 1u : 0u;
+            } else if (in.workBit != 0) {
+                st.flags |= 1u;
+            }
+            return;
+        } else if (st.phase == 1) {
+            const int dt = math::maxi(1, static_cast<int>(in.frame - st.startFrame));
+            const bool isQac = ((st.flags & 1u) != 0u);
+            if (isQac) {
+                if (in.status == game::kStatusLandingFallSpecial || in.status == game::kStatusFallSpecial) {
+                    fteEmitI(ev, kFtTechGradeRed, kFsQac, kFs24fLag);
+                } else if (dt <= 12) {
+                    fteEmitGradedI(ev, kFsQac, dt, 2, 5, kFsCancel);
+                }
+            } else if (in.status == game::kStatusFall && in.airborne != 0) {
+                fteEmitI(ev, kFtTechGradeEmerald, kFsQac, kFsEdgeCancel);
+            }
+            st.phase = 0;
+            st.flags = 0;
+            if (ev.fired) return;
+        }
+        if (in.status == game::kStatusAttackHi4 && in.hitDealt != 0 && (st.flags & 2u) == 0u) {
+            st.flags |= 2u;
+            const bool sweet = (in.hitSweetspot != 0) || (in.hitDamage >= 15.0f);
+            const bool mid = !sweet && (in.hitDamage >= 10.0f);
+            fteEmitI(ev, sweet ? kFtTechGradeEmerald : (mid ? kFtTechGradeGold : kFtTechGradeRed),
+                     kFsUpSmash, sweet ? kFsSweetspot : (mid ? kFsMid : kFsSourspot));
+        } else if (in.status != game::kStatusAttackHi4) {
+            st.flags &= ~2u;
+        }
+    }
+
+    // 13. Newly Promoted Roster Group B: Bowser/Giga Bowser (0x0B/0x30), Wario/Wario-Man (0x15/0x31), Dedede (0x20).
+    TM_FTE_FN void fteEvalPromotedB(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
+    {
+        if (in.ftKind == kFtEvalBowser || in.ftKind == kFtEvalGigaBowser) {
+            const bool isGiga = (in.ftKind == kFtEvalGigaBowser);
+            // Fortress Hog: 0x117 -> 0x118 -> 0x73/0x74 ledge snap.
+            if (in.status == kFteStBowserFortressGnd) {
+                st.phase = 1;
+            } else if (in.status == kFteStBowserFortressAir && st.phase == 1) {
+                st.phase = 2;
+            } else if (st.phase == 2) {
+                if (in.status == game::kStatusCliffCatchMove || in.status == game::kStatusCliffCatch
+                    || fteHasEv(in, game::kStatusCliffCatchMove)) {
+                    fteEmitI(ev, kFtTechGradeEmerald, kFsFortressHog, kFsLedgeSnap);
+                }
+                st.phase = 0;
+                if (ev.fired) return;
+            } else {
+                st.phase = 0;
+            }
+            // Koopa Klaw: 0x11C -> 0x11E grab, 0x11C slash hit, and Bowser-only 0x121 sub 0x1B Air Hop.
+            if (in.status == kFteStBowserKlawGrab && st.prevStatus != kFteStBowserKlawGrab) {
+                fteEmitI(ev, kFtTechGradeEmerald, kFsKoopaKlaw, kFsGrab);
+                return;
+            }
+            if (in.status == kFteStBowserKlawStart && in.hitDealt != 0 && (st.flags & 1u) == 0u) {
+                st.flags |= 1u;
+                fteEmitI(ev, kFtTechGradeGold, kFsKoopaKlaw, kFsSlash);
+                return;
+            }
+            if (in.status != kFteStBowserKlawStart) st.flags &= ~1u;
+            if (!isGiga && in.status == kFteStBowserKlawThrow && in.motionKind == kFteStBowserSubAirHop
+                && in.vy >= 1.5f && (st.flags & 2u) == 0u) {
+                st.flags |= 2u;
+                fteEmitI(ev, kFtTechGradeEmerald, kFsKoopaKlaw, kFsAirHop);
+            } else if (in.status != kFteStBowserKlawThrow) {
+                st.flags &= ~2u;
+            }
+            return;
+        }
+
+        if (in.ftKind == kFtEvalWario || in.ftKind == kFtEvalWarioMan) {
+            const bool isMan = (in.ftKind == kFtEvalWarioMan);
+            // Shoulder Bash: 0x12C -> 0x126 JC, Wario-Man 0x12C -> 0x123 Squat Cancel, & hit sweetspot.
+            if (in.status == kFteStWarioShoulderBash) {
+                if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame; st.flags &= ~1u; }
+                if (in.hitDealt != 0 && (st.flags & 1u) == 0u) {
+                    st.flags |= 1u;
+                    const float sweetThresh = isMan ? 22.0f : 16.0f;
+                    const bool sweet = (in.hitSweetspot != 0) || (in.hitDamage >= sweetThresh);
+                    fteEmitI(ev, sweet ? kFtTechGradeEmerald : kFtTechGradeGold, kFsShoulderBash, sweet ? kFsSweetspot : kFsHit);
+                    return;
+                }
+            } else if (st.phase == 1) {
+                const int dt = math::maxi(1, static_cast<int>(in.frame - st.startFrame));
+                if (in.status == kFteStWarioShoulderJc) {
+                    fteEmitGradedI(ev, kFsShoulderBash, dt, 8, 14, kFsJc);
+                } else if (isMan && in.status == kFteStWarioManSquatCancel) {
+                    fteEmitI(ev, kFtTechGradeEmerald, kFsShoulderBash, kFsSquatCancel);
+                }
+                st.phase = 0;
+                st.flags &= ~1u;
+                if (ev.fired) return;
+            }
+            // Dair Bounce: sub 0x1E5 -> f23 IASA (Wario) / f11 IASA (Wario-Man).
+            if (in.status == game::kStatusAttackAir && in.motionKind == kFteStWarioSubDairBounce) {
+                if (st.subPhase != 1) { st.subPhase = 1; st.auxFrame = in.frame; }
+            } else if (st.subPhase == 1) {
+                const int dt = static_cast<int>(in.frame - st.auxFrame);
+                const int iasa = isMan ? 11 : 23;
+                if (dt >= iasa - 2 && dt <= iasa + 6 && in.status != game::kStatusFall && in.status != game::kStatusWait) {
+                    fteEmitGradedI(ev, kFsDairBounce, dt + 1, iasa, iasa + 2, kFsIasa);
+                }
+                st.subPhase = 0;
+            }
+            return;
+        }
+
+        // King Dedede (0x20): Waddle Dash (0x21 -> 0x129 + |vx| speed carry) & Super Jump Cancel (0x12A -> 0x12E -> ledge).
+        if (in.status == game::kStatusEscapeAir) {
+            if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame; }
+        } else if (st.phase == 1) {
+            if (in.status == kFteStDededeWaddleToss || fteHasEv(in, kFteStDededeWaddleToss)) {
+                const float avx = math::absf(in.vx);
+                const int pct = math::clampi(static_cast<int>((avx * 100.0f) / 2.20f + 0.5f), 0, 199);
+                fteEmitPctI(ev, avx >= 1.8f ? kFtTechGradeEmerald : kFtTechGradeGold, kFsWaddleDash, pct, kFsPctSpeed);
+            }
+            st.phase = 0;
+            if (ev.fired) return;
+        }
+        if (in.status == kFteStDededeSuperJumpRise) {
+            st.subPhase = 1;
+        } else if (in.status == kFteStDededeSuperJumpCancel && st.subPhase == 1) {
+            st.subPhase = 2;
+        } else if (st.subPhase == 2) {
+            if (in.status == game::kStatusCliffCatchMove || in.status == game::kStatusCliffCatch
+                || fteHasEv(in, game::kStatusCliffCatchMove)) {
+                fteEmitI(ev, kFtTechGradeEmerald, kFsSuperJump, kFsLedgeSnap);
+            }
+            st.subPhase = 0;
+        } else {
+            st.subPhase = 0;
+        }
+    }
+
     // Main per-frame step evaluator. Returns a structured 2-line OSD event.
     // Never emits universal techs (Wavedash, RAR, DACUS, B-Reverse) or "Count:".
     TM_FTE_FN FighterTechEvent fighterTechEvalStep(FighterTechEvalState& st, const FighterTechEvalInput& in)
@@ -900,6 +1735,10 @@ namespace extra {
         FighterTechEvent ev;
         memset(&ev, 0, sizeof(ev));
         if (!fighterHasUniqueTech(in.ftKind) || in.outOfPlay != 0 || in.status == game::kStatusDead || in.hitstun > 0) {
+            if (in.ftKind == kFtEvalSnake && in.outOfPlay == 0 && in.status != game::kStatusDead
+                && st.prevWorkBit2 != 0 && in.workBit2 == 0 && in.airborne != 0) {
+                fteEmitI(ev, kFtTechGradeEmerald, kFsCypher, kFsRefreshed);
+            }
             if (st.lastFtKind != static_cast<s16>(in.ftKind) || in.outOfPlay != 0 || in.status == game::kStatusDead) {
                 fighterTechEvalReset(st);
                 st.lastFtKind = static_cast<s16>(in.ftKind);
@@ -908,17 +1747,18 @@ namespace extra {
                 st.subPhase = 0;
             }
             st.prevStatus = in.status;
+            st.prevWorkBit2 = in.workBit2;
             return ev;
         }
         if (st.lastFtKind != static_cast<s16>(in.ftKind)) { fighterTechEvalReset(st); st.lastFtKind = static_cast<s16>(in.ftKind); }
 
-        // Compact 50-byte archetype table (1..9, 16 archetypes, 10..15 classic signatures) avoids sparse jump tables.
+        // Compact 50-byte archetype table covering all 45/45 playable P+ 3.2.1b fighters.
         static const u8 kArch[50] = {
-            0,  0,  6,  5,  3,  0,  1,  0,  13, 11, // 0x00..0x09 (Link=6, Samus=5, Yoshi=3, Fox=1, Luigi=13, Falcon=11)
-            3,  0,  2,  8,  8,  9,  9,  10, 15, 1,  // 0x0A..0x13 (Ness=3, Peach=2, Zelda/Sheik=8, ICs=9, Marth=10, G&W=15, Falco=1)
-            2,  0,  7,  7,  6,  16, 3,  6,  0,  7,  // 0x14..0x1D (Ganon=2, MK/Pit=7, ZSS=6, Olimar=16, Lucas=3, Diddy=6, Charizard=7)
-            4,  6,  0,  7,  7,  6,  0,  12, 2,  10, // 0x1E..0x27 (Squirtle=4, Ivy=6, Lucario/Ike=7, ROB=6, Puff=12, Mewtwo=2, Roy=10)
-            0,  6,  0,  0,  1,  7,  14, 7,  0,  0   // 0x28..0x31 (TL=6, Wolf=1, Knux=7, Snake=14, Sonic=7)
+            17, 17,  6,  5,  3, 17,  1, 17, 13, 11, // 0x00..0x09 (Mario/DK/Kirby/Pika=17, Link=6, Samus=5, Yoshi=3, Fox=1, Luigi=13, Falcon=11)
+             3, 18,  2,  8,  8,  9,  9, 10, 15,  1, // 0x0A..0x13 (Ness=3, Bowser=18, Peach=2, Zelda/Sheik=8, ICs=9, Marth=10, G&W=15, Falco=1)
+             2, 18,  7,  7,  6, 16,  3,  6,  0,  7, // 0x14..0x1D (Ganon=2, Wario=18, MK/Pit=7, ZSS=6, Olimar=16, Lucas=3, Diddy=6, Charizard=7)
+             4,  6, 18,  7,  7,  6,  0, 12,  2, 10, // 0x1E..0x27 (Squirtle=4, Ivy=6, Dedede=18, Lucario/Ike=7, ROB=6, Puff=12, Mewtwo=2, Roy=10)
+             0,  6,  0,  0,  1,  7, 14,  7, 18, 18  // 0x28..0x31 (TL=6, Wolf=1, Knux=7, Snake=14, Sonic=7, GigaBowser/WarioMan=18)
         };
         const u8 arch = (in.ftKind >= 0 && in.ftKind < 50) ? kArch[in.ftKind] : 0u;
         if (arch == 1u) fteEvalSpacie(st, in, ev);
@@ -931,8 +1771,11 @@ namespace extra {
         else if (arch == 8u) fteEvalZeldaSheik(st, in, ev);
         else if (arch == 9u) fteEvalIceClimbers(st, in, ev);
         else if (arch == 16u) fteEvalOlimar(st, in, ev);
+        else if (arch == 17u) fteEvalPromotedA(st, in, ev);
+        else if (arch == 18u) fteEvalPromotedB(st, in, ev);
         else if (arch >= 10u) fteEvalClassicSignature(st, in, ev, static_cast<u8>(arch - 10u));
         st.prevStatus = in.status;
+        st.prevWorkBit2 = in.workBit2;
         return ev;
     }
 #undef TM_FTE_FN

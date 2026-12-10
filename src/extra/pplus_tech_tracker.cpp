@@ -1,5 +1,6 @@
 #include "extra/pplus_tech_tracker.h"
 
+#include <gm/gm_global.h>
 #include <so/item/so_item_manage_module_impl.h>
 #include <so/so_module_accesser.h>
 #include <so/work/so_work_manage_module_impl.h>
@@ -10,6 +11,7 @@
 #include "extra/menu_descriptions.h"
 #include "extra/net_alloc.h"
 #include "extra/slideoff_grab_eval.h"
+#include "extra/stage_geom.h"
 #include "main/game/tracker.h"
 #include "main/settings.h"
 #include "main/ui/osd.h"
@@ -84,20 +86,22 @@ namespace extra {
 
 #ifndef TM_MODULE_EXTRA
         static const char kTechMenuNames[] =
-            "\0JC Shine\0Float Cancel\0Hover / TP\0DJC / Parry\0DJC / PSI\0Shellshift\0"
-            "Beam / Tether\0SWD / Zair\0Bomb AGT\0Banana AGT\0Gyro AGT\0Zair / Tether\0"
-            "ASC\0Quick Draw JC\0Glide Cancel\0Wall Climb\0Needle / Trans\0IC Desync\0"
-            "Tipper\0Sweetspot\0Sweet Knee\0Rest\0Misfire\0Cypher Cancel\0Judge\0Spin Dash JC\0Pluck & Whistle";
+            "\0JC Shine\0Float Cancel\0Hover & Teleport\0DJC & Armor\0PSI & DJC\0Shellshift\0"
+            "Beam & Whip\0SWD & Missiles\0Bomb AGT\0Banana AGT\0Boost & Gyro\0Flip & Tether\0"
+            "ASC\0Quick Draw JC\0Glide Cancel\0Glide & Climb\0Farore & Kicks\0IC Desync\0"
+            "Tipper\0Hilt Sweetspot\0Sweet Knee\0Rest & Sing\0Misfire\0Cypher & C4\0Judge & Brake\0Spinshot\0"
+            "Pluck & Whistle\0Up-B Wall Jump\0Giant Punch\0Cutter Dash\0QAC\0Fortress Hog\0"
+            "Shoulder Bash\0Waddle Dash\0Needle Cancel\0Glide Turn\0Float & Volley";
 #endif
 
         const char* uniqueFighterMenuLabel(int ftKind)
         {
             static const u8 kIdx[50] = {
-                0,  0,  9,  8,  4,  0,  1,  0,  23, 21, // 0x00..0x09 (Link=9, Samus=8, Yoshi=4, Fox=1, Luigi=23, Falcon=21)
-                5,  0,  2,  17, 17, 18, 18, 19, 25, 1,  // 0x0A..0x13 (Ness=5, Peach=2, Zelda/Sheik=17, ICs=18, Marth=19, G&W=25, Falco=1)
-                2,  0,  15, 15, 12, 27, 5,  10, 0,  15, // 0x14..0x1D (Ganon=2, MK=15, Pit=15, ZSS=12, Olimar=27, Lucas=5, Diddy=10, Charizard=15)
-                6,  7,  0,  13, 14, 11, 0,  22, 3,  20, // 0x1E..0x27 (Squirtle=6, Ivy=7, Lucario=13, Ike=14, ROB=11, Puff=22, Mewtwo=3, Roy=20)
-                0,  9,  0,  0,  1,  16, 24, 26, 0,  0   // 0x28..0x31 (TL=9, Wolf=1, Knux=16, Snake=24, Sonic=26)
+                28, 29,  9,  8,  4, 30,  1, 31, 23, 21, // 0x00..0x09 (Mario=28, DK=29, Link=9, Samus=8, Yoshi=4, Kirby=30, Fox=1, Pika=31, Luigi=23, Falcon=21)
+                 5, 32,  2, 17, 35, 18, 18, 19, 25,  1, // 0x0A..0x13 (Ness=5, Bowser=32, Peach=2, Zelda=17, Sheik=35, ICs=18, Marth=19, G&W=25, Falco=1)
+                37, 33, 15, 15, 12, 27,  5, 10,  0, 36, // 0x14..0x1D (Ganon=37, Wario=33, MK/Pit=15, ZSS=12, Olimar=27, Lucas=5, Diddy=10, Charizard=36)
+                 6,  7, 34, 13, 14, 11,  0, 22,  3, 20, // 0x1E..0x27 (Squirtle=6, Ivy=7, Dedede=34, Lucario=13, Ike=14, ROB=11, Puff=22, Mewtwo=3, Roy=20)
+                 0,  9,  0,  0,  1, 16, 24, 26, 32, 33  // 0x28..0x31 (TL=9, Wolf=1, Knux=16, Snake=24, Sonic=26, GigaBowser=32, WarioMan=33)
             };
             if (ftKind < 0 || ftKind >= 50 || kIdx[ftKind] == 0)
             {
@@ -272,8 +276,14 @@ namespace extra {
                 }
             }
             in.guardDamage = (t->cur.status == game::kStatusGuardDamage) ? 1 : 0;
+            in.jumpGroupOpen = ((t->cur.groups & ((1u << game::kGroupGroundJump) | (1u << game::kGroupAirJumpAerial))) != 0u) ? 1 : 0;
+            if (ss.damage > net->prevDamage[i])
+            {
+                in.selfDamageDelta = ss.damage - net->prevDamage[i];
+            }
             in.lr = ss.lrSign;
             in.vx = ss.vx;
+            in.animFrame = 0.0f;
             if (ss.hasBody)
             {
                 in.x = ss.body.x;
@@ -281,19 +291,32 @@ namespace extra {
                 in.vy = ss.body.vy;
                 in.stickX = ss.body.stickX;
                 in.stickY = ss.body.stickY;
+                in.animFrame = static_cast<float>(ss.body.motionFrame + 1);
+                in.lCancel = ss.body.lCancel > 0 ? 1 : 0;
             }
             if (ss.work != NULL)
             {
-                // Compact 44 B lookup replaces a 168 B MWCC .data jump table over sparse ftKind IDs.
-                // mode: 0=LA-Bit, 1=RA-Bit, 2=LA-Basic, 3=LA-Float
+                // Compact lookup avoids MWCC .data jump tables over sparse ftKind IDs.
+                // mode: 0=LA-Bit->workBit, 1=RA-Bit->workBit, 2=LA-Basic->workInt, 3=LA-Float->workFloat,
+                //       4=LA-Bit->workBit2, 5=RA-Bit->workBit2, 6=LA-Basic->workInt2, 7=RA-Basic->workInt2
                 static const struct { u8 kind; u8 mode; u8 idx; } kWorkSpec[] = {
-                    { kFtEvalPeach,     0u, 62u  },
-                    { kFtEvalMewtwo,    0u, 97u  },
+                    { kFtEvalMario,     0u, 117u },
+                    { kFtEvalMario,     4u, 113u },
+                    { kFtEvalKirby,     0u, 119u },
+                    { kFtEvalPikachu,   1u, 28u  },
                     { kFtEvalYoshi,     1u, 33u  },
+                    { kFtEvalYoshi,     5u, 17u  },
                     { kFtEvalNess,      1u, 33u  },
+                    { kFtEvalNess,      6u, 55u  },
                     { kFtEvalLucas,     1u, 33u  },
+                    { kFtEvalLucas,     6u, 55u  },
                     { kFtEvalLuigi,     0u, 113u },
                     { kFtEvalLuigi,     2u, 91u  },
+                    { kFtEvalFalcon,    6u, 67u  },
+                    { kFtEvalMewtwo,    6u, 98u  },
+                    { kFtEvalIke,       5u, 34u  },
+                    { kFtEvalIke,       7u, 13u  },
+                    { kFtEvalSnake,     4u, 61u  },
                     { kFtEvalLink,      2u, 81u  },
                     { kFtEvalToonLink,  2u, 81u  },
                     { kFtEvalDiddy,     2u, 81u  },
@@ -309,14 +332,63 @@ namespace extra {
                         continue;
                     }
                     const u32 idx = kWorkSpec[w].idx;
-                    if (kWorkSpec[w].mode == 0u) in.workBit = ss.work->isFlag(0x12000000u | idx) ? 1 : 0;
-                    else if (kWorkSpec[w].mode == 1u) in.workBit = ss.work->isFlag(0x22000000u | idx) ? 1 : 0;
-                    else if (kWorkSpec[w].mode == 2u) in.workInt = ss.work->getInt(0x10000000u | idx);
-                    else in.workFloat = ss.work->getFloat(0x11000000u | idx);
+                    const u8 md = kWorkSpec[w].mode;
+                    if (md == 0u) in.workBit = ss.work->isFlag(0x12000000u | idx) ? 1 : 0;
+                    else if (md == 1u) in.workBit = ss.work->isFlag(0x22000000u | idx) ? 1 : 0;
+                    else if (md == 2u) in.workInt = ss.work->getInt(0x10000000u | idx);
+                    else if (md == 3u) in.workFloat = ss.work->getFloat(0x11000000u | idx);
+                    else if (md == 4u) in.workBit2 = ss.work->isFlag(0x12000000u | idx) ? 1 : 0;
+                    else if (md == 5u) in.workBit2 = ss.work->isFlag(0x22000000u | idx) ? 1 : 0;
+                    else if (md == 6u) in.workInt2 = ss.work->getInt(0x10000000u | idx);
+                    else in.workInt2 = ss.work->getInt(0x20000000u | idx);
+                }
+            }
+            if (ftKind == kFtEvalSamus && ss.hasBody)
+            {
+                float bestSq = 1.0e12f;
+                for (int j = 0; j < game::kMaxTracked; j++)
+                {
+                    const ExtraSlotSnap& os = snap->slots[j];
+                    if (j == i || !os.valid || os.tracked == NULL || os.tracked->playerNo == t->playerNo
+                        || os.tracked->partner || !os.hasBody || os.outOfPlay != 0)
+                    {
+                        continue;
+                    }
+                    const float dx = os.body.x - in.x;
+                    const float dy = os.body.y - in.y;
+                    const float dSq = dx * dx + dy * dy;
+                    if (dSq < bestSq)
+                    {
+                        bestSq = dSq;
+                        in.hasOpp = 1;
+                        in.oppX = os.body.x;
+                        in.oppY = os.body.y;
+                    }
+                }
+            }
+            if ((ftKind == kFtEvalNess || ftKind == kFtEvalLucas)
+                && t->cur.status == kFteStPsiPktRocket && ss.hasBody)
+            {
+                StageGeometry geom;
+                if (queryStageGeometry(geom, false, false) && geom.hasLedges)
+                {
+                    const float dl = math::absf(geom.leftLedge.x - in.x);
+                    const float dr = math::absf(geom.rightLedge.x - in.x);
+                    in.hasLedge = 1;
+                    in.ledgeX = dl <= dr ? geom.leftLedge.x : geom.rightLedge.x;
+                    in.ledgeY = dl <= dr ? geom.leftLedge.y : geom.rightLedge.y;
                 }
             }
             if (ftKind == kFtEvalPopo || ftKind == kFtEvalNana)
             {
+                if (game::isRam(g_GameGlobal) && game::isRam(g_GameGlobal->m_modeMelee)
+                    && t->playerNo >= 0 && t->playerNo < game::kMaxFighters)
+                {
+                    if (g_GameGlobal->m_modeMelee->m_playersInitData[t->playerNo].m_characterKind == 0x11)
+                    {
+                        in.isSopo = 1;
+                    }
+                }
                 for (int j = 0; j < game::kMaxTracked; j++)
                 {
                     const ExtraSlotSnap& ps = snap->slots[j];
@@ -324,6 +396,9 @@ namespace extra {
                     {
                         in.hasPartner = 1;
                         in.partnerStatus = ps.tracked->cur.status;
+                        in.partnerHurt = (ps.tracked->cur.hitstun > 0 || ps.tracked->cur.status == game::kStatusDamage
+                                          || ps.tracked->cur.status == game::kStatusDamageAir
+                                          || ps.tracked->cur.status == game::kStatusDamageFly) ? 1 : 0;
                         in.partnerGrabbed = (ps.tracked->cur.status == game::kStatusCatchPull
                                              || ps.tracked->cur.status == game::kStatusCatchWait
                                              || ps.tracked->cur.status == game::kStatusThrow) ? 1 : 0;
@@ -344,6 +419,10 @@ namespace extra {
                 in.events[k].status = t->events[k].status;
                 in.events[k].prev = t->events[k].prev;
                 in.events[k].motionKind = t->events[k].motionKind;
+                if (t->events[k].status == game::kStatusLandingAttackAir && t->events[k].lCancel > 0)
+                {
+                    in.lCancel = 1;
+                }
             }
 
             FighterTechEvent ev = fighterTechEvalStep(net->eval[i], in);
