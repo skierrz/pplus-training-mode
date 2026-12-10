@@ -131,7 +131,7 @@ namespace layout {
     static const float kLegendCap = 9.0f;
 
     static const float kCellW = 11.5f;
-    static const float kCellGap = 1.5f;
+    static const float kCellGap = 2.0f;
     static const float kKeySwatch = 7.5f;
     static const float kKeyCap = 9.0f;
 
@@ -465,7 +465,7 @@ namespace layout {
     static const float kPsaWidth = 218.0f;
     static const float kPsaHeight = 108.0f;
     static const float kAdaptiveHudWidth = kRightColWidth;
-    static const float kAdaptiveHudHeight = 55.0f;
+    static const float kAdaptiveHudHeight = 16.0f;
 
     inline Box psaInspectorBox(const Box& band, int viewerSlots, bool hasCompass, bool wide, float infoBottom = 0.0f)
     {

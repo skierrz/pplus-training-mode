@@ -306,13 +306,13 @@ namespace extra {
             {
                 count = kDrillFreePips;
             }
-            float step = totalW / static_cast<float>(count);
             float gap = (count > 10 ? 1.0f : 2.0f) * s_rt.xs;
-            float pw = step - gap;
+            float pw = (totalW - static_cast<float>(count - 1) * gap) / static_cast<float>(count);
             if (pw < 1.0f)
             {
                 pw = 1.0f;
             }
+            float step = pw + gap;
             for (int k = 0; k < count && k < kDrillMaxSetReps; k++, x += step)
             {
                 u8 p = pips[k];
@@ -1155,8 +1155,8 @@ namespace extra {
             }
 
             // Frameless Stadium Scoreboard Ribbon matching BTT Results (2px CRT-safe rules, zero menu chrome).
-            const float ribY = 138.0f + yOff;
-            const float ribH = 188.0f;
+            const float ribY = 150.0f + yOff;
+            const float ribH = 160.0f;
             const float statTop = ribY + 114.0f;
             const float colSpan = 360.0f * xs;
             const float colLeft = 320.0f - colSpan * 0.5f;
@@ -1169,8 +1169,8 @@ namespace extra {
             gfx::fillRect(0.0f, ribY + ribH - 2.0f, 640.0f, 2.0f, edgeCol);
             gfx::Rgba ruleCol = scaleAlpha(0xCCCCCC34u, alpha);
             gfx::fillRect(colLeft, statTop - 6.0f, colSpan, 2.0f, ruleCol);
-            gfx::fillRect(colLeft + colW, statTop + 2.0f, 2.0f * xs, 34.0f, ruleCol);
-            gfx::fillRect(colLeft + colW * 2.0f, statTop + 2.0f, 2.0f * xs, 34.0f, ruleCol);
+            gfx::fillRect(colLeft + colW - xs, statTop + 2.0f, 2.0f * xs, 30.0f, ruleCol);
+            gfx::fillRect(colLeft + colW * 2.0f - xs, statTop + 2.0f, 2.0f * xs, 30.0f, ruleCol);
 
             float pipsY = ribY + 84.0f;
             if (!st.newBest)

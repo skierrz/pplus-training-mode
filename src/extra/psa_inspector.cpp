@@ -381,33 +381,33 @@ namespace extra {
             int rowCount = psaSelectDisplayThreads(dbg->threads, shown, kPsaDisplayRows);
             // Only show bottom focus strip when the focused command actually carries decoded arguments.
             bool hasFocus = dbg->focusArgCount > 0u && dbg->focusText[0] != '\0';
-            int fitRows = rowCount > 0 ? rowCount : 1;
+            bool wantFocus = hasFocus && rowCount > 0;
             float maxBh = b.y1 - b.y0;
-            float rowPitch = 12.0f;
-            float rowsTop = 34.0f;
-            float rowsBot = rowsTop + i2fScale(fitRows, rowPitch);
-            float bh = rowsBot + (hasFocus ? 24.0f : 9.0f);
-            if (bh > maxBh)
-            {
-                bh = maxBh;
-            }
-
-            int maxRows = static_cast<int>((bh - rowsTop - (hasFocus ? 24.0f : 6.0f)) / rowPitch);
+            float rowPitch = 13.0f;
+            float rowsTop = 37.0f;
+            float footPad = wantFocus ? 24.0f : 4.5f;
+            int maxRows = static_cast<int>((maxBh - rowsTop - footPad) / rowPitch);
             if (maxRows < 1)
             {
                 maxRows = 1;
             }
             int drawRows = rowCount < maxRows ? rowCount : maxRows;
+            int dispRows = drawRows > 0 ? drawRows : 1;
+            float bh = rowsTop + i2fScale(dispRows, rowPitch) + footPad;
+            if (bh > maxBh)
+            {
+                bh = maxBh;
+            }
             float focusDivY = y + rowsTop + i2fScale(drawRows, rowPitch) + 2.0f;
-            bool drawFocusStrip = hasFocus && rowCount > 0 && (focusDivY + 18.0f <= y + bh);
+            bool drawFocusStrip = wantFocus && (focusDivY + 18.0f <= y + bh);
 
             // Pass 1: all quads (plate + all dividers batched before any text draw).
             drawSmokedPlate(x, y, bw, bh);
             if (stackedUnderInfo)
             {
-                drawPlateDivider(x, y, bw, xs);
+                drawPlateDivider(x, y - 1.0f, bw, xs);
             }
-            drawPlateDivider(x, y + 31.0f, bw, xs);
+            drawPlateDivider(x, y + 33.0f, bw, xs);
             if (drawFocusStrip)
             {
                 drawPlateDivider(x, focusDivY, bw, xs);

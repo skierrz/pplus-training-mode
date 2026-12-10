@@ -112,7 +112,7 @@ namespace extra {
         float inset = 8.0f * xs;
         if (w > 2.0f * inset)
         {
-            gfx::fillRect(x + inset, y, w - 2.0f * inset, 2.0f, fadeRgba(0xCCCCCC2Cu, alpha));
+            gfx::fillRect(x + inset, y, w - 2.0f * inset, 2.0f, fadeRgba(kSmokedDivider, alpha));
         }
     }
 
@@ -146,7 +146,6 @@ namespace extra {
     {
         using namespace ui::layout;
         float xs = xsOf(wide);
-        float barScale = wide ? 0.90f : 1.0f;
         int n = count > 0 ? count : 1;
         Box bar = frameBarBox(n, wide);
         alpha *= osd::fighterOcclusionAlpha(bar.x0, kKeyY, bar.x1, bar.y1 + 11.0f);
@@ -288,11 +287,11 @@ namespace extra {
             drawTotalW = cw > maxCapW ? maxCapW : cw;
         }
 
-        // Cell geometry shared across cells, hit flash, pointer, and end ticks.
-        float gap = (repStrip ? 3.0f : kCellGap) * barScale;
-        float innerPadX = (repStrip ? 4.0f : 2.0f) * barScale;
+        // Unified square-pixel cell grid shared across timing bars and rep strips.
+        float innerPadX = 2.0f * xs;
+        float gap = kCellGap * xs;
         float cellW = (bw - 2.0f * innerPadX - i2f(n - 1) * gap) / i2f(n);
-        if (cellW < 1.5f)
+        if (cellW < 3.0f * xs)
         {
             gap = 1.0f * xs;
             cellW = (bw - 2.0f * innerPadX - i2f(n - 1) * gap) / i2f(n);
@@ -301,8 +300,8 @@ namespace extra {
                 cellW = 1.2f;
             }
         }
-        float cellTop = repStrip ? (bar.y0 + 3.0f) : (bar.y0 + 2.0f);
-        float cellH = repStrip ? (bh - 6.0f) : (bh - 4.0f);
+        float cellTop = bar.y0 + 2.0f;
+        float cellH = bh - 4.0f;
 
         // Determine pointer position (continuous glide when fx->pointerPos >= 0, else integer pointerCell).
         bool drawPtr = false;
@@ -400,8 +399,7 @@ namespace extra {
                             || (rawCol & 0xFFFFFF00u) == (kHudCellEmpty & 0xFFFFFF00u));
             gfx::Rgba col = fadeRgba(isEmpty ? rawCol : (rawCol | 0xFFu), alpha);
             float cx = bar.x0 + innerPadX + i2f(k) * (cellW + gap);
-            gfx::Rgba fillCol = (repStrip && isEmpty) ? fadeRgba(0x262626D0u, alpha) : col;
-            gfx::fillRect(cx, cellTop, cellW, cellH, fillCol);
+            gfx::fillRect(cx, cellTop, cellW, cellH, col);
             if (!repStrip && fx != NULL && fx->flashCell == k && fx->flashAlpha > 0.01f)
             {
                 u32 fa = static_cast<u32>(math::clampFloatToS32(fx->flashAlpha * 185.0f * alpha, 0, 220));
@@ -409,12 +407,12 @@ namespace extra {
             }
         }
 
-        // Crisp flush vertical Landing / Release seam divider centered on the cell gap.
+        // Crisp flush vertical Landing / Release seam divider centered inside the cell gap.
         if (!repStrip && fx != NULL && fx->seamCell > 0 && fx->seamCell < n)
         {
             float sx = bar.x0 + innerPadX + i2f(fx->seamCell) * (cellW + gap) - gap * 0.5f;
-            gfx::fillRect(sx - 1.1f * xs, bar.y0, 2.2f * xs, bh, fadeRgba(0x080808F0u, alpha));
-            gfx::fillRect(sx - 0.6f * xs, cellTop, 1.2f * xs, cellH, fadeRgba(0xF8FCFFFFu, alpha));
+            gfx::fillRect(sx - xs, bar.y0, 2.0f * xs, bh, fadeRgba(0x080808F0u, alpha));
+            gfx::fillRect(sx - 0.5f * xs, cellTop, 1.0f * xs, cellH, fadeRgba(0xF8FCFFFFu, alpha));
         }
 
         const float subBarBot = bar.y1;

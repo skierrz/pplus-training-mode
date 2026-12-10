@@ -358,16 +358,19 @@ namespace ui {
             drawOutlined(cx, cy, capBuf, primCol, outCol, sx, cScale, xs);
         }
 
-        // Chunky individually dark-outlined chronological frame cells in a matte dark trough.
-        float barScale = wide ? 0.90f : 1.0f;
+        // Unified square-pixel chronological frame cells in a matte dark trough.
         gfx::fillRect(bar.x0, bar.y0, barW, barH, troughCol);
-        float gap = layout::kCellGap * barScale;
-        float innerPadX = 2.0f * barScale;
+        float innerPadX = 2.0f * xs;
+        float gap = layout::kCellGap * xs;
         float cellW = (barW - 2.0f * innerPadX - (n - 1) * gap) / n;
-        if (cellW < 1.5f)
+        if (cellW < 3.0f * xs)
         {
             gap = 1.0f * xs;
             cellW = (barW - 2.0f * innerPadX - (n - 1) * gap) / n;
+            if (cellW < 1.2f)
+            {
+                cellW = 1.2f;
+            }
         }
         float cellH = barH - 4.0f;
         for (int k = 0; k < n; k++)
@@ -455,37 +458,45 @@ namespace ui {
             float pw = plate.x1 - plate.x0;
             float ph = plate.y1 - plate.y0;
             float pcx = (plate.x0 + plate.x1) * 0.5f;
-            float maxW = pw - 2.0f * style::kFibTight * xs;
-            // Pass 1: lean monochrome smoked plate + subtle neutral dividers batched before text pass.
+            float maxW = pw - 2.0f * style::kFibGap * xs;
+            // Pass 1: lean monochrome smoked plate + seam-centered neutral dividers batched before text pass.
+            const float cellH = ph / 3.0f;
             gfx::fillRect(plate.x0, plate.y0, pw, ph, style::scaleAlpha(0x10101090u, alpha));
-            gfx::Rgba divCol = style::scaleAlpha(0xCCCCCC2Cu, alpha);
+            gfx::Rgba divCol = style::scaleAlpha(style::kSmokedDivider, alpha);
             for (int r = 1; r < 3; r++)
             {
-                float ry = plate.y0 + 3.0f + r * layout::kDrillPlateRowH;
-                gfx::fillRect(plate.x0 + 8.0f * xs, ry - 1.5f, pw - 16.0f * xs, 2.0f, divCol);
+                float seamY = plate.y0 + r * cellH;
+                gfx::fillRect(plate.x0 + 8.0f * xs, seamY - 1.0f, pw - 16.0f * xs, 2.0f, divCol);
             }
 
-            // Pass 2: crisp 1px drop-shadow labels and values with clear descender clearance.
+            // Pass 2: crisp 1px drop-shadow labels and tabular values symmetrically centered in each cell.
             static const char* const kRowLabels[3] = {"GALINT", "On Ledge", "Angle"};
             const char* rowVals[3] = {galintBuf, ledgeBuf, angleBuf};
             const gfx::Rgba rowCols[3] = {galintCol, style::kHudTextValue, style::kHudTextValue};
-            float lblSc = style::scaleForCap(style::kTypeMicro);
-            float valSc = style::scaleForCap(12.0f);
-            gfx::Rgba lblCol = style::scaleAlpha(0xCCCCCCFFu, alpha);
+            const float kLabelCap = style::kTypeMicro;
+            const float kValueCap = 12.0f;
+            const float kInnerGap = 4.5f;
+            const float kBlockH = kLabelCap + kInnerGap + kValueCap;
+            float lblSc = style::scaleForCap(kLabelCap);
+            float valSc = style::scaleForCap(kValueCap);
+            gfx::Rgba lblCol = style::scaleAlpha(style::kHudTextLabel, alpha);
             gfx::Rgba shCol = style::scaleAlpha(0x000000D4u, alpha);
             for (int r = 0; r < 3; r++)
             {
-                float ry = plate.y0 + 3.0f + r * layout::kDrillPlateRowH;
+                float cellTop = plate.y0 + r * cellH;
+                float blockTop = cellTop + (cellH - kBlockH) * 0.5f;
                 float lw = gfx::textWidth(kRowLabels[r], lblSc);
-                float lx = pcx - lw * 0.5f;
-                float ly = style::textYForCap(ry + 2.5f, lblSc);
-                gfx::textShadow(lx, ly, kRowLabels[r], lblCol, shCol, lblSc, lblSc, xs, 1.0f);
+                float lsx = (lw > maxW && lw > 0.0f) ? (lblSc * maxW / lw) : lblSc;
+                float lx = pcx - (lw > maxW ? maxW : lw) * 0.5f;
+                float ly = style::textYForCap(blockTop, lblSc);
+                gfx::textShadow(lx, ly, kRowLabels[r], lblCol, shCol, lsx, lblSc, xs, 1.0f);
 
-                float vw = gfx::textWidth(rowVals[r], valSc);
+                float vw = gfx::textTabularWidth(rowVals[r], valSc);
                 float sx = (vw > maxW && vw > 0.0f) ? (valSc * maxW / vw) : valSc;
                 float vx = pcx - (vw > maxW ? maxW : vw) * 0.5f;
-                float vy = style::textYForCap(ry + 15.5f, valSc);
-                gfx::textShadow(vx, vy, rowVals[r], style::scaleAlpha(rowCols[r], alpha), shCol, sx, valSc, xs, 1.0f);
+                float vy = style::textYForCap(blockTop + kLabelCap + kInnerGap, valSc);
+                gfx::textTabular(vx + xs, vy + 1.0f, rowVals[r], shCol, sx, valSc);
+                gfx::textTabular(vx, vy, rowVals[r], style::scaleAlpha(rowCols[r], alpha), sx, valSc);
             }
         }
 #endif

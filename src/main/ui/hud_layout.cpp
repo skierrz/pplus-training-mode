@@ -20,12 +20,16 @@ namespace layout {
     {
         float xs = xsOf(wide);
         float barScale = wide ? 0.90f : 1.0f;
-        float cell = kCellW;
-        if (cells * (kCellW + kCellGap) + kCellGap > kBarMaxW)
+        int n = cells > 0 ? cells : 1;
+        float innerPadX = 2.0f * xs;
+        float gap = kCellGap * xs;
+        float cellW = kCellW * barScale;
+        float maxW = kBarMaxW * barScale;
+        float total = 2.0f * innerPadX + n * cellW + (n - 1) * gap;
+        if (total > maxW)
         {
-            cell = (kBarMaxW - kCellGap) / cells - kCellGap;
+            total = maxW;
         }
-        float total = cells * (cell + kCellGap) * barScale + kCellGap * barScale;
         float x0 = 320.0f - total * 0.5f;
         float x1 = 320.0f + total * 0.5f;
         float maxRight = kViewerRight - kViewerWidth * xs - kStepGap;

@@ -879,12 +879,12 @@ namespace ui {
         {
             float divInset = 8.0f * xs;
             gfx::fillRect(left + divInset, top - 1.0f, width - 2.0f * divInset, 2.0f,
-                          style::scaleAlpha(0xFFFFFF38u, occ));
+                          style::scaleAlpha(style::kSmokedDivider, occ));
         }
 
         const game::Tracked* t = game::trackedEntry(ref.entryId);
         float scale = style::scaleForCap(kCap[size]);
-        float inset = 7.0f * xs;
+        float inset = 8.0f * xs;
         float maxW = width - 2.0f * inset;
         float capTop = top + 6.0f;
         float tx = left + inset;
