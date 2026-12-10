@@ -59,7 +59,8 @@ namespace extra {
         kFteStSonicSpinJump = 0x122, kFteStSonicSpinHold = 0x124, kFteStKnucklesWall1 = 0x117,
         kFteStKnucklesWall2 = 0x11C, kFteStZeldaEmerge = 0x11B, kFteStSheikNeedleLoop = 0x117,
         kFteStSheikNeedleThrow = 0x118, kFteStSheikNeedleCancel = 0x119, kFteStSheikEmerge = 0x11E,
-        kFteStLuigiMisfireLaunch = 0x118, kFteStSnakeCypherHang = 0x117, kFteStSnakeCypherCut = 0x118
+        kFteStLuigiMisfireLaunch = 0x118, kFteStSnakeCypherHang = 0x117, kFteStSnakeCypherCut = 0x118,
+        kFteStOlimarPluckStart = 0x1CE, kFteStOlimarAirPluck = 0x1D0
     };
 
     struct FighterTechStatusEv { s16 status; s16 prev; s16 motionKind; };
@@ -111,8 +112,8 @@ namespace extra {
                           | (1u << kFtEvalPopo) | (1u << kFtEvalNana) | (1u << kFtEvalMarth)
                           | (1u << kFtEvalGameWatch) | (1u << kFtEvalFalco) | (1u << kFtEvalGanondorf)
                           | (1u << kFtEvalMetaKnight) | (1u << kFtEvalPit) | (1u << kFtEvalZss)
-                          | (1u << kFtEvalLucas) | (1u << kFtEvalDiddy) | (1u << kFtEvalCharizard)
-                          | (1u << kFtEvalSquirtle) | (1u << kFtEvalIvysaur),
+                          | (1u << kFtEvalOlimar) | (1u << kFtEvalLucas) | (1u << kFtEvalDiddy)
+                          | (1u << kFtEvalCharizard) | (1u << kFtEvalSquirtle) | (1u << kFtEvalIvysaur),
         kFtUniqueMaskHi = (1u << (kFtEvalLucario - 32)) | (1u << (kFtEvalIke - 32)) | (1u << (kFtEvalRob - 32))
                           | (1u << (kFtEvalJigglypuff - 32)) | (1u << (kFtEvalMewtwo - 32))
                           | (1u << (kFtEvalRoy - 32)) | (1u << (kFtEvalToonLink - 32))
@@ -128,7 +129,7 @@ namespace extra {
 
     // Returns true ONLY for fighters with a real character-specific detector.
     // Returns false honestly for Mario, DK, Kirby, Pikachu, Bowser, Wario,
-    // Olimar, Dedede, Giga Bowser, Wario-Man, and non-playable IDs.
+    // Dedede, Giga Bowser, Wario-Man, and non-playable IDs.
     TM_FTE_FN bool fighterHasUniqueTech(int ftKind)
     {
         if (ftKind < 0 || ftKind > 0x31) return false;
@@ -169,7 +170,7 @@ namespace extra {
         kFsSour, kFsSourKnee, kFsSourspot, kFsSpinDashJc, kFsSpinshot, kFsSweetAngle, kFsSweetKnee, kFsSweetspot,
         kFsTeleport, kFsTether, kFsTight, kFsTipper, kFsTransformIasa, kFsTriggered, kFsTurnaround, kFsUpBSweet,
         kFsValid, kFsWallClimb, kFsWeak, kFsWhiff, kFsWithdrawJc, kFsWrongWay, kFsYoshiParry, kFsZair,
-        kFsF, kFsSwdPerf
+        kFsF, kFsSwdPerf, kFs0fLand, kFs4fLag, kFsPluckCancel, kFsPluckNil, kFsWhistleIasa
     };
 
 #ifndef TM_MODULE_EXTRA
@@ -186,7 +187,7 @@ namespace extra {
         "Sour\0Sour Knee\0Sourspot\0Spin Dash JC\0Spinshot\0Sweet Angle\0Sweet Knee\0Sweetspot\0"
         "Teleport\0Tether\0Tight\0Tipper\0Transform IASA\0Triggered\0Turnaround\0Up-B Sweet\0"
         "Valid\0Wall Climb\0Weak\0Whiff\0Withdraw JC\0Wrong Way\0Yoshi Parry\0Zair\0"
-        "f\0f41/42 Perfect";
+        "f\0f41/42 Perfect\0" "0f Land\0" "4f Lag\0Pluck Cancel\0Pluck NIL\0Whistle IASA";
 #endif
 
 #ifdef __MWERKS__
@@ -850,6 +851,48 @@ namespace extra {
         }
     }
 
+    // 11. Olimar (0x19): Air Pluck NIL (0x1D0), Ground Pluck Edge-Cancel (0x1CE), and Whistle IASA (0x115 f12).
+    // Verified against P+ 3.2.1b FitPikmin.pac, FitPikminMotionEtc.pac, ft_pikmin.rel, and MoveDef/Misc.asm.
+    TM_FTE_FN void fteEvalOlimar(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
+    {
+        if (st.phase == 1u && in.status != game::kStatusSpecialN) {
+            if ((in.status == game::kStatusWait || fteHasEv(in, game::kStatusWait)) && in.airborne == 0) {
+                fteEmitI(ev, kFtTechGradeEmerald, kFsPluckNil, kFs0fLand);
+            } else if (in.status == game::kStatusLanding || in.status == game::kStatusLandingLight
+                       || fteHasEv(in, game::kStatusLanding)) {
+                fteEmitI(ev, kFtTechGradeRed, kFsPluckNil, kFs4fLag);
+            }
+            st.phase = 0u;
+        } else if (st.phase == 2u && in.status != game::kStatusSpecialN) {
+            const int dt = static_cast<int>(in.frame - st.startFrame);
+            if ((in.status == game::kStatusFall || fteHasEv(in, game::kStatusFall) || in.airborne != 0)
+                && dt >= 1 && dt <= 9) {
+                fteEmitI(ev, kFtTechGradeEmerald, kFsPluckCancel, kFsEdgeCancel);
+            }
+            st.phase = 0u;
+        } else if (st.phase == 3u && in.status != game::kStatusSpecialLw) {
+            const int dt = static_cast<int>(in.frame - st.startFrame);
+            const bool passive = (in.status == game::kStatusWait || in.status == game::kStatusFall
+                                  || in.status == game::kStatusCliffCatch || in.status == game::kStatusCliffCatchMove);
+            if (!passive && dt >= 11 && dt <= 18) {
+                fteEmitGradedI(ev, kFsWhistleIasa, dt + 1, 12, 14, kFsIasa);
+            }
+            st.phase = 0u;
+        }
+
+        if (in.status == game::kStatusSpecialN) {
+            if (in.motionKind == kFteStOlimarAirPluck || (in.motionKind < 0 && in.airborne != 0)) {
+                if (st.phase != 1u) { st.phase = 1u; st.startFrame = in.frame; }
+            } else if (in.motionKind == kFteStOlimarPluckStart) {
+                if (st.phase != 2u) { st.phase = 2u; st.startFrame = in.frame; }
+            } else {
+                st.phase = 0u;
+            }
+        } else if (in.status == game::kStatusSpecialLw) {
+            if (st.phase != 3u) { st.phase = 3u; st.startFrame = in.frame; }
+        }
+    }
+
     // Main per-frame step evaluator. Returns a structured 2-line OSD event.
     // Never emits universal techs (Wavedash, RAR, DACUS, B-Reverse) or "Count:".
     TM_FTE_FN FighterTechEvent fighterTechEvalStep(FighterTechEvalState& st, const FighterTechEvalInput& in)
@@ -869,11 +912,11 @@ namespace extra {
         }
         if (st.lastFtKind != static_cast<s16>(in.ftKind)) { fighterTechEvalReset(st); st.lastFtKind = static_cast<s16>(in.ftKind); }
 
-        // Compact 50-byte archetype table (1..9 archetypes, 10..15 classic signatures) avoids sparse jump tables.
+        // Compact 50-byte archetype table (1..9, 16 archetypes, 10..15 classic signatures) avoids sparse jump tables.
         static const u8 kArch[50] = {
             0,  0,  6,  5,  3,  0,  1,  0,  13, 11, // 0x00..0x09 (Link=6, Samus=5, Yoshi=3, Fox=1, Luigi=13, Falcon=11)
             3,  0,  2,  8,  8,  9,  9,  10, 15, 1,  // 0x0A..0x13 (Ness=3, Peach=2, Zelda/Sheik=8, ICs=9, Marth=10, G&W=15, Falco=1)
-            2,  0,  7,  7,  6,  0,  3,  6,  0,  7,  // 0x14..0x1D (Ganon=2, MK/Pit=7, ZSS=6, Lucas=3, Diddy=6, Charizard=7)
+            2,  0,  7,  7,  6,  16, 3,  6,  0,  7,  // 0x14..0x1D (Ganon=2, MK/Pit=7, ZSS=6, Olimar=16, Lucas=3, Diddy=6, Charizard=7)
             4,  6,  0,  7,  7,  6,  0,  12, 2,  10, // 0x1E..0x27 (Squirtle=4, Ivy=6, Lucario/Ike=7, ROB=6, Puff=12, Mewtwo=2, Roy=10)
             0,  6,  0,  0,  1,  7,  14, 7,  0,  0   // 0x28..0x31 (TL=6, Wolf=1, Knux=7, Snake=14, Sonic=7)
         };
@@ -887,6 +930,7 @@ namespace extra {
         else if (arch == 7u) fteEvalCancelMobility(st, in, ev);
         else if (arch == 8u) fteEvalZeldaSheik(st, in, ev);
         else if (arch == 9u) fteEvalIceClimbers(st, in, ev);
+        else if (arch == 16u) fteEvalOlimar(st, in, ev);
         else if (arch >= 10u) fteEvalClassicSignature(st, in, ev, static_cast<u8>(arch - 10u));
         st.prevStatus = in.status;
         return ev;

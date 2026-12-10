@@ -472,9 +472,17 @@ TEST(olimar_lab, menu_submenu_visibility_scratch_sync_and_storage_roundtrip)
     CHECK_EQ(16, static_cast<int>(menu.pages[ui::pages::P_OLIMAR]->count));
 
     // Edit D-Pad Mode (row 0) -> B+D-Pad Pluck (1), toggle Pull: Red Off (row 1),
-    // set Whistle / Lead (row 6) -> Purple (5), set Pikmin Maturity (row 7) -> Flower (3),
-    // set Start Slot 1 (row 8) -> Purple (5), set Preset D-Up (row 12) -> 2Y + 2P (6).
+    // set Whistle Lead (row 6) -> Purple (5), set Pikmin Maturity (row 7) -> Flower (3),
+    // set Start Slot 1 (row 8) -> Purple (5), set Preset D-Up (row 12) -> 2P + 2W (7) and 1 Yellow (15).
     const ui::Page& oli = *menu.pages[ui::pages::P_OLIMAR];
+    CHECK_STR("Whistle Lead", oli.options[6].name);
+    const char* const* presetLabels = static_cast<const char* const*>(oli.options[12].data);
+    for (int p = 0; p < main::kOlimarPresetCount; p++)
+    {
+        const char* lbl = ui::pages::packedLabelAt(presetLabels, p);
+        REQUIRE(lbl != NULL && lbl[0] != '\0');
+        CHECK(lbl[0] != TM_UNAVAILABLE_LABEL[0]);
+    }
     ui::MenuInput inRight = {0, 0, 0, 1, false, false, false, false};
     ui::MenuInput inLeft = {0, 0, 1, 0, false, false, false, false};
     ui::MenuInput inA = {0, 0, 0, 0, true, false, false, false};
@@ -488,7 +496,7 @@ TEST(olimar_lab, menu_submenu_visibility_scratch_sync_and_storage_roundtrip)
     ui::menuStep(menu, st, inA);
     CHECK_EQ(0x1Eu, static_cast<u32>(extra::olimarEffectivePullMask(main::settings().fighterMechanics)));
 
-    st.cursor[ui::pages::P_OLIMAR] = 6; // Whistle / Lead -> Purple (5)
+    st.cursor[ui::pages::P_OLIMAR] = 6; // Whistle Lead -> Purple (5)
     for (int k = 0; k < 5; k++) ui::menuStep(menu, st, inRight);
     CHECK_EQ(static_cast<int>(main::kPikminPurple),
              static_cast<int>(extra::olimarWhistleColor(main::settings().fighterMechanics)));
@@ -513,8 +521,12 @@ TEST(olimar_lab, menu_submenu_visibility_scratch_sync_and_storage_roundtrip)
     CHECK_EQ(static_cast<int>(main::kOlimarDpadPresets),
              static_cast<int>(extra::olimarDpadMode(main::settings().fighterMechanics)));
     CHECK(oli.options[12].enabled());
-    st.cursor[ui::pages::P_OLIMAR] = 12; // Preset D-Up -> 6 (2Y + 2P)
-    for (int k = 0; k < 6; k++) ui::menuStep(menu, st, inRight);
+    st.cursor[ui::pages::P_OLIMAR] = 12; // Preset D-Up -> all 16 presets reachable (step through 7 "2P + 2W" to 15 "1 Yellow", back to 6)
+    for (int k = 0; k < 7; k++) ui::menuStep(menu, st, inRight);
+    CHECK_EQ(7, static_cast<int>(extra::olimarDpadPreset(main::settings().fighterMechanics, extra::kOliDirUp)));
+    for (int k = 7; k < 15; k++) ui::menuStep(menu, st, inRight);
+    CHECK_EQ(15, static_cast<int>(extra::olimarDpadPreset(main::settings().fighterMechanics, extra::kOliDirUp)));
+    for (int k = 15; k > 6; k--) ui::menuStep(menu, st, inLeft);
     CHECK_EQ(6, static_cast<int>(extra::olimarDpadPreset(main::settings().fighterMechanics, extra::kOliDirUp)));
     st.cursor[ui::pages::P_OLIMAR] = 0; // Switch back to B+D-Pad Pluck (1); preset values persist
     ui::menuStep(menu, st, inLeft);
