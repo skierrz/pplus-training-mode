@@ -1130,10 +1130,9 @@ def sc_olimar_lab(emu, notes):
     _menu_tap(emu, ["START"])
     m_open = OPEN_RE.findall(emu.log_text()[pos:])
     oli_page = int(m_open[-1][0]) if m_open else -1
-    _menu_tap(emu, ["B"])
     _menu_tap(emu, ["START"])
     if oli_page != P_OLIMAR:
-        fails.append(f"olimar menu did not open P_OLIMAR (29): got {oli_page}")
+        fails.append(f"olimar menu did not open P_OLIMAR ({P_OLIMAR}): got {oli_page}")
     notes.append(f"olimar-lab 1b olimar_submenu_page={oli_page}")
 
     found = OLIMAR_FOUND_RE.findall(emu.log_text()[pos_oli:]) or OLIMAR_FOUND_RE.findall(emu.log_text())
