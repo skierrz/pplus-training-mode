@@ -177,15 +177,16 @@ STUB_SRCS   := $(sort $(call rwildcard,src/stub,*.cpp)) $(filter-out src/shared/
 INFO_EXTRA_SRCS := src/main/ui/info_display.cpp src/main/game/status_names.cpp src/main/ui/ledgedash_hud.cpp \
                    src/main/ui/debug_overlay.cpp \
                    src/main/ui/menu_draw.cpp src/main/ui/pages/page_strings.cpp \
-                   src/main/ui/match_hud.cpp src/main/lab_menu_driver.cpp \
+                   src/main/ui/match_hud.cpp \
                    src/main/game/ready_go_skip.cpp \
                    src/main/storage/recording_file.cpp src/main/cpu/script_source.cpp \
                    src/main/game/replay_takeover.cpp \
                    src/main/record/slots.cpp
-EXTRA2_MAIN_SRCS := src/main/record/hud.cpp src/main/ui/settings_modal.cpp src/main/game/code_menu.cpp
+EXTRA2_MAIN_SRCS := src/main/lab_menu_driver.cpp src/main/record/hud.cpp src/main/ui/settings_modal.cpp \
+                    src/main/game/code_menu.cpp
 MAIN_MOVED_SRCS :=
 MAIN_SRCS   := $(filter-out $(INFO_EXTRA_SRCS) $(EXTRA2_MAIN_SRCS),$(sort $(call rwildcard,src/main,*.cpp))) $(MAIN_MOVED_SRCS) \
-               $(filter-out src/shared/per_char_bests.cpp,$(SHARED_SRCS))
+               $(filter-out src/shared/per_char_bests.cpp,$(SHARED_SRCS)) src/shared/game/menu_sound.cpp
 # The menu module draws with the main module's 2D helpers and reads the SD
 # card with its file helpers, compiled again from where they live.
 MENU_SRCS   := $(sort $(call rwildcard,src/menu,*.cpp)) src/main/gfx/draw.cpp src/main/gfx/text.cpp \
@@ -209,7 +210,7 @@ EXTRA2_CORE_SRCS := src/extra/curated_menu.cpp src/extra/character_rng.cpp \
 # out of match for headroom, and the destructor chain every module needs.
 EXTRA_SRCS  := $(filter-out $(MAIN_MOVED_SRCS) $(EXTRA2_CORE_SRCS) src/extra/challenge_backends.cpp src/extra/attack_editor.cpp src/extra/move_framedata.cpp src/extra/scenario_presets_core.cpp src/extra/tms_streamer.cpp,$(sort $(call rwildcard,src/extra,*.cpp))) $(INFO_EXTRA_SRCS) \
                src/main/ui/style.cpp \
-               src/shared/per_char_bests.cpp src/shared/global_chain.cpp src/shared/game/build_profile.cpp src/shared/game/menu_sound.cpp
+               src/shared/per_char_bests.cpp src/shared/global_chain.cpp src/shared/game/build_profile.cpp
 EXTRA2_SRCS := $(EXTRA2_CORE_SRCS) $(EXTRA2_MAIN_SRCS) src/extra2/module.cpp src/extra2/rel.cpp \
                src/extra/save_rest_gpr_fpr.cpp src/shared/global_chain.cpp
 # Each module compiles the shared sources itself (with its own TM_MODULE_*),

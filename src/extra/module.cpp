@@ -41,7 +41,6 @@
 #include "main/game/tracker.h"
 #include "main/gfx/draw.h"
 #include "main/lab.h"
-#include "main/lab_internal.h"
 #include "main/module.h"
 #include "main/record/slots.h"
 #include "main/record/start_state.h"
@@ -612,7 +611,7 @@ namespace extra {
         onRecordingFile,   onBackendHook,      onReplayStepPads,
         onPerCharBestsOp,  record::storageAllocate,
         record::storageFree, onRecordStorageBase, record::slotWrite, record::slotRead,
-        record::slotDropFront, onMenuDraw,     NULL,               lab::detail::stepMenuHook
+        record::slotDropFront, onMenuDraw,     NULL,               NULL
     };
 
 #ifdef __MWERKS__
@@ -656,6 +655,7 @@ namespace extra {
         s_trainHooks.settingsModal = bridge->settingsModal;
         s_trainHooks.recordHudDraw = bridge->recordHudDraw;
         s_trainHooks.codeMenuSync = bridge->codeMenuSync;
+        s_trainHooks.labMenuStep = bridge->labMenuStep;
         main::setExtra2Exclusion(true);
         TM_LOG("extra: extra2 registered\n");
         return true;

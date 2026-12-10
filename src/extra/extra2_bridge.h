@@ -67,6 +67,7 @@ namespace extra {
         u32 (*settingsModal)(u32 op, const void* arg);
         void (*recordHudDraw)(const record::HudInfo& info);
         void (*codeMenuSync)();
+        void (*labMenuStep)(int openPort, bool openStart);
     };
 
     // Exported from extra (called by extra2::attach / extra2::detach):

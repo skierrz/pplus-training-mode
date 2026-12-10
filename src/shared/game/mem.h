@@ -101,11 +101,11 @@ namespace game {
     // MEM2 (0x90000000..mem2End()-1, staying below IOS/Starlet top MEM2).
 #if defined(__MWERKS__) \
     && ((defined(TM_MODULE_EXTRA) && !defined(TM_EXTRA_OUTOFLINE_IMPL)) \
-        || ((defined(TM_MODULE_MENU) || defined(TM_MODULE_STUB)) && !defined(TM_MAIN_OUTOFLINE_IMPL)))
+        || ((defined(TM_MODULE_MAIN) || defined(TM_MODULE_MENU) || defined(TM_MODULE_STUB)) \
+            && !defined(TM_MAIN_OUTOFLINE_IMPL)))
     bool isRam(const void* p);
 #else
-#if defined(__MWERKS__) && !defined(TM_MODULE_MAIN) \
-    && (defined(TM_EXTRA_OUTOFLINE_IMPL) || defined(TM_MAIN_OUTOFLINE_IMPL))
+#if defined(__MWERKS__) && (defined(TM_EXTRA_OUTOFLINE_IMPL) || defined(TM_MAIN_OUTOFLINE_IMPL))
     bool isRam(const void* p)
 #else
     inline bool isRam(const void* p)
