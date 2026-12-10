@@ -71,7 +71,7 @@ namespace brep {
         u8 present;
         u8 charKind;
         u8 costume;      // low 5 bits (0..31)
-        u8 altFlags;     // 0x40 (R-alt) or 0x80 (Z-alt)
+        u8 altFlags;     // 0x40 (Z-alt, m_colorNo 62) or 0x80 (R-alt, m_colorNo 61)
         u8 team;         // 0xFF when FFA
         u8 hasPortValues;
         u8 pad[2];
@@ -536,8 +536,9 @@ namespace brep {
     }
 
     // Populates stageKind and missing player slots from SETP.init + SETP.setup_key
-    // for `.brep` files recorded without a room `match_setup` block (sets
-    // `hasPortValues = 2` to indicate the 12-byte GC layout slice at +0x0C).
+    // for `.brep` files recorded without a room `match_setup` block. Sets
+    // `hasPortValues = 2` for a 12-byte GC layout slice at +0x0C, or `3` for a
+    // Wii Remote pad (setup_key stores a truncated XXH3 hash, not a GC layout).
     static inline void fillMissingSetupFromKey(const SetupKeyInfo& skInfo, SetpData& setp)
     {
         if (setp.stageKind == 0u && setp.hasInit != 0u)
@@ -546,6 +547,10 @@ namespace brep {
         }
         u32 pStride = skInfo.isTeams != 0u ? 5u : 4u;
         u32 cfgBase = 0x20u + 4u * pStride;
+        if (cfgBase > setp.setupKeyLen)
+        {
+            return;
+        }
         for (int i = 0; i < 4; i++)
         {
             if (setp.players[i].present != 0u)
@@ -560,20 +565,38 @@ namespace brep {
             SetpPlayer& pl = setp.players[i];
             pl.present = 1u;
             pl.charKind = kp[0];
-            pl.costume = static_cast<u8>(kp[3] & 0x1Fu);
-            pl.altFlags = static_cast<u8>(kp[3] & 0xC0u);
+            // setup_key holds raw gmPlayerInitData::m_colorNo (AltZ = 62, AltR = 61 per AltCostume.asm).
+            if (kp[3] == 62u)
+            {
+                pl.costume = 0u;
+                pl.altFlags = 0x40u;
+            }
+            else if (kp[3] == 61u)
+            {
+                pl.costume = 0u;
+                pl.altFlags = 0x80u;
+            }
+            else
+            {
+                pl.costume = kp[3];
+                pl.altFlags = 0u;
+            }
             pl.team = (skInfo.isTeams != 0u) ? kp[4] : 0xFFu;
             if (cfgBase + 52u <= setp.setupKeyLen)
             {
-                memset(pl.portValues, 0, sizeof(pl.portValues));
-                pl.portValues[0] = 1u;
-                memcpy(pl.portValues + 0x0Cu, setp.setupKey + cfgBase + static_cast<u32>(i) * 12u, 12u);
                 u8 padByte = setp.setupKey[cfgBase + 48u + static_cast<u32>(i)];
-                if (padByte >= 4u && padByte < 8u)
+                memset(pl.portValues, 0, sizeof(pl.portValues));
+                if (padByte < 4u)
+                {
+                    pl.portValues[0] = 1u;
+                    memcpy(pl.portValues + 0x0Cu, setp.setupKey + cfgBase + static_cast<u32>(padByte) * 12u, 12u);
+                    pl.hasPortValues = 2u;
+                }
+                else if (padByte < 8u)
                 {
                     pl.portValues[0x3Bu] = 1u;
+                    pl.hasPortValues = 3u;
                 }
-                pl.hasPortValues = 2u;
             }
         }
     }

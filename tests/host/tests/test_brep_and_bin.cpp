@@ -750,3 +750,82 @@ TEST(brep_and_bin, frms_3p_4p_120f_buffers_and_adversarial_fuzz)
         CHECK(brep::scanCodeMenuLines(inBuf, 0x804E0000u, len, slotAddrs, lines, 8u) <= 8u);
     }
 }
+
+TEST(brep_and_bin, fill_missing_setup_from_key_alts_pad_index_and_wii_hash)
+{
+    brep::SetupKeyInfo sk;
+    memset(&sk, 0, sizeof(sk));
+    sk.isTeams = 0u;
+
+    brep::SetpData setp;
+    memset(&setp, 0, sizeof(setp));
+    setp.hasInit = 1u;
+    setp.init[0x12] = 0x00u;
+    setp.init[0x13] = 0x01u; // Battlefield
+    setp.ports = 0x0Fu;      // P1..P4 active
+    const u32 cfgBase = 0x20u + 4u * 4u;
+    setp.setupKeyLen = cfgBase + 52u;
+
+    // P1: AltZ (62 -> altFlags 0x40), mapped to physical GC pad 2
+    setp.setupKey[0x20u + 0u] = 0x07u; // Fox
+    setp.setupKey[0x20u + 1u] = 0x00u; // Human
+    setp.setupKey[0x20u + 3u] = 62u;   // AltZ
+    // P2: AltR (61 -> altFlags 0x80), mapped to Wii Remote pad 5 (12B XXH3 hash, NOT GC layout)
+    setp.setupKey[0x20u + 4u] = 0x13u; // Falco
+    setp.setupKey[0x20u + 5u] = 0x00u;
+    setp.setupKey[0x20u + 7u] = 61u;   // AltR
+    // P3: regular costume 35 (>= 32 preserved verbatim), mapped to physical GC pad 0
+    setp.setupKey[0x20u + 8u] = 0x00u; // Mario
+    setp.setupKey[0x20u + 9u] = 0x00u;
+    setp.setupKey[0x20u + 11u] = 35u;
+    // P4: invalid padByte 0xFF -> no portValues applied
+    setp.setupKey[0x20u + 12u] = 0x11u; // Marth
+    setp.setupKey[0x20u + 13u] = 0x00u;
+    setp.setupKey[0x20u + 15u] = 2u;
+
+    // Physical GC pad 0 layout starts with 0x05; pad 1 (Wii hash) filled with 0xAB; pad 2 starts with 0x09.
+    memset(setp.setupKey + cfgBase + 0u, 0x05u, 12u);
+    memset(setp.setupKey + cfgBase + 12u, 0xABu, 12u);
+    memset(setp.setupKey + cfgBase + 24u, 0x09u, 12u);
+    setp.setupKey[cfgBase + 48u + 0u] = 2u;    // P1 -> GC pad 2
+    setp.setupKey[cfgBase + 48u + 1u] = 5u;    // P2 -> Wii pad 5
+    setp.setupKey[cfgBase + 48u + 2u] = 0u;    // P3 -> GC pad 0
+    setp.setupKey[cfgBase + 48u + 3u] = 0xFFu; // P4 -> invalid
+
+    brep::fillMissingSetupFromKey(sk, setp);
+    CHECK_EQ(1u, static_cast<u32>(setp.stageKind));
+
+    // P1: AltZ + GC pad 2 layout (0x09), NOT pad 0 (0x05)
+    CHECK_EQ(1u, static_cast<u32>(setp.players[0].present));
+    CHECK_EQ(0u, static_cast<u32>(setp.players[0].costume));
+    CHECK_EQ(0x40u, static_cast<u32>(setp.players[0].altFlags));
+    CHECK_EQ(2u, static_cast<u32>(setp.players[0].hasPortValues));
+    CHECK_EQ(0x09u, static_cast<u32>(setp.players[0].portValues[0x0Cu]));
+    CHECK_EQ(0u, static_cast<u32>(setp.players[0].portValues[0x3Bu]));
+
+    // P2: AltR + Wii flag set, hasPortValues == 3 so XXH3 hash never enters sanitizeGcLayoutOnly
+    CHECK_EQ(1u, static_cast<u32>(setp.players[1].present));
+    CHECK_EQ(0u, static_cast<u32>(setp.players[1].costume));
+    CHECK_EQ(0x80u, static_cast<u32>(setp.players[1].altFlags));
+    CHECK_EQ(3u, static_cast<u32>(setp.players[1].hasPortValues));
+    CHECK_EQ(1u, static_cast<u32>(setp.players[1].portValues[0x3Bu]));
+    CHECK_EQ(0u, static_cast<u32>(setp.players[1].portValues[0x0Cu]));
+
+    // P3: costume 35 preserved + GC pad 0 layout (0x05)
+    CHECK_EQ(35u, static_cast<u32>(setp.players[2].costume));
+    CHECK_EQ(0u, static_cast<u32>(setp.players[2].altFlags));
+    CHECK_EQ(2u, static_cast<u32>(setp.players[2].hasPortValues));
+    CHECK_EQ(0x05u, static_cast<u32>(setp.players[2].portValues[0x0Cu]));
+
+    // P4: invalid padByte leaves hasPortValues == 0
+    CHECK_EQ(2u, static_cast<u32>(setp.players[3].costume));
+    CHECK_EQ(0u, static_cast<u32>(setp.players[3].hasPortValues));
+
+    // Truncated setupKeyLen < cfgBase returns safely without OOB reads.
+    brep::SetpData trunc;
+    memset(&trunc, 0, sizeof(trunc));
+    trunc.ports = 0x03u;
+    trunc.setupKeyLen = 0x20u;
+    brep::fillMissingSetupFromKey(sk, trunc);
+    CHECK_EQ(0u, static_cast<u32>(trunc.players[0].present));
+}
