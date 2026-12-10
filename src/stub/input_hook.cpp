@@ -35,7 +35,7 @@ namespace stub {
     };
     // sora_melee is module 27; its .text started at 0x8070AA14 in every boot
     // logged so far (the site is given relative to it).
-    static const hook::ModuleSite kSite = {"fighter input", 27, addrs::hooks::kFighterInputSite - addrs::rel::kSoraMeleeText, kSiteWords, 4};
+    const hook::ModuleSite kInputSite = {"fighter input", 27, addrs::hooks::kFighterInputSite - addrs::rel::kSoraMeleeText, kSiteWords, 4};
 
     enum {
         kEntryId = 0x2C, // s32
@@ -59,18 +59,13 @@ namespace stub {
 
     // Entered from sy_core's stub, which saved r3-r31 with stmw r3,0xC(r1)
     // (inline_stub checks that word): the site's r28 is at 0xC + 25 * 4.
-    static asm void inputEntry()
+    asm void inputEntry()
     {
         nofralloc
         lwz r3, 0x70(r1)
         lis r12, tmFighterInputBody@h
         ori r12, r12, tmFighterInputBody@l
         b tmPreservingCall
-    }
-
-    bool installInputHook(CoreApi* api)
-    {
-        return hook::installInlineOnModuleLoad(api, kSite, inputEntry);
     }
 
     // Fighter::processFixCamera (sora_melee 0x8083A8B0, r30 = Fighter*): runs
@@ -85,7 +80,7 @@ namespace stub {
         0x2C00000B, // cmpwi r0,11
         0x41820190  // beq- 0x8083AD74
     };
-    static const hook::ModuleSite kCursorSite = {"fighter cursor", 27, addrs::hooks::kFighterCursorSite - addrs::rel::kSoraMeleeText, kCursorSiteWords, 3};
+    const hook::ModuleSite kCursorSite = {"fighter cursor", 27, addrs::hooks::kFighterCursorSite - addrs::rel::kSoraMeleeText, kCursorSiteWords, 3};
 
     typedef char kCursorSlotOffsetCheck[offsetof(iface::Interface, callbacks)
                                             + offsetof(iface::Callbacks, fighterFixCamera) == 0x20
@@ -107,7 +102,7 @@ namespace stub {
     // r30 (Fighter* this) is at 0xC + 27 * 4 = 0x78. CR0 is dead at 0x8083ABDC,
     // so bailing out on callback == NULL here skips tmPreservingCall and its
     // FPR save/restore whenever no match module is loaded.
-    static asm void cursorEntry()
+    asm void cursorEntry()
     {
         nofralloc
         lis r12, g_tmDispatchTable@h
@@ -121,11 +116,6 @@ namespace stub {
         ori r12, r12, tmFighterFixCameraBody@l
 #endif
         b tmPreservingCall
-    }
-
-    bool installCursorHook(CoreApi* api)
-    {
-        return hook::installInlineOnModuleLoad(api, kCursorSite, cursorEntry);
     }
 }
 }

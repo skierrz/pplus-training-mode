@@ -33,7 +33,7 @@ namespace stub {
     };
     // sora_scene is module 1; its .text started at 0x806BB554 in every boot
     // logged so far (the site is given relative to it).
-    static const hook::ModuleSite kSite = {"boot target", 1, addrs::hooks::kBootTargetSite - addrs::rel::kSoraSceneText, kSiteWords, 4};
+    const hook::ModuleSite kBootTargetSite = {"boot target", 1, addrs::hooks::kBootTargetSite - addrs::rel::kSoraSceneText, kSiteWords, 4};
 
     enum {
         // The names' offsets in sora_scene's data (BootToCSS.asm:9-11).
@@ -47,10 +47,6 @@ namespace stub {
     // `saved` is the inline stub's copy of r3-r31; r4 is restored from it.
     extern "C" void tmBootTargetBody(u32* saved)
     {
-        if (policy::isNetplay())
-        {
-            return;
-        }
         const char* next = reinterpret_cast<const char*>(saved[1]);
         if (!game::isRam(next) || strcmp(next, "sqVsMelee") != 0)
         {
@@ -97,18 +93,13 @@ namespace stub {
         TM_STUB_LOG("boot: Training, menu on pad %d\n", menuPad);
     }
 
-    static asm void bootTargetEntry()
+    asm void bootTargetEntry()
     {
         nofralloc
         addi r3, r1, 0xC
         lis r12, tmBootTargetBody@h
         ori r12, r12, tmBootTargetBody@l
         b tmPreservingCall
-    }
-
-    void installBootTarget(CoreApi* api)
-    {
-        hook::installInlineOnModuleLoad(api, kSite, bootTargetEntry);
     }
 }
 }

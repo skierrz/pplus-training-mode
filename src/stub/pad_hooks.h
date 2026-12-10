@@ -10,6 +10,6 @@ namespace stub {
     // ipSwitch where it is about to turn a port's pad into a player's
     // controls, for the module's fighterPad callback. Returns true only if
     // all three hooks are in place.
-    bool installPadHooks(CoreApi* api);
+    bool installPadHooks();
 }
 }

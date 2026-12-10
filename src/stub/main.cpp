@@ -90,15 +90,15 @@ namespace stub {
             bootTok->bridgePtr = bridgeAddr;
         }
         TM_LOG("v" TM_VERSION " loaded%s (TMRB %08x)\n", extPlaybackBoot ? " [ext-playback]" : "", bridgeAddr);
-        if (installSceneHooks(api) && installRenderHook(api) && installPadHooks(api))
+        if (installSceneHooks() && installRenderHook() && installPadHooks())
         {
-            installInputHook(api);
-            installCursorHook(api);
-            if (!extPlaybackBoot)
-            {
-                installSetGuard(api);
-                installBootTarget(api);
-            }
+            static const hook::ModuleHookDesc kModHooks[4] = {
+                {&kInputSite, inputEntry},
+                {&kCursorSite, cursorEntry},
+                {&kSetGuardSite, drillGuardEntry},
+                {&kBootTargetSite, bootTargetEntry},
+            };
+            hook::subscribeModuleHooks(api, kModHooks, extPlaybackBoot ? 2u : 4u);
             loader::init();
         }
         else

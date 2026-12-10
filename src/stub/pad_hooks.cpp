@@ -140,7 +140,7 @@ namespace stub {
         b tmPreservingCall
     }
 
-    bool installPadHooks(CoreApi* api)
+    bool installPadHooks()
     {
         static const struct {
             const hook::Site* site;
@@ -153,7 +153,7 @@ namespace stub {
         bool ok = true;
         for (int i = 0; i < 3; i++)
         {
-            if (!hook::installInline(api, *kList[i].site, kList[i].entry))
+            if (!hook::installInline(*kList[i].site, kList[i].entry))
             {
                 ok = false;
             }

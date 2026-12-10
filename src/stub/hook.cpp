@@ -134,14 +134,15 @@ namespace hook {
         return -1;
     }
 
+#ifndef __MWERKS__
     static bool canReach(u32 from, u32 to)
     {
         return ppc::canBranch(from, to);
     }
+#endif
 
-    bool installInline(CoreApi* api, const Site& site, void (*entry)())
+    bool installInline(const Site& site, void (*entry)())
     {
-        (void)api;
         if (site.count == 0u || entry == NULL || (site.address & 3u) != 0u
 #ifdef __MWERKS__
             || site.address < 0x80000000u || site.address >= 0x81800000u
@@ -193,12 +194,14 @@ namespace hook {
         u32 slotAddr = reinterpret_cast<u32>(slot);
         u32* patchPtr = direct ? words(site.address) : &upstream[upstreamTail];
         u32 patchAddr = reinterpret_cast<u32>(patchPtr);
+#ifndef __MWERKS__
         if (!canReach(patchAddr, slotAddr)
             || !canReach(slotAddr + 24u, entryAddr)
             || !canReach(slotAddr + 48u, site.address + 4u))
         {
             return false;
         }
+#endif
         if (existing < 0)
         {
             s_slotCount++;
