@@ -82,16 +82,16 @@ namespace stub {
         b tmPreservingCall
     }
 
-    bool installSceneHooks(CoreApi* api)
+    bool installSceneHooks()
     {
         // The exit hook goes in first: without it a loaded main module could
         // outlive its heap, so the start hook is only installed after it.
-        if (!hook::installInline(api, kExitSite, sceneExitEntry))
+        if (!hook::installInline(kExitSite, sceneExitEntry))
         {
             return false;
         }
-        hook::installInline(api, kSeqChangeSite, seqChangeEntry);
-        return hook::installInline(api, kStartSite, sceneStartEntry);
+        hook::installInline(kSeqChangeSite, seqChangeEntry);
+        return hook::installInline(kStartSite, sceneStartEntry);
     }
 }
 }

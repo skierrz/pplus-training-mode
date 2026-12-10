@@ -106,7 +106,7 @@ TEST(hook, direct_install_writes_clean_trampoline_flushes_and_reuses_slot_on_rel
     UnusedApi api;
     const hook::Site site1 = {"reload site", kReloadSiteAddr, kSiteWords, 3};
 
-    CHECK(hook::installInline(&api, site1, reinterpret_cast<void (*)()>(kEntryAddr)));
+    CHECK(hook::installInline(site1, reinterpret_cast<void (*)()>(kEntryAddr)));
     CHECK_EQ(0, api.calls);
     CHECK(hook::stillInstalled(site1));
 
@@ -132,7 +132,7 @@ TEST(hook, direct_install_writes_clean_trampoline_flushes_and_reuses_slot_on_rel
         host::mem::setWord(kReloadSiteAddr2 + i * 4, kSiteWords[i]);
     }
     const hook::Site site2 = {"reload site", kReloadSiteAddr2, kSiteWords, 3};
-    CHECK(hook::installInline(&api, site2, reinterpret_cast<void (*)()>(kEntryAddr)));
+    CHECK(hook::installInline(site2, reinterpret_cast<void (*)()>(kEntryAddr)));
     CHECK(hook::stillInstalled(site2));
     u32 trampAddr2 = ppc::branchTarget(kReloadSiteAddr2, host::mem::word(kReloadSiteAddr2));
     CHECK_EQ(trampAddr, trampAddr2);
@@ -147,7 +147,7 @@ TEST(hook, forward_chains_behind_upstream_sycore_321_stub_and_repairs_lr_order)
 
     UnusedApi api;
     const hook::Site site = {"chained site", kSiteAddr, kSiteWords, 3};
-    CHECK(hook::installInline(&api, site, reinterpret_cast<void (*)()>(kEntryAddr)));
+    CHECK(hook::installInline(site, reinterpret_cast<void (*)()>(kEntryAddr)));
     CHECK_EQ(0, api.calls);
     CHECK(hook::stillInstalled(site));
 
@@ -174,7 +174,7 @@ TEST(hook, refuses_unknown_upstream_stub_without_modifying_site_or_upstream)
 
     UnusedApi api;
     const hook::Site site = {"unknown upstream", kSiteAddr, kSiteWords, 3};
-    CHECK(!hook::installInline(&api, site, reinterpret_cast<void (*)()>(kEntryAddr)));
+    CHECK(!hook::installInline(site, reinterpret_cast<void (*)()>(kEntryAddr)));
     CHECK_EQ(0, api.calls);
     CHECK_EQ(savedSite, host::mem::word(kSiteAddr));
     CHECK_EQ(savedTail, host::mem::word(kUpstreamAddr + 12 * 4));
@@ -189,7 +189,7 @@ TEST(hook, mismatched_site_does_not_patch_or_flush)
     UnusedApi api;
     const hook::Site site = {"test site", kSiteAddr, kSiteWords, 3};
 
-    CHECK(!hook::installInline(&api, site, reinterpret_cast<void (*)()>(kEntryAddr)));
+    CHECK(!hook::installInline(site, reinterpret_cast<void (*)()>(kEntryAddr)));
     CHECK_EQ(0, api.calls);
     CHECK_EQ(0, host::fakes::cacheOpCount());
     CHECK_EQ(kSiteWords[0], host::mem::word(kSiteAddr));
@@ -208,7 +208,7 @@ TEST(hook, pool_holds_all_11_stub_hooks_and_rejects_12th)
             host::mem::setWord(addr + w * 4u, kSiteWords[w]);
         }
         const hook::Site site = {"slot test", addr, kSiteWords, 3};
-        CHECK(hook::installInline(&api, site, reinterpret_cast<void (*)()>(kEntryAddr + i * 0x10u)));
+        CHECK(hook::installInline(site, reinterpret_cast<void (*)()>(kEntryAddr + i * 0x10u)));
     }
     u32 extraAddr = kSiteAddr + 11u * 0x20u;
     for (u32 w = 0; w < 3u; w++)
@@ -216,5 +216,5 @@ TEST(hook, pool_holds_all_11_stub_hooks_and_rejects_12th)
         host::mem::setWord(extraAddr + w * 4u, kSiteWords[w]);
     }
     const hook::Site overflowSite = {"overflow site", extraAddr, kSiteWords, 3};
-    CHECK(!hook::installInline(&api, overflowSite, reinterpret_cast<void (*)()>(kEntryAddr + 11u * 0x10u)));
+    CHECK(!hook::installInline(overflowSite, reinterpret_cast<void (*)()>(kEntryAddr + 11u * 0x10u)));
 }

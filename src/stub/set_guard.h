@@ -1,11 +1,10 @@
 #pragma once
 
-class CoreApi;
+#include "stub/module_hook.h"
 
 namespace tm {
 namespace stub {
-    // Refuses mid-match Code Menu character swaps while a Skill Drill is active
-    // (see set_guard.cpp). Call from _prolog.
-    bool installSetGuard(CoreApi* api);
+    extern const hook::ModuleSite kSetGuardSite;
+    void drillGuardEntry();
 }
 }

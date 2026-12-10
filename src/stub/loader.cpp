@@ -472,25 +472,34 @@ namespace loader {
             bool haveTemp = game::heapUsage(tempHeap, tempUsage);
             if (!haveTemp || tempUsage.largest < tailAlloc)
             {
-                u32 needP = tailAlloc + (heap == Heaps::PokemonResource ? bytes + 0x1000u : 0u);
-                u32 needA = tailAlloc + (heap == Heaps::AssistFigureResource ? bytes + 0x1000u : 0u);
+                static const Heaps::HeapType kFallbackHeaps[2] = {
+                    Heaps::PokemonResource,
+                    Heaps::AssistFigureResource
+                };
                 game::HeapUsage fb;
-                if (heapFits(Heaps::PokemonResource, false, needP, fb))
+                bool picked = false;
+                for (int fi = 0; fi < 2; fi++)
                 {
-                    tempHeap = Heaps::PokemonResource;
-                    TM_STUB_LOG("module " TM_KIND ": temp fallback PokemonResource (%x/%x)\n", TM_KIND_ARG(kind), needP,
-                                fb.largest);
+                    Heaps::HeapType cand = kFallbackHeaps[fi];
+                    u32 need = tailAlloc + (heap == cand ? bytes + 0x1000u : 0u);
+                    if (heapFits(cand, false, need, fb))
+                    {
+                        tempHeap = cand;
+                        if (fi == 0)
+                        {
+                            TM_STUB_LOG("module " TM_KIND ": temp fallback PokemonResource (%x/%x)\n", TM_KIND_ARG(kind),
+                                        need, fb.largest);
+                        }
+                        picked = true;
+                        break;
+                    }
                 }
-                else if (heapFits(Heaps::AssistFigureResource, false, needA, fb))
+                if (!picked)
                 {
-                    tempHeap = Heaps::AssistFigureResource;
-                }
-                else if (!haveTemp)
-                {
-                    return TM_NOT_LOADED(kind, "no temp heap");
-                }
-                else
-                {
+                    if (!haveTemp)
+                    {
+                        return TM_NOT_LOADED(kind, "no temp heap");
+                    }
                     TM_STUB_LOG("module " TM_KIND ": temp needs %x/%x\n", TM_KIND_ARG(kind), tailAlloc,
                                 tempUsage.largest);
                     return false;

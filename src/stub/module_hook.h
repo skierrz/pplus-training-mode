@@ -19,17 +19,13 @@ namespace hook {
         u32 count;
     };
 
-    // Arranges for `entry` to be inline-hooked at `site` each time its module
-    // is loaded. At that moment the words are checked and the hook installed
-    // exactly as installInline does, so a module whose code differs is left
-    // untouched. Call from _prolog. Returns false if no slot is left.
-    bool installInlineOnModuleLoad(CoreApi* api, const ModuleSite& site, void (*entry)());
+    struct ModuleHookDesc {
+        const ModuleSite* site;
+        void (*entry)();
+    };
 
-    // Address the site was hooked at on the module's last load, or 0 if the
-    // module has not loaded or the hook was refused.
-    u32 moduleSiteAddress(const ModuleSite& site);
-
-    // True while the site of the module's last load still branches to our stub.
-    bool moduleSiteInstalled(const ModuleSite& site);
+    // Subscribes `list[0..count)` to be inline-hooked whenever their target REL
+    // loads. `list` must remain alive for the lifetime of the stub.
+    void subscribeModuleHooks(CoreApi* api, const ModuleHookDesc* list, u32 count);
 }
 }

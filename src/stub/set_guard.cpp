@@ -35,7 +35,7 @@ namespace stub {
     };
     // sora_melee is module 27; its .text started at 0x8070AA14 in every boot
     // logged so far (the site is given relative to it).
-    static const hook::ModuleSite kDrillSite = {
+    const hook::ModuleSite kSetGuardSite = {
         "drill swap guard", 27, addrs::hooks::kDrillSwapGuard - addrs::rel::kSoraMeleeText, kDrillSiteWords, 3};
 
     enum {
@@ -130,7 +130,7 @@ namespace stub {
     // Entered from sy_core's stub, which saved r3-r31 with stmw r3,0xC(r1)
     // (inline_stub checks that word): the site's r30 and r31 are at
     // 0xC + 27 * 4 and 0xC + 28 * 4.
-    static asm void drillGuardEntry()
+    asm void drillGuardEntry()
     {
         nofralloc
         lwz r3, 0x78(r1)
@@ -138,11 +138,6 @@ namespace stub {
         lis r12, tmDrillGuardBody@h
         ori r12, r12, tmDrillGuardBody@l
         b tmPreservingCall
-    }
-
-    bool installSetGuard(CoreApi* api)
-    {
-        return hook::installInlineOnModuleLoad(api, kDrillSite, drillGuardEntry);
     }
 #endif
 }

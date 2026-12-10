@@ -111,9 +111,9 @@ namespace stub {
         b tmPreservingCall
     }
 
-    bool installRenderHook(CoreApi* api)
+    bool installRenderHook()
     {
-        return hook::installInline(api, kRenderSite, renderEntry);
+        return hook::installInline(kRenderSite, renderEntry);
     }
 }
 }

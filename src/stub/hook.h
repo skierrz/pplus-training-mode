@@ -24,7 +24,7 @@ namespace hook {
     // slot when a module reloads (zero Syringe heap leak), and forward-chains
     // behind another plugin's recognised Syriinge inline stub if one already
     // occupies `site.address`. Returns true if installed.
-    bool installInline(CoreApi* api, const Site& site, void (*entry)());
+    bool installInline(const Site& site, void (*entry)());
 
     // True while the site still reaches our trampoline (directly or chained).
     bool stillInstalled(const Site& site);

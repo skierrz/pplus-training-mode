@@ -14,7 +14,7 @@ namespace game {
         kGameModeTraining = 0xD
     };
 
-#if defined(__MWERKS__) && !defined(TM_MODULE_STUB)
+#ifdef __MWERKS__
 #pragma dont_inline on
 #endif
     static gfSceneManager* sceneMgr()
@@ -27,7 +27,7 @@ namespace game {
     {
         return isRam(name) ? name : "?";
     }
-#if defined(__MWERKS__) && !defined(TM_MODULE_STUB)
+#ifdef __MWERKS__
 #pragma dont_inline reset
 #endif
 
