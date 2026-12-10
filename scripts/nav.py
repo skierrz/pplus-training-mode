@@ -989,7 +989,27 @@ def lab_menu_to_training(emu):
     the Left Rail (utility 0, right under Controls) to open Training's pause."""
     def_ptr, state_ptr = _latest_menu_ptrs(emu)
     if def_ptr is None or state_ptr is None:
-        raise NavError("lab_menu_to_training: no menu pointers in log")
+        # TELEMETRY=0 builds strip menu pointer logs; fall back to the opened
+        # line's rail/depth/main-row coordinates (General Lab has 7 categories,
+        # so Left Rail utility 0 "Brawl Training" is always index 7).
+        matches = re.findall(
+            r"lab: menu opened by port \d+ \([^)]+\) on page \d+ \([^)]+\) row \d+, "
+            r"depth (\d+), main row (\d+), rail (\d+)",
+            emu.log_text(),
+        )
+        if not matches:
+            raise NavError("lab_menu_to_training: no menu pointers or open line in log")
+        depth, cur, rail = (int(x) for x in matches[-1])
+        if rail == 0:
+            for _ in range(depth + 1):
+                emu.press(0, ["B"], frames=2, after=4)
+        target = 7
+        while cur != target:
+            emu.press(0, stick=(128, 28) if target > cur else (128, 228), frames=2, after=4)
+            cur += 1 if target > cur else -1
+        emu.press(0, ["A"], frames=2, after=4)
+        emu.wait_for("Training's pause from Brawl Training rail row", lambda: training_paused(emu), 90, every=2)
+        return
     cat_count = emu.u8(def_ptr + 0x0C)
     target = cat_count  # Left Rail utility 0 = "Brawl Training"
     # Back out to Left Rail if currently inside options/subpages.
