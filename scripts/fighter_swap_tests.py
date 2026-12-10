@@ -291,10 +291,14 @@ def player_init(emu, player):
     }
 
 
-def open_fighters_page(emu, fresh=True):
+def open_fighters_page(emu, fresh=True, from_stop_row=False):
     """Open Stage & Cast > Fighter Swap (row 0) through the real controller path."""
     emu.press(0, ["START"], frames=2, after=6)
-    if fresh:
+    if from_stop_row:
+        # When Recording/CPU Control is active, Start lands directly on the Stop escape row
+        # inside Lab (railFocus=false); press B once to step back to Left Rail at Lab (0).
+        emu.press(0, ["B"], frames=2, after=6)
+    if fresh or from_stop_row:
         # Left Rail starts on Lab (0): Down x5 -> Stage & Cast (5), A -> pane, A -> Fighter Swap.
         for _ in range(5):
             emu.press(0, ["DDOWN"], frames=2, after=4)
@@ -315,11 +319,12 @@ def wait_swap_done(emu, sb, prev_completed, max_frames=240):
     raise SwapError(f"swap did not settle within {max_frames} frames: {sb.read()}")
 
 
-def apply_swap_via_menu(emu, sb, p1=None, p1_cos=None, cpu=None, cpu_cos=None, fresh=True, step_via_stick=False):
+def apply_swap_via_menu(emu, sb, p1=None, p1_cos=None, cpu=None, cpu_cos=None, fresh=True,
+                        step_via_stick=False, from_stop_row=False):
     """Open General > Fighters through the real controller path, select target
     fighter(s)/costume(s), and press A on Apply Swap (row 4)."""
     d_before = sb.read()
-    open_fighters_page(emu, fresh=fresh)
+    open_fighters_page(emu, fresh=fresh, from_stop_row=from_stop_row)
     cur_p1, cur_p1c, cur_cpu, cur_cpuc = sb.read_scratch()
     want_p1 = ROSTER_IDX[p1] if p1 is not None else cur_p1
     want_p1c = p1_cos if p1_cos is not None else (0 if (p1 is not None and want_p1 != cur_p1) else cur_p1c)
@@ -624,7 +629,7 @@ def sc_active_scenario_and_recording_cleanup(emu):
             saved_during and swapped_during and cpu_ctrl_during == p1_ctrl)
 
     # Swap CPU Fox -> Luigi while Recording CPU Control is active.
-    apply_swap_via_menu(emu, sb, cpu="Luigi", cpu_cos=0, fresh=False)
+    apply_swap_via_menu(emu, sb, cpu="Luigi", cpu_cos=0, fresh=True, from_stop_row=True)
     st_after = rec.status()
     cpu_after = player_init(emu, 1)
     saved_after = bool(st_after["flags"] & RT.FLAG_SAVED)
