@@ -148,7 +148,17 @@ namespace extra {
         float xs = xsOf(wide);
         int n = count > 0 ? count : 1;
         Box bar = frameBarBox(n, wide);
-        alpha *= osd::fighterOcclusionAlpha(bar.x0, kKeyY, bar.x1, bar.y1 + 11.0f);
+        bool flank = (fx != NULL && fx->flankLabels != 0u);
+        bool hasFlank = flank
+                        && ((leftLabel != NULL && leftLabel[0] != '\0')
+                            || (rightLabel != NULL && rightLabel[0] != '\0'));
+        float flankSc = ui::style::scaleForCap(ui::style::kTypeMicro);
+        float flw = (hasFlank && leftLabel != NULL && leftLabel[0] != '\0') ? gfx::textWidth(leftLabel, flankSc) : 0.0f;
+        float frw = (hasFlank && rightLabel != NULL && rightLabel[0] != '\0') ? gfx::textWidth(rightLabel, flankSc) : 0.0f;
+        float flGap = 5.0f * xs;
+        float outX0 = flw > 0.0f ? (bar.x0 - flGap - flw) : bar.x0;
+        float outX1 = frw > 0.0f ? (bar.x1 + flGap + frw) : bar.x1;
+        alpha *= osd::fighterOcclusionAlpha(outX0, kKeyY, outX1, bar.y1 + 11.0f);
         float yOff = fx != NULL ? fx->yOffset : 0.0f;
         bar.y0 += yOff;
         bar.y1 += yOff;
@@ -156,18 +166,17 @@ namespace extra {
         float bh = bar.y1 - bar.y0;
         float barCx = (bar.x0 + bar.x1) * 0.5f;
         float maxRight = kViewerRight - kViewerWidth * xs - kStepGap;
-        bool repStrip = (fx != NULL && fx->isRepStrip);
 
-        // Precompute header / legend layout so all quads (scrim pills, swatches, cells, pointer)
+        // Precompute header / legend layout so all quads (swatches, cells, pointer)
         // batch cleanly before any text draws.
         float capSize = kKeyCap;
         float sc = ui::style::scaleForCap(capSize);
         float ty = ui::style::textYForCap(kKeyLabelTop + yOff, sc);
-        bool has3Zone = (leftLabel != NULL && leftLabel[0] != '\0') || (rightLabel != NULL && rightLabel[0] != '\0');
-        bool hasRepHdr = !has3Zone && repStrip && fx->repTag != NULL && fx->repTag[0] != '\0'
-                         && caption != NULL && caption[0] != '\0';
+        bool has3Zone = !flank
+                        && ((leftLabel != NULL && leftLabel[0] != '\0')
+                            || (rightLabel != NULL && rightLabel[0] != '\0'));
 
-        int lCount = (!has3Zone && !hasRepHdr && legend != NULL) ? (legendCount < 8 ? legendCount : 8) : 0;
+        int lCount = (!has3Zone && legend != NULL) ? (legendCount < 8 ? legendCount : 8) : 0;
         float swW = kKeySwatch * xs;
         float swGap = 4.0f * xs;
         float itemGap = 9.0f * xs;
@@ -189,7 +198,8 @@ namespace extra {
             rw = (rightLabel != NULL && rightLabel[0] != '\0') ? gfx::textWidth(rightLabel, sc) : 0.0f;
             float padX = 6.0f * xs;
             float minGap = 14.0f * xs;
-            float need = lw + cw + rw + (lw > 0.0f ? minGap : 0.0f) + (rw > 0.0f ? minGap : 0.0f);
+            float sideMax = lw > rw ? lw : rw;
+            float need = cw + (lw > 0.0f ? (sideMax + minGap) : 0.0f) + (rw > 0.0f ? (sideMax + minGap) : 0.0f);
             float hdrSpan = bw;
             if (need + 2.0f * padX > hdrSpan)
             {
@@ -202,39 +212,6 @@ namespace extra {
             }
             pillX0 = barCx - hdrSpan * 0.5f;
             pillX1 = barCx + hdrSpan * 0.5f;
-            if (pillX1 > maxRight)
-            {
-                pillX0 -= (pillX1 - maxRight);
-                pillX1 = maxRight;
-            }
-            if (pillX0 < kSafeMarginX)
-            {
-                pillX0 = kSafeMarginX;
-            }
-            float innerW = (pillX1 - pillX0) - 2.0f * padX;
-            hdrSx = (need > innerW && need > 0.0f) ? (sc * innerW / need) : sc;
-            hdrRatio = sc > 0.0f ? (hdrSx / sc) : 1.0f;
-        }
-        else if (hasRepHdr)
-        {
-            hasHeader = true;
-            lw = gfx::textWidth(caption, sc);
-            rw = gfx::textWidth(fx->repTag, sc);
-            float padX = 6.0f * xs;
-            float minGap = 10.0f * xs;
-            float need = lw + rw + minGap;
-            float pillMinW = bw;
-            if (need + 2.0f * padX > pillMinW)
-            {
-                pillMinW = need + 2.0f * padX;
-            }
-            float avail = maxRight - kSafeMarginX;
-            if (pillMinW > avail)
-            {
-                pillMinW = avail;
-            }
-            pillX0 = barCx - pillMinW * 0.5f;
-            pillX1 = barCx + pillMinW * 0.5f;
             if (pillX1 > maxRight)
             {
                 pillX0 -= (pillX1 - maxRight);
@@ -278,7 +255,7 @@ namespace extra {
             hasHeader = true;
             cw = gfx::textWidth(caption, sc);
             float padX = 8.0f * xs;
-            float maxCapW = bw + 60.0f * xs;
+            float maxCapW = bw + 80.0f * xs;
             if (maxCapW > maxRight - kSafeMarginX - 2.0f * padX)
             {
                 maxCapW = maxRight - kSafeMarginX - 2.0f * padX;
@@ -287,7 +264,7 @@ namespace extra {
             drawTotalW = cw > maxCapW ? maxCapW : cw;
         }
 
-        // Unified square-pixel cell grid shared across timing bars and rep strips.
+        // Unified square-pixel cell grid shared across timing bars.
         float innerPadX = 2.0f * xs;
         float gap = kCellGap * xs;
         float cellW = (bw - 2.0f * innerPadX - i2f(n - 1) * gap) / i2f(n);
@@ -306,19 +283,16 @@ namespace extra {
         // Determine pointer position (continuous glide when fx->pointerPos >= 0, else integer pointerCell).
         bool drawPtr = false;
         float ptrIdx = -1.0f;
-        if (!repStrip)
+        if (fx != NULL && fx->pointerPos >= 0.0f)
         {
-            if (fx != NULL && fx->pointerPos >= 0.0f)
-            {
-                ptrIdx = fx->pointerPos;
-                if (ptrIdx > i2f(n - 1)) ptrIdx = i2f(n - 1);
-                drawPtr = true;
-            }
-            else if (pointerCell >= 0 && pointerCell < n)
-            {
-                ptrIdx = i2f(pointerCell);
-                drawPtr = true;
-            }
+            ptrIdx = fx->pointerPos;
+            if (ptrIdx > i2f(n - 1)) ptrIdx = i2f(n - 1);
+            drawPtr = true;
+        }
+        else if (pointerCell >= 0 && pointerCell < n)
+        {
+            ptrIdx = i2f(pointerCell);
+            drawPtr = true;
         }
         float ptrPx = 0.0f;
         if (drawPtr)
@@ -338,7 +312,7 @@ namespace extra {
         }
 
         // Precompute optional L-Cancel / window end-tick markers ("7f" / "1f", >= 8.0 px cap).
-        bool hasTicks = !repStrip && fx != NULL && fx->tickStartLabel != NULL && fx->tickEndLabel != NULL
+        bool hasTicks = fx != NULL && fx->tickStartLabel != NULL && fx->tickEndLabel != NULL
                         && fx->tickStartCell >= 0 && fx->tickEndCell >= fx->tickStartCell && fx->tickEndCell < n;
         float tickSc = ui::style::scaleForCap(ui::style::kTypeMicro);
         float tick0X = 0.0f, tick1X = 0.0f, tick0W = 0.0f, tick1W = 0.0f;
@@ -373,7 +347,6 @@ namespace extra {
         // ---- PASS 1: ALL QUADS & TRIANGLES (zero shape<->text GX flushes) ----
         // Headers float cleanly as 4-way outlined text above the matte recessed trough (zero boxed header card).
         gfx::Rgba troughCol = fadeRgba(kHudTroughBg, alpha);
-        gfx::Rgba sheenCol = fadeRgba(kHudCellSheen, alpha);
         if (lCount > 0)
         {
             float curX = lx0;
@@ -400,7 +373,7 @@ namespace extra {
             gfx::Rgba col = fadeRgba(isEmpty ? rawCol : (rawCol | 0xFFu), alpha);
             float cx = bar.x0 + innerPadX + i2f(k) * (cellW + gap);
             gfx::fillRect(cx, cellTop, cellW, cellH, col);
-            if (!repStrip && fx != NULL && fx->flashCell == k && fx->flashAlpha > 0.01f)
+            if (fx != NULL && fx->flashCell == k && fx->flashAlpha > 0.01f)
             {
                 u32 fa = static_cast<u32>(math::clampFloatToS32(fx->flashAlpha * 185.0f * alpha, 0, 220));
                 gfx::fillRect(cx, cellTop, cellW, cellH, 0xFFF29A00u | fa);
@@ -408,7 +381,7 @@ namespace extra {
         }
 
         // Crisp flush vertical Landing / Release seam divider centered inside the cell gap.
-        if (!repStrip && fx != NULL && fx->seamCell > 0 && fx->seamCell < n)
+        if (fx != NULL && fx->seamCell > 0 && fx->seamCell < n)
         {
             float sx = bar.x0 + innerPadX + i2f(fx->seamCell) * (cellW + gap) - gap * 0.5f;
             gfx::fillRect(sx - xs, bar.y0, 2.0f * xs, bh, fadeRgba(0x080808F0u, alpha));
@@ -473,12 +446,6 @@ namespace extra {
                 drawOutlinedText(pillX1 - padX - rw * hdrRatio, ty, rightLabel, kHudTextPrimary, hdrSx, sc, alpha);
             }
         }
-        else if (hasRepHdr)
-        {
-            float padX = 6.0f * xs;
-            drawOutlinedText(pillX0 + padX, ty, caption, kHudTextPrimary, hdrSx, sc, alpha);
-            drawOutlinedText(pillX1 - padX - rw * hdrRatio, ty, fx->repTag, 0x8CE8D8FFu, hdrSx, sc, alpha);
-        }
         else if (lCount > 0)
         {
             float curX = lx0;
@@ -497,6 +464,21 @@ namespace extra {
             drawOutlinedText(barCx - drawTotalW * 0.5f, ty, caption, kHudTextPrimary, hdrSx, sc, alpha);
         }
 
+        if (hasFlank)
+        {
+            float flTy = ui::style::textYForCap(bar.y0 + (bh - ui::style::kTypeMicro) * 0.5f, flankSc);
+            if (flw > 0.0f)
+            {
+                drawOutlinedText(ui::style::snapPx(bar.x0 - flGap - flw), flTy, leftLabel, kHudTextLabel, flankSc,
+                                 flankSc, alpha);
+            }
+            if (frw > 0.0f)
+            {
+                drawOutlinedText(ui::style::snapPx(bar.x1 + flGap), flTy, rightLabel, kHudTextLabel, flankSc, flankSc,
+                                 alpha);
+            }
+        }
+
         if (hasTicks)
         {
             float tickCapY = bar.y1 + 2.0f;
@@ -505,7 +487,7 @@ namespace extra {
             drawOutlinedText(tick1X, tickTy, fx->tickEndLabel, kHudTextPrimary, tickSc, tickSc, alpha);
         }
 
-        Box out = {bar.x0, kKeyY + yOff, bar.x1, hasTicks ? (bar.y1 + 11.0f) : (bar.y1 + 9.0f)};
+        Box out = {outX0, kKeyY + yOff, outX1, hasTicks ? (bar.y1 + 11.0f) : (bar.y1 + 9.0f)};
         return out;
     }
 

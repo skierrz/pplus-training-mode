@@ -107,17 +107,17 @@ namespace ui {
         {
             return c;
         }
-        static const u32 kSrc[16] = {
+        static const u32 kSrc[17] = {
             0x2CE87200u, 0x4ADE8000u, 0x4CE68800u, 0x3CE89000u, 0x22C55E00u,
-            0xFFD42600u, 0xFACC1500u, 0xFFE24A00u, 0xFFD30000u, 0xFFB84800u, 0xF59E0B00u,
+            0xFFD42600u, 0xFACC1500u, 0xFFE24A00u, 0xFFD30000u, 0xFFB84800u, 0xF59E0B00u, 0xFA961C00u,
             0xFF425000u, 0xFF948A00u, 0xFF665800u, 0xEF444400u, 0xDC444400u
         };
         u32 rgb = c & 0xFFFFFF00u;
-        for (int i = 0; i < 16; i++)
+        for (int i = 0; i < 17; i++)
         {
             if (rgb == kSrc[i])
             {
-                u8 g = static_cast<u8>(i < 5 ? kGradeGood : (i < 11 ? kGradeOkay : kGradeBad));
+                u8 g = static_cast<u8>(i < 5 ? kGradeGood : (i < 12 ? kGradeOkay : kGradeBad));
                 return (gradeColor(g, m) & 0xFFFFFF00u) | (c & 0xFFu);
             }
         }

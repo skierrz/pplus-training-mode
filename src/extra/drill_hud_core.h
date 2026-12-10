@@ -177,7 +177,7 @@ namespace extra {
         "FOOTSTOOL LOCK!\0"       // 34
         "AIR FOOTSTOOL\0"         // 35
         "FOOTSTOOL\0"             // 36
-        "TAUNT LOCKOUT %df\0"     // 37
+        "LOCKOUT -%df\0"          // 37
         "AGT f%d\0"               // 38
         "GLIDE TOSS f%d\0"        // 39
         // 40..43: mode labels
@@ -187,7 +187,9 @@ namespace extra {
         "Powershield\0Crouch Cancel\0Techchase\0Break the Targets!\0Footstool\0Item Training\0"
         // 55..62: highlight labels
         "Highlight\0Peak GALINT\0Frame-1 Perfect\0"
-        "Fastest Window\0Best Act / Instant\0PS-Drop / Reflect\0Best Chain\0Best Lock Chain";
+        "Fastest Window\0Best Act / Instant\0PS-Drop / Reflect\0Best Chain\0Best Lock Chain\0"
+        // 63: Ganondorf Dead Man's Float feedback
+        "DEAD MAN'S FLOAT";
 #endif
 
     static inline const char* drillMsgStr(u8 idx)
@@ -237,6 +239,22 @@ namespace extra {
         if (d == drills::kDrillWavedash && target > 0)
         {
             snprintf(out, sz, "%d / %u", static_cast<int>(st.bestMetric), static_cast<unsigned>(target));
+            return;
+        }
+        if (d == drills::kDrillFloatDjc)
+        {
+            if (st.hasBestMetric == 2u && st.bestMetric > 0)
+            {
+                snprintf(out, sz, "Act f%d", static_cast<int>(st.bestMetric));
+            }
+            else if (st.hasBestMetric == 1u && st.bestMetric > 0)
+            {
+                snprintf(out, sz, "%d Instant", static_cast<int>(st.bestMetric));
+            }
+            else
+            {
+                snprintf(out, sz, "--");
+            }
             return;
         }
         // Per-drill format index (0="--", 1="None", 2="%+df", 3="%d", 4="Frame %d/7", 5="%d clean");
@@ -372,8 +390,11 @@ namespace extra {
     {
         if (mop == 1)
         {
-            st.bestMetric++;
-            st.hasBestMetric = 1;
+            if (st.activeDrill != drills::kDrillFloatDjc || st.hasBestMetric != 2u)
+            {
+                st.bestMetric++;
+                st.hasBestMetric = 1;
+            }
         }
         else if ((mop == 2 && (!st.hasBestMetric || arg > st.bestMetric))
                  || (mop == 3 && (!st.hasBestMetric || arg < st.bestMetric)))
@@ -615,28 +636,78 @@ namespace extra {
             {
                 u32 a = f.fd->stats.fcAttempts;
                 u32 b = f.fd->stats.djcAttempts;
-                if (!syncOnly)
+                u32 fcEv = static_cast<u32>(f.fd->last.fcEventFrame);
+                if (syncOnly)
                 {
+                    st.prev[0] = a;
+                    st.prev[1] = b;
+                    st.prev[2] = fcEv;
+                }
+                else
+                {
+                    // Capture Act-out-of-FC/HC/DMF frame once the fighter acts out of Landing (0x16/0x17).
+                    if (f.fd->last.fcOutcome == kFcSuccess && f.fd->last.fcActFrame > 0
+                        && (fcEv != st.prev[2] || a != st.prev[0]))
+                    {
+                        s16 actF = f.fd->last.fcActFrame;
+                        if (st.hasBestMetric != 2u || actF < st.bestMetric)
+                        {
+                            st.bestMetric = actF;
+                            st.hasBestMetric = 2u;
+                        }
+                        st.prev[2] = fcEv;
+                    }
                     if (a != st.prev[0])
                     {
                         u8 out = f.fd->last.fcOutcome;
                         bool ok = (out == kFcSuccess);
-                        mop = ok ? 1 : 0;
                         ev = ok ? 4 : 1;
-                        msg = ok ? (f.fd->last.fcIsHover ? 20 : 19)
-                                 : (out == kFcMissLCancel ? 18 : 21);
+                        if (ok)
+                        {
+                            u8 fk = floatTechKindFor(*f.fd);
+                            msg = fk == kFcTechHover ? 20 : (fk == kFcTechDeadMansFloat ? 63 : 19);
+                            if (f.fd->last.fcActFrame <= 0 && f.fd->stats.bestActFrame > 0 && st.hasBestMetric != 2u
+                                && f.fd->last.fcEventFrame == kFdNoFrame)
+                            {
+                                st.bestMetric = f.fd->stats.bestActFrame;
+                                st.hasBestMetric = 2u;
+                            }
+                        }
+                        else
+                        {
+                            msg = (out == kFcMissLCancel) ? 18 : 21;
+                        }
+                        st.prev[0] = a;
                     }
                     else if (b != st.prev[1])
                     {
-                        u8 dg = f.fd->last.djcGrade;
-                        arg = f.fd->last.djcFrame;
-                        mop = dg == kDjcInstant ? 1 : 0;
-                        ev = dg == kDjcInstant ? 4 : (dg == kDjcLowRising ? 3 : 1);
-                        msg = dg == kDjcInstant ? 22 : (dg == kDjcLowRising ? 23 : 24);
+                        // Wait until DJC landing resolves (Autocancel / L-Cancel / Missed LC / AirborneEnd)
+                        // before committing a rep/streak so missed L-cancels grade honestly as a miss.
+                        u8 lo = f.fd->last.djcLandOutcome;
+                        if (lo != kDjcLandPending)
+                        {
+                            u8 dg = f.fd->last.djcGrade;
+                            arg = f.fd->last.djcFrame;
+                            if (lo == kDjcLandLCancelMiss)
+                            {
+                                ev = 1;
+                                msg = 18;
+                            }
+                            else
+                            {
+                                mop = dg == kDjcInstant ? 1 : 0;
+                                ev = dg == kDjcInstant ? 4 : (dg == kDjcLowRising ? 3 : 1);
+                                msg = dg == kDjcInstant ? 22 : (dg == kDjcLowRising ? 23 : 24);
+                            }
+                            st.prev[1] = b;
+                        }
+                        else if (!f.fd->djcLandingArmed)
+                        {
+                            // Interrupted mid-aerial (hit / KO / reset) before landing resolved.
+                            st.prev[1] = b;
+                        }
                     }
                 }
-                st.prev[0] = a;
-                st.prev[1] = b;
             }
             break;
         case drills::kDrillPowershield:
@@ -708,9 +779,7 @@ namespace extra {
                     {
                         ev = 1;
                         msg = 37;
-                        arg = f.fa->lastFootstool.tauntLockoutFrames > 0
-                                  ? static_cast<int>(f.fa->lastFootstool.tauntLockoutFrames)
-                                  : 1;
+                        arg = footstoolLockoutRemaining(f.fa->lastFootstool.tauntLockoutFrames);
                     }
                 }
                 st.prev[0] = packedFsLk;

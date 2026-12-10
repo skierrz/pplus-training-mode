@@ -98,9 +98,17 @@ namespace extra {
         u8 victimMissedTech;
         u8 footstoolLockHit;
         s8 victimSlot;
-        s16 tauntLockoutFrames; // LA-Basic[82]
+        s16 tauntLockoutFrames; // raw LA-Basic[82] elapsed frames since prior taunt (0..19)
+        s16 lockElapsedFrames;  // frame - footstoolStartFrame when footstoolLockHit connects (0 if none)
         s32 frame;
     };
+
+    // Frames remaining before P+'s 20-frame taunt-footstool lockout expires (LA-Basic[82] >= 20).
+    inline int footstoolLockoutRemaining(s16 laBasic82)
+    {
+        int rem = kFaTauntLockoutThreshold - static_cast<int>(laBasic82);
+        return rem < 1 ? 1 : (rem > kFaTauntLockoutThreshold ? kFaTauntLockoutThreshold : rem);
+    }
 
     struct AgtResult {
         u8 isAerial;      // 1 = Escape_Air (0x21) -> 0x9B, 0 = Escape_F/B -> 0x9B
@@ -329,6 +337,7 @@ namespace extra {
                 st.lastFootstool.footstoolLockHit = 0;
                 st.lastFootstool.victimSlot = -1;
                 st.lastFootstool.tauntLockoutFrames = static_cast<s16>(in.laBasic82);
+                st.lastFootstool.lockElapsedFrames = 0;
                 st.lastFootstool.frame = in.frame;
             }
             else if (s == game::kStatusJump && prev == game::kStatusTreadJump && st.inTreadJump)
@@ -430,6 +439,7 @@ namespace extra {
             st.lastFootstool.footstoolLockHit = 0;
             st.lastFootstool.victimSlot = -1;
             st.lastFootstool.tauntLockoutFrames = static_cast<s16>(in.laBasic82);
+            st.lastFootstool.lockElapsedFrames = 0;
             st.lastFootstool.frame = in.frame;
         }
 
@@ -489,7 +499,11 @@ namespace extra {
                                              && (vic->lastReceivedOther == in.selfSlot || in.hitDealt));
                         if (hitBySelf)
                         {
+                            s32 dt = (st.footstoolStartFrame >= 0 && in.frame >= st.footstoolStartFrame)
+                                         ? (in.frame - st.footstoolStartFrame)
+                                         : 0;
                             st.lastFootstool.footstoolLockHit = 1;
+                            st.lastFootstool.lockElapsedFrames = static_cast<s16>(dt > 999 ? 999 : dt);
                             st.lockCount++;
                             st.watchingVictim = 0;
                         }

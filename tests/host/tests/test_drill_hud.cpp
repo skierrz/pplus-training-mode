@@ -12,6 +12,7 @@
 #include "extra/drill_pplus_tech_engines.h"
 #include "host/test.h"
 #include "main/ui/hud_layout.h"
+#include "main/ui/state_colors.h"
 #include "shared/drill_session.h"
 
 using namespace tm;
@@ -346,6 +347,7 @@ TEST(drill_hud, hover_ps_and_split_pplus_tech_drills)
 
     fd.stats.djcAttempts++;
     fd.last.djcGrade = kDjcInstant;
+    fd.last.djcLandOutcome = kDjcLandLCancelOk;
     fd.last.djcFrame = 1;
     CHECK(drillHudStep(fdHud, ff));
     CHECK(strcmp(fdHud.lastFeedback, "INSTANT DJC f1") == 0);
@@ -547,4 +549,237 @@ TEST(drill_hud, footstool_lock_updates_best_metric_without_double_counting_rep)
     CHECK_EQ(1, static_cast<int>(hud.repsHit));
     CHECK_EQ(1, static_cast<int>(hud.bestMetric));
     CHECK(strcmp(hud.lastFeedback, "FOOTSTOOL LOCK!") == 0);
+}
+
+TEST(drill_hud, float_djc_waits_for_landing_outcome_and_grades_missed_lc)
+{
+    DrillHudState hud;
+    drillHudInit(hud, drills::kDrillFloatDjc, 0);
+    FloatDjcSlot fd;
+    floatDjcResetAll(fd);
+    fd.lastFtKind = kDrillFtYoshi;
+    DrillEngineFeed feed = emptyFeed();
+    feed.fd = &fd;
+    drillHudSyncBaselines(hud, feed);
+
+    // 1. DJC starts in midair (Attack_Air): must NOT commit a rep/streak while pending.
+    fd.stats.djcAttempts = 1u;
+    fd.djcLandingArmed = true;
+    fd.last.djcGrade = kDjcInstant;
+    fd.last.djcFrame = 1;
+    fd.last.djcLandOutcome = kDjcLandPending;
+    fd.last.djcEventFrame = 100;
+    CHECK(!drillHudStep(hud, feed));
+    CHECK_EQ(0u, static_cast<unsigned>(hud.totalAtt));
+    CHECK_EQ(0u, static_cast<unsigned>(hud.streakFull));
+
+    // 2. Whiffing the L-cancel on landing must grade as a MISS (not a green streak).
+    fd.djcLandingArmed = false;
+    fd.last.djcLandOutcome = kDjcLandLCancelMiss;
+    CHECK(drillHudStep(hud, feed));
+    CHECK_EQ(1u, static_cast<unsigned>(hud.totalAtt));
+    CHECK_EQ(0u, static_cast<unsigned>(hud.totalHit));
+    CHECK_EQ(0u, static_cast<unsigned>(hud.streakFull));
+    CHECK_EQ(static_cast<int>(kDrillGradeMiss), static_cast<int>(hud.lastGrade));
+    CHECK(strcmp(hud.lastFeedback, "MISSED L-CANCEL") == 0);
+
+    // 3. Clean Autocancel / L-Cancel Instant DJCs commit on landing and populate Instant highlight.
+    fd.stats.djcAttempts = 2u;
+    fd.djcLandingArmed = true;
+    fd.last.djcGrade = kDjcInstant;
+    fd.last.djcFrame = 2;
+    fd.last.djcLandOutcome = kDjcLandPending;
+    fd.last.djcEventFrame = 140;
+    CHECK(!drillHudStep(hud, feed));
+    fd.djcLandingArmed = false;
+    fd.last.djcLandOutcome = kDjcLandAutocancel;
+    CHECK(drillHudStep(hud, feed));
+    CHECK_EQ(2u, static_cast<unsigned>(hud.totalAtt));
+    CHECK_EQ(1u, static_cast<unsigned>(hud.totalHit));
+    CHECK_EQ(1u, static_cast<unsigned>(hud.streakFull));
+    CHECK_EQ(static_cast<int>(kDrillGradePerfect), static_cast<int>(hud.lastGrade));
+
+    fd.stats.djcAttempts = 3u;
+    fd.djcLandingArmed = false;
+    fd.last.djcGrade = kDjcInstant;
+    fd.last.djcFrame = 1;
+    fd.last.djcLandOutcome = kDjcLandLCancelOk;
+    fd.last.djcEventFrame = 180;
+    CHECK(drillHudStep(hud, feed));
+    CHECK_EQ(2u, static_cast<unsigned>(hud.streakFull));
+
+    char hl[kDrillHighlightBuf];
+    drillHudFormatHighlight(hud, hl, sizeof(hl));
+    CHECK(strcmp(hl, "2 Instant") == 0);
+
+    // 4. AirborneEnd low-rising DJC commits as Good; interrupted pending DJC is ignored cleanly.
+    fd.stats.djcAttempts = 4u;
+    fd.djcLandingArmed = false;
+    fd.last.djcGrade = kDjcLowRising;
+    fd.last.djcFrame = 4;
+    fd.last.djcLandOutcome = kDjcLandAirborneEnd;
+    fd.last.djcEventFrame = 220;
+    CHECK(drillHudStep(hud, feed));
+    CHECK_EQ(static_cast<int>(kDrillGradeGood), static_cast<int>(hud.lastGrade));
+    CHECK_EQ(3u, static_cast<unsigned>(hud.streakFull));
+
+    fd.stats.djcAttempts = 5u;
+    fd.djcLandingArmed = false;
+    fd.last.djcLandOutcome = kDjcLandPending;
+    CHECK(!drillHudStep(hud, feed));
+    CHECK_EQ(4u, static_cast<unsigned>(hud.totalAtt));
+}
+
+TEST(drill_hud, float_djc_best_act_frame_end_modal_and_ganondorf_dmf_labeling)
+{
+    DrillHudState hud;
+    drillHudInitMode(hud, drills::kDrillFloatDjc, 0, kDrillModeSet10);
+    FloatDjcSlot fd;
+    floatDjcResetAll(fd);
+    DrillEngineFeed feed = emptyFeed();
+    feed.fd = &fd;
+    drillHudSyncBaselines(hud, feed);
+
+    char hl[kDrillHighlightBuf];
+    drillHudFormatHighlight(hud, hl, sizeof(hl));
+    CHECK(strcmp(hl, "--") == 0);
+
+    // Ganondorf Dead Man's Float (ftKind 0x14): distinct from Peach Float & Mewtwo Hover.
+    fd.lastFtKind = kDrillFtGanondorf;
+    fd.stats.fcAttempts = 1u;
+    fd.last.fcOutcome = kFcSuccess;
+    fd.last.fcIsHover = 0;
+    fd.last.fcTechKind = kFcTechDeadMansFloat;
+    fd.last.fcActFrame = 0;
+    fd.last.fcEventFrame = 100;
+    CHECK_EQ(static_cast<int>(kFcTechDeadMansFloat), static_cast<int>(floatTechKindFor(fd)));
+    CHECK(drillHudStep(hud, feed));
+    CHECK(strcmp(hud.lastFeedback, "DEAD MAN'S FLOAT") == 0);
+    // Before acting out of Landing, no Act frame is faked.
+    drillHudFormatHighlight(hud, hl, sizeof(hl));
+    CHECK(strcmp(hl, "--") == 0);
+
+    // Acting out of Landing on frame 3 records Act f3 in End Modal highlight.
+    fd.last.fcActFrame = 3;
+    fd.stats.bestActFrame = 3;
+    drillHudStep(hud, feed);
+    drillHudFormatHighlight(hud, hl, sizeof(hl));
+    CHECK(strcmp(hl, "Act f3") == 0);
+
+    // Faster Act f1 improves highlight to Act f1, and subsequent Instant DJC never overwrites it.
+    fd.lastFtKind = kDrillFtPeach;
+    fd.stats.fcAttempts = 2u;
+    fd.last.fcOutcome = kFcSuccess;
+    fd.last.fcTechKind = kFcTechFloat;
+    fd.last.fcActFrame = 1;
+    fd.last.fcEventFrame = 200;
+    fd.stats.bestActFrame = 1;
+    CHECK(drillHudStep(hud, feed));
+    drillHudFormatHighlight(hud, hl, sizeof(hl));
+    CHECK(strcmp(hl, "Act f1") == 0);
+
+    fd.stats.djcAttempts = 1u;
+    fd.last.djcGrade = kDjcInstant;
+    fd.last.djcFrame = 1;
+    fd.last.djcLandOutcome = kDjcLandLCancelOk;
+    fd.last.djcEventFrame = 250;
+    CHECK(drillHudStep(hud, feed));
+    drillHudFormatHighlight(hud, hl, sizeof(hl));
+    CHECK(strcmp(hl, "Act f1") == 0);
+
+    // Retry resets highlight cleanly and ignores stale pre-retry fcEventFrame.
+    drillHudRetry(hud);
+    drillHudSyncBaselines(hud, feed);
+    drillHudStep(hud, feed);
+    drillHudFormatHighlight(hud, hl, sizeof(hl));
+    CHECK(strcmp(hl, "--") == 0);
+
+    // 10-cell timing pointer clamping (1..10 -> 0..9, 0 -> -1, 15 -> 9).
+    CHECK_EQ(-1, floatDjcTimingPointerCell(0));
+    CHECK_EQ(0, floatDjcTimingPointerCell(1));
+    CHECK_EQ(4, floatDjcTimingPointerCell(5));
+    CHECK_EQ(9, floatDjcTimingPointerCell(10));
+    CHECK_EQ(9, floatDjcTimingPointerCell(15));
+}
+
+TEST(drill_hud, footstool_remaining_lockout_math_and_lock_elapsed_frames)
+{
+    // Remaining frames before P+'s 20f taunt lockout expires: 20 - laBasic82, clamped [1..20].
+    CHECK_EQ(20, footstoolLockoutRemaining(0));
+    CHECK_EQ(19, footstoolLockoutRemaining(1));
+    CHECK_EQ(8, footstoolLockoutRemaining(12));
+    CHECK_EQ(1, footstoolLockoutRemaining(19));
+    CHECK_EQ(1, footstoolLockoutRemaining(20));
+
+    DrillHudState hud;
+    drillHudInit(hud, drills::kDrillFootstool, 0);
+    FootstoolAgtState fa;
+    footstoolAgtReset(fa);
+    DrillEngineFeed feed = emptyFeed();
+    feed.fa = &fa;
+    drillHudSyncBaselines(hud, feed);
+
+    // Taunt lockout with LA-Basic[82] = 12 (8 frames remaining) reports -8f, NOT 12f!
+    fa.failLockoutCount = 1u;
+    fa.lastFootstool.outcome = kFootstoolFailTauntLockout;
+    fa.lastFootstool.tauntLockoutFrames = 12;
+    CHECK(drillHudStep(hud, feed));
+    CHECK_EQ(static_cast<int>(kDrillGradeMiss), static_cast<int>(hud.lastGrade));
+    CHECK(strcmp(hud.lastFeedback, "LOCKOUT -8f") == 0);
+
+    // End-to-end footstoolAgtStep lock hit tracks exact elapsed frames from Tread_Jump -> lock hit.
+    FootstoolAgtFrameInput in;
+    memset(&in, 0, sizeof(in));
+    in.frame = 100;
+    in.selfSlot = 0;
+    in.airborne = 1;
+    in.status = game::kStatusTreadJump;
+    in.statusFlags0 = kFaShortHopFlagBit;
+    in.laBasic82 = 25;
+    in.eventCount = 1;
+    in.events[0].status = game::kStatusTreadJump;
+    in.events[0].prev = game::kStatusJump;
+    in.opponentCount = 1;
+    in.opponents[0].slot = 1;
+    in.opponents[0].status = game::kStatusTreadDamageAir;
+    in.opponents[0].airborne = 1;
+    footstoolAgtStep(fa, in);
+    CHECK_EQ(1, static_cast<int>(fa.lastFootstool.shortHop));
+    CHECK_EQ(0, static_cast<int>(fa.lastFootstool.lockElapsedFrames));
+
+    memset(&in, 0, sizeof(in));
+    in.frame = 112;
+    in.selfSlot = 0;
+    in.opponentCount = 1;
+    in.opponents[0].slot = 1;
+    in.opponents[0].status = game::kStatusDown;
+    footstoolAgtStep(fa, in);
+    CHECK_EQ(1, static_cast<int>(fa.lastFootstool.victimMissedTech));
+
+    memset(&in, 0, sizeof(in));
+    in.frame = 118;
+    in.selfSlot = 0;
+    in.attackActive = 1;
+    in.hitDealt = 1;
+    in.hitDealtTarget = 1;
+    in.opponentCount = 1;
+    in.opponents[0].slot = 1;
+    in.opponents[0].status = game::kStatusDownDamage;
+    in.opponents[0].hitReceived = 1;
+    in.opponents[0].lastReceivedOther = 0;
+    footstoolAgtStep(fa, in);
+    CHECK_EQ(1, static_cast<int>(fa.lastFootstool.footstoolLockHit));
+    CHECK_EQ(18, static_cast<int>(fa.lastFootstool.lockElapsedFrames));
+    CHECK_EQ(1u, fa.lockCount);
+}
+
+TEST(drill_hud, amber_colorblind_remap_preserves_distinct_okay_grade)
+{
+    CHECK_EQ(0xFA961CFFu, ui::remapGradeColor(0xFA961CFFu, main::kColorblindOff));
+    for (u8 m = main::kColorblindDeuteran; m < main::kColorblindCount; m++)
+    {
+        gfx::Rgba remapped = ui::remapGradeColor(0xFA961CFFu, m);
+        CHECK_EQ(ui::gradeColor(ui::kGradeOkay, m), remapped);
+        CHECK(remapped != ui::gradeColor(ui::kGradeBad, m));
+    }
 }

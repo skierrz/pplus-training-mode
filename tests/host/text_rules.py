@@ -198,6 +198,17 @@ NUMBERS = {
     ("drill_hud.cpp", "%s"): ["HITLAG OK"],
     ("drill_hud.cpp", "%uf (+%u HL)"): ["20", "13"],
     ("drill_hud.cpp", "7f (+%u Early)"): ["13"],
+    ("drill_hud.cpp", "DJC  f%d"): ["10"],
+    ("drill_hud.cpp", "DJC f%d"): ["10"],
+    ("drill_hud.cpp", "Act f%d"): ["10"],
+    ("drill_hud.cpp", "%s  Act f%d"): [None, "10"],
+    ("drill_hud.cpp", "Lockout (-%df)"): ["20"],
+    ("drill_hud.cpp", "Locked! (%df)"): ["99"],
+    ("drill_hud.cpp", "%u (Streak %u)"): ["99", "99"],
+    ("drill_hud.cpp", "Set (%u Locks)"): ["20"],
+    ("drill_hud_core.h", "Act f%d"): ["30"],
+    ("drill_hud_core.h", "%d Instant"): ["20"],
+    ("drill_hud_core.h", "LOCKOUT -%df"): ["20"],
     ("action_log_core.h", "0x%02X"): ["FFFF"],
     ("action_log_core.h", "%s %uf"): [None, "999"],
     ("action_log.cpp", "+%df"): ["59"],
@@ -341,7 +352,7 @@ WORDS = {
     ("adaptive_cpu.cpp", "adaptiveRpsLabel(v.dominantRps)"): returned("extra/adaptive_cpu_core.h", "adaptiveRpsLabel"),
     ("scenario_presets_core.inl", "nulIdxStr(kEgDists, cfg.edgeguardDist)"): ["Mid", "Deep", "High", "Rand"],
     ("scenario_presets_core.inl", "nulIdxStr(kEgDjs, cfg.edgeguardDj)"): ["DJ", "NoDJ", "Rnd"],
-    ("drill_hud.cpp", "fl.fcIsHover ? liveStr(57) : liveStr(58)"): ["HC", "FC"],
+    ("drill_hud.cpp", "fcName"): ["Float Cancel", "Hover Cancel", "Dead Man's Float"],
     ("scenario_presets.cpp", "spStr(9 + nextSlot)"): ["Left", "Right", "Top"],
 }
 
@@ -858,7 +869,7 @@ def drill_hud_core_h(c, src):
         if lit.var == "kMsg" or "kMsg" in lit.stmt:
             parts = lit.text.split("\0")
             for idx, part in enumerate(parts):
-                if idx < 40:
+                if idx < 40 or idx >= 63:
                     for t in expand_part(part):
                         c.item("squeeze", lit, t, scale_for_cap(8.0), 0, 168.0, 0.0)
                         c.buffer(lit, t, 28.0)
@@ -918,14 +929,19 @@ def drill_hud_cpp(c, src):
                 c.item("squeeze", lit, lit.text, scale_for_cap(13.0), 0, 108.0, 0.0)
         elif lit.func in ("drawLiveHud", "formatAngleDeg", "liveStr"):
             if lit.var == "kLegLbls" or "kLegLbls" in lit.stmt or "\0" in lit.text:
+                # Indices 75..80 in kLiveStr are top-bar captions only (9px cap, 320px width).
+                top_bar_only = {"Float Cancel", "Hover Cancel", "Dead Man's Float", "Dropped Float", "Missed L-Cancel"}
                 for part in lit.text.split("\0"):
                     if part:
-                        c.item("squeeze", lit, part, scale_for_cap(13.0), 0, 108.0, 0.0)
+                        is_top = part in top_bar_only
+                        c.item("squeeze", lit, part, scale_for_cap(9.0 if is_top else 13.0), 0,
+                               320.0 if is_top else 108.0, 0.0)
             elif lit.name == "snprintf" and lit.arg == 2:
                 is_cap = "caption" in lit.stmt
-                cap = 9.0 if is_cap else 13.0
+                is_lbl = "lbl2Buf" in lit.stmt
+                cap = 9.0 if (is_cap or is_lbl) else 13.0
                 room = 320.0 if is_cap else 108.0
-                buf = 40.0 if is_cap else (28.0 if lit.text == "%s" else 24.0)
+                buf = 40.0 if is_cap else (20.0 if is_lbl else (28.0 if lit.text == "%s" else 24.0))
                 for t in c.expand(lit, 2):
                     c.item("squeeze", lit, t, scale_for_cap(cap), 0, room, 0.0)
                     c.buffer(lit, t, buf)
