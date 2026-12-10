@@ -395,25 +395,24 @@ TEST(wave2d_lcancel, autocancel_late_miss_and_p_gt_4_auto_trim_clamp_le_27)
 
 TEST(wave2d_fighter_tech, fighter_has_unique_tech_honesty_and_zero_universal_leakage)
 {
-    // Exact 36 covered ftKinds (35 + Nana 0x10).
+    // Exact 46 covered ftKinds (all 45 playable P+ 3.2.1b fighters + Nana 0x10).
     const int covered[] = {
-        kFtEvalLink, kFtEvalSamus, kFtEvalYoshi, kFtEvalFox, kFtEvalLuigi, kFtEvalFalcon,
-        kFtEvalNess, kFtEvalPeach, kFtEvalZelda, kFtEvalSheik, kFtEvalPopo, kFtEvalNana,
-        kFtEvalMarth, kFtEvalGameWatch, kFtEvalFalco, kFtEvalGanondorf, kFtEvalMetaKnight,
+        kFtEvalMario, kFtEvalDonkeyKong, kFtEvalLink, kFtEvalSamus, kFtEvalYoshi, kFtEvalKirby,
+        kFtEvalFox, kFtEvalPikachu, kFtEvalLuigi, kFtEvalFalcon, kFtEvalNess, kFtEvalBowser,
+        kFtEvalPeach, kFtEvalZelda, kFtEvalSheik, kFtEvalPopo, kFtEvalNana, kFtEvalMarth,
+        kFtEvalGameWatch, kFtEvalFalco, kFtEvalGanondorf, kFtEvalWario, kFtEvalMetaKnight,
         kFtEvalPit, kFtEvalZss, kFtEvalOlimar, kFtEvalLucas, kFtEvalDiddy, kFtEvalCharizard,
-        kFtEvalSquirtle, kFtEvalIvysaur, kFtEvalLucario, kFtEvalIke, kFtEvalRob, kFtEvalJigglypuff,
-        kFtEvalMewtwo, kFtEvalRoy, kFtEvalToonLink, kFtEvalWolf, kFtEvalKnuckles, kFtEvalSnake,
-        kFtEvalSonic
+        kFtEvalSquirtle, kFtEvalIvysaur, kFtEvalDedede, kFtEvalLucario, kFtEvalIke, kFtEvalRob,
+        kFtEvalJigglypuff, kFtEvalMewtwo, kFtEvalRoy, kFtEvalToonLink, kFtEvalWolf, kFtEvalKnuckles,
+        kFtEvalSnake, kFtEvalSonic, kFtEvalGigaBowser, kFtEvalWarioMan
     };
     for (int i = 0; i < static_cast<int>(sizeof(covered) / sizeof(covered[0])); i++)
     {
         CHECK(fighterHasUniqueTech(covered[i]));
     }
 
-    // Honest false for fighters with no unique detector in this table & invalid IDs.
+    // Honest false for non-playable/invalid IDs only.
     const int uncovered[] = {
-        kFtEvalMario, kFtEvalDonkeyKong, kFtEvalKirby, kFtEvalPikachu, kFtEvalBowser,
-        kFtEvalWario, kFtEvalDedede, kFtEvalGigaBowser, kFtEvalWarioMan,
         -1, 0x1C, 0x24, 0x28, 0x2A, 0x2B, 0x32, 0x99
     };
     for (int i = 0; i < static_cast<int>(sizeof(uncovered) / sizeof(uncovered[0])); i++)
@@ -522,14 +521,23 @@ TEST(wave2d_fighter_tech, float_hover_and_mewtwo_teleport)
     CHECK_EQ(static_cast<int>(kFtTechGradeRed), static_cast<int>(lag.grade));
     CHECK_STR("28f Lag", lag.detail);
 
-    // Ganondorf Float Cancel
+    // Ganondorf Dead Man's Float Aerial (L-Canceled Emerald vs Missed LC Red, never false Missed FC)
     fighterTechEvalReset(st);
     fighterTechEvalStep(st, makeFtIn(1, kFtEvalGanondorf, kStatusSpecialN, 0, 1));
     fighterTechEvalStep(st, makeFtIn(2, kFtEvalGanondorf, kStatusAttackAir, 0x62, 1));
     FighterTechEvent gfc = fighterTechEvalStep(st, makeFtIn(3, kFtEvalGanondorf, kStatusLanding));
     CHECK(gfc.fired);
     CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(gfc.grade));
-    CHECK_STR("Float Cancel", gfc.title);
+    CHECK_STR("Float Aerial", gfc.title);
+
+    fighterTechEvalStep(st, makeFtIn(10, kFtEvalGanondorf, kStatusSpecialN, 0, 1));
+    fighterTechEvalStep(st, makeFtIn(11, kFtEvalGanondorf, kStatusAttackAir, 0x62, 1));
+    FighterTechEvalInput glc = makeFtIn(12, kFtEvalGanondorf, kStatusLandingAttackAir);
+    glc.lCancel = 1;
+    FighterTechEvent glcEv = fighterTechEvalStep(st, glc);
+    CHECK(glcEv.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(glcEv.grade));
+    CHECK_STR("L-Canceled", glcEv.detail);
 }
 
 TEST(wave2d_fighter_tech, djc_yoshi_parry_egg_cancel_and_psi_magnet_pkt2)
@@ -545,32 +553,44 @@ TEST(wave2d_fighter_tech, djc_yoshi_parry_egg_cancel_and_psi_magnet_pkt2)
     CHECK_STR("DJC Aerial", djc.title);
     CHECK_STR("f2 Instant", djc.detail);
 
-    // Yoshi Parry f4 (Emerald)
-    fighterTechEvalStep(st, makeFtIn(10, kFtEvalYoshi, kStatusGuardOn));
-    FighterTechEvalInput parryIn = makeFtIn(13, kFtEvalYoshi, kStatusGuardOn);
-    parryIn.guardDamage = 1;
-    FighterTechEvent parry = fighterTechEvalStep(st, parryIn);
-    CHECK(parry.fired);
-    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(parry.grade));
-    CHECK_STR("Yoshi Parry", parry.title);
+    // Yoshi DJ Armor Tanked + Counter (replaces fake Melee shieldless parry)
+    fighterTechEvalStep(st, makeFtIn(10, kFtEvalYoshi, kStatusJumpAerial, 0, 1));
+    FighterTechEvalInput armIn = makeFtIn(12, kFtEvalYoshi, kStatusJumpAerial, 0, 1);
+    armIn.selfDamageDelta = 8.0f;
+    FighterTechEvent arm = fighterTechEvalStep(st, armIn);
+    CHECK(arm.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(arm.grade));
+    CHECK_STR("DJ Armor", arm.title);
+    CHECK_STR("Tanked", arm.detail);
+    FighterTechEvent cnt = fighterTechEvalStep(st, makeFtIn(14, kFtEvalYoshi, kStatusAttackAir, 0x62, 1));
+    CHECK(cnt.fired);
+    CHECK_STR("Counter", cnt.detail);
 
-    // Yoshi Egg Ledge-Cancel
+    // Yoshi Egg Ledge-Cancel: <=18f is Red Too Early (egg deleted), >=19f is Emerald Cancel
     fighterTechEvalStep(st, makeFtIn(20, kFtEvalYoshi, kStatusSpecialHi));
-    FighterTechEvent egg = fighterTechEvalStep(st, makeFtIn(32, kFtEvalYoshi, kStatusFall, 0, 1));
+    FighterTechEvent eggEarly = fighterTechEvalStep(st, makeFtIn(32, kFtEvalYoshi, kStatusFall, 0, 1));
+    CHECK(eggEarly.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeRed), static_cast<int>(eggEarly.grade));
+    CHECK_STR("Too Early", eggEarly.detail);
+
+    fighterTechEvalStep(st, makeFtIn(40, kFtEvalYoshi, kStatusSpecialHi));
+    FighterTechEvalInput eggOkIn = makeFtIn(60, kFtEvalYoshi, kStatusFall, 0, 1);
+    eggOkIn.workBit2 = 1;
+    FighterTechEvent egg = fighterTechEvalStep(st, eggOkIn);
     CHECK(egg.fired);
     CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(egg.grade));
     CHECK_STR("Egg Ledge-Cancel", egg.title);
 
-    // Ness PSI Magnet B-Rev (within 4f) + PKT2 Sweetspot
+    // Ness PSI Magnet B-Rev (Frame-5 window) + PKT2 Sweetspot
     fighterTechEvalReset(st);
     fighterTechEvalStep(st, makeFtIn(1, kFtEvalNess, kStatusSpecialLw));
-    FighterTechEvalInput magRev = makeFtIn(3, kFtEvalNess, kFteStNessMagHold);
+    FighterTechEvalInput magRev = makeFtIn(5, kFtEvalNess, kStatusSpecialLw);
     magRev.lr = -1.0f;
     FighterTechEvent mag = fighterTechEvalStep(st, magRev);
     CHECK(mag.fired);
     CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(mag.grade));
     CHECK_STR("PSI Magnet", mag.title);
-    CHECK_STR("f3 B-Rev", mag.detail);
+    CHECK_STR("f5 B-Rev", mag.detail);
 
     fighterTechEvalStep(st, makeFtIn(10, kFtEvalNess, kFteStPsiPktHold, 0, 1));
     FighterTechEvalInput pkt = makeFtIn(11, kFtEvalNess, kFteStPsiPktRocket, 0, 1);
@@ -596,11 +616,12 @@ TEST(wave2d_fighter_tech, squirtle_and_samus_archetypes)
     CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(sh.grade));
     CHECK_STR("Shellshift", sh.title);
 
-    // Squirtle Slingjump (100% Carry)
+    // Squirtle Slingjump (100% Carry; requires reversed facing vx * lr < 0)
     fighterTechEvalStep(st, makeFtIn(10, kFtEvalSquirtle, kStatusTurnRun));
     fighterTechEvalStep(st, makeFtIn(12, kFtEvalSquirtle, kStatusJumpSquat));
     FighterTechEvalInput sjIn = makeFtIn(16, kFtEvalSquirtle, kStatusJump, 0, 1);
-    sjIn.vx = 2.0f;
+    sjIn.vx = -2.0f;
+    sjIn.lr = 1.0f;
     FighterTechEvent sj = fighterTechEvalStep(st, sjIn);
     CHECK(sj.fired);
     CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(sj.grade));
@@ -701,27 +722,30 @@ TEST(wave2d_fighter_tech, tether_solarbeam_agt_asc_ike_sonic_glide_zs_ics_classi
     CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(ssEv.grade));
     CHECK_STR("Spinshot", ssEv.title);
 
-    // Knuckles Glide Cancel + Wall Climb
+    // Knuckles Glide Cancel (Act 0x113 sub 0x3D; never 0x84/0x85) + Wall Climb (0x117 ONLY)
     fighterTechEvalReset(st);
-    fighterTechEvalStep(st, makeFtIn(1, kFtEvalKnuckles, kStatusGlide, 0, 1));
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalKnuckles, kStatusSpecialS, kFteStKnucklesSubGlideLoop, 1));
     FighterTechEvent gc = fighterTechEvalStep(st, makeFtIn(3, kFtEvalKnuckles, kStatusAttackAir, 0x62, 1));
     CHECK(gc.fired);
     CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(gc.grade));
     CHECK_STR("Glide Cancel", gc.title);
 
-    fighterTechEvalStep(st, makeFtIn(10, kFtEvalKnuckles, kFteStKnucklesWall1, 0, 1));
+    fighterTechEvalStep(st, makeFtIn(10, kFtEvalKnuckles, kFteStKnucklesWallCling, 0, 1));
     FighterTechEvent wc = fighterTechEvalStep(st, makeFtIn(12, kFtEvalKnuckles, kStatusWallJump, 0, 1));
     CHECK(wc.fired);
     CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(wc.grade));
     CHECK_STR("Wall Climb", wc.title);
 
-    // Sheik Needle Cancel f1 + Transform IASA f8
+    // Sheik Needle Cancel (max 5 needles -> f1 Perfect; partial store -> Stored) + Transform IASA f8
     fighterTechEvalReset(st);
-    fighterTechEvalStep(st, makeFtIn(1, kFtEvalSheik, kFteStSheikNeedleLoop));
+    FighterTechEvalInput nl = makeFtIn(1, kFtEvalSheik, kFteStSheikNeedleLoop);
+    nl.workInt = 5;
+    fighterTechEvalStep(st, nl);
     FighterTechEvent nc = fighterTechEvalStep(st, makeFtIn(2, kFtEvalSheik, kFteStSheikNeedleCancel));
     CHECK(nc.fired);
     CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(nc.grade));
     CHECK_STR("Needle Cancel", nc.title);
+    CHECK_STR("f1 Perfect", nc.detail);
 
     fighterTechEvalStep(st, makeFtIn(10, kFtEvalSheik, kFteStSheikEmerge));
     FighterTechEvent ti = fighterTechEvalStep(st, makeFtIn(17, kFtEvalSheik, kStatusWait));
@@ -762,7 +786,7 @@ TEST(wave2d_fighter_tech, tether_solarbeam_agt_asc_ike_sonic_glide_zs_ics_classi
 
     // Classic cast: Marth Tipper, Falcon Sweet Knee, Puff Rest, Luigi Misfire, Snake Cypher Cancel, G&W Judge 9
     fighterTechEvalReset(st);
-    FighterTechEvalInput mt = makeFtIn(1, kFtEvalMarth, kStatusAttackS4);
+    FighterTechEvalInput mt = makeFtIn(1, kFtEvalMarth, kStatusAttackS4, 0x57);
     mt.hitDealt = 1; mt.hitDamage = 20.0f;
     FighterTechEvent mtEv = fighterTechEvalStep(st, mt);
     CHECK(mtEv.fired);
@@ -787,10 +811,11 @@ TEST(wave2d_fighter_tech, tether_solarbeam_agt_asc_ike_sonic_glide_zs_ics_classi
     FighterTechEvent lmEv = fighterTechEvalStep(st, lm);
     CHECK(lmEv.fired);
     CHECK_STR("Misfire", lmEv.title);
+    CHECK_STR("Triggered", lmEv.detail);
 
     fighterTechEvalReset(st);
     fighterTechEvalStep(st, makeFtIn(1, kFtEvalSnake, kFteStSnakeCypherHang, 0, 1));
-    FighterTechEvent snEv = fighterTechEvalStep(st, makeFtIn(4, kFtEvalSnake, kFteStSnakeCypherCut, 0, 1));
+    FighterTechEvent snEv = fighterTechEvalStep(st, makeFtIn(6, kFtEvalSnake, kFteStSnakeCypherCut, 0, 1));
     CHECK(snEv.fired);
     CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(snEv.grade));
     CHECK_STR("Cypher Cancel", snEv.title);
@@ -881,6 +906,180 @@ TEST(wave2d_fighter_tech, olimar_pluck_nil_edge_cancel_and_whistle_iasa)
     CHECK(!fighterTechEvalStep(st, makeFtIn(318, kFtEvalOlimar, kStatusWait, 0, 0)).fired);
     fighterTechEvalStep(st, makeFtIn(330, kFtEvalOlimar, kStatusSpecialLw, 0x1D4, 1));
     CHECK(!fighterTechEvalStep(st, makeFtIn(335, kFtEvalOlimar, kStatusCliffCatch, 0, 1)).fired);
+}
+
+TEST(wave2d_fighter_tech, phase0_22_bugfixes_and_promoted_10_fighters)
+{
+    FighterTechEvalState st;
+
+    // 1. Luigi inverted LA-Bit[113] fix: workBit==1 -> Stored (not Triggered!).
+    fighterTechEvalReset(st);
+    FighterTechEvalInput lStore = makeFtIn(1, kFtEvalLuigi, kFteStLuigiMisfireLaunch);
+    lStore.workBit = 1;
+    lStore.workInt = 7;
+    FighterTechEvent lEv = fighterTechEvalStep(st, lStore);
+    CHECK(lEv.fired);
+    CHECK_STR("Misfire", lEv.title);
+    CHECK_STR("Stored", lEv.detail);
+
+    // 2. Spacie hitlag-safe JC Shine: 5f hitlag inside shine does NOT misgrade f1 JC as Late!
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalFox, kStatusSpecialLw));
+    for (s32 f = 2; f <= 6; f++) {
+        FighterTechEvalInput hl = makeFtIn(f, kFtEvalFox, kStatusSpecialLw);
+        hl.hitlag = static_cast<s16>(7 - f);
+        fighterTechEvalStep(st, hl);
+    }
+    fighterTechEvalStep(st, makeFtIn(7, kFtEvalFox, kStatusSpecialLw));
+    fighterTechEvalStep(st, makeFtIn(8, kFtEvalFox, kStatusSpecialLw));
+    fighterTechEvalStep(st, makeFtIn(9, kFtEvalFox, kFteStSpacieShineLoop));
+    FighterTechEvent foxJc = fighterTechEvalStep(st, makeFtIn(10, kFtEvalFox, kStatusJumpSquat));
+    CHECK(foxJc.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(foxJc.grade));
+    CHECK_STR("f1 Perfect", foxJc.detail);
+
+    // 3. Marth/Roy move filter: Roy U-Smash (0x5D) & Marth Nair (0x62) stay silent; Roy F-Smash hilt fires.
+    fighterTechEvalReset(st);
+    FighterTechEvalInput royUs = makeFtIn(1, kFtEvalRoy, kStatusAttackHi4, 0x5D);
+    royUs.hitDealt = 1; royUs.hitDamage = 12.0f;
+    CHECK(!fighterTechEvalStep(st, royUs).fired);
+    FighterTechEvalInput royFs = makeFtIn(2, kFtEvalRoy, kStatusAttackS4, 0x57);
+    royFs.hitDealt = 1; royFs.hitDamage = 20.0f;
+    FighterTechEvent royEv = fighterTechEvalStep(st, royFs);
+    CHECK(royEv.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(royEv.grade));
+    CHECK_STR("Sweetspot", royEv.detail);
+
+    // 4. Charizard Glide Turn (0x88 + 0x59) & Pit startup-offset Glide Cancel (0x84 + 14 ticks -> f1).
+    fighterTechEvalReset(st);
+    FighterTechEvent chzTurn = fighterTechEvalStep(st, makeFtIn(5, kFtEvalCharizard, kStatusGlideEnd, kFteStCharizardSubGlideTurn, 1));
+    CHECK(chzTurn.fired);
+    CHECK_STR("Glide Turn", chzTurn.title);
+
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalPit, kStatusGlideStart, 0, 1));
+    FighterTechEvent pitGc = fighterTechEvalStep(st, makeFtIn(16, kFtEvalPit, kStatusFly, 0, 1));
+    CHECK(pitGc.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(pitGc.grade));
+    CHECK_STR("f1 Perfect", pitGc.detail);
+
+    // 5. Sopo suppression + Puff Frame-3 Rest Whiff + Zelda Farore Cancel & Lightning Kick 15% + Snake C4 Refresh.
+    fighterTechEvalReset(st);
+    FighterTechEvalInput sopo = makeFtIn(1, kFtEvalPopo, kStatusSpecialHi, 0, 1);
+    sopo.isSopo = 1;
+    CHECK(!fighterTechEvalStep(st, sopo).fired);
+
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalJigglypuff, kStatusSpecialLw));
+    FighterTechEvent puffWhiff = fighterTechEvalStep(st, makeFtIn(4, kFtEvalJigglypuff, kStatusSpecialLw));
+    CHECK(puffWhiff.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeRed), static_cast<int>(puffWhiff.grade));
+    CHECK_STR("Whiff", puffWhiff.detail);
+
+    fighterTechEvalReset(st);
+    FighterTechEvent zFar = fighterTechEvalStep(st, makeFtIn(1, kFtEvalZelda, kFteStZeldaFaroreEnd, kFteStZeldaSubFaroreS, 1));
+    CHECK(zFar.fired);
+    CHECK_STR("Farore Cancel", zFar.title);
+    FighterTechEvalInput zLk = makeFtIn(5, kFtEvalZelda, kStatusAttackAir, kFtTechMotAirB, 1);
+    zLk.hitDealt = 1; zLk.hitDamage = 15.0f;
+    FighterTechEvent zLkEv = fighterTechEvalStep(st, zLk);
+    CHECK(zLkEv.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(zLkEv.grade));
+    CHECK_STR("Lightning Kick", zLkEv.title);
+
+    fighterTechEvalReset(st);
+    FighterTechEvalInput sn1 = makeFtIn(1, kFtEvalSnake, kFteStSnakeCypherHang, 0, 1);
+    sn1.workBit2 = 1;
+    fighterTechEvalStep(st, sn1);
+    FighterTechEvalInput sn2 = makeFtIn(2, kFtEvalSnake, kStatusDamageAir, 0, 1);
+    sn2.hitstun = 15; sn2.workBit2 = 0;
+    FighterTechEvent snRef = fighterTechEvalStep(st, sn2);
+    CHECK(snRef.fired);
+    CHECK_STR("Cypher", snRef.title);
+    CHECK_STR("Refreshed", snRef.detail);
+
+    // 6. All 9 newly promoted fighters (Olimar tested separately above -> 10/10 promoted):
+    // Mario: Up-B Wall Jump + Fair Dunk
+    fighterTechEvalReset(st);
+    FighterTechEvalInput mUpB = makeFtIn(1, kFtEvalMario, kStatusSpecialHi, 0, 1);
+    mUpB.workBit = 1;
+    fighterTechEvalStep(st, mUpB);
+    FighterTechEvent mWj = fighterTechEvalStep(st, makeFtIn(18, kFtEvalMario, kStatusWallJump, 0, 1));
+    CHECK(mWj.fired);
+    CHECK_STR("Up-B Wall Jump", mWj.title);
+    FighterTechEvalInput mFair = makeFtIn(30, kFtEvalMario, kStatusAttackAir, kFtTechMotAirF, 1);
+    mFair.hitDealt = 1; mFair.animFrame = 19.0f; mFair.hitDamage = 15.0f;
+    FighterTechEvent mFairEv = fighterTechEvalStep(st, mFair);
+    CHECK(mFairEv.fired);
+    CHECK_STR("Dunk", mFairEv.detail);
+
+    // DK: Air Hand Slap Sweet + Giant Punch Full Charge
+    fighterTechEvalReset(st);
+    FighterTechEvalInput dkSlap = makeFtIn(1, kFtEvalDonkeyKong, kStatusSpecialLw, kFteStDkSubAirSlap, 1);
+    dkSlap.hitDealt = 1; dkSlap.hitDamage = 12.0f;
+    FighterTechEvent dkSlapEv = fighterTechEvalStep(st, dkSlap);
+    CHECK(dkSlapEv.fired);
+    CHECK_STR("Hand Slap", dkSlapEv.title);
+    CHECK_STR("Sweetspot", dkSlapEv.detail);
+    FighterTechEvalInput dkGp = makeFtIn(10, kFtEvalDonkeyKong, kFteStDkGiantPunch, kFteStDkSubGpFullG, 0);
+    dkGp.hitDealt = 1; dkGp.hitDamage = 26.0f;
+    FighterTechEvent dkGpEv = fighterTechEvalStep(st, dkGp);
+    CHECK(dkGpEv.fired);
+    CHECK_STR("Full Charge", dkGpEv.detail);
+
+    // Kirby: Cutter Dash cancel
+    fighterTechEvalReset(st);
+    FighterTechEvalInput kCd = makeFtIn(1, kFtEvalKirby, kFteStKirbyCutterDash, kFteStKirbySubCdGnd, 1);
+    kCd.workBit = 1;
+    fighterTechEvalStep(st, kCd);
+    FighterTechEvent kCdEv = fighterTechEvalStep(st, makeFtIn(24, kFtEvalKirby, kStatusWait, 0, 0));
+    CHECK(kCdEv.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(kCdEv.grade));
+    CHECK_STR("Cutter Dash", kCdEv.title);
+
+    // Pikachu: QAC f2 Cancel vs 24f Lag + Up-Smash Sweet
+    fighterTechEvalReset(st);
+    FighterTechEvalInput pkQac = makeFtIn(1, kFtEvalPikachu, kFteStPikachuQacEnd, 0, 1);
+    pkQac.workBit = 1;
+    fighterTechEvalStep(st, pkQac);
+    FighterTechEvent pkEv = fighterTechEvalStep(st, makeFtIn(3, kFtEvalPikachu, kStatusAttackAir, 0x62, 1));
+    CHECK(pkEv.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(pkEv.grade));
+    CHECK_STR("QAC", pkEv.title);
+
+    // Bowser & Giga Bowser: Fortress Hog + Bowser Air Hop (skipped on Giga)
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalBowser, kFteStBowserFortressGnd, 0, 0));
+    fighterTechEvalStep(st, makeFtIn(5, kFtEvalBowser, kFteStBowserFortressAir, 0, 1));
+    FighterTechEvent bwHog = fighterTechEvalStep(st, makeFtIn(7, kFtEvalBowser, kStatusCliffCatchMove, 0, 1));
+    CHECK(bwHog.fired);
+    CHECK_STR("Fortress Hog", bwHog.title);
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalGigaBowser, kFteStBowserFortressGnd, 0, 0));
+    fighterTechEvalStep(st, makeFtIn(5, kFtEvalGigaBowser, kFteStBowserFortressAir, 0, 1));
+    CHECK(fighterTechEvalStep(st, makeFtIn(7, kFtEvalGigaBowser, kStatusCliffCatch, 0, 1)).fired);
+
+    // Wario & Wario-Man: Shoulder Bash JC & Squat Cancel + Dair Bounce
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalWario, kFteStWarioShoulderBash, 0, 0));
+    FighterTechEvent wJc = fighterTechEvalStep(st, makeFtIn(7, kFtEvalWario, kFteStWarioShoulderJc, 0, 1));
+    CHECK(wJc.fired);
+    CHECK_STR("Shoulder Bash", wJc.title);
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalWarioMan, kFteStWarioShoulderBash, 0, 0));
+    FighterTechEvent wmSq = fighterTechEvalStep(st, makeFtIn(7, kFtEvalWarioMan, kFteStWarioManSquatCancel, 0, 0));
+    CHECK(wmSq.fired);
+    CHECK_STR("Squat Cancel", wmSq.detail);
+
+    // King Dedede: Waddle Dash + Super Jump Cancel
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalDedede, kStatusEscapeAir, 0, 1));
+    FighterTechEvalInput ddd = makeFtIn(3, kFtEvalDedede, kFteStDededeWaddleToss, 0, 1);
+    ddd.vx = 2.2f;
+    FighterTechEvent dddEv = fighterTechEvalStep(st, ddd);
+    CHECK(dddEv.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(dddEv.grade));
+    CHECK_STR("Waddle Dash", dddEv.title);
 }
 
 // =============================================================================
