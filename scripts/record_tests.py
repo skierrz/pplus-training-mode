@@ -1323,13 +1323,22 @@ def s_dpad(r):
     res.row("load during recording: recording goes on from the saved frame (later frames recorded again)",
             f"frame {expect}, end {final + 1}", f"frame {n}, end {end}", n == expect and end == final + 1)
     # Smart D-Pad Left Harmony: after Re-Save Positions clears the mid-run
-    # checkpoint, D-Pad Left seamlessly redirects to kSlotRecording (frame 0)
+    # checkpoint, real D-Pad Left seamlessly redirects to kSlotRecording (frame 0)
     # with zero detach and zero error banner; both modes Off restores normal
     # Lab quick savestates with zero detach banner.
     quick_op(r, "save", 3)
     r.run_request("resave")
+    r.step(26)  # let savestate kLockout (24f) expire before real D-Pad Left
+
+    def press_dleft(i, _rows):
+        if 1 <= i < 4:
+            emu.hold(0, ["DLEFT"])
+        else:
+            emu.neutral(0)
+
     pos = len(emu.log_text())
-    rows = quick_op(r, "load", 20)
+    rows = r.step(20, press_dleft)
+    emu.neutral(0)
     log = log_since(emu, pos)
     detached = bool(rows[-1]["rec"]["flags"] & FLAG_DETACHED)
     restarted = "savestate: recording state loaded frame" in log
@@ -1341,8 +1350,9 @@ def s_dpad(r):
     rec.set(hmnMode=0)
     r.run_request("hmn-mode")
     pos_off = len(emu.log_text())
-    quick_op(r, "save", 8)
-    rows_off = quick_op(r, "load", 8)
+    quick_op(r, "save", 26)
+    rows_off = r.step(12, press_dleft)
+    emu.neutral(0)
     log_off = log_since(emu, pos_off)
     off_loaded = bool(re.search(r"savestate: loaded frame \d+", log_off))
     off_clean = not (rows_off[-1]["rec"]["flags"] & FLAG_DETACHED) and "other positions loaded" not in log_off
