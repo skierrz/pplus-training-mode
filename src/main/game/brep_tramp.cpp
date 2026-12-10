@@ -218,25 +218,26 @@ namespace game {
             u32 bToAfter = 0u;
             u32 blAfter = 0u;
             u32 bAfterBack = 0u;
-            if (!isPpcBranch(afterOrig) && encodeBranch(afterSite, afterTrampAddr, false, bToAfter)
-                && encodeBranch(afterTrampAddr + 3u * 4u, afterHelperAddr, true, blAfter)
-                && encodeBranch(afterTrampAddr + 8u * 4u, afterSite + 4u, false, bAfterBack))
+            if (isPpcBranch(afterOrig) || !encodeBranch(afterSite, afterTrampAddr, false, bToAfter)
+                || !encodeBranch(afterTrampAddr + 3u * 4u, afterHelperAddr, true, blAfter)
+                || !encodeBranch(afterTrampAddr + 8u * 4u, afterSite + 4u, false, bAfterBack))
             {
-                s_afterTramp[0] = 0x9421FFF0u; // stwu r1, -0x10(r1)
-                s_afterTramp[1] = 0x7C0802A6u; // mflr r0
-                s_afterTramp[2] = ppcStw(0u, 1u, 0x0C);
-                s_afterTramp[3] = blAfter;
-                s_afterTramp[4] = ppcLwz(0u, 1u, 0x0C);
-                s_afterTramp[5] = 0x7C0803A6u; // mtlr r0
-                s_afterTramp[6] = 0x38210010u; // addi r1, r1, 0x10
-                s_afterTramp[7] = afterOrig;
-                s_afterTramp[8] = bAfterBack;
-                s_afterUpdateGameFn = afterFn;
-                flushCodeRange(s_afterTramp, sizeof(s_afterTramp));
-                s_afterSite = afterSite;
-                s_afterOrig = afterOrig;
-                writeSiteWord(afterSite, bToAfter);
+                return false;
             }
+            s_afterTramp[0] = 0x9421FFF0u; // stwu r1, -0x10(r1)
+            s_afterTramp[1] = 0x7C0802A6u; // mflr r0
+            s_afterTramp[2] = ppcStw(0u, 1u, 0x0C);
+            s_afterTramp[3] = blAfter;
+            s_afterTramp[4] = ppcLwz(0u, 1u, 0x0C);
+            s_afterTramp[5] = 0x7C0803A6u; // mtlr r0
+            s_afterTramp[6] = 0x38210010u; // addi r1, r1, 0x10
+            s_afterTramp[7] = afterOrig;
+            s_afterTramp[8] = bAfterBack;
+            s_afterUpdateGameFn = afterFn;
+            flushCodeRange(s_afterTramp, sizeof(s_afterTramp));
+            s_afterSite = afterSite;
+            s_afterOrig = afterOrig;
+            writeSiteWord(afterSite, bToAfter);
         }
         s_updTramp[0] = 0x9421FFE8u; // stwu r1, -0x18(r1)
         s_updTramp[1] = 0x7C0802A6u; // mflr r0
