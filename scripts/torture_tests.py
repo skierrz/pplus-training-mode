@@ -1078,7 +1078,7 @@ def run_cat6(rel):
         emu.advance(10)
         tt_after = tmtt.read()["slots"][0]
         wd_tail = emu.log_text()[wd_log_pos:]
-        wd_osd_count = len(re.findall(r"osd: P1 id 0: Wavedash:", wd_tail))
+        wd_osd_count = len(re.findall(r"osd: P1 id 0: Wavedash\b", wd_tail))
         tech_osd_count = len(re.findall(r"osd: P1 id 22: Wavedash", wd_tail))
         tt_delta = tt_after["successes"] - tt_before["successes"]
         print(f"    IC wavedashes: wdOsd={wd_osd_count}, pplusTechOsd={tech_osd_count}, tmttSuccessDelta={tt_delta}")
@@ -2523,9 +2523,9 @@ def run_cat11(rel):
             qpos = len(emu.log_text())
             DT.open_all_modes_row(emu, DT.ALL_MODES_QUICK_SETUP)
             ST.wait_line(emu, "11c Quick Setup open", r"osdquick: opened", qpos, 180)
-            # Row 0 is OSD Preset (starts on All Off=4 -> press Left twice for Movement=2, which enables P+ Tech OSD!).
-            emu.press(0, ["DLEFT"], frames=3, after=8)
-            emu.press(0, ["DLEFT"], frames=3, after=8)
+            # Row 0 is OSD Preset (starts on Off=0 -> press Right twice for Movement=2, which enables P+ Tech OSD!).
+            emu.press(0, ["DRIGHT"], frames=3, after=8)
+            emu.press(0, ["DRIGHT"], frames=3, after=8)
             # Close Quick Setup -> writes partial 4-area settings-a.bin!
             emu.press(0, ["B"], frames=4, after=12)
             ST.wait_line(emu, "11c Quick Setup saved", r"osdquick: saved", qpos, 300)
