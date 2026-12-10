@@ -685,16 +685,24 @@ namespace extra {
                 u32 packedFsLk = (fs & 0xFFFFu) | ((lk & 0xFFFFu) << 16);
                 if (!syncOnly)
                 {
-                    if (lk != (st.prev[0] >> 16))
-                    {
-                        ev = 4;
-                        msg = 34;
-                    }
-                    else if (fs != (st.prev[0] & 0xFFFFu))
+                    bool newFs = fs != (st.prev[0] & 0xFFFFu);
+                    bool newLk = lk != (st.prev[0] >> 16);
+                    if (newFs)
                     {
                         bool air = f.fa->lastFootstool.outcome == kFootstoolAirborne;
-                        ev = air ? 4 : 3;
-                        msg = air ? 35 : 36;
+                        ev = (newLk || air) ? 4 : 3;
+                        msg = newLk ? 34 : (air ? 35 : 36);
+                        if (newLk)
+                        {
+                            mop = 1;
+                        }
+                    }
+                    else if (newLk)
+                    {
+                        // Follow-up jab lock upgrades highlight & feedback without double-counting a rep.
+                        mop = 1;
+                        ev = 7;
+                        msg = 34;
                     }
                     else if (fail != st.prev[2])
                     {

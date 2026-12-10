@@ -673,3 +673,35 @@ TEST(tech_practice, shared_solo_standby_for_break_the_targets_and_human_shield_r
     CHECK(!shouldRefillHumanShield(kPracticeDrillFloorhug));
     CHECK(!shouldRefillHumanShield(kPracticeDrillSnakeRecovery));
 }
+
+TEST(tech_practice_drivers, powershield_physical_stall_jab_fires_against_wide_pushbox)
+{
+    PracticeConfig cfg;
+    practiceConfigDefaults(cfg);
+    cfg.psAttackMode = kPsAtkPhysical;
+    PsCpuState st;
+    memset(&st, 0, sizeof(st));
+    st.rng = 0x12345678u;
+    PsCpuInput in;
+    memset(&in, 0, sizeof(in));
+    in.cpuFtKind = 0x00; // Mario (physRange = 8.0f)
+    in.cpuCanAct = true;
+    in.cpuLr = -1.0f;
+    in.hmnX = 0.0f;
+    in.cpuX = 11.5f; // wide heavy pushbox prevents closing below 8.0u
+    in.floorLeft = -60.0f;
+    in.floorRight = 60.0f;
+
+    bool swung = false;
+    for (int f = 0; f < 20; f++)
+    {
+        PsCpuOutput out;
+        stepPsPracticeCpu(in, cfg, st, out);
+        if ((out.buttons & kPrBtnAttack) != 0u)
+        {
+            swung = true;
+            break;
+        }
+    }
+    CHECK(swung);
+}
