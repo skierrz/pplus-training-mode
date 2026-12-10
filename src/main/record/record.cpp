@@ -1715,7 +1715,7 @@ namespace record {
             runImport();
         }
         if (!positionsSaved() && settings().general.frameAdvance != 0
-            && settings().controls.decrementButton != main::kDecrementNone
+            && settings().controls.rewindButton != main::kRewindNone
             && !s_faAnchor && !s_faAnchorPending && !s_faAnchorFailed
             && !s_import.pending && s_savePending == kSaveNone && !s_restorePending)
         {

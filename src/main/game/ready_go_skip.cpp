@@ -46,7 +46,7 @@ namespace game {
             return false;
         }
         // Keep countdown intact for timed Break the Targets!
-        if (activeDrillId == drills::kDrillComboBreakRush)
+        if (activeDrillId == drills::kDrillBreakTargets)
         {
             return false;
         }

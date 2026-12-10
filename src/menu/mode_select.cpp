@@ -166,7 +166,7 @@ namespace modeSelect {
                 "the CPU attacks from below.",
                 "DI off the edge to act sooner.",
                 "Platform Stage", "Presets", "D-Pad Left / Right: Side"),
-        TM_LROW(GrabDefense, "Grab Defense", kRowScenario, extra::kScenarioGrabEscape,
+        TM_LROW(GrabDefense, "Grab Defense", kRowScenario, extra::kScenarioGrabDefense,
                 "Mash out of CPU grabs with live",
                 "efficiency or drill throw DI",
                 "and your own throw timings.",
@@ -176,22 +176,22 @@ namespace modeSelect {
                 "survival setups against iconic",
                 "P+ combos and kill confirms.",
                 "2P Drill", "Presets", "D-Pad Left / Right: Side"),
-        TM_LROW(FloatDjc, "Float & DJC", kRowSkillDrill, drills::kDrillHoverFloat,
+        TM_LROW(FloatDjc, "Float & DJC", kRowSkillDrill, drills::kDrillFloatDjc,
                 "Practice Peach & Ganon Floats,",
                 "Mewtwo Hovers, and Double-Jump",
                 "Cancels (DJC).",
                 "6 Float / DJC Cast", "Free / 10 / 20", "L + D-Pad Up: Free / 10 / 20"),
-        TM_LROW(CrouchCancel, "Crouch Cancel", kRowScenario, extra::kScenarioFloorhug,
+        TM_LROW(CrouchCancel, "Crouch Cancel", kRowScenario, extra::kScenarioCrouchCancel,
                 "Hold down through grounded",
                 "pokes and punish back with",
                 "fast reversals.",
                 "2P Drill", "Presets", "D-Pad Left / Right: Side"),
-        TM_LROW(BreakTargets, "Break the Targets!", kRowSkillDrill, drills::kDrillComboBreakRush,
+        TM_LROW(BreakTargets, "Break the Targets!", kRowSkillDrill, drills::kDrillBreakTargets,
                 "Break targets across the stage",
                 "for x1-x8 chains in Timed or",
                 "Free Practice mode.",
                 "1P Solo", "Target Chains", "Start: Mode, Camera & Restart"),
-        TM_LROW(Footstool, "Footstool", kRowSkillDrill, drills::kDrillFootstoolAgt,
+        TM_LROW(Footstool, "Footstool", kRowSkillDrill, drills::kDrillFootstool,
                 "Practice footstool setups and",
                 "jab-lock follow-ups on any",
                 "fighter.",
@@ -1216,7 +1216,7 @@ namespace modeSelect {
         float textSum = wA + wB;
         float ratioM = textSum > availMeta && textSum > 0.0f ? availMeta / textSum : 1.0f;
         float msx = chipScale * ratioM;
-        bool highlightChipA = (row.kind == kRowSkillDrill && row.targetId == drills::kDrillHoverFloat);
+        bool highlightChipA = (row.kind == kRowSkillDrill && row.targetId == drills::kDrillFloatDjc);
         float metaY = textYForCap(252.0f, chipScale);
         gfx::text(contentX, metaY, chipA, highlightChipA ? kLabFocusGold : kCardBody, msx, chipScale);
         float sepX = contentX + wA * ratioM + metaGap * 0.5f - w(1.0f);
@@ -1292,7 +1292,7 @@ namespace modeSelect {
             float bScale = scaleForCap(kTypeBody);
             float textY = textYForCap(divY + kFibPad, bScale);
             const char* bestLabel = "Best Streak";
-            if (row.kind == kRowSkillDrill && row.targetId == drills::kDrillComboBreakRush)
+            if (row.kind == kRowSkillDrill && row.targetId == drills::kDrillBreakTargets)
             {
                 bestLabel = "Personal Best";
             }

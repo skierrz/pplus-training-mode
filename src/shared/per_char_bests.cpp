@@ -112,7 +112,7 @@ namespace drills {
         {
             out.visible = true;
             out.slot = drillBestSlot(drill);
-            out.label = (drill == kDrillComboBreakRush) ? "Personal Best" : "Best Streak";
+            out.label = (drill == kDrillBreakTargets) ? "Personal Best" : "Best Streak";
             return out;
         }
         if (pendingScenario != 0u)

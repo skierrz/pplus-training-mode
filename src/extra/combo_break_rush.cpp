@@ -679,7 +679,7 @@ namespace extra {
                 rushInit(net.st, kRushOff, 0u, game::frameCounter() ^ 0x9E3779B9u);
                 if (wasActive)
                 {
-                    if (ui::pages::practiceMenuState()->activeDrill == drills::kDrillComboBreakRush)
+                    if (ui::pages::practiceMenuState()->activeDrill == drills::kDrillBreakTargets)
                     {
                         ui::pages::practiceMenuState()->activeDrill = static_cast<u8>(drills::kDrillNone);
                     }
@@ -692,7 +692,7 @@ namespace extra {
             }
             u32 best = loadModeBest(net, clean);
             rushInit(net.st, clean, best, game::frameCounter() ^ 0x9E3779B9u);
-            ui::pages::practiceMenuState()->activeDrill = static_cast<u8>(drills::kDrillComboBreakRush);
+            ui::pages::practiceMenuState()->activeDrill = static_cast<u8>(drills::kDrillBreakTargets);
             ui::pages::practiceMenuState()->mode = static_cast<u8>(clean >= 1u && clean <= 3u ? (clean - 1u) : 1u);
             ensureTargetTex(net);
             drillPracticeSetExternalStandby(true);
@@ -815,7 +815,7 @@ namespace extra {
 
     void comboBreakRushAttach()
     {
-        TM_STATIC_ASSERT(kRushBestSlot == drills::kDrillComboBreakRush, tm_rush_best_slot_matches_drill_id);
+        TM_STATIC_ASSERT(kRushBestSlot == drills::kDrillBreakTargets, tm_rush_best_slot_matches_drill_id);
         TM_STATIC_ASSERT(kRushBestSlot30 == drills::kBestSlotBreakTargets30, tm_rush_best_slot30_matches);
         memset(&s_netBuf, 0, sizeof(s_netBuf));
         RushNet* const net = &s_netBuf;
@@ -826,7 +826,7 @@ namespace extra {
 #if TM_TEST_TELEMETRY
         net->debug.cmdMode = kRushCmdIdle;
 #endif
-        u8 startMode = (net->sess != NULL && net->sess->drill == drills::kDrillComboBreakRush)
+        u8 startMode = (net->sess != NULL && net->sess->drill == drills::kDrillBreakTargets)
                            ? static_cast<u8>(kRushDefaultMode)
                            : static_cast<u8>(kRushOff);
         u32 best = startMode != kRushOff ? loadModeBest(*net, startMode) : 0u;
@@ -834,7 +834,7 @@ namespace extra {
         if (startMode != kRushOff)
         {
             if (net->sess != NULL) net->sess->drillRan = 1;
-            ui::pages::practiceMenuState()->activeDrill = static_cast<u8>(drills::kDrillComboBreakRush);
+            ui::pages::practiceMenuState()->activeDrill = static_cast<u8>(drills::kDrillBreakTargets);
             ui::pages::practiceMenuState()->mode = static_cast<u8>(startMode - 1u);
             ensureTargetTex(*net);
             drillPracticeSetExternalStandby(true);
@@ -856,7 +856,7 @@ namespace extra {
             if (wasActive)
             {
                 saveBest(*net);
-                if (ui::pages::practiceMenuState()->activeDrill == drills::kDrillComboBreakRush)
+                if (ui::pages::practiceMenuState()->activeDrill == drills::kDrillBreakTargets)
                 {
                     ui::pages::practiceMenuState()->activeDrill = static_cast<u8>(drills::kDrillNone);
                 }

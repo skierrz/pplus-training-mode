@@ -99,7 +99,7 @@ namespace game {
 
     const InMatchPad& inMatchPad(u32 controllerType);
     const char* pauseHint(u32 controllerType);
-    // isDecrement == false: main::AdvanceButton; true: main::DecrementButton.
+    // isDecrement == false: main::AdvanceButton; true: main::RewindButton.
     u32 faButtonBits(u32 controllerType, u8 button, bool isDecrement);
     bool padConnectedInMatch(int port, const gfPadStatus& pad);
     int playerPort(int playerNo);

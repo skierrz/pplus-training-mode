@@ -42,9 +42,9 @@ namespace drills {
             {kDrillLedgedash, 1, {kIconEnd}, {kIconEnd}},
             {kDrillWavedash, 1, {kIconEnd}, {kIconEnd}},
             {kDrillLCancel, 1, {kIconEnd}, {kIconEnd}},
-            {kDrillComboBreakRush, 1, {kIconEnd}, {kIconEnd}},
+            {kDrillBreakTargets, 1, {kIconEnd}, {kIconEnd}},
             // Float / Hover & DJC: 1P solo CSS trimming to 6 hover/DJC fighters.
-            {kDrillHoverFloat,
+            {kDrillFloatDjc,
              1,
              {kIconPeach, kIconMewtwo, kIconGanondorf, kIconYoshi, kIconNess, kIconLucas, kIconEnd},
              {kIconEnd}}
@@ -65,7 +65,7 @@ namespace drills {
     {
         if (pendingScenario == 9u || pendingScenario == 10u)
         {
-            return kIconFox; // kScenarioMultiHitSdi & kScenarioFloorhug -> Fox
+            return kIconFox; // kScenarioMultiHitSdi & kScenarioCrouchCancel -> Fox
         }
         if (pendingScenario == 6u || pendingScenario == 7u)
         {

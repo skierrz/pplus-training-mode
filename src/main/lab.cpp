@@ -205,7 +205,7 @@ namespace lab {
     static int scanFa(const Raw* raw, bool dec)
     {
         int res = 0;
-        u8 btn = dec ? settings().controls.decrementButton : settings().controls.advanceButton;
+        u8 btn = dec ? settings().controls.rewindButton : settings().controls.advanceButton;
         for (int i = 0; i < kPorts; i++)
         {
             u32 held = raw[i].held;
@@ -230,7 +230,7 @@ namespace lab {
     {
         const main::ControlSettings& c = settings().controls;
         return game::faButtonBits(controllerType, c.advanceButton, false)
-               | game::faButtonBits(controllerType, c.decrementButton, true);
+               | game::faButtonBits(controllerType, c.rewindButton, true);
     }
 
     // Removes `mask` from every button word of the record, edges included.

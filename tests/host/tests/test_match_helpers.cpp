@@ -151,7 +151,7 @@ TEST(ready_go_skip, policy_gates_default_off_training_and_timed_challenges)
     CHECK(game::readyGoSkipAllowed(true, 1, 0));
     CHECK(game::readyGoSkipAllowed(true, 1, drills::kDrillLedgedash));
     CHECK(game::readyGoSkipAllowed(true, 1, drills::kDrillPowershield));
-    CHECK(!game::readyGoSkipAllowed(true, 1, drills::kDrillComboBreakRush));
+    CHECK(!game::readyGoSkipAllowed(true, 1, drills::kDrillBreakTargets));
 }
 
 TEST(ready_go_skip, applies_verified_3_word_patch_and_restores_cleanly)

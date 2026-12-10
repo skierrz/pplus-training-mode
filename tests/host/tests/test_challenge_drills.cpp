@@ -1336,8 +1336,8 @@ TEST(combo_break_rush, combo_multiplier_chain_timer_and_modes)
     CHECK_EQ(1, static_cast<int>(st.finished));
     CHECK_EQ(3, static_cast<int>(st.hitEvent));
 
-    // Free Practice never times out and best-slot matches kDrillComboBreakRush (17).
-    CHECK_EQ(static_cast<int>(tm::drills::kDrillComboBreakRush), static_cast<int>(kRushBestSlot));
+    // Free Practice never times out and best-slot matches kDrillBreakTargets (17).
+    CHECK_EQ(static_cast<int>(tm::drills::kDrillBreakTargets), static_cast<int>(kRushBestSlot));
     CHECK(kRushBestSlot < tm::drills::kBestSlots);
     CHECK_EQ(static_cast<int>(kRushTimed30), static_cast<int>(rushNextMode(kRushFree)));
     CHECK_EQ(static_cast<int>(kRushTimed60), static_cast<int>(rushNextMode(kRushTimed30)));

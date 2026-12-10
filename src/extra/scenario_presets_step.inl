@@ -485,7 +485,7 @@ namespace extra {
             break;
         }
 
-        case kScenarioFloorhug:
+        case kScenarioCrouchCancel:
         {
             static const u8 kCcHalf4[kCcPresetCount] = {14, 27, 22, 22}; // 3.5u (7.0u), 6.75u (13.5u), 5.5u (11u)
             float halfSpan = i2fScale(cfg.ccPreset < kCcPresetCount ? kCcHalf4[cfg.ccPreset] : 22, 0.25f);
@@ -667,8 +667,8 @@ namespace extra {
             st.egDefPhase = kEgDefLaunch;
         }
         bool activeCpuScenario = cfg.preset == kScenarioMultiHitSdi || cfg.preset == kScenarioLedgetech
-                                 || cfg.preset == kScenarioSlideOff || cfg.preset == kScenarioGrabEscape
-                                 || cfg.preset == kScenarioShieldDrop || cfg.preset == kScenarioFloorhug
+                                 || cfg.preset == kScenarioSlideOff || cfg.preset == kScenarioGrabDefense
+                                 || cfg.preset == kScenarioShieldDrop || cfg.preset == kScenarioCrouchCancel
                                  || (cfg.preset == kScenarioShieldPressure && cfg.shieldRole == kShieldRoleDefense);
         st.idleGatePending = activeCpuScenario && !sp.hmnRevivalPlat;
         st.idleGateFrames = 0;
@@ -690,7 +690,7 @@ namespace extra {
             act.hmnSpendDj = (cfg.preset == kScenarioLedgetech && cfg.ledgetechDj == kLtDjSpent) || egDefSpendDj;
             act.edgeguardLaunchHmn = cfg.preset == kScenarioEdgeguard && cfg.edgeguardRole == kEgRoleDefense
                                      && cfg.edgeguardSetup == kEgSetupLaunch;
-            if (cfg.preset == kScenarioGrabEscape && cfg.grabAction != kGrabActStand)
+            if (cfg.preset == kScenarioGrabDefense && cfg.grabAction != kGrabActStand)
             {
                 act.useExplicitHmnDmg = true;
                 if (cfg.grabPctMode == kGrabPctRandom)
@@ -2418,7 +2418,7 @@ namespace extra {
         applyScenarioConfig(st, cfg, s);
         bool leftToOff = prevPreset != kScenarioOff && st.activePreset == kScenarioOff;
         if (s.general.playerPercent != prevPct || leftToOff
-            || (prevPreset == kScenarioGrabEscape && st.activePreset != kScenarioGrabEscape))
+            || (prevPreset == kScenarioGrabDefense && st.activePreset != kScenarioGrabDefense))
         {
             act.applyHmnPercent = true;
         }
@@ -2736,7 +2736,7 @@ namespace extra {
             stepSlideOffCase(st, in, hmnFree, autoReset, specGrace, graceLim);
             break;
 
-        case kScenarioGrabEscape:
+        case kScenarioGrabDefense:
             stepGrabEscapeCase(st, cfg, in, s, hmnFree, cpuFree, autoReset, specGrace, graceLim);
             break;
 
@@ -2744,7 +2744,7 @@ namespace extra {
             stepMultiHitSdiCase(st, cfg, in, hmnDanger, cpuDanger, autoReset, specGrace, graceLim, wantReset);
             break;
 
-        case kScenarioFloorhug:
+        case kScenarioCrouchCancel:
             stepFloorhugCase(st, in, autoReset, specGrace, graceLim, act);
             break;
 

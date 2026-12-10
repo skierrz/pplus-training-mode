@@ -412,7 +412,7 @@ TEST(tech_practice, lcancel_and_float_target_driver_modes)
     PracticeConfig cfg;
     practiceConfigDefaults(cfg);
     CHECK_EQ(static_cast<u8>(kTargetOff), activeTargetMode(kPracticeDrillLCancel, cfg));
-    CHECK_EQ(static_cast<u8>(kTargetOff), activeTargetMode(kPracticeDrillHoverFloat, cfg));
+    CHECK_EQ(static_cast<u8>(kTargetOff), activeTargetMode(kPracticeDrillFloatDjc, cfg));
     CHECK_EQ(static_cast<u8>(kTargetOff), activeTargetMode(kPracticeDrillWavedash, cfg));
 
     // Stationary CPU uses NoReaction (full P+ attacker hitlag, 0 knockback, 0 damage);
@@ -581,15 +581,15 @@ TEST(tech_practice, solo_cpu_standby_rules_and_transitions)
 
     // Both L-Cancel and Float/Hover/DJC default Off (solo standby); enabling a dummy exits standby.
     CHECK(shouldCpuStandby(kPracticeDrillLCancel, cfg));
-    CHECK(shouldCpuStandby(kPracticeDrillHoverFloat, cfg));
+    CHECK(shouldCpuStandby(kPracticeDrillFloatDjc, cfg));
     cfg.lcancelTarget = kTargetStationary;
     cfg.floatDjcTarget = kTargetStationary;
     CHECK(!shouldCpuStandby(kPracticeDrillLCancel, cfg));
-    CHECK(!shouldCpuStandby(kPracticeDrillHoverFloat, cfg));
+    CHECK(!shouldCpuStandby(kPracticeDrillFloatDjc, cfg));
     cfg.lcancelTarget = kTargetOff;
     cfg.floatDjcTarget = kTargetOff;
     CHECK(shouldCpuStandby(kPracticeDrillLCancel, cfg));
-    CHECK(shouldCpuStandby(kPracticeDrillHoverFloat, cfg));
+    CHECK(shouldCpuStandby(kPracticeDrillFloatDjc, cfg));
 
     // State transitions: Noop -> Enter -> Hold -> Exit -> Noop.
     bool isStandby = false;
@@ -656,7 +656,7 @@ TEST(tech_practice, shared_solo_standby_for_break_the_targets_and_human_shield_r
     // P1 shield refill is ON in Wavedash, L-Cancel, Hover/Float, and Powershield drills...
     CHECK(shouldRefillHumanShield(kPracticeDrillWavedash));
     CHECK(shouldRefillHumanShield(kPracticeDrillLCancel));
-    CHECK(shouldRefillHumanShield(kPracticeDrillHoverFloat));
+    CHECK(shouldRefillHumanShield(kPracticeDrillFloatDjc));
     CHECK(shouldRefillHumanShield(kPracticeDrillPowershield));
 
     // ...and strictly OFF outside those drills (normal Lab / Scenarios / Ledgedash / RAR / DACUS / B-Reverse).

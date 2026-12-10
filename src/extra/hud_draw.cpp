@@ -1040,7 +1040,7 @@ namespace extra {
         int idx = -1;
         if (activeDrill != 0)
         {
-            if (activeDrill == drills::kDrillLCancel || activeDrill == drills::kDrillHoverFloat)
+            if (activeDrill == drills::kDrillLCancel || activeDrill == drills::kDrillFloatDjc)
             {
                 idx = dpadDownIsFa ? 0 : 1;
             }
@@ -1048,7 +1048,7 @@ namespace extra {
             {
                 idx = 2;
             }
-            else if (activeDrill == drills::kDrillFootstoolAgt)
+            else if (activeDrill == drills::kDrillFootstool)
             {
                 idx = 11;
             }
@@ -1067,7 +1067,7 @@ namespace extra {
         else if (activeScenario == ui::pages::kPresetLedgetech
                  || (activeScenario == ui::pages::kPresetShieldPressure && shieldRole == 1)) idx = 8;
         else if (activeScenario == ui::pages::kPresetSlideOff) idx = 9;
-        else if (activeScenario >= ui::pages::kPresetEdgeguard && activeScenario <= ui::pages::kPresetFloorhug) idx = 10;
+        else if (activeScenario >= ui::pages::kPresetEdgeguard && activeScenario <= ui::pages::kPresetCrouchCancel) idx = 10;
 #ifdef TM_MODULE_EXTRA
         return idx >= 0 ? extraString(kExtraStrHudHints, static_cast<u8>(idx)) : NULL;
 #else

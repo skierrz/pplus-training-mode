@@ -21,9 +21,9 @@ namespace pages {
         kPresetShieldDrop = 5,
         kPresetLedgetech = 6,
         kPresetSlideOff = 7,
-        kPresetGrabEscape = 8,
+        kPresetGrabDefense = 8,
         kPresetMultiHitSdi = 9,
-        kPresetFloorhug = 10
+        kPresetCrouchCancel = 10
     };
 
     struct ScenarioMenuState {

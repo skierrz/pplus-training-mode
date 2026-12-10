@@ -174,7 +174,7 @@ namespace extra {
         u8 menuStyle;
         u8 advanceButton;
         u8 advanceDelay;
-        u8 decrementButton;
+        u8 rewindButton;
         u8 dpadUp;
         u8 dpadDown;
         u8 dpadLeft;
@@ -213,7 +213,7 @@ namespace extra {
         dst.menuStyle = src.controls.menuStyle;
         dst.advanceButton = src.controls.advanceButton;
         dst.advanceDelay = src.controls.advanceDelay;
-        dst.decrementButton = src.controls.decrementButton;
+        dst.rewindButton = src.controls.rewindButton;
         dst.dpadUp = src.controls.dpadUp;
         dst.dpadDown = src.controls.dpadDown;
         dst.dpadLeft = src.controls.dpadLeft;
@@ -252,7 +252,7 @@ namespace extra {
         dst.controls.menuStyle = src.menuStyle;
         dst.controls.advanceButton = src.advanceButton;
         dst.controls.advanceDelay = src.advanceDelay;
-        dst.controls.decrementButton = src.decrementButton;
+        dst.controls.rewindButton = src.rewindButton;
         dst.controls.dpadUp = src.dpadUp;
         dst.controls.dpadDown = src.dpadDown;
         dst.controls.dpadLeft = src.dpadLeft;

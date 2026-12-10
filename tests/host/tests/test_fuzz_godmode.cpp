@@ -660,7 +660,7 @@ TEST(fuzz_godmode, timing_meter_and_drills_wraparound_torture)
     extra::TimingSlotState tms;
     extra::tmResetSlot(tms);
     extra::DrillHudState hud;
-    extra::drillHudInit(hud, drills::kDrillFootstoolAgt, 0u);
+    extra::drillHudInit(hud, drills::kDrillFootstool, 0u);
     for (int i = 0; i < iters; i++)
     {
         extra::TimingStepInput ti;
@@ -1415,21 +1415,21 @@ TEST(fuzz_godmode, replay_recording_shield_and_controls_fsm_torture)
             main::Settings s;
             memset(&s, 0, sizeof(s));
             s.controls.advanceButton = static_cast<u8>(adv);
-            s.controls.decrementButton = static_cast<u8>(dec);
+            s.controls.rewindButton = static_cast<u8>(dec);
             s.recording.takeover = static_cast<u8>(adv);
             main::sanitizeSettings(s);
             CHECK(s.controls.advanceButton < main::kAdvanceButtonCount);
-            CHECK(s.controls.decrementButton < main::kDecrementButtonCount);
+            CHECK(s.controls.rewindButton < main::kRewindButtonCount);
             CHECK(s.recording.takeover <= 2u);
             u8 uiAdv = main::advanceButtonStoredToUi(s.controls.advanceButton);
             CHECK(uiAdv < main::kAdvanceButtonCount);
             CHECK_EQ(s.controls.advanceButton, main::advanceButtonUiToStored(uiAdv));
-            u8 uiDec = main::decrementButtonStoredToUi(s.controls.decrementButton);
-            CHECK(uiDec < main::kDecrementButtonCount);
-            CHECK_EQ(s.controls.decrementButton, main::decrementButtonUiToStored(uiDec));
+            u8 uiDec = main::rewindButtonStoredToUi(s.controls.rewindButton);
+            CHECK(uiDec < main::kRewindButtonCount);
+            CHECK_EQ(s.controls.rewindButton, main::rewindButtonUiToStored(uiDec));
             // Same physical button on Frame Advance & Step Back must always be flagged as conflict.
-            bool conflict = main::frameAdvRewindConflict(s.controls.advanceButton, s.controls.decrementButton);
-            CHECK_EQ(s.controls.decrementButton != main::kDecrementNone && uiDec == uiAdv + 1u, conflict);
+            bool conflict = main::frameAdvRewindConflict(s.controls.advanceButton, s.controls.rewindButton);
+            CHECK_EQ(s.controls.rewindButton != main::kRewindNone && uiDec == uiAdv + 1u, conflict);
         }
     }
 

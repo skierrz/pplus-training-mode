@@ -1048,7 +1048,7 @@ TEST(drill_list, scenarios_page_navigation_pending_handoff_and_section_cycling)
     CHECK_EQ(9, static_cast<int>(menu::session().pendingScenario));
     CHECK(host::log::contains("drills: scenario 9 (SDI Training) armed"));
 
-    // Reopen, select bottom row 9 (Crouch Cancelling, kScenarioFloorhug = 10) -> verify row 9 arms scenario 10.
+    // Reopen, select bottom row 9 (Crouch Cancelling, kScenarioCrouchCancel = 10) -> verify row 9 arms scenario 10.
     setPadInput(pads[0], 0);
     stepFrame(pads);
     setPadInput(pads[0], game::kPadL | game::kPadR);
@@ -1800,7 +1800,7 @@ TEST(drill_list, minigames_and_tech_tab_and_locked_flags)
     setPadInput(pads[0], 0);
     stepFrame(pads);
 
-    menu::session().best[drills::kDrillComboBreakRush] = drills::packBreakTargetsBest(72800u);
+    menu::session().best[drills::kDrillBreakTargets] = drills::packBreakTargetsBest(72800u);
     for (int step = 0; step < 6; step++)
     {
         setPadInput(pads[0], kDpadDown);
@@ -1826,7 +1826,7 @@ TEST(drill_list, minigames_and_tech_tab_and_locked_flags)
 
     setPadInput(pads[0], kButtonA);
     stepFrame(pads);
-    CHECK_EQ(static_cast<int>(drills::kDrillComboBreakRush), static_cast<int>(menu::session().drill));
+    CHECK_EQ(static_cast<int>(drills::kDrillBreakTargets), static_cast<int>(menu::session().drill));
     setPadInput(pads[0], 0);
     stepFrame(pads);
 
@@ -1848,7 +1848,7 @@ TEST(drill_list, minigames_and_tech_tab_and_locked_flags)
     CHECK(canvasDrew("6 Float / DJC Cast"));
     setPadInput(pads[0], kButtonA);
     stepFrame(pads);
-    CHECK_EQ(static_cast<int>(drills::kDrillHoverFloat), static_cast<int>(menu::session().drill));
+    CHECK_EQ(static_cast<int>(drills::kDrillFloatDjc), static_cast<int>(menu::session().drill));
     setPadInput(pads[0], 0);
     stepFrame(pads);
 

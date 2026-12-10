@@ -186,7 +186,7 @@ namespace main {
             TM_CLAMP(display.hitboxColorMode, 0, kHitboxColorModeCount - 1),
             TM_CLAMP(display.diVectorMode, 0, kDiGuideModeCount - 1),
             TM_CLAMP(controls.advanceButton, 0, kAdvanceButtonCount - 1),
-            TM_CLAMP(controls.decrementButton, 0, kDecrementButtonCount - 1),
+            TM_CLAMP(controls.rewindButton, 0, kRewindButtonCount - 1),
             TM_CLAMP(controls.skipReadyGo, 0, 1),
             TM_CLAMP(controls.replayTakeover, 0, 1),
             TM_CLAMP(controls.drillSuccessSound, 0, game::kDrillSfxSuccessCount - 1),
@@ -270,9 +270,9 @@ namespace main {
 
         s.comboTrainer.enabledMeters &= kMeterAll;
         s.osdPresets.flags &= kOsdFlagsAll;
-        if (frameAdvRewindConflict(s.controls.advanceButton, s.controls.decrementButton))
+        if (frameAdvRewindConflict(s.controls.advanceButton, s.controls.rewindButton))
         {
-            s.controls.decrementButton = kDecrementNone;
+            s.controls.rewindButton = kRewindNone;
         }
         s.osd.advantageTolerance = clampU8(s.osd.advantageTolerance, 5);
         for (int i = 0; i < kOsdCustomSlotCount; i++)

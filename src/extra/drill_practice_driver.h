@@ -59,7 +59,7 @@ namespace extra {
     inline bool shouldRefillHumanShield(u8 activeDrill)
     {
         return activeDrill == kPracticeDrillWavedash || activeDrill == kPracticeDrillLCancel
-               || activeDrill == kPracticeDrillHoverFloat || activeDrill == kPracticeDrillPowershield;
+               || activeDrill == kPracticeDrillFloatDjc || activeDrill == kPracticeDrillPowershield;
     }
 
     void drillPracticeAttach();

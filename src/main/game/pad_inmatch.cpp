@@ -73,9 +73,9 @@ namespace game {
     {
         if (isDecrement)
         {
-            // main::DecrementButton order: None, Z, L, R, X, Y -> AdvanceButton index.
-            static const u8 kDecToAdv[main::kDecrementButtonCount] = {0xFF, 1, 0, 4, 2, 3};
-            if (button == 0 || button >= main::kDecrementButtonCount)
+            // main::RewindButton order: None, Z, L, R, X, Y -> AdvanceButton index.
+            static const u8 kDecToAdv[main::kRewindButtonCount] = {0xFF, 1, 0, 4, 2, 3};
+            if (button == 0 || button >= main::kRewindButtonCount)
             {
                 return 0;
             }

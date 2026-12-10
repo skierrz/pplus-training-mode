@@ -335,7 +335,7 @@ namespace ui {
         }
         if (o.flags & kFlagScratch)
         {
-            if (o.offset == kCtrlAdvScratchOffset || o.offset == kCtrlDecScratchOffset
+            if (o.offset == kCtrlAdvScratchOffset || o.offset == kCtrlRewindScratchOffset
                 || o.offset == kRecTakeoverScratchOffset)
             {
                 setOptionValue(def, o, clampTo(o, o.def));
@@ -1204,7 +1204,7 @@ namespace ui {
                                   : static_cast<int>(r.cpuMode);
                 return record::recSlotChoiceSkipped(m, record::occupiedSlotMask(side), idx);
             }
-            else if (o.offset == kCtrlDecScratchOffset && idx > 0)
+            else if (o.offset == kCtrlRewindScratchOffset && idx > 0)
             {
                 return idx == static_cast<int>(main::advanceButtonStoredToUi(main::settings().controls.advanceButton)) + 1;
             }

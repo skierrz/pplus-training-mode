@@ -99,11 +99,11 @@ namespace main {
         u8 startOpensMenu; // reserved (Start always opens Training Lab; kept at 1 for Area 2 save ABI)
         u8 dpadLeft;       // savestate::DpadLeft
         u8 dpadRight;      // savestate::DpadRight
-        u8 decrementButton; // DecrementButton
+        u8 rewindButton; // RewindButton
         u8 dpadUp;         // DpadUp
         u8 dpadDown;       // DpadDown
         u8 allowCodeMenu;  // 0: blocked in Training (default); 1: L+R+D-pad Down allowed
-        u8 menuStyle;      // MenuStyle (0: Category Rail, 1: Top Tabs)
+        u8 menuStyle;      // MenuStyle (0: Sidebar, 1: Top Tabs)
         u8 skipReadyGo;       // 0: Off (default); 1: Skip 62f "READY... GO!" lockout in Training
         u8 replayTakeover;    // 0: Off; 1: Replay Takeover in local sqReplay (default On)
         u8 drillSuccessSound; // game::DrillSuccessCue (0 Off, 1 Coin [def], 2 Chime, 3 Confirm, 4 Impact)
@@ -111,14 +111,14 @@ namespace main {
         u8 reserved[2];
     };
 
-    enum DecrementButton {
-        kDecrementNone = 0,
-        kDecrementZ,
-        kDecrementL,
-        kDecrementR,
-        kDecrementX,
-        kDecrementY,
-        kDecrementButtonCount
+    enum RewindButton {
+        kRewindNone = 0,
+        kRewindZ,
+        kRewindL,
+        kRewindR,
+        kRewindX,
+        kRewindY,
+        kRewindButtonCount
     };
     enum DpadUp { kUpTaunt = 0, kUpNone };
     // Value 1 stays Frame Advance so existing SD saves keep their FA bind; 0 is the new Place CPU default.
@@ -140,26 +140,26 @@ namespace main {
         return uiIdx < kAdvanceButtonCount ? kMap[uiIdx] : static_cast<u8>(kAdvanceL);
     }
 
-    static inline u8 decrementButtonStoredToUi(u8 stored)
+    static inline u8 rewindButtonStoredToUi(u8 stored)
     {
-        static const u8 kMap[kDecrementButtonCount] = {0u, 3u, 1u, 2u, 4u, 5u};
-        return stored < kDecrementButtonCount ? kMap[stored] : 0u;
+        static const u8 kMap[kRewindButtonCount] = {0u, 3u, 1u, 2u, 4u, 5u};
+        return stored < kRewindButtonCount ? kMap[stored] : 0u;
     }
 
-    static inline u8 decrementButtonUiToStored(u8 uiIdx)
+    static inline u8 rewindButtonUiToStored(u8 uiIdx)
     {
-        static const u8 kMap[kDecrementButtonCount] = {
-            kDecrementNone, kDecrementL, kDecrementR, kDecrementZ, kDecrementX, kDecrementY
+        static const u8 kMap[kRewindButtonCount] = {
+            kRewindNone, kRewindL, kRewindR, kRewindZ, kRewindX, kRewindY
         };
-        return uiIdx < kDecrementButtonCount ? kMap[uiIdx] : static_cast<u8>(kDecrementNone);
+        return uiIdx < kRewindButtonCount ? kMap[uiIdx] : static_cast<u8>(kRewindNone);
     }
 
     static inline bool frameAdvRewindConflict(u8 advanceBtn, u8 decrementBtn)
     {
-        static const u8 kDecToAdv[kDecrementButtonCount] = {
+        static const u8 kDecToAdv[kRewindButtonCount] = {
             0xFF, kAdvanceZ, kAdvanceL, kAdvanceR, kAdvanceX, kAdvanceY
         };
-        return decrementBtn != kDecrementNone && decrementBtn < kDecrementButtonCount
+        return decrementBtn != kRewindNone && decrementBtn < kRewindButtonCount
                && kDecToAdv[decrementBtn] == advanceBtn;
     }
 
@@ -212,7 +212,7 @@ namespace main {
     // Display Options page and the Debug page.
     struct DisplaySettings {
         u8 debugOverlay; // 0/1
-        u8 hud;          // MatchHudMode (0 Off, 1 On, 2 Timer Only)
+        u8 hud;          // MatchHudMode (0 On, 1 Timer Only, 2 Off)
         u8 hitboxes;     // display::Who
         u8 models;       // display::Who: whose models are shown
         u8 envCollision; // 0/1
@@ -224,7 +224,7 @@ namespace main {
         u8 heatmapColorFrames; // 1-30 (frames per color band)
         u8 grabVisualizer;     // display::Who (0 Off, 1 P1, 2 CPU, 3 Both)
         u8 inputViewer;        // display::Who (0 Off, 1 P1, 2 CPU, 3 Both)
-        u8 hitboxColorMode;    // HitboxColorMode (0 Default, 1 Property, 2 Priority)
+        u8 hitboxColorMode;    // HitboxColorMode (0 Classic, 1 Sweetspots, 2 Priority)
         u8 diVectorMode;       // DiGuideMode (0 Off, 1 Survival, 2 Surv+Combo, 3 All+NoDI)
         u8 psaInspector;       // PsaInspectorTarget (0 Off, 1 P1, 2 CPU)
     };
@@ -328,7 +328,7 @@ namespace main {
         kOsdCustomSavedBit = 0x80000000u
     };
 
-    // OSDs > Sparkle Style (self-terminating native ef_common particle styles).
+    // Display > Overlays & Bars > Effect Style (self-terminating native ef_common particle styles).
     enum MovementFxStyle {
         kMovementFxStyleFlash = 0,    // Minimal Brawl flash (spflash / smash_flash)
         kMovementFxStyleStarlight,    // Small, subtle pre2-style star sparkle
@@ -342,7 +342,7 @@ namespace main {
     enum OsdFlag {
         kOsdFlagShowCpu = 1 << 0,          // 0 = P1 Only (default), 1 = P1 + CPU OSDs
         kOsdFlagMissesOnly = 1 << 1,       // 1 = suppress green/hit timing OSDs, show misses only
-        kOsdFlagFadeOverFighters = 1 << 2, // 1 = Display > Theme > Fade Over Fighters: On
+        kOsdFlagFadeOverFighters = 1 << 2, // 1 = OSDs > Fade Over Fighters: On
         kOsdFlagOnboardShift = 3,
         kOsdFlagOnboardMask = 3 << 3,      // 2-bit Lab Menu open count (0..3; 3 = graduated forever)
         kOsdOnboardGraduated = 3,
@@ -394,12 +394,12 @@ namespace main {
         u8 itemThrow;
         u8 maxMessages; // 1-6 per player (osd::kPerPlayer, default 4)
         u8 bgColor;     // OsdBgColor (0..6, default kDefaultOsdBgColor = kOsdBgDarkSlate)
-        u8 bgAlpha;     // 0..10 (0%..100% in 10% steps, default 8 = 80%)
-        u8 menuAccent;  // MenuAccent (0..3, default kMenuAccentTeal)
+        u8 bgAlpha;     // OsdStyle (0 Bare Text, 1 Smoked [default], 2 Solid)
+        u8 menuAccent;  // MenuAccent (0..4, default kMenuAccentTeal; 4 = SD Custom)
         u8 infoBgColor; // InfoBgColor (0..6, default kInfoBgDefault)
         u8 infoBgAlpha; // InfoAlpha (0..6, default kInfoAlphaDefault = 40%)
         u8 timingMeter;    // TimingMeterMode (0..2, default kTimingMeterOff)
-        u8 preset;         // OsdPreset (0..7, default kOsdPresetAllOff)
+        u8 preset;         // OsdPreset (0..4, default kOsdPresetOff)
         u8 movementFx;    // MovementFxMode (0..3, default kMovementFxOff)
         u8 colorblindMode; // ColorblindMode (0..3, default kColorblindOff)
         u8 suggestedOsds;  // 0/1 (default 1: auto-enable relevant OSDs in dedicated drills/scenarios)
@@ -425,10 +425,10 @@ namespace main {
         u8 loop;             // 0/1
         u8 autoRestore;      // Off, Playback Ends, CPU Counters
         u8 startPaused;      // 0/1
-        u8 takeover;         // HMN, CPU, None
+        u8 takeover;         // Stored: 0 Player, 1 CPU, 2 Off (UI Cancel on Input: Off / Player / CPU)
         u8 hmnChance[6];     // percent per slot 1-6 (Random)
         u8 cpuChance[6];
-        u8 manageSide;       // Slot Management: HMN, CPU
+        u8 manageSide;       // Recording Slots: P1, CPU
         u8 manageSlot;       // 0-11
         u8 manageCopyTo;     // 0-11
         u8 startOnFirstInput; // 0/1: arm recording until first non-neutral input
@@ -442,7 +442,7 @@ namespace main {
     // HMN / CPU Color Overlays, one per side: a choice per state group
     // (ui::OverlayChoice), in the page's order.
     struct OverlaySettings {
-        u8 preset; // 0 Custom, 1 ProjectPunch
+        u8 preset; // 0 Off, 1 Actionable, 2 Audio Cues, 3 Movement, 4 Custom
         u8 groups[kOverlayGroups];
         u8 reserved[2];
     };
@@ -820,7 +820,7 @@ namespace main {
     TM_STATIC_ASSERT(sizeof(Settings) == block::kSettingsSize, tm_settings_size_matches_block_layout);
     TM_STATIC_ASSERT(offsetof(Settings, controls.dpadLeft) == 27, tm_settings_dpad_left_at_27);
     TM_STATIC_ASSERT(offsetof(Settings, controls.dpadRight) == 28, tm_settings_dpad_right_at_28);
-    TM_STATIC_ASSERT(offsetof(Settings, controls.decrementButton) == 29, tm_settings_decrement_at_29);
+    TM_STATIC_ASSERT(offsetof(Settings, controls.rewindButton) == 29, tm_settings_decrement_at_29);
     TM_STATIC_ASSERT(offsetof(Settings, controls.dpadDown) == 31, tm_settings_dpad_down_at_31);
     TM_STATIC_ASSERT(offsetof(Settings, controls.allowCodeMenu) == 32, tm_settings_allow_code_menu_at_32);
     TM_STATIC_ASSERT(offsetof(Settings, controls.menuStyle) == 33, tm_settings_menu_style_at_33);

@@ -106,7 +106,7 @@ namespace extra {
     inline bool isValidSkillDrill(u8 drillId)
     {
         return (drillId >= drills::kDrillLedgedash && drillId <= drills::kDrillPowershield)
-               || drillId == drills::kDrillFootstoolAgt || drillId == drills::kDrillItemTraining;
+               || drillId == drills::kDrillFootstool || drillId == drills::kDrillItemTraining;
     }
 
 #ifdef __MWERKS__
@@ -610,7 +610,7 @@ namespace extra {
                 st.prev[1] = t;
             }
             break;
-        case drills::kDrillHoverFloat:
+        case drills::kDrillFloatDjc:
             if (f.fd)
             {
                 u32 a = f.fd->stats.fcAttempts;
@@ -676,7 +676,7 @@ namespace extra {
                 st.prev[1] = b;
             }
             break;
-        case drills::kDrillFootstoolAgt:
+        case drills::kDrillFootstool:
             if (f.fa)
             {
                 u32 fs = f.fa->footstoolCount;
@@ -713,7 +713,7 @@ namespace extra {
             break;
         }
 
-        if (d == drills::kDrillHoverFloat && f.ineligibleFighter && st.totalAtt == 0 && !syncOnly)
+        if (d == drills::kDrillFloatDjc && f.ineligibleFighter && st.totalAtt == 0 && !syncOnly)
         {
             st.alcNotice = 1;
             st.lastGrade = kDrillGradeWarn;

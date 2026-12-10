@@ -126,7 +126,7 @@ TEST(guardrails, total_settings_clamp_exhaustiveness_across_all_19_areas)
         CHECK(s.controls.startOpensMenu <= 1u);
         CHECK(s.controls.dpadLeft <= 3u);
         CHECK(s.controls.dpadRight <= 3u);
-        CHECK(s.controls.decrementButton < main::kDecrementButtonCount);
+        CHECK(s.controls.rewindButton < main::kRewindButtonCount);
         CHECK(s.controls.dpadUp <= 1u);
         CHECK(s.controls.dpadDown < main::kDownCount);
         CHECK(s.controls.allowCodeMenu <= 1u);
@@ -135,7 +135,7 @@ TEST(guardrails, total_settings_clamp_exhaustiveness_across_all_19_areas)
         CHECK(s.controls.replayTakeover <= 1u);
         CHECK(s.controls.drillSuccessSound < game::kDrillSfxSuccessCount);
         CHECK(s.controls.drillMissSound < game::kDrillSfxMissCount);
-        CHECK(!main::frameAdvRewindConflict(s.controls.advanceButton, s.controls.decrementButton));
+        CHECK(!main::frameAdvRewindConflict(s.controls.advanceButton, s.controls.rewindButton));
 
         // Area 3: Display
         CHECK(s.display.hitboxes <= 3u);

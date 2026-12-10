@@ -125,11 +125,6 @@ $(error TELEMETRY=0 cannot be combined with PERF=1)
 endif
 BUILD   := build/release
 endif
-# STAGE4C=1: compile Stage 4C P+ challenges and character trainers into extra.
-STAGE4C ?= 1
-ifeq ($(STAGE4C),0)
-BUILD   := $(BUILD)/no-stage4c
-endif
 TOOLS   ?= tools
 # Optional local copy of the upstream template for `make tools`.
 TOOLS_SRC ?=
@@ -254,11 +249,6 @@ CFLAGS   := -msgstyle gcc -Cpp_exceptions off -proc gekko -nostdinc \
             -opt level=4,space,peephole,nostrength \
             -inline auto -fp hard -enum int -sdata 0 -sdata2 0 -func_align 4 -use_lmw_stmw on
 CXXFLAGS := -lang=c++ $(CFLAGS) -DTM_STUB_MODULE_ID=$(STUB_ID)
-ifeq ($(STAGE4C),1)
-CXXFLAGS += -DTM_STAGE4C=1
-else
-CXXFLAGS += -DTM_STAGE4C=0
-endif
 ifeq ($(PERF),1)
 CXXFLAGS += -DTM_PERF=1
 endif

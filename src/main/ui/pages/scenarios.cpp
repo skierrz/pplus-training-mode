@@ -133,7 +133,7 @@ namespace pages {
     }
     static bool scenarioLedgetechActive() { return presetIs(kPresetLedgetech); }
     static bool scenarioSlideOffActive() { return presetIs(kPresetSlideOff); }
-    static bool scenarioGrabActive() { return presetIs(kPresetGrabEscape); }
+    static bool scenarioGrabActive() { return presetIs(kPresetGrabDefense); }
     static bool scenarioGrabDmgActive()
     {
         return scenarioGrabActive() && scenarioMenuState()->grabAction != 6;
@@ -146,7 +146,7 @@ namespace pages {
     static bool practiceModeVisible()
     {
         u8 id = practiceMenuState()->activeDrill;
-        return main::extraLoaded() && ((id >= 1u && id <= 5u) || id == drills::kDrillFootstoolAgt);
+        return main::extraLoaded() && ((id >= 1u && id <= 5u) || id == drills::kDrillFootstool);
     }
 
 #pragma dont_inline on

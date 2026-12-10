@@ -348,7 +348,7 @@ TEST(scenario_presets, all_nine_presets_map_settings_and_snapshot_restores_clean
     CHECK_EQ(95, static_cast<int>(gen.playerPercent));
 
     // 8. Grab Defense / Throw DI (default Hold preserves CPU grabEscape; Stand sets kMashHigh)
-    ScenarioConfig grabStand = makeCfg(kScenarioGrabEscape);
+    ScenarioConfig grabStand = makeCfg(kScenarioGrabDefense);
     grabStand.grabAction = kGrabActStand;
     applyScenarioConfig(st, grabStand, cpuOpts, comboCfg, &gen, &cpuSet);
     CHECK_EQ(cpu::kControlLab, cpuOpts.control);
@@ -576,23 +576,23 @@ TEST(scenario_presets, auto_reset_machines_for_techchase_shield_drop_ledgetech_s
     // 5. Grab Escape: CapturePulled (0x3D) -> CaptureWait (0x3E) x5 -> CaptureCut (0x40) -> auto-reset.
     scenarioStateInit(st);
     in = makeIdleInput(bf);
-    stepScenario(st, makeCfg(kScenarioGrabEscape), in, cpuOpts, comboCfg, act);
+    stepScenario(st, makeCfg(kScenarioGrabDefense), in, cpuOpts, comboCfg, act);
     in.cpuStatus = 0x3D;
-    stepScenario(st, makeCfg(kScenarioGrabEscape), in, cpuOpts, comboCfg, act);
+    stepScenario(st, makeCfg(kScenarioGrabDefense), in, cpuOpts, comboCfg, act);
     in.cpuStatus = 0x3E;
     for (int f = 0; f < 5; f++)
     {
-        stepScenario(st, makeCfg(kScenarioGrabEscape), in, cpuOpts, comboCfg, act);
+        stepScenario(st, makeCfg(kScenarioGrabDefense), in, cpuOpts, comboCfg, act);
     }
     CHECK_EQ(6u, st.grabEscapeFrames);
     in.cpuStatus = 0x40; // CaptureCut
-    stepScenario(st, makeCfg(kScenarioGrabEscape), in, cpuOpts, comboCfg, act);
+    stepScenario(st, makeCfg(kScenarioGrabDefense), in, cpuOpts, comboCfg, act);
     CHECK(st.sawGrabEscape);
     CHECK_EQ(1u, st.completionCount);
     in.cpuStatus = 0x00;
     for (int f = 0; f < 40 && !act.warpCpu; f++)
     {
-        stepScenario(st, makeCfg(kScenarioGrabEscape), in, cpuOpts, comboCfg, act);
+        stepScenario(st, makeCfg(kScenarioGrabDefense), in, cpuOpts, comboCfg, act);
     }
     CHECK(act.warpCpu);
 }
@@ -808,8 +808,8 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     }
     CHECK(scenarioVarianceTargetsCpu(kScenarioComboLab, kShieldRoleOffense, kGrabActHold));
     CHECK(!scenarioVarianceTargetsCpu(kScenarioShieldPressure, kShieldRoleDefense, kGrabActHold));
-    CHECK(scenarioVarianceTargetsCpu(kScenarioGrabEscape, kShieldRoleOffense, kGrabActStand));
-    CHECK(!scenarioVarianceTargetsCpu(kScenarioGrabEscape, kShieldRoleOffense, kGrabActHold));
+    CHECK(scenarioVarianceTargetsCpu(kScenarioGrabDefense, kShieldRoleOffense, kGrabActStand));
+    CHECK(!scenarioVarianceTargetsCpu(kScenarioGrabDefense, kShieldRoleOffense, kGrabActHold));
 }
 
 TEST(scenario_presets, multi_hit_sdi_ignores_attacker_hitlag)
@@ -969,7 +969,7 @@ TEST(scenario_presets, tightened_spawn_spacings_for_grab_ledgetech_slideoff_and_
     ScenarioSpawns sp;
 
     // Grab Escape: close enough (~6.5u) for short-arm standing grabs (Pikachu, Lucas).
-    computeScenarioSpawns(kScenarioGrabEscape, kScenarioSideRight, kMultiHitUpAir, fd, sp);
+    computeScenarioSpawns(kScenarioGrabDefense, kScenarioSideRight, kMultiHitUpAir, fd, sp);
     CHECK(sp.valid);
     float grabDx = fabsf(sp.cpuX - sp.hmnX);
     CHECK(grabDx >= 5.5f && grabDx <= 7.0f);
@@ -1168,17 +1168,17 @@ TEST(scenario_presets, proactive_blastzone_reset_and_defer_warp_while_dead)
     // must defer the warp until Rebirth (0xBE) so no residual KO respawn timer fires later.
     in.hmnStatus = 0xBD; // kStatusDead
     in.hmnOutOfPlay = true;
-    stepScenario(st, makeCfg(kScenarioGrabEscape), in, cpuOpts, comboCfg, act);
+    stepScenario(st, makeCfg(kScenarioGrabDefense), in, cpuOpts, comboCfg, act);
     CHECK(!act.warpHmn);
     CHECK(st.pendingReset);
 
     in.hmnStatus = 0x10B; // kStatusStandby
-    stepScenario(st, makeCfg(kScenarioGrabEscape), in, cpuOpts, comboCfg, act);
+    stepScenario(st, makeCfg(kScenarioGrabDefense), in, cpuOpts, comboCfg, act);
     CHECK(!act.warpHmn);
     CHECK(st.pendingReset);
 
     in.hmnStatus = 0xBE; // kStatusRebirth
-    stepScenario(st, makeCfg(kScenarioGrabEscape), in, cpuOpts, comboCfg, act);
+    stepScenario(st, makeCfg(kScenarioGrabDefense), in, cpuOpts, comboCfg, act);
     CHECK(act.warpHmn);
     CHECK(!st.pendingReset);
     CHECK_EQ(3u, st.resetCount);
@@ -1216,7 +1216,7 @@ TEST(scenario_presets, slideoff_temporarily_sets_tumble_percent_and_restores_wit
     CHECK_EQ(0, static_cast<int>(projGen.lockPlayerPercent));
 
     // Switching Slide-Off -> Grab Escape restores original playerPercent & lock flag.
-    stepScenario(st, makeCfg(kScenarioGrabEscape), in, cpuOpts, comboCfg, act, &gen);
+    stepScenario(st, makeCfg(kScenarioGrabDefense), in, cpuOpts, comboCfg, act, &gen);
     CHECK_EQ(12, static_cast<int>(gen.playerPercent));
     CHECK_EQ(0, static_cast<int>(gen.lockPlayerPercent));
     CHECK(act.applyHmnPercent);
@@ -1428,7 +1428,7 @@ TEST(scenario_presets, grab_defense_cpu_approach_delay_hold_throw_and_yoshi)
     ScenarioCpuOutput co;
     scenarioCpuStateReset(cs);
     memset(&ci, 0, sizeof(ci));
-    ci.preset = kScenarioGrabEscape;
+    ci.preset = kScenarioGrabDefense;
     ci.grabAction = kGrabActHold;
     ci.cpuCanAct = true;
     ci.cpuX = 12.0f;
@@ -1488,7 +1488,7 @@ TEST(scenario_presets, grab_defense_cpu_approach_delay_hold_throw_and_yoshi)
     memset(&osd, 0, sizeof(osd));
     ScenarioState st;
     scenarioStateInit(st);
-    ScenarioConfig gCfg = makeCfg(kScenarioGrabEscape);
+    ScenarioConfig gCfg = makeCfg(kScenarioGrabDefense);
     gCfg.grabAction = kGrabActHold;
     gCfg.grabPctMode = kGrabPctRandom;
     applyScenarioConfig(st, gCfg, cpuOpts, comboCfg, &gen, &cpuSet, &osd);
@@ -1498,11 +1498,11 @@ TEST(scenario_presets, grab_defense_cpu_approach_delay_hold_throw_and_yoshi)
         main::Settings gs;
         memset(&gs, 0, sizeof(gs));
         gs.osd.suggestedOsds = 1;
-        CHECK((ui::effectiveOsdMask(gs, drills::kDrillNone, kScenarioGrabEscape) & ui::kSugGrabBreakout) != 0u);
+        CHECK((ui::effectiveOsdMask(gs, drills::kDrillNone, kScenarioGrabDefense) & ui::kSugGrabBreakout) != 0u);
         CHECK_EQ(static_cast<int>(ui::kOsdDispAuto),
-                 static_cast<int>(ui::osdDisplayState(gs, drills::kDrillNone, kScenarioGrabEscape, 17)));
+                 static_cast<int>(ui::osdDisplayState(gs, drills::kDrillNone, kScenarioGrabDefense, 17)));
         gs.osd.suggestedOsds = 0;
-        CHECK_EQ(0u, ui::effectiveOsdMask(gs, drills::kDrillNone, kScenarioGrabEscape) & ui::kSugGrabBreakout);
+        CHECK_EQ(0u, ui::effectiveOsdMask(gs, drills::kDrillNone, kScenarioGrabDefense) & ui::kSugGrabBreakout);
     }
 
     ScenarioStepInput in = makeIdleInput(fd);
@@ -1868,7 +1868,7 @@ TEST(scenario_presets, edgeguard_ledgetech_shield_defense_shield_drop_and_underp
     scenarioStateInit(grSt);
     main::Settings grSettings;
     memset(&grSettings, 0, sizeof(grSettings));
-    ScenarioConfig grCfg = makeCfg(kScenarioGrabEscape, 1);
+    ScenarioConfig grCfg = makeCfg(kScenarioGrabDefense, 1);
     grCfg.grabAction = kGrabActHold;
     grCfg.grabPctMode = kGrabPctRandom;
     ScenarioStepInput grIn = makeIdleInput(bf);
@@ -2074,9 +2074,9 @@ TEST(scenario_presets, panel_b_stat_plates_cover_all_seven_remaining_scenarios)
 
     // 6. Grab Defense: Mash Out (Breakout / Speed / Streak) and Throw DI (Throw DI / Goal / Streak).
     scenarioStateInit(st);
-    st.activePreset = kScenarioGrabEscape;
+    st.activePreset = kScenarioGrabDefense;
     st.resetCount = 2;
-    ScenarioConfig grCfg = makeCfg(kScenarioGrabEscape);
+    ScenarioConfig grCfg = makeCfg(kScenarioGrabDefense);
     grCfg.grabAction = kGrabActHold;
     CHECK(formatScenarioStatPlate(st, grCfg, plate));
     checkPlateAsciiAndBounds(plate);
@@ -2565,7 +2565,7 @@ TEST(scenario_presets, scenario_spec_descriptor_table)
     {
         CHECK_EQ(p == kScenarioTechchase, scenarioHasTopBand(p));
         CHECK_EQ(p >= kScenarioTechchase && p < kScenarioCount, scenarioHasStatPlate(p));
-        CHECK_EQ(p == kScenarioEdgeguard || (p >= kScenarioShieldDrop && p <= kScenarioFloorhug),
+        CHECK_EQ(p == kScenarioEdgeguard || (p >= kScenarioShieldDrop && p <= kScenarioCrouchCancel),
                  scenarioUsesPassFailStreak(p));
         const ScenarioSpec& sp = kScenarioSpecs[p];
         if (sp.minPctSide != kMinPctNone)
@@ -2635,11 +2635,11 @@ TEST(scenario_presets, slide_off_random_rolls_all_four_attacks)
 
 TEST(scenario_presets, floorhug_scenario10_passes_grounded_cc_and_preserves_slot14_pb)
 {
-    CHECK_EQ(static_cast<int>(drills::kDrillFloorhug), drills::scenarioBestSlot(kScenarioFloorhug));
+    CHECK_EQ(static_cast<int>(drills::kDrillFloorhug), drills::scenarioBestSlot(kScenarioCrouchCancel));
 
     ScenarioState st;
     scenarioStateInit(st);
-    ScenarioConfig cfg = makeCfg(kScenarioFloorhug);
+    ScenarioConfig cfg = makeCfg(kScenarioCrouchCancel);
     cfg.ccPercent = kCcPct15;
     main::Settings s;
     memset(&s, 0, sizeof(s));
@@ -3116,7 +3116,7 @@ TEST(scenario_presets, m4_slideoff_real_pass_multihit_techroll_tip_and_punish_sh
 
     // 1. Canonical CSS default CPU icon: Slide-Off -> Marth (0x11), CC -> Fox (0x07).
     CHECK_EQ(0x11, static_cast<int>(drills::scenarioDefaultCpuIcon(kScenarioSlideOff)));
-    CHECK_EQ(0x07, static_cast<int>(drills::scenarioDefaultCpuIcon(kScenarioFloorhug)));
+    CHECK_EQ(0x07, static_cast<int>(drills::scenarioDefaultCpuIcon(kScenarioCrouchCancel)));
 
     // 2. Slide-Off Preset 0 (Marth U-Air): Standing default, 9u edge dist, D-Pad spacing offset 5..14u,
     //    genuine Fall across edgeX in hitstun passes & opens 75f punish shield window,
@@ -3195,7 +3195,7 @@ TEST(scenario_presets, m4_cc_presets_percents_punish_and_intang_flash)
     ScenarioStepAction act;
 
     // 1. Canonical presets map to Fox / Marth / Sheik, and P1 Damage selects 0/15/30/50% or keeps Custom.
-    ScenarioConfig cfg = makeCfg(kScenarioFloorhug);
+    ScenarioConfig cfg = makeCfg(kScenarioCrouchCancel);
     cfg.ccPreset = kCcPresetFox;
     cfg.ccPercent = kCcPct30;
     CHECK_EQ(0x07, static_cast<int>(scenarioCanonicalCpuGmKind(cfg))); // Fox
@@ -3491,7 +3491,7 @@ TEST(scenario_presets, pass_c_shield_pressure_offense_and_defense_fsms_and_autor
     CHECK_EQ(static_cast<int>(kSpDefWaitShield), static_cast<int>(st.spDefPhase));
 
     // 4. Crouch Cancel Auto-Reset Off: Rep 1 Pass -> cooldown -> Rep 2 does NOT inherit false Pass/XLU!
-    ScenarioConfig ccCfg = makeCfg(kScenarioFloorhug, 0);
+    ScenarioConfig ccCfg = makeCfg(kScenarioCrouchCancel, 0);
     scenarioStateInit(st);
     in = makeIdleInput(bf);
     stepScenario(st, ccCfg, in, s, act); // initial warp
@@ -3517,7 +3517,7 @@ TEST(scenario_presets, m4_grab_defense_clatter_speed_mixup_and_throw_di_grading)
     ScenarioStepAction act;
 
     // 1. Throw DI mode auto-enables DI Display and restores it cleanly on exit.
-    ScenarioConfig cfg = makeCfg(kScenarioGrabEscape);
+    ScenarioConfig cfg = makeCfg(kScenarioGrabDefense);
     cfg.grabAction = kGrabActFThrow;
     cfg.grabDiGoal = kGrabDiSurvival;
     cfg.grabMixup = kGrabMixPummel;
@@ -3537,7 +3537,7 @@ TEST(scenario_presets, m4_grab_defense_clatter_speed_mixup_and_throw_di_grading)
              static_cast<int>(gradeGrabThrowDi(0.2f, 1.8f, 0.9f, 0.0f, 20.0f, 14.0f, 0.0f, 30.0f, kGrabDiAway)));
 
     // 3. Mash Out clatter efficiency computes optimal frames + speed % cleanly.
-    ScenarioConfig holdCfg = makeCfg(kScenarioGrabEscape);
+    ScenarioConfig holdCfg = makeCfg(kScenarioGrabDefense);
     holdCfg.grabAction = kGrabActHold;
     scenarioStateInit(st);
     in = makeIdleInput(fd);
@@ -3562,7 +3562,7 @@ TEST(scenario_presets, m4_grab_defense_clatter_speed_mixup_and_throw_di_grading)
     ScenarioCpuOutput co;
     scenarioCpuStateReset(cs);
     memset(&ci, 0, sizeof(ci));
-    ci.preset = kScenarioGrabEscape;
+    ci.preset = kScenarioGrabDefense;
     ci.grabAction = kGrabActFThrow;
     ci.grabMixup = kGrabMixPummel;
     ci.cpuLr = 1.0f;
@@ -3658,7 +3658,7 @@ TEST(scenario_presets, wave2b_bucket1_silent_bug_fixes)
         memset(&s, 0, sizeof(s));
         ScenarioState st;
         scenarioStateInit(st);
-        ScenarioConfig cfg = makeCfg(kScenarioFloorhug);
+        ScenarioConfig cfg = makeCfg(kScenarioCrouchCancel);
         cfg.ccPercent = i;
         CHECK(applyScenarioConfig(st, cfg, s));
         CHECK_EQ(kWantCc[i], s.general.playerPercent);
@@ -3673,7 +3673,7 @@ TEST(scenario_presets, wave2b_bucket1_silent_bug_fixes)
         memset(&s, 0, sizeof(s));
         ScenarioState st;
         scenarioStateInit(st);
-        ScenarioConfig cfg = makeCfg(kScenarioGrabEscape);
+        ScenarioConfig cfg = makeCfg(kScenarioGrabDefense);
         cfg.grabAction = kGrabActRandThrow;
         cfg.grabPctMode = m;
         CHECK(applyScenarioConfig(st, cfg, s));
@@ -3977,7 +3977,7 @@ TEST(scenario_presets, explicit_fsm_deadlock_regressions_across_all_scenarios)
 
     // 6. Grab Defense: direct CaptureWait -> DamageFly throw must NOT misgrade as Grab Escape!
     scenarioStateInit(st);
-    ScenarioConfig gd = makeCfg(kScenarioGrabEscape);
+    ScenarioConfig gd = makeCfg(kScenarioGrabDefense);
     gd.autoReset = 1;
     in = makeIdleInput(bf);
     stepScenario(st, gd, in, s, act);

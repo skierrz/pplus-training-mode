@@ -470,7 +470,7 @@ namespace storage {
         s.controls.startOpensMenu = main::kDefaultStartOpensMenu;
         s.controls.dpadLeft = shareClampU8(s.controls.dpadLeft, 0u, 1u);
         s.controls.dpadRight = shareClampU8(s.controls.dpadRight, 0u, 1u);
-        s.controls.decrementButton = shareClampU8(s.controls.decrementButton, 0u, main::kDecrementButtonCount - 1u);
+        s.controls.rewindButton = shareClampU8(s.controls.rewindButton, 0u, main::kRewindButtonCount - 1u);
         s.controls.dpadUp = shareClampU8(s.controls.dpadUp, 0u, 1u);
         s.controls.dpadDown = shareClampU8(s.controls.dpadDown, 0u, main::kDownCount - 1u);
         s.controls.allowCodeMenu = shareClampU8(s.controls.allowCodeMenu, 0u, 1u);

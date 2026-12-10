@@ -551,9 +551,9 @@ TEST(replay_takeover, gf_slice_translation_and_footstool_best_slot)
     CHECK(game::replayNormStick(40) > 0.49f && game::replayNormStick(40) < 0.51f);
 
     // Footstool & AGT (drill ID 18) must map to PB slot 26, never Max Combo slot 18.
-    CHECK_EQ(static_cast<u8>(drills::kBestSlotFootstoolAgt),
-             drills::drillBestSlot(drills::kDrillFootstoolAgt));
-    CHECK(drills::drillBestSlot(drills::kDrillFootstoolAgt) != drills::kBestSlotMaxCombo);
+    CHECK_EQ(static_cast<u8>(drills::kBestSlotFootstool),
+             drills::drillBestSlot(drills::kDrillFootstool));
+    CHECK(drills::drillBestSlot(drills::kDrillFootstool) != drills::kBestSlotMaxCombo);
 
     // Fast-forward end clamp: 1x never clamps; stream end, match end, or <=60f to known end clamps.
     CHECK(!game::replayShouldClampFastForward(1u, false, false, 999u, 1000u));

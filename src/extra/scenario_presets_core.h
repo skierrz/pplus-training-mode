@@ -13,7 +13,7 @@
 #include "shared/per_char_bests.h"
 
 // Pure host-testable Unified P+ Lab Scenario Preset engine (zero Brawl
-// headers). Supports Off + 9 P+ Lab presets with settings snapshot/restore,
+// headers). Supports Off + 10 curated scenarios with settings snapshot/restore,
 // dynamic stage-geometry placement, 1-frame noclip restore, per-preset
 // completion/auto-reset state machines, multi-hit SDI telemetry, 44-fighter
 // P+ 3.2.1 auto multi-hit move selection, and CPU pressure input scripting.
@@ -28,9 +28,9 @@ namespace extra {
         kScenarioShieldDrop = 5,
         kScenarioLedgetech = 6,
         kScenarioSlideOff = 7,
-        kScenarioGrabEscape = 8,
+        kScenarioGrabDefense = 8,
         kScenarioMultiHitSdi = 9,
-        kScenarioFloorhug = 10,
+        kScenarioCrouchCancel = 10,
         kScenarioCount = 11
     };
 

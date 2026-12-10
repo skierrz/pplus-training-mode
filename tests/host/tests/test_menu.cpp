@@ -2970,7 +2970,7 @@ TEST(lab_menu, commit5_ux_flow_slide_recording_preview_and_drill_rail)
     st.depth = 0;
     st.stack[0] = ui::pages::P_SCENARIOS;
     st.cursor[ui::pages::P_SCENARIOS] = 0;
-    ui::pages::practiceMenuState()->activeDrill = 17; // kDrillComboBreakRush
+    ui::pages::practiceMenuState()->activeDrill = 17; // kDrillBreakTargets
     host::canvas::clear();
     ui::menuDraw(menu, st);
     CHECK(!menuCanvasDrew("Preset"));
@@ -3327,7 +3327,7 @@ TEST(lab_menu, btt_draft1_curated_menu_four_categories_presets_and_isolation)
     static const extra::BttMenuCallbacks kCbs = {bttTestMode, bttTestCam, bttTestRestart, bttTestReset};
 
     // Simulate active BTT in Infinite mode (3) with Targets camera (0).
-    ui::pages::practiceMenuState()->activeDrill = static_cast<u8>(drills::kDrillComboBreakRush);
+    ui::pages::practiceMenuState()->activeDrill = static_cast<u8>(drills::kDrillBreakTargets);
     CHECK(extra::bttMenuInstall(&kCbs, 3, 0));
     CHECK(extra::bttMenuInstalled());
 
@@ -3536,8 +3536,8 @@ TEST(lab_menu, curated_menu_all_nine_flagships_4_tabs_dynamic_solo_and_adv_toler
         "SDI", "Ledgetech", "Slide-Off", "Crouch Cancel", "Shield Drop",
         "Shield Pressure", "Grab Defense", "Footstool", "Item Training"
     };
-    CHECK_EQ(static_cast<int>(extra::kCurModeFootstoolAgt),
-             static_cast<int>(extra::curatedModeForDrill(drills::kDrillFootstoolAgt)));
+    CHECK_EQ(static_cast<int>(extra::kCurModeFootstool),
+             static_cast<int>(extra::curatedModeForDrill(drills::kDrillFootstool)));
     CHECK_EQ(static_cast<int>(extra::kCurModeItemTraining),
              static_cast<int>(extra::curatedModeForDrill(drills::kDrillItemTraining)));
     for (u8 m = extra::kCurModeBtt; m < extra::kCurModeCount; m++)
@@ -4187,16 +4187,16 @@ TEST(menu, stream_c_lab_cpu_menu_craft_and_guards)
     CHECK_EQ(7, static_cast<int>(cpu::kGetupCount));
 
     // 2. Frame Advance / Frame Rewind conflict detection + sanitizeSettings cleanup.
-    CHECK(main::frameAdvRewindConflict(main::kAdvanceL, main::kDecrementL));
-    CHECK(main::frameAdvRewindConflict(main::kAdvanceZ, main::kDecrementZ));
-    CHECK(!main::frameAdvRewindConflict(main::kAdvanceL, main::kDecrementZ));
-    CHECK(!main::frameAdvRewindConflict(main::kAdvanceL, main::kDecrementNone));
+    CHECK(main::frameAdvRewindConflict(main::kAdvanceL, main::kRewindL));
+    CHECK(main::frameAdvRewindConflict(main::kAdvanceZ, main::kRewindZ));
+    CHECK(!main::frameAdvRewindConflict(main::kAdvanceL, main::kRewindZ));
+    CHECK(!main::frameAdvRewindConflict(main::kAdvanceL, main::kRewindNone));
     Settings& s = main::settings();
     s.controls.advanceButton = main::kAdvanceR;
-    s.controls.decrementButton = main::kDecrementR;
+    s.controls.rewindButton = main::kRewindR;
     s.display.hud = 99;
     main::sanitizeSettings(s);
-    CHECK_EQ(static_cast<int>(main::kDecrementNone), static_cast<int>(s.controls.decrementButton));
+    CHECK_EQ(static_cast<int>(main::kRewindNone), static_cast<int>(s.controls.rewindButton));
     CHECK_EQ(static_cast<int>(main::kMatchHudOff), static_cast<int>(s.display.hud));
     s.display.hud = main::kMatchHudOn;
     main::sanitizeSettings(s);
@@ -4379,7 +4379,7 @@ TEST(lab_menu, wave2b_menu_consolidation_empty_slot_skip_and_overlay_reset)
     CHECK(!ui::pages::kScenarios.options[37].enabled());
 
     //    (c) Grab Defense: Stand (P1 Grabs) hides P1 Damage (41).
-    sm->preset = ui::pages::kPresetGrabEscape;
+    sm->preset = ui::pages::kPresetGrabDefense;
     sm->grabAction = 1; // Random Throw
     CHECK(ui::pages::kScenarios.options[41].enabled());
     sm->grabAction = 6; // Stand (P1 Grabs)

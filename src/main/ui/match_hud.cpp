@@ -203,7 +203,7 @@ namespace ui {
             // Focused Tech Practice drills (1..5 + Footstool + Item Training). Leave normal
             // Training Lab (0) and Break the Targets! (17) countdown intact.
             if ((ds->drill >= drills::kDrillLedgedash && ds->drill <= drills::kDrillPowershield)
-                || ds->drill == drills::kDrillFootstoolAgt || ds->drill == drills::kDrillItemTraining)
+                || ds->drill == drills::kDrillFootstool || ds->drill == drills::kDrillItemTraining)
             {
                 return true;
             }
