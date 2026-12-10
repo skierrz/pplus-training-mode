@@ -120,8 +120,8 @@ class Run:
             self.bad.append(f"{label}: OverlayFighter3 {of3}")
         if of4 is None or of4[2] != 0:
             self.bad.append(f"{label}: OverlayFighter4 {of4}")
-        if poke is None or poke[2] != 1:
-            self.bad.append(f"{label}: PokemonResource {poke} (the extra module is its one block)")
+        if poke is None or poke[2] != 2:
+            self.bad.append(f"{label}: PokemonResource {poke} (extra + extra2 are its two blocks)")
         k, c = self.fighters() if e.ptr(C.ENTRY_MANAGER) else ({}, {})
         print(f"  [{label}] OF3 {of3[2] if of3 else '-'} blocks, OF4 {of4[2] if of4 else '-'} blocks; "
               f"OverlayStage {w['OverlayStage'][3] if w['OverlayStage'] else '-'} B used; "

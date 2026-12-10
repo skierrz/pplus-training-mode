@@ -149,8 +149,9 @@ namespace policy {
             {
                 setExtraFallback(out[1]);
                 out[2].kind = iface::kKindExtra2;
-                out[2].heap = Heaps::AssistFigureResource;
+                out[2].heap = Heaps::PokemonResource;
                 out[2].onlyIfEmpty = true;
+                setExtraFallback(out[2]);
                 return kPlanMatchExtraAndExtra2;
             }
             if (gm != kMeleeGameMode || !isVsSeq || !setOk || block[block::kOfflineVersusOffset] == 0)

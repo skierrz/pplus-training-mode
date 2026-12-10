@@ -6,14 +6,15 @@
 #include "shared/replay_bridge.h"
 
 // Pure module-load policy logic for scMelee (host-testable without Brawl or
-// Syriinge headers). Places `extra` in Heaps::PokemonResource (MEM2, 1,024 KiB)
-// and `extra2` (Training-only curated modes) in Heaps::AssistFigureResource
-// (MEM2, 409.6 KiB) for Training; for opted-in local offline Versus loads only
-// `match` + `extra` into PokemonResource when Poke Balls are off (falling back
-// to AssistFigureResource when Poke Balls are on and Assist Trophies are off,
-// or match only when both are on); and for opted-in offline sqReplay loads
-// `match` + `extra` into PokemonResource (leaving >= 676 KiB free for preloaded
-// Pokemon alongside extra), while hard-blocking Netplay and non-sqVsMelee modes.
+// Syriinge headers). In Training Mode, co-locates `extra` and `extra2` inside
+// Heaps::PokemonResource (MEM2, 1,024 KiB, leaving >310 KiB free) with an
+// AssistFigureResource fallback for custom modpacks, leaving AssistFigureResource
+// (410 KiB) 100% free for native Brawl/P+ Assist Trophies across 1P-4P.
+// For opted-in local offline Versus loads only `match` + `extra` into
+// PokemonResource when Poke Balls are off (falling back to AssistFigureResource
+// when Poke Balls are on and Assist Trophies are off, or match only when both
+// are on); and for opted-in offline sqReplay loads `match` + `extra` into
+// PokemonResource (leaving >= 676 KiB free for preloaded Pokemon alongside extra).
 namespace tm {
 namespace policy {
     enum {
@@ -71,7 +72,7 @@ namespace policy {
         kPlanNone = 0,               // load no modules
         kPlanMatchOnly = 1,          // load match in OverlayMenu (leave fighter/item heaps untouched)
         kPlanMatchAndExtra = 2,      // load match in OverlayMenu + extra in selected MEM2 heap
-        kPlanMatchExtraAndExtra2 = 3 // Training: match + extra (PokemonResource) + extra2 (AssistFigureResource)
+        kPlanMatchExtraAndExtra2 = 3 // Training: match + extra + extra2 co-located in PokemonResource (Assist fallback)
     };
 
     enum ExtraHeapChoice {

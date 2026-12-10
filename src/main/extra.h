@@ -463,5 +463,7 @@ namespace main {
     };
     // Returns 1 while grid stays open, 2 when confirmed in Solo mode (snap to Apply Swap), 0 closed.
     u32 extraFighterSwapGrid(u32 op, const MenuPad* pad);
+    // True when either `extra` or `extra2` is resident inside `heapId`.
+    bool extraUsesHeap(u32 heapId);
 }
 }
