@@ -28,8 +28,8 @@ namespace extra {
 #ifdef __MWERKS__
     namespace {
         enum {
-            kCompBufBytes = 3072u,
-            kRawBufBytes = 16384u,
+            kCompBufBytes = 16384u,
+            kRawBufBytes = 32768u,
             kMaxLiveTasks = 256u
         };
 
@@ -144,6 +144,7 @@ namespace extra {
             u32 outCount;
             u32 curList;
             bool loaded;
+            bool overflowed;
         };
 
         static void taskListOffsets(u32 listIdx, u32& headOff, u32& prevOff, u32& nextOff)
@@ -174,6 +175,7 @@ namespace extra {
             ctx.liveCount = 0u;
             ctx.outCount = 0u;
             ctx.loaded = true;
+            ctx.overflowed = false;
             taskListOffsets(listIdx, ctx.headOff, ctx.prevOff, ctx.nextOff);
             u32 t = *reinterpret_cast<const u32*>(ctx.sched + ctx.headOff);
             while (t != 0u && game::isRam(reinterpret_cast<const void*>(t)) && ctx.liveCount < kMaxLiveTasks)
@@ -184,6 +186,10 @@ namespace extra {
                 ctx.used[ctx.liveCount] = 0u;
                 ctx.liveCount++;
                 t = *reinterpret_cast<const u32*>(t + ctx.nextOff);
+            }
+            if (t != 0u)
+            {
+                ctx.overflowed = true;
             }
         }
 
@@ -214,7 +220,7 @@ namespace extra {
                 return;
             }
             ctx.loaded = false;
-            if (ctx.liveCount <= 1u)
+            if (ctx.overflowed || ctx.liveCount <= 1u)
             {
                 return;
             }
@@ -274,9 +280,13 @@ namespace extra {
         {
             const replay::SdBrepHandoff* ho = bp->handoff;
             u8* sched = *reinterpret_cast<u8* const*>(addrs::dol::kTaskSchedulerPtr);
-            if (!game::isRam(sched) || bp->fh == NULL || ho->setpStoredLen == 0u || ho->setpStoredLen > kCompBufBytes
-                || ho->setpRawLen == 0u || ho->setpRawLen > kRawBufBytes)
+            if (!game::isRam(sched) || bp->fh == NULL || ho->setpStoredLen == 0u || ho->setpRawLen == 0u)
             {
+                return;
+            }
+            if (ho->setpStoredLen > kCompBufBytes || ho->setpRawLen > kRawBufBytes)
+            {
+                TM_LOG("brep: SETP exceeds buffer (stored=%u raw=%u)\n", ho->setpStoredLen, ho->setpRawLen);
                 return;
             }
             if (FAFseek(bp->fh, static_cast<s32>(ho->setpFileOff), 0) != 0
@@ -312,7 +322,7 @@ namespace extra {
                 return false;
             }
             u32 off = startOff;
-            while (off + brep::kChunkHdrSize <= ho->fileSize)
+            while (off <= ho->fileSize && brep::kChunkHdrSize <= ho->fileSize - off)
             {
                 u8 chBuf[brep::kChunkHdrSize];
                 if (FAFseek(bp->fh, static_cast<s32>(off), 0) != 0
@@ -340,6 +350,7 @@ namespace extra {
                 }
                 if (ch.storedLen == 0u || ch.storedLen > kCompBufBytes || ch.rawLen < 8u || ch.rawLen > kRawBufBytes)
                 {
+                    TM_LOG("brep: FRMS chunk rejected (stored=%u raw=%u)\n", ch.storedLen, ch.rawLen);
                     return false;
                 }
                 if (FAFread(bp->compBuf, 1, static_cast<int>(ch.storedLen), bp->fh) != static_cast<int>(ch.storedLen))
@@ -619,6 +630,9 @@ namespace extra {
             {
                 return;
             }
+            // Never enter SD I/O, early returns, or nested disable with IRQs/pads still held
+            // from an unexecuted post-ipSwitch hook (e.g. fast-forward burst or pause).
+            restoreSwappedPads(bp);
             disarmKeyRecorder();
             if (!bp->watching)
             {
@@ -718,7 +732,11 @@ namespace extra {
             }
 
             setPadSystemUseQueue(false);
-            int irq = OSDisableInterrupts();
+            if (!bp->irqHeld)
+            {
+                bp->savedIrq = OSDisableInterrupts();
+                bp->irqHeld = true;
+            }
             if (!bp->padsSwapped)
             {
                 memcpy(bp->savedRawPads, reinterpret_cast<const void*>(addrs::dol::kPadGcBuffers),
@@ -727,8 +745,6 @@ namespace extra {
                        sizeof(bp->savedSysPads));
                 bp->padsSwapped = true;
             }
-            bp->savedIrq = irq;
-            bp->irqHeld = true;
             injectFourPads(framePads);
             memcpy(bp->injectedRawPads, reinterpret_cast<const void*>(addrs::dol::kPadGcBuffers),
                    sizeof(bp->injectedRawPads));
@@ -929,8 +945,14 @@ namespace extra {
         pinSubstageFromHandoff(ho);
         u32 stCtorAddr =
             game::code_probe::relAddr(addrs::rel::kModSoraMelee, addrs::rel::kSoraMeleeText, addrs::rel::kStMeleeCtorSite);
-        game::brepInstallStageCreateHook(stCtorAddr, ho->matchSeeds);
-        game::brepInstallUpdateGameHook(onBeforeUpdateGame, brepPlayerAfterUpdateGame);
+        bool stageOk = game::brepInstallStageCreateHook(stCtorAddr, ho->matchSeeds);
+        bool updOk = game::brepInstallUpdateGameHook(onBeforeUpdateGame, brepPlayerAfterUpdateGame);
+        if (!stageOk || !updOk)
+        {
+            TM_LOG("brep: hook install failed (stage=%d upd=%d)\n", stageOk ? 1 : 0, updOk ? 1 : 0);
+            brepPlayerDetach(settingsBlock);
+            return false;
+        }
         TM_LOG("brep: attached (%s, frames=%u, start=%u)\n", ho->path, ho->lastFrame, ho->startFrame);
         return true;
 #else

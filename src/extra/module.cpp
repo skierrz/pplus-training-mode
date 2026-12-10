@@ -778,14 +778,16 @@ namespace extra {
         if (!isTraining)
         {
             bool isSqReplay = game::sequenceIs("sqReplay");
+            bool isSdBrep = isSqReplay && replay::bridgeSdBrepArmed(main::services().settings());
             bool isExtReplay = game::sequenceIs("sqVsMelee")
-                               && replay::bridgeOfflinePlaybackArmed(main::services().settings());
+                               && replay::bridgeOfflinePlaybackArmed(main::services().settings())
+                               && !replay::bridgeSdBrepArmed(main::services().settings());
             bool isReplay = isSqReplay || isExtReplay;
             s_mode = isReplay ? kModeReplayWatch : kModeVsReadOnly;
 #if TM_TEST_TELEMETRY
-            setArenaHint(isReplay ? (112u * 1024u) : (60u * 1024u));
+            setArenaHint(isSdBrep ? (136u * 1024u) : (isReplay ? (80u * 1024u) : (60u * 1024u)));
 #else
-            setArenaHint(isReplay ? (112u * 1024u) : (56u * 1024u));
+            setArenaHint(isSdBrep ? (132u * 1024u) : (isReplay ? (76u * 1024u) : (56u * 1024u)));
 #endif
             game::readyGoSkipRestore();
             game::statusNamesAttach();
