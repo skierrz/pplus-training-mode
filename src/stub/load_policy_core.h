@@ -86,9 +86,15 @@ namespace policy {
     // size-matched main::Settings header.
     static inline bool settingsHeaderValid(const u8* b)
     {
+#ifdef __MWERKS__
+        return b != NULL && *reinterpret_cast<const u32*>(b + block::kSettings) == block::kSettingsMagic
+               && *reinterpret_cast<const u32*>(b + block::kSettings + 4)
+                      == ((static_cast<u32>(block::kSettingsVersion) << 16) | static_cast<u32>(block::kSettingsSize));
+#else
         return b != NULL && *reinterpret_cast<const u32*>(b + block::kSettings) == block::kSettingsMagic
                && *reinterpret_cast<const u16*>(b + block::kSettings + 4) == block::kSettingsVersion
                && *reinterpret_cast<const u16*>(b + block::kSettings + 6) == block::kSettingsSize;
+#endif
     }
 
     // True when the stub's resident settings block holds an initialized
@@ -168,19 +174,15 @@ namespace policy {
     // True for offline multiplayer Versus sequences sharing scMelee Preset 0:
     // Standard VS (sqVsMelee), Special VS / All-Star VS (sqSpMelee),
     // Rotation (sqQuMelee), and Tourney (sqToMelee).
-    static inline bool isOfflineVsSequence(const char* seq)
+    static inline bool isOfflineVsSequence(const char* seq, const char* suffix = "Melee")
     {
-        if (seq == NULL || seq[0] != 's' || seq[1] != 'q' || seq[2] == '\0' || seq[3] == '\0')
-        {
-            return false;
-        }
-        if (strcmp(seq + 4, "Melee") != 0)
+        if (seq == NULL || seq[0] != 's' || seq[1] != 'q' || seq[2] == '\0')
         {
             return false;
         }
         u16 tag = static_cast<u16>((static_cast<u16>(static_cast<u8>(seq[2])) << 8)
                                    | static_cast<u16>(static_cast<u8>(seq[3])));
-        return tag == 0x5673u || tag == 0x5370u || tag == 0x5175u || tag == 0x546Fu;
+        return (tag == 0x5673u || tag == 0x5370u || tag == 0x5175u || tag == 0x546Fu) && strcmp(seq + 4, suffix) == 0;
     }
 
     // Pure scMelee load + extra-heap decision (single source of truth).

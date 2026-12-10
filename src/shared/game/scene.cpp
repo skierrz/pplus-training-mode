@@ -17,7 +17,7 @@ namespace game {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-    static gfSceneManager* sceneMgr()
+    gfSceneManager* sceneMgr()
     {
         gfSceneManager* m = gfSceneManager::getInstance();
         return isRam(m) ? m : NULL;
@@ -34,27 +34,28 @@ namespace game {
     gfScene* currentScene()
     {
         gfSceneManager* m = sceneMgr();
-        return (m != NULL && isRam(m->m_currentScene)) ? m->m_currentScene : NULL;
+        gfScene* s = m != NULL ? m->m_currentScene : NULL;
+        return isRam(s) ? s : NULL;
     }
 
     const char* sceneName()
     {
         gfScene* scene = currentScene();
-        return scene != NULL ? nameOr(scene->m_sceneName) : "?";
+        return nameOr(scene != NULL ? scene->m_sceneName : NULL);
     }
 
     const char* sequenceName()
     {
         gfSceneManager* m = sceneMgr();
-        return (m != NULL && isRam(m->m_currentSequence)) ? nameOr(m->m_currentSequence->m_sequenceName) : "?";
+        gfSequence* seq = m != NULL ? m->m_currentSequence : NULL;
+        return nameOr(isRam(seq) ? seq->m_sequenceName : NULL);
     }
 
+#if !defined(__MWERKS__) || !defined(TM_MODULE_STUB)
     bool sceneIs(const gfScene* scene, const char* name)
     {
         return isRam(scene) && isRam(scene->m_sceneName) && strcmp(scene->m_sceneName, name) == 0;
     }
-
-#if !defined(__MWERKS__) || !defined(TM_MODULE_STUB)
     bool sequenceIs(const char* name)
     {
         return strcmp(sequenceName(), name) == 0;

@@ -1,9 +1,13 @@
 #pragma once
 
 class gfScene;
+class gfSceneManager;
 
 namespace tm {
 namespace game {
+    // The scene manager singleton, or NULL if not yet constructed.
+    gfSceneManager* sceneMgr();
+
     // The current scene object, or NULL while there is none.
     gfScene* currentScene();
 

@@ -22,11 +22,15 @@ namespace code_probe {
         u32 w[4];
     };
 
+#if defined(__MWERKS__) && defined(TM_MODULE_STUB)
+    bool inMem1Code(u32 addr, u32 bytes);
+#else
     inline bool inMem1Code(u32 addr, u32 bytes)
     {
         return (addr & 3u) == 0u && addr >= kMem1CodeStart && bytes <= (kMem1CodeEnd - kMem1CodeStart)
                && addr <= (kMem1CodeEnd - bytes);
     }
+#endif
 
     inline u32 readWord(u32 addr)
     {

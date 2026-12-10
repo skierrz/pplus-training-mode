@@ -791,6 +791,11 @@ namespace game {
     }
 
     // src/shared/game/scene.cpp.
+    gfSceneManager* sceneMgr()
+    {
+        return gfSceneManager::getInstance();
+    }
+
     gfScene* currentScene()
     {
         return host::fakes::s_trainingSelect ? host::fakes::s_scene : NULL;
