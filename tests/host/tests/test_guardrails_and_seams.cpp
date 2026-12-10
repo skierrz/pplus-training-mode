@@ -195,7 +195,7 @@ TEST(guardrails, total_settings_clamp_exhaustiveness_across_all_19_areas)
         CHECK(s.osd.infoBgAlpha < main::kInfoAlphaCount);
         CHECK(s.osd.timingMeter < main::kTimingMeterCount);
         CHECK(s.osd.preset < main::kOsdPresetCount);
-        CHECK(s.osd.techSparkle < main::kTechSparkleCount);
+        CHECK(s.osd.movementFx < main::kMovementFxCount);
         CHECK(s.osd.colorblindMode < main::kColorblindCount);
         CHECK(s.osd.suggestedOsds <= 1u);
 
@@ -310,7 +310,7 @@ TEST(guardrails, total_settings_clamp_exhaustiveness_across_all_19_areas)
         CHECK(s.fighterMechanics.nanaThrow < main::kNanaThrowCount);
 
         // Area 17 & 18: OSD Presets & Drill OSDs
-        CHECK(s.osdPresets.techSparkleStyle < main::kSparkleStyleCount);
+        CHECK(s.osdPresets.movementFxStyle < main::kMovementFxStyleCount);
         CHECK(s.osdPresets.rarOsd <= 1u);
         CHECK(s.osdPresets.bReverseOsd <= 1u);
         CHECK((s.osdPresets.flags & ~main::kOsdFlagsAll) == 0u);

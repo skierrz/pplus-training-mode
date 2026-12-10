@@ -1107,7 +1107,7 @@ namespace ui {
             static_cast<u16>(offsetof(main::Settings, cpu.options.counterGround)),
             static_cast<u16>(offsetof(main::Settings, cpu.options.counterAir)),
             static_cast<u16>(offsetof(main::Settings, cpu.options.counterShield)),
-            static_cast<u16>(offsetof(main::Settings, osd.techSparkle))
+            static_cast<u16>(offsetof(main::Settings, osd.movementFx))
         };
         for (u32 i = 0; i < sizeof(kActiveAidOffs) / sizeof(kActiveAidOffs[0]); i++)
         {

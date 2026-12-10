@@ -15,10 +15,10 @@ namespace extra {
         kTsShortHopFlag = 1 << 6
     };
 
-    enum TechSparkleCue {
-        kSparkleNone = 0,
-        kSparklePerfectWavedash = 1,
-        kSparkleShorthop = 2
+    enum MovementFxCue {
+        kMovementFxNone = 0,
+        kMovementFxPerfectWavedash = 1,
+        kMovementFxShorthop = 2
     };
 
     // Verified strictly self-terminating (emitLife != 0xFFFF) ef_common IDs
@@ -38,34 +38,34 @@ namespace extra {
         kTsEfWarpStarBreak = 0x7Eu
     };
 
-    struct TechSparkleEffectSpec {
+    struct MovementFxEffectSpec {
         u32 effectId;
         float yOff;
         float scale;
     };
 
-    inline TechSparkleEffectSpec resolveTechSparkleEffect(u8 cue, u8 style)
+    inline MovementFxEffectSpec resolveMovementFxEffect(u8 cue, u8 style)
     {
-        TechSparkleEffectSpec sp;
-        bool isWd = cue == kSparklePerfectWavedash;
+        MovementFxEffectSpec sp;
+        bool isWd = cue == kMovementFxPerfectWavedash;
         switch (style)
         {
-        case main::kSparkleStyleStarlight:
+        case main::kMovementFxStyleStarlight:
             sp.effectId = isWd ? kTsEfStarRodShot : kTsEfStarRodShibuki;
             sp.yOff = isWd ? 6.0f : 5.5f;
             sp.scale = isWd ? 0.48f : 0.44f;
             break;
-        case main::kSparkleStyleBlossomSmall:
+        case main::kMovementFxStyleBlossomSmall:
             sp.effectId = kTsEfRipStick;
             sp.yOff = isWd ? 6.0f : 5.5f;
             sp.scale = isWd ? 0.42f : 0.30f;
             break;
-        case main::kSparkleStyleBlossom:
+        case main::kMovementFxStyleBlossom:
             sp.effectId = kTsEfRipStick;
             sp.yOff = isWd ? 6.5f : 6.0f;
             sp.scale = isWd ? 0.78f : 0.52f;
             break;
-        case main::kSparkleStyleWarpStar:
+        case main::kMovementFxStyleWarpStar:
             sp.effectId = isWd ? kTsEfWarpStarBreak : kTsEfStarRodShot;
             sp.yOff = isWd ? 6.5f : 6.0f;
             sp.scale = isWd ? 0.68f : 0.58f;
@@ -79,20 +79,20 @@ namespace extra {
         return sp;
     }
 
-    struct TechSparkleEvent {
+    struct MovementFxEvent {
         s16 status;
         s16 prev;
         u32 flags;
     };
 
-    struct TechSparkleInput {
+    struct MovementFxInput {
         s32 frame;
-        u8 mode; // main::TechSparkleMode
+        u8 mode; // main::MovementFxMode
         u8 eventCount;
-        TechSparkleEvent events[kTsMaxEvents];
+        MovementFxEvent events[kTsMaxEvents];
     };
 
-    struct TechSparkleSlot {
+    struct MovementFxSlot {
         s32 jumpSquat;
         s32 air;
         s32 airdodge;
@@ -102,7 +102,7 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-    inline void techSparkleResetSlot(TechSparkleSlot& slot)
+    inline void movementFxResetSlot(MovementFxSlot& slot)
     {
         slot.jumpSquat = kTsNoFrame;
         slot.air = kTsNoFrame;
@@ -113,7 +113,7 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
-    inline bool techSparkleIsImmediateShAction(int s)
+    inline bool movementFxIsImmediateShAction(int s)
     {
         return s == game::kStatusAttackAirFirst || s == game::kStatusJumpAerial || s == game::kStatusAirLasso
                || (s >= game::kStatusSpecialN && s < game::kStatusFinal);
@@ -128,22 +128,22 @@ namespace extra {
     //  - Both: defers the Shorthop cue across kTsShorthopDeferFrames (3f) unless
     //    an aerial/special starts immediately, so 1f/2f/3f shorthop-button
     //    wavedashes never double-fire or falsely trigger the Shorthop sparkle.
-    inline u8 stepTechSparkle(TechSparkleSlot& slot, const TechSparkleInput& in)
+    inline u8 stepMovementFx(MovementFxSlot& slot, const MovementFxInput& in)
     {
-        if (in.mode == main::kTechSparkleOff)
+        if (in.mode == main::kMovementFxOff)
         {
-            techSparkleResetSlot(slot);
-            return kSparkleNone;
+            movementFxResetSlot(slot);
+            return kMovementFxNone;
         }
         if ((slot.jumpSquat != kTsNoFrame && in.frame < slot.jumpSquat)
             || (slot.air != kTsNoFrame && in.frame < slot.air)
             || (slot.pendingShorthop != kTsNoFrame && in.frame < slot.pendingShorthop))
         {
-            techSparkleResetSlot(slot);
+            movementFxResetSlot(slot);
         }
 
-        bool wantWd = in.mode == main::kTechSparkleWavedash || in.mode == main::kTechSparkleBoth;
-        bool wantSh = in.mode == main::kTechSparkleShorthop || in.mode == main::kTechSparkleBoth;
+        bool wantWd = in.mode == main::kMovementFxWavedash || in.mode == main::kMovementFxBoth;
+        bool wantSh = in.mode == main::kMovementFxShorthop || in.mode == main::kMovementFxBoth;
         bool deferSh = wantWd && wantSh;
         if (!wantSh)
         {
@@ -161,10 +161,10 @@ namespace extra {
             }
         }
 
-        u8 cue = kSparkleNone;
+        u8 cue = kMovementFxNone;
         for (int k = 0; k < n; k++)
         {
-            const TechSparkleEvent& e = in.events[k];
+            const MovementFxEvent& e = in.events[k];
             int s = e.status;
             if (s == game::kStatusJumpSquat)
             {
@@ -185,7 +185,7 @@ namespace extra {
                     }
                     else
                     {
-                        cue = kSparkleShorthop;
+                        cue = kMovementFxShorthop;
                     }
                 }
             }
@@ -207,18 +207,18 @@ namespace extra {
                 int wdFrame = slot.airdodge - slot.air + 1;
                 if (wantWd && wdFrame == 1)
                 {
-                    cue = kSparklePerfectWavedash;
+                    cue = kMovementFxPerfectWavedash;
                 }
-                techSparkleResetSlot(slot);
+                movementFxResetSlot(slot);
             }
             else if (s != game::kStatusJump && s != game::kStatusEscapeAir)
             {
-                if (deferSh && slot.pendingShorthop != kTsNoFrame && techSparkleIsImmediateShAction(s)
-                    && cue == kSparkleNone)
+                if (deferSh && slot.pendingShorthop != kTsNoFrame && movementFxIsImmediateShAction(s)
+                    && cue == kMovementFxNone)
                 {
-                    cue = kSparkleShorthop;
+                    cue = kMovementFxShorthop;
                 }
-                techSparkleResetSlot(slot);
+                movementFxResetSlot(slot);
             }
         }
 
@@ -226,9 +226,9 @@ namespace extra {
         {
             if (in.frame - slot.pendingShorthop >= kTsShorthopDeferFrames)
             {
-                if (cue == kSparkleNone)
+                if (cue == kMovementFxNone)
                 {
-                    cue = kSparkleShorthop;
+                    cue = kMovementFxShorthop;
                 }
                 slot.pendingShorthop = kTsNoFrame;
             }

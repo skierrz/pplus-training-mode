@@ -346,7 +346,7 @@ TEST(curated_isolation, three_layer_whitelist_and_layer2_clean_entry)
     // Home Lab has Layer-1 personal prefs AND Layer-2 inspection goggles set.
     live.controls.dpadUp = main::kUpNone;
     live.osd.timingMeter = main::kTimingMeterWavedash;
-    live.osd.techSparkle = main::kTechSparkleBoth;
+    live.osd.movementFx = main::kMovementFxBoth;
     live.osd.wavedash = 1;
     live.osd.frameAdvantage = 1; // Opponent OSD: must survive untouched in Home Lab!
     live.overlay[main::kSideHuman].groups[game::kGroupActionable] = game::kOverlayGreen;
@@ -391,7 +391,7 @@ TEST(curated_isolation, three_layer_whitelist_and_layer2_clean_entry)
     // Layer-1 personal setup carried cleanly into the mode.
     CHECK_EQ(main::kUpNone, static_cast<int>(live.controls.dpadUp));
     CHECK_EQ(main::kTimingMeterWavedash, static_cast<int>(live.osd.timingMeter));
-    CHECK_EQ(main::kTechSparkleBoth, static_cast<int>(live.osd.techSparkle));
+    CHECK_EQ(main::kMovementFxBoth, static_cast<int>(live.osd.movementFx));
     CHECK_EQ(1, static_cast<int>(live.osd.wavedash));
     CHECK_EQ(1, static_cast<int>(live.osd.frameAdvantage));
     CHECK_EQ(game::kOverlayGreen, static_cast<int>(live.overlay[main::kSideHuman].groups[game::kGroupActionable]));

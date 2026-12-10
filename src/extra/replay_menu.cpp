@@ -365,8 +365,8 @@ namespace extra {
                 {
                     u16 off = o.offset;
                     if (off == static_cast<u16>(offsetof(main::Settings, osd.timingMeter))
-                        || off == static_cast<u16>(offsetof(main::Settings, osd.techSparkle))
-                        || off == static_cast<u16>(offsetof(main::Settings, osdPresets.techSparkleStyle)))
+                        || off == static_cast<u16>(offsetof(main::Settings, osd.movementFx))
+                        || off == static_cast<u16>(offsetof(main::Settings, osdPresets.movementFxStyle)))
                     {
                         return true;
                     }

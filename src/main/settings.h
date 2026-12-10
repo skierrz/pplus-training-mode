@@ -329,13 +329,13 @@ namespace main {
     };
 
     // OSDs > Sparkle Style (self-terminating native ef_common particle styles).
-    enum TechSparkleStyle {
-        kSparkleStyleFlash = 0,    // Minimal Brawl flash (spflash / smash_flash)
-        kSparkleStyleStarlight,    // Small, subtle pre2-style star sparkle
-        kSparkleStyleBlossomSmall, // Compact Lip's Stick floral + star sparkle
-        kSparkleStyleBlossom,      // Full Lip's Stick floral + star burst
-        kSparkleStyleWarpStar,     // Full pre2-style Warp Star sparkle burst
-        kSparkleStyleCount
+    enum MovementFxStyle {
+        kMovementFxStyleFlash = 0,    // Minimal Brawl flash (spflash / smash_flash)
+        kMovementFxStyleStarlight,    // Small, subtle pre2-style star sparkle
+        kMovementFxStyleBlossomSmall, // Compact Lip's Stick floral + star sparkle
+        kMovementFxStyleBlossom,      // Full Lip's Stick floral + star burst
+        kMovementFxStyleWarpStar,     // Full pre2-style Warp Star sparkle burst
+        kMovementFxStyleCount
     };
 
     // Bitmask flags in OsdPresetsSettings::flags (byte 479).
@@ -353,19 +353,19 @@ namespace main {
 
     struct OsdPresetsSettings {
         u32 customMask[kOsdCustomSlotCount]; // bits 0..30 = OSD toggles (22 used), bit 31 = kOsdCustomSavedBit
-        u8 techSparkleStyle;                 // TechSparkleStyle (0..4, default kSparkleStyleFlash)
+        u8 movementFxStyle;                 // MovementFxStyle (0..4, default kMovementFxStyleFlash)
         u8 rarOsd;                           // 0 Off, 1 On: RAR OSD
         u8 bReverseOsd;                      // 0 Off, 1 On: B-Reverse / Wavebounce OSD
         u8 flags;                            // OsdFlag bitmask (default 0 = P1 Only)
     };
 
     // Display > Overlays & Bars > Movement FX (native ef_common visual cue).
-    enum TechSparkleMode {
-        kTechSparkleOff = 0,
-        kTechSparkleWavedash,
-        kTechSparkleShorthop,
-        kTechSparkleBoth,
-        kTechSparkleCount
+    enum MovementFxMode {
+        kMovementFxOff = 0,
+        kMovementFxWavedash,
+        kMovementFxShorthop,
+        kMovementFxBoth,
+        kMovementFxCount
     };
 
     // OSD Menu page.
@@ -400,7 +400,7 @@ namespace main {
         u8 infoBgAlpha; // InfoAlpha (0..6, default kInfoAlphaDefault = 40%)
         u8 timingMeter;    // TimingMeterMode (0..2, default kTimingMeterOff)
         u8 preset;         // OsdPreset (0..7, default kOsdPresetAllOff)
-        u8 techSparkle;    // TechSparkleMode (0..3, default kTechSparkleOff)
+        u8 movementFx;    // MovementFxMode (0..3, default kMovementFxOff)
         u8 colorblindMode; // ColorblindMode (0..3, default kColorblindOff)
         u8 suggestedOsds;  // 0/1 (default 1: auto-enable relevant OSDs in dedicated drills/scenarios)
     };
@@ -806,7 +806,7 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, osd.infoBgAlpha) == 114, tm_settings_osd_info_bg_alpha_at_114);
     TM_STATIC_ASSERT(offsetof(Settings, osd.timingMeter) == 115, tm_settings_osd_timing_meter_at_115);
     TM_STATIC_ASSERT(offsetof(Settings, osd.preset) == 116, tm_settings_osd_preset_at_116);
-    TM_STATIC_ASSERT(offsetof(Settings, osd.techSparkle) == 117, tm_settings_osd_tech_sparkle_at_117);
+    TM_STATIC_ASSERT(offsetof(Settings, osd.movementFx) == 117, tm_settings_osd_tech_sparkle_at_117);
     TM_STATIC_ASSERT(offsetof(Settings, osd.colorblindMode) == 118, tm_settings_osd_colorblind_at_118);
     TM_STATIC_ASSERT(offsetof(Settings, osd.suggestedOsds) == 119, tm_settings_osd_suggested_at_119);
     TM_STATIC_ASSERT(offsetof(Settings, general.playerInfiniteShields) == 20, tm_settings_player_infinite_shields_at_20);
@@ -851,7 +851,7 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, fighterMechanics.olimarStartLineup) == 460, tm_settings_olimar_start_at_460);
     TM_STATIC_ASSERT(offsetof(Settings, fighterMechanics.olimarDpadPresets) == 462, tm_settings_olimar_presets_at_462);
     TM_STATIC_ASSERT(offsetof(Settings, osdPresets) == 464, tm_settings_osd_presets_at_464);
-    TM_STATIC_ASSERT(offsetof(Settings, osdPresets.techSparkleStyle) == 476, tm_settings_sparkle_style_at_476);
+    TM_STATIC_ASSERT(offsetof(Settings, osdPresets.movementFxStyle) == 476, tm_settings_sparkle_style_at_476);
     TM_STATIC_ASSERT(offsetof(Settings, osdPresets.rarOsd) == 477, tm_settings_rar_osd_at_477);
     TM_STATIC_ASSERT(offsetof(Settings, osdPresets.bReverseOsd) == 478, tm_settings_breverse_osd_at_478);
     TM_STATIC_ASSERT(offsetof(Settings, osdPresets.flags) == 479, tm_settings_osd_flags_at_479);
