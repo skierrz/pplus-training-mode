@@ -514,7 +514,7 @@ namespace extra {
                 (1u << ui::pages::P_GENERAL) | (1u << ui::pages::P_SCENARIOS) | (1u << ui::pages::P_CPU)
                 | (1u << ui::pages::P_RECORDING) | (1u << ui::pages::P_DISPLAY) | (1u << ui::pages::P_STAGE_CAST)
                 | (1u << ui::pages::P_CONTROLS) | (1u << ui::pages::P_FIGHTER_SWAP) | (1u << ui::pages::P_OLIMAR)
-                | (1u << ui::pages::P_RESET_DATA);
+                | (1u << ui::pages::P_RESET_DATA) | (1u << ui::pages::P_SAVESTATES);
             s_scope.hideOption = replayHideOption;
             s_scope.zActionLabel = NULL;
             s_scope.onZAction = onZRetry;

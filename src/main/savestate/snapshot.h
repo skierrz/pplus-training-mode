@@ -2,6 +2,7 @@
 
 #include <types.h>
 
+#include "main/savestate/tms_format.h"
 #include "shared/telemetry.h"
 
 // The savestate's memory snapshot: which memory makes up the match state
@@ -116,6 +117,12 @@ namespace savestate {
     u32 usageHash();
     u32 fighterHeapHash();
 #endif
+
+    // Persistent .tms savestate streaming (defined in snapshot_tms.cpp, linked in extra2).
+    TmsResult exportSlotToSd(int which, const char* fileName);
+    TmsResult importSlotFromSd(int which, const char* fileName, u32 loopPass);
+    const char* tmsResultMessageText(TmsResult r);
+    u32 tmsSlotOp(u32 op, int arg, u32 loopPass, const char** outMsg, bool notify);
 
     // Checks the heap table holds the heaps the rules name; false disables
     // the feature for this match.

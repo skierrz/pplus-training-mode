@@ -582,9 +582,21 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     }
     REQUIRE(lab.count == 12);
     CHECK(strcmp(lab.options[0].name, "P1 Damage") == 0);
-    CHECK(strcmp(lab.options[2].name, "Random % on State Load") == 0);
-    CHECK_EQ(static_cast<u16>(offsetof(main::Settings, recording.randomPercent[0])), lab.options[2].offset);
+    CHECK(strcmp(lab.options[2].name, "Savestates") == 0);
+    CHECK_EQ(static_cast<int>(ui::kKindMenu), static_cast<int>(lab.options[2].kind));
+    CHECK_EQ(static_cast<int>(ui::pages::P_SAVESTATES), static_cast<int>(lab.options[2].max));
     CHECK(strcmp(lab.options[4].name, "Frame Advance") == 0);
+    const ui::Page& ssPage = ui::pages::kSavestates;
+    REQUIRE(ssPage.count == 7);
+    CHECK(strcmp(ssPage.options[0].name, "Savestate Slot") == 0);
+    CHECK(strcmp(ssPage.options[1].name, "Save State") == 0);
+    CHECK(strcmp(ssPage.options[2].name, "Load State") == 0);
+    CHECK(strcmp(ssPage.options[3].name, "Save Slot to SD") == 0);
+    CHECK(strcmp(ssPage.options[4].name, "Load Slot from SD") == 0);
+    CHECK(strcmp(ssPage.options[5].name, "Savestate RNG") == 0);
+    CHECK_EQ(static_cast<u16>(offsetof(main::Settings, recording.savestateRng)), ssPage.options[5].offset);
+    CHECK(strcmp(ssPage.options[6].name, "Random % on State Load") == 0);
+    CHECK_EQ(static_cast<u16>(offsetof(main::Settings, recording.randomPercent[0])), ssPage.options[6].offset);
     CHECK(strcmp(lab.options[6].name, "Move Staling") == 0);
     CHECK(strcmp(lab.options[7].name, "Camera") == 0);
     CHECK((lab.options[7].flags & ui::kFlagTabsOnly) == 0);
@@ -1870,7 +1882,7 @@ TEST(lab_menu, ux9_osd_presets_reversal_slot1_and_random_percent_mirrors)
     CHECK_EQ(3, static_cast<int>(main::settings().cpuTables.hits[0].action[0]));
 
     // 3. P1 / CPU Load Random % mirrors recording.randomPercent[0..1] directly.
-    ui::setOptionValue(menu, ui::pages::kGeneral.options[2], 15);
+    ui::setOptionValue(menu, ui::pages::kSavestates.options[6], 15);
     ui::setOptionValue(menu, ui::pages::kCpuOptions.options[2], 25);
     CHECK_EQ(15, static_cast<int>(main::settings().recording.randomPercent[0]));
     CHECK_EQ(25, static_cast<int>(main::settings().recording.randomPercent[1]));
@@ -2028,11 +2040,11 @@ TEST(lab_menu, stream1_damage_sync_and_one_tap_a_zero_reset)
     CHECK_EQ(0, static_cast<int>(main::settings().cpu.percent));
     CHECK_EQ(1, sounds(game::kSoundConfirm));
 
-    // Unrelated kKindInt row (P1 Load Random %, row 2) must NOT reset on A.
+    // Unrelated kKindInt row (Savestates > Random % on State Load, row 6) must NOT reset on A.
     main::settings().recording.randomPercent[0] = 35;
-    const u8 genPath[] = {ui::pages::P_GENERAL};
-    REQUIRE(ui::menuJump(menu, st, genPath, 1));
-    st.cursor[ui::pages::P_GENERAL] = 2; // P1 Load Random %
+    const u8 ssPath[] = {ui::pages::P_GENERAL, ui::pages::P_SAVESTATES};
+    REQUIRE(ui::menuJump(menu, st, ssPath, 2));
+    st.cursor[ui::pages::P_SAVESTATES] = 6; // Random % on State Load
     host::log::clear();
     CHECK(ui::menuStep(menu, st, inA));
     CHECK_EQ(35, static_cast<int>(main::settings().recording.randomPercent[0]));
@@ -2371,8 +2383,10 @@ TEST(lab_menu, footer_honesty_for_rail_close_choice_cycle_and_noop_rows)
     CHECK(menuCanvasDrew("Cycle"));
     CHECK(!menuCanvasDrew("Select"));
 
-    // 3. Non-damage kKindInt (P1 Load Random %, row 2) hides [A].
-    st.cursor[ui::pages::P_GENERAL] = 2; // P1 Load Random % (kKindInt, non-damage)
+    // 3. Non-damage kKindInt (Savestates > Random % on State Load, row 6) hides [A].
+    const u8 ssPath[] = {ui::pages::P_GENERAL, ui::pages::P_SAVESTATES};
+    REQUIRE(ui::menuJump(menu, st, ssPath, 2));
+    st.cursor[ui::pages::P_SAVESTATES] = 6; // Random % on State Load (kKindInt, non-damage)
     host::canvas::clear();
     ui::menuDraw(menu, st);
     CHECK(!menuCanvasDrew("A"));
@@ -2380,6 +2394,8 @@ TEST(lab_menu, footer_honesty_for_rail_close_choice_cycle_and_noop_rows)
     CHECK(!menuCanvasDrew("Cycle"));
 
     // 4. Damage kKindInt (P1 Damage, row 0) advertises [A] Reset 0%.
+    const u8 genPath[] = {ui::pages::P_GENERAL};
+    REQUIRE(ui::menuJump(menu, st, genPath, 1));
     st.cursor[ui::pages::P_GENERAL] = 0; // P1 Damage
     host::canvas::clear();
     ui::menuDraw(menu, st);
@@ -2655,8 +2671,9 @@ TEST(lab_menu, scissor_highlight_lens_instant_edit_snap_and_smooth_scroll)
     CHECK_EQ(0, host::canvas::scissorDepth());
 
     // 3. Instant-edit snap: pressing Right mid-glide snaps barY immediately (0 scissor pushes).
-    ui::menuStep(menu, st, inDown); // row 2 (Lock P1 %)
-    ui::menuStep(menu, st, inRight); // toggle mid-glide -> snap
+    ui::menuStep(menu, st, inDown); // row 2 (Savestates)
+    ui::menuStep(menu, st, inDown); // row 3 (P1 Infinite Shield)
+    ui::menuStep(menu, st, inRight); // adjust mid-glide -> snap
     host::canvas::clear();
     ui::menuDraw(menu, st);
     CHECK_EQ(0, host::canvas::scissorPushes());
@@ -4290,8 +4307,8 @@ TEST(lab_menu, wave2b_menu_consolidation_empty_slot_skip_and_overlay_reset)
     ui::MenuInput inRight = {0, 0, 0, 1, false, false, false, false};
     ui::MenuInput inLeft = {0, 0, 1, 0, false, false, false, false};
 
-    // 1. Consolidated page & row counts match Wave 2B pruning.
-    CHECK_EQ(27, static_cast<int>(ui::pages::P_COUNT));
+    // 1. Consolidated page & row counts match Lab Savestates subpage addition.
+    CHECK_EQ(28, static_cast<int>(ui::pages::P_COUNT));
     CHECK_EQ(9, static_cast<int>(ui::pages::kFrameEditor.count));
     CHECK_EQ(3, static_cast<int>(menu.utilityCount)); // Reset Settings removed from rail
 
@@ -4775,5 +4792,68 @@ TEST(lab_menu, same_frame_ab_does_not_double_act_and_reset_data_disarms_on_horiz
     CHECK_EQ(42, static_cast<int>(main::settings().general.playerPercent));
 
     ui::pages::clearResetDataConfirm();
+    storage::detach();
+}
+
+TEST(lab_menu, savestates_subpage_navigation_slot_stepper_rng_and_curated_hide)
+{
+    bootLab();
+    const ui::MenuDef& menu = ui::labMenu();
+    ui::MenuState st;
+    ui::menuReset(menu, st);
+    savestate::selectSlot(0);
+
+    // 1. Navigate Lab -> Savestates (row 2) -> Depth 1 P_SAVESTATES (7 rows).
+    const u8 ssPath[] = {ui::pages::P_GENERAL, ui::pages::P_SAVESTATES};
+    REQUIRE(ui::menuJump(menu, st, ssPath, 2));
+    CHECK_EQ(ui::pages::P_SAVESTATES, ui::currentPage(st));
+    const ui::Page& ss = *menu.pages[ui::pages::P_SAVESTATES];
+    REQUIRE(ss.count == 7);
+    for (u8 r = 0; r < ss.count; r++)
+    {
+        const char* d = extra::optionDesc(ui::pages::P_SAVESTATES, r);
+        REQUIRE(d != NULL && d[0] != '\0');
+    }
+
+    // 2. Savestate Slot (row 0) steps Left/Right with edges, wraps on A, and shows Saved/Empty.
+    ui::MenuInput inLeft = {0, 0, 1, 0, false, false, false, false};
+    ui::MenuInput inRight = {0, 0, 0, 1, false, false, false, false};
+    ui::MenuInput inA = {0, 0, 0, 0, true, false, false, false};
+    st.cursor[ui::pages::P_SAVESTATES] = 0;
+    CHECK(ss.options[0].enabled());
+    CHECK_STR("Slot 1 (Saved)", static_cast<const char*>(ss.options[0].data));
+    bool atMin = false, atMax = false;
+    ui::pages::savestateSlotEdges(atMin, atMax);
+    CHECK(atMin && !atMax);
+    CHECK(ui::menuStep(menu, st, inRight));
+    CHECK_EQ(1, savestate::selectedSlot());
+    CHECK_STR("Slot 2 (Empty)", static_cast<const char*>(ss.options[0].data));
+    // Empty slot disables Load State (row 2) and Save Slot to SD (row 3).
+    CHECK(!ss.options[2].enabled());
+    CHECK(!ss.options[3].enabled());
+    // Step to last slot (slot 3 = Slot 4) and wrap to Slot 1 via A.
+    CHECK(ui::menuStep(menu, st, inRight));
+    CHECK(ui::menuStep(menu, st, inRight));
+    CHECK_EQ(3, savestate::selectedSlot());
+    ui::pages::savestateSlotEdges(atMin, atMax);
+    CHECK(!atMin && atMax);
+    CHECK(ui::menuStep(menu, st, inA));
+    CHECK_EQ(0, savestate::selectedSlot());
+    CHECK(ss.options[2].enabled());
+
+    // 3. Savestate RNG (row 5) defaults Exact (0) and toggles to Fresh (1).
+    CHECK_EQ(static_cast<int>(main::kSavestateRngExact), static_cast<int>(main::settings().recording.savestateRng));
+    st.cursor[ui::pages::P_SAVESTATES] = 5;
+    CHECK(ui::menuStep(menu, st, inRight));
+    CHECK_EQ(static_cast<int>(main::kSavestateRngFresh), static_cast<int>(main::settings().recording.savestateRng));
+    CHECK(ui::menuStep(menu, st, inLeft));
+    CHECK_EQ(static_cast<int>(main::kSavestateRngExact), static_cast<int>(main::settings().recording.savestateRng));
+
+    // 4. Submenu summary reports active slot status concisely (<= 15 chars).
+    char sumBuf[32];
+    const char* sum = extra::menuSubmenuSummary(ui::pages::P_SAVESTATES, sumBuf, sizeof(sumBuf));
+    REQUIRE(sum != NULL);
+    CHECK_STR("Slot 1 (Saved)", sum);
+
     storage::detach();
 }

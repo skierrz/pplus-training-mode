@@ -963,7 +963,8 @@ namespace ui {
                     setBarAlpha(rowAlpha);
                 }
                 drawValuePill(pilL, pilR, y, kLabRowH, isHi, on, selected);
-                if (selected && (hasValue(o) || pages::isOsdSaveCustomOption(o)) && on)
+                if (selected
+                    && (hasValue(o) || pages::isOsdSaveCustomOption(o) || pages::isSavestateSlotOption(o)) && on)
                 {
                     bool nudged = (i == cur && c.nudgeOff != 0.0f);
                     gfx::Rgba arrCol = nudged ? kLabWhiteText : (isHi ? kLabFocusGold : kLabGoldInk);

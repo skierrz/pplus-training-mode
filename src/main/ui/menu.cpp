@@ -1257,6 +1257,11 @@ namespace ui {
             pages::osdSaveCustomEdges(atMin, atMax);
             return;
         }
+        if (pages::isSavestateSlotOption(o))
+        {
+            pages::savestateSlotEdges(atMin, atMax);
+            return;
+        }
         int bit = -1;
         if (isOsdToggleOption(def, o, bit))
         {
@@ -1730,7 +1735,7 @@ namespace ui {
                 int mod = ((curV % 10) + 10) % 10;
                 stepDelta = delta > 0 ? (10 - mod) : -(mod == 0 ? 10 : mod);
             }
-            bool canStep = hasValue(o) || pages::isOsdSaveCustomOption(o);
+            bool canStep = hasValue(o) || pages::isOsdSaveCustomOption(o) || pages::isSavestateSlotOption(o);
             if (delta != 0 && on && canStep)
             {
                 g_menuCore.activeRow = cur;
@@ -1738,7 +1743,8 @@ namespace ui {
             g_menuCore.audioAuditioned = false;
             bool valChanged = delta != 0 && on
                               && (hasValue(o) ? change(def, o, stepDelta)
-                                              : (pages::isOsdSaveCustomOption(o) && pages::osdStepSaveCustomSlot(delta)));
+                                              : ((pages::isOsdSaveCustomOption(o) && pages::osdStepSaveCustomSlot(delta))
+                                                 || (pages::isSavestateSlotOption(o) && pages::stepSavestateSlot(delta))));
             if (cur != from || valChanged)
             {
                 if (valChanged)

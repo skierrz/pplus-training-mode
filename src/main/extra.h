@@ -472,5 +472,7 @@ namespace main {
     bool extraUsesHeap(u32 heapId);
     // Training pause CPU damage guard (main/game/training_damage.cpp, linked in extra2).
     void extraTrainingDamageStep(const game::MatchState& match);
+    // Persistent .tms savestate streaming (extra/tms_streamer.cpp, linked in extra2; ops 13..15).
+    u32 extraTmsOp(u32 op, const void* req);
 }
 }

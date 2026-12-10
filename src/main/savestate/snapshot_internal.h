@@ -149,6 +149,23 @@ namespace savestate {
         void copyYielded(Writer& w, void* dst, const void* src, u32 n);
         const OSSectionInfo* foreignModuleSections(OSModuleInfo* m, u32& countOut);
         bool walkAll(Writer& w, u32* layout, u32* archives);
+        bool readSetup(u8* out);
+        bool fingerprint(u32& layout, u32& archives);
+        u32 tmsCodesetSig();
+        u32 firstFixedAddr();
+
+        struct TmsBankView {
+            SnapshotNet* net;
+            const Chunk* chunks;
+            u32 chunkCount;
+            u32 baseEndPos;
+            u32 dataBaseCount;
+            u32 dataBaseChecksum;
+            u32 dataBaseGen;
+            u32* maxObservedSlotBytes;
+            u32 fixed0;
+            u32 bankCapacity;
+        };
 
         // Defined in snapshot_bank.cpp:
         void waitGpuIdle();
@@ -158,6 +175,9 @@ namespace savestate {
         bool hasChunkHeap(u8 heapId);
         bool takeBuffers();
         bool firstOf(const Slot& slot, u32& chunk, u32& pos);
+        bool lastOf(const Slot& slot, u32& chunk, u32& pos);
+        bool compactSlots(u32& outChunk, u32& outPos);
+        void tmsBankView(TmsBankView& out);
         bool write(Slot& slot, u32 chunk, u32 pos, u32 limitChunk, u32 limitPos, bool legacy, Writer& w, bool& walked,
                    u32* layout, u32* archives);
         bool placeAndWrite(int which, bool legacy, bool allowEvict, Writer& w, bool& walked, u32* layout,

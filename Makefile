@@ -186,7 +186,8 @@ INFO_EXTRA_SRCS := src/main/ui/info_display.cpp src/main/game/status_names.cpp s
                    src/main/game/overlays.cpp \
                    src/main/record/slots.cpp
 EXTRA2_MAIN_SRCS := src/main/lab_menu_driver.cpp src/main/record/hud.cpp src/main/ui/settings_modal.cpp \
-                    src/main/game/code_menu.cpp src/main/game/training_damage.cpp
+                    src/main/game/code_menu.cpp src/main/game/training_damage.cpp \
+                    src/main/savestate/snapshot_tms.cpp
 MAIN_MOVED_SRCS :=
 MAIN_SRCS   := $(filter-out $(INFO_EXTRA_SRCS) $(EXTRA2_MAIN_SRCS),$(sort $(call rwildcard,src/main,*.cpp))) $(MAIN_MOVED_SRCS) \
                $(filter-out src/shared/per_char_bests.cpp,$(SHARED_SRCS)) src/shared/game/menu_sound.cpp
@@ -208,7 +209,8 @@ EXTRA2_CORE_SRCS := src/extra/curated_menu.cpp src/extra/character_rng.cpp \
                     src/extra/pplus_tech_tracker.cpp src/extra/scenario_presets.cpp \
                     src/extra/stage_options.cpp \
                     src/extra/movement_fx.cpp src/extra/theme_ini.cpp \
-                    src/extra/timing_meter.cpp src/extra/wolf_flash.cpp
+                    src/extra/timing_meter.cpp src/extra/tms_streamer.cpp \
+                    src/extra/wolf_flash.cpp
 # The extra module is linked against the main module and uses its code, so
 # it compiles core HUD/DI/Overlays/Replay/VS sources, info/menu display moved
 # out of match for headroom, and the destructor chain every module needs.

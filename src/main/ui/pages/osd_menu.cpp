@@ -102,6 +102,9 @@ namespace pages {
         return n;
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static void refreshSaveCustomLabel()
     {
         if (s_saveCustomSlot >= main::kOsdCustomSlotCount)
@@ -120,6 +123,9 @@ namespace pages {
                      static_cast<int>(s_saveCustomSlot) + 1);
         }
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     static bool osdSaveCustomEnabled()
     {

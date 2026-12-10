@@ -91,6 +91,13 @@ namespace savestate {
         u32 bytes;
     };
 
+    struct TmsOpArgs {
+        int arg;
+        u32 loopPass;
+        const char** outMsg;
+        bool notify;
+    };
+
     struct TmsStreamPlan {
         u32 spanIndex;
         u32 spanOffset;

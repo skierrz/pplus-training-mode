@@ -503,10 +503,30 @@ namespace savestate {
         return bankSlotFirst(slot.lo, slot.hi, s_chunkCount, chunk, pos);
     }
 
-    static bool lastOf(const Slot& slot, u32& chunk, u32& pos)
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
+    bool snap_detail::lastOf(const Slot& slot, u32& chunk, u32& pos)
     {
         return bankSlotLast(slot.lo, slot.hi, s_chunkCount, chunk, pos);
     }
+
+    void snap_detail::tmsBankView(TmsBankView& out)
+    {
+        out.net = s_net;
+        out.chunks = s_chunks;
+        out.chunkCount = s_chunkCount;
+        out.baseEndPos = s_baseEndPos;
+        out.dataBaseCount = s_dataBaseCount;
+        out.dataBaseChecksum = s_dataBaseChecksum;
+        out.dataBaseGen = s_dataBaseGen;
+        out.maxObservedSlotBytes = &s_maxObservedSlotBytes;
+        out.fixed0 = firstFixedAddr();
+        out.bankCapacity = totalBankCapacity();
+    }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     static u32 lin(u32 chunk, u32 pos)
     {
@@ -614,7 +634,7 @@ namespace savestate {
 #endif
     // Slides all valid slots in ascending chunk order down to (0, s_baseEndPos),
     // preserving record boundaries, tailChunk/tailPos, and checksums verbatim.
-    static bool compactSlots(u32& outChunk, u32& outPos)
+    bool snap_detail::compactSlots(u32& outChunk, u32& outPos)
     {
         u32 order[kSlotCount];
         u32 orderLin[kSlotCount];

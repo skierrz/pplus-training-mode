@@ -30,6 +30,7 @@
 #include "main/cpu/driver.h"
 #include "main/cpu/fighter_input.h"
 #include "main/cpu/options.h"
+#include "main/extra.h"
 #include "main/game/fighters.h"
 #include "main/game/freeze.h"
 #include "main/game/status_ids.h"
@@ -54,6 +55,10 @@ namespace {
         int restores;
         int lastCapturedSlot;
         int lastRestoredSlot;
+        int sdExports;
+        int sdImports;
+        char lastSdFile[24];
+        tm::savestate::TmsResult sdResult;
         bool buffersHeld;
         u32 bankBytes;
         u32 baseBytes;
@@ -144,6 +149,32 @@ namespace savestate {
     void forgetStall() {}
     u32 usageHash() { return 0; }
     u32 fighterHeapHash() { return 0; }
+    TmsResult exportSlotToSd(int which, const char* fileName)
+    {
+        s_ss.sdExports++;
+        if (fileName != NULL)
+        {
+            strncpy(s_ss.lastSdFile, fileName, sizeof(s_ss.lastSdFile) - 1);
+            s_ss.lastSdFile[sizeof(s_ss.lastSdFile) - 1] = '\0';
+        }
+        return (which >= 0 && which < kSlotCount && s_ss.info[which].valid) ? s_ss.sdResult : kTmsErrInvalidArg;
+    }
+    TmsResult importSlotFromSd(int which, const char* fileName, u32 loopPass)
+    {
+        s_ss.sdImports++;
+        if (fileName != NULL)
+        {
+            strncpy(s_ss.lastSdFile, fileName, sizeof(s_ss.lastSdFile) - 1);
+            s_ss.lastSdFile[sizeof(s_ss.lastSdFile) - 1] = '\0';
+        }
+        if (s_ss.sdResult == kTmsOk && which >= 0 && which < kSlotCount)
+        {
+            s_ss.buffersHeld = true;
+            s_ss.info[which].valid = true;
+            s_ss.info[which].loopPass = loopPass;
+        }
+        return s_ss.sdResult;
+    }
 }
 }
 
@@ -189,6 +220,26 @@ namespace savestate_uut {
     using savestate::computeSlotCount;
     using savestate::resultText;
     using savestate::forgetStall;
+    using savestate::TmsResult;
+    using savestate::kTmsOk;
+    using savestate::kTmsErrInvalidArg;
+    using savestate::kTmsErrIoOpen;
+    using savestate::kTmsErrIoRead;
+    using savestate::kTmsErrIoWrite;
+    using savestate::kTmsErrMismatchSetup;
+    using savestate::kTmsErrMismatchLayout;
+    using savestate::kTmsErrMismatchArchives;
+    using savestate::kTmsErrMismatchSndArcs;
+    using savestate::kTmsErrMismatchCodeset;
+    using savestate::kTmsErrTooBig;
+    using savestate::kTmsErrBadMagic;
+    using savestate::kTmsErrBadVersion;
+    using savestate::kTmsErrBadHeaderSize;
+    using savestate::kTmsErrBadHeaderCrc;
+    using savestate::kTmsErrBadPayloadCrc;
+    using savestate::TmsOpArgs;
+    using savestate::exportSlotToSd;
+    using savestate::importSlotFromSd;
 }
 }
 
@@ -464,5 +515,102 @@ TEST(wii_savestate, multi_slot_selection_independence_and_dynamic_clamping)
     CHECK_EQ(0, savestate_uut::selectedSlot());
     CHECK(!savestate_uut::slotHasState(1));
     CHECK(!savestate_uut::slotHasState(2));
+    savestate_uut::detach();
+}
+
+TEST(wii_savestate, savestate_rng_policy_and_tms_sd_slot_io)
+{
+    // 1. Savestate RNG policy: Exact (0) never re-seeds; Fresh (1) re-seeds ONLY quick slots
+    //    on non-direct loads, keeping Recordings (slot 8) and Replay Takeover (direct=true) deterministic.
+    CHECK(!savestate_uut::shouldReseedRngOnLoad(0, false, main::kSavestateRngExact));
+    CHECK(savestate_uut::shouldReseedRngOnLoad(0, false, main::kSavestateRngFresh));
+    CHECK(savestate_uut::shouldReseedRngOnLoad(7, false, main::kSavestateRngFresh));
+    CHECK(!savestate_uut::shouldReseedRngOnLoad(savestate::kSlotRecording, false, main::kSavestateRngFresh));
+    CHECK(!savestate_uut::shouldReseedRngOnLoad(0, true, main::kSavestateRngFresh));
+
+    // Fresh RNG mixer always produces a distinct non-zero seed for all three Brawl PRNG globals.
+    const u32 prev = 0x12345678u;
+    const u32 s0 = savestate_uut::mixFreshRngSeed(prev, 0x00ABCDEFu, 0xA5A5A5A5u);
+    const u32 s1 = savestate_uut::mixFreshRngSeed(prev, 0x00ABCDEFu, 0x5A5A5A5Au);
+    const u32 s2 = savestate_uut::mixFreshRngSeed(prev, 0x00ABCDEFu, 0x3C3C3C3Cu);
+    CHECK(s0 != 0u && s0 != prev);
+    CHECK(s1 != 0u && s1 != prev && s1 != s0);
+    CHECK(s2 != 0u && s2 != prev && s2 != s0 && s2 != s1);
+    CHECK(savestate_uut::mixFreshRngSeed(0u, 0u, 0u) != 0u);
+
+    // 2. Persistent .tms SD save/load filenames, slot state updates, and plain-English error messages.
+    setupSavestateWorld();
+    struct LocalTmsHook {
+        static u32 backend(u32 op, u32, const void* ptr)
+        {
+            if (ptr == NULL)
+            {
+                return static_cast<u32>(savestate::kTmsErrInvalidArg);
+            }
+            const savestate::TmsOpArgs* a = static_cast<const savestate::TmsOpArgs*>(ptr);
+            if (op == 15u)
+            {
+                if (a->outMsg != NULL)
+                {
+                    *a->outMsg = (a->arg == static_cast<int>(savestate::kTmsErrMismatchSetup))
+                                     ? "Different stage, fighters, or costumes"
+                                     : "File not found or SD unavailable";
+                }
+                return static_cast<u32>(savestate::kTmsOk);
+            }
+            char name[16];
+            snprintf(name, sizeof(name), "slot%d.tms", a->arg + 1);
+            if (op == 13u)
+            {
+                return static_cast<u32>(savestate::exportSlotToSd(a->arg, name));
+            }
+            if (op == 14u)
+            {
+                return static_cast<u32>(savestate::importSlotFromSd(a->arg, name, a->loopPass));
+            }
+            return static_cast<u32>(savestate::kTmsErrInvalidArg);
+        }
+    };
+    main::ExtraHooks fakeHooks;
+    memset(&fakeHooks, 0, sizeof(fakeHooks));
+    fakeHooks.abiMagic = main::kExtraHooksMagic;
+    fakeHooks.abiVersion = main::kExtraHooksVersion;
+    fakeHooks.abiSize = static_cast<u16>(sizeof(fakeHooks));
+    fakeHooks.backendHook = LocalTmsHook::backend;
+    main::setExtraHooks(&fakeHooks);
+
+    gfPadStatus pads[iface::kPadCount];
+    initSsPads(pads, 1u << 0, gfPadType::GCC);
+    host::fakes::setPlayerPort(0, 0);
+
+    // Empty slot refuses saveSlotToSd cleanly without calling exportSlotToSd.
+    CHECK_EQ(static_cast<int>(savestate::kTmsErrInvalidArg), static_cast<int>(savestate_uut::slotSdOp(2, false)));
+    CHECK_EQ(0, s_ss.sdExports);
+
+    // Save slot 2 into RAM, then export to slot3.tms.
+    REQUIRE(savestate_uut::selectSlot(2));
+    savestate_uut::requestSave();
+    savestate_uut::onPads(iface::kPadsSystem, pads);
+    CHECK(savestate_uut::slotReady(2));
+    s_ss.sdResult = savestate::kTmsOk;
+    CHECK_EQ(static_cast<int>(savestate::kTmsOk), static_cast<int>(savestate_uut::slotSdOp(2, false)));
+    CHECK_EQ(1, s_ss.sdExports);
+    CHECK_STR("slot3.tms", s_ss.lastSdFile);
+
+    // Load slot4.tms into empty slot 3 -> marks slot 3 manual/valid and selects slot 3.
+    CHECK(!savestate_uut::slotReady(3));
+    CHECK_EQ(static_cast<int>(savestate::kTmsOk), static_cast<int>(savestate_uut::slotSdOp(3, true)));
+    CHECK_EQ(1, s_ss.sdImports);
+    CHECK_STR("slot4.tms", s_ss.lastSdFile);
+    CHECK(savestate_uut::slotReady(3));
+    CHECK(savestate_uut::slotHasState(3));
+    CHECK_EQ(3, savestate_uut::selectedSlot());
+
+    // Error messages stay concise and honest for every major TmsResult.
+    CHECK(strcmp(savestate_uut::tmsResultMessage(savestate::kTmsErrMismatchSetup),
+                 "Different stage, fighters, or costumes") == 0);
+    CHECK(strcmp(savestate_uut::tmsResultMessage(savestate::kTmsErrIoOpen),
+                 "File not found or SD unavailable") == 0);
+    main::setExtraHooks(NULL);
     savestate_uut::detach();
 }

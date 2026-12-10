@@ -27,9 +27,7 @@
 #include "extra/replay_hud.h"
 #include "extra/replay_menu.h"
 #include "extra/stage_geom.h"
-#ifdef TM_ENABLE_TMS_STREAMER
-#include "extra/tms_streamer.h"
-#endif
+#include "main/savestate/tms_format.h"
 #include "extra/ui_assets.h"
 #include "main/cpu/script_source.h"
 #include "main/extra.h"
@@ -493,36 +491,12 @@ namespace extra {
             cpu::scriptClaim(*static_cast<const cpu::Owner*>(ptr));
         }
 #endif
-#ifdef TM_ENABLE_TMS_STREAMER
-        else if (op == 13u && ptr != NULL)
+        else if (op >= 13u && op <= 15u)
         {
-            const TmsStreamRequest* req = static_cast<const TmsStreamRequest*>(ptr);
-            if (req->hdr == NULL)
-            {
-                return static_cast<u32>(savestate::kTmsErrInvalidArg);
-            }
-            return static_cast<u32>(tmsSaveSpansToSd(req->fileName, *req->hdr, req->spans, req->spanCount));
+            return (s_extra2 != NULL && s_extra2->tmsOp != NULL)
+                       ? s_extra2->tmsOp(op, ptr)
+                       : static_cast<u32>(savestate::kTmsErrIoOpen);
         }
-        else if (op == 14u && ptr != NULL)
-        {
-            const TmsStreamRequest* req = static_cast<const TmsStreamRequest*>(ptr);
-            if (req->hdr == NULL)
-            {
-                return static_cast<u32>(savestate::kTmsErrInvalidArg);
-            }
-            return static_cast<u32>(tmsInspectFileOnSd(req->fileName, *req->hdr));
-        }
-        else if (op == 15u && ptr != NULL)
-        {
-            const TmsStreamRequest* req = static_cast<const TmsStreamRequest*>(ptr);
-            if (req->hdr == NULL || req->compat == NULL)
-            {
-                return static_cast<u32>(savestate::kTmsErrInvalidArg);
-            }
-            return static_cast<u32>(
-                tmsLoadSpansFromSd(req->fileName, *req->compat, req->spans, req->spanCount, *req->hdr));
-        }
-#endif
         return 0u;
     }
 
@@ -533,6 +507,10 @@ namespace extra {
         if (op >= 6u && op <= 12u)
         {
             return onBackendHook(op, arg, ptr);
+        }
+        if (op >= 13u && op <= 15u)
+        {
+            return static_cast<u32>(savestate::kTmsErrIoOpen);
         }
         return 0u;
     }
@@ -914,9 +892,6 @@ namespace extra {
             const bool wasReplay = isReplayMode();
             demoteReplayTakeover();
             detachReplaySubsystems();
-#ifdef TM_ENABLE_TMS_STREAMER
-            tmsStreamerDetach();
-#endif
             game::replayDetach();
             replayMenuDetach();
             brepPlayerDetach(main::services().settings());
@@ -960,9 +935,6 @@ namespace extra {
         cpu::scriptDetach();
 #endif
         storage::recordingDetach();
-#ifdef TM_ENABLE_TMS_STREAMER
-        tmsStreamerDetach();
-#endif
         record::liteStartState().clear();
         record::storageFree();
         actionLogDetach();

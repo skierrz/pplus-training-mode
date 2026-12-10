@@ -29,7 +29,7 @@ TABLES = {
     "kGeneralDesc": [
         "Set P1 damage (Left/Right) or press A to reset to 0%.",
         "Resets P1 back to this percent after every hit.",
-        "Add up to this much random P1 damage on each savestate load.",
+        "Choose active savestate slot, save or load .tms files, and set RNG.",
         DESC_INFINITE_SHIELD,
         "Step frame-by-frame (rebind advance button in Controls).",
         "Slow down gameplay to study timing and spacing.",
@@ -538,6 +538,15 @@ TABLES = {
         "Pick how the CPU edgeguards your recovery, or Mix all four.",
         "Whether P1 starts offstage with a double jump available.",
     ],
+    "kSavestatesDesc": [
+        "Pick active quick savestate slot (1-8) used by D-Pad Left and Right.",
+        "Save the current match freeze-frame into the selected slot on resume.",
+        "Load the saved freeze-frame from the selected slot on resume.",
+        "Write the selected savestate slot to /Project+/tm/slotN.tms on SD.",
+        "Load /Project+/tm/slotN.tms from SD into this slot and restore on resume.",
+        "Exact keeps captured RNG seeds; Fresh re-seeds RNG on each state load.",
+        "Add up to this much random P1 damage on each savestate load.",
+    ],
 }
 
 # Indexed by ui::pages::PageId, plus P_COUNT for Category Rail entries.
@@ -569,6 +578,7 @@ PAGE_TABLES = [
     ("kComboMetersDesc", "P_COMBO_METERS"),
     ("kHudOverlaysDesc", "P_HUD_OVERLAYS"),
     ("kResetDataDesc", "P_RESET_DATA"),
+    ("kSavestatesDesc", "P_SAVESTATES"),
     ("kRailDesc", "P_COUNT (Category Rail entries)"),
     ("kCuratedDesc", "P_COUNT + 1 (Curated mode descriptions)"),
 ]
