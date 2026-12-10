@@ -2218,24 +2218,12 @@ namespace extra {
         bool anyThrown = in.hmnStatus == game::kStatusCaptureThrown || in.cpuStatus == game::kStatusCaptureThrown;
         if (cfg.grabAction == kGrabActStand)
         {
-            // P1 Grabs mode: CPU stands for P1 throw practice; P1 throwing CPU is unscored (never a miss).
-            if (in.cpuStatus == game::kStatusCaptureThrown)
-            {
-                st.gdPhase = kGdResolved;
-                st.gdResolveTimer = 0u;
-                st.repNoContest = true;
-                st.sdiNoContest = true;
-                st.graceFrames = 0;
-                return;
-            }
-            if (isCaptureHoldStatus(in.cpuStatus))
-            {
-                st.gdPhase = kGdHeld;
-                st.gdResolveTimer = 0u;
-                st.graceFrames = 0;
-                return;
-            }
-            if (st.gdPhase == kGdHeld)
+            // P1 Grabs mode: CPU stands for P1 throw / mash-out practice.
+            // P1 throwing CPU resolves unscored (never a throw-DI miss), while
+            // holding CPU and CPU breaking free (CaptureCut) fall through to
+            // record grabEscapeFrames and sawGrabEscape.
+            if (in.cpuStatus == game::kStatusCaptureThrown
+                || (st.gdPhase == kGdHeld && !anyHeld && !anyEscaped && !anyThrown))
             {
                 st.gdPhase = kGdResolved;
                 st.gdResolveTimer = 0u;

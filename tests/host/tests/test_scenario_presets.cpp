@@ -4442,7 +4442,8 @@ TEST(scenario_presets, bair_direction_auto_reset_off_streaks_and_weird_recovery_
     scenarioSyncStreakAfterStep(st, st.activePreset, prevComp, prevRes, st.techBest, st.scenarioBest, prevAuto);
     CHECK_EQ(0u, static_cast<unsigned>(st.scenarioStreak));
 
-    // 4. Grab Defense (Stand / P1 Grabs): P1 throwing CPU is unscored (sdiNoContest=true, no miss).
+    // 4. Grab Defense (Stand / P1 Grabs): P1 throwing CPU is unscored (sdiNoContest=true, no miss),
+    //    while P1 holding CPU until CPU breaks free (CaptureCut) records grabEscapeFrames & sawGrabEscape.
     scenarioStateInit(st);
     ScenarioConfig gd;
     memset(&gd, 0, sizeof(gd));
@@ -4454,6 +4455,19 @@ TEST(scenario_presets, bair_direction_auto_reset_off_streaks_and_weird_recovery_
     stepScenario(st, gd, in, s, act);
     CHECK_EQ(static_cast<int>(kGdResolved), static_cast<int>(st.gdPhase));
     CHECK(st.sdiNoContest);
+
+    scenarioStateInit(st);
+    in = makeIdleInput(bf);
+    stepScenario(st, gd, in, s, act); // warp
+    in.cpuStatus = game::kStatusCaptureWait;
+    stepScenario(st, gd, in, s, act);
+    stepScenario(st, gd, in, s, act);
+    CHECK_EQ(2u, static_cast<unsigned>(st.grabEscapeFrames));
+    in.cpuStatus = game::kStatusCaptureCut;
+    stepScenario(st, gd, in, s, act);
+    CHECK(st.sawGrabEscape);
+    CHECK_EQ(2u, static_cast<unsigned>(st.grabEscapeFrames));
+    CHECK_EQ(static_cast<int>(kGdResolved), static_cast<int>(st.gdPhase));
 
     // 5. Edgeguard Offense & Defense pendingReset pass real fighter kind (Yoshi lift & PKT wall clearance).
     scenarioStateInit(st);
