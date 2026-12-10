@@ -1175,9 +1175,19 @@ class TestRealBuildSmoke(unittest.TestCase):
             self.assertIn("lis/ori(TMBR)", joined)
             self.assertIn(".rodata(TMAL)", joined)
 
-        # Clean ELF with zero telemetry symbols or probe magics must report 0 leaks.
+        # Clean ELF with TMRB (0x544D5242) followed by clobbered r3 + SDBR (0x53444252)
+        # must report 0 leaks (must NOT pair old lis r3, 0x544D with later addi r0, r3, 0x4252).
         clean_bytes = build_ppc_elf(
-            functions=[{"name": "clean_fn", "insns": [insn_lis(3, 0x1234), insn_addi(3, 3, 0x5678), insn_blr()]}]
+            functions=[{
+                "name": "clean_fn",
+                "insns": [
+                    insn_lis(3, 0x544D),
+                    insn_addi(0, 3, 0x5242),  # TMRB (not a debug probe)
+                    insn_lis(3, 0x5344),      # clobbers r3
+                    insn_addi(0, 3, 0x4252),  # SDBR (not TMBR!)
+                    insn_blr(),
+                ],
+            }]
         )
         with tempfile.TemporaryDirectory() as td:
             elf_path = os.path.join(td, "Clean.elf")

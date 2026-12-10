@@ -354,6 +354,15 @@ def _scan_elf_telemetry_leaks(elf_path):
                         if val is not None and val in RELEASE_PROBE_MAGICS:
                             leaks.append(f"{mod_label}:{kind}({RELEASE_PROBE_MAGICS[val]})")
                             break
+                        # Stop tracking once rd is overwritten or control transfers away,
+                        # so a later unrelated lis+addi (e.g. TMRB followed by SDBR on r3)
+                        # cannot synthesize a ghost magic across a clobbered register.
+                        if op2 in (14, 15, 32, 33, 34, 35, 40, 41, 42, 43) and ((w2 >> 21) & 0x1F) == rd:
+                            break
+                        if op2 in (24, 25, 26, 27, 28, 29) and ((w2 >> 16) & 0x1F) == rd:
+                            break
+                        if op2 == 18:
+                            break
         elif name in (".rodata", ".data", ".sdata", ".sdata2"):
             for p in range(0, sh_size - 3, 4):
                 val = struct.unpack_from(">I", data, sh_off + p)[0]
