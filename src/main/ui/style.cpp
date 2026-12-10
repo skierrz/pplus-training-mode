@@ -214,9 +214,36 @@ namespace style {
             gfx::fillEllipse(x + width * 0.5f, cy, width * 0.5f, ry, color);
             return;
         }
-        gfx::fillEllipse(x + rx, cy, rx, ry, color);
-        gfx::fillEllipse(x + width - rx, cy, rx, ry, color);
-        gfx::fillRect(x + rx, y, width - 2.0f * rx, height, color);
+#ifdef __MWERKS__
+        // Single-pass convex fan (28 vertices, 0 interior overdraw) so translucent
+        // glossy specular highlights never double-blend at semicircle/rect seams.
+        static const float kCos7[7] = {1.00000f, 0.96593f, 0.86603f, 0.70711f, 0.50000f, 0.25882f, 0.00000f};
+        float xL = x + rx;
+        float xR = x + width - rx;
+        float midX = x + width * 0.5f;
+        gfx::prepare();
+        GXBegin(GX_TRIANGLEFAN, GX_VTXFMT1, 28);
+        gfx::vertex(midX, cy, color);
+        for (int k = 0; k <= 6; k++)
+        {
+            gfx::vertex(xR + kCos7[6 - k] * rx, cy - kCos7[k] * ry, color);
+        }
+        for (int k = 1; k <= 6; k++)
+        {
+            gfx::vertex(xR + kCos7[k] * rx, cy + kCos7[6 - k] * ry, color);
+        }
+        for (int k = 0; k <= 6; k++)
+        {
+            gfx::vertex(xL - kCos7[6 - k] * rx, cy + kCos7[k] * ry, color);
+        }
+        for (int k = 1; k <= 6; k++)
+        {
+            gfx::vertex(xL - kCos7[k] * rx, cy - kCos7[6 - k] * ry, color);
+        }
+        gfx::vertex(xR, cy - ry, color);
+#else
+        gfx::fillRect(x, y, width, height, color);
+#endif
     }
 
     void drawGlossyPillBadge(float x, float y, float width, float height, gfx::Rgba topCol, gfx::Rgba botCol)

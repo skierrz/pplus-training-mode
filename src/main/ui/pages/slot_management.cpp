@@ -46,7 +46,7 @@ namespace pages {
     };
     TM_STATIC_ASSERT(TM_COUNT(kRows) == kSlotManagementRowCount, slot_management_row_count);
 
-    extern const Page kSlotManagement = TM_PAGE("Recording Slots", kRows);
+    extern const Page kSlotManagement = TM_PAGE("Slots", kRows);
 #else
 #define TM_PAGE_GEN_SLOT_MANAGEMENT
 #include "page_specs_gen.h"

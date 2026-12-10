@@ -382,10 +382,7 @@ namespace ui {
         else if (pageId == pages::P_FIGHTER_SWAP && !state.railFocus
                  && pages::fighterSwapMenuState()->gridOpen != 0)
         {
-            const CtrlSpec& cs = ctrlSpec(state.controllerType);
-            snprintf(diBuf, sizeof(diBuf), "Move to pick fighter, %s for costume, %s to select, %s to cancel.",
-                     cs.txtCostume, cs.txtA, cs.txtB);
-            desc = diBuf;
+            desc = "Pick any fighter and costume; confirm on Apply Swap to reload.";
         }
         else if (isRailStyle(def) && state.railFocus)
         {
@@ -611,7 +608,7 @@ namespace ui {
                 const char* fastKey = state.controllerType == gfPadType::WIIMOTE
                                           ? "B"
                                           : (state.controllerType == gfPadType::NUNCHUK ? "1" : "R");
-                pushFooter(fl, 2u, fastKey, "+/-10");
+                pushFooter(fl, 2u, fastKey, "Hold +/-10");
             }
         }
 

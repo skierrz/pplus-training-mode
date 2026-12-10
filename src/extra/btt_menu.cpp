@@ -158,7 +158,7 @@ namespace extra {
             "Reset Tech Settings\0"      // 23
             "Edgeguard\0"                // 24
             "Stage & Speed\0"            // 25
-            "Reset Edge Settings\0"      // 26
+            "Reset Mode Settings\0"      // 26
             "Visuals\0"                  // 27
             "OSDs\0"                     // 28
             "Preferences\0"              // 29

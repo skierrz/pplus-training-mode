@@ -34,9 +34,9 @@ namespace record {
     static const gfx::Rgba kRecDot = 0xF43B46FF;
     static const gfx::Rgba kRecDotRing = 0x080808E4;
     static const gfx::Rgba kPlayFill = 0x44C4F8DC;
-    static const gfx::Rgba kCancelFill = 0x9090905A; // ~35% dimmed gray fill when cancelled live
+    static const gfx::Rgba kCancelFill = 0x7AC4D8A8; // 66% muted cool silver-cyan fill when cancelled live
+    static const gfx::Rgba kCancelTick = 0xD8E4ECB8; // subtle dimmed tick at live cancel point
     static const gfx::Rgba kDriveBlue = 0x2E90FFFF;  // P2 blue for DRIVE CPU
-    static const gfx::Rgba kDriveRail = 0x2E90FF96;  // subtle P2 blue hairline rail
     static const gfx::Rgba kKnob = 0xF4F4F4FF;
     static const gfx::Rgba kShadow = 0x000000D4;
     static const gfx::Rgba kWhite = 0xF4F4F4FF;
@@ -152,20 +152,21 @@ namespace record {
         float top = kBarCentreY - kBarH * 0.5f;
         float trackY = kBarCentreY - kTrackH * 0.5f;
         float barRight = kBarLeft + kBarW;
-        // Keep rect(0) = outer bar and rect(1) = track for host text_fit bounds checks.
-        gfx::fillRect(cx(kBarLeft), top, w(kBarW), kBarH, kBar);
 
         char left[20];
         char right[12];
         if (info.mode == kHudControl)
         {
-            // DRIVE CPU (P2 blue) + subtle blue hairline rail.
-            float trL = 274.0f;
-            float trW = 178.0f;
-            gfx::fillRect(cx(trL), kBarCentreY - 1.0f, w(trW), 2.0f, kDriveRail);
-            drawZoneText(kBarLeft, trL, "DRIVE CPU", kDriveBlue, 9.5f);
+            // Compact centered pill sized to DRIVE CPU (no timeline, no inert track).
+            static const float kCtrlW = 96.0f;
+            float ctrlL = 320.0f - kCtrlW * 0.5f;
+            gfx::fillRect(cx(ctrlL), top, w(kCtrlW), kBarH, kBar);
+            drawZoneText(ctrlL, ctrlL + kCtrlW, "DRIVE CPU", kDriveBlue, 9.5f);
             return;
         }
+
+        // Keep rect(0) = outer bar and rect(1) = track for host text_fit bounds checks.
+        gfx::fillRect(cx(kBarLeft), top, w(kBarW), kBarH, kBar);
 
         if (info.mode == kHudWaitInput)
         {
@@ -197,7 +198,7 @@ namespace record {
             gfx::fillRect(cx(trL), kBarCentreY - 4.5f, w(2.5f), 9.0f, kWarn);
             formatRecLabel(left, sizeof(left), "ARMED", info.sideMask, info.slotNum);
             drawDotLabel(kBarLeft, trL, left, kWarn, kWarn, true, 8.8f);
-            drawZoneText(trL + trW, barRight, "Input", kWarn, 9.5f);
+            drawZoneText(trL + trW, barRight, "Ready", kWarn, 9.5f);
             return;
         }
 
@@ -255,7 +256,12 @@ namespace record {
                 gfx::fillRect(cx(kTrackLeft), trackY, w(at * kTrackW), kTrackH,
                               isLive ? kCancelFill : kPlayFill);
             }
-            if (!isLive)
+            if (isLive)
+            {
+                float tick = kTrackLeft + at * kTrackW - 1.0f;
+                gfx::fillRect(cx(tick), kBarCentreY - 4.5f, w(2.0f), 9.0f, kCancelTick);
+            }
+            else
             {
                 float knob = kTrackLeft + at * kTrackW - kKnobW * 0.5f;
                 gfx::fillRect(cx(knob), kBarCentreY - kKnobH * 0.5f, w(kKnobW), kKnobH,

@@ -22,6 +22,7 @@ namespace game {
     bool replayModalOpen();
     bool replayIsLabCpu(int playerNo);
     int replayTargetPlayer();
+    u8 replayViewerControllerType();
     const ReplayTakeoverCore& replayCoreState();
 
     // Polled from main module's pad callback in replay sessions.

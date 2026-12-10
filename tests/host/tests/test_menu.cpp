@@ -2962,7 +2962,7 @@ TEST(lab_menu, commit5_ux_flow_slide_recording_preview_and_drill_rail)
     CHECK(menuCanvasDrew("CPU Slot"));
     CHECK(menuCanvasDrew("Record on First Input"));
     CHECK(!menuCanvasDrew("After Playback"));
-    CHECK(!menuCanvasDrew("Recording Slots"));
+    CHECK(!menuCanvasDrew("Slots"));
     CHECK(strstr(extra::optionDesc(ui::pages::P_RECORDING, 0), "Save starting positions") != NULL);
 
     // 3. Internal backing page P_SCENARIOS hides Preset [0] when a drill is active.

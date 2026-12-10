@@ -117,6 +117,7 @@ namespace game {
         u8 pendingTakeoverTarget;
         u8 pendingTakeoverPort;
         bool desyncWasOpen;
+        u8 viewerControllerType;
         u32 desyncPrevBtns;
 #endif
     };
@@ -627,6 +628,15 @@ namespace game {
     int replayTargetPlayer()
     {
         return (s_net != NULL && s_net->core.phase == kReplayActive) ? static_cast<int>(s_net->core.targetPlayer) : -1;
+    }
+
+    u8 replayViewerControllerType()
+    {
+#ifdef __MWERKS__
+        return s_net != NULL ? s_net->viewerControllerType : 0u;
+#else
+        return 0u;
+#endif
     }
 
     const ReplayTakeoverCore& replayCoreState()
@@ -2053,6 +2063,39 @@ namespace game {
         const gfPadStatus* brepLive = (core.sourceKind == kReplaySrcSdBrep) ? extra::brepPlayerLivePads() : NULL;
         const gfPadStatus* viewerPads = brepLive != NULL ? brepLive : pads;
         const bool brepSwapped = (brepLive != NULL);
+        if (viewerPads != NULL)
+        {
+            if (core.phase == kReplayActive && core.livePort < iface::kPadCount
+                && padConnectedInMatch(core.livePort, viewerPads[core.livePort]))
+            {
+                s_net->viewerControllerType = viewerPads[core.livePort].m_controllerType;
+            }
+            else
+            {
+                bool sawActive = false;
+                u8 firstConnType = s_net->viewerControllerType;
+                bool haveConn = false;
+                for (int p = 0; p < iface::kPadCount; p++)
+                {
+                    if (!padConnectedInMatch(p, viewerPads[p])) continue;
+                    if (!haveConn)
+                    {
+                        firstConnType = viewerPads[p].m_controllerType;
+                        haveConn = true;
+                    }
+                    if (viewerPads[p].m_buttonsCurrentFrame.bits != 0u)
+                    {
+                        s_net->viewerControllerType = viewerPads[p].m_controllerType;
+                        sawActive = true;
+                        break;
+                    }
+                }
+                if (!sawActive && haveConn && s_net->viewerControllerType == 0u)
+                {
+                    s_net->viewerControllerType = firstConnType;
+                }
+            }
+        }
 
         // Handle Start Takeover Pause Modal / Live Start Tap-vs-Hold first.
         stepPauseModal(pads, viewerPads, brepSwapped, match, fighterCount);
