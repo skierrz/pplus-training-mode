@@ -1167,9 +1167,19 @@ namespace ui {
 
     static bool choiceSkipped(const MenuDef& def, const Option& o, int idx)
     {
-        if (isOsdPresetOption(def, o) && idx == main::kOsdPresetCustom)
+        if (isOsdPresetOption(def, o))
         {
-            return true;
+            if (idx == main::kOsdPresetCustom)
+            {
+                return true;
+            }
+            u8 dr = 0, sc = 0;
+            if (scopedOsdMode(dr, sc) && idx >= main::kOsdPresetCustom1 && idx <= main::kOsdPresetCustom3)
+            {
+                bool saved = false;
+                (void)osdPresetMask(static_cast<u8>(idx), main::settings().osdPresets, &saved);
+                return !saved;
+            }
         }
         const char* lbl = choiceLabel(o, idx);
         if (lbl == NULL || unavailableLabel(lbl))
@@ -1242,6 +1252,11 @@ namespace ui {
     {
         atMin = false;
         atMax = false;
+        if (pages::isOsdSaveCustomOption(o))
+        {
+            pages::osdSaveCustomEdges(atMin, atMax);
+            return;
+        }
         int bit = -1;
         if (isOsdToggleOption(def, o, bit))
         {
@@ -1255,12 +1270,26 @@ namespace ui {
         if (isOsdPresetOption(def, o))
         {
             u8 dr = 0, sc = 0;
-            int v = scopedOsdMode(dr, sc)
+            bool scoped = scopedOsdMode(dr, sc);
+            int v = scoped
                         ? static_cast<int>(matchOsdPresetForMask(effectiveOsdMask(main::settings(), dr, sc),
                                                                  main::settings().osdPresets))
                         : optionValue(def, o);
+            int maxSel = main::kOsdPresetCustom3;
+            if (scoped)
+            {
+                maxSel = main::kOsdPresetDefense;
+                for (int c = main::kOsdPresetCustom3; c >= main::kOsdPresetCustom1; c--)
+                {
+                    if (!choiceSkipped(def, o, c))
+                    {
+                        maxSel = c;
+                        break;
+                    }
+                }
+            }
             atMin = v <= main::kOsdPresetOff;
-            atMax = v >= main::kOsdPresetDefense;
+            atMax = v >= maxSel;
             return;
         }
         SoloChoiceKind sk = soloChoiceKind(def, o);
@@ -1341,32 +1370,45 @@ namespace ui {
             main::Settings& s = main::settings();
             int v = static_cast<int>(matchOsdPresetForMask(effectiveOsdMask(s, dr, sc), s.osdPresets));
             int next = v;
+            int count = o.max + 1;
             if (wrap)
             {
-                int count = o.max + 1;
-                next = (v + 1) % count;
-                if (next == main::kOsdPresetCustom)
+                for (int tries = 0; tries < count; tries++)
                 {
-                    next = main::kOsdPresetOff;
+                    next = (next + 1) % count;
+                    if (!choiceSkipped(def, o, next))
+                    {
+                        break;
+                    }
                 }
             }
             else if (delta < 0)
             {
-                if (v <= main::kOsdPresetOff)
+                int cand = (v == main::kOsdPresetCustom) ? static_cast<int>(main::kOsdPresetCustom3) : (v - 1);
+                while (cand >= main::kOsdPresetOff && choiceSkipped(def, o, cand))
+                {
+                    cand--;
+                }
+                if (cand < main::kOsdPresetOff)
                 {
                     return false;
                 }
-                next = (v == main::kOsdPresetCustom) ? static_cast<int>(main::kOsdPresetDefense) : (v - 1);
+                next = cand;
             }
             else
             {
-                if (v >= main::kOsdPresetDefense)
+                int cand = v + 1;
+                while (cand <= main::kOsdPresetCustom3 && choiceSkipped(def, o, cand))
+                {
+                    cand++;
+                }
+                if (cand > main::kOsdPresetCustom3)
                 {
                     return false;
                 }
-                next = v + 1;
+                next = cand;
             }
-            if (next != v && next != main::kOsdPresetCustom)
+            if (next != v && !choiceSkipped(def, o, next))
             {
                 return pages::osdApplyPresetToScope(static_cast<u8>(next), dr, sc);
             }
@@ -1688,12 +1730,15 @@ namespace ui {
                 int mod = ((curV % 10) + 10) % 10;
                 stepDelta = delta > 0 ? (10 - mod) : -(mod == 0 ? 10 : mod);
             }
-            if (delta != 0 && on && hasValue(o))
+            bool canStep = hasValue(o) || pages::isOsdSaveCustomOption(o);
+            if (delta != 0 && on && canStep)
             {
                 g_menuCore.activeRow = cur;
             }
             g_menuCore.audioAuditioned = false;
-            bool valChanged = delta != 0 && on && hasValue(o) && change(def, o, stepDelta);
+            bool valChanged = delta != 0 && on
+                              && (hasValue(o) ? change(def, o, stepDelta)
+                                              : (pages::isOsdSaveCustomOption(o) && pages::osdStepSaveCustomSlot(delta)));
             if (cur != from || valChanged)
             {
                 if (valChanged)
@@ -1709,7 +1754,7 @@ namespace ui {
                     sound = game::kSoundMove;
                 }
             }
-            else if (pageWallHit || (delta != 0 && on && hasValue(o)))
+            else if (pageWallHit || (delta != 0 && on && canStep))
             {
                 g_menuCore.anim.wallTapTick = 5;
                 g_menuCore.anim.wallDir = pageWallHit ? pageWallDir : (delta > 0 ? 1 : -1);

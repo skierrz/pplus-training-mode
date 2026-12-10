@@ -313,12 +313,15 @@ namespace main {
         kTimingMeterCount
     };
 
-    // OSDs > OSD Preset (leftmost default Off = 0; Custom = 4 display-only).
+    // OSDs > OSD Preset (leftmost default Off = 0; Custom = 7 display-only).
     enum OsdPreset {
         kOsdPresetOff = 0,
         kOsdPresetEssentials,
         kOsdPresetMovement,
         kOsdPresetDefense,
+        kOsdPresetCustom1,
+        kOsdPresetCustom2,
+        kOsdPresetCustom3,
         kOsdPresetCustom,
         kOsdPresetCount,
         kOsdPresetAllOff = kOsdPresetOff

@@ -790,10 +790,10 @@ def lab_page(c, src):
             pass
         elif re.search(r"\.name = ", lit.stmt):
             c.item("menu-name", lit, lit.text)
-        elif base == "osd_menu.cpp" and (lit.func == "osdSyncSaveLabel" or "s_osdSaveLabel" in lit.stmt):
-            t = "20 OSDs" if "%d" in lit.text else lit.text
+        elif base == "osd_menu.cpp" and (lit.func == "refreshSaveCustomLabel" or "s_saveCustomVal" in lit.stmt):
+            t = "Custom 3 (Empty)" if "Empty" in lit.text else "Custom 3 (21)"
             c.item("menu-value", lit, t)
-            c.buffer(lit, t, 12.0)
+            c.buffer(lit, t, 20.0)
         elif base == "osd_menu.cpp" and lit.func == "fighterTechRowEnabled":
             t = "Fighter: Quick Draw JC" if "%s" in lit.text else lit.text
             c.item("menu-name", lit, t)

@@ -81,7 +81,7 @@ namespace quickSetup {
 
 #ifndef __MWERKS__
     static const char* const kPresets[] = {
-        "Off", "Essentials", "Movement", "Defense", "Custom"
+        "Off", "Essentials", "Movement", "Defense", "Custom 1", "Custom 2", "Custom 3", "Custom"
     };
     static const char* const kPositions[] = {"HUD", "Sides", "Top Left", "Top Right"};
     static const char* const kStyles[] = {"Bare Text", "Smoked", "Solid"};
@@ -305,6 +305,33 @@ namespace quickSetup {
         0x2C498u  // Defense (3)
     };
 
+    static OsdPresetsSettings s_osdPresets;
+
+    static bool quickPresetSelectable(int p)
+    {
+        if (p < main::kOsdPresetOff || p >= main::kOsdPresetCustom)
+        {
+            return false;
+        }
+        if (p < main::kOsdPresetCustom1)
+        {
+            return true;
+        }
+        return (s_osdPresets.customMask[p - main::kOsdPresetCustom1] & main::kOsdCustomSavedBit) != 0u;
+    }
+
+    static int quickPresetMax()
+    {
+        for (int p = main::kOsdPresetCustom3; p >= main::kOsdPresetCustom1; p--)
+        {
+            if (quickPresetSelectable(p))
+            {
+                return p;
+            }
+        }
+        return main::kOsdPresetDefense;
+    }
+
     static u8 recomputeQuickPreset(const QuickSetupData& d)
     {
         u32 mask = 0u;
@@ -319,6 +346,14 @@ namespace quickSetup {
         for (u8 p = 0; p < 4; p++)
         {
             if (mask == kPresetMasks[p]) return p;
+        }
+        for (int i = 0; i < main::kOsdCustomSlotCount; i++)
+        {
+            u32 cm = s_osdPresets.customMask[i];
+            if ((cm & main::kOsdCustomSavedBit) != 0u && (cm & 0x3FFFFFu) == mask)
+            {
+                return static_cast<u8>(main::kOsdPresetCustom1 + i);
+            }
         }
         return main::kOsdPresetCustom;
     }
@@ -652,7 +687,6 @@ namespace quickSetup {
     static int s_scroll[kViewCount] = {0, 0, 0};
     static Repeat s_rep[4];
     static QuickSetupData s_data;
-    static OsdPresetsSettings s_osdPresets;
     static u8 s_statusNote = kNoteDefault;
 
     // Strict settings block validation guard (shared/block_layout.h).
@@ -673,11 +707,13 @@ namespace quickSetup {
 
     static void applyPresetMask(u8 preset)
     {
-        if (preset >= main::kOsdPresetCustom)
+        if (!quickPresetSelectable(preset))
         {
             return;
         }
-        u32 mask = kPresetMasks[preset];
+        u32 mask = preset < main::kOsdPresetCustom1
+                       ? kPresetMasks[preset]
+                       : (s_osdPresets.customMask[preset - main::kOsdPresetCustom1] & 0x3FFFFFu);
         u8* raw = reinterpret_cast<u8*>(&s_data.osd);
         for (int i = 0; i < 19; i++)
         {
@@ -1117,19 +1153,23 @@ namespace quickSetup {
         {
             if (wrap)
             {
-                next = (cur + 1) % main::kOsdPresetCount;
-                if (next == main::kOsdPresetCustom) next = main::kOsdPresetOff;
+                for (int tries = 0; tries < main::kOsdPresetCount; tries++)
+                {
+                    next = (next + 1) % main::kOsdPresetCount;
+                    if (quickPresetSelectable(next)) break;
+                }
             }
             else if (delta < 0)
             {
-                if (cur > main::kOsdPresetOff)
-                {
-                    next = (cur == main::kOsdPresetCustom) ? static_cast<int>(main::kOsdPresetDefense) : (cur - 1);
-                }
+                int cand = (cur == main::kOsdPresetCustom) ? quickPresetMax() : (cur - 1);
+                while (cand >= main::kOsdPresetOff && !quickPresetSelectable(cand)) cand--;
+                if (cand >= main::kOsdPresetOff) next = cand;
             }
             else if (delta > 0)
             {
-                if (cur < main::kOsdPresetDefense) next = cur + 1;
+                int cand = cur + 1;
+                while (cand <= main::kOsdPresetCustom3 && !quickPresetSelectable(cand)) cand++;
+                if (cand <= main::kOsdPresetCustom3) next = cand;
             }
         }
         else if (r.kind == kKindToggle)
@@ -1560,7 +1600,7 @@ namespace quickSetup {
                         {
                             bool atMin = isQuickPresetRow(row) ? (v <= main::kOsdPresetOff)
                                                                : (v <= row.minVal);
-                            bool atMax = isQuickPresetRow(row) ? (v >= main::kOsdPresetDefense)
+                            bool atMax = isQuickPresetRow(row) ? (v >= quickPresetMax())
                                                                : (v >= row.maxVal);
                             gfx::Rgba arrCol = isHi ? kLabFocusGold : kLabGoldInk;
                             gfx::Rgba leftCol = atMin ? scaleAlpha(arrCol, 0.25f) : arrCol;

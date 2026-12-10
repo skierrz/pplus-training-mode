@@ -700,16 +700,17 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(cpuP.options[23].name, "Human Controls CPU") == 0);
 
     const ui::Page& osdP = ui::pages::kOsdMenu;
-    REQUIRE(osdP.count == 10);
+    REQUIRE(osdP.count == 11);
     CHECK(strcmp(osdP.options[0].name, "OSD Preset") == 0);
-    CHECK(strcmp(osdP.options[1].name, "Individual OSDs") == 0);
-    CHECK_EQ(ui::pages::P_OSD_INDIVIDUAL, osdP.options[1].max);
-    CHECK(strcmp(osdP.options[2].name, "Timing OSDs") == 0);
-    CHECK(strcmp(osdP.options[3].name, "Show CPU OSDs") == 0);
-    CHECK(strcmp(osdP.options[4].name, "Drill Auto OSDs") == 0);
-    CHECK(strcmp(osdP.options[5].name, "OSD Stacking") == 0);
-    CHECK(strcmp(osdP.options[7].name, "OSD Style") == 0);
-    CHECK(strcmp(osdP.options[9].name, "Fade Over Fighters") == 0);
+    CHECK(strcmp(osdP.options[1].name, "Save to Custom") == 0);
+    CHECK(strcmp(osdP.options[2].name, "Individual OSDs") == 0);
+    CHECK_EQ(ui::pages::P_OSD_INDIVIDUAL, osdP.options[2].max);
+    CHECK(strcmp(osdP.options[3].name, "Timing OSDs") == 0);
+    CHECK(strcmp(osdP.options[4].name, "Show CPU OSDs") == 0);
+    CHECK(strcmp(osdP.options[5].name, "Drill Auto OSDs") == 0);
+    CHECK(strcmp(osdP.options[6].name, "OSD Stacking") == 0);
+    CHECK(strcmp(osdP.options[8].name, "OSD Style") == 0);
+    CHECK(strcmp(osdP.options[10].name, "Fade Over Fighters") == 0);
 
     const ui::Page& osdInd = ui::pages::kOsdIndividual;
     REQUIRE(osdInd.count == 21);
@@ -2739,29 +2740,29 @@ TEST(lab_menu, stream_b_custom_osd_slots_contextual_drills_depth2_and_summary_ho
     ui::MenuState st;
     ui::menuReset(menu, st);
 
-    // 1. OSD Style & Timing OSDs on P_OSD_MENU (OSD Style = row 7, Timing OSDs = row 2 kKindChoice|kFlagBit).
+    // 1. OSD Style & Timing OSDs on P_OSD_MENU (OSD Style = row 8, Timing OSDs = row 3 kKindChoice|kFlagBit).
     const u8 osdPath[] = {ui::pages::P_OSD_MENU};
     REQUIRE(ui::menuJump(menu, st, osdPath, 1));
     ui::MenuInput inA = {0, 0, 0, 0, true, false, false, false};
     ui::MenuInput inRight = {0, 0, 0, 1, false, false, false, false};
     ui::MenuInput inLeft = {0, 0, 1, 0, false, false, false, false};
-    st.cursor[ui::pages::P_OSD_MENU] = 7; // OSD Style (default Smoked = 1)
+    st.cursor[ui::pages::P_OSD_MENU] = 8; // OSD Style (default Smoked = 1)
     CHECK_EQ(static_cast<int>(main::kOsdStyleSmoked), static_cast<int>(main::settings().osd.bgAlpha));
     CHECK(ui::menuStep(menu, st, inLeft));
     CHECK_EQ(static_cast<int>(main::kOsdStyleBare), static_cast<int>(main::settings().osd.bgAlpha));
     CHECK(ui::menuStep(menu, st, inRight));
     CHECK(ui::menuStep(menu, st, inRight));
     CHECK_EQ(static_cast<int>(main::kOsdStyleSolid), static_cast<int>(main::settings().osd.bgAlpha));
-    // Timing OSDs (row 2, kKindChoice | kFlagBit with min == kOsdFlagMissesOnly) toggles bit 0x02 cleanly.
-    st.cursor[ui::pages::P_OSD_MENU] = 2;
+    // Timing OSDs (row 3, kKindChoice | kFlagBit with min == kOsdFlagMissesOnly) toggles bit 0x02 cleanly.
+    st.cursor[ui::pages::P_OSD_MENU] = 3;
     CHECK_EQ(0, static_cast<int>(main::settings().osdPresets.flags & main::kOsdFlagMissesOnly));
     CHECK(ui::menuStep(menu, st, inRight));
     CHECK_EQ(static_cast<int>(main::kOsdFlagMissesOnly),
              static_cast<int>(main::settings().osdPresets.flags & main::kOsdFlagMissesOnly));
     CHECK(ui::menuStep(menu, st, inLeft));
     CHECK_EQ(0, static_cast<int>(main::settings().osdPresets.flags & main::kOsdFlagMissesOnly));
-    // OSD Stacking (row 5, kKindChoice | kFlagBit with min == kOsdFlagRolling) toggles Pinned <-> Rolling cleanly.
-    st.cursor[ui::pages::P_OSD_MENU] = 5;
+    // OSD Stacking (row 6, kKindChoice | kFlagBit with min == kOsdFlagRolling) toggles Pinned <-> Rolling cleanly.
+    st.cursor[ui::pages::P_OSD_MENU] = 6;
     CHECK_EQ(0, static_cast<int>(main::settings().osdPresets.flags & main::kOsdFlagRolling));
     CHECK(ui::menuStep(menu, st, inRight));
     CHECK_EQ(static_cast<int>(main::kOsdFlagRolling),
@@ -4093,11 +4094,11 @@ TEST(lab_menu, phase4_general_lab_reorg_and_audit_contracts)
     CHECK_EQ(0, static_cast<int>(main::settings().controls.skipReadyGo));
     CHECK_EQ(1, static_cast<int>(main::settings().controls.replayTakeover));
 
-    // 4. Show CPU OSDs defaults Off (0 = P1 Only) and toggles cleanly via P_OSD_MENU row 3.
+    // 4. Show CPU OSDs defaults Off (0 = P1 Only) and toggles cleanly via P_OSD_MENU row 4.
     CHECK_EQ(0, static_cast<int>(main::settings().osdPresets.flags & main::kOsdFlagShowCpu));
     const u8 osdPath[] = {ui::pages::P_OSD_MENU};
     REQUIRE(ui::menuJump(menu, st, osdPath, 1));
-    st.cursor[ui::pages::P_OSD_MENU] = 3; // Show CPU OSDs
+    st.cursor[ui::pages::P_OSD_MENU] = 4; // Show CPU OSDs
     CHECK(ui::menuStep(menu, st, inRight));
     CHECK_EQ(static_cast<int>(main::kOsdFlagShowCpu), static_cast<int>(main::settings().osdPresets.flags & main::kOsdFlagShowCpu));
     CHECK(ui::menuStep(menu, st, inLeft));

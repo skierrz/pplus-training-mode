@@ -4,6 +4,7 @@
 #include "main/extra.h"
 #include "main/lab.h"
 #include "main/storage/notice.h"
+#include "main/ui/menu_internal.h"
 #include "main/ui/osd.h"
 #include "main/ui/osd_place.h"
 #include "main/ui/pages/page_strings.h"
@@ -19,7 +20,10 @@ namespace pages {
     TM_LABELS_ASSERT(kPosition, osd::kPositionCount, tm_osd_positions_match);
 
     // In main::OsdPreset order (main/settings.h).
-    TM_LABELS_BEGIN(kOsdPresets) TM_L("Off") TM_L("Essentials") TM_L("Movement") TM_L("Defense") TM_L("Custom") TM_LABELS_END
+    TM_LABELS_BEGIN(kOsdPresets)
+        TM_L("Off") TM_L("Essentials") TM_L("Movement") TM_L("Defense")
+        TM_L("Custom 1") TM_L("Custom 2") TM_L("Custom 3") TM_L("Custom")
+    TM_LABELS_END
     TM_LABELS_ASSERT(kOsdPresets, main::kOsdPresetCount, tm_osd_presets_match);
 
     // In main::OsdStyle order (main/settings.h).
@@ -77,16 +81,138 @@ namespace pages {
     }
 
     static char s_fighterTechRowName[24];
+    static char s_saveCustomVal[20];
+    static u8 s_saveCustomSlot = 0;
+    static u8 s_saveCustomLastPreset = 0xFF;
 #ifdef __MWERKS__
     static Option* s_osdIndivRows = NULL;
     static const char* s_fighterTechDefName = NULL;
 #endif
     static bool fighterTechRowEnabled();
 
+    static int countMaskBits(u32 mask)
+    {
+        int n = 0;
+        mask &= ui::kOsdMaskAll;
+        while (mask != 0u)
+        {
+            n += static_cast<int>(mask & 1u);
+            mask >>= 1;
+        }
+        return n;
+    }
+
+    static void refreshSaveCustomLabel()
+    {
+        if (s_saveCustomSlot >= main::kOsdCustomSlotCount)
+        {
+            s_saveCustomSlot = 0;
+        }
+        u32 raw = main::settings().osdPresets.customMask[s_saveCustomSlot];
+        if ((raw & main::kOsdCustomSavedBit) != 0u)
+        {
+            snprintf(s_saveCustomVal, sizeof(s_saveCustomVal), "Custom %d (%d)",
+                     static_cast<int>(s_saveCustomSlot) + 1, countMaskBits(raw));
+        }
+        else
+        {
+            snprintf(s_saveCustomVal, sizeof(s_saveCustomVal), "Custom %d (Empty)",
+                     static_cast<int>(s_saveCustomSlot) + 1);
+        }
+    }
+
+    static bool osdSaveCustomEnabled()
+    {
+        const main::Settings& s = main::settings();
+        u8 dr = 0, sc = 0;
+        u8 p = ui::menu_detail::scopedOsdMode(dr, sc)
+                   ? ui::matchOsdPresetForMask(ui::effectiveOsdMask(s, dr, sc), s.osdPresets)
+                   : s.osd.preset;
+        if (p < main::kOsdPresetCustom1)
+        {
+            s_saveCustomLastPreset = p;
+            return false;
+        }
+        if (p != s_saveCustomLastPreset)
+        {
+            s_saveCustomLastPreset = p;
+            if (p <= main::kOsdPresetCustom3)
+            {
+                s_saveCustomSlot = static_cast<u8>(p - main::kOsdPresetCustom1);
+            }
+            else
+            {
+                for (int i = 0; i < main::kOsdCustomSlotCount; i++)
+                {
+                    if ((s.osdPresets.customMask[i] & main::kOsdCustomSavedBit) == 0u)
+                    {
+                        s_saveCustomSlot = static_cast<u8>(i);
+                        break;
+                    }
+                }
+            }
+        }
+        refreshSaveCustomLabel();
+        return true;
+    }
+
+    static void osdSaveCustomPressed()
+    {
+        main::Settings& s = main::settings();
+        if (s_saveCustomSlot >= main::kOsdCustomSlotCount)
+        {
+            s_saveCustomSlot = 0;
+        }
+        u8 dr = 0, sc = 0;
+        bool scoped = ui::menu_detail::scopedOsdMode(dr, sc);
+        u32 mask = (scoped ? ui::effectiveOsdMask(s, dr, sc) : ui::homeLabOsdMask(s)) & ui::kOsdMaskAll;
+        s.osdPresets.customMask[s_saveCustomSlot] = main::kOsdCustomSavedBit | mask;
+        if (!scoped)
+        {
+            s.osd.preset = static_cast<u8>(main::kOsdPresetCustom1 + s_saveCustomSlot);
+            s_saveCustomLastPreset = s.osd.preset;
+        }
+        refreshSaveCustomLabel();
+        int n = countMaskBits(mask);
+        storage::notice(storage::kNoticeOk, "Saved Custom %d (%d %s)", static_cast<int>(s_saveCustomSlot) + 1, n,
+                        n == 1 ? "OSD" : "OSDs");
+    }
+
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
+    bool isOsdSaveCustomOption(const Option& o)
+    {
+        return o.kind == kKindFunc && o.onChange == osdSaveCustomPressed;
+    }
+
+    bool osdStepSaveCustomSlot(int delta)
+    {
+        int next = static_cast<int>(s_saveCustomSlot) + (delta > 0 ? 1 : (delta < 0 ? -1 : 0));
+        if (next < 0 || next >= main::kOsdCustomSlotCount)
+        {
+            return false;
+        }
+        s_saveCustomSlot = static_cast<u8>(next);
+        refreshSaveCustomLabel();
+        return true;
+    }
+
+    void osdSaveCustomEdges(bool& atMin, bool& atMax)
+    {
+        atMin = (s_saveCustomSlot == 0);
+        atMax = (s_saveCustomSlot + 1 >= main::kOsdCustomSlotCount);
+    }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
+
 #ifndef __MWERKS__
     static const Option kRows[] = {
         TM_CHOICE_P("OSD Preset", osd.preset, kOsdPresets, main::kOsdPresetCount, main::kOsdPresetOff,
                     osdPresetChanged),
+        TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Save to Custom", s_saveCustomVal,
+               osdSaveCustomPressed, osdSaveCustomEnabled),
         TM_MENU("Individual OSDs", P_OSD_INDIVIDUAL),
         TM_ROW(::tm::ui::kKindChoice, ::tm::ui::kFlagBit, TM_FIELD(osdPresets.flags), main::kOsdFlagMissesOnly, 1, 0,
                "Timing OSDs", kTimingOsdFilter, NULL, NULL),

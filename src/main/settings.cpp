@@ -9,6 +9,7 @@
 #include "main/storage/areas.h"
 #include "main/ui/lab_menu.h"
 #include "main/ui/pages/cpu_rows.h"
+#include "main/ui/suggested_osds.h"
 #include "shared/game/menu_sound.h"
 
 namespace tm {
@@ -131,9 +132,19 @@ namespace main {
         {
             s.osd.bgAlpha = kOsdStyleSmoked;
         }
-        if (s.osd.preset >= kOsdPresetCount)
+        for (int i = 0; i < kOsdCustomSlotCount; i++)
         {
-            s.osd.preset = kOsdPresetCustom;
+            s.osdPresets.customMask[i] &= (kOsdCustomSavedBit | 0x3FFFFFu);
+        }
+        if (s.osd.preset >= kOsdPresetCustom1)
+        {
+            bool validSlot = false;
+            u32 slotMask = ui::osdPresetMask(s.osd.preset, s.osdPresets, &validSlot);
+            u32 curMask = ui::homeLabOsdMask(s);
+            if (!validSlot || slotMask != curMask)
+            {
+                s.osd.preset = ui::matchOsdPresetForMask(curMask, s.osdPresets);
+            }
         }
         if (s.techInvis.mode == kTechInvisAll)
         {
@@ -278,10 +289,6 @@ namespace main {
             s.controls.rewindButton = kRewindNone;
         }
         s.osd.advantageTolerance = clampU8(s.osd.advantageTolerance, 5);
-        for (int i = 0; i < kOsdCustomSlotCount; i++)
-        {
-            s.osdPresets.customMask[i] &= (kOsdCustomSavedBit | 0x3FFFFFu);
-        }
         for (int i = 0; i < kDrillOsdSlotCount; i++)
         {
             s.drillOsds.slots[i].addedMask &= 0x3FFFFFu;

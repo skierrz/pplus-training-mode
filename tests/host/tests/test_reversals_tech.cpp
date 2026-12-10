@@ -477,16 +477,17 @@ TEST(reversals_tech, sd_migration_from_46_byte_cpu_options_and_round_trip)
     CHECK(strcmp(countersPage.options[9].name, "SHFFL Timing") == 0);
 
     const ui::Page& osdPage = ui::pages::kOsdMenu;
-    REQUIRE(osdPage.count == 10);
-    CHECK(strcmp(osdPage.options[2].name, "Timing OSDs") == 0);
-    CHECK_EQ(0, static_cast<int>(osdPage.options[2].def));
-    CHECK(strcmp(osdPage.options[3].name, "Show CPU OSDs") == 0);
+    REQUIRE(osdPage.count == 11);
+    CHECK(strcmp(osdPage.options[1].name, "Save to Custom") == 0);
+    CHECK(strcmp(osdPage.options[3].name, "Timing OSDs") == 0);
     CHECK_EQ(0, static_cast<int>(osdPage.options[3].def));
-    CHECK(strcmp(osdPage.options[4].name, "Drill Auto OSDs") == 0);
-    CHECK_EQ(1, static_cast<int>(osdPage.options[4].def));
-    CHECK(strcmp(osdPage.options[5].name, "OSD Stacking") == 0);
-    CHECK_EQ(0, static_cast<int>(osdPage.options[5].def));
-    CHECK(strcmp(osdPage.options[7].name, "OSD Style") == 0);
+    CHECK(strcmp(osdPage.options[4].name, "Show CPU OSDs") == 0);
+    CHECK_EQ(0, static_cast<int>(osdPage.options[4].def));
+    CHECK(strcmp(osdPage.options[5].name, "Drill Auto OSDs") == 0);
+    CHECK_EQ(1, static_cast<int>(osdPage.options[5].def));
+    CHECK(strcmp(osdPage.options[6].name, "OSD Stacking") == 0);
+    CHECK_EQ(0, static_cast<int>(osdPage.options[6].def));
+    CHECK(strcmp(osdPage.options[8].name, "OSD Style") == 0);
     const ui::Page& ovlPage = ui::pages::kHudOverlays;
     CHECK(strcmp(ovlPage.options[3].name, "Movement FX") == 0);
     CHECK_EQ(static_cast<int>(main::kMovementFxOff), static_cast<int>(ovlPage.options[3].def));

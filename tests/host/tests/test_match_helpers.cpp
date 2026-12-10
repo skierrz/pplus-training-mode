@@ -547,7 +547,8 @@ TEST(names, menu_strings_roundtrip_and_detached_safety)
     CHECK_STR("FOOTSTOOL", menu::menuStrNth(menu::kMs_drillTags, 18));
     CHECK_STR("ITEM TRAINING", menu::menuStrNth(menu::kMs_drillTags, 19));
     CHECK_STR("Off", menu::menuStrNth(menu::kMs_oq_presets, 0));
-    CHECK_STR("Custom", menu::menuStrNth(menu::kMs_oq_presets, 4));
+    CHECK_STR("Custom 1", menu::menuStrNth(menu::kMs_oq_presets, 4));
+    CHECK_STR("Custom", menu::menuStrNth(menu::kMs_oq_presets, 7));
     CHECK_STR("Saves to SD on exit", menu::menuStr(menu::kMs_oq_statusNotes));
     CHECK_STR("Settings & Personal Bests reset.", menu::menuStrNth(menu::kMs_oq_statusNotes, 6));
     CHECK_STR("Max OSDs", menu::menuStrNth(menu::kMs_oq_subNames, 1));
