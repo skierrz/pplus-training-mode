@@ -701,14 +701,19 @@ def run_strict_savestate_lle_storm(rel, cpu_core=5):
             if err_z is not None:
                 raise StrictError(f"strict-savestate-lle-storm: Zelda/ICs pre-transform save failed: {err_z}")
             # Trigger Zelda Down-B transform to Sheik (m_activeInstanceIndex == 1):
-            # 1) Verify mid-transform Down-B refuses cleanly ("transformation or Final Smash").
+            # 1) Verify mid-transform Down-B refuses cleanly both pre-swap (0x115)
+            #    and post-swap during Sheik materialization (0x11E).
             emu.hold(0, stick=(128, 30), buttons=["B"])
             emu.advance(8)
             emu.neutral(0)
             _, mid_err = FS.dpad_load(emu)
             if mid_err != "transformation or Final Smash":
-                raise StrictError(f"strict-savestate-lle-storm: expected mid-transform refusal, got {mid_err!r}")
-            emu.advance(85)
+                raise StrictError(f"strict-savestate-lle-storm: expected mid-transform refusal (0x115), got {mid_err!r}")
+            emu.advance(32)
+            _, mat_err = FS.dpad_save(emu)
+            if mat_err != "transformation or Final Smash":
+                raise StrictError(f"strict-savestate-lle-storm: expected materialization refusal (0x11E), got {mat_err!r}")
+            emu.advance(55)
             # 2) Once steady-state as Sheik (index 1): cross-form Zelda slot MUST refuse cleanly
             #    with "files loaded since the save", while fresh Sheik save + load SUCCEEDS under LLE!
             _, cross_err = FS.dpad_load(emu)
