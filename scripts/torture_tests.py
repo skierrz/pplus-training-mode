@@ -1424,7 +1424,7 @@ def run_cat4(rel):
         sd_runner = SD.Runner(emu)
         drill_hops = [
             ("Tech & Arcade", 1, 2, "fox", "mario"),           # Wavedash
-            ("Tech & Arcade", 6, 17, "mario", "fox"),          # Break the Targets!
+            ("Tech & Arcade", 7, 17, "mario", "fox"),          # Break the Targets!
             ("Tech & Arcade", 4, 4, "peach", "fox"),           # Float / Hover & DJC
         ]
         for page_name, row_idx, drill_id, p1n, cpun in drill_hops:
