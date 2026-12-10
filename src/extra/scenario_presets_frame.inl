@@ -314,6 +314,32 @@ namespace extra {
             m->m_groundModule->setShapeSafePos(&p2, 0);
         }
         clearWarpIntang(ref);
+        if (ref.partner != NULL && ref.partner != ref.fighter)
+        {
+            const soModuleEnumeration* pm = game::fighterModules(ref.partner);
+            if (pm != NULL && game::isRam(pm->m_statusModule) && game::isRam(pm->m_workManageModule)
+                && game::isRam(ref.partner->m_moduleAccesser))
+            {
+                soWorkManageModule* pwm = pm->m_workManageModule;
+                pwm->offFlag(kLaBitRebirthNoInv);
+                forceStatus(ref.partner, game::kStatusRebirth);
+                pwm->onFlag(kRaBitRebirthDone);
+                pwm->offFlag(kLaBitRebirthDesc);
+                pwm->onFlag(kLaBitRebirthNoInv);
+                pwm->setInt(0, kRaBasicRebirthWait);
+                pwm->setFloat(x, kRaFloatRebirthX0);
+                pwm->setFloat(y, kRaFloatRebirthX0 + 1);
+                pwm->setFloat(x, kRaFloatRebirthX0 + 2);
+                pwm->setFloat(y, kRaFloatRebirthX0 + 3);
+                if (game::isRam(pm->m_postureModule))
+                {
+                    pm->m_postureModule->initPos(&pos);
+                    pm->m_postureModule->setLr(lr);
+                    pm->m_postureModule->updateRotYLr();
+                }
+                cpu::placeAt(ref.partner, x, y);
+            }
+        }
         net->revivalActive = true;
         net->revivalPlayer = static_cast<s8>(ref.playerNo);
     }
@@ -467,7 +493,27 @@ namespace extra {
             {
                 return false;
             }
-            lr = wx >= 0.5f * (geom.floor.leftX + geom.floor.rightX) ? -1.0f : 1.0f;
+            bool leftSide = wx < 0.5f * (geom.floor.leftX + geom.floor.rightX);
+            int wSide = leftSide ? 0 : 1;
+            float outward = leftSide ? -1.0f : 1.0f;
+            const LedgeInfo& ledge = leftSide ? geom.leftLedge : geom.rightLedge;
+            int recKind = game::fighterKind(ref.entryId, false);
+            if (geom.hasWall[wSide] && wy < geom.wallBottomY[wSide] - 12.0f)
+            {
+                wy = math::maxf(geom.wallBottomY[wSide] - 12.0f,
+                                geom.blast.valid ? (geom.blast.bottom + 36.0f) : -50.0f);
+            }
+            if (recKind == 0x04 && cfg.edgeguardDj == kEgDjSpent && wy < ledge.y - 20.0f)
+            {
+                wy = ledge.y - 20.0f;
+            }
+            if (recKind == 0x0A || recKind == 0x1A)
+            {
+                float wallX = stageWallXAt(geom, wSide, wy);
+                float outerX = (outward > 0.0f) ? math::maxf(ledge.x, wallX) : math::minf(ledge.x, wallX);
+                if ((wx - outerX) * outward < 16.0f) wx = outerX + outward * 16.0f;
+            }
+            lr = -outward;
         }
         bool spendDj = cfg.edgeguardDj == kEgDjSpent || (cfg.edgeguardDj == kEgDjRandom && (geomNextRng(rng) & 1u) != 0);
         warpAirClean(ref, wx, wy, damage, lr, true, spendDj);
@@ -872,7 +918,7 @@ namespace extra {
             }
             if (scenarioUsesPassFailStreak(s_state.activePreset) && s_state.scenarioBest > 0u)
             {
-                int slot = drills::scenarioBestSlot(s_state.activePreset);
+                int slot = drills::scenarioBestSlot(s_state.activePreset, s_state.lastCfg.edgeguardRole);
                 if (slot < 0 || drills::getPerCharBest(sess, slot, gmKind) == 0u)
                 {
                     s_state.scenarioBest = 0u;
@@ -882,6 +928,7 @@ namespace extra {
         u8 prevPreset = s_state.activePreset;
         u32 prevCompletions = s_state.completionCount;
         u32 prevResets = s_state.resetCount;
+        u32 prevAutoDone = s_state.autoResetRepDone;
         u16 prevTechBest = s_state.techBest;
         u16 prevScenarioBest = s_state.scenarioBest;
         u16 prevTechStreak = s_state.techStreak;
@@ -939,7 +986,8 @@ namespace extra {
         stepScenario(s_state, cfg, in, s, act);
         if (s_state.activePreset == kScenarioSlideOff)
         {
-            if (prevPreset != kScenarioSlideOff || s_state.resetCount != prevResets)
+            if (prevPreset != kScenarioSlideOff || s_state.resetCount != prevResets
+                || s_state.autoResetRepDone != prevAutoDone)
             {
                 net->slideEval.reset();
             }
@@ -1072,11 +1120,12 @@ namespace extra {
                 }
                 else if (scenarioUsesPassFailStreak(s_state.activePreset))
                 {
+                    bool repEnded = (s_state.resetCount > prevResets) || (s_state.autoResetRepDone > prevAutoDone);
                     if (s_state.completionCount > prevCompletions)
                     {
                         game::playDrillSuccessCue(cs.drillSuccessSound);
                     }
-                    else if (!wasManualReset && s_state.resetCount > prevResets && s_state.scenarioRepArmed
+                    else if (!wasManualReset && repEnded && s_state.scenarioRepArmed
                              && !s_state.scenarioRepCleared && !s_state.sdiNoContest)
                     {
                         game::playDrillMissCue(cs.drillMissSound);
@@ -1084,7 +1133,7 @@ namespace extra {
                 }
             }
             if (scenarioSyncStreakAfterStep(s_state, prevPreset, prevCompletions, prevResets, prevTechBest,
-                                            prevScenarioBest))
+                                            prevScenarioBest, prevAutoDone))
             {
                 scenarioFlushPerCharBests(s_state, s_state.activePreset, sess, gmKind);
             }
@@ -1183,11 +1232,15 @@ namespace extra {
                              sp.hmnTumbleDrop ? static_cast<int>(game::kStatusDamageFall) : -1);
                 if (s_state.activePreset == kScenarioLedgetech)
                 {
-                    // Prevent frame-1 instant ledge magnet on Instant Drop spawns near the lip.
-                    const soModuleEnumeration* hm = game::fighterModules(hmnRef.fighter);
-                    if (hm != NULL && game::isRam(hm->m_workManageModule))
+                    // Prevent frame-1 instant ledge magnet on Instant Drop spawns near the lip (Popo & Nana).
+                    for (int fi = 0; fi < 2; fi++)
                     {
-                        hm->m_workManageModule->setInt(6, 0x10000004);
+                        Fighter* ff = pairFighter(hmnRef, fi);
+                        const soModuleEnumeration* hm = ff != NULL ? game::fighterModules(ff) : NULL;
+                        if (hm != NULL && game::isRam(hm->m_workManageModule))
+                        {
+                            hm->m_workManageModule->setInt(6, 0x10000004);
+                        }
                     }
                 }
             }

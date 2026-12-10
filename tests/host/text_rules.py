@@ -608,7 +608,7 @@ FILE_RULES = {
         Rule(lambda l: l.func in ("spStr", "scen_detail::spStr") and "\0" in l.text,
              emit=lambda c, l: [c.item("squeeze", l, part, scale_for_cap(13.0), 0, 108.0, 0.0)
                                 for part in l.text.split("\0") if part]),
-        _fit_rule(lambda l: l.func == "scenarioPresetsDraw" and ("pTxt" in l.stmt or "MOVE CPU:" in l.text or "MOVE HMN:" in l.text),
+        _fit_rule(lambda l: l.func == "scenarioPresetsDraw" and ("pTxt" in l.stmt or "MOVE CPU:" in l.text or "MOVE PLAYER:" in l.text),
                   8.5, 420.0),
         _squeeze_rule(lambda l: l.func == "scenarioPresetsDraw" and l.name == "snprintf" and l.arg == 2,
                       13.0, 108.0, buf=24.0, expand=2),

@@ -4349,3 +4349,135 @@ TEST(scenario_presets, pass_d_edgeguard_defense_fsm_overrides_5_styles_and_panel
     CHECK_EQ(static_cast<int>(kEgOutKoFail), static_cast<int>(st.egLastOutcome));
     CHECK_EQ(0u, static_cast<unsigned>(st.scenarioStreak));
 }
+
+TEST(scenario_presets, bair_direction_auto_reset_off_streaks_and_weird_recovery_spawns)
+{
+    StageGeometry bf = makeBattlefieldGeometry();
+    main::Settings s;
+    memset(&s, 0, sizeof(s));
+
+    // 1. Ledgetech Drop-Zone Bair & Edgeguard Defense Aerial emit BAIR (-cpuLr), not Fair (+cpuLr).
+    ScenarioCpuState cs;
+    scenarioCpuStateReset(cs);
+    ScenarioCpuInput ci;
+    memset(&ci, 0, sizeof(ci));
+    ci.preset = kScenarioLedgetech;
+    ci.ledgetechMode = kLtModeBelowLedge;
+    ci.ledgetechPreset = kLtBelowCustom;
+    ci.ledgetechAttack = kLtAtkDropBair;
+    ci.cpuLr = 1.0f; // facing right -> Bair must push C-Stick LEFT (-1.0)
+    ci.cpuAir = true;
+    ci.outward = 1.0f;
+    cs.phase = 2;
+    ScenarioCpuOutput co;
+    stepScenarioCpu(ci, cs, co);
+    CHECK(co.active);
+    CHECK(co.stickX < -0.5f);
+    CHECK((co.buttons & cpu::button::kCStick) != 0u);
+
+    // Edgeguard Defense Style 3 (Aerial): P1 behind CPU (toward=-1, cpuLr=+1) emits Bair (-1.0).
+    scenarioCpuStateReset(cs);
+    memset(&ci, 0, sizeof(ci));
+    ci.preset = kScenarioEdgeguard;
+    ci.edgeguardRole = kEgRoleDefense;
+    ci.edgeguardCpuGuard = kEgCpuAerial;
+    ci.cpuX = 80.0f;
+    ci.cpuY = 0.0f;
+    ci.hmnX = 72.0f; // behind CPU facing right (+1.0)
+    ci.hmnY = 0.0f;
+    ci.cpuLr = 1.0f;
+    ci.cpuAir = true;
+    ci.outward = 1.0f;
+    cs.phase = 2;
+    stepScenarioCpu(ci, cs, co);
+    CHECK(co.active);
+    CHECK(co.stickX < -0.5f);
+    CHECK((co.buttons & cpu::button::kCStick) != 0u);
+
+    // 2. PKT2 (0x11A) and Glide (0x85) trigger Ledgetech / Edgeguard Defense approach swing.
+    scenarioCpuStateReset(cs);
+    memset(&ci, 0, sizeof(ci));
+    ci.preset = kScenarioEdgeguard;
+    ci.edgeguardRole = kEgRoleDefense;
+    ci.edgeguardCpuGuard = kEgCpuSmashLedge;
+    ci.ledgeX = bf.rightLedge.x;
+    ci.ledgeY = bf.rightLedge.y;
+    ci.outward = 1.0f;
+    ci.cpuX = bf.rightLedge.x - 10.0f;
+    ci.cpuY = bf.rightLedge.y;
+    ci.cpuLr = 1.0f;
+    ci.cpuCanAct = true;
+    ci.hmnX = bf.rightLedge.x + 22.0f;
+    ci.hmnY = bf.rightLedge.y - 20.0f;
+    ci.hmnStatus = 0x11A; // Ness/Lucas PKT2
+    stepScenarioCpu(ci, cs, co);
+    CHECK(co.active);
+    CHECK(co.stickY < -0.5f); // D-Smash at ledge
+
+    // 3. SDI Training Auto-Reset: Off clears streak on fail and resets sinceResetFrames cleanly.
+    ScenarioState st;
+    scenarioStateInit(st);
+    ScenarioConfig sdi;
+    memset(&sdi, 0, sizeof(sdi));
+    sdi.preset = kScenarioMultiHitSdi;
+    sdi.sdiPreset = kSdiPresetLucasUsmash;
+    sdi.sdiLucasSetup = kSdiLucasDirect;
+    sdi.autoReset = 0; // Off
+    ScenarioStepInput in = makeIdleInput(bf);
+    ScenarioStepAction act;
+    stepScenario(st, sdi, in, s, act); // initial warp
+    st.scenarioStreak = 3u;
+    st.scenarioRepArmed = true;
+    st.scenarioRepCleared = false;
+    st.sdiPhase = kSdiGraded;
+    st.sdiOutcome = kSdiOutKo;
+    st.sinceResetFrames = 300u;
+    u32 prevComp = st.completionCount, prevRes = st.resetCount, prevAuto = st.autoResetRepDone;
+    for (int f = 0; f < 40 && st.autoResetRepDone == prevAuto; f++)
+    {
+        stepScenario(st, sdi, in, s, act);
+    }
+    CHECK(st.autoResetRepDone > prevAuto);
+    CHECK_EQ(0u, static_cast<unsigned>(st.sinceResetFrames));
+    scenarioSyncStreakAfterStep(st, st.activePreset, prevComp, prevRes, st.techBest, st.scenarioBest, prevAuto);
+    CHECK_EQ(0u, static_cast<unsigned>(st.scenarioStreak));
+
+    // 4. Grab Defense (Stand / P1 Grabs): P1 throwing CPU is unscored (sdiNoContest=true, no miss).
+    scenarioStateInit(st);
+    ScenarioConfig gd;
+    memset(&gd, 0, sizeof(gd));
+    gd.preset = kScenarioGrabDefense;
+    gd.grabAction = kGrabActStand;
+    in = makeIdleInput(bf);
+    stepScenario(st, gd, in, s, act); // warp
+    in.cpuStatus = game::kStatusCaptureThrown;
+    stepScenario(st, gd, in, s, act);
+    CHECK_EQ(static_cast<int>(kGdResolved), static_cast<int>(st.gdPhase));
+    CHECK(st.sdiNoContest);
+
+    // 5. Edgeguard Offense & Defense pendingReset pass real fighter kind (Yoshi lift & PKT wall clearance).
+    scenarioStateInit(st);
+    ScenarioConfig egOff;
+    memset(&egOff, 0, sizeof(egOff));
+    egOff.preset = kScenarioEdgeguard;
+    egOff.edgeguardRole = kEgRoleOffense;
+    egOff.edgeguardSetup = kEgSetupSpawn;
+    egOff.side = kScenarioSideRight;
+    egOff.edgeguardDj = kEgDjSpent;
+    egOff.edgeguardDist = kEgDistDeep;
+    in = makeIdleInput(bf);
+    in.cpuFtKind = 0x04; // Yoshi
+    stepScenario(st, egOff, in, s, act);
+    CHECK(act.warpCpu);
+    CHECK(act.spawns.cpuY >= bf.rightLedge.y - 20.01f);
+
+    // Defense pendingReset uses in.hmnFtKind (Ness PKT 16u wall clearance).
+    scenarioStateInit(st);
+    ScenarioConfig egDef2 = egOff;
+    egDef2.edgeguardRole = kEgRoleDefense;
+    in = makeIdleInput(bf);
+    in.hmnFtKind = 0x0A; // Ness
+    stepScenario(st, egDef2, in, s, act);
+    CHECK(act.warpHmn);
+    CHECK(act.spawns.hmnX >= bf.rightLedge.x + 15.99f);
+}

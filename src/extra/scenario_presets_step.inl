@@ -240,22 +240,20 @@ namespace extra {
             if (cfg.edgeguardSetup == kEgSetupSpawn)
             {
                 sampleEdgeguardSpawn(geom, cfg.edgeguardDist, effSide, rng, sx, sy);
-                if (cfg.edgeguardRole == kEgRoleDefense)
+                int recFtKind = (cfg.edgeguardRole == kEgRoleDefense) ? hmnFtKind : cpuFtKind;
+                if (geom.hasWall[wSide] && sy < geom.wallBottomY[wSide] - 12.0f)
                 {
-                    if (geom.hasWall[wSide] && sy < geom.wallBottomY[wSide] - 12.0f)
-                    {
-                        sy = maxf(geom.wallBottomY[wSide] - 12.0f, geom.blast.valid ? (geom.blast.bottom + 36.0f) : -50.0f);
-                    }
-                    if (hmnFtKind == 0x04 && cfg.edgeguardDj == kEgDjSpent && sy < ledge.y - 20.0f)
-                    {
-                        sy = ledge.y - 20.0f;
-                    }
-                    if (hmnFtKind == 0x0A || hmnFtKind == 0x1A)
-                    {
-                        float wx = stageWallXAt(geom, wSide, sy);
-                        float outerX = (outward > 0.0f) ? maxf(ledge.x, wx) : minf(ledge.x, wx);
-                        if ((sx - outerX) * outward < 16.0f) sx = outerX + outward * 16.0f;
-                    }
+                    sy = maxf(geom.wallBottomY[wSide] - 12.0f, geom.blast.valid ? (geom.blast.bottom + 36.0f) : -50.0f);
+                }
+                if (recFtKind == 0x04 && cfg.edgeguardDj == kEgDjSpent && sy < ledge.y - 20.0f)
+                {
+                    sy = ledge.y - 20.0f;
+                }
+                if (recFtKind == 0x0A || recFtKind == 0x1A)
+                {
+                    float wx = stageWallXAt(geom, wSide, sy);
+                    float outerX = (outward > 0.0f) ? maxf(ledge.x, wx) : minf(ledge.x, wx);
+                    if ((sx - outerX) * outward < 16.0f) sx = outerX + outward * 16.0f;
                 }
             }
             else
@@ -584,7 +582,8 @@ namespace extra {
                 out.cpuLr = -out.hmnLr;
             }
             else if (cfg.preset == kScenarioShieldDrop
-                     || (cfg.preset == kScenarioSlideOff && cfg.slideOffAttack != kSlideAtkOnPlatFtilt))
+                     || (cfg.preset == kScenarioSlideOff
+                         && (cfg.slideOffPreset < kSlidePresetCustom || cfg.slideOffAttack != kSlideAtkOnPlatFtilt)))
             {
                 out.cpuX = clampFloorX(geom, out.cpuX + dxFloor, 8.0f);
             }
@@ -1049,6 +1048,7 @@ namespace extra {
                         st.ltPhase = kLtApproach;
                         st.graceFrames = 0;
                         st.sawWallTech = false;
+                        st.autoResetRepDone++;
                         graceLim = 0;
                     }
                 }
@@ -1064,6 +1064,7 @@ namespace extra {
                 {
                     st.ltPhase = kLtApproach;
                     st.graceFrames = 0;
+                    st.autoResetRepDone++;
                     graceLim = 0;
                 }
             }
@@ -1361,7 +1362,15 @@ namespace extra {
                 {
                     st.sdiPhase = kSdiWaitHit;
                     st.sdiWhiffFrames = 0u;
+                    st.sinceResetFrames = 0u;
+                    st.sdiHitCount = 0u;
+                    st.sdiUairHits = 0u;
+                    st.sdiLaunchFrames = 0u;
+                    st.sdiSawLaunchHit = false;
+                    st.sdiHitByShine = false;
+                    st.sdiTotalInputs = 0u;
                     st.graceFrames = 0;
+                    st.autoResetRepDone++;
                     graceLim = 0;
                 }
             }
@@ -1897,6 +1906,11 @@ namespace extra {
             {
                 st.sdCpuPunishPhase = kSdCpuSwung;
             }
+            if (st.sdCpuPunishPhase == kSdCpuPunished && st.sdPhase == kSdWaitShield
+                && !cpuHitOrGrabbed(in) && cpuPostAttackGrounded(in))
+            {
+                st.sdCpuPunishPhase = kSdCpuIdle;
+            }
             if (st.sdCpuPunishPhase != kSdCpuIdle && st.sdCpuPunishPhase != kSdCpuPunished && cpuHitOrGrabbed(in))
             {
                 st.sdCpuPunishPhase = kSdCpuPunished;
@@ -2020,6 +2034,7 @@ namespace extra {
                     st.sdResolveTimer = 0u;
                     st.repNoContest = false;
                     st.graceFrames = 0;
+                    st.autoResetRepDone++;
                     graceLim = 0;
                 }
             }
@@ -2043,6 +2058,7 @@ namespace extra {
             // Multi-hit aerial / Auto-Reset: Off re-open cleanly into kSlideHitstun and clear stale eval overlay.
             st.slidePhase = kSlideHitstun;
             st.slideFailTimer = 0;
+            st.slidePhaseTimer = 0u;
             st.slidePunishFrames = 0u;
             st.slideEvalOutcome = 0u;
             st.slideEvalWasted = 0u;
@@ -2184,7 +2200,9 @@ namespace extra {
                     st.slidePhase = kSlideWaitHit;
                     st.slideFailTimer = 0;
                     st.slidePhaseTimer = 0u;
+                    st.slideSawSlideState = false;
                     st.graceFrames = 0;
+                    st.autoResetRepDone++;
                     graceLim = 0;
                 }
             }
@@ -2198,6 +2216,35 @@ namespace extra {
         bool anyHeld = isCaptureHoldStatus(in.hmnStatus) || isCaptureHoldStatus(in.cpuStatus);
         bool anyEscaped = isCaptureEscapeStatus(in.hmnStatus) || isCaptureEscapeStatus(in.cpuStatus);
         bool anyThrown = in.hmnStatus == game::kStatusCaptureThrown || in.cpuStatus == game::kStatusCaptureThrown;
+        if (cfg.grabAction == kGrabActStand)
+        {
+            // P1 Grabs mode: CPU stands for P1 throw practice; P1 throwing CPU is unscored (never a miss).
+            if (in.cpuStatus == game::kStatusCaptureThrown)
+            {
+                st.gdPhase = kGdResolved;
+                st.gdResolveTimer = 0u;
+                st.repNoContest = true;
+                st.sdiNoContest = true;
+                st.graceFrames = 0;
+                return;
+            }
+            if (isCaptureHoldStatus(in.cpuStatus))
+            {
+                st.gdPhase = kGdHeld;
+                st.gdResolveTimer = 0u;
+                st.graceFrames = 0;
+                return;
+            }
+            if (st.gdPhase == kGdHeld)
+            {
+                st.gdPhase = kGdResolved;
+                st.gdResolveTimer = 0u;
+                st.repNoContest = true;
+                st.sdiNoContest = true;
+                st.graceFrames = 0;
+                return;
+            }
+        }
         bool directThrowDamage = st.gdPhase == kGdHeld && !anyHeld && !anyEscaped && !anyThrown
                                  && (in.hmnHitstun > 0 || isTumbleStatus(in.hmnStatus)
                                      || (in.hmnStatus >= game::kStatusDamage && in.hmnStatus <= game::kStatusDamageFall));
@@ -2222,7 +2269,8 @@ namespace extra {
             st.gdResolveTimer = 0u;
             st.graceFrames = 0;
         }
-        else if (anyEscaped || (st.gdPhase == kGdHeld && !anyThrown))
+        else if (anyEscaped
+                 || (st.gdPhase == kGdHeld && !anyThrown && cfg.grabAction == kGrabActHold))
         {
             if (st.gdPhase != kGdResolved)
             {
@@ -2279,6 +2327,15 @@ namespace extra {
                 }
                 st.graceFrames = 0;
             }
+            else if (isDownOrTechStatus(in.hmnStatus))
+            {
+                // Grounded/non-tumble throw (e.g. Snake D-Throw): resolve cleanly without false bad-DI fail.
+                st.gdPhase = kGdResolved;
+                st.gdResolveTimer = 0u;
+                st.repNoContest = true;
+                st.sdiNoContest = true;
+                st.graceFrames = 0;
+            }
             else if ((hmnFree && !in.hmnAir) || st.gdResolveTimer >= 60u)
             {
                 st.gdPhase = kGdResolved;
@@ -2299,6 +2356,7 @@ namespace extra {
                     st.gdPhase = kGdWaitGrab;
                     st.gdResolveTimer = 0u;
                     st.graceFrames = 0;
+                    st.autoResetRepDone++;
                     graceLim = 0;
                 }
             }
@@ -2319,6 +2377,7 @@ namespace extra {
             st.fhLastOutcome = in.fhLastOutcome;
             st.fhLastSaved = in.fhLastSaved;
             st.ccCpuActFrames = 0u;
+            st.ccPhaseTimer = 0u;
             bool passed = (in.fhLastOutcome >= 1u && in.fhLastOutcome <= 4u);
             if (passed)
             {
@@ -2382,6 +2441,7 @@ namespace extra {
                     st.ccCpuActFrames = 0u;
                     st.ccPhaseTimer = 0u;
                     st.graceFrames = 0;
+                    st.autoResetRepDone++;
                     graceLim = 0;
                 }
             }
@@ -2437,7 +2497,7 @@ namespace extra {
             {
                 return;
             }
-            triggerWarp(st, cfg, in.cpuFtKind, in.geom, s, act, true, true);
+            triggerWarp(st, cfg, in.cpuFtKind, in.geom, s, act, true, true, in.hmnFtKind);
             return;
         }
 
