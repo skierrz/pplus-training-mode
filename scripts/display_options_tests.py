@@ -92,6 +92,7 @@ S_CAMERA, S_SPEED, S_STALING = 16, 17, 18
 S_HUD, S_HITBOXES, S_MODELS, S_ENV, S_STAGE, S_EFFECTS = 41, 42, 43, 44, 45, 46
 S_INPUT_VIEWER, S_HITBOX_COLORS, S_DI_VECTOR = 52, 53, 54
 S_CPU_CONTROL, S_CPU_BEHAVIOR, S_CPU_TDI, S_CPU_SDI = 123, 124, 125, 126  # cpu::CpuOptions
+S_CPU_RECOVERY = 162                                                       # cpu::CpuOptions::recovery (2 = Off)
 # P1 Color Overlays (main::OverlaySettings at +248: preset, then the 17
 # groups), its Wait row, and Display page row indices (src/main/ui/pages/display_options.cpp).
 S_OVERLAY_HMN, GROUP_WAIT = 248, 8
@@ -102,8 +103,8 @@ WAIT, JUMP_SQUAT = 0x0, 0xA
 DEFAULTS = {S_CAMERA: 0, S_SPEED: 0, S_STALING: 1, S_HUD: 0, S_HITBOXES: 0,
             S_MODELS: 3, S_ENV: 0, S_STAGE: 1, S_EFFECTS: 1, S_FRAME_ADVANCE: 0,
             S_INPUT_VIEWER: 0, S_HITBOX_COLORS: 0, S_DI_VECTOR: 0}
-# CPU Control Lab, Behavior Stand, TDI None, no SDI (cpu_settings.h).
-CPU_STILL = {S_CPU_CONTROL: 1, S_CPU_BEHAVIOR: 0, S_CPU_TDI: 4, S_CPU_SDI: 0}
+# CPU Control Lab, Behavior Stand, TDI None, no SDI, Recovery Off (cpu_settings.h).
+CPU_STILL = {S_CPU_CONTROL: 1, S_CPU_BEHAVIOR: 0, S_CPU_TDI: 4, S_CPU_SDI: 0, S_CPU_RECOVERY: 2}
 RATES = [60, 50, 40, 30, 15]
 STEPS_PER_6 = [6, 5, 4, 3, 1.5]
 
@@ -999,7 +1000,7 @@ def sc_restore(r):
     r.shot("display-css-after")
     r.defaults()
     for offset in CPU_STILL:
-        r.set(offset, 0)
+        r.set(offset, 1 if offset == S_CPU_RECOVERY else 0)
     nav.close_drill_list(e)
     nav.start_training_match(e, "mario", "fox", seed_rng=True)
     nav.pause_at_game_frame(e, BASE_FRAME)
