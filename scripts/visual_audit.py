@@ -193,7 +193,7 @@ def _capture_aspect_pass(emu, aspect, out_dir, records):
     emu.h.call("write_mem", addr=cfg + TT.S_INPUT_VIEWER, hex="01")
     emu.h.call("write_mem", addr=cfg + TT.S_HMN_INFO_SIZE, hex="01")
     emu.h.call("write_mem", addr=cfg + TT.S_CPU_INFO_SIZE, hex="01")
-    emu.h.call("write_mem", addr=cfg + TT.S_OSD_TIMING_METER, hex="04")  # All
+    emu.h.call("write_mem", addr=cfg + TT.S_OSD_TIMING_METER, hex="02")  # Wavedash Timing Bar
     emu.h.call("write_mem", addr=cfg + TT.S_OSD_WAVEDASH, hex="01")
     emu.h.call("write_mem", addr=cfg + TT.S_OSD_FA_SHIELD, hex="01")
     emu.h.call("write_mem", addr=cfg + TT.S_DI_DISPLAY, hex="01")
@@ -203,10 +203,23 @@ def _capture_aspect_pass(emu, aspect, out_dir, records):
     emu.press(0, ["L"], stick=(210, 50), frames=3, after=14)
     _snap_and_record(emu, out_dir, f"02-live-hud-fd-{tag}", aspect, "final_destination", "Live HUD Overload (Dark FD)", records)
 
+    # Report-only OSD fade monotonicity check (~215f..245f after 4.0s persistence).
+    emu.advance(208)
+    _snap_and_record(emu, out_dir, f"02b-osd-fade-mid-{tag}", aspect, "final_destination", "OSD Fade Mid (222f)", records)
+    emu.advance(14)
+    _snap_and_record(emu, out_dir, f"02c-osd-fade-end-{tag}", aspect, "final_destination", "OSD Fade End (236f)", records)
+
     # Open Lab Menu (Left Rail style = 0)
     emu.h.call("write_mem", addr=cfg + 33, hex="00")  # controls.menuStyle = Rail
     emu.press(0, ["START"], frames=3, after=14)
     _snap_and_record(emu, out_dir, f"03-lab-menu-rail-fd-{tag}", aspect, "final_destination", "Lab Menu (Left Rail)", records)
+
+    # Open Credits Modal via Left Rail (Up x2 -> Credits -> A)
+    emu.press(0, [], stick=(128, 235), frames=2, after=6)
+    emu.press(0, [], stick=(128, 235), frames=2, after=6)
+    emu.press(0, ["A"], frames=3, after=14)
+    _snap_and_record(emu, out_dir, f"07-credits-modal-{tag}", aspect, "final_destination", "Credits Modal", records)
+    emu.press(0, ["B"], frames=3, after=10)
 
     # Switch to Top Tabs style = 1
     emu.press(0, ["START"], frames=3, after=10)
@@ -215,6 +228,20 @@ def _capture_aspect_pass(emu, aspect, out_dir, records):
     _snap_and_record(emu, out_dir, f"04-lab-menu-tabs-fd-{tag}", aspect, "final_destination", "Lab Menu (Top Tabs)", records)
     emu.press(0, ["START"], frames=3, after=10)
     emu.h.call("write_mem", addr=cfg + 33, hex="00")  # restore Left Rail
+
+    # Recording ARMED HUD via real controller path (Zero-Lockout Record + D-Left -> ARMED)
+    emu.h.call("write_mem", addr=cfg + 211, hex="01")  # recording.startOnFirstInput = On
+    emu.press(0, ["START"], frames=3, after=12)
+    emu.press(0, ["DDOWN"], frames=2, after=5)  # CPU
+    emu.press(0, ["DDOWN"], frames=2, after=5)  # Recording
+    emu.press(0, ["A"], frames=3, after=8)      # enter Recording page
+    emu.press(0, ["DRIGHT"], frames=3, after=10)  # Player Action -> Record (Zero-Lockout auto-save)
+    emu.press(0, ["START"], frames=3, after=14)
+    emu.press(0, ["DLEFT"], frames=3, after=16)  # Smart D-Left -> ARMED HUD
+    _snap_and_record(emu, out_dir, f"08-recording-armed-{tag}", aspect, "final_destination", "Recording ARMED HUD", records)
+    emu.press(0, ["DLEFT"], frames=3, after=14)  # Smart D-Left -> cancel ARMED cleanly
+    emu.h.call("write_mem", addr=cfg + 186, hex="00")  # clear Record mode
+    emu.advance(6)
 
     # Exit FD -> Live HUD on Bright Yoshi's Story
     nav.finish_training(emu)
