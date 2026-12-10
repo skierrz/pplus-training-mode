@@ -849,9 +849,9 @@ namespace extra {
         ui::pages::pageStringsAttach();
 #endif
         extraFrameSnapshotAttach();
-        // In Training Mode, extra2 binds its idle AssistFigureResource .bss for
-        // MenuDescNet right after extra attaches (0 B in StockResource/Network).
-        // If extra2 does not load, optionDesc()/extraString() attach lazily.
+        // In Training Mode, extra2 binds its MEM2 .bss for MenuDescNet right
+        // after extra attaches (0 B in StockResource/Network). If extra2 does
+        // not load, optionDesc()/extraString() attach lazily.
         stageGeomAttach();
         pplusRecoveryAttach();
         coreDrillEnginesAttach();

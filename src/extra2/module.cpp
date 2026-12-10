@@ -41,12 +41,13 @@
 #include "shared/log.h"
 #include "shared/version.h"
 
-// The Training-only extra2 module (kind "XTR2", ID 21585): loaded into idle
-// Heaps::AssistFigureResource strictly in Training Mode right after `extra`,
-// linked against `match` and `extra`, and unloaded first (LIFO: extra2 ->
-// extra -> match) before scMelee::exit. Keeps core `extra` lean enough for
-// both Offline VS Poke-Ball-on fallback (AssistFigureResource) and sqReplay
-// (PokemonResource >= 636.5 KiB free floor).
+// The Training-only extra2 module (kind "XTR2", ID 21585): co-located in
+// Heaps::PokemonResource strictly in Training Mode right after `extra`
+// (with AssistFigureResource fallback on custom modpacks), linked against
+// `match` and `extra`, and unloaded first (LIFO: extra2 -> extra -> match)
+// before scMelee::exit. Keeps core `extra` lean enough for both Offline VS
+// Poke-Ball-on fallback (AssistFigureResource) and sqReplay (PokemonResource
+// >= 636.5 KiB free floor).
 namespace tm {
 namespace extra2 {
     using namespace extra;
@@ -311,9 +312,9 @@ namespace extra2 {
         game::trainingDamageStep
     };
 
-    // Training-only backing buffer for MenuDescNet (~42.9 KiB) inside idle
-    // AssistFigureResource .bss (already excluded from savestates by Slot 2),
-    // keeping StockResource and Heaps::Network completely free of menu strings.
+    // Training-only backing buffer for MenuDescNet (~42.9 KiB) inside extra2's
+    // MEM2 .bss (already excluded from savestates by Slot 2), keeping
+    // StockResource and Heaps::Network completely free of menu strings.
     static u32 s_menuDescBacking[(48 * 1024) / 4];
 
     static void detach();

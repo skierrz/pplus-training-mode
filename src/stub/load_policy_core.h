@@ -8,14 +8,14 @@
 
 // Pure module-load policy logic for scMelee (host-testable without Brawl or
 // Syriinge headers). In Training Mode, co-locates `extra` and `extra2` inside
-// Heaps::PokemonResource (MEM2, 1,024 KiB, leaving >310 KiB free) with an
+// Heaps::PokemonResource (MEM2, 1,024 KiB, leaving ~300 KiB free) with an
 // AssistFigureResource fallback for custom modpacks, leaving AssistFigureResource
 // (410 KiB) 100% free for native Brawl/P+ Assist Trophies across 1P-4P.
 // For opted-in local offline Versus loads only `match` + `extra` into
 // PokemonResource when Poke Balls are off (falling back to AssistFigureResource
 // when Poke Balls are on and Assist Trophies are off, or match only when both
 // are on); and for opted-in offline sqReplay loads `match` + `extra` into
-// PokemonResource (leaving >= 676 KiB free for preloaded Pokemon alongside extra).
+// PokemonResource (leaving >= 640 KiB free for preloaded Pokemon alongside extra).
 namespace tm {
 namespace policy {
     enum {
@@ -117,7 +117,7 @@ namespace policy {
     // Pure sqReplay -> scMelee load + extra-heap decision. Prefers
     // AssistFigureResource (leaving all 1,024 KiB of PokemonResource untouched)
     // when Poke Balls are on and Assist Trophies are off, and otherwise loads
-    // extra into PokemonResource (leaving >= 680 KiB free alongside extra).
+    // extra into PokemonResource (leaving >= 640 KiB free alongside extra).
     // An armed SD .brep handoff always loads match + extra so playback runs
     // even when Replay Takeover chrome is toggled Off.
     static inline MatchPlan decideReplayPlacement(const ReplayGateInput& in, ExtraHeapChoice& outExtraHeap)

@@ -10,8 +10,9 @@ class Fighter;
 
 // Clean ABI-checked bridge between the core `extra` REL (Heaps::PokemonResource,
 // loaded in Training, Offline VS, and Replay Takeover) and the Training-only
-// `extra2` REL (Heaps::AssistFigureResource, loaded strictly in Training Mode
-// after `extra` and unloaded strictly LIFO before `extra`).
+// `extra2` REL (co-located in Heaps::PokemonResource after `extra` strictly in
+// Training Mode, with AssistFigureResource fallback on custom modpacks, and
+// unloaded strictly LIFO before `extra`).
 namespace tm {
 namespace extra {
     enum {
