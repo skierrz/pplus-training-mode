@@ -364,11 +364,11 @@ TEST(osd_theme, display_theme_menu_navigation_and_descriptions)
     const ui::Page& osdPage = *menu.pages[ui::pages::P_OSD_MENU];
     const ui::Page& ctrlPage = *menu.pages[ui::pages::P_CONTROLS];
 
-    // Colorblind Mode lives on Display row 11, OSD Style & Fade Over Fighters live on OSDs rows 7 & 9,
+    // Colorblind Mode lives on Display row 11, OSD Style & Fade Over Fighters live on OSDs rows 8 & 10,
     // Menu Accent lives on Controls row 7.
     CHECK_STR("Colorblind Mode", displayPage.options[11].name);
-    CHECK_STR("OSD Style", osdPage.options[7].name);
-    CHECK_STR("Fade Over Fighters", osdPage.options[9].name);
+    CHECK_STR("OSD Style", osdPage.options[8].name);
+    CHECK_STR("Fade Over Fighters", osdPage.options[10].name);
     CHECK_STR("Menu Accent", ctrlPage.options[7].name);
     CHECK_EQ(static_cast<int>(main::kDefaultOsdAlpha), static_cast<int>(main::settings().osd.bgAlpha));
     CHECK_EQ(static_cast<int>(main::kMenuAccentTeal), static_cast<int>(main::settings().osd.menuAccent));
@@ -409,7 +409,7 @@ TEST(osd_theme, display_theme_menu_navigation_and_descriptions)
     CHECK_EQ(static_cast<int>(main::kColorblindDeuteran), static_cast<int>(main::settings().osd.colorblindMode));
 
     state.stack[0] = ui::pages::P_OSD_MENU;
-    state.cursor[ui::pages::P_OSD_MENU] = 7;
+    state.cursor[ui::pages::P_OSD_MENU] = 8;
     CHECK(ui::menuStep(menu, state, makeInput(0, 0, 1, 0, false, false)));
     CHECK_EQ(static_cast<int>(main::kOsdStyleBare), static_cast<int>(main::settings().osd.bgAlpha));
     storage::detach();
@@ -1221,6 +1221,106 @@ TEST(theme_ini, loads_fallback_and_recovers_after_kbusy_detach_timeout)
     CHECK_EQ(0x22CCEEFFu, ui::menuPalette(main::kMenuAccentCustom).accentTop);
 
     extra::themeIniDetach();
+    host::card::reset();
+}
+
+TEST(osd_custom_slots, save_recall_step_and_legacy_migration)
+{
+    host::card::reset();
+    bootStorage();
+    const ui::MenuDef& menu = ui::labMenu();
+    const ui::Page& osdPage = ui::pages::kOsdMenu;
+    ui::MenuState st;
+    ui::menuReset(menu, st);
+    const u8 osdPath[] = {ui::pages::P_OSD_MENU};
+    REQUIRE(ui::menuJump(menu, st, osdPath, 1));
+
+    // Built-in presets (Off..Defense) hide Save to Custom (row 1).
+    CHECK_EQ(static_cast<int>(main::kOsdPresetOff), static_cast<int>(main::settings().osd.preset));
+    CHECK(!osdPage.options[1].enabled());
+
+    // Configure a custom 2-OSD set (Wavedash + SDI) via homeLabOsdMask.
+    const u32 maskA = ui::kSugWavedash | ui::kSugSdi;
+    ui::writeHomeLabOsdMask(main::settings(), maskA);
+    main::settings().osd.preset = ui::matchOsdPresetForMask(maskA, main::settings().osdPresets);
+    CHECK_EQ(static_cast<int>(main::kOsdPresetCustom), static_cast<int>(main::settings().osd.preset));
+    CHECK(osdPage.options[1].enabled());
+    CHECK_STR("Custom 1 (Empty)", static_cast<const char*>(osdPage.options[1].data));
+
+    // Stepping Left/Right on Save to Custom moves across Custom 1..3 without wrap-around.
+    const ui::MenuInput inLeft = {0, 0, 1, 0, false, false, false, false};
+    const ui::MenuInput inRight = {0, 0, 0, 1, false, false, false, false};
+    const ui::MenuInput inA = {0, 0, 0, 0, true, false, false, false};
+    st.cursor[ui::pages::P_OSD_MENU] = 1;
+    bool atMin = false, atMax = false;
+    ui::pages::osdSaveCustomEdges(atMin, atMax);
+    CHECK(atMin && !atMax);
+    CHECK(ui::menuStep(menu, st, inLeft));   // consumed with wall-tap at Custom 1
+    CHECK_STR("Custom 1 (Empty)", static_cast<const char*>(osdPage.options[1].data));
+    CHECK(ui::menuStep(menu, st, inRight));  // -> Custom 2
+    CHECK_STR("Custom 2 (Empty)", static_cast<const char*>(osdPage.options[1].data));
+    ui::pages::osdSaveCustomEdges(atMin, atMax);
+    CHECK(!atMin && !atMax);
+    CHECK(ui::menuStep(menu, st, inRight));  // -> Custom 3
+    CHECK_STR("Custom 3 (Empty)", static_cast<const char*>(osdPage.options[1].data));
+    ui::pages::osdSaveCustomEdges(atMin, atMax);
+    CHECK(!atMin && atMax);
+    CHECK(ui::menuStep(menu, st, inRight));  // consumed with wall-tap at Custom 3
+    CHECK_STR("Custom 3 (Empty)", static_cast<const char*>(osdPage.options[1].data));
+    CHECK(ui::menuStep(menu, st, inLeft));   // -> Custom 2
+    CHECK(ui::menuStep(menu, st, inLeft));   // -> Custom 1
+
+    // Press A on Save to Custom saves active OSDs into Custom 1 and updates OSD Preset -> Custom 1.
+    CHECK(ui::menuStep(menu, st, inA));
+    CHECK_EQ(main::kOsdCustomSavedBit | maskA, main::settings().osdPresets.customMask[0]);
+    CHECK_EQ(static_cast<int>(main::kOsdPresetCustom1), static_cast<int>(main::settings().osd.preset));
+    CHECK_STR("Custom 1 (2)", static_cast<const char*>(osdPage.options[1].data));
+
+    // Selecting an empty Custom 2 preset does NOT wipe active OSDs, and exposes Save to Custom -> Custom 2 (Empty).
+    st.cursor[ui::pages::P_OSD_MENU] = 0;
+    CHECK(ui::menuStep(menu, st, inRight));
+    CHECK_EQ(static_cast<int>(main::kOsdPresetCustom2), static_cast<int>(main::settings().osd.preset));
+    CHECK_EQ(maskA, ui::homeLabOsdMask(main::settings()));
+    CHECK(osdPage.options[1].enabled());
+    CHECK_STR("Custom 2 (Empty)", static_cast<const char*>(osdPage.options[1].data));
+
+    // Stepping OSD Preset back to Off clears OSDs; stepping forward to Custom 1 restores maskA.
+    main::settings().osd.preset = main::kOsdPresetOff;
+    ui::pages::osdApplyPreset();
+    CHECK_EQ(0u, ui::homeLabOsdMask(main::settings()));
+    CHECK(!osdPage.options[1].enabled());
+
+    main::settings().osd.preset = main::kOsdPresetCustom1;
+    ui::pages::osdApplyPreset();
+    CHECK_EQ(maskA, ui::homeLabOsdMask(main::settings()));
+    CHECK(osdPage.options[1].enabled());
+
+    // Saving a second distinct mask to Custom 2 and checking matchOsdPresetForMask precedence.
+    const u32 maskB = ui::kSugLCancel | ui::kSugFastfall | ui::kSugTechTracker;
+    ui::writeHomeLabOsdMask(main::settings(), maskB);
+    main::settings().osd.preset = ui::matchOsdPresetForMask(maskB, main::settings().osdPresets);
+    CHECK_EQ(static_cast<int>(main::kOsdPresetCustom), static_cast<int>(main::settings().osd.preset));
+    CHECK(osdPage.options[1].enabled());
+    CHECK_STR("Custom 2 (Empty)", static_cast<const char*>(osdPage.options[1].data)); // auto-targets first empty slot
+    st.cursor[ui::pages::P_OSD_MENU] = 1;
+    CHECK(ui::menuStep(menu, st, inA));
+    CHECK_EQ(main::kOsdCustomSavedBit | maskB, main::settings().osdPresets.customMask[1]);
+    CHECK_EQ(static_cast<int>(main::kOsdPresetCustom2), static_cast<int>(main::settings().osd.preset));
+    CHECK_EQ(static_cast<int>(main::kOsdPresetCustom1),
+             static_cast<int>(ui::matchOsdPresetForMask(maskA, main::settings().osdPresets)));
+    CHECK_EQ(static_cast<int>(main::kOsdPresetCustom2),
+             static_cast<int>(ui::matchOsdPresetForMask(maskB, main::settings().osdPresets)));
+
+    // Legacy SD save compatibility: old preset == 4 (formerly Custom) with empty slot 0 remaps cleanly to Custom (7).
+    main::resetSettings();
+    main::Settings legacy = main::settings();
+    ui::writeHomeLabOsdMask(legacy, maskA);
+    legacy.osd.preset = 4; // legacy Custom value prior to Custom 1..3
+    legacy.osdPresets.customMask[0] = 0;
+    main::sanitizeSettings(legacy);
+    CHECK_EQ(static_cast<int>(main::kOsdPresetCustom), static_cast<int>(legacy.osd.preset));
+
+    storage::detach();
     host::card::reset();
 }
 } // namespace drill_osds_unit

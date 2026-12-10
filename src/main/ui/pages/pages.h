@@ -80,6 +80,9 @@ namespace pages {
 
     void osdApplyPreset();
     bool osdApplyPresetToScope(u8 preset, u8 activeDrill, u8 activeScenario);
+    bool isOsdSaveCustomOption(const Option& o);
+    bool osdStepSaveCustomSlot(int delta);
+    void osdSaveCustomEdges(bool& atMin, bool& atMax);
     void clearResetDataConfirm();
     void syncSlotOddsSide();
     void autoSelectSlotOddsSide();

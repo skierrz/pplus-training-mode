@@ -162,7 +162,8 @@ TABLES = {
         "Hitbox debug, models, stage collision, PSA, and Info Display.",
     ],
     "kOsdDesc": [
-        "Apply a competitive OSD bundle or clear all OSDs at once.",
+        "Apply a competitive OSD bundle, Custom 1-3 slot, or clear all OSDs.",
+        "Press A to save active OSDs to this slot (Left/Right picks Custom 1-3).",
         "Toggle individual frame data and technique popup cards.",
         "Show All timing cards, or Misses Only to hide clean frame-1 hits.",
         "Include CPU notifications alongside P1.",

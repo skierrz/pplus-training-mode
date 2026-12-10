@@ -145,32 +145,56 @@ namespace ui {
         }
     }
 
-    static const u32 kPresetMasks[main::kOsdPresetCount] = {
+    static const u32 kPresetMasks[main::kOsdPresetCustom1] = {
         0x00000u, // kOsdPresetOff (0, leftmost default)
         0x0003Fu, // kOsdPresetEssentials (1)
         0x83B47u, // kOsdPresetMovement (2)
-        0x2C498u, // kOsdPresetDefense (3)
-        0u        // kOsdPresetCustom (4, display-only)
+        0x2C498u  // kOsdPresetDefense (3)
     };
 
-    u32 osdPresetMask(u8 preset, const main::OsdPresetsSettings&, bool* validCustom)
+    u32 osdPresetMask(u8 preset, const main::OsdPresetsSettings& presets, bool* validCustom)
     {
-        bool ok = preset < main::kOsdPresetCustom;
+        if (preset < main::kOsdPresetCustom1)
+        {
+            if (validCustom != NULL)
+            {
+                *validCustom = true;
+            }
+            return kPresetMasks[preset];
+        }
+        if (preset <= main::kOsdPresetCustom3)
+        {
+            u32 raw = presets.customMask[preset - main::kOsdPresetCustom1];
+            bool saved = (raw & main::kOsdCustomSavedBit) != 0u;
+            if (validCustom != NULL)
+            {
+                *validCustom = saved;
+            }
+            return saved ? (raw & kOsdMaskAll) : 0u;
+        }
         if (validCustom != NULL)
         {
-            *validCustom = ok;
+            *validCustom = false;
         }
-        return ok ? kPresetMasks[preset] : 0u;
+        return 0u;
     }
 
-    u8 matchOsdPresetForMask(u32 mask, const main::OsdPresetsSettings&)
+    u8 matchOsdPresetForMask(u32 mask, const main::OsdPresetsSettings& presets)
     {
         mask &= kOsdMaskAll;
-        for (u8 p = main::kOsdPresetOff; p < main::kOsdPresetCustom; p++)
+        for (u8 p = main::kOsdPresetOff; p < main::kOsdPresetCustom1; p++)
         {
             if (mask == kPresetMasks[p])
             {
                 return p;
+            }
+        }
+        for (int i = 0; i < main::kOsdCustomSlotCount; i++)
+        {
+            u32 raw = presets.customMask[i];
+            if ((raw & main::kOsdCustomSavedBit) != 0u && (raw & kOsdMaskAll) == mask)
+            {
+                return static_cast<u8>(main::kOsdPresetCustom1 + i);
             }
         }
         return main::kOsdPresetCustom;
