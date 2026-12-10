@@ -1010,14 +1010,15 @@ namespace modeSelect {
 
     static void drawBanner(u32 type)
     {
-        float bLeftTop = cx(kBannerLeftTop);
         float bRightTop = cx(kBannerRightTop);
         float slantPx = bRightTop - cx(kBannerRightBot);
 
         // Crisp dark outline + emerald-teal slanted ribbon seated right of CSS BACK & TRAINING.
         drawSlantBar(kBannerLeftBot - 2.0f, kBannerRightTop + 2.0f, kBannerTop - 2.0f,
                      (kBannerBottom - kBannerTop) + 4.0f, false, kBannerTopCol, kBannerBotCol, kLabBorderColor);
-        drawSlantGradV(bLeftTop, bLeftTop - w(0.9f), bRightTop, bRightTop - w(0.9f), kBannerTop, kBannerTop + 2.0f,
+        float shLeft = cx(kBannerLeftTop + 1.0f);
+        float shRight = cx(kBannerRightTop - 1.0f);
+        drawSlantGradV(shLeft, shLeft - w(0.9f), shRight, shRight - w(0.9f), kBannerTop, kBannerTop + 2.0f,
                        kBannerSheen, kBannerSheen);
         drawDiagStripes(bRightTop - w(12.0f), kBannerTop, kBannerBottom, slantPx, w(5.0f), w(4.0f), kLabStripeCol);
 
@@ -1029,8 +1030,10 @@ namespace modeSelect {
         gfx::displayText(cx(kBannerTitleX), displayYForCap(midY - kBannerTitleCap * 0.5f, titleScale), "Training Mode",
                          kBannerInk, kBannerInk, titleSx, titleScale, 0.0f, 0);
 
-        drawHeaderShoulderPills(cx(kBannerPillLeftX), cx(kBannerPillRightX), midY, gw(kBannerPillW), kBannerPillH,
-                                type);
+        float pillW = gw(kBannerPillW);
+        float lPillX = cx(kBannerPillLeftX);
+        float rPillX = cx(kBannerPillRightX + kBannerPillW) - pillW;
+        drawHeaderShoulderPills(lPillX, rPillX, midY, pillW, kBannerPillH, type);
 
         const char* secName = sectionName(s_page);
         char secCount[8];
@@ -1041,8 +1044,10 @@ namespace modeSelect {
         float cntW = gfx::textWidth(secCount, cntScale);
         float gapPx = w(kFibPad);
         float totalW = secW + gapPx + cntW;
-        float slotCenter = (cx(kBannerSecSlotL) + cx(kBannerSecSlotR)) * 0.5f;
-        float slotLimit = cx(kBannerSecSlotR) - cx(kBannerSecSlotL);
+        float slotL = lPillX + pillW + gw(4.0f);
+        float slotR = rPillX - gw(4.0f);
+        float slotCenter = (slotL + slotR) * 0.5f;
+        float slotLimit = slotR - slotL;
         float availText = slotLimit - gapPx;
         float textSum = secW + cntW;
         float ratio = totalW > slotLimit && textSum > 0.0f ? availText / textSum : 1.0f;
@@ -1100,10 +1105,10 @@ namespace modeSelect {
             const LauncherRow& r = rowAt(*c.sec, idx);
             if (passMode != 2 && r.kind == kRowQuickSetup && idx > 0)
             {
-                float divY = snapPx(y - 3.0f);
+                float divY = snapPx(y - 3.5f);
                 if (divY >= kColTop && divY < kCardBottom)
                 {
-                    gfx::fillRect(cx(kColLeft + 8.0f) + rxOff, divY, w((kColBarRight - kColLeft) - 18.0f), 1.5f,
+                    gfx::fillRect(cx(kColLeft + 8.0f) + rxOff, divY, w((kColBarRight - kColLeft) - 18.0f), kFibHair,
                                   scaleAlpha(kRowEdge, edgeA));
                 }
             }
@@ -1445,13 +1450,13 @@ namespace modeSelect {
 
         float modeW = boldWidth(mode, scale);
         float reopGw = gfx::textWidth(map.reopenName, bScale);
-        float reopBw = reopGw + w(8.0f);
+        float reopBw = reopGw + gw(8.0f);
         float modesW = boldWidth("Modes", scale);
 
-        float padX = w(10.0f);
-        float divGap = w(7.0f);
-        float divW = w(2.0f);
-        float smGap = w(4.0f);
+        float padX = gw(10.0f);
+        float divGap = gw(7.0f);
+        float divW = gw(2.0f);
+        float smGap = gw(4.0f);
         float fixedW = padX + divGap + divW + divGap + reopBw + smGap + modesW + padX;
         float rightX = 604.0f;
         float minLeftX = 172.0f; // clear of CSS BACK & TRAINING chrome and inside 5% CRT safe
@@ -1469,7 +1474,7 @@ namespace modeSelect {
         }
         float topY = 58.0f + pillDy;
         float leftX = snapPx(rightX - pillW);
-        float bx = w(kFibHair);
+        float bx = gw(kFibHair);
 
         // Flat Direction A smoked plate with crisp 2px border (matching panel borders).
         gfx::fillRect(leftX, topY, pillW, pillH, kLabBorderColor);

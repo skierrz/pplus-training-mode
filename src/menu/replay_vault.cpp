@@ -1332,7 +1332,7 @@ namespace replayVault {
         const RowsCtx& c = *static_cast<const RowsCtx*>(rawCtx);
         const float rowTop = kRowTop;
         const float capOffset = (kRowBoxH - kRowCap) * 0.5f;
-        const float boxRight = cx(kRowBoxRight + c.sxOff) - 4.0f;
+        const float boxRight = cx(kRowBoxRight + c.sxOff) - gw(4.0f);
         const float nameX = cx(c.hlLeft43 + 26.0f);
         const float srcColW = gfx::textWidth("Stock Wii SD", c.scale) + 12.0f * gfx::xScale();
         char titleBuf[56];
@@ -1371,7 +1371,7 @@ namespace replayVault {
                 gfx::text(durX, y, durBuf, rightCol, c.scale);
                 rightEdge = durX;
             }
-            float room = rightEdge - 10.0f - nameX;
+            float room = rightEdge - gw(10.0f) - nameX;
             if (room > 0.0f)
             {
                 drawFitText(nameX, y, titleBuf, nameCol, c.scale, room);
@@ -1386,16 +1386,45 @@ namespace replayVault {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
+    static float measureFooterBadgesW(float badgeH, const FooterBadgeItem* items, int count)
+    {
+        float xs = gfx::xScale();
+        float total = 0.0f;
+        for (int i = 0; i < count; i++)
+        {
+            const FooterBadgeItem& it = items[i];
+            bool dense = (it.flags & kBadgeDense) != 0;
+            bool micro = (it.flags & kBadgeMicro) != 0;
+            float cap = (dense || micro) ? kTypeMicro : kTypeMeta;
+            float sc = scaleForCap(cap);
+            float gwPx = gfx::textWidth(it.glyph, sc);
+            float lwPx = gfx::textWidth(it.label, sc);
+            bool round = (it.flags & kBadgeRound) != 0;
+            float bw = round ? (badgeH * xs) : (gwPx + (dense ? 12.0f : 18.0f) * xs);
+            float minW = (round ? badgeH : (badgeH + (micro ? 4.0f : 3.0f))) * xs;
+            if (bw < minW) bw = minW;
+            float gap = (dense ? 3.5f : ((it.flags & kBadgeTightGap) ? kFibTight : kFibGap)) * xs;
+            total += bw + gap + lwPx;
+            if (i + 1 < count)
+            {
+                float pad = (dense ? 5.5f
+                             : (micro ? 10.0f
+                                : ((it.flags & kBadgeWidePad) ? (kFibPad + kFibGap) : kFibPad)))
+                            * xs;
+                total += pad;
+            }
+        }
+        return total;
+    }
+
     static void drawStockStrip()
     {
         // Compact native-blending bottom-right control strip tucked cleanly in the
-        // dark bottom band below Brawl's ERASE / SD CARD / SEND icons (zero overlap
-        // and cleanly inside 5% CRT safe area in both 16:9 and 4:3).
-        const float stripTop = 436.0f;
+        // dark bottom band below Brawl's ERASE / SD CARD / SEND icons (inside 5% CRT
+        // safe area 432..456 and <= 606 in both 16:9 and 4:3).
+        const float stripTop = 432.0f;
         const float stripH = 24.0f;
-        const float right43 = 610.0f;
-        const float left43 = 358.0f;
-        drawSlantBar(left43, right43, stripTop, stripH, false, 0x121822E4u, 0x0B0F16ECu, kLabBorderColor);
+        const float right43 = 606.0f;
         const char* tkLabel = s_v->takeoverOn ? "Takeover: On" : "Takeover: Off";
         gfx::Rgba tkCol = s_v->takeoverOn ? kLabFocusGold : kLabMutedText;
         bool isWiiBasic = (s_v->controllerType == gfPadType::WIIMOTE || s_v->controllerType == gfPadType::NUNCHUK);
@@ -1403,10 +1432,22 @@ namespace replayVault {
         const char* zGlyph = isWiiBasic ? "-" : (isClassic ? "ZL/ZR" : "Z");
         gfx::Rgba zCol = (isWiiBasic || isClassic) ? kBtnLight : kBtnZ;
         const FooterBadgeItem items[2] = {
-            {zGlyph, tkLabel, zCol, isWiiBasic ? kBadgeRound : 0u, tkCol},
-            {isWiiBasic ? "+" : "Y", "SD Replays", kBtnLight, kBadgeRound, kText}
+            {zGlyph, tkLabel, zCol, static_cast<u8>((isWiiBasic ? kBadgeRound : 0u) | kBadgeTightGap), tkCol},
+            {isWiiBasic ? "+" : "Y", "SD Replays", kBtnLight, kBadgeRound | kBadgeTightGap, kText}
         };
-        drawFooterBadges(cx(left43 + 14.0f), stripTop + stripH * 0.5f, 15.0f, items, 2);
+        const float ms = menuScale();
+        const float slant = stripH * 0.445f; // matches drawSlantBar kStyleSlantTan
+        const float contentW = measureFooterBadgesW(15.0f, items, 2);
+        const float sidePadPx = gw(10.0f);
+        const float barW43 = (contentW + 2.0f * sidePadPx) / ms + 2.0f * (slant + 2.0f);
+        float left43 = right43 - barW43;
+        if (left43 < 34.0f)
+        {
+            left43 = 34.0f;
+        }
+        drawSlantBar(left43, right43, stripTop, stripH, false, 0x121822E4u, 0x0B0F16ECu, kLabBorderColor);
+        const float midX = (cx(left43) + cx(right43)) * 0.5f;
+        drawFooterBadges(midX - contentW * 0.5f, stripTop + stripH * 0.5f, 15.0f, items, 2);
     }
 
     static bool isDefaultPortTag(const char* tag, int portIdx)
@@ -1503,9 +1544,10 @@ namespace replayVault {
         stepPaneSlide(s_v->slideTick, 7, 1, sxOff, paneAlpha);
 
         static const float kBot = 434.0f;
-        static const float kFootTop = 398.0f;
+        static const float kFootTop = 395.0f;
         static const ModalFrame kFrame = {
-            kPanelLeft, kPanelRight, kPanelTop, kBot, kTitleBandBottom, kRowsBandBottom, kFootTop, 260.0f, 0x06080DC8u
+            kPanelLeft, kPanelRight, kPanelTop, kBot, kTitleBandBottom - kFibHair, kRowsBandBottom - kFibHair,
+            kFootTop, 260.0f, 0x06080DC8u
         };
         drawModalFrame(kFrame, "SD Replays", dy, alpha);
 
@@ -1526,7 +1568,7 @@ namespace replayVault {
             {
                 float pillW = gw(22.0f);
                 float lPillX = cx(412.0f);
-                float rPillX = cx(inR43 - kFibPad - 22.0f);
+                float rPillX = cx(inR43 - kFibPad) - pillW;
                 drawHeaderShoulderPills(lPillX, rPillX, hdrMid, pillW, 18.0f, s_v->controllerType);
                 char page[24];
                 snprintf(page, sizeof(page), "Page %d of %d", s_v->row / kPageRows + 1, pages);
@@ -1595,16 +1637,16 @@ namespace replayVault {
                                || s_v->entries[s_v->row].state == kStateUnread);
         if (rowPlayable)
         {
-            FooterBadgeItem playItem = {g.ok, "Play", kBtnA, kBadgeRound, kLabMutedText};
+            FooterBadgeItem playItem = {g.ok, "Play", kBtnA, kBadgeRound | kBadgeTightGap, kLabMutedText};
             foot[footN++] = playItem;
         }
-        FooterBadgeItem tkItem = {zGlyph, tkText, zCol, zFlags, tkCol};
+        FooterBadgeItem tkItem = {zGlyph, tkText, zCol, static_cast<u8>(zFlags | kBadgeTightGap), tkCol};
         foot[footN++] = tkItem;
-        FooterBadgeItem backItem = {g.back, "Back", kBtnB, kBadgeRound, kLabMutedText};
+        FooterBadgeItem backItem = {g.back, "Back", kBtnB, kBadgeRound | kBadgeTightGap, kLabMutedText};
         foot[footN++] = backItem;
         if (s_v->count > kPageRows)
         {
-            FooterBadgeItem pageItem = {g.pagePair, "Page", kBtnLight, 0, kLabMutedText};
+            FooterBadgeItem pageItem = {g.pagePair, "Page", kBtnLight, kBadgeTightGap, kLabMutedText};
             foot[footN++] = pageItem;
         }
         drawFooterBadges(fx, fy, 16.0f, foot, footN);

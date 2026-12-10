@@ -260,9 +260,11 @@ namespace style {
     void drawFrameBorder(float left43, float right43, float topY, float botY, float border, gfx::Rgba color)
     {
         float ms = menuScale();
-        float left = mapX(left43, ms);
-        float panelW = (right43 - left43) * ms;
-        float bx = border * ms;
+        float bx = border * gfx::xScale();
+        float inLeft = mapX(left43 + border, ms);
+        float inRight = mapX(right43 - border, ms);
+        float left = inLeft - bx;
+        float panelW = (inRight - inLeft) + 2.0f * bx;
         float inTop = topY + border;
         float inH = botY - topY - 2.0f * border;
         gfx::fillRect(left, topY, panelW, border, color);

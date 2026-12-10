@@ -1598,10 +1598,11 @@ namespace {
                 {
                     continue;
                 }
-                if (p.right + kBetween > q.x)
+                float minGap = kBetween * kAspects[a];
+                if (p.right + minGap > q.x)
                 {
                     misfit(kind, where, p.text, "%.1f units too wide: it meets \"%s\" on %s",
-                           p.right + kBetween - q.x, shown(q.text), kAspectNames[a]);
+                           p.right + minGap - q.x, shown(q.text), kAspectNames[a]);
                 }
             }
         }

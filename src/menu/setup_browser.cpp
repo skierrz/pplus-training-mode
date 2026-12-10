@@ -893,7 +893,7 @@ namespace setupBrowser {
     {
         const BrowserRowsCtx& c = *static_cast<const BrowserRowsCtx*>(rawCtx);
         float capOffset = (kRowBoxH - kRowCap) * 0.5f;
-        float boxRight = cx(kRowBoxRight + c.sxOff) - 4.0f;
+        float boxRight = cx(kRowBoxRight + c.sxOff) - gw(4.0f);
         float nameX = cx(c.hlLeft43 + 26.0f);
         char text[48];
         for (int idx = drawStart; idx < drawEnd; idx++)
@@ -932,7 +932,7 @@ namespace setupBrowser {
             float rightW = gfx::textWidth(right, c.scale);
             gfx::text(boxRight - rightW, y, right, rightColor, c.scale);
             // Keep the matchup name clear of the cursor triangle and date/duration column.
-            float room = boxRight - rightW - 9.0f - nameX;
+            float room = boxRight - rightW - gw(9.0f) - nameX;
             if (room > 0.0f)
             {
                 drawFitText(nameX, y, name, nameColor, c.scale, room);
@@ -975,7 +975,7 @@ namespace setupBrowser {
         {
             float pillW = gw(22.0f);
             float lPillX = cx(412.0f);
-            float rPillX = cx(inR43 - kFibPad - 22.0f);
+            float rPillX = cx(inR43 - kFibPad) - pillW;
             drawHeaderShoulderPills(lPillX, rPillX, hdrMid, pillW, 18.0f, s_controllerType);
 
             char page[20];
@@ -1024,25 +1024,25 @@ namespace setupBrowser {
         if (s_confirm)
         {
             const FooterBadgeItem foot[2] = {
-                {g.ok, "Delete", kBtnB, kBadgeRound, kLabMutedText},
-                {g.back, "Cancel", kBtnLight, kBadgeRound, kLabMutedText}
+                {g.ok, "Delete", kBtnB, kBadgeRound | kBadgeTightGap, kLabMutedText},
+                {g.back, "Cancel", kBtnLight, kBadgeRound | kBadgeTightGap, kLabMutedText}
             };
-            drawFooterBadges(fx, fy, 18.0f, foot, 2);
+            drawFooterBadges(fx, fy, 16.0f, foot, 2);
         }
         else if (s_count == 0)
         {
-            const FooterBadgeItem foot[1] = {{g.back, "Back", kBtnB, kBadgeRound, kLabMutedText}};
-            drawFooterBadges(fx, fy, 18.0f, foot, 1);
+            const FooterBadgeItem foot[1] = {{g.back, "Back", kBtnB, kBadgeRound | kBadgeTightGap, kLabMutedText}};
+            drawFooterBadges(fx, fy, 16.0f, foot, 1);
         }
         else
         {
             const FooterBadgeItem foot[4] = {
-                {g.ok, "Load", kBtnA, kBadgeRound, kLabMutedText},
-                {g.alt, "Delete", kBtnLight, kBadgeRound, kLabMutedText},
-                {g.back, "Back", kBtnB, kBadgeRound, kLabMutedText},
-                {g.pagePair, "Page", kBtnLight, 0, kLabMutedText}
+                {g.ok, "Load", kBtnA, kBadgeRound | kBadgeTightGap, kLabMutedText},
+                {g.alt, "Delete", kBtnLight, kBadgeRound | kBadgeTightGap, kLabMutedText},
+                {g.back, "Back", kBtnB, kBadgeRound | kBadgeTightGap, kLabMutedText},
+                {g.pagePair, "Page", kBtnLight, kBadgeTightGap, kLabMutedText}
             };
-            drawFooterBadges(fx, fy, 18.0f, foot, 4);
+            drawFooterBadges(fx, fy, 16.0f, foot, 4);
         }
     }
 #ifdef __MWERKS__

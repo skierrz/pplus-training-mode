@@ -126,12 +126,12 @@ namespace extra {
     static inline MiniCssLayout miniCssLayout(bool railMode)
     {
         MiniCssLayout lo;
-        lo.panelL = railMode ? 202.0f : 72.0f;
-        lo.panelR = railMode ? 582.0f : 558.0f;
-        lo.panelT = railMode ? 74.0f : 84.0f;
-        lo.panelB = 360.0f; // 6 px clean margin above kLabDescTop (366.0)
+        lo.panelL = railMode ? 207.0f : 77.0f;
+        lo.panelR = railMode ? 591.0f : 563.0f;
+        lo.panelT = railMode ? 73.0f : 95.0f;
+        lo.panelB = railMode ? 358.0f : 359.0f;
         lo.hdrH = 30.0f;
-        lo.gapX = 4.0f;
+        lo.gapX = 3.0f;
         lo.gapY = 3.0f;
         float padX = 10.0f;
         float padTop = 5.0f;
