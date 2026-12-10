@@ -1103,6 +1103,10 @@ namespace cpu {
                 {
                     main::extraPPlusRecoveryReset(player);
                 }
+                if (state == kIdle && !v.air)
+                {
+                    hits = 0;
+                }
             }
 
             // A cue that starts has this frame, whatever the state.

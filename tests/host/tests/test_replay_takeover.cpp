@@ -811,3 +811,27 @@ TEST(replay_takeover, sparse_ports_and_4p_savestate_retry_gate)
     CHECK(game::replaySavestateAllowed(core, 3));
     CHECK(!game::replaySavestateAllowed(core, 4));
 }
+
+TEST(replay_takeover, bridge_init_and_arm_preserve_vault_takeover_pref)
+{
+    u8 block[iface::kSettingsBlockSize];
+    memset(block, 0xA5, sizeof(block));
+
+    // Uninitialized block resets vaultTakeoverPref to 0 (no garbage preserved).
+    replay::bridgeInit(block);
+    CHECK_EQ(0, static_cast<int>(replay::bridgeVaultTakeoverPref(block)));
+
+    // Once set, arming SD .brep and clearing it must preserve the Vault toggle.
+    replay::bridgeSetVaultTakeoverPref(block, true);
+    CHECK_EQ(2, static_cast<int>(replay::bridgeVaultTakeoverPref(block)));
+
+    replay::ExternalReplayBridge* b = replay::bridgeIn(block);
+    CHECK(b != NULL);
+    replay::bridgeArmSdBrep(*b, 0x90123400u, 1200u, 2u);
+    CHECK(replay::bridgeSdBrepArmed(block));
+    CHECK_EQ(2, static_cast<int>(replay::bridgeVaultTakeoverPref(block)));
+
+    replay::bridgeClearSdBrep(block);
+    CHECK(!replay::bridgeSdBrepArmed(block));
+    CHECK_EQ(2, static_cast<int>(replay::bridgeVaultTakeoverPref(block)));
+}

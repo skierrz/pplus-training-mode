@@ -201,10 +201,14 @@ namespace replay {
         {
             return;
         }
+        u8 savedPref = (b->magic == kBridgeMagic && b->version == kBridgeVersion && b->size == kBridgeSize)
+                           ? b->vaultTakeoverPref
+                           : 0u;
         memset(b, 0, sizeof(*b));
         b->magic = kBridgeMagic;
         b->version = static_cast<u16>(kBridgeVersion);
         b->size = static_cast<u16>(kBridgeSize);
+        b->vaultTakeoverPref = savedPref;
     }
 
     // Console-native SD .brep launch handoff allocated in Heaps::Network by
@@ -297,6 +301,9 @@ namespace replay {
 
     static inline void bridgeArmSdBrep(ExternalReplayBridge& b, u32 handoffAddr, u32 totalFrames, u8 activePlayers)
     {
+        u8 savedPref = (b.magic == kBridgeMagic && b.version == kBridgeVersion && b.size == kBridgeSize)
+                           ? b.vaultTakeoverPref
+                           : 0u;
         memset(&b, 0, sizeof(b));
         u32 fl = kFlagOfflinePlayback | kFlagNetplayInactive | kFlagSliceSupported | kFlagSdBrep;
         b.magic = kBridgeMagic;
@@ -307,6 +314,7 @@ namespace replay {
         b.totalFrames = totalFrames;
         b.activePlayers = activePlayers;
         b.hostCmd = static_cast<u8>(kAckWatching);
+        b.vaultTakeoverPref = savedPref;
         b.pad0 = handoffAddr;
         b.pad1 = kSdBrepMagic;
         b.headerCrc = bridgeHeaderCrc(fl, static_cast<u8>(kSrcSdBrep), totalFrames);

@@ -362,11 +362,16 @@ namespace savestate {
             return;
         }
         const u32* vtable = reinterpret_cast<const u32*>(game::wordAt(m->m_soundModule, 0));
-        if (!game::isRam(vtable) || !game::isRam(reinterpret_cast<void*>(vtable[kStopStatusSeSlot])))
+        if (!game::isRamWord(vtable, kStopStatusSeSlot * 4u))
         {
             return;
         }
         const u32* code = reinterpret_cast<const u32*>(vtable[kStopStatusSeSlot]);
+        if ((reinterpret_cast<u32>(code) & 3u) != 0u
+            || !game::isRamSpan(reinterpret_cast<u32>(code), sizeof(kStopStatusSeCode)))
+        {
+            return;
+        }
         for (u32 i = 0; i < sizeof(kStopStatusSeCode) / sizeof(kStopStatusSeCode[0]); i++)
         {
             if (code[i] != kStopStatusSeCode[i])

@@ -993,13 +993,14 @@ namespace game {
                 return false;
             }
             const ReplayKeyframeEntry& kf = core.keyframes.entries[s_net->lastWatchCursorIdx];
-            if (kf.valid == 0u || !savestate::restoreDirect(kf.savestateSlot))
+            if (kf.valid == 0u || s_net->brepKfFileOff[s_net->lastWatchCursorIdx] == 0u
+                || !savestate::restoreDirect(kf.savestateSlot)
+                || !extra::brepPlayerRestoreCursor(s_net->brepKfFileOff[s_net->lastWatchCursorIdx],
+                                                   s_net->brepKfReplayIdx[s_net->lastWatchCursorIdx]))
             {
                 replaySetNotice(core, kReplayNoticeNoKeyframe);
                 return false;
             }
-            extra::brepPlayerRestoreCursor(s_net->brepKfFileOff[s_net->lastWatchCursorIdx],
-                                           s_net->brepKfReplayIdx[s_net->lastWatchCursorIdx]);
             releaseSliceStorageIfMine();
             restorePadConfigIfSaved();
             extra::brepPlayerSetWatching(true);

@@ -90,9 +90,7 @@ namespace stub {
             bootTok->bridgePtr = bridgeAddr;
         }
         TM_LOG("v" TM_VERSION " loaded%s (TMRB %08x)\n", extPlaybackBoot ? " [ext-playback]" : "", bridgeAddr);
-        bool renderOk = installRenderHook(api);
-        bool padsOk = installPadHooks(api);
-        if (renderOk && padsOk && installSceneHooks(api))
+        if (installSceneHooks(api) && installRenderHook(api) && installPadHooks(api))
         {
             installInputHook(api);
             installCursorHook(api);
