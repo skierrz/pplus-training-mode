@@ -556,6 +556,14 @@ TEST(brep_and_bin, info_setp_json_tasks_and_sd_brep_bridge)
     CHECK(!replay::bridgeSdBrepArmed(block));
     CHECK(!replay::bridgeOfflinePlaybackArmed(block));
 
+    // Session-scoped Vault Takeover preference persists in block before Training init.
+    CHECK_EQ(0u, replay::bridgeVaultTakeoverPref(block));
+    replay::bridgeSetVaultTakeoverPref(block, false);
+    CHECK_EQ(1u, replay::bridgeVaultTakeoverPref(block));
+    CHECK_EQ(1u, block[block::kReplayBridge + 0x36]);
+    replay::bridgeSetVaultTakeoverPref(block, true);
+    CHECK_EQ(2u, replay::bridgeVaultTakeoverPref(block));
+
     // Native Brawl-style mid-replay desync dialog state machine.
     game::ReplayTakeoverCore core;
     game::replayCoreReset(core, true, game::kReplaySrcSdBrep);

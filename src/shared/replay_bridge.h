@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stddef.h>
 #include <string.h>
 #include <types.h>
 
@@ -103,11 +104,13 @@ namespace replay {
         u16 sliceCount;      // +0x32: frames written by host into sliceBufAddr
         u8 sliceOpponent;    // +0x34: opponent player index (0..3)
         u8 activePlayers;    // +0x35: bitmask of active fighters
-        u16 reserved;        // +0x36
+        u8 vaultTakeoverPref;// +0x36: first-boot Vault Takeover pref (0=unset, 1=Off, 2=On)
+        u8 reserved1;        // +0x37
         u32 pad0;            // +0x38
         u32 pad1;            // +0x3C
     };
     TM_STATIC_ASSERT(sizeof(ExternalReplayBridge) == kBridgeSize, tm_external_replay_bridge_64b);
+    TM_STATIC_ASSERT(offsetof(ExternalReplayBridge, vaultTakeoverPref) == 0x36u, tm_bridge_vault_pref_off_36);
     TM_STATIC_ASSERT(block::kReplayBridgeEnd - block::kReplayBridge >= kBridgeSize, tm_bridge_fits_block);
 
 #if defined(__MWERKS__) && defined(TM_MODULE_STUB)
@@ -172,6 +175,23 @@ namespace replay {
     static inline const ExternalReplayBridge* bridgeIn(const u8* block)
     {
         return block != NULL ? reinterpret_cast<const ExternalReplayBridge*>(block + block::kReplayBridge) : NULL;
+    }
+
+    // Session-scoped Vault Takeover toggle preference for first-boot before
+    // Training initializes main::Settings in the stub block (0=unset, 1=Off, 2=On).
+    static inline void bridgeSetVaultTakeoverPref(u8* block, bool on)
+    {
+        ExternalReplayBridge* b = bridgeIn(block);
+        if (b != NULL)
+        {
+            b->vaultTakeoverPref = on ? 2u : 1u;
+        }
+    }
+
+    static inline u8 bridgeVaultTakeoverPref(const u8* block)
+    {
+        const ExternalReplayBridge* b = bridgeIn(block);
+        return b != NULL ? b->vaultTakeoverPref : 0u;
     }
 
     static inline void bridgeInit(u8* block)

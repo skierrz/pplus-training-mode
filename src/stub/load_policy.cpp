@@ -120,7 +120,7 @@ namespace policy {
             bool setOk = settingsHeaderValid(block);
             if (strcmp(seq, "sqReplay") == 0)
             {
-                if (!vsMode || (!sdBrepArmed && setOk && block[block::kReplayTakeoverOffset] == 0))
+                if (!vsMode || (!sdBrepArmed && ((setOk ? block[block::kReplayTakeoverOffset] : (block[block::kReplayBridge + 0x36] != 1u)) == 0)))
                 {
                     return kPlanNone;
                 }

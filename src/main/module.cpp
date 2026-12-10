@@ -369,7 +369,8 @@ namespace main {
         }
         s_iface = iface;
         bool isReplay = game::sequenceIs("sqReplay")
-                        || (game::sequenceIs("sqVsMelee") && replay::bridgeOfflinePlaybackArmed(block));
+                        || (game::sequenceIs("sqVsMelee") && replay::bridgeOfflinePlaybackArmed(block)
+                            && !replay::bridgeSdBrepArmed(block));
         s_sessionMode = isReplay ? kSessionReplay : (game::trainingGameMode() ? kSessionTraining : kSessionVsReadOnly);
         s_vsPrevRan = false;
 #ifdef __MWERKS__

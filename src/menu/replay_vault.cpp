@@ -682,6 +682,10 @@ namespace replayVault {
         {
             s_v->takeoverOn = (block[block::kReplayTakeoverOffset] != 0);
         }
+        else if (replay::bridgeVaultTakeoverPref(block) != 0u)
+        {
+            s_v->takeoverOn = (replay::bridgeVaultTakeoverPref(block) == 2u);
+        }
         storage::DualSlotLoad res;
         s_v->settingsDriver.load(kSettingsSpec, res);
         s_v->cardSlot = res.nextSlot;
@@ -697,7 +701,7 @@ namespace replayVault {
                 memcpy(s_v->cardBuf, res.buf, res.size);
                 s_v->cardSize = res.size;
                 s_v->hasCard = true;
-                if (!policy::settingsHeaderValid(block))
+                if (!policy::settingsHeaderValid(block) && replay::bridgeVaultTakeoverPref(block) == 0u)
                 {
                     u32 tableOff = sizeof(storage::FileHeader) + sizeof(storage::SettingsHead);
                     const storage::AreaEntry* areas =
@@ -721,6 +725,7 @@ namespace replayVault {
             }
         }
         storage::freeReadBuffer(res.buf, storage::kOk, 0);
+        replay::bridgeSetVaultTakeoverPref(block, s_v->takeoverOn);
     }
 
     static void toggleTakeover()
@@ -730,6 +735,7 @@ namespace replayVault {
         sound(game::kSoundConfirm);
         u8 val = s_v->takeoverOn ? 1u : 0u;
         u8* block = services().settings();
+        replay::bridgeSetVaultTakeoverPref(block, s_v->takeoverOn);
         if (policy::settingsHeaderValid(block))
         {
             block[block::kReplayTakeoverOffset] = val;
