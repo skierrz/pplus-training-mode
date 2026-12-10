@@ -311,8 +311,8 @@ GEN_FILES := $(GEN_DIR)/psa_opcodes_data.inc \
 
 PAGE_GEN_INPUTS := $(filter-out src/main/ui/pages/page_strings.cpp,$(sort $(wildcard src/main/ui/pages/*.cpp))) \
                    src/main/ui/pages/pages.h src/main/ui/pages/cpu_rows.h
-MENU_GEN_INPUTS := src/menu/drill_list.cpp src/menu/osd_quick.cpp src/menu/names.cpp \
-                   src/menu/browser.cpp src/common/credits_modal.h
+MENU_GEN_INPUTS := src/menu/mode_select.cpp src/menu/quick_setup.cpp src/menu/names.cpp \
+                   src/menu/setup_browser.cpp src/common/credits_modal.h
 
 all: $(GEN_FILES) $(BUILT_REL)
 

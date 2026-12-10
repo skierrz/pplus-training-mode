@@ -1,4 +1,4 @@
-#include "menu/drill_list.h"
+#include "menu/mode_select.h"
 
 #include <cstdio>
 #include <gf/gf_pad_status.h>
@@ -13,12 +13,12 @@
 #include "main/gfx/text.h"
 #include "main/ui/hud_layout.h"
 #include "main/ui/style.h"
-#include "menu/browser.h"
+#include "menu/setup_browser.h"
 #include "menu/game/select.h"
 #include "menu/game/training.h"
 #include "menu/menu_strings.h"
 #include "menu/menu_ui.h"
-#include "menu/osd_quick.h"
+#include "menu/quick_setup.h"
 #include "menu/session.h"
 #include "menu/sound.h"
 #include "shared/drill_session.h"
@@ -29,19 +29,9 @@
 #include "shared/telemetry.h"
 #include "shared/version.h"
 
-#ifndef TM_STAGE4C
-#define TM_STAGE4C 1
-#endif
-#ifndef TM_BOOT_CANCEL_ENDURANCE
-#define TM_BOOT_CANCEL_ENDURANCE TM_STAGE4C
-#endif
-#ifndef TM_BOOT_EXTRA_CHALLENGES
-#define TM_BOOT_EXTRA_CHALLENGES TM_STAGE4C
-#endif
-
 namespace tm {
 namespace menu {
-namespace list {
+namespace modeSelect {
     enum {
         kPorts = iface::kPadCount, // 0-3 GameCube, 4-7 Wii
         kStickDeadZone = 40,
@@ -51,7 +41,7 @@ namespace list {
         kBHoldFrames = 14 // hold >= 14f closes Boot Menu and forwards B to Brawl's native CSS BACK gauge
     };
     static const u32 kAllButtons = 0xFFFFFFFFu;
-    TM_STATIC_ASSERT(-kStickDeadZone < 0, tm_drill_list_stick_deadzone_signed);
+    TM_STATIC_ASSERT(-kStickDeadZone < 0, tm_mode_select_stick_deadzone_signed);
 
     enum LauncherRowKind {
         kRowLab,
@@ -100,10 +90,10 @@ namespace list {
         kIdxSlideOff,
         kIdxGrabDefense,
         kIdxMultiHitSdi,
-        kIdxFloatHover,
-        kIdxFloorhug,
-        kIdxComboBreakRush,
-        kIdxFootstoolAgt,
+        kIdxFloatDjc,
+        kIdxCrouchCancel,
+        kIdxBreakTargets,
+        kIdxFootstool,
         kIdxItemTraining,
         kIdxQuickSetup,
         kIdxSavedSetups,
@@ -176,7 +166,7 @@ namespace list {
                 "the CPU attacks from below.",
                 "DI off the edge to act sooner.",
                 "Platform Stage", "Presets", "D-Pad Left / Right: Side"),
-        TM_LROW(GrabEscape, "Grab Defense", kRowScenario, extra::kScenarioGrabEscape,
+        TM_LROW(GrabDefense, "Grab Defense", kRowScenario, extra::kScenarioGrabEscape,
                 "Mash out of CPU grabs with live",
                 "efficiency or drill throw DI",
                 "and your own throw timings.",
@@ -186,22 +176,22 @@ namespace list {
                 "survival setups against iconic",
                 "P+ combos and kill confirms.",
                 "2P Drill", "Presets", "D-Pad Left / Right: Side"),
-        TM_LROW(HoverFloat, "Float & DJC", kRowSkillDrill, drills::kDrillHoverFloat,
+        TM_LROW(FloatDjc, "Float & DJC", kRowSkillDrill, drills::kDrillHoverFloat,
                 "Practice Peach & Ganon Floats,",
                 "Mewtwo Hovers, and Double-Jump",
                 "Cancels (DJC).",
                 "6 Float / DJC Cast", "Free / 10 / 20", "L + D-Pad Up: Free / 10 / 20"),
-        TM_LROW(Floorhug, "Crouch Cancel", kRowScenario, extra::kScenarioFloorhug,
+        TM_LROW(CrouchCancel, "Crouch Cancel", kRowScenario, extra::kScenarioFloorhug,
                 "Hold down through grounded",
                 "pokes and punish back with",
                 "fast reversals.",
                 "2P Drill", "Presets", "D-Pad Left / Right: Side"),
-        TM_LROW(ComboBreakRush, "Break the Targets!", kRowSkillDrill, drills::kDrillComboBreakRush,
+        TM_LROW(BreakTargets, "Break the Targets!", kRowSkillDrill, drills::kDrillComboBreakRush,
                 "Break targets across the stage",
                 "for x1-x8 chains in Timed or",
                 "Free Practice mode.",
                 "1P Solo", "Target Chains", "Start: Mode, Camera & Restart"),
-        TM_LROW(FootstoolAgt, "Footstool", kRowSkillDrill, drills::kDrillFootstoolAgt,
+        TM_LROW(Footstool, "Footstool", kRowSkillDrill, drills::kDrillFootstoolAgt,
                 "Practice footstool setups and",
                 "jab-lock follow-ups on any",
                 "fighter.",
@@ -233,17 +223,17 @@ namespace list {
     static const u8 kAllModesIndices[] = {
         kIdxLab,         kIdxReplays,        kIdxComboLab,    kIdxTechchase,     kIdxEdgeguard,
         kIdxShieldPressure, kIdxLCancel,     kIdxWavedash,    kIdxLedgedash,     kIdxPowershield,
-        kIdxComboBreakRush, kIdxShieldDrop,  kIdxLedgetech,   kIdxSlideOff,      kIdxGrabDefense,
-        kIdxMultiHitSdi, kIdxFloorhug,       kIdxFloatHover,  kIdxFootstoolAgt,  kIdxItemTraining,
+        kIdxBreakTargets, kIdxShieldDrop,  kIdxLedgetech,   kIdxSlideOff,      kIdxGrabDefense,
+        kIdxMultiHitSdi, kIdxCrouchCancel,       kIdxFloatDjc,  kIdxFootstool,  kIdxItemTraining,
         kIdxQuickSetup,  kIdxSavedSetups,    kIdxCredits
     };
     static const u8 kScenariosIndices[] = {
         kIdxComboLab,  kIdxTechchase,   kIdxEdgeguard, kIdxShieldPressure, kIdxShieldDrop,
-        kIdxLedgetech, kIdxSlideOff,    kIdxGrabDefense, kIdxMultiHitSdi,  kIdxFloorhug
+        kIdxLedgetech, kIdxSlideOff,    kIdxGrabDefense, kIdxMultiHitSdi,  kIdxCrouchCancel
     };
     static const u8 kTechArcadeIndices[] = {
-        kIdxLCancel, kIdxWavedash, kIdxLedgedash, kIdxPowershield, kIdxFloatHover, kIdxFootstoolAgt,
-        kIdxItemTraining, kIdxComboBreakRush
+        kIdxLCancel, kIdxWavedash, kIdxLedgedash, kIdxPowershield, kIdxFloatDjc, kIdxFootstool,
+        kIdxItemTraining, kIdxBreakTargets
     };
 
 #ifdef __MWERKS__
@@ -648,14 +638,14 @@ namespace list {
         if (r.kind == kRowQuickSetup)
         {
             sound(game::kSoundConfirm);
-            osdQuick::open(s_owner, type);
+            quickSetup::open(s_owner, type);
             resetWaitRelease();
             return;
         }
         if (r.kind == kRowBrowser)
         {
             sound(game::kSoundConfirm);
-            browser::open(s_owner, type);
+            setupBrowser::open(s_owner, type);
             resetWaitRelease();
             return;
         }
@@ -730,13 +720,13 @@ namespace list {
                 if (s_sys[s_owner].type != oldType)
                 {
                         }
-                if (browser::isOpen())
+                if (setupBrowser::isOpen())
                 {
-                    browser::setControllerType(s_sys[s_owner].type);
+                    setupBrowser::setControllerType(s_sys[s_owner].type);
                 }
-                if (osdQuick::isOpen())
+                if (quickSetup::isOpen())
                 {
-                    osdQuick::setControllerType(s_sys[s_owner].type);
+                    quickSetup::setControllerType(s_sys[s_owner].type);
                 }
                 if (s_credits.open)
                 {
@@ -747,14 +737,14 @@ namespace list {
             }
         }
         const Raw& in = s_sys[s_owner];
-        if (browser::isOpen())
+        if (setupBrowser::isOpen())
         {
-            if (!browser::pendingStart() && (!in.connected || s_waitRelease[s_owner]))
+            if (!setupBrowser::pendingStart() && (!in.connected || s_waitRelease[s_owner]))
             {
                 return;
             }
-            browser::Input bi = {in.held, in.pressed, in.stickX, in.stickY, in.type};
-            browser::step(s_owner, bi, s_starting);
+            setupBrowser::Input bi = {in.held, in.pressed, in.stickX, in.stickY, in.type};
+            setupBrowser::step(s_owner, bi, s_starting);
             if (s_starting)
             {
                 session().pendingScenario = 0;
@@ -762,7 +752,7 @@ namespace list {
                 session().labChosen = 0;
                 remember();
             }
-            else if (!browser::isOpen())
+            else if (!setupBrowser::isOpen())
             {
                 s_anim.modalExitTick = 4;
                 s_anim.slideX = -10.0f;
@@ -771,15 +761,15 @@ namespace list {
                 }
             return;
         }
-        if (osdQuick::isOpen())
+        if (quickSetup::isOpen())
         {
             if (!in.connected || s_waitRelease[s_owner])
             {
                 return;
             }
-            osdQuick::Input oi = {in.held, in.pressed, in.stickX, in.stickY, in.type};
-            osdQuick::step(s_owner, oi);
-            if (!osdQuick::isOpen())
+            quickSetup::Input oi = {in.held, in.pressed, in.stickX, in.stickY, in.type};
+            quickSetup::step(s_owner, oi);
+            if (!quickSetup::isOpen())
             {
                 s_anim.modalExitTick = 4;
                 s_anim.slideX = -10.0f;
@@ -923,13 +913,13 @@ namespace list {
                 s_releaseMask[i] = 0;
                 if (i == s_owner)
                 {
-                            if (browser::isOpen())
+                            if (setupBrowser::isOpen())
                     {
-                        browser::setControllerType(type);
+                        setupBrowser::setControllerType(type);
                     }
-                    if (osdQuick::isOpen())
+                    if (quickSetup::isOpen())
                     {
-                        osdQuick::setControllerType(type);
+                        quickSetup::setControllerType(type);
                     }
                     if (s_credits.open)
                     {
@@ -1259,7 +1249,7 @@ namespace list {
             gfx::fillRect(contentX, div1Y, contentW, kFibHair, kRowEdge);
 
             char osdBuf[16];
-            bool osdOn = osdQuick::osdSummaryText(osdBuf, sizeof(osdBuf));
+            bool osdOn = quickSetup::osdSummaryText(osdBuf, sizeof(osdBuf));
             u16 maxCombo = drills::getOverallBest(&session(), drills::kBestSlotMaxCombo);
             char comboBuf[16];
             formatBest(comboBuf, sizeof(comboBuf), maxCombo);
@@ -1510,8 +1500,8 @@ namespace list {
 
     void onRender(u32)
     {
-        browser::update();
-        osdQuick::update();
+        setupBrowser::update();
+        quickSetup::update();
         select::update();
         if (!s_open && !s_starting)
         {
@@ -1532,13 +1522,13 @@ namespace list {
         }
         gfx::setWidescreen(training::widescreen());
         gfx::begin();
-        if (browser::isOpen())
+        if (setupBrowser::isOpen())
         {
-            browser::draw();
+            setupBrowser::draw();
         }
-        else if (osdQuick::isOpen())
+        else if (quickSetup::isOpen())
         {
-            osdQuick::draw();
+            quickSetup::draw();
         }
         else if (common::creditsModalVisible(s_credits))
         {
@@ -1575,8 +1565,8 @@ namespace list {
         s_test.reserved = 0;
         TM_LOG("drills: test block at %08x\n", &s_test);
 #endif
-        browser::attach();
-        osdQuick::attach();
+        setupBrowser::attach();
+        quickSetup::attach();
         for (int i = 0; i < kPorts; i++)
         {
             s_sys[i].held = 0;
@@ -1628,8 +1618,8 @@ namespace list {
             session().pendingScenario = 0;
             session().matchRan = 0;
         }
-        osdQuick::detach();
-        browser::detach();
+        quickSetup::detach();
+        setupBrowser::detach();
         common::creditsModalReset(s_credits);
         TM_LOG("drills: detached, exit code %d\n", code);
         s_open = false;

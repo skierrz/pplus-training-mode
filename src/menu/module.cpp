@@ -5,7 +5,7 @@
 #include <types.h>
 
 #include "menu/bests_file.h"
-#include "menu/drill_list.h"
+#include "menu/mode_select.h"
 #include "menu/menu_strings.h"
 #include "menu/replay_vault.h"
 #include "menu/services.h"
@@ -45,7 +45,7 @@ namespace menu {
     static void onRender(u32 call)
     {
         bests::update();
-        list::onRender(call);
+        modeSelect::onRender(call);
     }
 
     static bool attach(iface::Interface* iface)
@@ -81,9 +81,9 @@ namespace menu {
         }
         else
         {
-            list::attach();
+            modeSelect::attach();
             iface->callbacks.render = onRender;
-            iface->callbacks.pads = list::onPads;
+            iface->callbacks.pads = modeSelect::onPads;
         }
         return true;
     }
@@ -97,7 +97,7 @@ namespace menu {
         }
         else
         {
-            list::detach();
+            modeSelect::detach();
             // A bests write in flight uses this module's memory: wait it out.
             bests::detach();
         }

@@ -31,7 +31,7 @@
 #include "main/ui/osd_place.h"
 #include "main/ui/pages/pages.h"
 #include "menu/bests_file.h"
-#include "menu/osd_quick.h"
+#include "menu/quick_setup.h"
 #include "menu/session.h"
 #include "shared/brres_dict.h"
 #include "shared/game/menu_sound.h"

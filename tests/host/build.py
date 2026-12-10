@@ -46,7 +46,7 @@ OUT = os.path.join(ROOT, "build", "host")
 # in sources that are not here is answered by tests/host/host/fakes.cpp.
 # src/extra/frame_data.cpp is not in this list because its test includes it
 # (tests/host/tests/test_frame_data.cpp), to reach its file-local functions;
-# src/main/ui/osd.cpp, src/menu/drill_list.cpp and src/menu/browser.cpp are
+# src/main/ui/osd.cpp, src/menu/mode_select.cpp and src/menu/setup_browser.cpp are
 # included by tests/host/tests/test_text_fit.cpp for the same reason.
 MOD_SOURCES = [
     "extra/attack_editor.cpp",
@@ -99,7 +99,7 @@ MOD_SOURCES = [
     "menu/menu_ui.cpp",
     "menu/names.cpp",
     "menu/bests_file.cpp",
-    "menu/osd_quick.cpp",
+    "menu/quick_setup.cpp",
     "menu/session.cpp",
     "shared/game/build_profile.cpp",
     "shared/game/code_probe.cpp",

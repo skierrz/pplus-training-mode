@@ -124,9 +124,9 @@ WALKED_FILES = {
     "extra/pplus_tech_tracker_core.h",
     "extra/psa_opcodes.cpp",
     "extra/input_viewer.cpp",
-    "menu/drill_list.cpp",
+    "menu/mode_select.cpp",
     "menu/menu_ui.cpp",
-    "menu/osd_quick.cpp",
+    "menu/quick_setup.cpp",
     "menu/names.cpp",
 }
 
@@ -967,7 +967,7 @@ def drill_hud_cpp(c, src):
 
 
 CUSTOM_HANDLERS = {
-    "menu/browser.cpp": browser,
+    "menu/setup_browser.cpp": browser,
     "extra/drill_hud_core.h": drill_hud_core_h,
     "extra/drill_hud.cpp": drill_hud_cpp,
 }

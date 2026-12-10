@@ -20,7 +20,7 @@
 #include "main/ui/pages/scenarios.h"
 #include "main/ui/suggested_osds.h"
 #include "menu/bests_file.h"
-#include "menu/osd_quick.h"
+#include "menu/quick_setup.h"
 #include "menu/session.h"
 #include "shared/per_char_bests.h"
 
@@ -832,15 +832,15 @@ TEST(settings_reset, sensible_defaults_contract)
     CHECK_EQ(0, static_cast<int>(s.techInvis.mode));
 
     // 5. Boot Menu Quick Setup defaults match in-match Lab defaults byte-for-byte.
-    menu::osdQuick::QuickSetupData qd;
-    menu::osdQuick::defaultQuickSetupData(qd);
+    menu::quickSetup::QuickSetupData qd;
+    menu::quickSetup::defaultQuickSetupData(qd);
     CHECK_BYTES("osdQuick general parity", &s.general, &qd.general, sizeof(s.general));
     CHECK_BYTES("osdQuick display parity", &s.display, &qd.display, sizeof(s.display));
     CHECK_BYTES("osdQuick osd parity", &s.osd, &qd.osd, sizeof(s.osd));
     CHECK_EQ(static_cast<int>(s.cpu.options.techTrackerOsd), static_cast<int>(qd.techTrackerOsd));
 
     main::CpuSettings qCpu;
-    menu::osdQuick::defaultCpuSettings(qCpu);
+    menu::quickSetup::defaultCpuSettings(qCpu);
     CHECK_BYTES("osdQuick cpu parity", &s.cpu, &qCpu, sizeof(s.cpu));
 
     // 6. Sensible defaults contract for new display / OSD / replay features:

@@ -2,8 +2,8 @@
 """Generates Canonical Huffman + LZSS compressed Wii menu strings.
 
 Single source of truth: parses canonical host-side string tables directly from:
-  - src/menu/drill_list.cpp (kAllRows, kSections, kScenTags, kDrillTags)
-  - src/menu/osd_quick.cpp  (choice labels, row names, help strings, status notes)
+  - src/menu/mode_select.cpp (kAllRows, kSections, kScenTags, kDrillTags)
+  - src/menu/quick_setup.cpp  (choice labels, row names, help strings, status notes)
   - src/menu/names.cpp      (kCharacters, kStages)
 so Wii compressed strings and host tables can never drift. Run with --check in check-host.
 """
@@ -171,7 +171,7 @@ def _parse_single_c_string(src: str, var_name: str) -> str:
     return _unescape_c_str(m.group(1))
 
 
-def _parse_drill_list(path: pathlib.Path) -> list[tuple[str, bytes]]:
+def _parse_mode_select(path: pathlib.Path) -> list[tuple[str, bytes]]:
     src = _strip_disabled_boot_blocks(path.read_text(encoding="utf-8"))
     entries: list[tuple[str, bytes]] = []
 
@@ -208,7 +208,7 @@ def _parse_drill_list(path: pathlib.Path) -> list[tuple[str, bytes]]:
     return entries
 
 
-def _parse_osd_quick(path: pathlib.Path) -> list[tuple[str, bytes]]:
+def _parse_quick_setup(path: pathlib.Path) -> list[tuple[str, bytes]]:
     src = path.read_text(encoding="utf-8")
     entries: list[tuple[str, bytes]] = []
 
@@ -312,12 +312,12 @@ def _parse_credits(path: pathlib.Path) -> tuple[str, bytes]:
 
 def generate() -> tuple[str, str, int, int]:
     entries: list[tuple[str, bytes]] = []
-    entries += _parse_drill_list(MENU_DIR / "drill_list.cpp")
-    entries += _parse_osd_quick(MENU_DIR / "osd_quick.cpp")
+    entries += _parse_mode_select(MENU_DIR / "mode_select.cpp")
+    entries += _parse_quick_setup(MENU_DIR / "quick_setup.cpp")
     name_entries, char_count, stage_kinds = _parse_names(MENU_DIR / "names.cpp")
     entries += name_entries
     entries.append(_parse_credits(CREDITS_H))
-    entries.append(("browser", _pack_strings(_parse_c_string_array((MENU_DIR / "browser.cpp").read_text(encoding="utf-8"), "kBrowserText"))))
+    entries.append(("browser", _pack_strings(_parse_c_string_array((MENU_DIR / "setup_browser.cpp").read_text(encoding="utf-8"), "kBrowserText"))))
 
     blob = bytearray()
     offsets: list[tuple[str, int]] = []

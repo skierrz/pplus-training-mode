@@ -526,7 +526,7 @@ namespace style {
             return a.scrollY;
         }
         float d = targetY - a.scrollY;
-        // Cap large page-flip jumps (e.g. L/R in Recordings Browser) to ~3 rows of travel so scroll settles cleanly.
+        // Cap large page-flip jumps (e.g. L/R in Saved Lab Setups) to ~3 rows of travel so scroll settles cleanly.
         if (d > 78.0f)
         {
             a.scrollY = targetY - 78.0f;

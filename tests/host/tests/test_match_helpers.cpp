@@ -536,11 +536,11 @@ TEST(names, menu_strings_roundtrip_and_detached_safety)
         CHECK_STR(menu::stageName(menu::kMenuStageKinds[i]), menu::menuStrNth(menu::kMs_stages, i));
     }
 
-    // Spot-check drill_list rows, sections, tags, and osd_quick tables.
+    // Spot-check mode_select rows, sections, tags, and quick_setup tables.
     CHECK_STR("Training Lab", menu::menuStr(menu::kMs_row_Lab));
     CHECK_STR("", menu::menuStrNth(menu::kMs_row_Lab, 6));
-    CHECK_STR("Crouch Cancel", menu::menuStr(menu::kMs_row_Floorhug));
-    CHECK_STR("2P Drill", menu::menuStrNth(menu::kMs_row_Floorhug, 4));
+    CHECK_STR("Crouch Cancel", menu::menuStr(menu::kMs_row_CrouchCancel));
+    CHECK_STR("2P Drill", menu::menuStrNth(menu::kMs_row_CrouchCancel, 4));
     CHECK_STR("Tech & Arcade", menu::menuStrNth(menu::kMs_sections, 2));
     CHECK_STR("TRAINING LAB", menu::menuStr(menu::kMs_scenTags));
     CHECK_STR("BREAK THE TARGETS!", menu::menuStrNth(menu::kMs_drillTags, 17));

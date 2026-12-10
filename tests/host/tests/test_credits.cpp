@@ -14,7 +14,7 @@
 #include "main/settings.h"
 #include "main/ui/lab_menu.h"
 #include "main/ui/menu.h"
-#include "menu/drill_list.h"
+#include "menu/mode_select.h"
 #include "shared/game/menu_sound.h"
 #include "shared/game/pad_bits.h"
 #include "shared/interface.h"
@@ -311,34 +311,34 @@ TEST(credits, lab_menu_utility_row_and_boot_menu_shortcut)
     host::fakes::setMenuPort(0);
     host::fakes::setTrainingSelectRunning(true);
     host::log::clear();
-    menu::list::attach();
+    menu::modeSelect::attach();
     CHECK(host::log::contains("drills: list opened"));
 
     // Neutral clears wait-release.
-    menu::list::onPads(iface::kPadsSystem, pads);
+    menu::modeSelect::onPads(iface::kPadsSystem, pads);
     // Z must not jump to Credits.
     pads[0].m_buttonsCurrentFrame.bits = game::kPadZ;
-    menu::list::onPads(iface::kPadsSystem, pads);
+    menu::modeSelect::onPads(iface::kPadsSystem, pads);
     CHECK(!host::log::contains("drills: credits opened"));
     pads[0].m_buttonsCurrentFrame.bits = 0;
-    menu::list::onPads(iface::kPadsSystem, pads);
+    menu::modeSelect::onPads(iface::kPadsSystem, pads);
     // Navigate down 22 rows in All Modes to Credits and press A.
     for (int i = 0; i < 22; i++)
     {
         pads[0].m_buttonsCurrentFrame.bits = game::kPadDDown;
-        menu::list::onPads(iface::kPadsSystem, pads);
+        menu::modeSelect::onPads(iface::kPadsSystem, pads);
         pads[0].m_buttonsCurrentFrame.bits = 0;
-        menu::list::onPads(iface::kPadsSystem, pads);
+        menu::modeSelect::onPads(iface::kPadsSystem, pads);
     }
     pads[0].m_buttonsCurrentFrame.bits = game::kPadA;
-    menu::list::onPads(iface::kPadsSystem, pads);
+    menu::modeSelect::onPads(iface::kPadsSystem, pads);
     CHECK(host::log::contains("drills: credits opened"));
     // Neutral clears wait-release inside Credits.
     pads[0].m_buttonsCurrentFrame.bits = 0;
-    menu::list::onPads(iface::kPadsSystem, pads);
+    menu::modeSelect::onPads(iface::kPadsSystem, pads);
     // Press B -> closes Credits cleanly without closing Boot Menu.
     pads[0].m_buttonsCurrentFrame.bits = game::kPadB;
-    menu::list::onPads(iface::kPadsSystem, pads);
+    menu::modeSelect::onPads(iface::kPadsSystem, pads);
     CHECK(host::log::contains("drills: credits closed"));
     CHECK(!host::log::contains("drills: list closed"));
 }

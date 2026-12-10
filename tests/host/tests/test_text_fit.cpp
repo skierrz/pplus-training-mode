@@ -26,7 +26,7 @@
 // the text functions (src/main/gfx/text.cpp), the menu (src/main/ui/
 // menu.cpp), the messages (src/main/ui/osd.cpp, included below), the
 // notices (src/main/storage/notice.cpp), the drill list and the recordings
-// browser (src/menu/drill_list.cpp and browser.cpp, included below), the
+// browser (src/menu/mode_select.cpp and browser.cpp, included below), the
 // recording's bar (src/main/record/hud.cpp), and the watermark. They print
 // through a stand-in for the game's character writer that has the game's font's
 // advances (host/canvas.h), so the widths are the console's. The places whose
@@ -44,7 +44,7 @@
 // src/main/ui/osd.cpp is compiled into this file under another namespace
 // name: the test layer has its own osd::post (host/fakes.cpp keeps the
 // messages for other tests), and the real one is wanted here.
-// src/menu/drill_list.cpp is compiled into this file as well (below). It
+// src/menu/mode_select.cpp is compiled into this file as well (below). It
 // belongs to the menu module; here it logs through the match module's
 // services, which changes nothing it draws.
 #define osd osd_real
@@ -76,15 +76,15 @@
 #include "main/ui/style.h"
 #include "main/ui/watermark.h"
 #include "menu/names.h"
-#include "menu/osd_quick.h"
+#include "menu/quick_setup.h"
 #include "menu/session.h"
 #include "shared/interface.h"
 
 #include "main/ui/osd.cpp"
 // The drill list's drawing functions are file-local (static): it is
 // included too, to call them.
-#include "menu/drill_list.cpp"
-#include "menu/browser.cpp"
+#include "menu/mode_select.cpp"
+#include "menu/setup_browser.cpp"
 
 using namespace tm;
 using host::text::Item;
@@ -95,7 +95,7 @@ namespace {
     // A text squeezed to less than this of its natural width is taken as
     // not fitting. At 0.8 the letters remain clearly readable.
     const float kMinSqueeze = 0.8f;
-    // The widescreen factors the mod draws with (lab.cpp, drill_list.cpp).
+    // The widescreen factors the mod draws with (lab.cpp, mode_select.cpp).
     const float kAspects[2] = {1.0f, 0.75f};
     const char* const kAspectNames[2] = {"4:3", "16:9"};
     // Room wanted between a text and the edge of its box, and between two
@@ -939,10 +939,10 @@ namespace {
         for (int f = 0; f < 9; f++)
         {
             canvas::clear();
-            menu::list::draw();
+            menu::modeSelect::draw();
         }
         canvas::clear();
-        menu::list::draw();
+        menu::modeSelect::draw();
     }
 
     // The footer band's text: each line within the footer's width and not
@@ -984,11 +984,11 @@ namespace {
 
 TEST(text_fit, drill_list)
 {
-    // Boot menu (src/menu/drill_list.cpp, included above): every
+    // Boot menu (src/menu/mode_select.cpp, included above): every
     // section, row, details card, chip, starting banner, and per-controller
     // footer badge strip on both 4:3 and 16:9, plus retired drawPending().
     using namespace ui::style;
-    namespace list = menu::list;
+    namespace modeSelect = menu::modeSelect;
     begin();
     for (int a = 0; a < 2; a++)
     {
@@ -999,18 +999,18 @@ TEST(text_fit, drill_list)
         const float safeTop = 24.0f;
         const float safeBottom = 456.0f;
 
-        for (int p = 0; p < list::kSectionCount; p++)
+        for (int p = 0; p < modeSelect::kSectionCount; p++)
         {
-            const list::LauncherSection& sec = list::kSections[p];
+            const modeSelect::LauncherSection& sec = modeSelect::kSections[p];
             for (int i = 0; i < sec.count; i++)
             {
-                const list::LauncherRow& r = list::rowAt(sec, i);
+                const modeSelect::LauncherRow& r = modeSelect::rowAt(sec, i);
                 s_checked += a == 0 ? 1 : 0;
-                list::s_page = p;
-                list::s_row = i;
-                list::s_scroll = i >= list::kVisibleRows ? i - list::kVisibleRows + 1 : 0;
-                list::s_starting = false;
-                if (r.kind == list::kRowSkillDrill && r.targetId < drills::kBestSlots)
+                modeSelect::s_page = p;
+                modeSelect::s_row = i;
+                modeSelect::s_scroll = i >= modeSelect::kVisibleRows ? i - modeSelect::kVisibleRows + 1 : 0;
+                modeSelect::s_starting = false;
+                if (r.kind == modeSelect::kRowSkillDrill && r.targetId < drills::kBestSlots)
                 {
                     menu::session().best[r.targetId] = (i % 2 == 0) ? 10 : 0;
                 }
@@ -1060,10 +1060,10 @@ TEST(text_fit, drill_list)
                         }
                     }
                     // Top banner runs must stay clear of the slanted teal edge.
-                    if (cb < list::kBannerBottom + 0.5f)
+                    if (cb < modeSelect::kBannerBottom + 0.5f)
                     {
-                        float t = (cb - list::kBannerTop) / (list::kBannerBottom - list::kBannerTop);
-                        float edgeX = cx(list::kBannerRightTop + (list::kBannerRightBot - list::kBannerRightTop) * t);
+                        float t = (cb - modeSelect::kBannerTop) / (modeSelect::kBannerBottom - modeSelect::kBannerTop);
+                        float edgeX = cx(modeSelect::kBannerRightTop + (modeSelect::kBannerRightBot - modeSelect::kBannerRightTop) * t);
                         if (run.right > edgeX - w(4.0f))
                         {
                             misfit("list-title", sec.name, run.text, "reaches %.1f past banner slant %.1f on %s",
@@ -1071,20 +1071,20 @@ TEST(text_fit, drill_list)
                         }
                     }
                     // Left column runs must stay inside kColLeft..kColRight.
-                    else if (ct >= list::kColTop - 1.0f && cb <= list::kCardBottom + 1.0f
-                             && run.x < cx(list::kCardLeft))
+                    else if (ct >= modeSelect::kColTop - 1.0f && cb <= modeSelect::kCardBottom + 1.0f
+                             && run.x < cx(modeSelect::kCardLeft))
                     {
-                        if (run.right > cx(list::kColBarRight) + 0.05f)
+                        if (run.right > cx(modeSelect::kColBarRight) + 0.05f)
                         {
                             misfit("list-name", sec.name, run.text, "%.1f units past left column on %s",
-                                   run.right - cx(list::kColBarRight), kAspectNames[a]);
+                                   run.right - cx(modeSelect::kColBarRight), kAspectNames[a]);
                         }
                     }
                     // Right details card runs must stay inside inner card borders.
-                    else if (ct >= list::kCardTop - 1.0f && cb <= list::kCardBottom + 1.0f
-                             && run.x >= cx(list::kCardLeft))
+                    else if (ct >= modeSelect::kCardTop - 1.0f && cb <= modeSelect::kCardBottom + 1.0f
+                             && run.x >= cx(modeSelect::kCardLeft))
                     {
-                        float cardMaxX = cx(list::kCardRight - list::kCardBorder);
+                        float cardMaxX = cx(modeSelect::kCardRight - modeSelect::kCardBorder);
                         if (run.right > cardMaxX + 0.05f)
                         {
                             misfit("list-desc", r.name, run.text, "%.1f units past details card on %s",
@@ -1122,19 +1122,19 @@ TEST(text_fit, drill_list)
         }
 
         // Starting match status inside the details card.
-        list::s_page = 0;
-        list::s_row = 0;
-        list::s_scroll = 0;
-        list::s_starting = true;
+        modeSelect::s_page = 0;
+        modeSelect::s_row = 0;
+        modeSelect::s_scroll = 0;
+        modeSelect::s_starting = true;
         drawList();
         const canvas::Run* startingRun = runOf("Starting match...");
         REQUIRE(startingRun != NULL);
-        if (startingRun->x < cx(list::kCardLeft) || startingRun->right > cx(list::kCardRight - list::kCardBorder))
+        if (startingRun->x < cx(modeSelect::kCardLeft) || startingRun->right > cx(modeSelect::kCardRight - modeSelect::kCardBorder))
         {
-            misfit("list-reason", "menu/drill_list.cpp", startingRun->text, "outside details card on %s",
+            misfit("list-reason", "menu/mode_select.cpp", startingRun->text, "outside details card on %s",
                    kAspectNames[a]);
         }
-        list::s_starting = false;
+        modeSelect::s_starting = false;
 
         // Per-controller minimal 2-item footer badges across all 4 controller types.
         static const struct {
@@ -1150,14 +1150,14 @@ TEST(text_fit, drill_list)
         };
         for (u32 c = 0; c < sizeof(kFooterCases) / sizeof(kFooterCases[0]); c++)
         {
-            for (int i = 0; i < list::kPorts; i++)
+            for (int i = 0; i < modeSelect::kPorts; i++)
             {
-                list::s_sys[i].connected = false;
-                list::s_sys[i].type = 0;
+                modeSelect::s_sys[i].connected = false;
+                modeSelect::s_sys[i].type = 0;
             }
-            list::s_sys[kFooterCases[c].port].connected = true;
-            list::s_sys[kFooterCases[c].port].type = kFooterCases[c].type;
-            list::s_owner = kFooterCases[c].port;
+            modeSelect::s_sys[kFooterCases[c].port].connected = true;
+            modeSelect::s_sys[kFooterCases[c].port].type = kFooterCases[c].type;
+            modeSelect::s_owner = kFooterCases[c].port;
             drawList();
             REQUIRE(runOf(kFooterCases[c].confirmGlyph) != NULL);
             REQUIRE(runOf(kFooterCases[c].closeGlyph) != NULL);
@@ -1170,12 +1170,12 @@ TEST(text_fit, drill_list)
                 const canvas::Run& run = canvas::run(k);
                 float ct = runCapTop(run);
                 float cb = runCapBottom(run);
-                if (ct >= list::kStripTop - 1.0f)
+                if (ct >= modeSelect::kStripTop - 1.0f)
                 {
-                    if (run.x < cx(list::kColLeft) - 0.05f || run.right > cx(list::kCardRight) + 0.05f
+                    if (run.x < cx(modeSelect::kColLeft) - 0.05f || run.right > cx(modeSelect::kCardRight) + 0.05f
                         || cb > safeBottom + 0.05f)
                     {
-                        misfit("list-desc", "menu/drill_list.cpp", run.text,
+                        misfit("list-desc", "menu/mode_select.cpp", run.text,
                                "footer item leaves safe strip (%.1f..%.1f, y %.1f..%.1f) on %s",
                                run.x, run.right, ct, cb, kAspectNames[a]);
                     }
@@ -1221,15 +1221,15 @@ TEST(text_fit, drill_list)
         };
         for (u32 c = 0; c < sizeof(kHintCases) / sizeof(kHintCases[0]); c++)
         {
-            for (int i = 0; i < list::kPorts; i++)
+            for (int i = 0; i < modeSelect::kPorts; i++)
             {
-                list::s_sys[i].connected = false;
-                list::s_sys[i].type = 0;
+                modeSelect::s_sys[i].connected = false;
+                modeSelect::s_sys[i].type = 0;
             }
-            list::s_sys[kHintCases[c].port].connected = true;
-            list::s_sys[kHintCases[c].port].type = kHintCases[c].type;
-            list::s_owner = kHintCases[c].port;
-            const char* hint = list::reopenHint();
+            modeSelect::s_sys[kHintCases[c].port].connected = true;
+            modeSelect::s_sys[kHintCases[c].port].type = kHintCases[c].type;
+            modeSelect::s_owner = kHintCases[c].port;
+            const char* hint = modeSelect::reopenHint();
             int match = -1;
             for (int h = 0; h < hintCount; h++)
             {
@@ -1244,7 +1244,7 @@ TEST(text_fit, drill_list)
             menu::session().drill = drills::kDrillBReverse; // widest active mode label
             gfx::forgetWidths();
             canvas::clear();
-            list::drawPending();
+            modeSelect::drawPending();
             CHECK(canvas::runs() >= 2 && canvas::rects() >= 2);
             for (int k = 0; k < canvas::runs(); k++)
             {
@@ -1254,7 +1254,7 @@ TEST(text_fit, drill_list)
                 if (run.x < safeLeft - 0.05f || run.right > safeRight + 0.05f || ct < safeTop - 0.05f
                     || cb > safeBottom + 0.05f)
                 {
-                    misfit("list-pending", "menu/drill_list.cpp", run.text,
+                    misfit("list-pending", "menu/mode_select.cpp", run.text,
                            "CSS pill leaves CRT safe area (%.1f..%.1f, %.1f..%.1f) on %s",
                            run.x, run.right, ct, cb, kAspectNames[a]);
                 }
@@ -1272,90 +1272,90 @@ TEST(text_fit, drill_list)
         for (int ct = 0; ct < 4; ct++)
         {
             const game::PadMap& pmap = game::padMap(kOsdCtrlTypes[ct]);
-            menu::osdQuick::open(0, kOsdCtrlTypes[ct]);
+            menu::quickSetup::open(0, kOsdCtrlTypes[ct]);
             for (int view = 0; view < 6; view++)
             {
                 if (view == 1)
                 {
                     // Cycle OSD Preset to Custom 1 (Empty) + walk main rows 0..7 to exercise all kMainHelp lines.
-                    menu::osdQuick::Input in = {0, 0, 0, 0, kOsdCtrlTypes[ct]};
+                    menu::quickSetup::Input in = {0, 0, 0, 0, kOsdCtrlTypes[ct]};
                     for (int s = 0; s < 4; s++)
                     {
                         in.held = game::kPadDRight;
-                        menu::osdQuick::step(0, in);
+                        menu::quickSetup::step(0, in);
                         in.held = 0;
-                        menu::osdQuick::step(0, in);
+                        menu::quickSetup::step(0, in);
                     }
                     // Step down to Input Viewer (row 3) and cycle right.
                     for (int s = 0; s < 3; s++)
                     {
                         in.held = pmap.down;
-                        menu::osdQuick::step(0, in);
+                        menu::quickSetup::step(0, in);
                         in.held = 0;
-                        menu::osdQuick::step(0, in);
+                        menu::quickSetup::step(0, in);
                     }
                     in.held = game::kPadDRight;
-                    menu::osdQuick::step(0, in);
+                    menu::quickSetup::step(0, in);
                     in.held = 0;
-                    menu::osdQuick::step(0, in);
+                    menu::quickSetup::step(0, in);
                 }
                 else if (view == 2)
                 {
                     // Navigate down from row 3 to row 6 (All OSDs) and open sub-view.
-                    menu::osdQuick::Input in = {0, 0, 0, 0, kOsdCtrlTypes[ct]};
+                    menu::quickSetup::Input in = {0, 0, 0, 0, kOsdCtrlTypes[ct]};
                     for (int s = 0; s < 3; s++)
                     {
                         in.held = pmap.down;
-                        menu::osdQuick::step(0, in);
+                        menu::quickSetup::step(0, in);
                         in.held = 0;
-                        menu::osdQuick::step(0, in);
+                        menu::quickSetup::step(0, in);
                     }
                     in.pressed = pmap.confirm;
-                    menu::osdQuick::step(0, in);
+                    menu::quickSetup::step(0, in);
                 }
                 else if (view == 3)
                 {
                     // Scroll All OSDs sub-view into middle rows (9..12).
-                    menu::osdQuick::Input in = {0, 0, 0, 0, kOsdCtrlTypes[ct]};
+                    menu::quickSetup::Input in = {0, 0, 0, 0, kOsdCtrlTypes[ct]};
                     for (int s = 0; s < 11; s++)
                     {
                         in.held = pmap.down;
-                        menu::osdQuick::step(0, in);
+                        menu::quickSetup::step(0, in);
                         in.held = 0;
-                        menu::osdQuick::step(0, in);
+                        menu::quickSetup::step(0, in);
                     }
                 }
                 else if (view == 4)
                 {
                     // Scroll All OSDs sub-view to bottom (Max OSDs).
-                    menu::osdQuick::Input in = {0, 0, 0, 0, kOsdCtrlTypes[ct]};
+                    menu::quickSetup::Input in = {0, 0, 0, 0, kOsdCtrlTypes[ct]};
                     for (int s = 0; s < 10; s++)
                     {
                         in.held = pmap.down;
-                        menu::osdQuick::step(0, in);
+                        menu::quickSetup::step(0, in);
                         in.held = 0;
-                        menu::osdQuick::step(0, in);
+                        menu::quickSetup::step(0, in);
                     }
                 }
                 else if (view == 5)
                 {
                     // Back to main (row 8), step down to row 9 (Reset Data), open sub-view, and arm confirm.
-                    menu::osdQuick::Input in = {0, 0, 0, 0, kOsdCtrlTypes[ct]};
+                    menu::quickSetup::Input in = {0, 0, 0, 0, kOsdCtrlTypes[ct]};
                     in.pressed = pmap.back;
-                    menu::osdQuick::step(0, in);
+                    menu::quickSetup::step(0, in);
                     in.pressed = 0;
                     in.held = pmap.down;
-                    menu::osdQuick::step(0, in);
+                    menu::quickSetup::step(0, in);
                     in.held = 0;
-                    menu::osdQuick::step(0, in);
+                    menu::quickSetup::step(0, in);
                     in.pressed = pmap.confirm;
-                    menu::osdQuick::step(0, in);
+                    menu::quickSetup::step(0, in);
                     // Arm row 0 ("A: Confirm" / "2: Confirm") to verify pill + footer text fit.
                     in.pressed = pmap.confirm;
-                    menu::osdQuick::step(0, in);
+                    menu::quickSetup::step(0, in);
                 }
                 canvas::clear();
-                menu::osdQuick::draw();
+                menu::quickSetup::draw();
                 CHECK(canvas::runs() >= 8);
                 CHECK(runOf(view <= 1 ? "Quick Setup" : (view == 5 ? "Reset Data" : "All OSDs")) != NULL);
                 for (int k = 0; k < canvas::runs(); k++)
@@ -1364,7 +1364,7 @@ TEST(text_fit, drill_list)
                     float kept = run.scaleX / (run.scaleY * xs);
                     if (kept < kMinSqueeze - 0.0005f)
                     {
-                        misfit("list-desc", "menu/osd_quick.cpp", run.text, "squeezed to %.0f%% on %s",
+                        misfit("list-desc", "menu/quick_setup.cpp", run.text, "squeezed to %.0f%% on %s",
                                kept * 100.0f, kAspectNames[a]);
                     }
                     float ctY = runCapTop(run);
@@ -1372,22 +1372,22 @@ TEST(text_fit, drill_list)
                     if (run.x < safeLeft - 0.05f || run.right > safeRight + 0.05f || ctY < safeTop - 0.05f
                         || cbY > safeBottom + 0.05f)
                     {
-                        misfit("list-desc", "menu/osd_quick.cpp", run.text,
+                        misfit("list-desc", "menu/quick_setup.cpp", run.text,
                                "leaves CRT safe area (%.1f..%.1f, %.1f..%.1f) on %s",
                                run.x, run.right, ctY, cbY, kAspectNames[a]);
                     }
                 }
             }
-            menu::osdQuick::detach();
+            menu::quickSetup::detach();
         }
-        for (int i = 0; i < list::kPorts; i++)
+        for (int i = 0; i < modeSelect::kPorts; i++)
         {
-            list::s_sys[i].connected = false;
-            list::s_sys[i].type = 0;
+            modeSelect::s_sys[i].connected = false;
+            modeSelect::s_sys[i].type = 0;
         }
-        list::s_owner = 0;
-        list::s_page = 0;
-        list::s_row = 0;
+        modeSelect::s_owner = 0;
+        modeSelect::s_page = 0;
+        modeSelect::s_row = 0;
     }
     CHECK(s_checked >= 16);
     end(" list-title list-name list-best list-desc list-reason list-pending ");
@@ -1642,10 +1642,10 @@ namespace {
         for (int f = 0; f < 8; f++)
         {
             canvas::clear();
-            menu::browser::draw();
+            menu::setupBrowser::draw();
         }
         canvas::clear();
-        menu::browser::draw();
+        menu::setupBrowser::draw();
     }
 
     // The character and stage whose names are widest (the browser's own
@@ -1669,7 +1669,7 @@ namespace {
 
 TEST(text_fit, recordings_browser)
 {
-    // menu::browser::draw (src/menu/browser.cpp, included above): a full
+    // menu::setupBrowser::draw (src/menu/setup_browser.cpp, included above): a full
     // page of recordings that were read (the widest names: the same
     // character on both sides, the widest stage, the longest length and
     // every slot), a page of files that were not (newer, older, damaged,
@@ -1678,7 +1678,7 @@ TEST(text_fit, recordings_browser)
     // meet the text beside it (the title and the help lines, a row's name
     // and its date or state), and the description lines are squeezed no
     // further than kMinSqueeze.
-    namespace browser = menu::browser;
+    namespace browser = menu::setupBrowser;
     begin();
     // A file name as recording_file.cpp's fileName() makes them.
     static const char kFile[] = "991231-235959-99.tmr";
@@ -1715,15 +1715,15 @@ TEST(text_fit, recordings_browser)
             browser::s_message = NULL;
             drawBrowser();
             s_checked += a == 0 ? 1 : 0;
-            checkMeetings("browser-row", "menu/browser.cpp", a);
-            checkBrowserDescription("menu/browser.cpp", a);
+            checkMeetings("browser-row", "menu/setup_browser.cpp", a);
+            checkBrowserDescription("menu/setup_browser.cpp", a);
             // A row's name went through a 48-byte buffer.
             for (int i = 0; i < canvas::runs(); i++)
             {
                 float y = canvas::run(i).y;
                 if (y > ui::style::kRowTop - 5.0f && y < ui::style::kRowsBandBottom && strlen(canvas::run(i).text) >= 47)
                 {
-                    misfit("browser-row", "menu/browser.cpp", canvas::run(i).text, "fills its 48-byte buffer: the end "
+                    misfit("browser-row", "menu/setup_browser.cpp", canvas::run(i).text, "fills its 48-byte buffer: the end "
                            "may be cut");
                 }
             }
@@ -1740,25 +1740,25 @@ TEST(text_fit, recordings_browser)
             browser::s_confirm = false;
             browser::s_message = NULL;
             drawBrowser();
-            checkMeetings("browser-row", "menu/browser.cpp", a);
+            checkMeetings("browser-row", "menu/setup_browser.cpp", a);
             browser::s_entries[0].status = browser::kReady;
             browser::s_row = 0;
             browser::s_confirm = true;
             drawBrowser();
-            checkMeetings("browser-row", "menu/browser.cpp", a);
-            checkBrowserDescription("menu/browser.cpp", a);
+            checkMeetings("browser-row", "menu/setup_browser.cpp", a);
+            checkBrowserDescription("menu/setup_browser.cpp", a);
             s_checked += a == 0 ? 1 : 0;
         }
         browser::s_controllerType = gfPadType::GCC;
         browser::s_confirm = false;
         browser::s_phase = browser::kDelete;
         drawBrowser();
-        checkBrowserDescription("menu/browser.cpp", a);
+        checkBrowserDescription("menu/setup_browser.cpp", a);
         browser::s_phase = browser::kIdle;
         browser::s_count = 0;
         drawBrowser();
-        checkMeetings("browser-row", "menu/browser.cpp", a);
-        checkBrowserDescription("menu/browser.cpp", a);
+        checkMeetings("browser-row", "menu/setup_browser.cpp", a);
+        checkBrowserDescription("menu/setup_browser.cpp", a);
         s_checked += a == 0 ? 3 : 0;
         // Messages in place of the description.
         browser::s_count = 1;
