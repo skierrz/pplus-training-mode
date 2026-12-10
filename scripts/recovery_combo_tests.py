@@ -1,4 +1,4 @@
-"""Emulator tests for clean-room PPlusAI 44-fighter recovery and Fudge Combo Trainer
+"""Emulator tests for PPlusAI 44-fighter recovery and Fudge Combo Trainer
 (run through emu.py; settings come from the environment the same way).
 
   test-recovery-combo REL [--only NAME ...] [--list]

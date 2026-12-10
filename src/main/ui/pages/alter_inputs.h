@@ -4,7 +4,7 @@
 
 #include "main/ui/menu.h"
 
-// Alter Inputs (Slot Management > Modify Inputs). The page and its rows are
+// Alter Inputs (Recording > Recording Slots > Modify Inputs). The page and its rows are
 // here in the match module; the code that reads and writes the slot behind
 // them is in the extra module (extra/lab_tools.cpp), reached through the
 // extra hooks (main/extra.h). The rows' values are this copy of one frame

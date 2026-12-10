@@ -187,7 +187,6 @@ namespace cpu {
 
 #define TM_NONE {NULL, 0, 0}
 #define TM_RANDOM {NULL, kActionRandom, 0}
-#define TM_RANDOM_ADV {NULL, kActionRandomAdvanced, 0}
 #define TM_CUSTOM_POOL {NULL, kActionCustomPool, 0}
 #define TM_DO(steps) {steps, 0, 0}
 
@@ -279,7 +278,6 @@ namespace cpu {
             n.actions[A_SLOT7 + i].playSlot = static_cast<u16>(i + 7);
         }
         n.actions[A_PLAY_RND].flags = kActionPlayRandomSlot;
-        n.actions[A_RND_ADV].flags = kActionRandomAdvanced;
         n.actions[A_RND].flags = kActionRandom;
         n.actions[A_CUSTOM_POOL].flags = kActionCustomPool;
 
@@ -342,7 +340,7 @@ namespace cpu {
         {NULL, 0, 1}, {NULL, 0, 2}, {NULL, 0, 3}, {NULL, 0, 4}, {NULL, 0, 5}, {NULL, 0, 6}, {NULL, kActionPlayRandomSlot, 0},
         TM_DO(kSideBAway), TM_DO(kRollRandom),
         TM_DO(kSHNair), TM_DO(kSHFair), TM_DO(kSHBair), TM_DO(kSHUair), TM_DO(kSHDair),
-        TM_RANDOM_ADV, TM_RANDOM,
+        TM_NONE, TM_RANDOM,
         {kDjcNair, kForDjc, 0}, {kDjcFair, kForDjc, 0}, {kDjcBair, kForDjc, 0}, {kDjcUair, kForDjc, 0}, {kDjcDair, kForDjc, 0},
         {kFloatNair, kForFloat, 0}, {kFloatFair, kForFloat, 0}, {kFloatBair, kForFloat, 0}, {kFloatUair, kForFloat, 0}, {kFloatDair, kForFloat, 0},
         {kShfflNair, kForShffl | kEndsWithSteps, 0}, {kShfflFair, kForShffl | kEndsWithSteps, 0}, {kShfflBair, kForShffl | kEndsWithSteps, 0}, {kShfflUair, kForShffl | kEndsWithSteps, 0}, {kShfflDair, kForShffl | kEndsWithSteps, 0},
@@ -397,7 +395,6 @@ namespace cpu {
 
 #undef TM_NONE
 #undef TM_RANDOM
-#undef TM_RANDOM_ADV
 #undef TM_CUSTOM_POOL
 #undef TM_DO
 #undef A_SLOTS
@@ -455,7 +452,7 @@ namespace cpu {
         {
             return kActionPlaySlot;
         }
-        return a.flags == kActionRandom || a.flags == kActionRandomAdvanced || a.flags == kActionPlayRandomSlot
+        return a.flags == kActionRandom || a.flags == kActionPlayRandomSlot
                        || a.flags == kActionCustomPool
                    ? static_cast<int>(a.flags)
                    : kActionNone;

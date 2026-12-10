@@ -1,4 +1,4 @@
-// Host unit tests for the clean-room Combo Trainer core
+// Host unit tests for the Combo Trainer core
 // (src/extra/combo_trainer_core.h): 1-frame Correct_None -> Correct_Air
 // restore, comboTimerAdjustment, recoveryTrainer loop, and 7-meter ratios.
 #include <math.h>

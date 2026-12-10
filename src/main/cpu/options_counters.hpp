@@ -207,7 +207,7 @@ namespace cpu {
     {
         index = list == kListShield ? c.counterShield : (list == kListAir ? c.counterAir : c.counterGround);
         delay = c.counterDelay;
-        if (c.multiReversal != 0 || hits < 1 || hits > kAdvancedHits || actionKind(list, index) == kActionRandomAdvanced)
+        if (c.multiReversal != 0 || hits < 1 || hits > kAdvancedHits)
         {
             return true;
         }
@@ -224,7 +224,7 @@ namespace cpu {
         return true;
     }
 
-    // Random, Random Advanced, and Custom Pool picked once per counter.
+    // Random and Custom Pool picked once per counter.
     int Brain::resolve(int list, int index, int ftKind)
     {
         int kind = actionKind(list, index);
@@ -235,21 +235,6 @@ namespace cpu {
         if (kind == kActionCustomPool)
         {
             return randomPoolAction(list, main::settings().cpuTables.poolBits[list], ftKind, cpuRnd());
-        }
-        if (kind == kActionRandomAdvanced)
-        {
-            u8 picks[kAdvancedHits];
-            int n = 0;
-            for (int i = 1; i <= kAdvancedHits; i++)
-            {
-                const AdvancedHit& h = advancedHit(i);
-                int hk = actionKind(list, h.action[list]);
-                if (h.logic == kLogicCustom && (hk == kActionScript || hk == kActionPlaySlot))
-                {
-                    picks[n++] = h.action[list];
-                }
-            }
-            return n > 0 ? picks[cpuRndBelow(n)] : 0;
         }
         return index;
     }

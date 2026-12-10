@@ -1,4 +1,4 @@
-// Host unit tests for the clean-room 44-fighter PPlusAI recovery core
+// Host unit tests for the 44-fighter PPlusAI recovery core
 // (src/extra/pplus_recovery_core.h/.cpp) and pure stage geometry math
 // (src/extra/stage_geom_math.h).
 #include <math.h>

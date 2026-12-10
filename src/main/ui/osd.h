@@ -7,7 +7,7 @@
 
 // Per-player on-screen display (OSD) message stacks. Each message lives
 // kLifetime game frames with a shrinking progress strip, glides into place,
-// and folds away on expiry; a new message with the same id replaces the old
+// and fades away on expiry; a new message with the same id replaces the old
 // one in that player's stack. Static storage only.
 namespace tm {
 namespace osd {
@@ -31,7 +31,6 @@ namespace osd {
         kIdLockout,
         kIdItemThrow,
         kIdBoostGrab,
-        kIdMiscellaneous,
         kIdActOoLag,
         kIdActOoAirborne,
         kIdJumpCancel,
