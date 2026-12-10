@@ -1,4 +1,4 @@
-#include "menu/browser.h"
+#include "menu/setup_browser.h"
 
 #include <cstdio>
 #include <gf/gf_heap_manager.h>
@@ -24,7 +24,7 @@
 
 namespace tm {
 namespace menu {
-namespace browser {
+namespace setupBrowser {
     using namespace ui::style;
     using storage::Job;
 
@@ -1017,7 +1017,7 @@ namespace browser {
         }
         drawDescription(dy);
 
-        // Glossy Brawl footer control badges matching drill_list.cpp & osd_quick.cpp (2-pass batched).
+        // Glossy Brawl footer control badges matching mode_select.cpp & quick_setup.cpp (2-pass batched).
         float fy = kBrowserFootTop + dy + kFibHair + (inBot - (kBrowserFootTop + dy + kFibHair)) * 0.5f;
         float fx = cx(inL43 + kFibPad);
         BtnGlyphs g = btnGlyphs(s_controllerType);

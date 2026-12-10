@@ -2,13 +2,12 @@
 
 #include <types.h>
 
-// Recordings Browser, opened from the Training Menu (X): lists exported SD
-// recordings newest first, ten per page. A loads (starts the recording's match
-// and hands off the file to the match module), X deletes after confirmation,
-// and B returns to the Training Menu.
+// Saved Lab Setups browser (.tmr), opened from Boot Mode Select: lists
+// exported SD setups newest first, ten per page. A loads (starts the setup's
+// match and hands off the file to the match module), and B returns to Mode Select.
 namespace tm {
 namespace menu {
-namespace browser {
+namespace setupBrowser {
     struct Input {
         u32 held;
         u32 pressed;

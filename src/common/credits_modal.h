@@ -72,7 +72,7 @@ namespace common {
         kCreditsEntryCount = 9
     };
 
-    // Modal frame layout in 4:3 coordinates matching osd_quick.cpp (56..584 x 34..446,
+    // Modal frame layout in 4:3 coordinates matching quick_setup.cpp (56..584 x 34..446,
     // well inside the 5% 480i CRT safe area 32..608 x 24..456).
     static const float kCreditsLeft43 = 56.0f;
     static const float kCreditsRight43 = 584.0f;

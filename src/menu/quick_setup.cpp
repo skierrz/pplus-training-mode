@@ -1,4 +1,4 @@
-#include "menu/osd_quick.h"
+#include "menu/quick_setup.h"
 
 #include <cstdio>
 #include <gf/gf_pad_status.h>
@@ -30,7 +30,7 @@
 
 namespace tm {
 namespace menu {
-namespace osdQuick {
+namespace quickSetup {
     using main::DisplaySettings;
     using main::GeneralSettings;
     using main::OsdPresetsSettings;

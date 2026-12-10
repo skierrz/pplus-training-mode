@@ -193,7 +193,7 @@ namespace layout {
         return (panelBottom + (480.0f - kSafeMarginY) - lineHeight) * 0.5f;
     }
 
-    // ---- Training character select reopen hint (menu/drill_list.cpp) ----
+    // ---- Training character select reopen hint (menu/mode_select.cpp) ----
     // In the dark teal band (y 56..88) between the TRAINING banner and the
     // fighter icon grid (y >= 89), inside the 5% CRT safe area.
     static const float kCssPendingCapTop = 62.0f;

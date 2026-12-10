@@ -28,7 +28,7 @@
 #include "main/storage/storage.h"
 #include "main/ui/lab_menu.h"
 #include "menu/bests_file.h"
-#include "menu/osd_quick.h"
+#include "menu/quick_setup.h"
 #include "menu/session.h"
 #include "shared/drill_session.h"
 #include "shared/game/mem.h"
@@ -1273,7 +1273,7 @@ TEST(prop_storage, per_char_bests_and_rle_slots_alter_inputs)
 //        be dropped when flushChanges() runs while s_phase != kIdle.
 TEST(prop_storage, quick_setup_baseline_revert_and_post_reset_inflight_edit)
 {
-    using menu::osdQuick::Input;
+    using menu::quickSetup::Input;
     Input none;
     memset(&none, 0, sizeof(none));
     none.type = gfPadType::GCC;
@@ -1302,18 +1302,18 @@ TEST(prop_storage, quick_setup_baseline_revert_and_post_reset_inflight_edit)
     tickMatch(6);
     storage::detach();
 
-    menu::osdQuick::attach();
-    menu::osdQuick::open(0, gfPadType::GCC);
+    menu::quickSetup::attach();
+    menu::quickSetup::open(0, gfPadType::GCC);
     for (int i = 0; i < 3; i++)
     {
-        menu::osdQuick::step(0, pressDown);
-        menu::osdQuick::step(0, none);
+        menu::quickSetup::step(0, pressDown);
+        menu::quickSetup::step(0, none);
     }
-    menu::osdQuick::step(0, pressRight);
-    menu::osdQuick::step(0, none);
-    menu::osdQuick::step(0, pressB);
-    for (int i = 0; i < 6; i++) menu::osdQuick::update();
-    menu::osdQuick::detach();
+    menu::quickSetup::step(0, pressRight);
+    menu::quickSetup::step(0, none);
+    menu::quickSetup::step(0, pressB);
+    for (int i = 0; i < 6; i++) menu::quickSetup::update();
+    menu::quickSetup::detach();
 
     main::loadSettings(block);
     storage::attach(block);
@@ -1338,30 +1338,30 @@ TEST(prop_storage, quick_setup_baseline_revert_and_post_reset_inflight_edit)
     block = host::fakes::block();
     memset(block, 0, iface::kSettingsBlockSize);
     host::card::setDelay(3);
-    menu::osdQuick::attach();
-    menu::osdQuick::open(0, gfPadType::GCC);
+    menu::quickSetup::attach();
+    menu::quickSetup::open(0, gfPadType::GCC);
     for (int i = 0; i < 7; i++)
     {
-        menu::osdQuick::step(0, pressDown);
-        menu::osdQuick::step(0, none);
+        menu::quickSetup::step(0, pressDown);
+        menu::quickSetup::step(0, none);
     }
-    menu::osdQuick::step(0, pressA);
-    menu::osdQuick::step(0, none);
-    menu::osdQuick::step(0, pressA);
-    menu::osdQuick::step(0, none);
-    menu::osdQuick::step(0, pressA);
-    menu::osdQuick::step(0, none);
-    menu::osdQuick::step(0, pressB);
-    menu::osdQuick::step(0, none);
+    menu::quickSetup::step(0, pressA);
+    menu::quickSetup::step(0, none);
+    menu::quickSetup::step(0, pressA);
+    menu::quickSetup::step(0, none);
+    menu::quickSetup::step(0, pressA);
+    menu::quickSetup::step(0, none);
+    menu::quickSetup::step(0, pressB);
+    menu::quickSetup::step(0, none);
     for (int i = 0; i < 4; i++)
     {
-        menu::osdQuick::step(0, pressUp);
-        menu::osdQuick::step(0, none);
+        menu::quickSetup::step(0, pressUp);
+        menu::quickSetup::step(0, none);
     }
-    menu::osdQuick::step(0, pressRight);
-    menu::osdQuick::step(0, none);
-    menu::osdQuick::step(0, pressB);
-    menu::osdQuick::detach();
+    menu::quickSetup::step(0, pressRight);
+    menu::quickSetup::step(0, none);
+    menu::quickSetup::step(0, pressB);
+    menu::quickSetup::detach();
 
     host::card::setDelay(0);
     bootMatchFresh();

@@ -10,7 +10,7 @@ struct gfPadStatus;
 // open.
 namespace tm {
 namespace menu {
-namespace list {
+namespace modeSelect {
     void attach();
     void detach();
     void onRender(u32 call);

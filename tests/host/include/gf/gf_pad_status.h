@@ -2,7 +2,7 @@
 
 #include <types.h>
 
-// Stand-in: the fields of the game's pad record that src/menu/drill_list.cpp
+// Stand-in: the fields of the game's pad record that src/menu/mode_select.cpp
 // and src/menu/game/training.cpp read and clear.
 namespace gfPadError {
     enum PadError {

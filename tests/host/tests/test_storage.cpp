@@ -38,8 +38,8 @@
 #include "main/ui/pages/cpu_rows.h"
 #include "main/ui/settings_modal.h"
 #include "menu/bests_file.h"
-#include "menu/browser.h"
-#include "menu/osd_quick.h"
+#include "menu/setup_browser.h"
+#include "menu/quick_setup.h"
 #include "menu/session.h"
 #include "shared/drill_session.h"
 #include "shared/game/pad_map.h"
@@ -702,12 +702,12 @@ TEST(settings_file, v1_to_v2_upgrade_modal_three_choices_and_input_flow)
     // ---- Brand-new 1-area file created by Boot Menu Y: OSDs loads silently with zero modal/notice ----
     host::card::reset();
     main::OsdSettings quickOsd;
-    menu::osdQuick::defaultOsdSettings(quickOsd);
+    menu::quickSetup::defaultOsdSettings(quickOsd);
     quickOsd.dashback = 1;
     quickOsd.maxMessages = 6;
     u8 oneArea[storage::kSettingsFileCap];
     u32 oneSize = 0;
-    REQUIRE(menu::osdQuick::patchOsdAreaInFile(NULL, 0, quickOsd, oneArea, sizeof(oneArea), 1, oneSize));
+    REQUIRE(menu::quickSetup::patchOsdAreaInFile(NULL, 0, quickOsd, oneArea, sizeof(oneArea), 1, oneSize));
     host::card::put(kFileA, oneArea, oneSize);
     boot();
     CHECK(!storage::settingsUpgradePending());
@@ -1006,13 +1006,13 @@ TEST(settings_file, general_area_15_bytes_upgrades_silently_with_combo_counter_d
 
     // 4. Quick Setup partial save with kAreaGeneral.used == 15 also boots silently.
     host::card::reset();
-    menu::osdQuick::QuickSetupData qd;
-    menu::osdQuick::defaultQuickSetupData(qd);
+    menu::quickSetup::QuickSetupData qd;
+    menu::quickSetup::defaultQuickSetupData(qd);
     qd.general.actionLog = main::kActionLogP1;
     qd.general.comboCounter = 1;
     u8 qfile[storage::kSettingsFileCap];
     u32 qsz = 0;
-    REQUIRE(menu::osdQuick::patchQuickSetupAreasInFile(NULL, 0, qd, qfile, sizeof(qfile), 3, qsz));
+    REQUIRE(menu::quickSetup::patchQuickSetupAreasInFile(NULL, 0, qd, qfile, sizeof(qfile), 3, qsz));
     {
         storage::SettingsHead* qhd = reinterpret_cast<storage::SettingsHead*>(qfile + sizeof(storage::FileHeader));
         storage::AreaEntry* qtbl =
@@ -2822,38 +2822,38 @@ TEST(recording_file, browser_short_read_uses_heap_and_does_not_double_free)
     record::storageFree();
 
     // Header read hits a short read: must use a heap buffer and not double-free.
-    menu::browser::attach();
+    menu::setupBrowser::attach();
     host::card::setShortRead(1);
-    menu::browser::open(0);
+    menu::setupBrowser::open(0);
     for (int i = 0; i < 6; i++)
     {
-        menu::browser::update();
+        menu::setupBrowser::update();
     }
     CHECK_EQ(0, host::fakes::heapBlocks(Heaps::Network));
     CHECK_EQ(0, host::fakes::heapBlocks(Heaps::MenuInstance));
-    menu::browser::detach();
+    menu::setupBrowser::detach();
 
     // Header read succeeds, then A triggers whole-file verify which hits a short read.
-    menu::browser::attach();
+    menu::setupBrowser::attach();
     host::card::setShortRead(2);
-    menu::browser::open(0);
+    menu::setupBrowser::open(0);
     for (int i = 0; i < 6; i++)
     {
-        menu::browser::update();
+        menu::setupBrowser::update();
     }
-    menu::browser::Input in = {0, 0, 0, 0};
+    menu::setupBrowser::Input in = {0, 0, 0, 0};
     bool starting = false;
-    menu::browser::step(0, in, starting); // clears s_waitRelease
+    menu::setupBrowser::step(0, in, starting); // clears s_waitRelease
     in.pressed = 0x100;                // A: startVerify
-    menu::browser::step(0, in, starting);
+    menu::setupBrowser::step(0, in, starting);
     for (int i = 0; i < 6; i++)
     {
-        menu::browser::update();
+        menu::setupBrowser::update();
     }
     CHECK(!starting);
     CHECK_EQ(0, host::fakes::heapBlocks(Heaps::Network));
     CHECK_EQ(0, host::fakes::heapBlocks(Heaps::MenuInstance));
-    menu::browser::detach();
+    menu::setupBrowser::detach();
 }
 
 TEST(recording_file, browser_readable_sort_custom_name_costumes_replay_tag_and_delete_color)
@@ -2940,16 +2940,16 @@ TEST(recording_file, browser_readable_sort_custom_name_costumes_replay_tag_and_d
     host::card::put("Fox-Falco-FD-1209-1830.tmr", newerBuf, origSize);
     host::card::put("edgeguard_drill.tmr", customBuf, origSize);
 
-    menu::browser::attach();
-    menu::browser::open(0, gfPadType::GCC);
+    menu::setupBrowser::attach();
+    menu::setupBrowser::open(0, gfPadType::GCC);
     for (int i = 0; i < 20; i++)
     {
-        menu::browser::update();
+        menu::setupBrowser::update();
     }
 
     // Draw row 0: MUST be newest timestamp (Fox vs Falco), NOT Zelda!
     host::canvas::clear();
-    menu::browser::draw();
+    menu::setupBrowser::draw();
     bool sawTitle = false;
     bool sawCostume1Based = false;
     bool sawReplayTag = false;
@@ -2981,19 +2981,19 @@ TEST(recording_file, browser_readable_sort_custom_name_costumes_replay_tag_and_d
     CHECK(foxY > 0.0f && customY > foxY && zeldaY > customY);
 
     // Delete row 0 (X -> A confirm): status message MUST render in green kOk (0x8DFF6EFF), NOT red!
-    menu::browser::Input in = {0, 0, 0, 0, gfPadType::GCC};
+    menu::setupBrowser::Input in = {0, 0, 0, 0, gfPadType::GCC};
     bool starting = false;
-    menu::browser::step(0, in, starting); // clear waitRelease
+    menu::setupBrowser::step(0, in, starting); // clear waitRelease
     in.pressed = 0x0400; // GCC X -> askDelete
-    menu::browser::step(0, in, starting);
+    menu::setupBrowser::step(0, in, starting);
     in.pressed = 0x0100; // GCC A -> doDelete
-    menu::browser::step(0, in, starting);
+    menu::setupBrowser::step(0, in, starting);
     for (int i = 0; i < 8; i++)
     {
-        menu::browser::update();
+        menu::setupBrowser::update();
     }
     host::canvas::clear();
-    menu::browser::draw();
+    menu::setupBrowser::draw();
     u32 deletedColor = 0u;
     for (int i = 0; i < host::canvas::runs(); i++)
     {
@@ -3006,7 +3006,7 @@ TEST(recording_file, browser_readable_sort_custom_name_costumes_replay_tag_and_d
     }
     CHECK_EQ(0x8DFF6EFFu, deletedColor);
 
-    menu::browser::detach();
+    menu::setupBrowser::detach();
 }
 
 // ---- the file helpers -------------------------------------------------------
@@ -3085,8 +3085,8 @@ TEST(file_io, paths_checksum_and_listing)
 TEST(settings_file, quick_setup_partial_file_boots_silently_without_notice)
 {
     host::card::reset();
-    menu::osdQuick::QuickSetupData qd;
-    menu::osdQuick::defaultQuickSetupData(qd);
+    menu::quickSetup::QuickSetupData qd;
+    menu::quickSetup::defaultQuickSetupData(qd);
     qd.general.actionLog = 1;
     qd.display.inputViewer = 1;
     qd.display.hitboxes = 3;
@@ -3094,7 +3094,7 @@ TEST(settings_file, quick_setup_partial_file_boots_silently_without_notice)
 
     u8 file[storage::kSettingsFileCap];
     u32 sz = 0;
-    REQUIRE(menu::osdQuick::patchQuickSetupAreasInFile(NULL, 0, qd, file, sizeof(file), 5, sz));
+    REQUIRE(menu::quickSetup::patchQuickSetupAreasInFile(NULL, 0, qd, file, sizeof(file), 5, sz));
     host::card::put(kFileA, file, sz);
 
     storage::noticeClear();
@@ -3111,13 +3111,13 @@ TEST(settings_file, quick_setup_partial_file_boots_silently_without_notice)
     // defaultCpuSettings() must match main::resetSettings().cpu byte-for-byte.
     main::resetSettings();
     main::CpuSettings defCpu;
-    menu::osdQuick::defaultCpuSettings(defCpu);
+    menu::quickSetup::defaultCpuSettings(defCpu);
     CHECK(memcmp(&defCpu, &main::settings().cpu, sizeof(defCpu)) == 0);
 
     // Fresh SD with P+ Tech OSD enabled persists kAreaCpu (4-area Quick Setup partial file) silently.
     host::card::reset();
     qd.techTrackerOsd = 1;
-    REQUIRE(menu::osdQuick::patchQuickSetupAreasInFile(NULL, 0, qd, file, sizeof(file), 6, sz));
+    REQUIRE(menu::quickSetup::patchQuickSetupAreasInFile(NULL, 0, qd, file, sizeof(file), 6, sz));
     host::card::put(kFileA, file, sz);
     storage::noticeClear();
     boot();
@@ -3212,7 +3212,7 @@ TEST(settings_file, quick_setup_partial_file_boots_silently_without_notice)
 
     // Pre-Commit-3 Quick Setup partial save (kAreaOsd.used == 30) also loads silently.
     host::card::reset();
-    REQUIRE(menu::osdQuick::patchQuickSetupAreasInFile(NULL, 0, qd, file, sizeof(file), 9, sz));
+    REQUIRE(menu::quickSetup::patchQuickSetupAreasInFile(NULL, 0, qd, file, sizeof(file), 9, sz));
     {
         storage::SettingsHead* hdq = reinterpret_cast<storage::SettingsHead*>(file + sizeof(storage::FileHeader));
         storage::AreaEntry* tblq =
@@ -3493,21 +3493,21 @@ TEST(settings_file, bests_and_osd_quick_oversized_newer_format_preserves_sequenc
     host::card::put(kFileA, olderSet, origSetSz);
     host::card::put(kFileB, bigSet, kBigSetSize);
     memset(block, 0, iface::kSettingsBlockSize);
-    menu::osdQuick::attach();
-    menu::osdQuick::open(0, gfPadType::GCC);
-    REQUIRE(menu::osdQuick::isOpen());
+    menu::quickSetup::attach();
+    menu::quickSetup::open(0, gfPadType::GCC);
+    REQUIRE(menu::quickSetup::isOpen());
     writes = host::card::writes();
     // Attempt to adjust row 0 (OSD Preset) and exit with B: must stay read-only and never write.
-    menu::osdQuick::Input pressLeft = {game::kPadDLeft, game::kPadDLeft, 0, 0, static_cast<u32>(gfPadType::GCC)};
-    menu::osdQuick::Input pressB = {game::kPadB, game::kPadB, 0, 0, static_cast<u32>(gfPadType::GCC)};
-    menu::osdQuick::step(0, pressLeft);
-    menu::osdQuick::step(0, pressB);
+    menu::quickSetup::Input pressLeft = {game::kPadDLeft, game::kPadDLeft, 0, 0, static_cast<u32>(gfPadType::GCC)};
+    menu::quickSetup::Input pressB = {game::kPadB, game::kPadB, 0, 0, static_cast<u32>(gfPadType::GCC)};
+    menu::quickSetup::step(0, pressLeft);
+    menu::quickSetup::step(0, pressB);
     for (int i = 0; i < 4; i++)
     {
-        menu::osdQuick::update();
+        menu::quickSetup::update();
     }
-    menu::osdQuick::detach();
-    CHECK(!menu::osdQuick::isOpen());
+    menu::quickSetup::detach();
+    CHECK(!menu::quickSetup::isOpen());
     CHECK_EQ(writes, host::card::writes());
     CHECK(memcmp(olderSet, host::card::data(kFileA), origSetSz) == 0);
     CHECK(memcmp(bigSet, host::card::data(kFileB), kBigSetSize) == 0);
@@ -3518,17 +3518,17 @@ TEST(settings_file, bests_and_osd_quick_oversized_newer_format_preserves_sequenc
     host::card::reset();
     host::card::put(kFileA, bigSet, kBigSetSize);
     memset(block, 0, iface::kSettingsBlockSize);
-    menu::osdQuick::attach();
-    menu::osdQuick::open(0, gfPadType::GCC);
+    menu::quickSetup::attach();
+    menu::quickSetup::open(0, gfPadType::GCC);
     writes = host::card::writes();
-    menu::osdQuick::Input pressRight = {game::kPadDRight, game::kPadDRight, 0, 0, static_cast<u32>(gfPadType::GCC)};
-    menu::osdQuick::step(0, pressRight);
-    menu::osdQuick::step(0, pressB);
+    menu::quickSetup::Input pressRight = {game::kPadDRight, game::kPadDRight, 0, 0, static_cast<u32>(gfPadType::GCC)};
+    menu::quickSetup::step(0, pressRight);
+    menu::quickSetup::step(0, pressB);
     for (int i = 0; i < 4; i++)
     {
-        menu::osdQuick::update();
+        menu::quickSetup::update();
     }
-    menu::osdQuick::detach();
+    menu::quickSetup::detach();
     CHECK_EQ(writes, host::card::writes());
     CHECK(!host::card::has(kFileB));
     CHECK(memcmp(bigSet, host::card::data(kFileA), kBigSetSize) == 0);
@@ -3540,16 +3540,16 @@ TEST(settings_file, bests_and_osd_quick_oversized_newer_format_preserves_sequenc
     host::card::put(kFileA, olderSet, origSetSz);
     host::card::put(kFileB, bigSet, 64);
     memset(block, 0, iface::kSettingsBlockSize);
-    menu::osdQuick::attach();
-    menu::osdQuick::open(0, gfPadType::GCC);
+    menu::quickSetup::attach();
+    menu::quickSetup::open(0, gfPadType::GCC);
     writes = host::card::writes();
-    menu::osdQuick::step(0, pressRight);
-    menu::osdQuick::step(0, pressB);
+    menu::quickSetup::step(0, pressRight);
+    menu::quickSetup::step(0, pressB);
     for (int i = 0; i < 4; i++)
     {
-        menu::osdQuick::update();
+        menu::quickSetup::update();
     }
-    menu::osdQuick::detach();
+    menu::quickSetup::detach();
     CHECK_EQ(writes + 1, host::card::writes());
     CHECK_EQ(11u, header(kFileB)->sequence);
     CHECK_EQ(storage::kSettingsFormat, header(kFileB)->format);
@@ -3731,9 +3731,9 @@ TEST(storage_fuzz, hostile_sd_fuzz_settings_bests_quick_and_recording)
         menu::attachSession(NULL);
 
         memset(block, 0, sizeof(block));
-        menu::osdQuick::attach();
-        menu::osdQuick::open(0, gfPadType::GCC);
-        menu::osdQuick::detach();
+        menu::quickSetup::attach();
+        menu::quickSetup::open(0, gfPadType::GCC);
+        menu::quickSetup::detach();
         CHECK_EQ(0, host::fakes::heapBlocks(Heaps::Network));
         CHECK_EQ(0, host::fakes::heapBlocks(Heaps::MenuInstance));
     }
@@ -3766,9 +3766,9 @@ TEST(storage_fuzz, hostile_sd_fuzz_settings_bests_quick_and_recording)
         menu::attachSession(NULL);
 
         memset(block, 0, sizeof(block));
-        menu::osdQuick::attach();
-        menu::osdQuick::open(0, gfPadType::GCC);
-        menu::osdQuick::detach();
+        menu::quickSetup::attach();
+        menu::quickSetup::open(0, gfPadType::GCC);
+        menu::quickSetup::detach();
         CHECK_EQ(0, host::fakes::heapBlocks(Heaps::Network));
         CHECK_EQ(0, host::fakes::heapBlocks(Heaps::MenuInstance));
     }
@@ -3875,13 +3875,13 @@ TEST(storage_fuzz, hostile_sd_fuzz_settings_bests_quick_and_recording)
     bh->checksum = storage::checksum(bigTmr + storage::kChecksumFrom, sizeof(bigTmr) - storage::kChecksumFrom);
     host::card::put("05-oversized.tmr", bigTmr, sizeof(bigTmr));
 
-    menu::browser::attach();
-    menu::browser::open(0, gfPadType::GCC);
+    menu::setupBrowser::attach();
+    menu::setupBrowser::open(0, gfPadType::GCC);
     for (int f = 0; f < 40; f++)
     {
-        menu::browser::update();
+        menu::setupBrowser::update();
     }
-    menu::browser::detach();
+    menu::setupBrowser::detach();
     CHECK_EQ(0, host::fakes::heapBlocks(Heaps::Network));
     CHECK_EQ(0, host::fakes::heapBlocks(Heaps::MenuInstance));
 }
@@ -4395,14 +4395,14 @@ TEST(settings_file, pre_wave1a_v2_silent_enum_migration)
     // migrates cleanly and sets force=1 so match save upgrades SD atomically.
     {
         host::card::reset();
-        menu::osdQuick::QuickSetupData qd;
-        menu::osdQuick::defaultQuickSetupData(qd);
+        menu::quickSetup::QuickSetupData qd;
+        menu::quickSetup::defaultQuickSetupData(qd);
         qd.osd.timingMeter = 1;           // old All -> new 4
         qd.display.hitboxColorMode = 3;   // old Property+Arrows -> Property + hitboxArrows=Always
         qd.display.diVectorMode = 8;      // old Survival -> kDiGuideSurvival (1)
         u8 qfile[storage::kSettingsFileCap];
         u32 qsz = 0;
-        REQUIRE(menu::osdQuick::patchQuickSetupAreasInFile(NULL, 0, qd, qfile, sizeof(qfile), 12, qsz));
+        REQUIRE(menu::quickSetup::patchQuickSetupAreasInFile(NULL, 0, qd, qfile, sizeof(qfile), 12, qsz));
         host::card::put(kFileA, qfile, qsz);
         storage::noticeClear();
         u8* blkQ = boot();

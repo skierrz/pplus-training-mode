@@ -241,7 +241,7 @@ def run_self_test():
     m, g, _ = classify_changed_paths(["src/main/game/overlays.cpp"], extra_srcs)
     check("info_extra_src_routes_to_extra", m == {"extra"} and not g, f"m={m} g={g}")
 
-    m, g, _ = classify_changed_paths(["src/menu/drill_list.cpp"], extra_srcs)
+    m, g, _ = classify_changed_paths(["src/menu/mode_select.cpp"], extra_srcs)
     check("menu_only_edit", m == {"menu"} and not g, f"m={m} g={g}")
 
     m, g, _ = classify_changed_paths(["src/main/lab_osd.cpp"], extra_srcs)

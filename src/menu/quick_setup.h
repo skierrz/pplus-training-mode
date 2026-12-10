@@ -4,15 +4,13 @@
 
 #include "main/settings.h"
 
-// Brawl-native CSS Y: Quick Setup screen opened from the Boot Menu (Y on
-// GC/Classic, Z on Nunchuk, -+A on Sideways Wii Remote). Shows 7 high-signal
+// Quick Setup screen opened from Boot Mode Select. Shows high-signal
 // rows + an All OSDs sub-view, patches {kAreaGeneral, kAreaDisplay, kAreaOsd}
 // (plus existing kAreaCpu techTrackerOsd) in settings-a/b.bin with zero clobber
-// of other areas, supports reading Custom 1..3 OSD presets via kAreaOsdPresets,
-// and updates the live Settings block when initialized.
+// of other areas, and updates the live Settings block when initialized.
 namespace tm {
 namespace menu {
-namespace osdQuick {
+namespace quickSetup {
     struct Input {
         u32 held;
         u32 pressed;
@@ -53,7 +51,7 @@ namespace osdQuick {
     void open(int port, u32 controllerType);
     bool isOpen();
     void setControllerType(u32 controllerType);
-    // Returns live Lab OSD status label ("All Off", preset name, or "N Active")
+    // Returns live Lab OSD status label ("Off", preset name, or "N Active")
     // for the Boot Menu Training Lab preview card; true when >= 1 OSD is active.
     bool osdSummaryText(char* buf, u32 cap);
     void step(int port, const Input& in);

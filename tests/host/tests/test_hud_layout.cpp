@@ -891,7 +891,7 @@ TEST(hud_layout, every_piece_stays_in_crt_safe_area)
                 }
             }
         }
-        // Training character select pending header (menu/drill_list.cpp drawPending):
+        // Training character select pending header (menu/mode_select.cpp drawPending):
         // widest real reopen hint ("- + B = Training Menu", pad_map.h) stays inside
         // the CRT safe area.
         gfx::setWidescreen(wide);
