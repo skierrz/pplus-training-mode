@@ -1488,6 +1488,7 @@ namespace lab {
                         ui::drawWatermark();
                     }
                     if (!ro && m.running && m.training && !m.paused && !st.open && !modal && !drillHud
+                        && !info && cfg.display.psaInspector == main::kPsaOff
                         && detail::activeScenarioPreset() == ui::pages::kPresetOff)
                     {
                         u8 ob = static_cast<u8>((cfg.osdPresets.flags & main::kOsdFlagOnboardMask)
