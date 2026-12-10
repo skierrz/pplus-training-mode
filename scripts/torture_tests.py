@@ -2225,13 +2225,14 @@ def run_cat2(rel):
             emu.advance(20)
             nav.set_training_cpus(emu, 3)
             emu.advance(20)
-            settings2 = lab.find_settings()
+            lab2 = LT.Lab(emu, [])
+            settings2 = lab2.find_settings()
             enable_all_overlays_and_osds(emu, settings2, psa=1, frame_meter=1, combo_enabled=1)
             emu.advance(45)
             check_network_heap(emu, "cat2-yoshis-4p-all-displays")
             sb2 = FSW.SwapBlock(emu)
             sb2.find()
-            apply_swap_live(emu, lab, sb2, "Olimar", 1, "Ice Climbers", 2)
+            apply_swap_live(emu, lab2, sb2, "Olimar", 1, "Ice Climbers", 2)
             emu.advance(20)
             check_network_heap(emu, "cat2-yoshis-post-swap")
             nav.finish_training(emu)
@@ -2652,9 +2653,9 @@ def run_cat11(rel):
                     f"wd={u8(emu, base + S_OSD_WAVEDASH)}"
                 )
             lab.menu_nav_to("OSDs > OSD Stacking")
-            if (u8(emu, base + S_OSD_FLAGS) & 0x04) == 0:
+            if (u8(emu, base + S_OSD_FLAGS) & 0x20) == 0:
                 lab.tap(stick=LT.RIGHT)
-            if (u8(emu, base + S_OSD_FLAGS) & 0x04) == 0:
+            if (u8(emu, base + S_OSD_FLAGS) & 0x20) == 0:
                 raise TortureError(f"11d OSD Stacking did not set Rolling bit: flags={u8(emu, base + S_OSD_FLAGS):#x}")
             expected_masks = [u8(emu, base + S_OSD_PRESET), u8(emu, base + S_OSD_WAVEDASH), u8(emu, base + S_OSD_FLAGS)]
             spos = lab.log_pos()
@@ -2671,6 +2672,7 @@ def run_cat11(rel):
                 emu.advance(2)
             rec.request("save")
             emu.advance(10)
+            rec.set(startOnFirstInput=0)
             for slot_num in range(1, 7):
                 # Record HMN slot `slot_num` (15 frames).
                 rec.set(hmnMode=RT.HMN_MODE["Record"], hmnSlot=slot_num, cpuMode=RT.CPU_MODE["Off"], cpuSlot=1)
@@ -2691,6 +2693,7 @@ def run_cat11(rel):
                 rec.set(cpuMode=RT.CPU_MODE["Off"])
                 rec.request("cpu-mode")
                 emu.advance(4)
+            rec.set(startOnFirstInput=1)
             lab.open_menu()
             lab.menu_nav_to("Recording > Export Recording")
             epos = lab.log_pos()
@@ -2816,10 +2819,10 @@ def run_cat12(rel):
             d_post = sb.read()
             if d_post["refusalCount"] != 0:
                 raise TortureError(f"cat12 refusal on {name}: {d_post}")
-            if pi["kind"] != exp_kind or ic != exp_icon or sf != pi["colorFile"]:
+            if pi["kind"] != exp_kind or ic != exp_icon or sf != cos:
                 raise TortureError(
                     f"cat12 mismatch on {name}: kind={pi['kind']:#x} (want {exp_kind:#x}), "
-                    f"icon={ic:#x} (want {exp_icon:#x}), colorFile={pi['colorFile']} vs selFile={sf}"
+                    f"icon={ic:#x} (want {exp_icon:#x}), selSlot={sf} (want {cos}, colorFile={pi['colorFile']})"
                 )
             swapped += 1
             if swapped % 9 == 0 or name in ("Ice Climbers", "Olimar", "Zelda", "Snake"):
