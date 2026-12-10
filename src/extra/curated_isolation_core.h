@@ -232,7 +232,7 @@ namespace extra {
         dst.osdColorblindMode = src.osd.colorblindMode;
         dst.osdSuggestedOsds = src.osd.suggestedOsds;
         dst.osdTimingMeter = src.osd.timingMeter;
-        dst.osdTechSparkle = src.osd.techSparkle;
+        dst.osdTechSparkle = src.osd.movementFx;
         dst.osdPreset = src.osd.preset;
         dst.comboMeterNumbers = src.comboTrainer.meterNumbers;
         dst.hitboxColorMode = src.display.hitboxColorMode;
@@ -271,7 +271,7 @@ namespace extra {
         dst.osd.colorblindMode = src.osdColorblindMode;
         dst.osd.suggestedOsds = src.osdSuggestedOsds;
         dst.osd.timingMeter = src.osdTimingMeter;
-        dst.osd.techSparkle = src.osdTechSparkle;
+        dst.osd.movementFx = src.osdTechSparkle;
         dst.osd.preset = src.osdPreset;
         dst.comboTrainer.meterNumbers = src.comboMeterNumbers;
         dst.display.hitboxColorMode = src.hitboxColorMode;

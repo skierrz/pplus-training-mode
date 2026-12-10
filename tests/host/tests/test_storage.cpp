@@ -127,7 +127,7 @@ namespace {
         s.info[1].rows[3] = 2;
         s.osd.wavedash = 0;
         s.osd.advantageTolerance = 3;
-        s.osd.techSparkle = main::kTechSparkleBoth;
+        s.osd.movementFx = main::kMovementFxBoth;
         s.recording.randomPercent[1] = 25;
         s.overlay[1].groups[4] = 1;
         s.techInvis.mode = main::kTechInvisCpu;
@@ -504,7 +504,7 @@ TEST(settings_file, layout_1_auto_upgrades_to_v2_defaults_and_newer_layout_is_re
     CHECK_EQ(0, static_cast<int>(defaults.osd.actOos));
     CHECK_EQ(0, static_cast<int>(defaults.osd.frameAdvantage));
     CHECK_EQ(0, static_cast<int>(defaults.osd.frameAdvantageOnHit));
-    CHECK_EQ(static_cast<int>(main::kTechSparkleOff), static_cast<int>(defaults.osd.techSparkle));
+    CHECK_EQ(static_cast<int>(main::kMovementFxOff), static_cast<int>(defaults.osd.movementFx));
     CHECK_EQ(static_cast<int>(cpu::kRecoveryPPlusAi), static_cast<int>(defaults.cpu.options.recovery));
     CHECK_EQ(static_cast<int>(cpu::kShieldTimingFullMove), static_cast<int>(defaults.cpu.options.shieldTiming));
     CHECK_EQ(1, static_cast<int>(defaults.cpu.options.counterGround));
@@ -742,7 +742,7 @@ TEST(settings_file, an_area_from_an_older_version_keeps_new_fields_at_their_defa
     expected.general.diDisplay = defaults.general.diDisplay;
     expected.general.playerInfiniteShields = defaults.general.playerInfiniteShields;
     expected.osd.itemThrow = defaults.osd.itemThrow;
-    expected.osd.techSparkle = defaults.osd.techSparkle;
+    expected.osd.movementFx = defaults.osd.movementFx;
     CHECK(chosen.general.diDisplay != defaults.general.diDisplay);
     CHECK_SETTINGS(expected, main::settings());
     storage::detach();
@@ -4250,7 +4250,7 @@ TEST(settings_file, pre3_layout1_upgrade_contract_all_three_choices)
     CHECK_EQ(0, static_cast<int>(main::settings().general.diDisplay));
     CHECK_EQ(static_cast<int>(main::kDiGuideOff), static_cast<int>(main::settings().display.diVectorMode));
     CHECK_EQ(static_cast<int>(main::kTimingMeterOff), static_cast<int>(main::settings().osd.timingMeter));
-    CHECK_EQ(static_cast<int>(main::kTechSparkleOff), static_cast<int>(main::settings().osd.techSparkle));
+    CHECK_EQ(static_cast<int>(main::kMovementFxOff), static_cast<int>(main::settings().osd.movementFx));
     CHECK_EQ(static_cast<int>(main::kStudyOff), static_cast<int>(main::settings().inputViewerOpts.moveFrameData));
     CHECK_EQ(static_cast<int>(main::kStudyOff), static_cast<int>(main::settings().comboTrainer.meterNumbers));
     CHECK_EQ(static_cast<int>(main::kStudyOff), static_cast<int>(main::settings().inputViewerOpts.hitboxArrows));
@@ -4285,7 +4285,7 @@ TEST(settings_file, pre3_layout1_upgrade_contract_all_three_choices)
     CHECK_EQ(1, static_cast<int>(main::settings().osd.lCancel));
     CHECK_EQ(5, static_cast<int>(main::settings().osd.maxMessages));
     CHECK_EQ(static_cast<int>(main::kTimingMeterOff), static_cast<int>(main::settings().osd.timingMeter));
-    CHECK_EQ(static_cast<int>(main::kTechSparkleOff), static_cast<int>(main::settings().osd.techSparkle));
+    CHECK_EQ(static_cast<int>(main::kMovementFxOff), static_cast<int>(main::settings().osd.movementFx));
     CHECK_EQ(1, static_cast<int>(main::settings().osd.suggestedOsds));
     CHECK_EQ(static_cast<int>(main::kStudyOff), static_cast<int>(main::settings().inputViewerOpts.moveFrameData));
     CHECK_EQ(static_cast<int>(main::kStudyOff), static_cast<int>(main::settings().comboTrainer.meterNumbers));

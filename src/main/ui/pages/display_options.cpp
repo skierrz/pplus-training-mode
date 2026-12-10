@@ -24,9 +24,9 @@ namespace pages {
     TM_LABELS_BEGIN(kTimingMeter)
         TM_L("Off") TM_L("L-Cancel") TM_L("Wavedash")
     TM_LABELS_END
-    // In main::TechSparkleMode order (main/settings.h).
+    // In main::MovementFxMode order (main/settings.h).
     TM_LABELS_BEGIN(kTechSparkle) TM_L("Off") TM_L("Perfect Wavedash") TM_L("Short Hop") TM_L("Both") TM_LABELS_END
-    // In main::TechSparkleStyle order (main/settings.h).
+    // In main::MovementFxStyle order (main/settings.h).
     TM_LABELS_BEGIN(kSparkleStyle)
         TM_L("Flash") TM_L("Starlight") TM_L("Blossom (Small)") TM_L("Blossom") TM_L("Warp Star")
     TM_LABELS_END
@@ -44,8 +44,8 @@ namespace pages {
     TM_LABELS_ASSERT(kDiDisplayChoices, main::kDiGuideModeCount + 1, tm_disp_di_match);
     TM_LABELS_ASSERT(kStudyModes, main::kStudyModeCount, tm_disp_study_match);
     TM_LABELS_ASSERT(kTimingMeter, main::kTimingMeterCount, tm_timing_meter_labels_match);
-    TM_LABELS_ASSERT(kTechSparkle, main::kTechSparkleCount, tm_tech_sparkle_labels_match);
-    TM_LABELS_ASSERT(kSparkleStyle, main::kSparkleStyleCount, tm_tech_sparkle_style_labels_match);
+    TM_LABELS_ASSERT(kTechSparkle, main::kMovementFxCount, tm_tech_sparkle_labels_match);
+    TM_LABELS_ASSERT(kSparkleStyle, main::kMovementFxStyleCount, tm_tech_sparkle_style_labels_match);
     TM_LABELS_ASSERT(kColorblindLabels, main::kColorblindCount, tm_colorblind_labels_match);
 #endif
 
@@ -86,7 +86,7 @@ namespace pages {
 
     static bool movementFxStyleEnabled()
     {
-        return main::extraLoaded() && main::settings().osd.techSparkle != main::kTechSparkleOff;
+        return main::extraLoaded() && main::settings().osd.movementFx != main::kMovementFxOff;
     }
 
     static bool diDisplayRowGate()
@@ -188,10 +188,10 @@ namespace pages {
         TM_MENU("CPU Action Overlays", P_CPU_OVERLAYS),
         TM_ROW_CHOICE_P(0, TM_FIELD(osd.timingMeter), main::kTimingMeterCount, main::kTimingMeterOff,
                         "Input Timing Bar", kTimingMeter, NULL, main::extraLoaded),
-        TM_ROW_CHOICE_P(0, TM_FIELD(osd.techSparkle), main::kTechSparkleCount, main::kTechSparkleOff,
+        TM_ROW_CHOICE_P(0, TM_FIELD(osd.movementFx), main::kMovementFxCount, main::kMovementFxOff,
                         "Movement FX", kTechSparkle, NULL, main::extraLoaded),
-        TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(osdPresets.techSparkleStyle),
-                        main::kSparkleStyleCount, main::kSparkleStyleFlash, "Effect Style", kSparkleStyle, NULL,
+        TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(osdPresets.movementFxStyle),
+                        main::kMovementFxStyleCount, main::kMovementFxStyleFlash, "Effect Style", kSparkleStyle, NULL,
                         movementFxStyleEnabled),
         TM_MENU("Fighter Bars", P_COMBO_METERS),
         TM_TOGGLE("Ledgedash HUD", general.ledgeHud, 0, NULL),

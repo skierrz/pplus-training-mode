@@ -23,7 +23,7 @@
 #include <string.h>
 
 #define TM_COMBO_BREAK_CORE_IMPL 1
-#include "extra/btt_menu.h"
+#include "extra/curated_menu.h"
 #include "extra/combo_break_rush_core.h"
 #include "extra/curated_isolation.h"
 #include "extra/drill_practice_driver.h"

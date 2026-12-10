@@ -573,7 +573,7 @@ PAGE_TABLES = [
 # Canonical NUL-separated string tables scraped directly from extra sources
 # (single source of truth; order matches ExtraStrTable in extra/menu_descriptions.h).
 EXTRA_STR_TABLES = [
-    ("kExtraStrCurStrings", "src/extra/btt_menu.cpp", "kCurStrings"),
+    ("kExtraStrCurStrings", "src/extra/curated_menu.cpp", "kCurStrings"),
     ("kExtraStrDrillLive", "src/extra/drill_hud.cpp", "kLiveStr"),
     ("kExtraStrDrillMsg", "src/extra/drill_hud_core.h", "kMsg"),
     ("kExtraStrHudCpu", "src/extra/hud_draw.cpp", "kCpuLbl"),
@@ -584,8 +584,8 @@ EXTRA_STR_TABLES = [
     ("kExtraStrScenPlate", "src/extra/scenario_presets_core.inl", "kPlateStr"),
     ("kExtraStrRosterNames", "src/extra/fighter_swap.cpp", "kRosterNames"),
     ("kExtraStrReplayHud", "src/extra/replay_hud.cpp", "kReplayHudStr"),
-    ("kExtraStrSynthNames", "src/extra/btt_menu.cpp", "kSynthNames"),
-    ("kExtraStrSynthChoices", "src/extra/btt_menu.cpp", "TM_LABELS:kSynthChoiceBlob"),
+    ("kExtraStrSynthNames", "src/extra/curated_menu.cpp", "kSynthNames"),
+    ("kExtraStrSynthChoices", "src/extra/curated_menu.cpp", "TM_LABELS:kSynthChoiceBlob"),
     ("kExtraStrTechNames", "src/extra/pplus_tech_tracker.cpp", "kTechMenuNames"),
     ("kExtraStrFighterTech", "src/extra/fighter_tech_eval.h", "kFteStr"),
 ]

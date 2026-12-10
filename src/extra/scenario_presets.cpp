@@ -25,7 +25,7 @@
 #include <so/work/so_work_manage_module_impl.h>
 #include <string.h>
 
-#include "extra/btt_menu.h"
+#include "extra/curated_menu.h"
 #include "extra/combo_break_rush.h"
 #include "extra/combo_trainer.h"
 #include "extra/curated_isolation.h"

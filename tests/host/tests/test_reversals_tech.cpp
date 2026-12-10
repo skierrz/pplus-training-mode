@@ -489,9 +489,9 @@ TEST(reversals_tech, sd_migration_from_46_byte_cpu_options_and_round_trip)
     CHECK(strcmp(osdPage.options[7].name, "OSD Style") == 0);
     const ui::Page& ovlPage = ui::pages::kHudOverlays;
     CHECK(strcmp(ovlPage.options[3].name, "Movement FX") == 0);
-    CHECK_EQ(static_cast<int>(main::kTechSparkleOff), static_cast<int>(ovlPage.options[3].def));
+    CHECK_EQ(static_cast<int>(main::kMovementFxOff), static_cast<int>(ovlPage.options[3].def));
     CHECK(strcmp(ovlPage.options[4].name, "Effect Style") == 0);
-    CHECK_EQ(static_cast<int>(main::kSparkleStyleFlash), static_cast<int>(ovlPage.options[4].def));
+    CHECK_EQ(static_cast<int>(main::kMovementFxStyleFlash), static_cast<int>(ovlPage.options[4].def));
     const ui::Page& osdIndiv = ui::pages::kOsdIndividual;
     REQUIRE(osdIndiv.count == 21);
     CHECK(strcmp(osdIndiv.options[4].name, "Fighter Tech") == 0);

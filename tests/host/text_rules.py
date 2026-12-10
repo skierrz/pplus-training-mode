@@ -646,7 +646,7 @@ FILE_RULES = {
              kind="menu-value", buf=16.0, expand=2),
         _fit_rule(lambda l: True, 9.0, 140.0),
     ],
-    "extra/btt_menu.cpp": [
+    "extra/curated_menu.cpp": [
         Rule(lambda l: l.name == "strcpy" and ("s_resetLabel" in l.first or "s_swapCpuLabel" in l.first),
              kind="menu-value", buf=12.0),
         _take_rule(lambda l: l.func == "syncSwapCpuLabel" and l.name == "snprintf" and l.arg == 2 and l.text == "%s"),
@@ -660,7 +660,6 @@ FILE_RULES = {
              emit=lambda c, l: [c.item("fit", l, l.text, scale_for_cap(12.5), 0, 220.0, 0.0)] if l.text else []),
         Rule(lambda l: l.var == "kTabLabels", kind="fit",
              emit=lambda c, l: c.item("fit", l, l.text, scale_for_cap(11.0), 0, 88.0, 0.0)),
-        _fit_rule(lambda l: l.var == "kBttScope", 8.5, 96.0),
     ],
     "extra/combo_break_rush.cpp": [
         _take_rule(lambda l: l.text.startswith("/stage/")),

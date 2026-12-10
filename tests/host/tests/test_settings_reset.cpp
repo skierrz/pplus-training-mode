@@ -152,7 +152,7 @@ namespace {
         s.osd.itemThrow = 1;
         s.osd.maxMessages = 3;
         s.osd.preset = main::kOsdPresetCustom;
-        s.osd.techSparkle = main::kTechSparkleBoth;
+        s.osd.movementFx = main::kMovementFxBoth;
         s.osd.suggestedOsds = 0;
 
         // Area 7: CPU
@@ -288,7 +288,7 @@ namespace {
         // Area 17: OSD Custom Presets
         s.osdPresets.customMask[0] = main::kOsdCustomSavedBit | 0x3Fu;
         s.osdPresets.customMask[1] = main::kOsdCustomSavedBit | 0x83B47u;
-        s.osdPresets.techSparkleStyle = main::kSparkleStyleWarpStar;
+        s.osdPresets.movementFxStyle = main::kMovementFxStyleWarpStar;
 
         // Area 18: Per-Drill OSD Deltas
         s.drillOsds.slots[0].addedMask = 0x00003u;
@@ -450,8 +450,8 @@ TEST(settings_reset, reset_settings_page_resets_only_target_page)
     CHECK(main::resetSettingsPage(ui::pages::P_HUD_OVERLAYS));
     Settings expected = dirty;
     expected.osd.timingMeter = defaults.osd.timingMeter;
-    expected.osd.techSparkle = defaults.osd.techSparkle;
-    expected.osdPresets.techSparkleStyle = defaults.osdPresets.techSparkleStyle;
+    expected.osd.movementFx = defaults.osd.movementFx;
+    expected.osdPresets.movementFxStyle = defaults.osdPresets.movementFxStyle;
     expected.general.ledgeHud = defaults.general.ledgeHud;
     expected.general.ledgePanel = defaults.general.ledgePanel;
     CHECK_BYTES("P_HUD_OVERLAYS", &expected, &main::settings(), sizeof(Settings));
@@ -786,8 +786,8 @@ TEST(settings_reset, sensible_defaults_contract)
     CHECK_EQ(static_cast<int>(main::kDefaultOsdAlpha), static_cast<int>(s.osd.bgAlpha));
     CHECK_EQ(static_cast<int>(main::kMenuAccentTeal), static_cast<int>(s.osd.menuAccent));
     CHECK_EQ(static_cast<int>(main::kTimingMeterOff), static_cast<int>(s.osd.timingMeter));
-    CHECK_EQ(static_cast<int>(main::kTechSparkleOff), static_cast<int>(s.osd.techSparkle));
-    CHECK_EQ(static_cast<int>(main::kSparkleStyleFlash), static_cast<int>(s.osdPresets.techSparkleStyle));
+    CHECK_EQ(static_cast<int>(main::kMovementFxOff), static_cast<int>(s.osd.movementFx));
+    CHECK_EQ(static_cast<int>(main::kMovementFxStyleFlash), static_cast<int>(s.osdPresets.movementFxStyle));
     CHECK_EQ(static_cast<int>(main::kColorblindOff), static_cast<int>(s.osd.colorblindMode));
 
     // 3. All Stage Options & all 19 Character-Specific settings (including Wolf Flash Guide) strictly Default / Off.

@@ -2,7 +2,7 @@
 
 #include <cstdio>
 
-#include "extra/btt_menu.h"
+#include "extra/curated_menu.h"
 #ifdef TM_MODULE_EXTRA
 #include "extra/menu_descriptions.h"
 #endif
@@ -149,7 +149,7 @@ namespace extra {
             if (countOverlayActive(s.overlay[0]) > 0) n++;
             if (countOverlayActive(s.overlay[1]) > 0) n++;
             if (s.osd.timingMeter != main::kTimingMeterOff) n++;
-            if (s.osd.techSparkle != main::kTechSparkleOff) n++;
+            if (s.osd.movementFx != main::kMovementFxOff) n++;
             if ((s.comboTrainer.enabledMeters & main::kMeterAll) != 0) n++;
             if (s.general.ledgeHud != 0) n++;
             return activeOrOff(buf, cap, n, sumStr(5));

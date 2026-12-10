@@ -7,7 +7,7 @@
 // screen and is wrong where nobody looks: these tests look at every row.
 #include <gf/gf_pad_status.h>
 
-#include "extra/btt_menu.h"
+#include "extra/curated_menu.h"
 #include "extra/curated_isolation_core.h"
 #include "extra/menu_descriptions.h"
 #include "extra/menu_summaries.h"
@@ -2235,8 +2235,8 @@ TEST(lab_menu, minimal_alt_press_footer_and_curated_damage_reset_a)
     ui::menuReset(curMenu, st);
     st.openStart = true;
     st.railFocus = false;
-    st.stack[0] = extra::kBttPageMain;
-    st.cursor[extra::kBttPageMain] = 0; // Combo Lab CPU Damage
+    st.stack[0] = extra::kCurPageMain;
+    st.cursor[extra::kCurPageMain] = 0; // Combo Lab CPU Damage
     main::settings().cpu.percent = 77;
     host::canvas::clear();
     ui::menuDraw(curMenu, st);
@@ -2252,7 +2252,7 @@ TEST(lab_menu, minimal_alt_press_footer_and_curated_damage_reset_a)
     st.openStart = true;
     st.railFocus = false;
     st.depth = 1;
-    st.stack[0] = extra::kBttPageMain;
+    st.stack[0] = extra::kCurPageMain;
     st.stack[1] = extra::kCurPageSub;
     st.cursor[extra::kCurPageSub] = 3; // SDI Stage & Rules: P1 Damage
     main::settings().general.playerPercent = 65;
@@ -2561,14 +2561,14 @@ TEST(lab_menu, active_override_highlights_x_reset_gating_and_parent_override_dot
     ui::menuDraw(menu, st);
     CHECK(!rowPillIsGreen(3)); // Movement FX = Off (default)
     CHECK(!rowPillIsGreen(5)); // Ledgedash HUD = Off (vis row 5 when Effect Style hidden)
-    main::settings().osd.techSparkle = main::kTechSparkleWavedash;
+    main::settings().osd.movementFx = main::kMovementFxWavedash;
     main::settings().general.ledgeHud = 1;
     host::canvas::clear();
     ui::menuDraw(menu, st);
     CHECK(rowPillIsGreen(3)); // Movement FX = Perfect Wavedash (active aid)
     CHECK(rowPillIsGreen(6)); // Ledgedash HUD = On (vis row 6 when Effect Style shown)
     CHECK(rowPillIsGreen(7)); // Show Summary = On
-    main::settings().osd.techSparkle = main::kTechSparkleOff;
+    main::settings().osd.movementFx = main::kMovementFxOff;
     main::settings().general.ledgeHud = 0;
     host::canvas::clear();
     ui::menuDraw(menu, st);
@@ -3333,15 +3333,15 @@ TEST(lab_menu, btt_draft1_curated_menu_four_categories_presets_and_isolation)
 
     const ui::MenuDef& menu = ui::labMenu();
     CHECK_EQ(4, static_cast<int>(menu.categoryCount));
-    CHECK_EQ(static_cast<int>(extra::kBttPageCount), static_cast<int>(menu.pageCount));
-    CHECK_EQ(static_cast<int>(extra::kBttPageMain), static_cast<int>(menu.categoryPages[0]));
-    CHECK_EQ(static_cast<int>(extra::kBttPageVisuals), static_cast<int>(menu.categoryPages[1]));
+    CHECK_EQ(static_cast<int>(extra::kCurPageCount), static_cast<int>(menu.pageCount));
+    CHECK_EQ(static_cast<int>(extra::kCurPageMain), static_cast<int>(menu.categoryPages[0]));
+    CHECK_EQ(static_cast<int>(extra::kCurPageVisuals), static_cast<int>(menu.categoryPages[1]));
     CHECK_EQ(static_cast<int>(ui::pages::P_OSD_MENU), static_cast<int>(menu.categoryPages[2]));
-    CHECK_EQ(static_cast<int>(extra::kBttPagePrefs), static_cast<int>(menu.categoryPages[3]));
+    CHECK_EQ(static_cast<int>(extra::kCurPagePrefs), static_cast<int>(menu.categoryPages[3]));
 
     ui::MenuState st;
     ui::menuReset(menu, st);
-    CHECK_EQ(static_cast<int>(extra::kBttPageMain), static_cast<int>(ui::currentPage(st)));
+    CHECK_EQ(static_cast<int>(extra::kCurPageMain), static_cast<int>(ui::currentPage(st)));
 
     // Sidebar draws 4 tight categories + scoped utilities + [Z] Restart (no empty Stage & Cast tab, no Brawl Training).
     host::canvas::clear();
@@ -3369,7 +3369,7 @@ TEST(lab_menu, btt_draft1_curated_menu_four_categories_presets_and_isolation)
     CHECK(!menu.pages[extra::kCurPageSub]->options[4].enabled());
     CHECK(!menu.pages[extra::kCurPageSub]->options[5].enabled());
     CHECK((menu.pages[extra::kCurPageSub]->options[4].flags & ui::kFlagHideWhenDisabled) == 0);
-    CHECK((menu.pages[extra::kBttPagePrefs]->options[6].flags & ui::kFlagHideWhenDisabled) != 0);
+    CHECK((menu.pages[extra::kCurPagePrefs]->options[6].flags & ui::kFlagHideWhenDisabled) != 0);
     extra::bttMenuSyncState(3, 0); // Back to Infinite
 
     // Sidebar starts on Left Rail; press A to enter Tab 0's options pane, then Mode, Camera, Restart Run fire cleanly!
@@ -3394,14 +3394,14 @@ TEST(lab_menu, btt_draft1_curated_menu_four_categories_presets_and_isolation)
     CHECK_EQ(2, s_bttCbRestarts);
 
     // P_FIGHTER_SWAP opens directly from Tab 0 and shows warm-gold run-reset warning.
-    const u8 fsPath[] = {extra::kBttPageMain, ui::pages::P_FIGHTER_SWAP};
+    const u8 fsPath[] = {extra::kCurPageMain, ui::pages::P_FIGHTER_SWAP};
     REQUIRE(ui::menuJump(menu, st, fsPath, 2));
     host::canvas::clear();
     ui::menuDraw(menu, st);
     CHECK(menuCanvasDrew("Warning: Swapping characters resets your current BTT run."));
 
     // Tab 1 Visuals: direct Frame Meter, Input Viewer, Hitboxes, Overlays & Bars, Match HUD, Colorblind Mode, Debug (zero Display Preset bloat).
-    const u8 visPath[] = {extra::kBttPageVisuals};
+    const u8 visPath[] = {extra::kCurPageVisuals};
     REQUIRE(ui::menuJump(menu, st, visPath, 1));
     host::canvas::clear();
     ui::menuDraw(menu, st);
@@ -3459,9 +3459,9 @@ TEST(lab_menu, btt_draft1_curated_menu_four_categories_presets_and_isolation)
 
     // Tab 3 Preferences in Top Tabs shows 4 wide tabs + scoped utilities (Reset BTT Settings 2-tap confirm, Credits, Exit).
     main::settings().controls.menuStyle = main::kMenuStyleTabs;
-    const u8 prefPath[] = {extra::kBttPagePrefs};
+    const u8 prefPath[] = {extra::kCurPagePrefs};
     REQUIRE(ui::menuJump(menu, st, prefPath, 1));
-    st.cursor[extra::kBttPagePrefs] = 7; // Reset BTT Settings
+    st.cursor[extra::kCurPagePrefs] = 7; // Reset BTT Settings
     host::canvas::clear();
     ui::menuDraw(menu, st);
     CHECK(menuCanvasDrew("Targets"));
@@ -3591,7 +3591,7 @@ TEST(lab_menu, curated_menu_all_nine_flagships_4_tabs_dynamic_solo_and_adv_toler
     ui::pages::ItemMenuState* im = ui::pages::itemMenuState();
     memset(im, 0, sizeof(*im));
     CHECK(extra::curatedMenuInstall(extra::kCurModeItemTraining, NULL));
-    CHECK_EQ(7, static_cast<int>(ui::labMenu().pages[extra::kBttPageMain]->count));
+    CHECK_EQ(7, static_cast<int>(ui::labMenu().pages[extra::kCurPageMain]->count));
     CHECK(ui::menuScope()->soloP1Values);
     CHECK((ui::menuScope()->allowedOsdMask & ui::kSugItemThrow) != 0u);
     im->focus = 1; // AGT suppresses redundant Glide Toss / Items OSD
@@ -3652,13 +3652,13 @@ TEST(lab_menu, curated_menu_sdi_and_ledgetech_4_tabs_and_canonical_cpu_swap)
     CHECK(extra::curatedMenuInstall(extra::kCurModeSdi, &cbs));
 
     const ui::MenuDef& menu = ui::labMenu();
-    const ui::Page& sdiMain = *menu.pages[extra::kBttPageMain];
+    const ui::Page& sdiMain = *menu.pages[extra::kCurPageMain];
     const ui::MenuScope* sc = ui::menuScope();
     REQUIRE(sc != NULL);
     CHECK(strcmp(sdiMain.title, "SDI Training") == 0);
     // Row 1 = Lucas Setup (hidden for Fox), Row 2 = Multi-Hit Move (hidden unless Custom), Row 3 = Load Preset CPU ("Fox").
     CHECK(!sdiMain.options[1].enabled());
-    CHECK(sc->hideOption(extra::kBttPageMain, sdiMain.options[2]));
+    CHECK(sc->hideOption(extra::kCurPageMain, sdiMain.options[2]));
     CHECK(sdiMain.options[3].enabled());
     CHECK(strcmp(static_cast<const char*>(sdiMain.options[3].data), "Fox") == 0);
 
@@ -3676,13 +3676,13 @@ TEST(lab_menu, curated_menu_sdi_and_ledgetech_4_tabs_and_canonical_cpu_swap)
     ext->sdiPreset = extra::kSdiPresetCustom;
     extra::curatedMenuSyncDynamic();
     CHECK(!sdiMain.options[1].enabled());
-    CHECK(!sc->hideOption(extra::kBttPageMain, sdiMain.options[2]));
+    CHECK(!sc->hideOption(extra::kCurPageMain, sdiMain.options[2]));
     CHECK(!sdiMain.options[3].enabled());
 
     // Every SDI Tab 0 and More Setup row has a non-empty description.
     for (u8 r = 0; r < sdiMain.count; r++)
     {
-        const char* d = sc->optionDesc(extra::kBttPageMain, r, &sdiMain.options[r]);
+        const char* d = sc->optionDesc(extra::kCurPageMain, r, &sdiMain.options[r]);
         CHECK(d != NULL && d[0] != '\0');
     }
 
@@ -3692,7 +3692,7 @@ TEST(lab_menu, curated_menu_sdi_and_ledgetech_4_tabs_and_canonical_cpu_swap)
     ext->ledgetechPreset = extra::kLtBelowMarthFsmash;
     s_testCpuMatched = false;
     CHECK(extra::curatedMenuInstall(extra::kCurModeLedgetech, &cbs));
-    const ui::Page& ltMain = *menu.pages[extra::kBttPageMain];
+    const ui::Page& ltMain = *menu.pages[extra::kCurPageMain];
     sc = ui::menuScope();
     REQUIRE(sc != NULL);
     CHECK(strcmp(ltMain.title, "Ledgetech") == 0);
@@ -3713,7 +3713,7 @@ TEST(lab_menu, curated_menu_sdi_and_ledgetech_4_tabs_and_canonical_cpu_swap)
 
     for (u8 r = 0; r < ltMain.count; r++)
     {
-        const char* d = sc->optionDesc(extra::kBttPageMain, r, &ltMain.options[r]);
+        const char* d = sc->optionDesc(extra::kCurPageMain, r, &ltMain.options[r]);
         CHECK(d != NULL && d[0] != '\0');
     }
 
@@ -3774,15 +3774,15 @@ TEST(lab_menu, curated_menu_all_sixteen_modes_4_tabs_and_m4_scenario_scopes)
         const ui::MenuScope* sc = ui::menuScope();
         REQUIRE(sc != NULL);
         CHECK_EQ(4, static_cast<int>(menu.categoryCount));
-        const ui::Page& mainPg = *menu.pages[extra::kBttPageMain];
+        const ui::Page& mainPg = *menu.pages[extra::kCurPageMain];
         int visible = 0;
         for (u8 r = 0; r < mainPg.count; r++)
         {
             const ui::Option& o = mainPg.options[r];
-            bool hidden = sc->hideOption(extra::kBttPageMain, o)
+            bool hidden = sc->hideOption(extra::kCurPageMain, o)
                           || ((o.flags & ui::kFlagHideWhenDisabled) != 0 && o.enabled != NULL && !o.enabled());
             if (!hidden) visible++;
-            const char* desc = sc->optionDesc(extra::kBttPageMain, r, &o);
+            const char* desc = sc->optionDesc(extra::kCurPageMain, r, &o);
             CHECK(desc != NULL && desc[0] != '\0');
         }
         CHECK(visible >= 4 && visible <= 10);
@@ -3859,7 +3859,7 @@ TEST(lab_menu, curated_menu_all_sixteen_modes_4_tabs_and_m4_scenario_scopes)
     extra::curatedMenuInstall(extra::kCurModeGrabDefense, &cbs);
     CHECK_EQ(static_cast<int>(extra::kCurModeGrabDefense), static_cast<int>(extra::curatedMenuActiveMode()));
     CHECK_EQ(static_cast<u32>(extra::kOsdMaskGrabDefense), ui::menuScope()->allowedOsdMask);
-    const ui::Page& grabPg = *ui::labMenu().pages[extra::kBttPageMain];
+    const ui::Page& grabPg = *ui::labMenu().pages[extra::kCurPageMain];
     CHECK(!grabPg.options[1].enabled()); // DI Goal hidden in Hold mode
     CHECK(!grabPg.options[2].enabled()); // Throw Mixup hidden in Hold mode
     sm->grabAction = extra::kGrabActFThrow;
@@ -3870,13 +3870,13 @@ TEST(lab_menu, curated_menu_all_sixteen_modes_4_tabs_and_m4_scenario_scopes)
     sm->preset = 7;
     ext->slideOffPreset = extra::kSlidePresetMarth;
     CHECK(extra::curatedMenuInstall(extra::kCurModeSlideOff, &cbs));
-    const ui::Page& slidePg = *ui::labMenu().pages[extra::kBttPageMain];
-    CHECK(ui::menuScope()->hideOption(extra::kBttPageMain, slidePg.options[1]));
+    const ui::Page& slidePg = *ui::labMenu().pages[extra::kCurPageMain];
+    CHECK(ui::menuScope()->hideOption(extra::kCurPageMain, slidePg.options[1]));
     CHECK(slidePg.options[2].enabled());
     CHECK(strcmp(static_cast<const char*>(slidePg.options[2].data), "Marth") == 0);
     ext->slideOffPreset = extra::kSlidePresetCustom;
     extra::curatedMenuSyncDynamic();
-    CHECK(!ui::menuScope()->hideOption(extra::kBttPageMain, slidePg.options[1]));
+    CHECK(!ui::menuScope()->hideOption(extra::kCurPageMain, slidePg.options[1]));
     CHECK(!slidePg.options[2].enabled());
 
     CHECK(extra::curatedMenuUninstall());
@@ -4135,18 +4135,18 @@ TEST(lab_menu, phase4_general_lab_reorg_and_audit_contracts)
     // 9. Wave 1B Curated Contracts: Ledgedash Ledge Side/Restart Drill + Overlays & Bars > Ledgedash HUD,
     //    Crouch Cancelling dynamic CPU Move labels, and Spacing & % Jitter across all 10 curated scenarios.
     CHECK(extra::curatedMenuInstall(extra::kCurModeLedgedash, NULL));
-    CHECK(strcmp(ui::labMenu().pages[extra::kBttPageMain]->options[1].name, "Ledge Side") == 0);
-    CHECK(strcmp(ui::labMenu().pages[extra::kBttPageMain]->options[4].name, "Restart Drill") == 0);
+    CHECK(strcmp(ui::labMenu().pages[extra::kCurPageMain]->options[1].name, "Ledge Side") == 0);
+    CHECK(strcmp(ui::labMenu().pages[extra::kCurPageMain]->options[4].name, "Restart Drill") == 0);
     CHECK(!ui::menuScope()->hideOption(ui::pages::P_HUD_OVERLAYS, ui::pages::kHudOverlays.options[6])); // Ledgedash HUD visible
     CHECK(ui::menuScope()->hideOption(ui::pages::P_HUD_OVERLAYS, ui::pages::kHudOverlays.options[1]));  // CPU Action Overlays hidden in Solo
 
     CHECK(extra::curatedMenuInstall(extra::kCurModeCc, NULL));
     ui::pages::scenarioExtMenuState()->ccPreset = extra::kCcPresetFox;
-    CHECK(ui::labMenu().pages[extra::kBttPageMain]->options[1].enabled());  // D-Tilt / F-Tilt / Mix
-    CHECK(!ui::labMenu().pages[extra::kBttPageMain]->options[2].enabled()); // Sheik F-Tilt / Dash Atk / Mix
+    CHECK(ui::labMenu().pages[extra::kCurPageMain]->options[1].enabled());  // D-Tilt / F-Tilt / Mix
+    CHECK(!ui::labMenu().pages[extra::kCurPageMain]->options[2].enabled()); // Sheik F-Tilt / Dash Atk / Mix
     ui::pages::scenarioExtMenuState()->ccPreset = extra::kCcPresetSheik;
-    CHECK(!ui::labMenu().pages[extra::kBttPageMain]->options[1].enabled());
-    CHECK(ui::labMenu().pages[extra::kBttPageMain]->options[2].enabled());
+    CHECK(!ui::labMenu().pages[extra::kCurPageMain]->options[1].enabled());
+    CHECK(ui::labMenu().pages[extra::kCurPageMain]->options[2].enabled());
 
     for (u8 sc = 1u; sc <= 10u; sc++)
     {
@@ -4392,7 +4392,7 @@ TEST(lab_menu, wave2b_menu_consolidation_empty_slot_skip_and_overlay_reset)
     memset(ext, 0, sizeof(*ext));
     ext->ledgetechMode = 0; // Below-Ledge
     CHECK(extra::curatedMenuInstall(extra::kCurModeLedgetech, NULL));
-    const ui::Page* ltMain = ui::labMenu().pages[extra::kBttPageMain];
+    const ui::Page* ltMain = ui::labMenu().pages[extra::kCurPageMain];
     REQUIRE(ltMain != NULL);
     int diffRow = -1;
     for (int r = 0; r < ltMain->count; r++)
@@ -4570,7 +4570,7 @@ TEST(lab_menu, pass_c_directional_walltap_leftmost_defaults_and_curated_copy_con
         REQUIRE(extra::curatedMenuInstall(m, NULL));
         const ui::MenuDef& cm = ui::labMenu();
         CHECK(strchr(cm.tabLabels[0], '/') == NULL);
-        CHECK(strchr(cm.pages[extra::kBttPageMain]->title, '/') == NULL);
+        CHECK(strchr(cm.pages[extra::kCurPageMain]->title, '/') == NULL);
         CHECK_STR("Preferences", cm.tabLabels[3]);
         const ui::MenuScope* sc = ui::menuScope();
         REQUIRE(sc != NULL && sc->optionDesc != NULL);
@@ -4592,19 +4592,19 @@ TEST(lab_menu, pass_c_directional_walltap_leftmost_defaults_and_curated_copy_con
             CHECK(hasRandPct);
         }
         // Grounded modes must never mention "platforms" in their subpage description.
-        const ui::Page* mainP = cm.pages[extra::kBttPageMain];
+        const ui::Page* mainP = cm.pages[extra::kCurPageMain];
         for (int r = 0; r < mainP->count; r++)
         {
             if (mainP->options[r].kind == ui::kKindMenu && mainP->options[r].max == extra::kCurPageSub)
             {
-                const char* subDesc = sc->optionDesc(extra::kBttPageMain, static_cast<u8>(r), &mainP->options[r]);
+                const char* subDesc = sc->optionDesc(extra::kCurPageMain, static_cast<u8>(r), &mainP->options[r]);
                 REQUIRE(subDesc != NULL);
                 if (!hasPlats) CHECK(strstr(subDesc, "platform") == NULL);
             }
         }
         // kCurVisNoDi modes must never mention "DI Display" on Visuals rail description.
         bool hasDiRow = false;
-        const ui::Page* visP = cm.pages[extra::kBttPageVisuals];
+        const ui::Page* visP = cm.pages[extra::kCurPageVisuals];
         for (int r = 0; r < visP->count; r++)
         {
             if (strcmp(visP->options[r].name, "DI Display") == 0) hasDiRow = true;
@@ -4616,7 +4616,7 @@ TEST(lab_menu, pass_c_directional_walltap_leftmost_defaults_and_curated_copy_con
 
     // Shield Pressure Tab 0 has Random Delay visible only when Role == Defense.
     REQUIRE(extra::curatedMenuInstall(extra::kCurModeShieldPressure, NULL));
-    const ui::Page* spMain = ui::labMenu().pages[extra::kBttPageMain];
+    const ui::Page* spMain = ui::labMenu().pages[extra::kCurPageMain];
     int rdIdx = -1;
     for (int r = 0; r < spMain->count; r++)
     {

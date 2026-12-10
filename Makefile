@@ -198,7 +198,7 @@ MENU_SRCS   := $(sort $(call rwildcard,src/menu,*.cpp)) src/main/gfx/draw.cpp sr
 # Training-only curated modes, drills, scenarios, and character-lab backends
 # split into extra2 (Heaps::AssistFigureResource) so core extra stays lean
 # for Offline VS fallback and sqReplay Pokemon preload headroom.
-EXTRA2_CORE_SRCS := src/extra/btt_menu.cpp src/extra/character_rng.cpp \
+EXTRA2_CORE_SRCS := src/extra/curated_menu.cpp src/extra/character_rng.cpp \
                     src/extra/combo_break_rush.cpp src/extra/combo_trainer.cpp \
                     src/extra/credits_modal.cpp src/extra/curated_isolation.cpp \
                     src/extra/drill_hud.cpp src/extra/drill_practice_driver.cpp \
@@ -207,7 +207,7 @@ EXTRA2_CORE_SRCS := src/extra/btt_menu.cpp src/extra/character_rng.cpp \
                     src/extra/menu_summaries.cpp src/extra/olimar_lab.cpp \
                     src/extra/pplus_tech_tracker.cpp src/extra/scenario_presets.cpp \
                     src/extra/stage_options.cpp \
-                    src/extra/tech_sparkle.cpp src/extra/theme_ini.cpp \
+                    src/extra/movement_fx.cpp src/extra/theme_ini.cpp \
                     src/extra/timing_meter.cpp src/extra/wolf_flash.cpp
 # The extra module is linked against the main module and uses its code, so
 # it compiles core HUD/DI/Overlays/Replay/VS sources, info/menu display moved
@@ -333,7 +333,7 @@ $(GEN_DIR)/.page_strings.stamp: scripts/gen_page_strings.py scripts/gen_codec.py
 $(GEN_DIR)/page_strings_offs.h $(GEN_DIR)/page_strings_data.inc $(GEN_DIR)/page_specs_gen.h: $(GEN_DIR)/.page_strings.stamp
 	@test -f $@ || $(PYTHON) scripts/gen_page_strings.py
 
-EXTRA_STR_INPUTS := src/extra/btt_menu.cpp src/extra/drill_hud.cpp src/extra/drill_hud_core.h \
+EXTRA_STR_INPUTS := src/extra/curated_menu.cpp src/extra/drill_hud.cpp src/extra/drill_hud_core.h \
                     src/extra/hud_draw.cpp src/extra/menu_summaries.cpp src/main/ui/info_display.cpp \
                     src/extra/scenario_presets_core.inl src/extra/fighter_swap.cpp src/extra/replay_hud.cpp \
                     src/extra/pplus_tech_tracker.cpp src/extra/fighter_tech_eval.h src/common/credits_modal.h

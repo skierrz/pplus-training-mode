@@ -239,7 +239,7 @@ namespace storage {
                              && (e.used == offsetof(main::OsdSettings, colorblindMode)
                                  || e.used == offsetof(main::OsdSettings, suggestedOsds)))
                          || (id == kAreaOsdPresets
-                             && (e.used == offsetof(main::OsdPresetsSettings, techSparkleStyle)
+                             && (e.used == offsetof(main::OsdPresetsSettings, movementFxStyle)
                                  || e.used == offsetof(main::OsdPresetsSettings, rarOsd)
                                  || e.used == offsetof(main::OsdPresetsSettings, flags)))
                          || (id == kAreaStageOptions

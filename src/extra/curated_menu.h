@@ -15,15 +15,15 @@
 // menu tables, visibility filters, display presets, descriptions, and callbacks.
 namespace tm {
 namespace extra {
-    enum BttPageId {
-        kBttPageMain = ui::pages::P_COUNT,
-        kBttPageVisuals = ui::pages::P_COUNT + 1,
-        kBttPagePrefs = ui::pages::P_COUNT + 2,
+    enum CuratedPageId {
+        kCurPageMain = ui::pages::P_COUNT,
+        kCurPageVisuals = ui::pages::P_COUNT + 1,
+        kCurPagePrefs = ui::pages::P_COUNT + 2,
         kCurPageSub = ui::pages::P_COUNT + 3,
-        kBttPageCount = ui::pages::P_COUNT + 4
+        kCurPageCount = ui::pages::P_COUNT + 4
     };
 
-    TM_STATIC_ASSERT(kBttPageCount <= ui::kMaxPages, tm_btt_pages_fit_menu_state);
+    TM_STATIC_ASSERT(kCurPageCount <= ui::kMaxPages, tm_curated_pages_fit_menu_state);
 
     enum CuratedModeId {
         kCurModeNone = 0,
@@ -54,7 +54,6 @@ namespace extra {
             ui::kSugWavedash | ui::kSugLCancel | ui::kSugLedgedashInfo | ui::kSugDashback
             | ui::kSugActOoLag | ui::kSugActOoAirborne | ui::kSugJumpCancel | ui::kSugFastfall
             | ui::kSugBoostGrab | ui::kSugTechTracker | ui::kSugRar | ui::kSugBReverse,
-        kBttAllowedOsdMask = kOsdMaskBtt,
         kOsdMaskLedgedash =
             ui::kSugLedgedashInfo | ui::kSugWavedash | ui::kSugActOoLag | ui::kSugActOoAirborne
             | ui::kSugFastfall | ui::kSugTechTracker,
@@ -146,7 +145,7 @@ namespace extra {
     bool bttMenuUninstall();
     void bttMenuSyncState(u8 rushMode, u8 camMode);
     bool bttMenuInstalled();
-    const ui::MenuScope& bttMenuScope();
-    void bttMenuClearResetConfirm();
+    const ui::MenuScope& curatedMenuScope();
+    void curatedMenuClearResetConfirm();
 }
 }

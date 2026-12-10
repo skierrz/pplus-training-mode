@@ -3,7 +3,7 @@
 #include <string.h>
 
 #include "extra/frame_data.h"
-#include "extra/tech_sparkle_core.h"
+#include "extra/movement_fx_core.h"
 #include "host/test.h"
 #include "main/cpu/shield_timing_logic.h"
 #include "main/game/status_ids.h"
@@ -28,18 +28,18 @@ namespace {
         return in;
     }
 
-    extra::TechSparkleInput mkInput(s32 frame, u8 mode)
+    extra::MovementFxInput mkInput(s32 frame, u8 mode)
     {
-        extra::TechSparkleInput in;
+        extra::MovementFxInput in;
         memset(&in, 0, sizeof(in));
         in.frame = frame;
         in.mode = mode;
         return in;
     }
 
-    void addEv(extra::TechSparkleInput& in, s16 status, s16 prev, u32 flags = 0)
+    void addEv(extra::MovementFxInput& in, s16 status, s16 prev, u32 flags = 0)
     {
-        extra::TechSparkleEvent& e = in.events[in.eventCount++];
+        extra::MovementFxEvent& e = in.events[in.eventCount++];
         e.status = status;
         e.prev = prev;
         e.flags = flags;
@@ -153,237 +153,237 @@ TEST(shield_timing, frame_data_more_hits_distinguishes_single_hit_multihit_and_r
 
 TEST(tech_sparkle, modes_cover_perfect_wavedash_shorthop_both_and_no_duplicate)
 {
-    extra::TechSparkleSlot slot;
+    extra::MovementFxSlot slot;
 
     // 1. Perfect Wavedash mode (default): fires on f1 wavedash, silent on f2 wavedash and shorthop.
-    extra::techSparkleResetSlot(slot);
-    extra::TechSparkleInput in = mkInput(10, main::kTechSparkleWavedash);
+    extra::movementFxResetSlot(slot);
+    extra::MovementFxInput in = mkInput(10, main::kMovementFxWavedash);
     addEv(in, game::kStatusJumpSquat, game::kStatusWait);
-    CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, in));
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, in));
 
-    in = mkInput(13, main::kTechSparkleWavedash);
+    in = mkInput(13, main::kMovementFxWavedash);
     addEv(in, game::kStatusJump, game::kStatusJumpSquat, extra::kTsShortHopFlag);
     addEv(in, game::kStatusEscapeAir, game::kStatusJump);
     addEv(in, game::kStatusLandingFallSpecial, game::kStatusEscapeAir);
-    CHECK_EQ(static_cast<u8>(extra::kSparklePerfectWavedash), extra::stepTechSparkle(slot, in));
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxPerfectWavedash), extra::stepMovementFx(slot, in));
 
     // Late f2 wavedash does NOT sparkle.
-    in = mkInput(20, main::kTechSparkleWavedash);
+    in = mkInput(20, main::kMovementFxWavedash);
     addEv(in, game::kStatusJumpSquat, game::kStatusWait);
-    CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, in));
-    in = mkInput(23, main::kTechSparkleWavedash);
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, in));
+    in = mkInput(23, main::kMovementFxWavedash);
     addEv(in, game::kStatusJump, game::kStatusJumpSquat, extra::kTsShortHopFlag);
-    CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, in));
-    in = mkInput(24, main::kTechSparkleWavedash);
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, in));
+    in = mkInput(24, main::kMovementFxWavedash);
     addEv(in, game::kStatusEscapeAir, game::kStatusJump);
     addEv(in, game::kStatusLandingFallSpecial, game::kStatusEscapeAir);
-    CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, in));
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, in));
 
     // 2. Shorthop mode: fires on clean shorthop (including SH aerial), silent on fullhop.
-    extra::techSparkleResetSlot(slot);
-    in = mkInput(30, main::kTechSparkleShorthop);
+    extra::movementFxResetSlot(slot);
+    in = mkInput(30, main::kMovementFxShorthop);
     addEv(in, game::kStatusJumpSquat, game::kStatusWait);
-    CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, in));
-    in = mkInput(33, main::kTechSparkleShorthop);
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, in));
+    in = mkInput(33, main::kMovementFxShorthop);
     addEv(in, game::kStatusJump, game::kStatusJumpSquat, extra::kTsShortHopFlag);
-    CHECK_EQ(static_cast<u8>(extra::kSparkleShorthop), extra::stepTechSparkle(slot, in));
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxShorthop), extra::stepMovementFx(slot, in));
 
     // Fullhop (no kTsShortHopFlag) is silent.
-    in = mkInput(40, main::kTechSparkleShorthop);
+    in = mkInput(40, main::kMovementFxShorthop);
     addEv(in, game::kStatusJumpSquat, game::kStatusWait);
-    extra::stepTechSparkle(slot, in);
-    in = mkInput(43, main::kTechSparkleShorthop);
+    extra::stepMovementFx(slot, in);
+    in = mkInput(43, main::kMovementFxShorthop);
     addEv(in, game::kStatusJump, game::kStatusJumpSquat, 0);
-    CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, in));
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, in));
 
     // 3. Both mode: shorthop-button Frame-1 wavedash landing next frame fires ONLY Perfect Wavedash (no duplicate!).
-    extra::techSparkleResetSlot(slot);
-    in = mkInput(50, main::kTechSparkleBoth);
+    extra::movementFxResetSlot(slot);
+    in = mkInput(50, main::kMovementFxBoth);
     addEv(in, game::kStatusJumpSquat, game::kStatusWait);
-    CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, in));
-    in = mkInput(53, main::kTechSparkleBoth);
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, in));
+    in = mkInput(53, main::kMovementFxBoth);
     addEv(in, game::kStatusJump, game::kStatusJumpSquat, extra::kTsShortHopFlag);
     addEv(in, game::kStatusEscapeAir, game::kStatusJump);
-    CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, in));
-    in = mkInput(54, main::kTechSparkleBoth);
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, in));
+    in = mkInput(54, main::kMovementFxBoth);
     addEv(in, game::kStatusLandingFallSpecial, game::kStatusEscapeAir);
-    CHECK_EQ(static_cast<u8>(extra::kSparklePerfectWavedash), extra::stepTechSparkle(slot, in));
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxPerfectWavedash), extra::stepMovementFx(slot, in));
 
     // 4. Off mode: always silent.
-    extra::techSparkleResetSlot(slot);
-    in = mkInput(60, main::kTechSparkleOff);
+    extra::movementFxResetSlot(slot);
+    in = mkInput(60, main::kMovementFxOff);
     addEv(in, game::kStatusJumpSquat, game::kStatusWait);
-    extra::stepTechSparkle(slot, in);
-    in = mkInput(63, main::kTechSparkleOff);
+    extra::stepMovementFx(slot, in);
+    in = mkInput(63, main::kMovementFxOff);
     addEv(in, game::kStatusJump, game::kStatusJumpSquat, extra::kTsShortHopFlag);
     addEv(in, game::kStatusEscapeAir, game::kStatusJump);
     addEv(in, game::kStatusLandingFallSpecial, game::kStatusEscapeAir);
-    CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, in));
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, in));
 }
 
 TEST(tech_sparkle, isolation_across_multiframe_wavedashes_and_modes)
 {
-    extra::TechSparkleSlot slot;
+    extra::MovementFxSlot slot;
 
     // 1. Perfect Wavedash mode: NEVER fires Shorthop on clean shorthop, SH aerial,
     //    or 2f/3f shorthop-button wavedashes.
-    extra::techSparkleResetSlot(slot);
-    extra::TechSparkleInput in = mkInput(100, main::kTechSparkleWavedash);
+    extra::movementFxResetSlot(slot);
+    extra::MovementFxInput in = mkInput(100, main::kMovementFxWavedash);
     addEv(in, game::kStatusJumpSquat, game::kStatusWait);
-    CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, in));
-    in = mkInput(103, main::kTechSparkleWavedash);
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, in));
+    in = mkInput(103, main::kMovementFxWavedash);
     addEv(in, game::kStatusJump, game::kStatusJumpSquat, extra::kTsShortHopFlag);
-    CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, in));
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, in));
     for (int f = 104; f <= 110; f++)
     {
-        in = mkInput(f, main::kTechSparkleWavedash);
-        CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, in));
+        in = mkInput(f, main::kMovementFxWavedash);
+        CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, in));
     }
 
     // 3f shorthop-button wavedash in Perfect Wavedash mode -> completely silent.
-    extra::techSparkleResetSlot(slot);
-    in = mkInput(120, main::kTechSparkleWavedash);
+    extra::movementFxResetSlot(slot);
+    in = mkInput(120, main::kMovementFxWavedash);
     addEv(in, game::kStatusJumpSquat, game::kStatusWait);
-    extra::stepTechSparkle(slot, in);
-    in = mkInput(123, main::kTechSparkleWavedash);
+    extra::stepMovementFx(slot, in);
+    in = mkInput(123, main::kMovementFxWavedash);
     addEv(in, game::kStatusJump, game::kStatusJumpSquat, extra::kTsShortHopFlag);
-    CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, in));
-    in = mkInput(125, main::kTechSparkleWavedash);
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, in));
+    in = mkInput(125, main::kMovementFxWavedash);
     addEv(in, game::kStatusEscapeAir, game::kStatusJump);
-    CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, in));
-    in = mkInput(126, main::kTechSparkleWavedash);
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, in));
+    in = mkInput(126, main::kMovementFxWavedash);
     addEv(in, game::kStatusLandingFallSpecial, game::kStatusEscapeAir);
-    CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, in));
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, in));
 
     // 2. Both mode: 2f and 3f shorthop-button wavedashes NEVER fire Shorthop sparkle.
     for (int delay = 1; delay <= 2; delay++)
     {
-        extra::techSparkleResetSlot(slot);
-        in = mkInput(200, main::kTechSparkleBoth);
+        extra::movementFxResetSlot(slot);
+        in = mkInput(200, main::kMovementFxBoth);
         addEv(in, game::kStatusJumpSquat, game::kStatusWait);
-        CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, in));
-        in = mkInput(203, main::kTechSparkleBoth);
+        CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, in));
+        in = mkInput(203, main::kMovementFxBoth);
         addEv(in, game::kStatusJump, game::kStatusJumpSquat, extra::kTsShortHopFlag);
-        CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, in));
+        CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, in));
         for (int f = 1; f < delay; f++)
         {
-            in = mkInput(203 + f, main::kTechSparkleBoth);
-            CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, in));
+            in = mkInput(203 + f, main::kMovementFxBoth);
+            CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, in));
         }
-        in = mkInput(203 + delay, main::kTechSparkleBoth);
+        in = mkInput(203 + delay, main::kMovementFxBoth);
         addEv(in, game::kStatusEscapeAir, game::kStatusJump);
-        CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, in));
-        in = mkInput(204 + delay, main::kTechSparkleBoth);
+        CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, in));
+        in = mkInput(204 + delay, main::kMovementFxBoth);
         addEv(in, game::kStatusLandingFallSpecial, game::kStatusEscapeAir);
-        CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, in));
+        CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, in));
         // Subsequent idle frames stay silent (no delayed Shorthop leak).
         for (int f = 205 + delay; f <= 210 + delay; f++)
         {
-            in = mkInput(f, main::kTechSparkleBoth);
-            CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, in));
+            in = mkInput(f, main::kMovementFxBoth);
+            CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, in));
         }
     }
 
     // 3. Both mode: clean shorthop emits Shorthop once after the 3f defer window.
-    extra::techSparkleResetSlot(slot);
-    in = mkInput(300, main::kTechSparkleBoth);
+    extra::movementFxResetSlot(slot);
+    in = mkInput(300, main::kMovementFxBoth);
     addEv(in, game::kStatusJumpSquat, game::kStatusWait);
-    CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, in));
-    in = mkInput(303, main::kTechSparkleBoth);
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, in));
+    in = mkInput(303, main::kMovementFxBoth);
     addEv(in, game::kStatusJump, game::kStatusJumpSquat, extra::kTsShortHopFlag);
-    CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, in));
-    CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, mkInput(304, main::kTechSparkleBoth)));
-    CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, mkInput(305, main::kTechSparkleBoth)));
-    CHECK_EQ(static_cast<u8>(extra::kSparkleShorthop), extra::stepTechSparkle(slot, mkInput(306, main::kTechSparkleBoth)));
-    CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, mkInput(307, main::kTechSparkleBoth)));
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, in));
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, mkInput(304, main::kMovementFxBoth)));
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, mkInput(305, main::kMovementFxBoth)));
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxShorthop), extra::stepMovementFx(slot, mkInput(306, main::kMovementFxBoth)));
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, mkInput(307, main::kMovementFxBoth)));
 
     // 4. Both mode: immediate SH aerial emits Shorthop right away (no extra lag) and only once.
-    extra::techSparkleResetSlot(slot);
-    in = mkInput(400, main::kTechSparkleBoth);
+    extra::movementFxResetSlot(slot);
+    in = mkInput(400, main::kMovementFxBoth);
     addEv(in, game::kStatusJumpSquat, game::kStatusWait);
-    extra::stepTechSparkle(slot, in);
-    in = mkInput(403, main::kTechSparkleBoth);
+    extra::stepMovementFx(slot, in);
+    in = mkInput(403, main::kMovementFxBoth);
     addEv(in, game::kStatusJump, game::kStatusJumpSquat, extra::kTsShortHopFlag);
-    CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, in));
-    in = mkInput(404, main::kTechSparkleBoth);
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, in));
+    in = mkInput(404, main::kMovementFxBoth);
     addEv(in, game::kStatusAttackAirFirst, game::kStatusJump);
-    CHECK_EQ(static_cast<u8>(extra::kSparkleShorthop), extra::stepTechSparkle(slot, in));
-    CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, mkInput(407, main::kTechSparkleBoth)));
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxShorthop), extra::stepMovementFx(slot, in));
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, mkInput(407, main::kMovementFxBoth)));
 
     // 5. Both mode: instant SH DJC (JumpAerial) and SH Zair (AirLasso) emit Shorthop immediately.
-    extra::techSparkleResetSlot(slot);
-    in = mkInput(420, main::kTechSparkleBoth);
+    extra::movementFxResetSlot(slot);
+    in = mkInput(420, main::kMovementFxBoth);
     addEv(in, game::kStatusJumpSquat, game::kStatusWait);
-    extra::stepTechSparkle(slot, in);
-    in = mkInput(423, main::kTechSparkleBoth);
+    extra::stepMovementFx(slot, in);
+    in = mkInput(423, main::kMovementFxBoth);
     addEv(in, game::kStatusJump, game::kStatusJumpSquat, extra::kTsShortHopFlag);
-    CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, in));
-    in = mkInput(424, main::kTechSparkleBoth);
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, in));
+    in = mkInput(424, main::kMovementFxBoth);
     addEv(in, game::kStatusJumpAerial, game::kStatusJump);
-    CHECK_EQ(static_cast<u8>(extra::kSparkleShorthop), extra::stepTechSparkle(slot, in));
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxShorthop), extra::stepMovementFx(slot, in));
 
-    extra::techSparkleResetSlot(slot);
-    in = mkInput(440, main::kTechSparkleBoth);
+    extra::movementFxResetSlot(slot);
+    in = mkInput(440, main::kMovementFxBoth);
     addEv(in, game::kStatusJumpSquat, game::kStatusWait);
-    extra::stepTechSparkle(slot, in);
-    in = mkInput(443, main::kTechSparkleBoth);
+    extra::stepMovementFx(slot, in);
+    in = mkInput(443, main::kMovementFxBoth);
     addEv(in, game::kStatusJump, game::kStatusJumpSquat, extra::kTsShortHopFlag);
-    CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, in));
-    in = mkInput(444, main::kTechSparkleBoth);
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, in));
+    in = mkInput(444, main::kMovementFxBoth);
     addEv(in, game::kStatusAirLasso, game::kStatusJump);
-    CHECK_EQ(static_cast<u8>(extra::kSparkleShorthop), extra::stepTechSparkle(slot, in));
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxShorthop), extra::stepMovementFx(slot, in));
 
     // 6. Repeated frame (pause / frame-advance freeze) keeps state intact; rewind clears pendingShorthop.
-    extra::techSparkleResetSlot(slot);
-    in = mkInput(480, main::kTechSparkleBoth);
+    extra::movementFxResetSlot(slot);
+    in = mkInput(480, main::kMovementFxBoth);
     addEv(in, game::kStatusJumpSquat, game::kStatusWait);
-    extra::stepTechSparkle(slot, in);
-    in = mkInput(483, main::kTechSparkleBoth);
+    extra::stepMovementFx(slot, in);
+    in = mkInput(483, main::kMovementFxBoth);
     addEv(in, game::kStatusJump, game::kStatusJumpSquat, extra::kTsShortHopFlag);
-    CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, in));
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, in));
     // Frozen frame 483 repeated does not lose pendingShorthop.
-    CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, mkInput(483, main::kTechSparkleBoth)));
-    CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, mkInput(485, main::kTechSparkleBoth)));
-    CHECK_EQ(static_cast<u8>(extra::kSparkleShorthop), extra::stepTechSparkle(slot, mkInput(486, main::kTechSparkleBoth)));
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, mkInput(483, main::kMovementFxBoth)));
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, mkInput(485, main::kMovementFxBoth)));
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxShorthop), extra::stepMovementFx(slot, mkInput(486, main::kMovementFxBoth)));
 
     // 7. Savestate rewind clears pendingShorthop cleanly.
-    extra::techSparkleResetSlot(slot);
-    in = mkInput(500, main::kTechSparkleBoth);
+    extra::movementFxResetSlot(slot);
+    in = mkInput(500, main::kMovementFxBoth);
     addEv(in, game::kStatusJumpSquat, game::kStatusWait);
-    extra::stepTechSparkle(slot, in);
-    in = mkInput(503, main::kTechSparkleBoth);
+    extra::stepMovementFx(slot, in);
+    in = mkInput(503, main::kMovementFxBoth);
     addEv(in, game::kStatusJump, game::kStatusJumpSquat, extra::kTsShortHopFlag);
-    extra::stepTechSparkle(slot, in);
-    CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, mkInput(450, main::kTechSparkleBoth)));
-    CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, mkInput(455, main::kTechSparkleBoth)));
+    extra::stepMovementFx(slot, in);
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, mkInput(450, main::kMovementFxBoth)));
+    CHECK_EQ(static_cast<u8>(extra::kMovementFxNone), extra::stepMovementFx(slot, mkInput(455, main::kMovementFxBoth)));
 }
 
 TEST(tech_sparkle, resolve_effect_covers_all_five_finite_styles)
 {
-    extra::TechSparkleEffectSpec wdFlash = extra::resolveTechSparkleEffect(extra::kSparklePerfectWavedash, main::kSparkleStyleFlash);
-    extra::TechSparkleEffectSpec shFlash = extra::resolveTechSparkleEffect(extra::kSparkleShorthop, main::kSparkleStyleFlash);
+    extra::MovementFxEffectSpec wdFlash = extra::resolveMovementFxEffect(extra::kMovementFxPerfectWavedash, main::kMovementFxStyleFlash);
+    extra::MovementFxEffectSpec shFlash = extra::resolveMovementFxEffect(extra::kMovementFxShorthop, main::kMovementFxStyleFlash);
     CHECK_EQ(static_cast<u32>(extra::kTsEfSpFlash), wdFlash.effectId);
     CHECK_EQ(static_cast<u32>(extra::kTsEfSmashFlash), shFlash.effectId);
 
-    extra::TechSparkleEffectSpec wdStar = extra::resolveTechSparkleEffect(extra::kSparklePerfectWavedash, main::kSparkleStyleStarlight);
-    extra::TechSparkleEffectSpec shStar = extra::resolveTechSparkleEffect(extra::kSparkleShorthop, main::kSparkleStyleStarlight);
+    extra::MovementFxEffectSpec wdStar = extra::resolveMovementFxEffect(extra::kMovementFxPerfectWavedash, main::kMovementFxStyleStarlight);
+    extra::MovementFxEffectSpec shStar = extra::resolveMovementFxEffect(extra::kMovementFxShorthop, main::kMovementFxStyleStarlight);
     CHECK_EQ(static_cast<u32>(extra::kTsEfStarRodShot), wdStar.effectId);
     CHECK_EQ(static_cast<u32>(extra::kTsEfStarRodShibuki), shStar.effectId);
     CHECK(wdStar.scale < 0.5f);
 
-    extra::TechSparkleEffectSpec wdBlSm = extra::resolveTechSparkleEffect(extra::kSparklePerfectWavedash, main::kSparkleStyleBlossomSmall);
-    extra::TechSparkleEffectSpec wdBl = extra::resolveTechSparkleEffect(extra::kSparklePerfectWavedash, main::kSparkleStyleBlossom);
+    extra::MovementFxEffectSpec wdBlSm = extra::resolveMovementFxEffect(extra::kMovementFxPerfectWavedash, main::kMovementFxStyleBlossomSmall);
+    extra::MovementFxEffectSpec wdBl = extra::resolveMovementFxEffect(extra::kMovementFxPerfectWavedash, main::kMovementFxStyleBlossom);
     CHECK_EQ(static_cast<u32>(extra::kTsEfRipStick), wdBlSm.effectId);
     CHECK_EQ(static_cast<u32>(extra::kTsEfRipStick), wdBl.effectId);
     CHECK(wdBlSm.scale < wdBl.scale);
 
-    extra::TechSparkleEffectSpec wdWs = extra::resolveTechSparkleEffect(extra::kSparklePerfectWavedash, main::kSparkleStyleWarpStar);
-    extra::TechSparkleEffectSpec shWs = extra::resolveTechSparkleEffect(extra::kSparkleShorthop, main::kSparkleStyleWarpStar);
+    extra::MovementFxEffectSpec wdWs = extra::resolveMovementFxEffect(extra::kMovementFxPerfectWavedash, main::kMovementFxStyleWarpStar);
+    extra::MovementFxEffectSpec shWs = extra::resolveMovementFxEffect(extra::kMovementFxShorthop, main::kMovementFxStyleWarpStar);
     CHECK_EQ(static_cast<u32>(extra::kTsEfWarpStarBreak), wdWs.effectId);
     CHECK_EQ(static_cast<u32>(extra::kTsEfStarRodShot), shWs.effectId);
     CHECK(wdWs.scale > wdStar.scale);
 
     // Out-of-range style falls back to Flash.
-    extra::TechSparkleEffectSpec fb = extra::resolveTechSparkleEffect(extra::kSparklePerfectWavedash, 99);
+    extra::MovementFxEffectSpec fb = extra::resolveMovementFxEffect(extra::kMovementFxPerfectWavedash, 99);
     CHECK_EQ(static_cast<u32>(extra::kTsEfSpFlash), fb.effectId);
 }

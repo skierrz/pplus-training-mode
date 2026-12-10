@@ -7,7 +7,7 @@
 #include <gf/gf_pad_status.h>
 #include <string.h>
 
-#include "extra/btt_menu.h"
+#include "extra/curated_menu.h"
 #include "extra/combo_break_rush.h"
 #include "extra/combo_break_rush_core.h"
 #include "extra/curated_isolation.h"

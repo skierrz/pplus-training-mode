@@ -102,7 +102,7 @@ namespace quickSetup {
     TM_STATIC_ASSERT(sizeof(kPositions) / sizeof(kPositions[0]) == osd::kPositionCount, tm_osd_quick_pos_len);
     TM_STATIC_ASSERT(sizeof(kStyles) / sizeof(kStyles[0]) == main::kOsdStyleCount, tm_osd_quick_styles_len);
     TM_STATIC_ASSERT(sizeof(kTiming) / sizeof(kTiming[0]) == main::kTimingMeterCount, tm_osd_quick_timing_len);
-    TM_STATIC_ASSERT(sizeof(kSparkle) / sizeof(kSparkle[0]) == main::kTechSparkleCount, tm_osd_quick_sparkle_len);
+    TM_STATIC_ASSERT(sizeof(kSparkle) / sizeof(kSparkle[0]) == main::kMovementFxCount, tm_osd_quick_sparkle_len);
 #endif
 
     enum RowKind { kKindChoice = 0, kKindInt = 1, kKindToggle = 2, kKindSub = 3, kKindAction = 4 };
@@ -143,7 +143,7 @@ namespace quickSetup {
         TM_QROW("OSD Style",           kKindChoice, kSrcOsd,     TM_QOFF(bgAlpha),       0, main::kOsdStyleCount - 1,       kLblStyles,     kStyles),
         TM_QROW("Input Viewer",        kKindChoice, kSrcDisplay, TM_DOFF(inputViewer),   0, 3,                              kLblWho,        kWho),
         TM_QROW("Input Timing Bar",    kKindChoice, kSrcOsd,     TM_QOFF(timingMeter),   0, main::kTimingMeterCount - 1,    kLblTiming,     kTiming),
-        TM_QROW("Movement FX",         kKindChoice, kSrcOsd,     TM_QOFF(techSparkle),   0, main::kTechSparkleCount - 1,    kLblSparkle,    kSparkle),
+        TM_QROW("Movement FX",         kKindChoice, kSrcOsd,     TM_QOFF(movementFx),   0, main::kMovementFxCount - 1,    kLblSparkle,    kSparkle),
         TM_QROW("All OSDs",            kKindSub,    kSrcNone,    kViewAllOsds,           0, 0,                              kLblNone,       NULL),
         TM_QROW("Reset Data",          kKindSub,    kSrcNone,    kViewResetData,         0, 0,                              kLblNone,       NULL)
     };
@@ -336,7 +336,7 @@ namespace quickSetup {
         out.infoBgAlpha = main::kInfoAlphaDefault;
         out.timingMeter = main::kTimingMeterOff;
         out.preset = main::kOsdPresetOff;
-        out.techSparkle = main::kTechSparkleOff;
+        out.movementFx = main::kMovementFxOff;
         out.colorblindMode = main::kColorblindOff;
         out.suggestedOsds = 1;
     }

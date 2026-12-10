@@ -2,7 +2,7 @@
 
 #include <types.h>
 
-#include "extra/btt_menu.h"
+#include "extra/curated_menu.h"
 #include "extra/character_rng.h"
 #include "extra/combo_break_rush.h"
 #include "extra/combo_trainer.h"
@@ -22,7 +22,7 @@
 #include "extra/pplus_tech_tracker.h"
 #include "extra/scenario_presets.h"
 #include "extra/stage_options.h"
-#include "extra/tech_sparkle.h"
+#include "extra/movement_fx.h"
 #include "extra/theme_ini.h"
 #include "extra/timing_meter.h"
 #include "extra/wolf_flash.h"
@@ -111,7 +111,7 @@ namespace extra2 {
         drillPracticeFrame();
         drillHudFrame();
         techTrackerFrame();
-        techSparkleFrame();
+        movementFxFrame();
         wolfFlashFrame();
         timingMeterFrame();
         comboBreakRushFrame();
@@ -125,7 +125,7 @@ namespace extra2 {
         itemTrainingOnSavestateLoad();
         fighterMechanicsOnSavestateLoad();
         techTrackerReset();
-        techSparkleReset();
+        movementFxReset();
         wolfFlashReset();
         timingMeterReset();
         comboBreakRushReset();
@@ -198,7 +198,7 @@ namespace extra2 {
             comboTrainerReset();
             drillPracticeReset();
             techTrackerReset();
-            techSparkleReset();
+            movementFxReset();
             wolfFlashReset();
             timingMeterReset();
             characterRngPrepareSwap();
@@ -328,7 +328,7 @@ namespace extra2 {
         scenarioPresetsAttach();
         stageOptionsAttach();
         characterRngAttach();
-        techSparkleAttach();
+        movementFxAttach();
         themeIniAttach();
         wolfFlashAttach();
         timingMeterAttach();
@@ -360,7 +360,7 @@ namespace extra2 {
         timingMeterDetach();
         wolfFlashDetach();
         themeIniDetach();
-        techSparkleDetach();
+        movementFxDetach();
         techTrackerDetach();
         scenarioPresetsDetach();
         curatedMenuUninstall();

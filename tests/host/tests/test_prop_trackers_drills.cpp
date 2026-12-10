@@ -17,7 +17,7 @@
 #include "extra/drill_wavedash_core.h"
 #include "extra/hitbox_colors_core.h"
 #include "extra/pplus_tech_tracker_core.h"
-#include "extra/tech_sparkle_core.h"
+#include "extra/movement_fx_core.h"
 #include "host/prop.h"
 #include "host/test.h"
 #include "main/game/status_ids.h"
@@ -132,32 +132,32 @@ TEST(prop_trackers, tech_sparkle_hitbox_props_and_stage4c_guards)
     // 1. Tech Sparkle: Off always returns None; 1..3f SH wavedash in Both mode NEVER emits Shorthop (B35).
     for (int trial = 0; trial < 200; trial++)
     {
-        // Off mode always returns kSparkleNone.
-        extra::TechSparkleSlot slot;
-        extra::techSparkleResetSlot(slot);
-        extra::TechSparkleInput in;
+        // Off mode always returns kMovementFxNone.
+        extra::MovementFxSlot slot;
+        extra::movementFxResetSlot(slot);
+        extra::MovementFxInput in;
         memset(&in, 0, sizeof(in));
         in.frame = 100;
-        in.mode = main::kTechSparkleOff;
+        in.mode = main::kMovementFxOff;
         in.eventCount = 2;
         in.events[0].status = game::kStatusJumpSquat;
         in.events[1].status = game::kStatusJump;
         in.events[1].prev = game::kStatusJumpSquat;
         in.events[1].flags = extra::kTsShortHopFlag;
-        CHECK_EQ(static_cast<int>(extra::kSparkleNone), static_cast<int>(extra::stepTechSparkle(slot, in)));
+        CHECK_EQ(static_cast<int>(extra::kMovementFxNone), static_cast<int>(extra::stepMovementFx(slot, in)));
 
         // Both mode: JumpSquat -> Jump (SH) -> EscapeAir within 0..3 frames -> LandingFallSpecial.
         // Shorthop sparkle MUST NOT fire!
-        extra::techSparkleResetSlot(slot);
+        extra::movementFxResetSlot(slot);
         int delay = rng.intRange(0, 3);
         s32 f0 = rng.intRange(50, 5000);
-        in.mode = main::kTechSparkleBoth;
+        in.mode = main::kMovementFxBoth;
         in.frame = f0;
         in.eventCount = 1;
         in.events[0].status = game::kStatusJumpSquat;
         in.events[0].prev = game::kStatusWait;
         in.events[0].flags = 0u;
-        CHECK_EQ(static_cast<int>(extra::kSparkleNone), static_cast<int>(extra::stepTechSparkle(slot, in)));
+        CHECK_EQ(static_cast<int>(extra::kMovementFxNone), static_cast<int>(extra::stepMovementFx(slot, in)));
 
         in.frame = f0 + 3;
         if (delay == 0)
@@ -169,8 +169,8 @@ TEST(prop_trackers, tech_sparkle_hitbox_props_and_stage4c_guards)
             in.events[1].status = game::kStatusEscapeAir;
             in.events[1].prev = game::kStatusJump;
             in.events[1].flags = 0u;
-            u8 c = extra::stepTechSparkle(slot, in);
-            CHECK(c != extra::kSparkleShorthop);
+            u8 c = extra::stepMovementFx(slot, in);
+            CHECK(c != extra::kMovementFxShorthop);
         }
         else
         {
@@ -178,7 +178,7 @@ TEST(prop_trackers, tech_sparkle_hitbox_props_and_stage4c_guards)
             in.events[0].status = game::kStatusJump;
             in.events[0].prev = game::kStatusJumpSquat;
             in.events[0].flags = extra::kTsShortHopFlag;
-            CHECK_EQ(static_cast<int>(extra::kSparkleNone), static_cast<int>(extra::stepTechSparkle(slot, in)));
+            CHECK_EQ(static_cast<int>(extra::kMovementFxNone), static_cast<int>(extra::stepMovementFx(slot, in)));
             for (int d = 1; d <= delay; d++)
             {
                 in.frame = f0 + 3 + d;
@@ -186,14 +186,14 @@ TEST(prop_trackers, tech_sparkle_hitbox_props_and_stage4c_guards)
                 in.events[0].status = game::kStatusEscapeAir;
                 in.events[0].prev = game::kStatusJump;
                 in.events[0].flags = 0u;
-                u8 c = extra::stepTechSparkle(slot, in);
-                CHECK(c != extra::kSparkleShorthop);
+                u8 c = extra::stepMovementFx(slot, in);
+                CHECK(c != extra::kMovementFxShorthop);
             }
         }
         // Rewind (frame < jumpSquat) cleanly resets slot.
         in.frame = f0 - 10;
         in.eventCount = 0;
-        CHECK_EQ(static_cast<int>(extra::kSparkleNone), static_cast<int>(extra::stepTechSparkle(slot, in)));
+        CHECK_EQ(static_cast<int>(extra::kMovementFxNone), static_cast<int>(extra::stepMovementFx(slot, in)));
         CHECK_EQ(static_cast<s32>(extra::kTsNoFrame), slot.jumpSquat);
     }
 

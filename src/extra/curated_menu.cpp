@@ -1,4 +1,4 @@
-#include "extra/btt_menu.h"
+#include "extra/curated_menu.h"
 
 #include <cstdio>
 #include <stddef.h>
@@ -242,9 +242,9 @@ namespace extra {
             | (1u << ui::pages::P_RECORDING) | (1u << ui::pages::P_DISPLAY)
             | (1u << ui::pages::P_CONTROLS) | (1u << ui::pages::P_RESET_DATA);
 
-        // Flat zero-relocation row pool for all 17 Curated Tab-0 & More Setup Subpages.
+        // Flat zero-relocation row pool for all 17 Curated Tab-0 & Subpage Subpages.
         static const RowRef kRowPool[] = {
-            // [0..5] Drill "More Setup" with platforms (BTT, Wavedash, L-Cancel, Float/DJC)
+            // [0..5] Drill "Subpage" with platforms (BTT, Wavedash, L-Cancel, Float/DJC)
             {ui::pages::P_STAGE_CAST, 1},  // Hazards
             {ui::pages::P_STAGE_CAST, 2},  // Platforms
             {ui::pages::P_STAGE_CAST, 3},  // Left Platform
@@ -252,7 +252,7 @@ namespace extra {
             {ui::pages::P_GENERAL, 5},     // Game Speed
             {ui::pages::P_GENERAL, 4},     // Frame Advance
 
-            // [6..8] Drill "More Setup" grounded/ledge (Ledgedash, Powershield, Footstool)
+            // [6..8] Drill "Subpage" grounded/ledge (Ledgedash, Powershield, Footstool)
             {ui::pages::P_STAGE_CAST, 1},  // Hazards
             {ui::pages::P_GENERAL, 5},     // Game Speed
             {ui::pages::P_GENERAL, 4},     // Frame Advance
@@ -262,7 +262,7 @@ namespace extra {
             {kSynthPage, kSynthBttCam},
             {kSynthPage, kSynthRestart},
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
-            {kSynthPage, kSynthSubMenu},   // More Setup >
+            {kSynthPage, kSynthSubMenu},   // Subpage >
 
             // [14..20] Ledgedash Main (7 rows)
             {ui::pages::P_SCENARIOS, 45},  // Practice Mode
@@ -271,28 +271,28 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 51},  // Ledgegrab Limit
             {kSynthPage, kSynthRestart},   // Reset to Ledge
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
-            {kSynthPage, kSynthSubMenu},   // More Setup >
+            {kSynthPage, kSynthSubMenu},   // Subpage >
 
             // [21..25] Wavedash Main (5 rows)
             {ui::pages::P_SCENARIOS, 45},  // Practice Mode
             {ui::pages::P_SCENARIOS, 54},  // Target Zone
             {kSynthPage, kSynthRestart},   // Reset / Restart
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
-            {kSynthPage, kSynthSubMenu},   // More Setup >
+            {kSynthPage, kSynthSubMenu},   // Subpage >
 
             // [26..30] L-Cancel Main (5 rows)
             {ui::pages::P_SCENARIOS, 45},  // Practice Mode
             {ui::pages::P_SCENARIOS, 52},  // Practice Dummy
             {kSynthPage, kSynthRestart},   // Reset / Restart
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
-            {kSynthPage, kSynthSubMenu},   // More Setup >
+            {kSynthPage, kSynthSubMenu},   // Subpage >
 
             // [31..35] Float / Hover & DJC Main (5 rows)
             {ui::pages::P_SCENARIOS, 45},  // Practice Mode
             {ui::pages::P_SCENARIOS, 53},  // Practice Dummy (default Off)
             {kSynthPage, kSynthRestart},   // Reset / Restart
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap > (P1 6-cast filter)
-            {kSynthPage, kSynthSubMenu},   // More Setup >
+            {kSynthPage, kSynthSubMenu},   // Subpage >
 
             // [36..43] Powershield Main (8 rows)
             {ui::pages::P_SCENARIOS, 45},  // Practice Mode
@@ -302,7 +302,7 @@ namespace extra {
             {kSynthPage, kSynthPsMove},    // CPU Movement (Still / Pace)
             {kSynthPage, kSynthRestart},   // Reset / Restart
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
-            {kSynthPage, kSynthSubMenu},   // More Setup >
+            {kSynthPage, kSynthSubMenu},   // Subpage >
 
             // [44..54] Combo Lab Main (11 rows; 9-10 visible)
             {ui::pages::P_CPU, 0},         // CPU Damage
@@ -770,7 +770,7 @@ namespace extra {
         // Dynamic runtime page/option buffers hosted in Heaps::Network on Wii
         // so extra .bss stays lean (~1.8 KiB reclaimed).
         struct CuratedMenuNet {
-            const ui::Page* pages[kBttPageCount];
+            const ui::Page* pages[kCurPageCount];
             ui::Option mainOpts[kCurMaxMain];
             ui::Option visOpts[kCurMaxVis];
             ui::Option prefOpts[kCurMaxPref];
@@ -813,7 +813,7 @@ namespace extra {
         static char s_swapCpuLabel[12];
 
         static const u8 kCategoryPages[kCurCatCount] = {
-            kBttPageMain, kBttPageVisuals, ui::pages::P_OSD_MENU, kBttPagePrefs
+            kCurPageMain, kCurPageVisuals, ui::pages::P_OSD_MENU, kCurPagePrefs
         };
         static ui::MenuScope s_scope;
 
@@ -1394,7 +1394,7 @@ namespace extra {
             net.mainPage.options = net.mainOpts;
             net.mainPage.count = static_cast<u8>(mCnt);
 
-            // 2. Overflow / More Setup Subpage (all drills and scenarios)
+            // 2. Overflow / Subpage Subpage (all drills and scenarios)
             int sCnt = d.subCount <= kCurMaxSub ? d.subCount : kCurMaxSub;
             for (int i = 0; i < sCnt; i++)
             {
@@ -1602,7 +1602,7 @@ namespace extra {
                     }
                 }
             }
-            if (pageId == kBttPageMain)
+            if (pageId == kCurPageMain)
             {
                 if (s_activeMode == kCurModeSdi && (o.flags & ui::kFlagScratch) != 0
                     && o.offset == kScenarioScratchOffset + offsetof(ScenarioMenuState, multiHitMove))
@@ -1622,7 +1622,7 @@ namespace extra {
                 }
                 return false;
             }
-            if (pageId == kBttPageVisuals)
+            if (pageId == kCurPageVisuals)
             {
                 if (s_activeMode == kCurModeItemTraining && solo && (o.flags & ui::kFlagScratch) != 0
                     && o.offset == ui::kDiDisplayScratchOffset)
@@ -1781,10 +1781,10 @@ namespace extra {
             }
             if (pageId == ui::pages::P_FIGHTER_SWAP) return curDesc(d.swapWarnDescIdx);
             if (s_net == NULL) return NULL;
-            if (pageId == kBttPageMain && row < s_net->mainPage.count) return descForRowRef(kRowPool[d.mainStart + row], d);
+            if (pageId == kCurPageMain && row < s_net->mainPage.count) return descForRowRef(kRowPool[d.mainStart + row], d);
             if (pageId == kCurPageSub && row < s_net->subPage.count) return descForRowRef(kRowPool[d.subStart + row], d);
-            if (pageId == kBttPageVisuals && row < s_net->visCount) return descForRowRef(s_net->visSrcActive[row], d);
-            if (pageId == kBttPagePrefs && row < s_net->prefCount) return descForRowRef(s_net->prefSrcActive[row], d);
+            if (pageId == kCurPageVisuals && row < s_net->visCount) return descForRowRef(s_net->visSrcActive[row], d);
+            if (pageId == kCurPagePrefs && row < s_net->prefCount) return descForRowRef(s_net->prefSrcActive[row], d);
             return NULL;
         }
     }
@@ -1853,9 +1853,9 @@ namespace extra {
             {
                 net->pages[i] = base[i];
             }
-            net->pages[kBttPageMain] = &net->mainPage;
-            net->pages[kBttPageVisuals] = &net->visualPage;
-            net->pages[kBttPagePrefs] = &net->prefPage;
+            net->pages[kCurPageMain] = &net->mainPage;
+            net->pages[kCurPageVisuals] = &net->visualPage;
+            net->pages[kCurPagePrefs] = &net->prefPage;
             net->pages[kCurPageSub] = &net->subPage;
         }
         populateComposedPages(*net, net->pages, d);
@@ -1890,7 +1890,7 @@ namespace extra {
         syncDynamicScope();
 
         s_resetLabel[0] = '\0';
-        ui::setLabMenuPages(net->pages, kBttPageCount);
+        ui::setLabMenuPages(net->pages, kCurPageCount);
         ui::setLabMenuLayout(kCurCatCount, kCategoryPages, net->tabLabels, kCurUtilCount, net->railUtils);
         ui::setMenuScope(&s_scope);
         return newly;
@@ -1952,12 +1952,12 @@ namespace extra {
         return s_activeMode == kCurModeBtt;
     }
 
-    const ui::MenuScope& bttMenuScope()
+    const ui::MenuScope& curatedMenuScope()
     {
         return s_scope;
     }
 
-    void bttMenuClearResetConfirm()
+    void curatedMenuClearResetConfirm()
     {
         clearResetConfirm();
     }

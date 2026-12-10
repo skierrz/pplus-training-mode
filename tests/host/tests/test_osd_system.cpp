@@ -481,7 +481,7 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     CHECK_EQ(114u, offsetof(Settings, osd.infoBgAlpha));
     CHECK_EQ(115u, offsetof(Settings, osd.timingMeter));
     CHECK_EQ(116u, offsetof(Settings, osd.preset));
-    CHECK_EQ(117u, offsetof(Settings, osd.techSparkle));
+    CHECK_EQ(117u, offsetof(Settings, osd.movementFx));
     CHECK_EQ(118u, offsetof(Settings, osd.colorblindMode));
     CHECK_EQ(119u, offsetof(Settings, osd.suggestedOsds));
     CHECK_EQ(22u, offsetof(main::OsdSettings, bgColor));
@@ -496,7 +496,7 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     CHECK_EQ(static_cast<int>(main::kInfoBgDefault), static_cast<int>(main::settings().osd.infoBgColor));
     CHECK_EQ(static_cast<int>(main::kInfoAlphaDefault), static_cast<int>(main::settings().osd.infoBgAlpha));
     CHECK_EQ(static_cast<int>(main::kTimingMeterOff), static_cast<int>(main::settings().osd.timingMeter));
-    CHECK_EQ(static_cast<int>(main::kTechSparkleOff), static_cast<int>(main::settings().osd.techSparkle));
+    CHECK_EQ(static_cast<int>(main::kMovementFxOff), static_cast<int>(main::settings().osd.movementFx));
     CHECK_EQ(static_cast<int>(main::kColorblindOff), static_cast<int>(main::settings().osd.colorblindMode));
     CHECK_EQ(1, static_cast<int>(main::settings().osd.suggestedOsds));
 
@@ -509,7 +509,7 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     main::settings().osd.infoBgColor = main::kInfoBgViolet;
     main::settings().osd.infoBgAlpha = main::kInfoAlpha20;
     main::settings().osd.timingMeter = main::kTimingMeterWavedash;
-    main::settings().osd.techSparkle = main::kTechSparkleBoth;
+    main::settings().osd.movementFx = main::kMovementFxBoth;
     main::settings().osd.colorblindMode = main::kColorblindDeuteran;
     main::settings().osd.suggestedOsds = 0;
     saveStorage();
@@ -530,13 +530,13 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     CHECK_EQ(static_cast<int>(main::kInfoBgViolet), static_cast<int>(main::settings().osd.infoBgColor));
     CHECK_EQ(static_cast<int>(main::kInfoAlpha20), static_cast<int>(main::settings().osd.infoBgAlpha));
     CHECK_EQ(static_cast<int>(main::kTimingMeterWavedash), static_cast<int>(main::settings().osd.timingMeter));
-    CHECK_EQ(static_cast<int>(main::kTechSparkleBoth), static_cast<int>(main::settings().osd.techSparkle));
+    CHECK_EQ(static_cast<int>(main::kMovementFxBoth), static_cast<int>(main::settings().osd.movementFx));
     CHECK_EQ(static_cast<int>(main::kColorblindDeuteran), static_cast<int>(main::settings().osd.colorblindMode));
     CHECK_EQ(0, static_cast<int>(main::settings().osd.suggestedOsds));
     storage::detach();
 
     // Simulate pre-SuggestedOSDs v2 SD file where kAreaOsd had used == 31 and kAreaOsdPresets had used == 12:
-    // upgrades silently with suggestedOsds defaulting to On (1) and techSparkleStyle defaulting to Flash (0), zero notice.
+    // upgrades silently with suggestedOsds defaulting to On (1) and movementFxStyle defaulting to Flash (0), zero notice.
     osdArea = findAreaEntry(kFileA, storage::kAreaOsd);
     REQUIRE(osdArea != NULL);
     osdArea->used = 31;
@@ -549,7 +549,7 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     bootStorage();
     CHECK(!storage::noticeActive());
     CHECK_EQ(1, static_cast<int>(main::settings().osd.suggestedOsds));
-    CHECK_EQ(static_cast<int>(main::kSparkleStyleFlash), static_cast<int>(main::settings().osdPresets.techSparkleStyle));
+    CHECK_EQ(static_cast<int>(main::kMovementFxStyleFlash), static_cast<int>(main::settings().osdPresets.movementFxStyle));
     CHECK_EQ(0, static_cast<int>(main::settings().osdPresets.rarOsd));
     CHECK_EQ(0, static_cast<int>(main::settings().osdPresets.bReverseOsd));
     CHECK_EQ(static_cast<int>(main::kColorblindDeuteran), static_cast<int>(main::settings().osd.colorblindMode));
@@ -559,7 +559,7 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     presetsArea->used = 16;
 
     // Simulate Theme v1 SD file where kAreaOsd had used == 24 (ending after bgAlpha):
-    // must preserve bgColor/bgAlpha and default Theme v2 + timingMeter + techSparkle fields.
+    // must preserve bgColor/bgAlpha and default Theme v2 + timingMeter + movementFx fields.
     osdArea = findAreaEntry(kFileA, storage::kAreaOsd);
     REQUIRE(osdArea != NULL);
     osdArea->used = 24;
@@ -573,7 +573,7 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     CHECK_EQ(static_cast<int>(main::kInfoBgDefault), static_cast<int>(main::settings().osd.infoBgColor));
     CHECK_EQ(static_cast<int>(main::kInfoAlphaDefault), static_cast<int>(main::settings().osd.infoBgAlpha));
     CHECK_EQ(static_cast<int>(main::kTimingMeterOff), static_cast<int>(main::settings().osd.timingMeter));
-    CHECK_EQ(static_cast<int>(main::kTechSparkleOff), static_cast<int>(main::settings().osd.techSparkle));
+    CHECK_EQ(static_cast<int>(main::kMovementFxOff), static_cast<int>(main::settings().osd.movementFx));
     storage::detach();
 
     // Simulate pre3 SD file where kAreaOsd had used == 22 (ending after maxMessages):
