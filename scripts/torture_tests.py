@@ -1380,7 +1380,7 @@ def run_cat4(rel):
         settings = lab.find_settings()
         lab.open_menu()
         # Rapidly cycle curated Combo Lab categories & Theme subpage.
-        for path in ("Combo Lab", "Visuals", "OSDs", "Preferences > Theme > Colorblind Mode"):
+        for path in ("Combo Lab", "Visuals", "OSDs", "Preferences > Colorblind Mode"):
             lab.menu_nav_to(path)
         # Colorblind cycle: Off(0) -> Deuteran(1) -> Protan(2) -> Tritan(3) -> Off(0).
         for want_cb in (1, 2, 3, 0):
@@ -1472,7 +1472,7 @@ def run_cat4(rel):
         lab43 = LT.Lab(emu, [])
         s43 = lab43.find_settings()
         lab43.open_menu()
-        lab43.menu_nav_to("Display > Theme > Colorblind Mode")
+        lab43.menu_nav_to("Display > Colorblind Mode")
         for want_cb in (1, 2, 3, 0):
             lab43.tap(stick=LT.RIGHT if want_cb != 0 else LT.LEFT)
             if want_cb == 0:
@@ -1480,7 +1480,7 @@ def run_cat4(rel):
                 lab43.tap(stick=LT.LEFT)
             if u8(emu, s43 + S_OSD_COLORBLIND) != want_cb:
                 raise TortureError(f"cat4 4:3 Colorblind expected {want_cb}, got {u8(emu, s43 + S_OSD_COLORBLIND)}")
-        lab43.menu_select_row("Menu Accent")
+        lab43.menu_nav_to("Controls > Menu Accent")
         lab43.tap(stick=LT.RIGHT)
         accent43 = u8(emu, s43 + 112)
         if accent43 == 0:
@@ -2638,29 +2638,28 @@ def run_cat11(rel):
             if len(visited_pages) < 18 or mutated_pages < 12:
                 raise TortureError(f"11d only visited {len(visited_pages)} pages ({mutated_pages} mutated), expected >=18 / >=12")
 
-            # 11d-2: Save all 3 Custom 1..3 OSD slots with 3 distinct masks via real Lab Menu!
-            # Slot 0 (Custom 1): Essentials (1), Slot 1 (Custom 2): Movement (2), Slot 2 (Custom 3): Defense (3).
-            for slot_idx, preset_val in ((0, 1), (1, 2), (2, 3)):
-                lab.menu_nav_to("OSDs > OSD Preset")
-                while u8(emu, base + S_OSD_PRESET) != preset_val:
-                    lab.tap(stick=LT.RIGHT if u8(emu, base + S_OSD_PRESET) < preset_val else LT.LEFT)
-                lab.menu_select_row("Save Preset Slot")
-                # Step Save Preset Slot (0=Custom 1, 1=Custom 2, 2=Custom 3) via Left to 0 then Right slot_idx times.
-                lab.tap(stick=LT.LEFT)
-                lab.tap(stick=LT.LEFT)
-                for _ in range(slot_idx):
-                    lab.tap(stick=LT.RIGHT)
-                lab.menu_select_row("Save Current OSDs")
-                lab.tap(["A"])
-                mask = emu.u32(base + S_OSD_CUSTOM_MASKS + 4 * slot_idx)
-                if (mask & 0x80000000) == 0 or (mask & 0x3FFFFF) == 0:
-                    raise TortureError(f"11d Custom {slot_idx + 1} did not save non-empty mask: {mask:#x}")
-                expected_masks.append(mask)
-            if len(set(expected_masks)) != 3:
-                raise TortureError(f"11d Custom 1..3 masks were not distinct: {[hex(m) for m in expected_masks]}")
+            # 11d-2: Mutate OSD Preset -> Defense (3), toggle Wavedash On (-> Custom=4),
+            # and set OSD Stacking -> Rolling (bit 0x04) via real Lab Menu; verify SD save + cold reboot!
+            lab.menu_nav_to("OSDs > OSD Preset")
+            while u8(emu, base + S_OSD_PRESET) != 3:
+                lab.tap(stick=LT.RIGHT if u8(emu, base + S_OSD_PRESET) < 3 else LT.LEFT)
+            lab.menu_nav_to("OSDs > Individual OSDs > Wavedash")
+            if u8(emu, base + S_OSD_WAVEDASH) == 0:
+                lab.tap(stick=LT.RIGHT)
+            if u8(emu, base + S_OSD_PRESET) != 4 or u8(emu, base + S_OSD_WAVEDASH) != 1:
+                raise TortureError(
+                    f"11d editing Wavedash did not set Custom preset: preset={u8(emu, base + S_OSD_PRESET)} "
+                    f"wd={u8(emu, base + S_OSD_WAVEDASH)}"
+                )
+            lab.menu_nav_to("OSDs > OSD Stacking")
+            if (u8(emu, base + S_OSD_FLAGS) & 0x04) == 0:
+                lab.tap(stick=LT.RIGHT)
+            if (u8(emu, base + S_OSD_FLAGS) & 0x04) == 0:
+                raise TortureError(f"11d OSD Stacking did not set Rolling bit: flags={u8(emu, base + S_OSD_FLAGS):#x}")
+            expected_masks = [u8(emu, base + S_OSD_PRESET), u8(emu, base + S_OSD_WAVEDASH), u8(emu, base + S_OSD_FLAGS)]
             spos = lab.log_pos()
             lab.close_menu()
-            ST.wait_line(emu, "11d Custom 1..3 settings saved", r"storage: settings saved to \S+", spos, 600)
+            ST.wait_line(emu, "11d OSD settings saved", r"storage: settings saved to \S+", spos, 600)
             emu.advance(10)
 
             # 11d-3: Record ALL 6 P1 slots + ALL 6 CPU slots -> Export .tmr to SD!
@@ -2733,9 +2732,9 @@ def run_cat11(rel):
             ST.wait_line(emu, "11e positions imported", r"record: positions imported", ipos, 480)
             lab = LT.Lab(emu, [])
             base = lab.find_settings()
-            got_masks = [emu.u32(base + S_OSD_CUSTOM_MASKS + 4 * i) for i in range(3)]
+            got_masks = [u8(emu, base + S_OSD_PRESET), u8(emu, base + S_OSD_WAVEDASH), u8(emu, base + S_OSD_FLAGS)]
             if got_masks != expected_masks:
-                raise TortureError(f"11e Custom 1..3 masks did not persist across cold reboot: {got_masks} != {expected_masks}")
+                raise TortureError(f"11e OSD settings did not persist across cold reboot: {got_masks} != {expected_masks}")
             # Verify all 12 imported recording slots are populated in live RAM!
             rec = RT.Rec(emu)
             rec.find()
