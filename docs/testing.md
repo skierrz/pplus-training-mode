@@ -95,7 +95,7 @@ Most suites accept a per-target `*_ARGS` variable (shown in parentheses below) s
 | `make test-reject KIND=...` | Install broken plugin files (`badversion`, `corrupt`, `truncated`) and verify clean rejection |
 | `make test-big-file` | Verify ranged SD loading on a 1 MiB padded `.rel` file |
 | `make test-boot` | Boot shortcuts, multi-port Training Menu hand-over, and Versus exclusion (`BOOT_ARGS`) |
-| `make test-extra-heaps` | Verify `OverlayFighter3`/`OverlayFighter4` stay free and `PokemonResource` holds only `extra` (`EXTRA_HEAPS_ARGS`) |
+| `make test-extra-heaps` | Verify `OverlayFighter3`/`OverlayFighter4` stay free and `PokemonResource` holds `extra` + `extra2` while `AssistFigureResource` stays free for native Assist Trophies (`EXTRA_HEAPS_ARGS`) |
 | `make test-fighter-sets` | Verify Code Menu 3rd- and 4th-fighter loads succeed with `extra` in `PokemonResource` |
 | `make test-fighter-sets-no-extra` | Verify 3rd- and 4th-fighter loads work cleanly when `extra` fails verification and is skipped |
 | `make test-noninterference` | Verify bit-exact Offline VS noninterference (`vs-bit-exact`) and curated Layer-2/3 Lab invariance + Layer-1 persistence (`lab-isolation`) (`NONINTERFERENCE_ARGS`) |

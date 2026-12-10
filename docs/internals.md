@@ -156,7 +156,7 @@ Every entry point is validated against expected instruction words before use. Bo
 
 Before saving or loading at the top of the main loop, `P+TMM` verifies: a running unpaused Training match (or active Replay Takeover); two or three fighter entries (1 or 2 CPUs); empty `gfFileIOManager` queues; no fighter mid-transformation, in a Final Smash, or in a timed Final Smash form (Giga Bowser / Wario-Man); no Lab Menu, pause camera catch-up, or P+ debug pause in progress; and (for loads) a valid slot from the same match whose heap layout, archive signature (including each fighter's active form), and sampled payload checksum still match.
 
-On the first running frame of a Training match, `P+TMM` silently captures an initial state so D-Pad Left always has a valid reset point before the first manual save. Saving plays `kSoundConfirm` with a brief flash (skipped in Frame Advance); loading plays `kSoundBack`; refusals play `kSoundError` and post a red OSD for structural failures.
+At the start of a Training match (once the initial Assist Trophy preload finishes, capped at frame 120), `P+TMM` silently captures an initial state so D-Pad Left always has a valid reset point before the first manual save. Saving plays `kSoundConfirm` with a brief flash (skipped in Frame Advance); loading plays `kSoundBack`; refusals play `kSoundError` and post a red OSD for structural failures.
 
 ### Savestate Region Set and Real-Wii Safety (`src/main/savestate/snapshot.cpp`)
 

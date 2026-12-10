@@ -3629,10 +3629,10 @@ def _seed_resetti(emu):
 
 
 def s_resetti(r):
-    """Training keeps extra in PokemonResource (1 blk) and extra2 in
-    AssistFigureResource (1 blk), skips unused Pokemon & Assist preloads
-    (itManager+0x149F = 0, m_preloadPokemonTimer = -1) while clearing Mr.
-    Resetti so FighterTechqniq stays 0 B on boot for Final Smashes, and lazily
+    """Training co-locates extra and extra2 in PokemonResource (2 blks), skips
+    unused Pokemon preloads (m_preloadPokemonTimer = -1) while allowing 26/27
+    native Assist Trophies into AssistFigureResource and clearing Mr. Resetti
+    so FighterTechqniq stays 0 B on boot for Final Smashes, and lazily
     allocates FighterTechqniq on Save Positions."""
     res = Result("Mr. Resetti guard")
     emu, rec = r.emu, r.rec
@@ -3701,7 +3701,7 @@ def s_resetti(r):
             freed.group(0) if (storage_ok and freed) else "skipped: no storage during match",
             storage_ok and freed is not None and freed.group(2) == "yes")
 
-    # 2. Ordinary unseeded match: extra in PokemonResource (1 blk), FighterTechqniq 0 B on boot.
+    # 2. Ordinary unseeded match: extra + extra2 in PokemonResource (2 blks), FighterTechqniq 0 B on boot.
     pos_u = len(emu.log_text())
     nav.start_training_match(emu, r.hmn, r.cpu, r.stage, seed_rng=False)
     emu.advance(60)
