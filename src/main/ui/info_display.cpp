@@ -218,17 +218,17 @@ namespace ui {
     // Compact panel labels where shorter than the menu name.
     static const char* panelLabel(int value)
     {
-        static const u8 kOvIds[13] = {
+        static const u8 kOvIds[12] = {
             kInfoVelocitySelf, kInfoVelocityKb, kInfoEngineLStick, kInfoSystemLStick,
-            kInfoEngineCStick, kInfoSystemCStick, kInfoEngineTrigger, kInfoSystemTrigger,
+            kInfoSystemCStick, kInfoEngineTrigger, kInfoSystemTrigger,
             kInfoIntangibility, kInfoGripStrength, kInfoLineInfo,
             kInfoBlastzoneLeftRight, kInfoBlastzoneUpDown
         };
         static const char kOvLbls[] =
             "Vel (Self)\0Vel (KB)\0Stick (Game)\0Stick (Raw)\0"
-            "C-Stick (Game)\0C-Stick (Raw)\0Trig (Game)\0Trig (Raw)\0"
+            "C-Stick (Raw)\0Trig (Game)\0Trig (Raw)\0"
             "Intangibility\0Grab Release\0Stage Coll\0Blast L/R\0Blast U/D";
-        for (int i = 0; i < 13; i++)
+        for (int i = 0; i < 12; i++)
         {
             if (kOvIds[i] == value)
             {
@@ -528,7 +528,7 @@ namespace ui {
                 {
                     return false;
                 }
-                fmtIdx = 3;
+                fmtIdx = 6;
                 x = c->getLr();
                 // P+ stores remap-aware analog shield values in LA-Float[36..37]
                 // (0x11000024/25) rather than soController::m_lr (ButtonPresses.asm).
@@ -649,13 +649,12 @@ namespace ui {
                 return false;
             }
             const float* d = reinterpret_cast<const float*>(reinterpret_cast<u32>(cam) + kDeadRange);
-            fmtIdx = 8;
+            fmtIdx = 1;
             x = d[0];
             y = d[1];
             if (value == kInfoBlastzoneUpDown)
             {
                 // Top, then bottom (observed on Final Destination: 188, -140).
-                fmtIdx = 9;
                 x = d[2];
                 y = d[3];
             }
