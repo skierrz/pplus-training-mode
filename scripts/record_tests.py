@@ -85,6 +85,7 @@ REC = {"randomPercent": 0, "hmnMode": 2, "hmnSlot": 3, "cpuMode": 4, "cpuSlot": 
 HMN_MODE = {"Off": 0, "Record": 1, "Playback": 2, "Re-Record": 3}
 CPU_MODE = {"Off": 0, "Control": 1, "Record": 2, "Playback": 3, "Re-Record": 4}
 TAKEOVER = {"HMN": 0, "CPU": 1, "None": 2}
+TAKEOVER_UI_ORDER = (TAKEOVER["None"], TAKEOVER["HMN"], TAKEOVER["CPU"])
 SET_CPU_CONTROL = C.SET_CPU  # cpu::CpuOptions::control
 SET_CONTROLLED_BY = C.SET_CPU + C.CPU_FIELDS["controlledBy"]
 SET_FRAME_ADVANCE = LT.SET_FRAME_ADVANCE
@@ -1675,7 +1676,7 @@ def s_edit(r):
     lab.find_settings()
     emu.h.call("resume")
     rec_menu_open(lab)
-    lab.menu_nav_to("Recording > Recording Slots > Edit Frame Inputs > Frame")
+    lab.menu_nav_to("Recording > Slots > Edit Frame Inputs > Frame")
     pos = len(emu.log_text())
     for _ in range(EDIT_JUMP_T):
         lab.tap(stick=LT.RIGHT)
@@ -2363,7 +2364,7 @@ def s_quick_load_after_end(r):
     emu.h.call("resume")
     rec_menu_open(lab)
     lab.menu_nav_to("Recording > Cancel on Input")
-    lab.set_choice(SET_REC + REC["takeover"], TAKEOVER["CPU"])
+    lab.set_choice(SET_REC + REC["takeover"], TAKEOVER["CPU"], order=TAKEOVER_UI_ORDER)
     lab.menu_nav_to("Recording > Restore Positions")
     pos_tk = lab.log_pos()
     lab.tap(["A"])
@@ -2407,7 +2408,7 @@ def s_quick_load_after_end(r):
     emu.h.call("resume")
     rec_menu_open(lab)
     lab.menu_nav_to("Recording > Cancel on Input")
-    lab.set_choice(SET_REC + REC["takeover"], TAKEOVER["HMN"])
+    lab.set_choice(SET_REC + REC["takeover"], TAKEOVER["HMN"], order=TAKEOVER_UI_ORDER)
     lab.menu_nav_to("Recording > CPU Mode")
     lab.set_choice(SET_REC + REC["cpuMode"], CPU_MODE["Off"])
     lab.close_menu()
@@ -2465,7 +2466,7 @@ def s_quick_load_holding(r):
     lab.menu_nav_to("Recording > Wait on Restore")
     lab.set_choice(SET_REC + REC["startPaused"], 1)
     lab.menu_select_row("Cancel on Input")
-    lab.set_choice(SET_REC + REC["takeover"], TAKEOVER["None"])
+    lab.set_choice(SET_REC + REC["takeover"], TAKEOVER["None"], order=TAKEOVER_UI_ORDER)
     pos_play = lab.log_pos()
     lab.close_menu()
     lab.wait_log("playback restore", r"savestate: recording state loaded frame \d+", pos_play, frames=180)
@@ -2558,7 +2559,7 @@ def s_quick_load_holding(r):
     lab.menu_nav_to("Recording > Wait on Restore")
     lab.set_choice(SET_REC + REC["startPaused"], 0)
     lab.menu_select_row("Cancel on Input")
-    lab.set_choice(SET_REC + REC["takeover"], TAKEOVER["HMN"])
+    lab.set_choice(SET_REC + REC["takeover"], TAKEOVER["HMN"], order=TAKEOVER_UI_ORDER)
     lab.menu_nav_to("Recording > CPU Mode")
     lab.set_choice(SET_REC + REC["cpuMode"], CPU_MODE["Off"])
     lab.close_menu()
@@ -2687,7 +2688,7 @@ def _set_rec_cpu_state(lab, rec, cpu_mode, takeover, slot, cpu_counter=None, res
         lab.set_choice(SET_REC + REC["cpuCounter"], cpu_counter)
     if rec.get("takeover") != takeover:
         lab.menu_nav_to("Recording > Cancel on Input")
-        lab.set_choice(SET_REC + REC["takeover"], takeover)
+        lab.set_choice(SET_REC + REC["takeover"], takeover, order=TAKEOVER_UI_ORDER)
     lab.menu_nav_to("Recording > CPU Mode")
     pos = lab.log_pos()
     if cpu_mode != CPU_MODE["Off"]:
