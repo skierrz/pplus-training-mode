@@ -1,19 +1,21 @@
 #pragma once
 
+#include <string.h>
 #include <types.h>
 
 #include "shared/block_layout.h"
 #include "shared/replay_bridge.h"
 
 // Pure module-load policy logic for scMelee (host-testable without Brawl or
-// Syriinge headers). Places `extra` in Heaps::PokemonResource (MEM2, 1,024 KiB)
-// and `extra2` (Training-only curated modes) in Heaps::AssistFigureResource
-// (MEM2, 409.6 KiB) for Training; for opted-in local offline Versus loads only
-// `match` + `extra` into PokemonResource when Poke Balls are off (falling back
-// to AssistFigureResource when Poke Balls are on and Assist Trophies are off,
-// or match only when both are on); and for opted-in offline sqReplay loads
-// `match` + `extra` into PokemonResource (leaving >= 676 KiB free for preloaded
-// Pokemon alongside extra), while hard-blocking Netplay and non-sqVsMelee modes.
+// Syriinge headers). In Training Mode, co-locates `extra` and `extra2` inside
+// Heaps::PokemonResource (MEM2, 1,024 KiB, leaving ~300 KiB free) with an
+// AssistFigureResource fallback for custom modpacks, leaving AssistFigureResource
+// (410 KiB) 100% free for native Brawl/P+ Assist Trophies across 1P-4P.
+// For opted-in local offline Versus loads only `match` + `extra` into
+// PokemonResource when Poke Balls are off (falling back to AssistFigureResource
+// when Poke Balls are on and Assist Trophies are off, or match only when both
+// are on); and for opted-in offline sqReplay loads `match` + `extra` into
+// PokemonResource (leaving >= 640 KiB free for preloaded Pokemon alongside extra).
 namespace tm {
 namespace policy {
     enum {
@@ -71,7 +73,7 @@ namespace policy {
         kPlanNone = 0,               // load no modules
         kPlanMatchOnly = 1,          // load match in OverlayMenu (leave fighter/item heaps untouched)
         kPlanMatchAndExtra = 2,      // load match in OverlayMenu + extra in selected MEM2 heap
-        kPlanMatchExtraAndExtra2 = 3 // Training: match + extra (PokemonResource) + extra2 (AssistFigureResource)
+        kPlanMatchExtraAndExtra2 = 3 // Training: match + extra + extra2 co-located in PokemonResource (Assist fallback)
     };
 
     enum ExtraHeapChoice {
@@ -115,7 +117,7 @@ namespace policy {
     // Pure sqReplay -> scMelee load + extra-heap decision. Prefers
     // AssistFigureResource (leaving all 1,024 KiB of PokemonResource untouched)
     // when Poke Balls are on and Assist Trophies are off, and otherwise loads
-    // extra into PokemonResource (leaving >= 680 KiB free alongside extra).
+    // extra into PokemonResource (leaving >= 640 KiB free alongside extra).
     // An armed SD .brep handoff always loads match + extra so playback runs
     // even when Replay Takeover chrome is toggled Off.
     static inline MatchPlan decideReplayPlacement(const ReplayGateInput& in, ExtraHeapChoice& outExtraHeap)
@@ -163,6 +165,24 @@ namespace policy {
         return kPlanMatchAndExtra;
     }
 
+    // True for offline multiplayer Versus sequences sharing scMelee Preset 0:
+    // Standard VS (sqVsMelee), Special VS / All-Star VS (sqSpMelee),
+    // Rotation (sqQuMelee), and Tourney (sqToMelee).
+    static inline bool isOfflineVsSequence(const char* seq)
+    {
+        if (seq == NULL || seq[0] != 's' || seq[1] != 'q' || seq[2] == '\0' || seq[3] == '\0')
+        {
+            return false;
+        }
+        if (strcmp(seq + 4, "Melee") != 0)
+        {
+            return false;
+        }
+        u16 tag = static_cast<u16>((static_cast<u16>(static_cast<u8>(seq[2])) << 8)
+                                   | static_cast<u16>(static_cast<u8>(seq[3])));
+        return tag == 0x5673u || tag == 0x5370u || tag == 0x5175u || tag == 0x546Fu;
+    }
+
     // Pure scMelee load + extra-heap decision (single source of truth).
     static inline MatchPlan decideMeleePlacement(const SceneGateInput& in, ExtraHeapChoice& outExtraHeap)
     {
@@ -176,7 +196,8 @@ namespace policy {
             outExtraHeap = kExtraHeapPokemon;
             return kPlanMatchExtraAndExtra2;
         }
-        if (!in.optInEnabled || !in.isSqVsMelee || in.gameMode != kMeleeGameMode)
+        bool vsMode = (in.gameMode == kMeleeGameMode || in.gameMode == kSpecialMeleeGameMode);
+        if (!in.optInEnabled || !in.isSqVsMelee || !vsMode)
         {
             return kPlanNone;
         }

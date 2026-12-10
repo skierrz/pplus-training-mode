@@ -23,7 +23,6 @@
 #include "main/game/replay_takeover.h"
 #include "main/game/tracker.h"
 #include "main/game/training_controller.h"
-#include "main/game/training_damage.h"
 #include "main/gfx/draw.h"
 #include "main/lab.h"
 #include "main/record/record.h"
@@ -204,7 +203,7 @@ namespace main {
         if (phase == iface::kPadsGame)
         {
             TM_PERF_SCOPE(kPadsDamage);
-            game::trainingDamageStep(game::matchState());
+            main::extraTrainingDamageStep(game::matchState());
         }
         {
             TM_PERF_SCOPE(kPadsSavestate);
@@ -218,13 +217,13 @@ namespace main {
 
     static void (*s_recordPads)(u32, gfPadStatus*) = NULL;
 
-    // Skip Brawl/P+'s unused Training preloads of 5 Pokemon (PokemonResource,
-    // 1,024 KiB, holding `extra`) and 1 Assist Trophy (AssistFigureResource,
-    // 410 KiB, holding `extra2`) by clearing itManager+0x149F = 0 (before
-    // scMelee::start sets +0xFF5 = 1; itManager::processBegin checks
-    // lbz r0, 0xFF5(r28) at 0x809AD580 and lbz r0, 0x149F(r28) at 0x809AD58C
-    // with zero g_mtRand churn) and latching m_preloadPokemonTimer = -1 as
-    // belt-and-suspenders.
+    // In Training Mode, `extra` and `extra2` co-locate inside PokemonResource
+    // (1,024 KiB), leaving AssistFigureResource (410 KiB) free for 26/27 native
+    // Assist Trophies (all except Mr. Resetti, which loads into FighterTechqniq).
+    // Always latch m_preloadPokemonTimer = -1 (0x116C) so unused 5-Pokemon
+    // preloads never touch PokemonResource or churn g_mtRand. Only clear
+    // itManager+0x149F = 0 if a custom modpack forced extra/extra2 onto
+    // AssistFigureResource.
     static void skipTrainingItemPreload()
     {
 #ifdef __MWERKS__
@@ -233,10 +232,14 @@ namespace main {
             return;
         }
         itManager* mgr = itManager::getInstance();
-        if (game::isRam(mgr))
+        if (!game::isRam(mgr))
+        {
+            return;
+        }
+        mgr->m_preloadPokemonTimer = -1;
+        if (main::extraUsesHeap(static_cast<u32>(Heaps::AssistFigureResource)))
         {
             *reinterpret_cast<u8*>(reinterpret_cast<u32>(mgr) + 0x149Fu) = 0;
-            mgr->m_preloadPokemonTimer = -1;
         }
 #endif
     }
@@ -544,7 +547,6 @@ namespace main {
         cpu::actionsDetach();
         ui::pages::pagesDetach();
 #endif
-        game::trainingDamageRestore();
         game::trainingControllerRestore();
         TM_LOG("main: detaching\n");
 #ifdef TM_PERF

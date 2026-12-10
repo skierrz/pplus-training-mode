@@ -993,23 +993,29 @@ def run_cat6(rel):
         g = CT.Game(emu)
 
         # Save as Zelda (instance 0), transform Zelda -> Sheik (instance 1):
-        # savestate MUST cleanly refuse cross-form load while transformed (safety guard),
-        # then transform Sheik -> Zelda (instance 0) and verify save/load works again!
+        # mid-transform Down-B MUST refuse, cross-form Zelda load while Sheik MUST
+        # refuse with "files loaded since the save", and steady-state Sheik save/load
+        # MUST succeed cleanly before transforming back to Zelda!
         if ss_cmd(emu, ss_addr, 1)[0] != "saved":
             raise TortureError("cat6a Zelda save failed")
         emu.hold(0, buttons=["B"], stick=(128, 28))
         emu.advance(6)
         emu.neutral(0)
+        mk, mmsg = ss_cmd(emu, ss_addr, 2)
+        if mk != "refused" or "transformation" not in mmsg:
+            raise TortureError(f"cat6a expected mid-transform refusal during Down-B, got {(mk, mmsg)}")
         emu.wait_for("Zelda -> Sheik active kind", lambda: g.entry(0)["kinds"][g.entry(0)["active"]] == 0x0E, 240, every=2)
         emu.advance(30)
         # Attempt cross-form load while transformed -> MUST safely refuse, never crash!
         rk, rmsg = ss_cmd(emu, ss_addr, 2)
-        if rk != "refused" or "transformation" not in rmsg:
-            raise TortureError(f"cat6a expected safe transform refusal while Sheik, got {(rk, rmsg)}")
-        # Also attempt save while transformed -> MUST safely refuse, never crash!
-        sk, smsg = ss_cmd(emu, ss_addr, 1)
-        if sk != "refused" or "transformation" not in smsg:
-            raise TortureError(f"cat6a expected safe transform save refusal while Sheik, got {(sk, smsg)}")
+        if rk != "refused" or "files loaded since the save" not in rmsg:
+            raise TortureError(f"cat6a expected cross-form refusal while Sheik, got {(rk, rmsg)}")
+        # Steady-state Sheik (instance 1) save + load MUST succeed cleanly!
+        if ss_cmd(emu, ss_addr, 1)[0] != "saved":
+            raise TortureError("cat6a steady-state Sheik save failed")
+        emu.advance(15)
+        if ss_cmd(emu, ss_addr, 2)[0] != "loaded":
+            raise TortureError("cat6a steady-state Sheik load failed")
         # Transform back Sheik -> Zelda (instance 0) and verify Frame Meter & savestate work cleanly!
         emu.hold(0, buttons=["B"], stick=(128, 28))
         emu.advance(6)

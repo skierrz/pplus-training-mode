@@ -752,10 +752,10 @@ def sc_r_z_l_loads(emu):
                 f"kind={p1['kind']:#x} cf={p1['colorFile']} altWord={alt_before}",
                 p1["kind"] == want_kind and cf_ok and alt_ok)
         res.row(f"{tag}: Heaps::Network reserve + extra/extra2 MEM2 heaps",
-                f"net>={MIN_NETWORK_FREE:#x} (1 blk), poke=1, assist=1",
+                f"net>={MIN_NETWORK_FREE:#x} (1 blk), poke=2, assist>=1",
                 f"net={net_largest:#x} ({net_blocks} blk), poke={poke[2] if poke else None}, assist={assist[2] if assist else None}",
                 net_largest >= MIN_NETWORK_FREE and net_blocks == 1
-                and poke is not None and poke[2] == 1 and assist is not None and assist[2] == 1)
+                and poke is not None and poke[2] == 2 and assist is not None and assist[2] >= 1)
 
         # D-pad savestate save & load on the R/Z/L-loaded fighter.
         sf1, se1 = FS.dpad_save(emu)

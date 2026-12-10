@@ -923,6 +923,30 @@ namespace savestate {
                 *layout = mix(mix(*layout, s_own[i].addr), s_own[i].len);
             }
         }
+        // Fold each fighter entry's active instance index and fighter kind into
+        // `archives` so cross-form restores (e.g., Zelda slot while Sheik, or
+        // Samus slot while ZSS) always fail closed with kErrResources even if a
+        // custom modpack kept identical archive addresses.
+        if (archives != NULL && game::isRam(g_ftManager) && game::isRam(g_ftEntryManager))
+        {
+            int count = g_ftManager->getEntryCount();
+            if (count > 8)
+            {
+                count = 8;
+            }
+            for (int i = 0; i < count; i++)
+            {
+                int eid = g_ftManager->getEntryIdFromIndex(i);
+                ftEntry* e = g_ftEntryManager->getEntity(eid);
+                if (!game::isRam(e) || e->m_entryId != eid)
+                {
+                    continue;
+                }
+                int active = e->m_activeInstanceIndex;
+                u32 kind = (active >= 0 && active < 4) ? static_cast<u32>(e->m_instances[active].m_kind) : 0xFFu;
+                *archives = mix(mix(*archives, static_cast<u32>(active & 0xFF)), kind);
+            }
+        }
         return true;
     }
 

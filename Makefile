@@ -152,8 +152,10 @@ MENU_BUDGET ?= 143360
 # when Poke Balls are on.
 EXTRA_BUDGET ?= 393216
 # Training-only extra2 module (curated modes, drills, scenarios, Item Training,
-# tech/mechanics/RNG): loaded into idle AssistFigureResource (409.6 KiB) strictly
-# in Training Mode after extra and unloaded first (LIFO: extra2 -> extra -> match).
+# tech/mechanics/RNG): co-located in PokemonResource (1,024 KiB) after extra
+# strictly in Training Mode (AssistFigureResource fallback on custom modpacks),
+# leaving AssistFigureResource free for native Assist Trophies and unloading
+# first (LIFO: extra2 -> extra -> match).
 EXTRA2_BUDGET ?= 393216
 # Peak split-stream relocation tail buffer during OSLinkFixed (current peak is
 # ~35 KiB across Normal/PERF=1/TELEMETRY=0; 64 KiB cap catches any split-stream
@@ -183,7 +185,7 @@ INFO_EXTRA_SRCS := src/main/ui/info_display.cpp src/main/game/status_names.cpp s
                    src/main/game/replay_takeover.cpp \
                    src/main/record/slots.cpp
 EXTRA2_MAIN_SRCS := src/main/lab_menu_driver.cpp src/main/record/hud.cpp src/main/ui/settings_modal.cpp \
-                    src/main/game/code_menu.cpp
+                    src/main/game/code_menu.cpp src/main/game/training_damage.cpp
 MAIN_MOVED_SRCS :=
 MAIN_SRCS   := $(filter-out $(INFO_EXTRA_SRCS) $(EXTRA2_MAIN_SRCS),$(sort $(call rwildcard,src/main,*.cpp))) $(MAIN_MOVED_SRCS) \
                $(filter-out src/shared/per_char_bests.cpp,$(SHARED_SRCS)) src/shared/game/menu_sound.cpp
@@ -192,8 +194,9 @@ MAIN_SRCS   := $(filter-out $(INFO_EXTRA_SRCS) $(EXTRA2_MAIN_SRCS),$(sort $(call
 MENU_SRCS   := $(sort $(call rwildcard,src/menu,*.cpp)) src/main/gfx/draw.cpp src/main/gfx/text.cpp \
                src/main/ui/style.cpp src/main/storage/file_io.cpp $(SHARED_SRCS) src/shared/game/menu_sound.cpp
 # Training-only curated modes, drills, scenarios, and character-lab backends
-# split into extra2 (Heaps::AssistFigureResource) so core extra stays lean
-# for Offline VS fallback and sqReplay Pokemon preload headroom.
+# split into extra2 (co-located in Heaps::PokemonResource after extra in
+# Training Mode) so core extra stays lean for Offline VS fallback and sqReplay
+# Pokemon preload headroom.
 EXTRA2_CORE_SRCS := src/extra/curated_menu.cpp src/extra/character_rng.cpp \
                     src/extra/break_targets.cpp src/extra/combo_trainer.cpp \
                     src/extra/credits_modal.cpp src/extra/curated_isolation.cpp \
