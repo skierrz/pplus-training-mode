@@ -305,12 +305,17 @@ namespace savestate {
                 continue;
             }
             int st = game::fighterStatus(m);
-            if (st < 0 || st == game::kStatusFinal)
+            // Status 0x01000000 is Brawl's uninitialized/teardown sentinel
+            // during instance swaps (e.g. Zelda/Sheik, Samus/ZSS).
+            if (st < 0 || st >= 0x1000 || st == game::kStatusFinal)
             {
                 return true;
             }
-            // Refuse mid-transform Zelda/Sheik Down-B before instance swap settles.
-            if (i == 0 && (kind == 0x0D || kind == 0x0E) && st == game::kStatusSpecialLw)
+            // Refuse mid-transform Zelda/Sheik Down-B across both pre-swap
+            // (0x115) and post-swap materialization (Zelda 0x11B, Sheik 0x11E).
+            if (i == 0
+                && ((kind == 0x0D && (st == game::kStatusSpecialLw || st == 0x11B))
+                    || (kind == 0x0E && (st == game::kStatusSpecialLw || st == 0x11E))))
             {
                 return true;
             }
