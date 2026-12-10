@@ -2,6 +2,7 @@
 
 #ifdef __MWERKS__
 #include <GX/GXTypes.h>
+#include <OS/OSCache.h>
 #include <OS/OSInterrupt.h>
 #include <OS/OSTime.h>
 #include <ai/ai_mgr.h>
@@ -106,6 +107,8 @@ namespace game {
         u32 closeReleaseMask[iface::kPadCount];
         bool vanillaPauseInjectGame;
         bool menuActionCloseHandled;
+        bool swallowGameOnce;
+        u8 swallowFighterMask;
         u32 brepKfFileOff[kReplayKeyframeCount];
         u32 brepKfReplayIdx[kReplayKeyframeCount];
         u8 exitVaultPhase;
@@ -324,11 +327,27 @@ namespace game {
         }
     }
 
+    static inline void flushBridge(replay::ExternalReplayBridge* ext)
+    {
+        if (ext != NULL)
+        {
+            DCFlushRange(ext, sizeof(*ext));
+        }
+    }
+
     static replay::ExternalReplayBridge* activeBridge()
     {
         u8* blk = main::services().settings();
-        return (replay::bridgeOfflinePlaybackArmed(blk) && !replay::bridgeSdBrepArmed(blk)) ? replay::bridgeIn(blk)
-                                                                                            : NULL;
+        if (blk == NULL)
+        {
+            return NULL;
+        }
+        replay::ExternalReplayBridge* ext = replay::bridgeIn(blk);
+        // Flush/invalidate the 64-byte mailbox lines before reading so external
+        // host writes (hostSeq, hostCmd, sliceCount, flags) are always visible
+        // under Broadway L1D cache emulation.
+        flushBridge(ext);
+        return (replay::bridgeOfflinePlaybackArmed(blk) && !replay::bridgeSdBrepArmed(blk)) ? ext : NULL;
     }
 
     static u32 replayHeapEndAddr()
@@ -461,9 +480,17 @@ namespace game {
                 src = kReplaySrcExternalBridge;
                 s_net->lastHostSeq = ext->hostSeq;
                 s_net->extSliceBuf = extra::allocNetArray<replay::SliceFrame>(replay::kSliceMaxFrames);
+                if (s_net->extSliceBuf != NULL)
+                {
+                    // Flush zero-init lines out of L1D so later eviction cannot clobber
+                    // external host / DMA writes to sliceBufAddr under strict cache emulation.
+                    DCFlushRange(s_net->extSliceBuf,
+                                 static_cast<u32>(replay::kSliceMaxFrames * sizeof(replay::SliceFrame)));
+                }
                 ext->sliceBufAddr = s_net->extSliceBuf != NULL ? reinterpret_cast<u32>(s_net->extSliceBuf) : 0u;
                 ext->sliceCapacity = s_net->extSliceBuf != NULL ? static_cast<u16>(replay::kSliceMaxFrames) : 0u;
                 ext->guestCmd = static_cast<u8>(replay::kCmdNone);
+                flushBridge(ext);
             }
             else
             {
@@ -533,6 +560,8 @@ namespace game {
             s_net->core.watchPaused = 0u;
             setModalFreeze(false);
         }
+        s_net->swallowGameOnce = false;
+        s_net->swallowFighterMask = 0u;
         restorePadConfigIfSaved();
         releaseSliceStorageIfMine();
         resetCore(false, kReplaySrcNone);
@@ -549,6 +578,7 @@ namespace game {
             ext->sliceBufAddr = 0u;
             ext->sliceCapacity = 0u;
             ext->guestCmd = static_cast<u8>(replay::kCmdNone);
+            flushBridge(ext);
         }
         if (s_net == NULL)
         {
@@ -940,6 +970,11 @@ namespace game {
         }
         record::runLogClear(1);
         memset(s_net->sliceExpect, 0, sizeof(s_net->sliceExpect));
+        // Flush/invalidate the 32-byte-aligned extSliceBuf allocation (dcbf + sync)
+        // before reading host-written SliceFrame records so Broadway L1D never returns
+        // stale cached lines (zero-init lines were already flushed on attach).
+        DCFlushRange(s_net->extSliceBuf,
+                     static_cast<u32>(replay::kSliceMaxFrames * sizeof(replay::SliceFrame)));
         for (u16 i = 0u; i < count; i++)
         {
             record::Input in;
@@ -978,6 +1013,7 @@ namespace game {
             {
                 ext->guestCmd = static_cast<u8>(replay::kCmdReturnToWatch);
                 ext->guestSeq++;
+                flushBridge(ext);
             }
             releaseSliceStorageIfMine();
             restorePadConfigIfSaved();
@@ -1162,6 +1198,7 @@ namespace game {
                 ext->prerollFrames = 0u;
                 ext->guestCmd = static_cast<u8>(replay::kCmdTakeover);
                 ext->guestSeq++;
+                flushBridge(ext);
             }
         }
         else
@@ -1322,6 +1359,7 @@ namespace game {
                 ext->prerollFrames = core.keyframes.prerollFrames;
                 ext->guestCmd = static_cast<u8>(replay::kCmdTakeover);
                 ext->guestSeq++;
+                flushBridge(ext);
                 TM_LOG("replay: TMRB takeover requested (P%d <- port %d, preroll=%uf)\n", targetPlayer + 1,
                        livePort + 1, static_cast<unsigned>(core.keyframes.prerollFrames));
                 return true;
@@ -1710,6 +1748,8 @@ namespace game {
         if (!stillOpen)
         {
             core.modal.open = 0u;
+            s_net->swallowGameOnce = true;
+            s_net->swallowFighterMask = 0xFFu;
             latchModalCloseRelease(preBtns, pads);
             if (!s_net->menuActionCloseHandled)
             {
@@ -1732,6 +1772,7 @@ namespace game {
                 ext->seekTargetFrame = targetFrame;
                 ext->guestCmd = static_cast<u8>(replay::kCmdSeekToFrame);
                 ext->guestSeq++;
+                flushBridge(ext);
                 sought = true;
             }
         }
@@ -1813,6 +1854,59 @@ namespace game {
         {
             return;
         }
+        if ((phase & 0x1000u) != 0u)
+        {
+#ifdef __MWERKS__
+            u32 p = phase & 0xFFFu;
+            if (pads == NULL || p >= iface::kPadCount || s_net->exitVaultPhase != 0u)
+            {
+                return;
+            }
+            if (core.sourceKind == kReplaySrcSdBrep && core.phase == kReplayWatching && core.modal.open == 0u
+                && core.modal.desyncOpen == 0u)
+            {
+                return;
+            }
+            u8 pBit = static_cast<u8>(1u << p);
+            if (core.modal.open != 0u || core.modal.desyncOpen != 0u || (s_net->swallowFighterMask & pBit) != 0u)
+            {
+                s_net->swallowFighterMask &= static_cast<u8>(~pBit);
+                clearPadBits(*pads, 0xFFFFFFFFu);
+                pads->m_stickX = 0;
+                pads->m_stickY = 0;
+                pads->m_subStickX = 0;
+                pads->m_subStickY = 0;
+                pads->m_lTriggerAnalog = 0;
+                pads->m_rTriggerAnalog = 0;
+                return;
+            }
+            if (!padConnectedInMatch(static_cast<int>(p), *pads))
+            {
+                return;
+            }
+            if (s_net->closeReleaseMask[p] != 0u)
+            {
+                clearPadBits(*pads, s_net->closeReleaseMask[p]);
+            }
+            if (core.phase == kReplayActive)
+            {
+                u32 cur = pads->m_buttonsCurrentFrame.bits;
+                u32 ctype = static_cast<u32>(pads->m_controllerType);
+                u32 chordHold = ctype == gfPadType::WIIMOTE ? kReplayChordHoldWiimote
+                                : (ctype == gfPadType::NUNCHUK ? kReplayChordHoldNunchuk : kReplayChordHold);
+                u32 startBits = inMatchPad(ctype).start;
+                if ((cur & startBits) != 0u && (cur & chordHold) == 0u)
+                {
+                    clearPadBits(*pads, startBits);
+                }
+                if (p == static_cast<u32>(core.livePort) && (cur & kPadDLeft) != 0u && (cur & chordHold) == 0u)
+                {
+                    clearPadBits(*pads, kPadDLeft);
+                }
+            }
+#endif
+            return;
+        }
         if (phase == iface::kPadsGame)
         {
 #ifdef __MWERKS__
@@ -1843,12 +1937,21 @@ namespace game {
                     setModalFreeze(true);
                     swallowAllPads(pads);
                 }
+                else if (s_net->swallowGameOnce)
+                {
+                    s_net->swallowGameOnce = false;
+                    if (core.sourceKind != kReplaySrcSdBrep || core.phase != kReplayWatching)
+                    {
+                        swallowAllPads(pads);
+                    }
+                }
                 else
                 {
                     if (core.phase == kReplayWatching)
                     {
                         // Only strip kPadsGame in native sqReplay where ipKeyRecorder feeds fighters separately.
-                        // In SD .brep and external host playback, kPadsGame holds the replay's fighter inputs!
+                        // In SD .brep, kPadsGame holds recorded replay inputs; in external host playback, suppress
+                        // only held menu-close buttons until released so closing the menu never bleeds an attack.
                         if (core.sourceKind == kReplaySrcSqReplay)
                         {
                             applyCloseReleaseWait(pads);
@@ -1873,6 +1976,10 @@ namespace game {
                                     }
                                 }
                             }
+                        }
+                        else if (core.sourceKind == kReplaySrcExternalBridge)
+                        {
+                            applyCloseReleaseWait(pads);
                         }
                     }
                     else if (core.phase == kReplayActive)
@@ -1907,6 +2014,7 @@ namespace game {
             return;
         }
 #ifdef __MWERKS__
+        s_net->swallowFighterMask = 0u;
         if (s_net->exitVaultPhase != 0u && pads != NULL)
         {
             u8 ep = s_net->exitVaultPort < iface::kPadCount ? s_net->exitVaultPort : 0u;
@@ -2027,6 +2135,8 @@ namespace game {
             if (dcmd == kReplayDesyncCmdContinue)
             {
                 s_net->desyncWasOpen = false;
+                s_net->swallowGameOnce = true;
+                s_net->swallowFighterMask = 0xFFu;
                 latchModalCloseRelease(preBtns, pads);
                 setModalFreeze(false);
                 playMenuSound(kSoundConfirm);
@@ -2365,6 +2475,7 @@ namespace game {
                     ext->fastForwardMult = core.ffHoldActive != 0u ? 4u : core.fastForwardMult;
                     ext->guestCmd = static_cast<u8>(replay::kCmdSetSpeed);
                     ext->guestSeq++;
+                    flushBridge(ext);
                 }
             }
         }
@@ -2436,6 +2547,7 @@ namespace game {
                 ext->fastForwardMult = core.fastForwardMult;
                 ext->guestCmd = static_cast<u8>(replay::kCmdSetSpeed);
                 ext->guestSeq++;
+                flushBridge(ext);
             }
             TM_LOG("replay: visual fast-forward %ux\n", static_cast<unsigned>(core.fastForwardMult));
         }
@@ -2581,6 +2693,7 @@ namespace game {
                 ext->fastForwardMult = core.fastForwardMult;
                 ext->guestCmd = static_cast<u8>(replay::kCmdSetSpeed);
                 ext->guestSeq++;
+                flushBridge(ext);
             }
 #endif
         }

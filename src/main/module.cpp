@@ -11,6 +11,7 @@
 #include "main/cpu/actions.h"
 #include "main/cpu/cpu.h"
 #include "main/display/display.h"
+#include "main/display/input_display.h"
 #include "main/extra.h"
 #include "main/game/code_menu.h"
 #include "main/game/brep_tramp.h"
@@ -344,6 +345,16 @@ namespace main {
         }
     }
 
+    static void onFighterPadReplay(u32 port, gfPadStatus* pad)
+    {
+        if (pad == NULL || port >= iface::kPadCount)
+        {
+            return;
+        }
+        display::inputFighterPad(port, pad);
+        game::replayStepPads(0x1000u | port, pad, game::matchState());
+    }
+
     static void onFighterInputReplay(const iface::FighterInput* call)
     {
         game::replayOnFighterInput(call);
@@ -424,7 +435,7 @@ namespace main {
             s_cpuInput = iface->callbacks.fighterInput;
             iface->callbacks.render = onRender;
             iface->callbacks.pads = onPadsReplay;
-            iface->callbacks.fighterPad = NULL;
+            iface->callbacks.fighterPad = onFighterPadReplay;
             iface->callbacks.fighterInput = onFighterInputReplay;
             iface->callbacks.fighterFixCamera = NULL;
             return true;
