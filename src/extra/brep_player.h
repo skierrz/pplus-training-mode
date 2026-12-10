@@ -11,6 +11,7 @@ namespace game {
 namespace extra {
     bool brepPlayerAttach(u8* settingsBlock);
     void brepPlayerDetach(u8* settingsBlock);
+    void brepPlayerDiscardOrphan(u8* settingsBlock);
     bool brepPlayerActive();
     bool brepPlayerWatching();
     void brepPlayerSetWatching(bool watching);

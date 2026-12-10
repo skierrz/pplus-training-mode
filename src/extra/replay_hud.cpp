@@ -398,24 +398,32 @@ namespace extra {
         }
 
         // Frameless top-right Live Takeover cue (zero scrim, zero slashes):
-        //   [D-Left] Retry  -  [START] Menu
-        void drawLiveTopRightCue(float tlCapY, float scLead, float xs)
+        //   [D-Left] Retry  -  [START] Menu  (omits Retry in 4P local replays)
+        void drawLiveTopRightCue(float tlCapY, float scLead, float xs, bool canRetry)
         {
             const float badgeH = 14.0f;
             const float scPill = scaleForCap(kTypeMicro);
-            float dLeftW = gfx::textWidth("D-Left", scPill) + 12.0f * xs;
             float startW = gfx::textWidth("START", scPill) + 12.0f * xs;
-            float retryW = gfx::textWidth("Retry", scLead);
-            float sepW = gfx::textWidth(" - ", scLead);
             float menuW = gfx::textWidth("Menu", scLead);
             float gap = 4.0f * xs;
-            float totalW = dLeftW + gap + retryW + sepW + startW + gap + menuW;
-            float x = snapPx(608.0f - totalW);
             float pillCy = tlCapY + 5.0f;
             float txtY = textYForCap(tlCapY + 1.0f, scLead);
+            FooterBadgeItem stItem = {"START", "", kBtnLight, kBadgeTightGap | kBadgeDense, kColTextBright};
+            if (!canRetry)
+            {
+                float x = snapPx(608.0f - (startW + gap + menuW));
+                drawFooterBadges(x, pillCy, badgeH, &stItem, 1);
+                x += startW + gap;
+                outlinedText(x, txtY, "Menu", kColTextBright, kColOutline, scLead, xs);
+                return;
+            }
+            float dLeftW = gfx::textWidth("D-Left", scPill) + 12.0f * xs;
+            float retryW = gfx::textWidth("Retry", scLead);
+            float sepW = gfx::textWidth(" - ", scLead);
+            float totalW = dLeftW + gap + retryW + sepW + startW + gap + menuW;
+            float x = snapPx(608.0f - totalW);
 
             FooterBadgeItem dlItem = {"D-Left", "", kBtnLight, kBadgeTightGap | kBadgeDense, kColTextBright};
-            FooterBadgeItem stItem = {"START", "", kBtnLight, kBadgeTightGap | kBadgeDense, kColTextBright};
             drawFooterBadges(x, pillCy, badgeH, &dlItem, 1);
             x += dLeftW + gap;
             x = outlinedText(x, txtY, "Retry", kColTextBright, kColOutline, scLead, xs);
@@ -453,6 +461,22 @@ namespace extra {
             if (activePlayer < 0 || activePlayer >= game::kReplayMaxPlayers)
             {
                 activePlayer = 0;
+            }
+            if (!isLive && fighterCount > 0)
+            {
+                bool present = false;
+                for (int i = 0; i < fighterCount; i++)
+                {
+                    if (refs[i].playerNo == activePlayer)
+                    {
+                        present = true;
+                        break;
+                    }
+                }
+                if (!present && refs[0].playerNo >= 0 && refs[0].playerNo < game::kReplayMaxPlayers)
+                {
+                    activePlayer = refs[0].playerNo;
+                }
             }
 
             const char* fighterName = fighterNameForPlayer(activePlayer);
@@ -587,7 +611,9 @@ namespace extra {
             }
             else
             {
-                drawLiveTopRightCue(tlCapY, scLead, xs);
+                bool canRetry = (core.sourceKind == game::kReplaySrcExternalBridge)
+                                || game::replaySavestateAllowed(core, fighterCount);
+                drawLiveTopRightCue(tlCapY, scLead, xs, canRetry);
             }
         }
 

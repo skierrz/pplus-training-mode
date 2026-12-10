@@ -1017,6 +1017,13 @@ namespace replayVault {
             return false;
         }
 
+        // Ensure the resident bridge is available before allocating handoff or mutating globals.
+        replay::ExternalReplayBridge* br = replay::bridgeIn(services().settings());
+        if (br == NULL)
+        {
+            setNotice("Replay bridge unavailable.", true);
+            return false;
+        }
         // Allocate persistent handoff in Heaps::Network enforcing 0x110000 costume reserve.
         replay::SdBrepHandoff* ho = static_cast<replay::SdBrepHandoff*>(
             game::allocNetworkReserve(static_cast<u32>(sizeof(replay::SdBrepHandoff)), game::kCostumeReserve, true));
@@ -1244,11 +1251,7 @@ namespace replayVault {
             reinterpret_cast<StageFilesFn>(addrs::pplus::kStageFilesFn)(setp.stageKind);
         }
 
-        replay::ExternalReplayBridge* br = replay::bridgeIn(services().settings());
-        if (br != NULL)
-        {
-            replay::bridgeArmSdBrep(*br, reinterpret_cast<u32>(ho), ho->lastFrame, ho->ports);
-        }
+        replay::bridgeArmSdBrep(*br, reinterpret_cast<u32>(ho), ho->lastFrame, ho->ports);
         triggerNativeReplayLaunch(work);
         TM_LOG("vault: launched SD .brep %s (frames=%u, ports=0x%x)\n", baseNameOf(e.path), ho->lastFrame, ho->ports);
         return true;
@@ -1566,18 +1569,75 @@ namespace replayVault {
 
     // ---- Lifecycle & Callbacks ----
 
+    static void restoreOrphanViewerGlobals(const replay::SdBrepHandoff* ho)
+    {
+        if (ho == NULL || ho->savedValid == 0u)
+        {
+            return;
+        }
+        if (game::isRam(g_GameGlobal))
+        {
+            if (game::isRam(g_GameGlobal->m_selCharData))
+            {
+                u8* selChar = reinterpret_cast<u8*>(g_GameGlobal->m_selCharData);
+                memcpy(selChar + 0xB8u, ho->savedSelChar, replay::kSdBrepSelCharBytes);
+                selChar[0x33u] = ho->savedSelTeams;
+            }
+            if (game::isRam(g_GameGlobal->m_setRule))
+            {
+                u8* rule = reinterpret_cast<u8*>(g_GameGlobal->m_setRule);
+                memcpy(rule, ho->savedRule, 16u);
+                memcpy(rule + 0x18u, ho->savedRuleSpecial, 8u);
+            }
+            if (game::isRam(g_GameGlobal->m_selStageData))
+            {
+                reinterpret_cast<u8*>(g_GameGlobal->m_selStageData)[0x25u] = ho->savedHazardByte;
+            }
+            if (game::isRam(g_GameGlobal->m_record))
+            {
+                u8* rec = reinterpret_cast<u8*>(g_GameGlobal->m_record);
+                memcpy(rec + 0x810u, ho->savedMenuRec, 16u);
+                rec[0x838u] = ho->savedAspectByte;
+            }
+        }
+        *reinterpret_cast<u16*>(addrs::pplus::kAslButtons) = ho->savedAslButtons;
+        for (int i = 0; i < 4; i++)
+        {
+            *reinterpret_cast<volatile u32*>(addrs::pplus::kAltCostumeWords + i * 0x5Cu) = ho->savedAltCostumes[i];
+        }
+        typedef void* (*ScreenMgrFn)();
+        typedef void (*SetAspectFn)(void*, int);
+        void* sm = reinterpret_cast<ScreenMgrFn>(addrs::dol::kScreenMgrGetInstance)();
+        if (game::isRam(sm))
+        {
+            reinterpret_cast<SetAspectFn>(addrs::dol::kScreenMgrSetAspect)(sm, ho->savedAspectWide != 0u ? 0 : 1);
+        }
+        u32 nCm = ho->savedCodeMenuCount <= replay::kSdBrepCodeMenuMax ? ho->savedCodeMenuCount
+                                                                       : replay::kSdBrepCodeMenuMax;
+        for (u32 i = 0u; i < nCm; i++)
+        {
+            u32 addr = ho->savedCodeMenuAddr[i];
+            if (addr >= addrs::pplus::kCodeMenuBase && addr < addrs::pplus::kCodeMenuBase + kCodeMenuRegionSize)
+            {
+                *reinterpret_cast<u32*>(addr + 8u) = ho->savedCodeMenuVal[i];
+            }
+        }
+    }
+
     void attach()
     {
         gfx::setWidescreen(training::widescreen());
-        // Free any orphaned SdBrepHandoff if a prior launch aborted before scMelee.
+        // Restore and free any orphaned SdBrepHandoff if a prior launch aborted before scMelee.
         u8* block = services().settings();
         if (replay::bridgeSdBrepArmed(block))
         {
             replay::ExternalReplayBridge* br = replay::bridgeIn(block);
-            void* orphan = reinterpret_cast<void*>(br->pad0);
+            replay::SdBrepHandoff* orphan =
+                br != NULL ? reinterpret_cast<replay::SdBrepHandoff*>(br->pad0) : NULL;
             replay::bridgeClearSdBrep(block);
-            if (game::isRam(orphan))
+            if (game::isRam(orphan) && orphan->magic == replay::kSdBrepMagic)
             {
+                restoreOrphanViewerGlobals(orphan);
                 free(orphan);
             }
         }
