@@ -137,7 +137,7 @@ namespace replay {
             u32 lzSize = static_cast<u32>(buf[kBinOuterHdrSize + 1u])
                          | (static_cast<u32>(buf[kBinOuterHdrSize + 2u]) << 8)
                          | (static_cast<u32>(buf[kBinOuterHdrSize + 3u]) << 16);
-            if (lzSize != 0u && lzSize != decompLen)
+            if (lzSize != decompLen)
             {
                 return false;
             }
@@ -153,7 +153,8 @@ namespace replay {
 
     static inline bool binVerifyOuterCrc(const u8* buf, u32 fileSize, const BinHeaderInfo& hdr)
     {
-        if (buf == NULL || hdr.compLen == 0u || hdr.compLen > fileSize - kBinOuterHdrSize)
+        if (buf == NULL || fileSize < kBinOuterHdrSize || hdr.compLen == 0u
+            || hdr.compLen > fileSize - kBinOuterHdrSize)
         {
             return false;
         }
