@@ -614,3 +614,14 @@ TEST(wii_savestate, savestate_rng_policy_and_tms_sd_slot_io)
     main::setExtraHooks(NULL);
     savestate_uut::detach();
 }
+
+TEST(wii_savestate, loading_files_replay_parked_predicate)
+{
+    // RSBE01 0x800228C8 / 0x80023114: 0x20 = ioDone, 0x02 = syncWithReplay, 0x01 = replayApproved.
+    CHECK(savestate_uut::isReplayParkedFileRequest(0x22u));
+    CHECK(savestate_uut::isReplayParkedFileRequest(0xA2u)); // real observed byte on parked Assist/Pokemon preloads
+    CHECK(!savestate_uut::isReplayParkedFileRequest(0x00u));
+    CHECK(!savestate_uut::isReplayParkedFileRequest(0x02u)); // replay-synced but I/O not finished yet
+    CHECK(!savestate_uut::isReplayParkedFileRequest(0x20u)); // non-replay-synced completed request
+    CHECK(!savestate_uut::isReplayParkedFileRequest(0x23u)); // already approved and about to pop on main thread
+}

@@ -436,7 +436,7 @@ namespace main {
             storage::attach(block);
             game::replayAttach(true);
             lab::attach();
-            savestate::attach();
+            savestate::attach(true);
             cpu::moduleAttach(iface);
             s_cpuInput = iface->callbacks.fighterInput;
             iface->callbacks.render = onRender;

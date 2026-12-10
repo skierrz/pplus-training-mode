@@ -14,7 +14,7 @@ struct gfPadStatus;
 // Preconditions: docs/internals.md, "Savestate preconditions".
 namespace tm {
 namespace savestate {
-    void attach();
+    void attach(bool replaySession = false);
     // Frees the slot; must run before the scene ends.
     void detach();
 
@@ -88,6 +88,13 @@ namespace savestate {
     void dropRecordingState();
     // True while gfFileIOManager has pending async file requests.
     bool loadingFiles();
+    // True when a completed m_queue2 gfFileIORequest (+0x17: 0x20 ioDone,
+    // 0x02 syncWithReplay, 0x01 replayApproved; RSBE01 0x800228C8 / 0x80023114)
+    // is parked awaiting a recorded replay CRC event with zero active I/O.
+    inline bool isReplayParkedFileRequest(u8 flags17)
+    {
+        return (flags17 & 0x23u) == 0x22u;
+    }
     // Synchronous quiet save/restore into a specific slot (used by Replay
     // Takeover rolling keyframes, Method B2 capture, and Return-to-Watch).
     bool captureDirect(int slot);
