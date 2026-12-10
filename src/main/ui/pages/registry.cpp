@@ -17,7 +17,7 @@ namespace pages {
         kCpuAllRowCount + kOverlayRowCount + kInfoRowCount + kStageCastRowCount
             + kScenariosRowCount + kDisplayRowCount + kOsdMenuRowCount
             + kTechOptionsRowCount + kRecordingRowCount + kGeneralRowCount + kControlsRowCount
-            + kAlterInputsRowCount + kSlotManagementRowCount + kSlotChancesRowCount
+            + kFrameEditorRowCount + kRecordingSlotsRowCount + kSlotOddsRowCount
             + kAdvCounterRowCount + kOlimarRowCount
             == kDynRowTotal,
         tm_dyn_row_total_matches_page_sum);
@@ -109,9 +109,9 @@ namespace pages {
         p = initRecordingPage(p);
         p = initGeneralPage(p);
         p = initControlsPage(p);
-        p = initAlterInputsPage(p);
-        p = initSlotManagementPage(p);
-        p = initSlotChancesPages(p);
+        p = initFrameEditorPage(p);
+        p = initRecordingSlotsPage(p);
+        p = initSlotOddsPages(p);
         p = initOlimarPage(p);
         if (p != s_dynRows + kDynRowTotal)
         {
@@ -156,8 +156,8 @@ namespace pages {
         detachStageCastPage();
         detachRecordingPage();
         detachOsdMenuPage();
-        detachAlterInputsPage();
-        detachSlotChancesPage();
+        detachFrameEditorPage();
+        detachSlotOddsPage();
         game::freeNetworkSlot(reinterpret_cast<void**>(&s_dynRows));
         for (int i = 0; i < P_COUNT; i++)
         {
@@ -175,8 +175,8 @@ namespace pages {
     // Indexed by PageId.
     extern const Page* const kPages[P_COUNT] = {
         &kGeneral,         &kCpuOptions,   &kRecording,      &kDisplayOptions, &kOsdMenu,        &kStageCast,
-        &kControls,        &kScenarios,    &kDebug,          &kTechOptions,    &kAdvancedCounter, &kSlotManagement,
-        &kAlterInputs,     &kSlotChances,  &kHmnOverlays,    &kCpuOverlays,    &kHmnInfo,        &kCpuInfo,
+        &kControls,        &kScenarios,    &kDebug,          &kTechOptions,    &kAdvancedCounter, &kRecordingSlots,
+        &kFrameEditor,     &kSlotOdds,  &kP1Overlays,    &kCpuOverlays,    &kP1Info,        &kCpuInfo,
         &kFighterSwap,     &kCpuCounters,  &kCounterPool,    &kOlimar,         &kOsdIndividual,  &kTechWeights,
         &kComboMeters,     &kHudOverlays,  &kResetData
     };

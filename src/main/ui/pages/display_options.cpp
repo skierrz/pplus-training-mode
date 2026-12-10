@@ -184,7 +184,7 @@ namespace pages {
     };
 
     static const Option kHudOverlaysRows[] = {
-        TM_MENU("P1 Action Overlays", P_HMN_OVERLAYS),
+        TM_MENU("P1 Action Overlays", P_P1_OVERLAYS),
         TM_MENU("CPU Action Overlays", P_CPU_OVERLAYS),
         TM_ROW_CHOICE_P(0, TM_FIELD(osd.timingMeter), main::kTimingMeterCount, main::kTimingMeterOff,
                         "Input Timing Bar", kTimingMeter, NULL, main::extraLoaded),
@@ -223,7 +223,7 @@ namespace pages {
         TM_TOGGLE("Stage Model", display.stageModel, 1, NULL),
         TM_TOGGLE("Effects", display.effects, 1, NULL),
         TM_ROW_CHOICE_P(0, TM_FIELD(display.psaInspector), 3, 0, "Move Script (PSA)", kPsaTargets, NULL, main::extraLoaded),
-        TM_MENU("P1 Info Display", P_HMN_INFO),
+        TM_MENU("P1 Info Display", P_P1_INFO),
         TM_MENU("CPU Info Display", P_CPU_INFO),
         TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(display.debugOverlay), 0, 1, 0,
                "Debug Overlay", NULL, NULL, debugOverlayGate)

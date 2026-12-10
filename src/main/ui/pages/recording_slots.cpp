@@ -29,7 +29,7 @@ namespace pages {
     static void manageSideChanged()
     {
         record::clearDeleteConfirm();
-        syncSlotChancesSide();
+        syncSlotOddsSide();
     }
 
 #ifndef __MWERKS__
@@ -42,15 +42,15 @@ namespace pages {
                record::copyManagedSlotPressed, canCopySlot),
         TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Delete Slot", record::g_deleteSlotLabel,
                record::deleteManagedSlotPressed, hasInputs),
-        TM_MENU_IF("Edit Frame Inputs", P_ALTER_INPUTS, hasInputs)
+        TM_MENU_IF("Edit Frame Inputs", P_FRAME_EDITOR, hasInputs)
     };
-    TM_STATIC_ASSERT(TM_COUNT(kRows) == kSlotManagementRowCount, slot_management_row_count);
+    TM_STATIC_ASSERT(TM_COUNT(kRows) == kRecordingSlotsRowCount, slot_management_row_count);
 
-    extern const Page kSlotManagement = TM_PAGE("Slots", kRows);
+    extern const Page kRecordingSlots = TM_PAGE("Slots", kRows);
 #else
-#define TM_PAGE_GEN_SLOT_MANAGEMENT
+#define TM_PAGE_GEN_RECORDING_SLOTS
 #include "page_specs_gen.h"
-#undef TM_PAGE_GEN_SLOT_MANAGEMENT
+#undef TM_PAGE_GEN_RECORDING_SLOTS
 #endif
 }
 }

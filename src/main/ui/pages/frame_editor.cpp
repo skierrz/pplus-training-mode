@@ -1,4 +1,4 @@
-#include "main/ui/pages/alter_inputs.h"
+#include "main/ui/pages/frame_editor.h"
 
 #include <stddef.h>
 
@@ -12,8 +12,8 @@
 namespace tm {
 namespace ui {
 namespace pages {
-#define TM_SCRATCH(f) static_cast<u16>(offsetof(AlterCopy, f))
-    // Keeps AlterCopy::frame clamped to [slot.start + 1, slot.end] even when
+#define TM_SCRATCH(f) static_cast<u16>(offsetof(FrameEditCopy, f))
+    // Keeps FrameEditCopy::frame clamped to [slot.start + 1, slot.end] even when
     // slot.start >= 255 exceeds Option::min's u8 range on Wii, and refreshes
     // the displayed axes and buttons for the selected frame immediately.
     static void alterFrameChanged()
@@ -47,29 +47,29 @@ namespace pages {
     };
 #undef TM_BUTTON
 #undef TM_AXIS
-    TM_STATIC_ASSERT(TM_COUNT(kRows) == kAlterInputsRowCount, alter_inputs_row_count);
+    TM_STATIC_ASSERT(TM_COUNT(kRows) == kFrameEditorRowCount, alter_inputs_row_count);
 
-    Option* alterFrameRow()
+    Option* frameEditorFrameRow()
     {
         return &kRows[0];
     }
 
-    extern const Page kAlterInputs = TM_PAGE("Edit Frame Inputs", kRows);
+    extern const Page kFrameEditor = TM_PAGE("Edit Frame Inputs", kRows);
 #else
     static Option* s_alterRows = NULL;
 
-#define TM_PAGE_GEN_ALTER_INPUTS
+#define TM_PAGE_GEN_FRAME_EDITOR
 #include "page_specs_gen.h"
-#undef TM_PAGE_GEN_ALTER_INPUTS
+#undef TM_PAGE_GEN_FRAME_EDITOR
 
-    void detachAlterInputsPage()
+    void detachFrameEditorPage()
     {
         s_alterRows = NULL;
     }
 
     // Called from the extra module; keep from linker dead-stripping.
 #pragma force_active on
-    Option* alterFrameRow()
+    Option* frameEditorFrameRow()
     {
         return s_alterRows;
     }

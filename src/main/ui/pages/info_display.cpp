@@ -60,7 +60,7 @@ namespace pages {
     static const Option kCpuRows[] = {TM_INFO_PAGE(1, cpuPreset, cpuRowEdited)};
     TM_STATIC_ASSERT(TM_COUNT(kHmnRows) + TM_COUNT(kCpuRows) == kInfoRowCount, info_row_count);
 
-    extern const Page kHmnInfo = TM_PAGE("P1 Info Display", kHmnRows);
+    extern const Page kP1Info = TM_PAGE("P1 Info Display", kHmnRows);
     extern const Page kCpuInfo = TM_PAGE("CPU Info Display", kCpuRows);
 #undef TM_INFO_PAGE
 #undef TM_INFO_ROW

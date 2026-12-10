@@ -25,7 +25,7 @@ namespace pages {
 
     static void chancesSideChanged()
     {
-        syncSlotChancesSide();
+        syncSlotOddsSide();
     }
 
     static void equalizeOddsPressed()
@@ -73,7 +73,7 @@ namespace pages {
         }
     }
 
-    void autoSelectSlotChancesSide()
+    void autoSelectSlotOddsSide()
     {
         main::RecordingSettings& r = main::settings().recording;
         u32 hMask = record::occupiedSlotMask(record::kHmn);
@@ -98,7 +98,7 @@ namespace pages {
         {
             r.manageSide = 0;
         }
-        syncSlotChancesSide();
+        syncSlotOddsSide();
     }
 
 #ifndef __MWERKS__
@@ -123,27 +123,27 @@ namespace pages {
                equalizeOddsPressed, hasTwoOrMoreManagedSlots)
     };
 #undef TM_CHANCE
-    TM_STATIC_ASSERT(TM_COUNT(kRows) == kSlotChancesRowCount, slot_chances_row_count);
+    TM_STATIC_ASSERT(TM_COUNT(kRows) == kSlotOddsRowCount, slot_chances_row_count);
 
-    void syncSlotChancesSide()
+    void syncSlotOddsSide()
     {
         applySideOffsets(kRows);
     }
 
-    extern const Page kSlotChances = TM_PAGE("Random Slot Odds", kRows);
+    extern const Page kSlotOdds = TM_PAGE("Random Slot Odds", kRows);
 #else
     static Option* s_slotChanceRows = NULL;
 
-    void syncSlotChancesSide()
+    void syncSlotOddsSide()
     {
         applySideOffsets(s_slotChanceRows);
     }
 
-#define TM_PAGE_GEN_SLOT_CHANCES
+#define TM_PAGE_GEN_SLOT_ODDS
 #include "page_specs_gen.h"
-#undef TM_PAGE_GEN_SLOT_CHANCES
+#undef TM_PAGE_GEN_SLOT_ODDS
 
-    void detachSlotChancesPage()
+    void detachSlotOddsPage()
     {
         s_slotChanceRows = NULL;
     }

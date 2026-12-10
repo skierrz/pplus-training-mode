@@ -164,7 +164,7 @@ namespace pages {
         TM_ROW_CHOICE_P(::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled, kRecTakeoverScratchOffset,
                         3, 1, "Cancel on Input", kTakeover, takeoverChanged, takeoverRowGate),
         TM_REC_TOP_TOGGLE("Record on First Input", recording.startOnFirstInput, 1, NULL),
-        TM_REC_MENU("Random Slot Odds", P_SLOT_CHANCES, hasAnyRecordingSlot),
+        TM_REC_MENU("Random Slot Odds", P_SLOT_ODDS, hasAnyRecordingSlot),
         TM_REC_MENU("Slots", P_SLOTS, record::positionsSaved),
         TM_REC_FUNC("Export Recording", NULL, main::extraExportRecording, main::extraExportAvailable),
         TM_REC_FUNC("Re-Save Positions", record::g_resavePosLabel, record::resavePositionsPressed, record::positionsSaved),

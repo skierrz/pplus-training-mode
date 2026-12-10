@@ -324,7 +324,7 @@ TABLES = {
         "Press A twice to erase all recorded frames from this slot.",
         "Open the frame-by-frame stick and button input editor.",
     ],
-    "kAlterDesc": [
+    "kFrameEditorDesc": [
         "Select which recorded frame of the slot to edit.",
         "Main control stick horizontal value (-80 to 80).",
         "Main control stick vertical value (-80 to 80).",
@@ -335,7 +335,7 @@ TABLES = {
         "Toggle Jump input.",
         "Toggle Shield input.",
     ],
-    "kSlotChancesDesc": [
+    "kSlotOddsDesc": [
         "Choose whether to edit Player 1 or CPU Random Mix slot weights.",
         "Playback weight for Slot 1 when Random Mix is active.",
         "Playback weight for Slot 2 when Random Mix is active.",
@@ -550,11 +550,11 @@ PAGE_TABLES = [
     ("kTechDesc", "P_TECH"),
     ("kAdvCounterDesc", "P_ADVANCED_COUNTER"),
     ("kSlotsDesc", "P_SLOTS"),
-    ("kAlterDesc", "P_ALTER_INPUTS"),
-    ("kSlotChancesDesc", "P_SLOT_CHANCES"),
-    ("kOverlaysDesc", "P_HMN_OVERLAYS"),
+    ("kFrameEditorDesc", "P_FRAME_EDITOR"),
+    ("kSlotOddsDesc", "P_SLOT_ODDS"),
+    ("kOverlaysDesc", "P_P1_OVERLAYS"),
     ("kOverlaysDesc", "P_CPU_OVERLAYS"),
-    ("kInfoDesc", "P_HMN_INFO"),
+    ("kInfoDesc", "P_P1_INFO"),
     ("kInfoDesc", "P_CPU_INFO"),
     ("kFighterSwapDesc", "P_FIGHTER_SWAP"),
     ("kCpuCountersDesc", "P_CPU_COUNTERS"),

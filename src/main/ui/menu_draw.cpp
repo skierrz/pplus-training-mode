@@ -489,7 +489,7 @@ namespace ui {
             {
                 desc = "Restore saved positions (or tap D-Pad Left in-match).";
             }
-            else if ((pageId == pages::P_SLOT_CHANCES || pageId == pages::P_TECH_WEIGHTS)
+            else if ((pageId == pages::P_SLOT_ODDS || pageId == pages::P_TECH_WEIGHTS)
                      && oo.kind == kKindInt && oo.data != NULL && strcmp(static_cast<const char*>(oo.data), "%d%%") == 0)
             {
                 char oddsBuf[24];

@@ -1654,7 +1654,7 @@ namespace extra {
                 return (o.flags & ui::kFlagBit) != 0 && o.offset == TM_FIELD(comboTrainer.enabledMeters)
                        && (o.min == main::kMeterHitstun || o.min == main::kMeterDi || hideIntang);
             }
-            if (pageId == P_HMN_OVERLAYS && solo)
+            if (pageId == P_P1_OVERLAYS && solo)
             {
                 u16 off = o.offset;
                 return (o.flags & ui::kFlagScratch) == 0
