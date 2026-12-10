@@ -1137,7 +1137,8 @@ namespace extra {
             }
         }
         void* camera = display::cameraController();
-        if (camera == NULL)
+        if ((reinterpret_cast<u32>(camera) & 3u) != 0u
+            || !game::isRamSpan(reinterpret_cast<u32>(camera), 0x168u))
         {
             return false;
         }

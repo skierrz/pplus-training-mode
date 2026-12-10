@@ -4,6 +4,9 @@
 // plugin hook when another plugin already hooked the site.
 #include "stub/hook.h"
 
+#ifdef __MWERKS__
+#include <OS/OSInterrupt.h>
+#endif
 #include <string.h>
 #include <sy_core.h>
 
@@ -131,17 +134,19 @@ namespace hook {
         return -1;
     }
 
-#ifndef __MWERKS__
     static bool canReach(u32 from, u32 to)
     {
         return ppc::canBranch(from, to);
     }
-#endif
 
     bool installInline(CoreApi* api, const Site& site, void (*entry)())
     {
         (void)api;
-        if (site.count == 0u || entry == NULL || !matchesFrom(site, 1u))
+        if (site.count == 0u || entry == NULL || (site.address & 3u) != 0u
+#ifdef __MWERKS__
+            || site.address < 0x80000000u || site.address >= 0x81800000u
+#endif
+            || !matchesFrom(site, 1u))
         {
             return false;
         }
@@ -188,20 +193,21 @@ namespace hook {
         u32 slotAddr = reinterpret_cast<u32>(slot);
         u32* patchPtr = direct ? words(site.address) : &upstream[upstreamTail];
         u32 patchAddr = reinterpret_cast<u32>(patchPtr);
-#ifndef __MWERKS__
         if (!canReach(patchAddr, slotAddr)
             || !canReach(slotAddr + 24u, entryAddr)
             || !canReach(slotAddr + 48u, site.address + 4u))
         {
             return false;
         }
-#endif
         if (existing < 0)
         {
             s_slotCount++;
         }
 
         // Write and flush our trampoline BEFORE patching the jump into it.
+#ifdef __MWERKS__
+        BOOL irq = OSDisableInterrupts();
+#endif
         slot[0] = direct ? site.expected[0] : kNop;
         memcpy(&slot[1], kTrampMid, sizeof(kTrampMid));
         slot[6] = ppc::makeBranch(slotAddr + 24u, entryAddr, true);
@@ -217,6 +223,9 @@ namespace hook {
         *patchPtr = ppc::makeBranch(patchAddr, slotAddr, false);
         ppc::flushCode(direct ? patchPtr : upstream,
                        direct ? sizeof(u32) : static_cast<u32>(upstreamTail + 1) * sizeof(u32));
+#ifdef __MWERKS__
+        OSRestoreInterrupts(irq);
+#endif
         TM_STUB_LOG("hook %s: installed at %08x%s\n", site.name, site.address, direct ? "" : " (chained)");
         return true;
     }

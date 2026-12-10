@@ -1142,7 +1142,11 @@ namespace savestate {
     {
         RestoreCtx* r = static_cast<RestoreCtx*>(ctx);
         u32 tileBytes = tileWords << 2;
-        if (dirty)
+        // Always write back restored tiles on Broadway: Brawl may have zeroed a
+        // GPU-read buffer in write-back L1/L2 earlier this frame without flushing
+        // to RAM, so skipping dcbst on already-zero words could leave RAM stale.
+        (void)dirty;
+        if (tileBytes > 0u)
         {
 #ifdef TM_PERF
             u32 st0 = OSGetTick();
