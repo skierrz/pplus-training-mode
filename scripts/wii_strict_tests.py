@@ -254,10 +254,10 @@ def run_strict_mmu(rel, cpu_core=5):
         table = L.heap_table(emu)
         poke = table.get("PokemonResource")
         assist = table.get("AssistFigureResource")
-        if poke is None or poke[2] != 1:
-            raise StrictError(f"strict-mmu: PokemonResource expected 1 block (extra), got {poke}")
-        if assist is None or assist[2] != 1:
-            raise StrictError(f"strict-mmu: AssistFigureResource expected 1 block (extra2), got {assist}")
+        if poke is None or poke[2] != 2:
+            raise StrictError(f"strict-mmu: PokemonResource expected 2 blocks (extra + extra2), got {poke}")
+        if assist is None or assist[2] < 1:
+            raise StrictError(f"strict-mmu: AssistFigureResource expected native Assist preload (>=1 blk), got {assist}")
         print(f"  extra/extra2 MEM2 loaded OK: PokemonResource={poke}, AssistFigureResource={assist}")
 
         # Save + load savestate via real controller D-pad path under strict MMU + AccurateCPUCache.
@@ -327,10 +327,10 @@ def run_strict_dsp_lle(rel, cpu_core=5):
         lle_tbl = L.heap_table(emu)
         poke = lle_tbl.get("PokemonResource")
         assist = lle_tbl.get("AssistFigureResource")
-        if poke is None or poke[2] != 1:
-            raise StrictError(f"strict-dsp-lle: PokemonResource expected 1 block (extra), got {poke}")
-        if assist is None or assist[2] != 1:
-            raise StrictError(f"strict-dsp-lle: AssistFigureResource expected 1 block (extra2), got {assist}")
+        if poke is None or poke[2] != 2:
+            raise StrictError(f"strict-dsp-lle: PokemonResource expected 2 blocks (extra + extra2), got {poke}")
+        if assist is None or assist[2] < 1:
+            raise StrictError(f"strict-dsp-lle: AssistFigureResource expected native Assist preload (>=1 blk), got {assist}")
 
         # Exercise Lab Menu navigation sounds under synchronous DSP LLE (clearReverbSend IRQ lock).
         lab = LT.Lab(emu, [])
@@ -701,24 +701,60 @@ def run_strict_savestate_lle_storm(rel, cpu_core=5):
             if err_z is not None:
                 raise StrictError(f"strict-savestate-lle-storm: Zelda/ICs pre-transform save failed: {err_z}")
             # Trigger Zelda Down-B transform to Sheik (m_activeInstanceIndex == 1):
-            # 1) Verify savestate load refuses cleanly with "transformation or Final Smash" while transformed.
+            # 1) Verify mid-transform Down-B refuses cleanly both pre-swap (0x115)
+            #    and post-swap during Sheik materialization (0x11E).
+            def _p1_status_uncached():
+                en = CT.Game(emu).entry(0)
+                act = en["active"]
+                ft = en["fighters"][act] if 0 <= act < 4 else 0
+                if not emu.is_ram(ft):
+                    return -1
+                acc = emu.u32(ft + 0x60)
+                if not emu.is_ram(acc):
+                    return -1
+                enum_ptr = emu.u32(acc + 0xD8)
+                if not emu.is_ram(enum_ptr):
+                    return -1
+                sm = emu.u32(enum_ptr + 0x70)
+                return emu.u32(sm + 0x34) if emu.is_ram(sm) else -1
+
             emu.hold(0, stick=(128, 30), buttons=["B"])
-            emu.advance(10)
+            emu.advance(8)
             emu.neutral(0)
-            emu.advance(85)
-            _, ref_err = FS.dpad_load(emu)
-            if ref_err != "transformation or Final Smash":
-                raise StrictError(f"strict-savestate-lle-storm: expected transform refusal as Sheik, got {ref_err!r}")
-            # 2) Transform Sheik -> Zelda (m_activeInstanceIndex == 0):
-            #    verify stale pre-transform slot refuses cleanly ("files loaded since the save")
-            #    after Sheik's module/resource load, then verify a fresh Zelda/ICs save+load works!
+            _, mid_err = FS.dpad_load(emu)
+            if mid_err != "transformation or Final Smash":
+                raise StrictError(f"strict-savestate-lle-storm: expected mid-transform refusal (0x115), got {mid_err!r}")
+            emu.wait_for("Sheik 0x11E materialization", lambda: _p1_status_uncached() == 0x11E, 60, every=1)
+            _, mat_err = FS.dpad_load(emu)
+            if mat_err != "transformation or Final Smash":
+                raise StrictError(f"strict-savestate-lle-storm: expected materialization refusal (0x11E), got {mat_err!r}")
+            emu.wait_for("Sheik steady-state Wait", lambda: _p1_status_uncached() == 0x0, 90, every=2)
+            emu.advance(10)
+            # 2) Once steady-state as Sheik (index 1): cross-form Zelda slot MUST refuse cleanly
+            #    with "files loaded since the save", while fresh Sheik save + load SUCCEEDS under LLE!
+            _, cross_err = FS.dpad_load(emu)
+            if cross_err != "files loaded since the save":
+                raise StrictError(f"strict-savestate-lle-storm: expected cross-form refusal as Sheik, got {cross_err!r}")
+            slot_sh, err_sh = FS.dpad_save(emu)
+            if err_sh is not None:
+                raise StrictError(f"strict-savestate-lle-storm: steady-state Sheik save failed: {err_sh}")
+            emu.advance(25)
+            gf_sh, lerr_sh = FS.dpad_load(emu)
+            if lerr_sh is not None:
+                raise StrictError(f"strict-savestate-lle-storm: steady-state Sheik restore failed: {lerr_sh}")
+            emu.advance(20)
+            if nav.game_frame(emu) <= gf_sh:
+                raise StrictError("strict-savestate-lle-storm: clock hung after steady-state Sheik restore")
+            # 3) Transform Sheik -> Zelda (m_activeInstanceIndex == 0):
+            #    verify stale Sheik slot refuses cleanly ("files loaded since the save"),
+            #    then verify a fresh Zelda/ICs save+load works!
             emu.hold(0, stick=(128, 30), buttons=["B"])
             emu.advance(10)
             emu.neutral(0)
             emu.advance(110)
             _, stale_err = FS.dpad_load(emu)
             if stale_err != "files loaded since the save":
-                raise StrictError(f"strict-savestate-lle-storm: expected stale-files refusal after Sheik load, got {stale_err!r}")
+                raise StrictError(f"strict-savestate-lle-storm: expected stale-files refusal after Sheik->Zelda, got {stale_err!r}")
             slot_z2, err_z2 = FS.dpad_save(emu)
             if err_z2 is not None:
                 raise StrictError(f"strict-savestate-lle-storm: post-transform Zelda/ICs save failed: {err_z2}")
@@ -729,7 +765,7 @@ def run_strict_savestate_lle_storm(rel, cpu_core=5):
             emu.advance(25)
             if nav.game_frame(emu) <= gf_z:
                 raise StrictError("strict-savestate-lle-storm: clock hung after Zelda/Sheik restore")
-            print(f"  Zelda -> Sheik refusal + stale-files guard + post-transform Zelda/ICs LLE restore OK (slot {slot_z2}, frame {gf_z})")
+            print(f"  Zelda -> Sheik mid-refusal + cross-form guard + steady-state Sheik (slot {slot_sh}) & Zelda (slot {slot_z2}) LLE restore OK")
 
             # Recording capture + playback + Frame-Decrement Rewind (OSDisableInterrupts forgetFrames!) + SD export.
             r = RT.Runner(emu)

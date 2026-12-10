@@ -120,8 +120,8 @@ class Run:
             self.bad.append(f"{label}: OverlayFighter3 {of3}")
         if of4 is None or of4[2] != 0:
             self.bad.append(f"{label}: OverlayFighter4 {of4}")
-        if poke is None or poke[2] != 1:
-            self.bad.append(f"{label}: PokemonResource {poke} (the extra module is its one block)")
+        if poke is None or poke[2] != 2:
+            self.bad.append(f"{label}: PokemonResource {poke} (extra + extra2 are its two blocks)")
         k, c = self.fighters() if e.ptr(C.ENTRY_MANAGER) else ({}, {})
         print(f"  [{label}] OF3 {of3[2] if of3 else '-'} blocks, OF4 {of4[2] if of4 else '-'} blocks; "
               f"OverlayStage {w['OverlayStage'][3] if w['OverlayStage'] else '-'} B used; "
@@ -272,6 +272,11 @@ class Run:
                 if pm is None:
                     continue
                 bx, by = struct.unpack(">ff", e.read(pm + 0x0C, 8))
+                # Ignore despawned/recycled posture blocks (0x80xxxxxx pointers read as ~1e-38 floats).
+                if not (-300.0 < bx < 300.0 and -300.0 < by < 300.0):
+                    continue
+                if abs(bx) < 1e-4 and abs(by) < 1e-4:
+                    continue
                 return bx, by
         return None
 
@@ -295,6 +300,11 @@ class Run:
                 # never stalls in SpecialNHold instead of attacking the Smash Ball.
                 e.press(0, ["B"], frames=4, after=8)
                 continue
+            # If Kirby already owns Final Smash (g_ftManager->m_finalEntryId != -1), press B immediately!
+            ftm = e.ptr(0x80B87C28)
+            if ftm is not None and e.u32(ftm + 0x74) != 0xFFFFFFFF:
+                e.press(0, ["B"], frames=4, after=12)
+                continue
             ball = self.find_smash_ball()
             if ball is None:
                 # Either Smash Ball just broke (Kirby has Final Smash aura) or
@@ -302,6 +312,13 @@ class Run:
                 e.press(0, ["B"], frames=4, after=12)
                 continue
             bx, by = ball
+            # Keep Kirby from running off the stage blastzone chasing an offstage Smash Ball.
+            if abs(bx) > 65.0 and abs(kf["x"]) > 50.0:
+                sx = 228 if kf["x"] < 0 else 28
+                e.hold(0, stick=(sx, 128))
+                e.advance(6)
+                e.neutral(0)
+                continue
             dx = bx - kf["x"]
             dy = by - kf["y"]
             sx = 228 if dx > 3.0 else (28 if dx < -3.0 else 128)

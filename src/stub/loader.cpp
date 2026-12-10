@@ -406,9 +406,22 @@ namespace loader {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
+    static u32 ownBlocksInHeap(Heaps::HeapType h)
+    {
+        u32 n = 0;
+        for (u32 i = 0; i < s_loadedCount; i++)
+        {
+            if (s_mods[i].heap == h)
+            {
+                n++;
+            }
+        }
+        return n;
+    }
+
     static bool heapFits(Heaps::HeapType h, bool onlyEmpty, u32 need, game::HeapUsage& out)
     {
-        return game::heapUsage(h, out) && (!onlyEmpty || out.allocated == 0) && out.largest >= need;
+        return game::heapUsage(h, out) && (!onlyEmpty || out.allocated == ownBlocksInHeap(h)) && out.largest >= need;
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -447,7 +460,7 @@ namespace loader {
             {
                 return TM_NOT_LOADED(kind, "no heap");
             }
-            if (place.onlyIfEmpty && before.allocated != 0)
+            if (place.onlyIfEmpty && before.allocated != ownBlocksInHeap(place.heap))
             {
                 TM_STUB_LOG("module " TM_KIND ": %s has %u\n", TM_KIND_ARG(kind), game::heapName(place.heap),
                             before.allocated);
@@ -716,11 +729,12 @@ namespace loader {
             }
             const Loaded& mod = s_mods[i];
             game::HeapUsage now;
-            if (game::heapUsage(mod.heap, now) && now.allocated != mod.before.allocated + 1)
+            u32 expected = ownBlocksInHeap(mod.heap);
+            if (game::heapUsage(mod.heap, now) && now.allocated != expected)
             {
                 s_otherAllocationLogged = true;
                 TM_STUB_LOG("module " TM_KIND ": heap has %u blocks, expected %u\n", TM_KIND_ARG(mod.image->kind),
-                            now.allocated, mod.before.allocated + 1);
+                            now.allocated, expected);
             }
         }
 #endif

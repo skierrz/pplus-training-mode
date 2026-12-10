@@ -23,9 +23,10 @@ namespace iface {
         // unloaded first. It fills no callback slots; the match module calls
         // it through what it registers (main/extra.h).
         kKindExtra = 0x58545241,
-        // "XTR2": Training-only curated modes module loaded after "XTRA" into
-        // idle AssistFigureResource, linked against match and extra, and
-        // unloaded first (LIFO: extra2 -> extra -> match) before scMelee::exit.
+        // "XTR2": Training-only curated modes module co-located after "XTRA" in
+        // PokemonResource (AssistFigureResource fallback on custom modpacks),
+        // linked against match and extra, and unloaded first (LIFO: extra2 ->
+        // extra -> match) before scMelee::exit.
         kKindExtra2 = 0x58545232,
         // Bytes in the stub's settings block (see Services::settings).
         kSettingsBlockSize = 1024,

@@ -5,6 +5,7 @@
 #include <string.h>
 
 #ifdef __MWERKS__
+#include <gf/gf_heap_manager.h>
 #include "main/game/overlays.h"
 #endif
 #include "main/record/slots.h"
@@ -16,6 +17,7 @@
 #include "main/storage/recording_file.h"
 #include "main/ui/menu.h"
 #endif
+#include "shared/game/heap.h"
 #include "shared/game/mem.h"
 #include "shared/interface.h"
 #include "shared/per_char_bests.h"
@@ -31,6 +33,7 @@ namespace tm {
 namespace main {
     TM_STATIC_ASSERT(sizeof(ExtraHooks) <= 0xFFFFu, tm_extra_hooks_size_fits_u16);
     static const ExtraHooks* s_hooks = NULL;
+    static u32 s_extraModAddr[2] = {0u, 0u};
 
     // Exclude the extra (slot 1, ID +3) or extra2 (slot 2, ID +4) module's
     // gfMemoryPool payload [block, block + payloadLen) from savestate snapshots
@@ -39,8 +42,10 @@ namespace main {
     // keeps snapshots tiny and preserves live state across savestate loads.
     static void syncModuleSavestateExclusion(u32 slot, u32 modId, bool present)
     {
+        u32 idx = slot == 2u ? 1u : 0u;
         if (!present)
         {
+            s_extraModAddr[idx] = 0u;
             savestate::setOwnExclusionAt(slot, 0, 0);
             return;
         }
@@ -51,6 +56,7 @@ namespace main {
             if (m->id == modId)
             {
                 u32 blockAddr = reinterpret_cast<u32>(m);
+                s_extraModAddr[idx] = blockAddr;
                 const u8* hdr = reinterpret_cast<const u8*>(blockAddr - 0x20);
                 if (game::isRam(hdr))
                 {
@@ -67,6 +73,34 @@ namespace main {
             }
             m = m->link.next;
         }
+    }
+
+    bool extraUsesHeap(u32 heapId)
+    {
+#ifdef __MWERKS__
+        if (heapId >= 0x47u)
+        {
+            return false;
+        }
+        const void* pool = gfHeapManager::getHeap(static_cast<Heaps::HeapType>(heapId));
+        if (!game::isRam(pool))
+        {
+            return false;
+        }
+        u32 start = game::wordAt(pool, 0x4u);
+        u32 end = game::wordAt(pool, 0x8u);
+        for (u32 i = 0u; i < 2u; i++)
+        {
+            u32 a = s_extraModAddr[i];
+            if (a != 0u && a >= start && a < end)
+            {
+                return true;
+            }
+        }
+#else
+        (void)heapId;
+#endif
+        return false;
     }
 
     // Only the extra module calls these: kept from the linker's stripping,
@@ -484,6 +518,10 @@ namespace main {
     }
 
     void extraCodeMenuSync() { callVoid(offsetof(ExtraHooks, codeMenuSync)); }
+    void extraTrainingDamageStep(const game::MatchState& match)
+    {
+        callMatch(offsetof(ExtraHooks, trainingDamageStep), match);
+    }
 
     void extraOverlaysApply(bool live, const game::OverlayConfig& config)
     {
