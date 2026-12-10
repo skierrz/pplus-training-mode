@@ -136,7 +136,7 @@ Drives Brawl's top-center `IfCenter` timer (`IfMngr + 0x44`, model `+0x154`) by 
 Calls Project+ v3.2.1's Gecko C2 `renderDebug` routines directly from the render hook so overlays remain visible during Frame Advance and independent of Code Menu rewrites:
 
 - Hurtboxes: `soCollisionHitModuleImpl::renderDebug` (`0x80750F58`, module `+0x20`, slot `+0xD8`).
-- Hitboxes: `soCollisionAttackModuleImpl::renderDebug` (`0x8074BDB0`, module `+0x1C`, slot `+0x120`, invoked with `r31` set to the fighter's module accesser). When **Hitbox Colors** is set to `Property` or `Priority`, `main::extraDrawColoredHitboxes()` renders colored hitboxes first and falls back to P+'s default draw if unavailable.
+- **Hitboxes:** `soCollisionAttackModuleImpl::renderDebug` (`0x8074BDB0`, module `+0x1C`, slot `+0x120`, invoked with `r31` set to the fighter's module accesser). When **Hitbox Colors** is set to `Sweetspots` or `Priority`, `main::extraDrawColoredHitboxes()` renders colored hitboxes first and falls back to P+'s default draw if unavailable.
 - Shields, reflectors, absorbers: modules `+0x24`, `+0x28`, `+0x2C`, slot `+0x88` (recolored by P+ hook `0x807513F4`).
 - ECB: ground module (`+0x10`, vtable at `+0x8`), slot `+0x21C` (P+ patches `0x80137850`/`0x80137860`).
 - Stage collision: walks `g_grCollisionList` (`0x8049E57C`) calling P+'s helper `0x80541F90` for entries with flag `0x80`.
@@ -147,25 +147,25 @@ Every entry point is validated against expected instruction words before use. Bo
 
 - **GX state hygiene (`src/main/gfx/draw.cpp`):** `gfx::begin()` activates camera 4 (`gfDrawSetupCoord2D`) and tracks shape vs. text GX state to avoid redundant state resets. `gfx::end()` unconditionally restores `GXSetNumTevStages(1)`, `GXSetLineWidth(6, 0)`, and `GXSetCullMode(GX_CULL_BACK)` before restoring camera 0 (`setGX()`), ensuring 2D overlays never leak GX state into Brawl's 3D pipeline.
 - **Hardware GX scissoring (`pushScissor` / `popScissor`):** Queries `GXGetViewportv` and `GXGetScissor`, maps 640x480 logical coordinates into live EFB pixels, intersects with the active scissor rect, and calls `GXSetScissor`. Used by the Lab Menu's sliding Highlight Lens and clipped list scrolling, and by the shared Credits modal.
-- **Two-layer semantic palette (`src/main/ui/state_colors.h`):** Separates Layer 1 timing/grading colors (`Good`, `Okay`, `Bad`, `Neutral`, `Muted` for OSDs, drills, and frame advantage) from Layer 2 action-state valence colors (`Actionable`, `GALINT/XLU`, `Startup`, `Active Strike`, `Active Grab`, `Flat Matte Dead Ash-Slate Lag`, `Hot Amber-Orange Stun`, `Ledge`, `Drop`, `Dodge`). Both layers route through `Display > Theme > Colorblind Mode` (`Off`, `Deuteran`, `Protan`, `Tritan`) with zero extra draw calls.
-- **Compact FIFO OSDs (`src/main/ui/osd.cpp`):** Renders per-player append-only FIFO stacks with compact translucent washes, a 3px bottom lifetime countdown bar over a darkened track, 4-way outlined text, 7-frame `easeOutCubic` entry/glide motion, and 4-frame fade-out. On console, the message ring array is heap-allocated in `Heaps::Network` to conserve `OverlayMenu` `.bss`.
+- **Two-layer semantic palette (`src/main/ui/state_colors.h`):** Separates Layer 1 timing/grading colors (`Good`, `Okay`, `Bad`, `Neutral`, `Muted` for OSDs, drills, and frame advantage) from Layer 2 action-state valence colors (`Actionable`, `GALINT/XLU`, `Startup`, `Active Strike`, `Active Grab`, `Flat Matte Dead Ash-Slate Lag`, `Hot Amber-Orange Stun`, `Ledge`, `Drop`, `Dodge`). Both layers route through `Display > Colorblind Mode` (`Off`, `Deuteran`, `Protan`, `Tritan`) with zero extra draw calls.
+- **Neutral monochrome OSDs (`src/main/ui/osd.cpp`):** Renders per-player `Pinned` or `Rolling` stacks (`Bare Text` / `Smoked` / `Solid`, `4.0s` persistence) with a 3px bottom lifetime countdown bar over a darkened track, 1px drop-shadow text, instant entry, smooth glide, and monotonic 20-frame dissolve. On console, the message ring array is heap-allocated in `Heaps::Network` to conserve `OverlayMenu` `.bss`.
 
 ## Savestates and Recordings
 
 ### Savestate Preconditions, Feedback, and Initial State
 
-Before saving or loading at the top of the main loop, `P+TMM` verifies: a running unpaused Training match; exactly two fighter entries (`No. of CPUs == 1`); empty `gfFileIOManager` queues; every fighter on instance 0 and not in a Final Smash; no Lab Menu, pause camera catch-up, or P+ debug pause in progress; and (for loads) a valid slot from the same match whose heap layout, archive signature, and sampled payload checksum still match.
+Before saving or loading at the top of the main loop, `P+TMM` verifies: a running unpaused Training match (or active Replay Takeover); two or three fighter entries (1 or 2 CPUs); empty `gfFileIOManager` queues; every fighter on instance 0 and not in a Final Smash; no Lab Menu, pause camera catch-up, or P+ debug pause in progress; and (for loads) a valid slot from the same match whose heap layout, archive signature, and sampled payload checksum still match.
 
 On the first running frame of a Training match, `P+TMM` silently captures an initial state so D-Pad Left always has a valid reset point before the first manual save. Saving plays `kSoundConfirm` with a brief flash (skipped in Frame Advance); loading plays `kSoundBack`; refusals play `kSoundError` and post a red OSD for structural failures.
 
 ### Savestate Region Set and Real-Wii Safety (`src/main/savestate/snapshot.cpp`)
 
-The snapshot lives in `Fighter4Resource` and `Fighter3Resource` (empty in 1v1 matches) and copies:
+The snapshot bank lives in `Fighter4Resource` and `Fighter4Resource2` (free in 2- and 3-fighter matches), plus opportunistic `Fighter3Resource` and `Fighter3Resource2` in 2-fighter matches (released automatically when 2 CPUs are active), and copies:
 
 - **Gameplay heaps:** pool header, every allocated block, and free-block headers.
 - **Active fighter instance heaps:** entire range (including free space) for byte-exact post-load determinism.
 - **Resource heaps:** non-archive blocks only (loaded `"ARC\0"` files are checksummed as an archive signature instead of copied).
-- **REL `.data`/`.bss`:** every loaded REL module except `P+TMM`'s own modules (`extra`'s pool is excluded via `setOwnExclusionAt(1, ...)`).
+- **REL `.data`/`.bss`:** every loaded REL module except `P+TMM`'s own modules (`extra`'s pool is excluded via `setOwnExclusionAt(1, ...)` and `extra2`'s pool via `setOwnExclusionAt(2, ...)`).
 - **Fixed DOL and Project+ ranges:** RNG state, task IDs, slow manager, camera, collision heads, effect system, and P+ scratch areas.
 
 Explicitly excluded from fixed ranges (never copied): GX FIFO tail (`0x80611F40`, `0x20`), thread stack bottom (`0x805B7660`, `0x20`), `nw4r::ef` draw strategies (`0x804A3E90`, `0x578`), framebuffer bookkeeping (`0x805B5034`, `0x20`), Project+ SD stream / `FPC_PATH` / RSBE soundbank state (`0x805A7450`, `0x900`), and Project+'s SDHC/SDXC/SDUC extension flag (`0x805A9350`, `0x4`). Sound, pads, threads, OS, file IO, GPU FIFO, framebuffers, `P+TMM` modules, and the slot buffers themselves are never copied.
@@ -196,11 +196,11 @@ Restoring saved positions without a full savestate (`src/main/record/start_state
 
 ### Adding a Lab Menu Row or Page
 
-Menu limits (`src/main/ui/menu.h`, `src/main/ui/scratch_layout.h`, `src/main/storage/format.h`): `ui::kMaxPages = 48`, `ui::kMaxDepth = 6`, `ui::kScratchBytes = 128` (all page scratch offsets centralized and compile-time verified disjoint in `scratch_layout.h`), `storage::kMaxAreas = 31`. Each page lives in `src/main/ui/pages/` and is registered in `PageId` order inside `registry.cpp`.
+Menu limits (`src/main/ui/menu.h`, `src/main/ui/scratch_layout.h`, `src/main/storage/format.h`): `ui::kMaxPages = 48`, `ui::kMaxDepth = 6`, `ui::kScratchBytes = 144` (all page scratch offsets centralized and compile-time verified disjoint in `scratch_layout.h`), `storage::kMaxAreas = 31`. Each page lives in `src/main/ui/pages/` and is registered in `PageId` order inside `registry.cpp`.
 
 To add a stored option:
 
 1. Allocate its field from the front of the matching feature area's `reserved` array in `src/main/settings.h` (never reorder existing fields).
-2. Add the row to the page's table (`def` supplies its default; conditional rows pass an `enabled` predicate via `TM_ROW`; `kFlagHideWhenDisabled` compacts inactive rows unless `Show Inactive Fighters` is enabled).
+2. Add the row to the page's table (`def` supplies its default; conditional rows pass an `enabled` predicate via `TM_ROW`; `kFlagHideWhenDisabled` compacts inactive rows automatically unless the internal `g_showInactiveRows` flag is set).
 3. Add its description to `scripts/gen_menu_descriptions.py` (keep inline `Option::desc` NULL in `main`) and re-run any affected `scripts/gen_*.py` generators.
 4. Run `make check-host` to validate storage bounds, layout, and Brawl font text-fit rules.

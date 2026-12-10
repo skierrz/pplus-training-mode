@@ -2,7 +2,7 @@
 
 Project+ Training Mode Mod (P+TMM) builds on years of reverse engineering, tooling, and training-mod work by the Project+ and Brawl modding communities. This page lists every contributor and upstream project P+TMM draws on, what is used, and how.
 
-You can also view credits directly inside the mod by pressing **Z** on the CSS Boot Menu (`+` on Classic, `1` on Nunchuk, `- + 2` on Sideways Wii Remote) or selecting **Credits** at the bottom of the in-match Lab Menu's left sidebar.
+You can also view credits directly inside the mod by selecting **Credits** at the bottom of **All Modes** on the CSS Boot Menu or at the bottom of the in-match Lab Menu's left sidebar.
 
 <p align="center">
   <img src="docs/assets/credits_modal.png" alt="In-Mod Credits Modal rendered natively via Wii GX" width="760" />
@@ -26,7 +26,7 @@ For the exact file-by-file attribution table and license texts, see [THIRD_PARTY
 
 [ProjectPunch](https://github.com/WispSSBM/ProjectPunch) by **Wisp** is the pioneering Project+ training plugin (MIT license). Because Project+ does not have enough memory to run both plugins simultaneously, P+TMM carries over ProjectPunch's core training tools with Wisp's blessing.
 
-- **Adapted:** Frame advance and hold-to-run timing; freezing game tasks during frame advance; fighter status and animation-command tracking; on-hit and on-shield frame advantage; ledgedash and wavedash tracking, GALINT, and the ledgedash frame bar; action overlays and the **Standard** overlay preset (adapted from ProjectPunch); the invisible-tech trainer; and the fighter-state rows of the Info Display.
+- **Adapted:** Frame advance and hold-to-run timing; freezing game tasks during frame advance; fighter status and animation-command tracking; on-hit and on-shield frame advantage; ledgedash and wavedash tracking, GALINT, and the ledgedash frame bar; action overlays and the **Movement** overlay preset (adapted from ProjectPunch); the invisible-tech trainer; and the fighter-state rows of the Info Display.
 
 ProjectPunch's invisible-tech trainer draws on **ilikepizza107**'s "Partially Invisible Techs" script (GameBanana script 12025).
 
@@ -38,7 +38,7 @@ ProjectPunch's invisible-tech trainer draws on **ilikepizza107**'s "Partially In
 
 **lil klon**, a ProjectPunch contributor, built recording, playback, and reversal tools for ProjectPunch's training dummy and shared his source and Project+ 3.2.1 research notes with permission to adapt with credit.
 
-- **Adapted:** **Start On Input** recording arming (holding capture until the first non-neutral controller input, with an Armed HUD state); **On-Ledge** reversal triggers on actionable `Cliff_Wait` (`0x75`) frames (respecting counter delay while leaving `Cliff_Catch` startup untouched) in `src/main/cpu/ledge_logic.h`, `src/main/cpu/options.cpp`, and `src/main/cpu/options_counters.hpp`; and weighted multi-slot **Reversal Slots** across On-Hit, On-Shield, On-Getup, and On-Ledge triggers.
+- **Adapted:** **Record on First Input** recording arming (holding capture until the first non-neutral controller input, with an Armed HUD state); **On-Ledge** reversal triggers on actionable `Cliff_Wait` (`0x75`) frames (respecting counter delay while leaving `Cliff_Catch` startup untouched) in `src/main/cpu/ledge_logic.h`, `src/main/cpu/options.cpp`, and `src/main/cpu/options_counters.hpp`; and weighted multi-slot **Reversal Slots** (`src/extra/reversal_slots_core.h`) across On-Hit, On-Shield, On-Getup, and On-Ledge triggers.
 - **Learned from:** His notes on Project+ 3.2.1 dummy edge cases (crouch-cancelled hits, forced dummy inputs leaking into menus, and Training pause menu state).
 
 ## fudgepop01 (PPlusAI and SuperTraining)
@@ -106,7 +106,7 @@ The [Brawl decompilation](https://github.com/doldecomp/brawl) (CC0) and [BrawlHe
 
 ## Other Community References
 
-- **[Ethical Melee Unlocked](https://github.com/0xburn/ethical-melee-unlocked)** by **0xburn** (GPL-2.0-or-later, **adapted**): Borderless bottom feathered replay timeline layout (`0% -> 74% -> 0%` dark wash, hairline seekbar with objective stock/bookmark ticks, frameless top-left takeover readout, and watch/live ergonomics including `X`/`Y` `-1s` marker jumping with 4-second prev-rule behavior and hold-to-exit progress indicator), re-implemented onto Wii GX and Project+ 3.2.1 in `src/extra/replay_hud.cpp` and `src/main/game/replay_takeover_core.h`.
+- **[Ethical Melee Unlocked](https://github.com/0xburn/ethical-melee-unlocked)** by **0xburn** (GPL-2.0-or-later, **adapted**): Borderless bottom feathered replay timeline layout (`0% -> 74% -> 0%` dark wash, hairline seekbar with stock/bookmark ticks, frameless top-left takeover readout, and watch/live ergonomics including `X`/`Y` `-1s` marker jumping with 4-second prev-rule behavior and hold-to-exit progress indicator), re-implemented onto Wii GX and Project+ 3.2.1 in `src/extra/replay_hud.cpp` and `src/main/game/replay_takeover_core.h`.
 - **[ProjectMCodes](https://github.com/Fracture17/ProjectMCodes)** by **Fracture17** (**learned from**): Brawl function-name maps studied while researching DI, menus, and CPU control (SuperTraining algorithms by **fudgepop01** are credited above).
 - **[BrawlRE](https://github.com/BrawlRE/BrawlRE.github.io)** (MIT, **learned from**): Brawl item kind and Peach turnip parameter tables.
 - **[PowerPC-Assembly-Functions](https://github.com/QuickLava/PowerPC-Assembly-Functions)** by **QuickLava** (**learned from**): Code Menu and Draw DI reference checked against DI Display.

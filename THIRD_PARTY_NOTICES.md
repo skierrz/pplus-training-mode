@@ -19,7 +19,7 @@ Where an upstream repository publishes no license file, this document states so 
 | `link/rel.lcf` | `rel.lcf` | Whitespace only |
 | `link/EXTRA.lst` | `EXTRA.lst` | Header comments and format |
 | `src/stub/rel.cpp` | `source/rel.cpp` | REL entry points |
-| `src/main/rel.cpp`, `src/menu/rel.cpp`, `src/extra/rel.cpp` | `source/rel.cpp` | REL entry points, same pattern |
+| `src/main/rel.cpp`, `src/menu/rel.cpp`, `src/extra/rel.cpp`, `src/extra2/rel.cpp` | `source/rel.cpp` | REL entry points, same pattern |
 | `lib/sy_core/include/sy_core.h` | `lib/sy_core/include/sy_core.h` | Unmodified (Syriinge 0.6.0 SDK) |
 | `lib/sy_core/include/version.h` | `lib/sy_core/include/version.h` | Unmodified (Syriinge 0.6.0 SDK) |
 
@@ -75,17 +75,10 @@ No code is copied verbatim. These algorithms, settings, and values are adapted c
 | `src/main/ui/ledgedash_hud.cpp`, `src/main/ui/ledgedash_hud.h` | `source/pp/ledge_tech.cpp` | Ledgedash frame bar (one cell per frame, phase categories, GALINT/ledge/angle summary), rendered with P+TMM's unified action-state palette (`src/main/ui/state_colors.h`) |
 | `src/main/ui/pages/display_options.cpp` | `source/pp/ui.cpp`, `source/pp/global_settings.cpp` | `Max Frames` setting: range 30 to 64, default 50 |
 | `src/main/game/overlays.cpp` | `source/pp/color_overlay.cpp`, `include/pp/color_overlay.h`, `source/pp/invis_techs.cpp` | Tinting a fighter via `soColorBlendModule::setSubColor`; tech/getup subactions and frame windows hidden by invisible techs; hiding overhead tags from `Fighter::processFixCamera` (without using ProjectPunch's code patches) |
-| `src/main/ui/pages/color_overlays.cpp` | `source/pp/color_overlay.cpp` | The `Standard` overlay preset (`Wait` Green, `Dash` Cyan, `Run` Blue, `IASA` Orange) |
+| `src/main/ui/pages/color_overlays.cpp` | `source/pp/color_overlay.cpp` | The `Movement` overlay preset (`Wait` Green, `Dash` Cyan, `Run` Blue, `IASA` Orange) |
 | `src/main/ui/info_display.cpp`, `src/main/ui/info_display.h`, `src/main/ui/pages/info_display.cpp` | `source/pp/playerdata.cpp`, `source/pp/main.cpp`, `include/pp/anim_cmd_utils.h` | `Subaction` and `Cancel Flags` rows and the `Frame Data` preset (short group names are P+TMM's own) |
 
 ProjectPunch's own drawing, text-printing, and vector files were ported from other projects upstream; nothing from those files is used in this repository.
-
-## ilikepizza107 (Partially Invisible Techs)
-
-- **Upstream:** https://gamebanana.com/scripts/12025 (also adapted in ProjectPunch's `source/pp/invis_techs.cpp`)
-- **License:** No license file is published upstream.
-
-No code is copied verbatim. The invisible-tech subaction/frame-hiding design is adapted in `src/main/game/overlays.cpp` (with settings in `src/main/ui/pages/tech_options.cpp`) alongside the ProjectPunch adaptation above.
 
 ```text
 MIT License
@@ -111,6 +104,14 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## ilikepizza107 (Logo Artwork & Partially Invisible Techs)
+
+- **Logo artwork:** `docs/assets/logo.png` created for Project+ Training Mode Mod by **ilikepizza107**.
+- **Upstream (Partially Invisible Techs):** https://gamebanana.com/scripts/12025 (also adapted in ProjectPunch's `source/pp/invis_techs.cpp`)
+- **License:** No license file is published upstream.
+
+No code is copied verbatim. The invisible-tech subaction/frame-hiding design is adapted in `src/main/game/overlays.cpp` (with settings in `src/main/ui/pages/tech_options.cpp`) alongside the ProjectPunch adaptation above.
+
 ## lil klon's Dummy Tools for ProjectPunch
 
 - **Source:** Private patch package shared by lil klon (patch against ProjectPunch `main` at `bf53bb3`, plus Project+ 3.2.1 notes), used and adapted with permission and credit.
@@ -119,9 +120,9 @@ No code is copied verbatim. These behaviors are re-implemented cleanly onto Proj
 
 | File | Upstream file | What |
 |---|---|---|
-| `src/main/record/start_input.h`, `src/main/record/record.cpp`, `src/main/record/hud.cpp`, `src/main/ui/pages/recording.cpp` | `extension/source/recorder.cpp` | Start On Input recording arming: hold capture until first non-neutral input, displaying an Armed HUD indicator |
+| `src/main/record/start_input.h`, `src/main/record/record.cpp`, `src/main/record/hud.cpp`, `src/main/ui/pages/recording.cpp` | `extension/source/recorder.cpp` | Record on First Input arming: hold capture until first non-neutral input, displaying an Armed HUD indicator |
 | `src/main/cpu/ledge_logic.h`, `src/main/cpu/brain.h`, `src/main/cpu/options.cpp`, `src/main/cpu/options_counters.hpp` | `extension/source/recorder.cpp`, `extension/source/actions.cpp` | On-Ledge reversal trigger on actionable `Cliff_Wait` (`0x75`) frames, respecting delay frames and context-aware ledge options |
-| `src/extra/reversal_slots_core.h`, `src/extra/reversal_slots.cpp`, `src/main/ui/pages/cpu_options.cpp` | `extension/source/actions.cpp` | Weighted multi-slot reversal picking and per-slot delays across On-Hit, On-Shield, On-Getup, and On-Ledge triggers |
+| `src/extra/reversal_slots_core.h` | `extension/source/actions.cpp` | Host-tested weighted multi-slot reversal picking and per-slot delays across On-Hit, On-Shield, On-Getup, and On-Ledge triggers |
 
 ## fudgepop01 (PPlusAI and SuperTraining)
 
@@ -135,7 +136,7 @@ No code is copied verbatim. All algorithms and per-fighter tables are cleanly re
 | File | Upstream file | What |
 |---|---|---|
 | `src/extra/pplus_recovery_core.h`, `src/extra/pplus_recovery_core.cpp`, `src/extra/pplus_recovery.h`, `src/extra/pplus_recovery.cpp` | `PPlusAI` `103_recoveryHub.as`, `Codes/SuperTraining/WeightedDie.*` | 44-fighter recovery geometry table across 8 recovery families, stack-only `WeightedDie`, high-recovery mixup roll, 360-aim notch clamping, and glide/float/tether/charged/PK Thunder orbit recovery logic |
-| `src/extra/combo_trainer_core.h`, `src/extra/combo_trainer.h`, `src/extra/combo_trainer.cpp`, `src/main/ui/pages/combo_trainer.cpp` | `Codes/SuperTraining/main.cpp`, `Codes/SuperTraining/FudgeMenu.h` | Combo Trainer hitstun-drop auto-reset, `comboTimerAdjustment`, `noclip` reset (with explicit 1-frame `Correct_Air` restore), `recoveryTrainer` offstage loop, and 7 floating world-space state meters |
+| `src/extra/combo_trainer_core.h`, `src/extra/combo_trainer.h`, `src/extra/combo_trainer.cpp`, `src/main/ui/pages/display_options.cpp`, `src/main/ui/pages/scenarios.cpp` | `Codes/SuperTraining/main.cpp`, `Codes/SuperTraining/FudgeMenu.h` | Combo Trainer hitstun-drop auto-reset, `comboTimerAdjustment`, warp reset, `recoveryTrainer` offstage loop, and floating world-space fighter bars |
 | `src/extra/hitbox_heatmap_core.h`, `src/extra/hitbox_heatmap.h`, `src/extra/hitbox_heatmap.cpp`, `src/main/ui/pages/display_options.cpp` | `Codes/SuperTraining/hitboxHeatmap.cpp` | Fixed-ring hitbox trail accumulation, actionable-ground frame-age color progression, opacity/bounds controls, and Z-plane reach bounds (rendered via stock Project+ 3.2.1's `soCollision::getShape` and debug bubble routine) |
 | `src/extra/adaptive_cpu_core.h`, `src/extra/adaptive_cpu.h`, `src/extra/adaptive_cpu.cpp` | `Codes/SuperTraining/MovementTracker.h`, `Codes/SuperTraining/MovementTracker.cpp`, `Codes/SuperTraining/PatternManager.h` | 128-entry static circular `MovementTracker` with similarity-weighted Markov probabilities (`approxChance`, `approxCommit`) and 15-entry weighted `PatternManager` RPS habit tracker (with wrap-around and start-index fixes) |
 | `src/extra/psa_inspector_core.h`, `src/extra/psa_inspector.h`, `src/extra/psa_inspector.cpp`, `src/extra/psa_opcodes.h`, `src/extra/psa_opcodes.cpp` | `Codes/SuperTraining/` (`PSADataPage` / `PSAScriptPage` specification) | Read-only PSA AnimCmd 11-Thread & FSM Inspector layout, frame speed modifier readout, AnimCmd module prefixes, opcode names, and typed argument decoding specification |
@@ -151,7 +152,7 @@ No code is copied verbatim. The replay HUD visual composition and playback ergon
 | File | Upstream file | What |
 |---|---|---|
 | `src/extra/replay_hud.cpp` | `port/runtime/gx/replay_hud.cpp` | Frameless top-left watch/live readout, bottom-only 3-segment feathered dark wash (`0% -> 74% -> 74% -> 0%`), hairline seekbar with stock/bookmark/pending-seek ticks, hidden-HUD 2-second whisper, and slim hold-to-exit progress bar |
-| `src/main/game/replay_takeover_core.h`, `src/main/game/replay_takeover.cpp` | `port/runtime/gx/replay_hud.cpp` | Watch/live ergonomics (`-60f` marker jump lead with 4-second previous-marker rule, `Tap Start` retry vs `Hold Start` return-to-watch, `B` HUD hide toggle, hold `R` `4x` fast-forward, and optional auto-retry `Try Ends` trigger) |
+| `src/main/game/replay_takeover_core.h`, `src/main/game/replay_takeover.cpp`, `src/extra/replay_menu.cpp` | `port/runtime/gx/replay_hud.cpp` | Watch/live ergonomics (`-60f` marker jump lead with 4-second previous-marker rule, `Start` 3-tab Replay Pause Menu, `D-Pad Left` / `Start -> Z` retry, `Return to Watch`, `B` HUD hide toggle, hold `R` `4x` fast-forward in Watch or `+1f` step when Watch-paused, and optional `Auto-Retry` trigger) |
 
 ## Brawl Online
 

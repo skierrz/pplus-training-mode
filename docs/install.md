@@ -71,10 +71,10 @@ Dolphin is the primary test target; Wii compatibility is actively maintained via
 
 ## Verifying the Installation
 
-1. Launch Project+. P+TMM boots directly to Training's character select with the 3-tab **Boot Menu** open (`All Modes`, `Scenarios`, `Tech & Arcade`; hold `X` or `Y` on a GameCube controller during boot to go to Versus instead).
+1. Launch Project+. P+TMM boots directly to Training's character select with the 3-tab **Boot Menu** open (`All Modes`, `Scenarios`, `Tech & Arcade`; hold `X` or `Y` on GameCube/Classic, or `-` on Nunchuk/Wii Remote, during boot to go to Versus instead).
 2. Choose **Training Lab** (or any Scenario or Tech & Arcade mode), pick fighters and a stage, and start the match.
 3. Confirm the **`P+TM`** version watermark appears cleanly in the bottom-right corner.
-4. Press **Start** (`+` on Wii controllers) to open or close the in-match **Lab Menu**. Press **Z** (`ZL`/`ZR` on Classic, `-` on Sideways) inside the Lab Menu to open Brawl's Training menu, and press the same button inside Brawl's pause menu to return to the Lab Menu.
+4. Press **Start** (`+` on Wii controllers) to open or close the in-match **Lab Menu**. Select **Brawl Training** near the bottom of the Lab Menu's left sidebar (or inside the **Lab** tab in Top Tabs mode) to switch to Brawl's built-in Training pause menu, and press **B** or close Brawl's menu to return to the match.
 5. Project+'s in-match Code Menu shortcut (`L + R + D-Pad Down`) is disabled by default in Training to prevent conflicts. Re-enable it under **Controls > Allow P+ Code Menu**. Main Menu access (**Versus > Codes**) and regular Versus matches are unchanged.
 
 ### Troubleshooting
@@ -82,7 +82,24 @@ Dolphin is the primary test target; Wii compatibility is actively maintained via
 - **Boot Menu does not appear:** Confirm the file is named `TrainingMode.rel` directly inside `Project+/pf/plugins/` (not nested in a subfolder). On Dolphin, confirm you clicked **Pack SD Card Now** (or enabled **Automatically Sync with Folder**).
 - **Settings do not save:** Confirm **Allow Writes to SD Card** is enabled in Dolphin's **Wii -> SD Card Settings** (or check the physical write-lock switch on a Wii SD card). P+TMM writes its settings, bests, and `.tmr` recordings strictly inside `/Project+/tm/`.
 
-### Uninstalling
+---
+
+## Watching and Taking Over SD Replays (`.bin` and `.brep`)
+
+P+TMM enhances Brawl's native **Vault -> Replays** browser so you can watch and take control of replays stored directly on your SD card alongside stock Wii Vault replays:
+
+1. Copy your Project+ / Brawlback `.bin` replay files (including `YYYY-MM/` date subfolders) or same-build Brawl Online `.brep` replay files into `/Project+/replays/` on your SD card (or unpack `sd.raw`, copy them into `Project+/replays/`, and pack `sd.raw` back).
+2. Open **Replays** right below **Training Lab** on the Boot Menu's **All Modes** tab (or navigate to Brawl's **Vault -> Replays**), verify **Takeover: On** in the Vault footer, and launch any replay.
+3. During playback:
+   - Press **Start** (`+`) to open the 3-tab Replay Pause Menu (**Replay**, **Visuals**, **OSDs**) and toggle takeover or choose which port (`P1`-`P4`) to control.
+   - In **Watch** mode: press **Z** to pause/resume playback, **R** to step `+1f` while paused (or hold **R** for `4x` fast-forward while playing), **X** / **Y** to jump between stock markers, **B** to hide/show the HUD, or press your takeover trigger to take control live.
+   - In **Live Takeover**: press **D-Pad Left** (or **Start -> Z**) for an instant retry from the takeover point, **Start** for the Replay Pause Menu (**Return to Watch** is Row 1), or export the moment as a `.tmr` training setup.
+
+*Note on `.brep` builds:* Same-build cross-client `.brep` replays play cleanly across Dolphin and Wii. Replays recorded on a different Project+ build are rejected up front with `"Different P+ version."`
+
+---
+
+## Uninstalling
 
 Delete `TrainingMode.rel` from `Project+/pf/plugins/` (and optionally `/Project+/tm/` if you do not want to keep saved settings, best streaks, or exported recordings).
 
