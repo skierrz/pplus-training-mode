@@ -835,3 +835,56 @@ TEST(replay_takeover, bridge_init_and_arm_preserve_vault_takeover_pref)
     CHECK(!replay::bridgeSdBrepArmed(block));
     CHECK_EQ(2, static_cast<int>(replay::bridgeVaultTakeoverPref(block)));
 }
+
+TEST(replay_takeover, short_replay_browser_filter_and_settings_default)
+{
+    // Controls > Hide Short Replays defaults On (1) and clamps cleanly.
+    main::resetSettings();
+    CHECK_EQ(1, static_cast<int>(main::settings().controls.hideShortReplays));
+    main::settings().controls.hideShortReplays = 7;
+    main::sanitizeSettings(main::settings());
+    CHECK_EQ(1, static_cast<int>(main::settings().controls.hideShortReplays));
+
+    // Boundary checks on replayShouldShowInBrowser (kReplayShortGameFrames = 1800 = 30s).
+    CHECK(game::replayShouldShowInBrowser(0u, true));
+    CHECK(!game::replayShouldShowInBrowser(1u, true));
+    CHECK(!game::replayShouldShowInBrowser(1799u, true));
+    CHECK(game::replayShouldShowInBrowser(1800u, true));
+    CHECK(game::replayShouldShowInBrowser(5400u, true));
+    CHECK(game::replayShouldShowInBrowser(300u, false));
+
+    // Progressive hydration: unread (ready=0) & invalid (ready=0) stay visible and are NOT counted as short;
+    // ready entries with 0 < frameCount < 1800 are filtered & counted; selection tracks the same entry!
+    const u8 ready[5] = {1u, 1u, 0u, 1u, 1u};
+    const u32 frames[5] = {600u, 2400u, 0u, 1799u, 1800u};
+    u8 vis[5];
+    int visCount = 0, hidden = 0;
+
+    // Selected entry index 4 (1800f) moves to visible row 2 when entries 0 and 3 are hidden.
+    int row = game::replayFilterBrowserEntries(ready, frames, 5, true, 4, 4, vis, visCount, hidden);
+    CHECK_EQ(3, visCount);
+    CHECK_EQ(2, hidden);
+    CHECK_EQ(1, static_cast<int>(vis[0]));
+    CHECK_EQ(2, static_cast<int>(vis[1]));
+    CHECK_EQ(4, static_cast<int>(vis[2]));
+    CHECK_EQ(2, row);
+
+    // If the currently selected entry itself is hidden (index 3), cursor clamps safely within visCount.
+    row = game::replayFilterBrowserEntries(ready, frames, 5, true, 3, 4, vis, visCount, hidden);
+    CHECK_EQ(3, visCount);
+    CHECK_EQ(2, row);
+
+    // Turning Hide Short Replays Off shows all 5 entries with 0 hidden.
+    row = game::replayFilterBrowserEntries(ready, frames, 5, false, 4, 2, vis, visCount, hidden);
+    CHECK_EQ(5, visCount);
+    CHECK_EQ(0, hidden);
+    CHECK_EQ(4, row);
+
+    // All-short case yields 0 visible, hidden == count, row == 0.
+    const u8 allReady[2] = {1u, 1u};
+    const u32 allShort[2] = {120u, 1799u};
+    row = game::replayFilterBrowserEntries(allReady, allShort, 2, true, 1, 1, vis, visCount, hidden);
+    CHECK_EQ(0, visCount);
+    CHECK_EQ(2, hidden);
+    CHECK_EQ(0, row);
+}

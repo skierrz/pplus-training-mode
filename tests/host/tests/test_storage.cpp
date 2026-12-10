@@ -806,7 +806,7 @@ TEST(settings_file, a_controls_area_without_menu_style_defaults_to_rail_c)
     storage::AreaEntry* controls = areaEntry(newest, storage::kAreaControls);
     REQUIRE(controls != NULL);
     CHECK_EQ(offsetof(main::ControlSettings, reserved), controls->used);
-    CHECK_EQ(14u, controls->used);
+    CHECK_EQ(15u, controls->used);
 
     // Current file preserves menuStyle = Top Tabs across a reboot.
     boot();

@@ -35,7 +35,8 @@ namespace block {
         kSettingsVersion = 2,
         kSettingsSize = 712,
         kOfflineVersusOffset = 21,   // offsetof(main::Settings, general.offlineVersus)
-        kReplayTakeoverOffset = 35   // offsetof(main::Settings, controls.replayTakeover)
+        kReplayTakeoverOffset = 35,  // offsetof(main::Settings, controls.replayTakeover)
+        kHideShortReplaysOffset = 38 // offsetof(main::Settings, controls.hideShortReplays)
     };
     TM_STATIC_ASSERT(kSettings == 0 && kSettingsEnd == kStorageState && kStorageStateEnd == kStorageHandoff
                          && kStorageHandoffEnd == kDrillSession && kDrillSessionEnd == kReplayBridge

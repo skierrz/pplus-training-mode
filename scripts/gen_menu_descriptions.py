@@ -261,6 +261,7 @@ TABLES = {
         "Sound cue played on missed reps in Drills and Scenarios (silent in Lab).",
         "Jump straight into control when entering Training.",
         "Take over fighters live inside Brawl's local Replay Vault.",
+        "Hide SD replays under 30 seconds in Vault's SD Replays browser.",
         "Show read-only OSDs, Info, Ledgedash HUD, and PSA in Offline VS.",
         "Allow L+R+D-Pad Down to open the P+ Code Menu in Training.",
         "Reset Lab settings, Personal Bests, or all P+TMM data safely.",
