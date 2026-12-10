@@ -849,6 +849,8 @@ class TestTmrSubcommand(unittest.TestCase):
             self.assertEqual(0x13, rec["info"]["cpuKind"])
             self.assertEqual(0x02, rec["info"]["stage"])
             self.assertEqual(0x02, rec["info"]["hmnSlotsHi"])
+            self.assertEqual(0, rec["info"]["flags"])
+            self.assertFalse(rec["info"]["fromMatchReplay"])
             sl = rec["slots"][0]
             self.assertTrue(sl["rle"])
             self.assertLess(sl["storedPayloadBytes"], sl["rawPayloadBytes"])
@@ -958,6 +960,8 @@ class TestTmrSubcommand(unittest.TestCase):
             vr = tm_cli.validate_tmr(blob)
             self.assertTrue(vr["valid"], vr["errors"])
             rec = vr["recording"]
+            self.assertEqual(0, rec["info"]["flags"])
+            self.assertFalse(rec["info"]["fromMatchReplay"])
             hmn = [s for s in rec["slots"] if s["side"] == 0][0]
             cpu = [s for s in rec["slots"] if s["side"] == 1][0]
             self.assertEqual(0x0001, hmn["frames"][0][0])
