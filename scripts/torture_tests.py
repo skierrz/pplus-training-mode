@@ -1050,7 +1050,7 @@ def run_cat6(rel):
         # wait for Wait/Landing finish -> hold X until airborne -> airdodge down-right/down-left).
         # Assert: Wavedash OSD (id 0) fires once per wavedash (techniques.cpp skips partner),
         # TMTT slot 0 successes ALSO increments once per wavedash, and duplicate universal
-        # id 22 Wavedash OSD is suppressed when Wavedash OSD is already active.
+        # id 21 Wavedash OSD is suppressed when Wavedash OSD is already active.
         wd_log_pos = len(emu.log_text())
         tt_before = tmtt.read()["slots"][0]
         g.mods.clear()
@@ -1079,7 +1079,7 @@ def run_cat6(rel):
         tt_after = tmtt.read()["slots"][0]
         wd_tail = emu.log_text()[wd_log_pos:]
         wd_osd_count = len(re.findall(r"osd: P1 id 0: Wavedash\b", wd_tail))
-        tech_osd_count = len(re.findall(r"osd: P1 id 22: Wavedash", wd_tail))
+        tech_osd_count = len(re.findall(r"osd: P1 id 21: Wavedash", wd_tail))
         tt_delta = tt_after["successes"] - tt_before["successes"]
         print(f"    IC wavedashes: wdOsd={wd_osd_count}, pplusTechOsd={tech_osd_count}, tmttSuccessDelta={tt_delta}")
         if wd_osd_count < 2:
