@@ -1106,7 +1106,7 @@ LEDGE_RE = re.compile(
 INFO_RE = re.compile(r"info P(\d): ([^\r\n]*)")
 TRACE_BYTE_RE = re.compile(r"tracker: trace byte at ([0-9a-f]{8})")
 
-ID_GALINT = 20
+ID_GALINT = 19
 
 
 def find_nana_fighter(emu, entry_id):

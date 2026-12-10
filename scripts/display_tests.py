@@ -56,7 +56,7 @@ INFO_ROWS = {"state": 2, "stateframe": 3, "subaction": 30, "actionable": 32, "hi
 # Lab menu rows (src/main/ui/pages/display_options.cpp, osd_menu.cpp).
 MAIN_OSD, MAIN_DISPLAY = LT.MAIN_OSD, LT.MAIN_DISPLAY
 OSD_POSITION, OSD_ADVANTAGE, OSD_ADVANTAGE_HIT = 1, 9, 10
-ID_FRAME_ADVANTAGE, ID_FRAME_ADVANTAGE_HIT = 14, 19
+ID_FRAME_ADVANTAGE, ID_FRAME_ADVANTAGE_HIT = 13, 18
 SET_OSD_POSITION = LT.SET_OSD_POSITION
 STOP_HITLAG = 0x10  # soStopModuleImpl: hitlag frames left
 # soModuleEnumeration +0x14: the situation module; soSituationModuleImpl

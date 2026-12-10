@@ -100,7 +100,7 @@ CHECK = re.compile(r"advantage check: P(\d) -> P(\d) on (hit|shield) predicted (
                    r"(same|DIFFERENT|\([^)]*\))")
 INFO = re.compile(r"info P1: Actionable In:( -?\d+)?")
 OSD = re.compile(r"osd: P(\d) id (\d+): ([^\r\n]*)")
-OSD_ADVANTAGE = "14"  # osd::kIdFrameAdvantage
+OSD_ADVANTAGE = "13"  # osd::kIdFrameAdvantage
 TRACKER_BYTE = re.compile(r"tracker: trace byte at ([0-9a-f]{8})")
 FD_BYTE = re.compile(r"fd: trace byte at ([0-9a-f]{8})")
 
