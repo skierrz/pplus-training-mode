@@ -857,7 +857,7 @@ namespace extra {
                 net->tcPlaceMode = 1u;
                 net->tcPlaceGuard = 12u;
                 net->tcPrevButtons = 0xFFFFFFFFu;
-                storage::notice(storage::kNoticeOk, "Move CPU: A/D-Right Pin, B Cancel");
+                storage::notice(storage::kNoticeOk, "Move CPU - A: Place  B: Cancel");
             }
         }
         else if (call == main::kScenarioTechchaseMoveHmn)
@@ -868,7 +868,7 @@ namespace extra {
                 net->tcPlaceMode = 2u;
                 net->tcPlaceGuard = 12u;
                 net->tcPrevButtons = 0xFFFFFFFFu;
-                storage::notice(storage::kNoticeOk, "Move HMN: A/D-Right Pin, B Cancel");
+                storage::notice(storage::kNoticeOk, "Move Player - A: Place  B: Cancel");
             }
         }
         else if (call == main::kScenarioSpacingCloser) adjustScenarioSpacing(net, -2);
