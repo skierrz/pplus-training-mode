@@ -76,6 +76,6 @@ namespace game {
     void replayMenuActionBookmark();
     void replayMenuActionExport();
     void replayMenuActionVanillaPause();
-    void replayMenuSyncSettings(u8 oppMode, u8 prerollFrames, u8 tryEndMode, u8 ffMult, bool takeoverOn);
+    bool replayMenuSyncSettings(u8 oppMode, u8 prerollFrames, u8 tryEndMode, u8 ffMult, bool takeoverOn);
 }
 }

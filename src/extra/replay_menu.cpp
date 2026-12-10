@@ -135,6 +135,7 @@ namespace extra {
             u8 occupiedCount;
             char bookmarkLabel[16];
             u8 ownerPort;
+            u8 closingTicks;
             bool open;
             bool installed;
             bool fresh;
@@ -256,10 +257,13 @@ namespace extra {
             {
                 s_rm->bookmarkLabel[0] = '\0';
             }
-            s_scope.zActionLabel = (core.phase == game::kReplayActive) ? "Retry" : NULL;
+            bool canRetry = (core.phase == game::kReplayActive)
+                            && (core.sourceKind == game::kReplaySrcExternalBridge
+                                || game::replaySavestateAllowed(core, static_cast<int>(s_rm->occupiedCount)));
+            s_scope.zActionLabel = canRetry ? "Retry" : NULL;
         }
 
-        static void pushScratchToCore()
+        static bool pushScratchToCore()
         {
             const u8* sc = ui::menuScratch();
             static const u8 kLeadFrames[4] = {0u, 15u, 30u, 60u};
@@ -271,14 +275,18 @@ namespace extra {
                            : 0u;
             u8 spd = kSpdMults[sc[ui::kReplaySpeedScratchOffset] & 3u];
             bool tkOn = sc[ui::kReplayToggleScratchOffset] != 0u;
-            game::replayMenuSyncSettings(oppMode, lead, retry, spd, tkOn);
+            return game::replayMenuSyncSettings(oppMode, lead, retry, spd, tkOn);
         }
 
         static void onSettingsChanged()
         {
-            pushScratchToCore();
+            bool shouldClose = pushScratchToCore();
             if (s_rm != NULL)
             {
+                if (shouldClose)
+                {
+                    s_rm->closePending = true;
+                }
                 syncScratchFromCore();
             }
         }
@@ -640,6 +648,7 @@ namespace extra {
                 s_rm->state.railCursor = s_rm->state.category;
             }
         }
+        s_rm->closingTicks = 0u;
         s_rm->state.openStart = true;
         ui::menuAnim(true);
         ui::menuSound(game::kSoundOpen);
@@ -654,6 +663,7 @@ namespace extra {
         }
         s_rm->open = false;
         s_rm->closePending = false;
+        s_rm->closingTicks = 4u;
         if (playCloseSound)
         {
             ui::menuSound(game::kSoundClose);
@@ -804,15 +814,16 @@ namespace extra {
         {
             ui::menuDraw(ui::labMenu(), s_rm->state);
         }
-        else
+        else if (s_rm->closingTicks > 0u)
         {
+            s_rm->closingTicks--;
             ui::menuDrawClosing();
         }
     }
 
     bool replayMenuWantsDraw()
     {
-        return s_rm != NULL && s_rm->installed && s_rm->open;
+        return s_rm != NULL && s_rm->installed && (s_rm->open || s_rm->closingTicks > 0u);
     }
 }
 }

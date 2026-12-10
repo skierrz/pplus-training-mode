@@ -628,7 +628,7 @@ namespace extra {
         {
             fighterSwapSetCastFilter(NULL);
             s_mode = kModeTraining;
-        s_extra2 = NULL;
+            s_extra2 = NULL;
             s_trainHooks = kHooks;
             main::setExtra2Exclusion(false);
             TM_LOG("extra: extra2 detached\n");
@@ -783,6 +783,10 @@ namespace extra {
                                && replay::bridgeOfflinePlaybackArmed(main::services().settings())
                                && !replay::bridgeSdBrepArmed(main::services().settings());
             bool isReplay = isSqReplay || isExtReplay;
+            if (!isSqReplay)
+            {
+                brepPlayerDiscardOrphan(main::services().settings());
+            }
             s_mode = isReplay ? kModeReplayWatch : kModeVsReadOnly;
 #if TM_TEST_TELEMETRY
             setArenaHint(isSdBrep ? (136u * 1024u) : (isReplay ? (80u * 1024u) : (60u * 1024u)));
@@ -832,6 +836,7 @@ namespace extra {
         }
         s_mode = kModeTraining;
         s_extra2 = NULL;
+        brepPlayerDiscardOrphan(main::services().settings());
 #if TM_TEST_TELEMETRY
         setArenaHint(68u * 1024u);
 #else

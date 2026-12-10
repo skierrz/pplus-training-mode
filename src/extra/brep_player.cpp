@@ -991,6 +991,26 @@ namespace extra {
 #endif
     }
 
+    void brepPlayerDiscardOrphan(u8* settingsBlock)
+    {
+#ifdef __MWERKS__
+        if (!replay::bridgeSdBrepArmed(settingsBlock))
+        {
+            return;
+        }
+        const replay::ExternalReplayBridge* br = replay::bridgeIn(settingsBlock);
+        replay::SdBrepHandoff* ho = br != NULL ? reinterpret_cast<replay::SdBrepHandoff*>(br->pad0) : NULL;
+        replay::bridgeClearSdBrep(settingsBlock);
+        if (game::isRam(ho) && ho->magic == replay::kSdBrepMagic)
+        {
+            restoreViewerGlobals(ho);
+            free(ho);
+        }
+#else
+        (void)settingsBlock;
+#endif
+    }
+
     bool brepPlayerActive()
     {
 #ifdef __MWERKS__

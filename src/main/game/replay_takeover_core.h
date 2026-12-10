@@ -1191,6 +1191,60 @@ namespace game {
         return kReplayModalCmdNone;
     }
 
+    // Occupied-port helpers for sparse/non-contiguous replays (e.g. P1+P3 or P2+P4).
+    static inline u8 replayEffectiveOccupiedMask(u8 occupiedMask, int fighterCount)
+    {
+        u8 mask = static_cast<u8>(occupiedMask & 0x0Fu);
+        if (mask != 0u)
+        {
+            return mask;
+        }
+        int n = fighterCount > 0 ? (fighterCount > kReplayMaxPlayers ? kReplayMaxPlayers : fighterCount) : 2;
+        return static_cast<u8>((1u << n) - 1u);
+    }
+
+    static inline u8 replayFirstOccupiedPort(u8 occupiedMask, int fighterCount = 2)
+    {
+        u8 mask = replayEffectiveOccupiedMask(occupiedMask, fighterCount);
+        for (u8 p = 0u; p < kReplayMaxPlayers; p++)
+        {
+            if ((mask & (1u << p)) != 0u)
+            {
+                return p;
+            }
+        }
+        return 0u;
+    }
+
+    static inline u8 replayStepOccupiedPort(u8 curPort, u8 occupiedMask, int dir, int fighterCount = 2)
+    {
+        u8 mask = replayEffectiveOccupiedMask(occupiedMask, fighterCount);
+        u8 slots[kReplayMaxPlayers];
+        int count = 0;
+        int curIdx = -1;
+        for (u8 p = 0u; p < kReplayMaxPlayers; p++)
+        {
+            if ((mask & (1u << p)) != 0u)
+            {
+                if (p == curPort)
+                {
+                    curIdx = count;
+                }
+                slots[count++] = p;
+            }
+        }
+        if (count <= 0)
+        {
+            return 0u;
+        }
+        if (curIdx < 0)
+        {
+            return slots[0];
+        }
+        int step = dir < 0 ? -1 : 1;
+        return slots[(curIdx + step + count) % count];
+    }
+
     // Edge-triggered Watch & Chord detector supporting GC (ports 0..3) and Wii/Classic
     // (ports 4..7): Watch 1-button ergonomics (A takeover armed port, D-Up/Dn cycle port,
     // X/Y marker jump, Z play/pause, B hide HUD, D-Right bookmark, hold R 4x FF) plus
@@ -1198,10 +1252,12 @@ namespace game {
     static inline ReplayAction replayPollChords(ReplayTakeoverCore& core, const u32 portButtons[kReplayMaxPorts],
                                                 const bool portConnected[kReplayMaxPorts], int fighterCount,
                                                 int& outTargetPlayer, int& outLivePort,
-                                                const u32 portChordHold[kReplayMaxPorts] = NULL)
+                                                const u32 portChordHold[kReplayMaxPorts] = NULL,
+                                                u8 occupiedMask = 0u)
     {
         ReplayAction action = kReplayActNone;
         bool anyRHeld = false;
+        u8 effMask = replayEffectiveOccupiedMask(occupiedMask, fighterCount);
         for (int port = 0; port < kReplayMaxPorts; port++)
         {
             u32 cur = portConnected[port] ? portButtons[port] : 0u;
@@ -1228,25 +1284,25 @@ namespace game {
             {
                 if (core.phase == kReplayWatching)
                 {
-                    if ((pressed & kReplayChordP1) != 0u)
+                    if ((pressed & kReplayChordP1) != 0u && (effMask & (1u << 0)) != 0u)
                     {
                         outTargetPlayer = 0;
                         outLivePort = port;
                         action = kReplayActTakeover;
                     }
-                    else if ((pressed & kReplayChordP2) != 0u && fighterCount >= 2)
+                    else if ((pressed & kReplayChordP2) != 0u && (effMask & (1u << 1)) != 0u)
                     {
                         outTargetPlayer = 1;
                         outLivePort = port;
                         action = kReplayActTakeover;
                     }
-                    else if ((pressed & kReplayChordP3) != 0u && fighterCount >= 3)
+                    else if ((pressed & kReplayChordP3) != 0u && (effMask & (1u << 2)) != 0u)
                     {
                         outTargetPlayer = 2;
                         outLivePort = port;
                         action = kReplayActTakeover;
                     }
-                    else if ((pressed & kReplayChordP4) != 0u && fighterCount >= 4)
+                    else if ((pressed & kReplayChordP4) != 0u && (effMask & (1u << 3)) != 0u)
                     {
                         outTargetPlayer = 3;
                         outLivePort = port;
@@ -1293,8 +1349,9 @@ namespace game {
             {
                 if ((pressed & 0x0100u) != 0u) // A -> Take over armed port
                 {
-                    int maxP = fighterCount > 0 ? fighterCount : 2;
-                    outTargetPlayer = static_cast<int>(core.armedPlayer) < maxP ? static_cast<int>(core.armedPlayer) : 0;
+                    outTargetPlayer = (core.armedPlayer < kReplayMaxPlayers && (effMask & (1u << core.armedPlayer)) != 0u)
+                                          ? static_cast<int>(core.armedPlayer)
+                                          : static_cast<int>(replayFirstOccupiedPort(effMask, fighterCount));
                     outLivePort = port;
                     action = kReplayActTakeover;
                 }
