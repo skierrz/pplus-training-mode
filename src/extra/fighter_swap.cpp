@@ -515,6 +515,9 @@ namespace extra {
         return "Fighter";
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     const char* fighterNameForPlayer(int playerNo)
     {
         if (playerNo < 0 || playerNo >= game::kMaxFighters)
@@ -524,6 +527,9 @@ namespace extra {
         u8* players = modePlayers();
         return players != NULL ? fighterNameForKind(players[playerNo * kPlayerSize + kPlayerKind]) : "Fighter";
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
 #ifdef __MWERKS__
     const FighterSwapEntry* fighterSwapRoster()

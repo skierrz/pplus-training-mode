@@ -81,6 +81,8 @@ namespace extra {
     void drillPracticeSetExternalStandby(bool want);
 #if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
     inline bool drillPracticeCpuInStandby() { return extra2CpuInStandby(); }
+#elif defined(TM_MODULE_EXTRA2) && !defined(TM_MODULE_EXTRA_DRILLS)
+    inline bool drillPracticeCpuInStandby() { return false; }
 #else
     bool drillPracticeCpuInStandby();
 #endif

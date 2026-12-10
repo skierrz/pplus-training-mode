@@ -325,7 +325,11 @@ namespace extra {
 
     void scen_detail::syncScenarioGuards(const ScenarioNet* net, u8 preset)
     {
+#if defined(TM_MODULE_EXTRA_SCEN)
+        if (bttMenuInstalled())
+#else
         if (bttMenuInstalled() || drillHudActiveId() != 0)
+#endif
         {
             return;
         }
@@ -414,6 +418,10 @@ namespace extra {
                 }
                 dismissLedgedashHud();
                 TM_LOG("scenarios: armed preset %u from menu session\n", p);
+            }
+            else if (rawPending != 0u)
+            {
+                sess->pendingScenario = 0;
             }
         }
         syncScenarioGuards(net, armedPreset);
@@ -787,6 +795,7 @@ namespace extra {
         }
         if (call == main::kScenarioChanged)
         {
+#if !defined(TM_MODULE_EXTRA_SCEN)
             if (ui::pages::scenarioMenuState()->preset != kScenarioOff
                 && (drillHudActiveId() != 0 || breakTargetsActive()))
             {
@@ -797,6 +806,7 @@ namespace extra {
                     sess->drillRan = 0;
                 }
             }
+#endif
             applyConfigAndPercents(s_state, NULL);
             if (s_state.activePreset != kScenarioTechchase)
             {
@@ -873,6 +883,7 @@ namespace extra {
         }
         else if (call == main::kScenarioSpacingCloser) adjustScenarioSpacing(net, -2);
         else if (call == main::kScenarioSpacingFarther) adjustScenarioSpacing(net, 2);
+#if !defined(TM_MODULE_EXTRA_SCEN)
         else if (call == main::kScenarioPracticeChanged)
         {
             drillPracticeApplyMenu();
@@ -907,6 +918,7 @@ namespace extra {
                 sess->drillRan = 0;
             }
         }
+#endif
         else if (call == main::kScenarioResetScenarioSettings)
         {
             clearTechchaseCustom(net, false);
@@ -933,6 +945,7 @@ namespace extra {
                 storage::notice(storage::kNoticeOk, "Scenario settings reset");
             }
         }
+#if !defined(TM_MODULE_EXTRA_SCEN)
         else if (call == main::kScenarioResetDrillSettings)
         {
             ui::pages::PracticeMenuState* pm = ui::pages::practiceMenuState();
@@ -961,6 +974,7 @@ namespace extra {
                 storage::notice(storage::kNoticeOk, "Drill settings reset");
             }
         }
+#endif
         else if (call == main::kScenarioSwapCanonicalCpu)
         {
             u8 target = scenarioPresetsCanonicalCpuGmKind();

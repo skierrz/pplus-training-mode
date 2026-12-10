@@ -921,7 +921,7 @@ namespace extra {
                 stageGeomReset();
 #if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
                 extra2SwapOp(kE2StageLayoutChanged, NULL, NULL);
-#else
+#elif !defined(TM_MODULE_EXTRA2) || defined(TM_MODULE_EXTRA_DRILLS)
                 if (breakTargetsActive())
                 {
                     breakTargetsOnStageLayoutChanged();

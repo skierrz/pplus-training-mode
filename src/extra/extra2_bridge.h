@@ -17,7 +17,7 @@ namespace tm {
 namespace extra {
     enum {
         kExtra2BridgeMagic = 0x544D4532u, // "TME2"
-        kExtra2BridgeVersion = 1u
+        kExtra2BridgeVersion = 2u
     };
 
     enum Extra2Query {
@@ -41,6 +41,7 @@ namespace extra {
         u32 abiMagic;
         u16 abiVersion;
         u16 abiSize;
+        u32 moduleId; // REL ID of the loaded Training slot-2 family (XLAB/XSCN/XDRL/XCHR)
         // Lifecycle/frame callbacks called from extra/module.cpp:
         void (*onPreRender)(const game::MatchState& match);
         bool (*wantsRender2d)(const game::MatchState& match, bool modalUp, bool liveTrain);
