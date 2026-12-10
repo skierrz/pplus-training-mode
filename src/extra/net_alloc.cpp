@@ -75,7 +75,7 @@ namespace extra {
 #ifdef TM_PERF
         perf::add(perf::kCountLogs, 1);
 #endif
-        char fallback[96];
+        char fallback[160];
         char* buf = s_logBuf;
         u32 cap = 256u;
         if (buf == NULL)
@@ -94,9 +94,18 @@ namespace extra {
         }
         va_list args;
         va_start(args, fmt);
-        vsnprintf(buf, cap, fmt, args);
+        int n = vsnprintf(buf, cap, fmt, args);
         va_end(args);
         buf[cap - 1u] = '\0';
+        // Preserve trailing newline on truncation so OSReport always flushes the line.
+        if ((n < 0 || static_cast<u32>(n) >= cap) && cap >= 2u && fmt != NULL)
+        {
+            u32 flen = static_cast<u32>(strlen(fmt));
+            if (flen > 0u && fmt[flen - 1u] == '\n')
+            {
+                buf[cap - 2u] = '\n';
+            }
+        }
         main::services().log("[" TM_PLUGIN_NAME "] %s", buf);
     }
 

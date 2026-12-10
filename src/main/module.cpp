@@ -91,9 +91,17 @@ namespace main {
         char buf[512];
         va_list args;
         va_start(args, fmt);
-        vsnprintf(buf, sizeof(buf), fmt, args);
+        int n = vsnprintf(buf, sizeof(buf), fmt, args);
         va_end(args);
         buf[sizeof(buf) - 1] = '\0';
+        if ((n < 0 || static_cast<u32>(n) >= sizeof(buf)) && fmt != NULL)
+        {
+            u32 flen = static_cast<u32>(strlen(fmt));
+            if (flen > 0u && fmt[flen - 1u] == '\n')
+            {
+                buf[sizeof(buf) - 2] = '\n';
+            }
+        }
         s_iface->services.log("[" TM_PLUGIN_NAME "] %s", buf);
     }
 #endif
