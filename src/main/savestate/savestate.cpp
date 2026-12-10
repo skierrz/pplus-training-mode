@@ -9,7 +9,10 @@
 #include <gf/gf_pad_status.h>
 #include <gm/gm_global.h>
 #include <if/if_mngr.h>
+#ifdef __MWERKS__
+#include <gm/gm_global_mode_melee.h>
 #include <it/it_manager.h>
+#endif
 #include <memory.h>
 #include <so/effect/so_effect_module_impl.h>
 #include <so/so_module_accesser.h>
@@ -40,6 +43,7 @@
 #include "main/ui/menu.h"
 #include "main/ui/osd.h"
 #include "main/ui/settings_modal.h"
+#include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
 #include "shared/game/menu_sound.h"
 #include "shared/game/pad_bits.h"
@@ -263,6 +267,9 @@ namespace savestate {
     }
 #pragma force_active reset
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static bool transformed(const game::FighterRef& ref)
     {
         ftEntryManager* entries = g_ftEntryManager;
@@ -311,17 +318,73 @@ namespace savestate {
             {
                 return true;
             }
-            // Refuse mid-transform Zelda/Sheik Down-B across both pre-swap
-            // (0x115) and post-swap materialization (Zelda 0x11B, Sheik 0x11E).
+            // Refuse mid-transform & revert actions verified in P+ 3.2.1 Fit*.pac:
+            // Zelda (0x0D): 0x115/0x11B; Sheik (0x0E): 0x115/0x11E;
+            // Samus (0x03): 0x126..0x12C; ZSS (0x18): 0x10D (taunt) / 0x120;
+            // Bowser (0x0B): 0x122 (Giga revert); Wario (0x15): 0x130 (Wario-Man revert).
             if (i == 0
                 && ((kind == 0x0D && (st == game::kStatusSpecialLw || st == 0x11B))
-                    || (kind == 0x0E && (st == game::kStatusSpecialLw || st == 0x11E))))
+                    || (kind == 0x0E && (st == game::kStatusSpecialLw || st == 0x11E))
+                    || (kind == 0x03 && st >= 0x126 && st <= 0x12C)
+                    || (kind == 0x18 && (st == 0x10D || st == 0x120))
+                    || (kind == 0x0B && st == 0x122)
+                    || (kind == 0x15 && st == 0x130)))
             {
                 return true;
             }
         }
         return false;
     }
+
+    // True while any fighter holds or executes a Final Smash technique archive
+    // (Fit*Final.pac in FighterTechqniq, which snapshot.cpp excludes from kRules).
+    static bool finalTechniqueActive()
+    {
+#ifdef __MWERKS__
+        ftManager* mgr = g_ftManager;
+        if (!game::isRam(mgr))
+        {
+            return false;
+        }
+        if (mgr->m_finalStatus != -1 || mgr->m_finalEntryId != -1)
+        {
+            return true;
+        }
+        u32 fn = game::code_probe::relAddr(addrs::rel::kModSoraMelee, addrs::rel::kSoraMeleeText,
+                                           addrs::rel::kFtManagerIsProcessTechnique);
+        if (game::isRam(reinterpret_cast<const void*>(fn)) && *reinterpret_cast<const u32*>(fn) == 0x9421FFE0u)
+        {
+            typedef bool (*TechFn)(ftManager*);
+            return reinterpret_cast<TechFn>(fn)(mgr);
+        }
+#endif
+        return false;
+    }
+
+    static bool anyFighterUnsafe(int expectedEntries)
+    {
+        if (finalTechniqueActive())
+        {
+            return true;
+        }
+        game::FighterRef refs[game::kMaxFighters];
+        int n = game::listFighters(refs, game::kMaxFighters);
+        if (n != expectedEntries)
+        {
+            return true;
+        }
+        for (int i = 0; i < n; i++)
+        {
+            if (transformed(refs[i]))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     static bool soundThreadBusy()
     {
@@ -366,18 +429,9 @@ namespace savestate {
         {
             return "needs 2 or 3 fighters";
         }
-        game::FighterRef refs[game::kMaxFighters];
-        int n = game::listFighters(refs, game::kMaxFighters);
-        if (n != entries)
+        if (anyFighterUnsafe(entries))
         {
-            return "needs 2 or 3 fighters";
-        }
-        for (int i = 0; i < n; i++)
-        {
-            if (transformed(refs[i]))
-            {
-                return "transformation or Final Smash";
-            }
+            return "transformation or Final Smash";
         }
         if (loadingFiles() || soundThreadBusy())
         {
@@ -746,15 +800,23 @@ namespace savestate {
         }
 #ifdef __MWERKS__
         // When AssistFigureResource is free for Brawl's initial 1-Assist
-        // preload (PokemonResource holds extra+extra2), wait for that initial
-        // Assist archive to queue & finish (capped at frame 120) so Skip
-        // Ready... Go! autoSave never races the Assist archive load.
+        // preload (PokemonResource holds extra+extra2) and at least one
+        // non-Resetti Assist Trophy is enabled, wait for that initial Assist
+        // archive to queue & finish (capped at frame 120) so Skip Ready... Go!
+        // autoSave never races the Assist archive load.
         if (m.training && !main::extraUsesHeap(static_cast<u32>(Heaps::AssistFigureResource)))
         {
+            bool anyAssist = true;
+            if (game::isRam(g_GameGlobal) && game::isRam(g_GameGlobal->m_modeMelee))
+            {
+                // record::attach() already cleared m_mrResetti in Training.
+                const u32* sw = reinterpret_cast<const u32*>(&g_GameGlobal->m_modeMelee->m_meleeInitData.m_itSwitch.m_assist);
+                anyAssist = (*sw & 0x07FFFFFFu) != 0u;
+            }
             itManager* mgr = itManager::getInstance();
-            if (game::isRam(mgr) && mgr->m_frameCount < 120u
+            if (anyAssist && game::isRam(mgr) && mgr->m_frameCount < 120u
                 && *reinterpret_cast<const u8*>(reinterpret_cast<u32>(mgr) + 0x149Fu) != 0u
-                && *reinterpret_cast<const s32*>(reinterpret_cast<u32>(mgr) + 0x10BCu) == -1)
+                && *reinterpret_cast<const u16*>(reinterpret_cast<u32>(mgr) + 0x10BEu) == 0xFFFFu)
             {
                 return;
             }
@@ -1109,21 +1171,30 @@ namespace savestate {
         }
     }
 
-    bool captureDirect(int slot)
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static bool directReady(int slot, bool needValid)
     {
         game::MatchState m = game::matchState();
-        if (!m.running || !s_known || slot < 0 || slot >= kSlotCount || loadingFiles() || soundThreadBusy())
+        if (!m.running || !s_known || slot < 0 || slot >= kSlotCount || loadingFiles() || soundThreadBusy()
+            || (needValid && !slotInfo(slot).valid))
         {
             return false;
         }
-        game::FighterRef refs[game::kMaxFighters];
-        int n = game::listFighters(refs, game::kMaxFighters);
-        for (int i = 0; i < n; i++)
+        ftManager* manager = g_ftManager;
+        int entries = game::isRam(manager) ? static_cast<int>(manager->getEntryCount()) : 0;
+        return entries > 0 && !anyFighterUnsafe(entries);
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
+    bool captureDirect(int slot)
+    {
+        if (!directReady(slot, false))
         {
-            if (transformed(refs[i]))
-            {
-                return false;
-            }
+            return false;
         }
         u32 prevSaves = s_saves;
         s_feedback = kQuiet;
@@ -1134,20 +1205,9 @@ namespace savestate {
 
     bool restoreDirect(int slot)
     {
-        game::MatchState m = game::matchState();
-        if (!m.running || !s_known || slot < 0 || slot >= kSlotCount || loadingFiles() || soundThreadBusy()
-            || !slotInfo(slot).valid)
+        if (!directReady(slot, true))
         {
             return false;
-        }
-        game::FighterRef refs[game::kMaxFighters];
-        int n = game::listFighters(refs, game::kMaxFighters);
-        for (int i = 0; i < n; i++)
-        {
-            if (transformed(refs[i]))
-            {
-                return false;
-            }
         }
         u32 prevLoads = s_loads;
         s_feedback = kQuiet;
