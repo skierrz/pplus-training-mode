@@ -27,7 +27,7 @@ namespace loader {
     // loaded outside the scene it was loaded for (should never happen).
     void checkScene();
 
-    // The heap the extra module is loaded in right now, or -1.
-    s32 extraHeap();
+    // True while the extra module is loaded for the current scene.
+    bool hasExtra();
 }
 }

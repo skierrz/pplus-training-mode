@@ -60,14 +60,15 @@ namespace stub {
         0x38A10020, // addi r5,r1,0x20
         0x4BFFF9F5  // bl 0x8004A468
     };
-    static const hook::Site kSystemSite = {"pads system", addrs::hooks::kPadsSystemSite, kSystemWords, 3};
-    static const hook::Site kGameSite = {"pads game", addrs::hooks::kPadsGameSite, kGameWords, 3};
-    static const hook::Site kFighterSite = {"pads fighter", addrs::hooks::kPadsFighterSite, kFighterWords, 2};
+    const hook::Site kPadsSystemSite = {"pads system", addrs::hooks::kPadsSystemSite, kSystemWords, 3};
+    const hook::Site kPadsGameSite = {"pads game", addrs::hooks::kPadsGameSite, kGameWords, 3};
+    const hook::Site kPadsFighterSite = {"pads fighter", addrs::hooks::kPadsFighterSite, kFighterWords, 2};
     enum {
         kPlayerPorts = 0xB5, // ipPadConfig: u8 port of each player
         kPlayers = 4
     };
 
+#ifdef TM_PERF
     static void dispatchPads(u32 phase, gfPadStatus* pads)
     {
         void (*callback)(u32, gfPadStatus*) = dispatch::table().callbacks.pads;
@@ -79,10 +80,8 @@ namespace stub {
 
     extern "C" void tmPadsSystemBody()
     {
-#ifdef TM_PERF
         perfLoopTop();
         TM_PERF_SCOPE(kStubPadsSystem);
-#endif
         gfPadSystem* system = g_gfPadSystem;
         if (game::isRam(system))
         {
@@ -92,9 +91,7 @@ namespace stub {
 
     extern "C" void tmPadsGameBody()
     {
-#ifdef TM_PERF
         perfGameTop();
-#endif
         TM_PERF_SCOPE(kStubPadsGame);
         gfPadSystem* system = g_gfPadSystem;
         if (game::isRam(system))
@@ -102,6 +99,53 @@ namespace stub {
             dispatchPads(iface::kPadsGame, system->m_gameGcnPads);
         }
     }
+
+    asm void padsSystemEntry()
+    {
+        nofralloc
+        lis r12, tmPadsSystemBody@h
+        ori r12, r12, tmPadsSystemBody@l
+        b tmPreservingCall
+    }
+
+    asm void padsGameEntry()
+    {
+        nofralloc
+        lis r12, tmPadsGameBody@h
+        ori r12, r12, tmPadsGameBody@l
+        b tmPreservingCall
+    }
+#else
+    extern "C" void tmPadsBody(u32 phase)
+    {
+        void (*callback)(u32, gfPadStatus*) = dispatch::table().callbacks.pads;
+        gfPadSystem* system = g_gfPadSystem;
+        if (callback != NULL && game::isRam(system))
+        {
+            callback(phase, phase == iface::kPadsSystem ? system->m_debugGcnPads : system->m_gameGcnPads);
+        }
+    }
+
+    typedef char kPadPhaseAsmCheck[(iface::kPadsSystem == 0 && iface::kPadsGame == 1) ? 1 : -1];
+
+    asm void padsSystemEntry()
+    {
+        nofralloc
+        li r3, 0
+        lis r12, tmPadsBody@h
+        ori r12, r12, tmPadsBody@l
+        b tmPreservingCall
+    }
+
+    asm void padsGameEntry()
+    {
+        nofralloc
+        li r3, 1
+        lis r12, tmPadsBody@h
+        ori r12, r12, tmPadsBody@l
+        b tmPreservingCall
+    }
+#endif
 
     extern "C" void tmPadsFighterBody(const u8* config, u32 player, gfPadStatus* pad)
     {
@@ -113,23 +157,7 @@ namespace stub {
         }
     }
 
-    static asm void padsSystemEntry()
-    {
-        nofralloc
-        lis r12, tmPadsSystemBody@h
-        ori r12, r12, tmPadsSystemBody@l
-        b tmPreservingCall
-    }
-
-    static asm void padsGameEntry()
-    {
-        nofralloc
-        lis r12, tmPadsGameBody@h
-        ori r12, r12, tmPadsGameBody@l
-        b tmPreservingCall
-    }
-
-    static asm void padsFighterEntry()
+    asm void padsFighterEntry()
     {
         nofralloc
         lwz r3, 0xC(r1)
@@ -138,27 +166,6 @@ namespace stub {
         lis r12, tmPadsFighterBody@h
         ori r12, r12, tmPadsFighterBody@l
         b tmPreservingCall
-    }
-
-    bool installPadHooks()
-    {
-        static const struct {
-            const hook::Site* site;
-            void (*entry)();
-        } kList[3] = {
-            {&kSystemSite, padsSystemEntry},
-            {&kGameSite, padsGameEntry},
-            {&kFighterSite, padsFighterEntry},
-        };
-        bool ok = true;
-        for (int i = 0; i < 3; i++)
-        {
-            if (!hook::installInline(*kList[i].site, kList[i].entry))
-            {
-                ok = false;
-            }
-        }
-        return ok;
     }
 }
 }

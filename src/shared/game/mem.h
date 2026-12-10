@@ -17,9 +17,9 @@ namespace game {
     extern u32 g_mem2EndHi;
 #if !defined(TM_MODULE_STUB)
     u32 mem2End();
+    bool isRamSpan(u32 addr, u32 bytes);
 #endif
     void initMem2End();
-    bool isRamSpan(u32 addr, u32 bytes);
     bool isRamWord(const void* base, u32 offset = 0u);
 #else
 #if defined(__MWERKS__) && (defined(TM_EXTRA_OUTOFLINE_IMPL) || defined(TM_MAIN_OUTOFLINE_IMPL))
@@ -54,6 +54,7 @@ namespace game {
     }
 #endif
 
+#if !defined(__MWERKS__) || !defined(TM_MODULE_STUB)
     // True if the non-empty byte span [addr, addr + bytes) lies completely
     // inside MEM1 (0x80000000..0x81800000) or Broadway-safe MEM2
     // (0x90000000..mem2End(), strictly below Starlet/IOS protected top MEM2)
@@ -75,6 +76,7 @@ namespace game {
         u32 m2End = mem2End();
         return bytes <= (m2End - 0x90000000u) && addr >= 0x90000000u && addr <= m2End - bytes;
     }
+#endif
 
     // True if `base` and the 4-byte aligned word at `base + offset` lie within
     // the same valid RAM region (MEM1 or Broadway-safe MEM2) without wrapping

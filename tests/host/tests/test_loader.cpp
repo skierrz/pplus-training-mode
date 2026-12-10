@@ -223,6 +223,14 @@ namespace dispatch {
     {
         return s_iface;
     }
+    u8* settings()
+    {
+        return s_iface.services.settings != NULL ? s_iface.services.settings() : NULL;
+    }
+    drills::Session* session()
+    {
+        return drills::sessionIn(settings());
+    }
     void clearCallbacks()
     {
         memset(&s_iface.callbacks, 0, sizeof(s_iface.callbacks));

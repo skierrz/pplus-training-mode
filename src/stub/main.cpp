@@ -60,13 +60,9 @@ namespace stub {
         int n = vsnprintf(buf, sizeof(buf), fmt, args);
         va_end(args);
         buf[sizeof(buf) - 1] = '\0';
-        if ((n < 0 || static_cast<u32>(n) >= sizeof(buf)) && fmt != NULL)
+        if (n < 0 || static_cast<u32>(n) >= sizeof(buf))
         {
-            u32 flen = static_cast<u32>(strlen(fmt));
-            if (flen > 0u && fmt[flen - 1u] == '\n')
-            {
-                buf[sizeof(buf) - 2] = '\n';
-            }
+            buf[sizeof(buf) - 2] = '\n';
         }
         OSReport("[" TM_PLUGIN_NAME "] %s", buf);
     }
@@ -84,9 +80,11 @@ namespace stub {
             TM_LOG("v" TM_VERSION " netplay detected; plugin disabled\n");
             return meta;
         }
-        u8* block = dispatch::table().services.settings();
-        replay::bridgeInit(block);
-        replay::ExternalReplayBridge* ext = replay::bridgeIn(block);
+        // Persistent settings block is fresh zeroed .bss at _prolog.
+        replay::ExternalReplayBridge* ext = replay::bridgeIn(dispatch::settings());
+        ext->magic = replay::kBridgeMagic;
+        ext->version = static_cast<u16>(replay::kBridgeVersion);
+        ext->size = static_cast<u16>(replay::kBridgeSize);
         DCFlushRange(ext, sizeof(*ext));
         u32 bridgeAddr = reinterpret_cast<u32>(ext);
         if (extPlaybackBoot)
@@ -95,7 +93,33 @@ namespace stub {
             DCFlushRange(bootTok, sizeof(*bootTok));
         }
         TM_LOG("v" TM_VERSION " loaded%s (TMRB %08x)\n", extPlaybackBoot ? " [ext-playback]" : "", bridgeAddr);
-        if (installSceneHooks() && installRenderHook() && installPadHooks())
+        // Exit hook goes in first (index 0) so a loaded module can never outlive
+        // its heap; sequence change (index 1) is optional.
+        static const struct {
+            const hook::Site* site;
+            void (*entry)();
+        } kDolHooks[7] = {
+            {&kExitSite, sceneExitEntry},
+            {&kSeqChangeSite, seqChangeEntry},
+            {&kStartSite, sceneStartEntry},
+            {&kRenderSite, renderEntry},
+            {&kPadsSystemSite, padsSystemEntry},
+            {&kPadsGameSite, padsGameEntry},
+            {&kPadsFighterSite, padsFighterEntry}
+        };
+        bool hooksOk = true;
+        for (u32 i = 0; i < 7u; i++)
+        {
+            if (!hook::installInline(*kDolHooks[i].site, kDolHooks[i].entry) && i != 1u)
+            {
+                hooksOk = false;
+                if (i < 4u)
+                {
+                    break;
+                }
+            }
+        }
+        if (hooksOk)
         {
             static const hook::ModuleHookDesc kModHooks[4] = {
                 {&kInputSite, inputEntry},

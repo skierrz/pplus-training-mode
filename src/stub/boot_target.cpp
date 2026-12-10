@@ -54,8 +54,9 @@ namespace stub {
         }
         const char* training = next - kVersusName + kTrainingName;
         gfPadSystem* pads = g_gfPadSystem;
-        if (!game::isRam(training) || strcmp(training, "sqTraining") != 0 || !game::isRam(pads)
-            || !game::isRam(g_GameGlobal) || !game::isRam(g_GameGlobal->m_setRule))
+        GameGlobal* gg = g_GameGlobal;
+        if (!game::isRam(training) || strcmp(training, "sqTraining") != 0 || !game::isRam(pads) || !game::isRam(gg)
+            || !game::isRam(gg->m_setRule))
         {
             return;
         }
@@ -66,30 +67,44 @@ namespace stub {
         {
             gfPadStatus status;
             pads->getSysPadStatus(i, &status);
-            if (!game::padConnected(i, status))
+            if (status.m_error != gfPadError::NONE)
             {
                 continue;
             }
             // Hold X/Y on GameCube or Classic Controller, or Minus (-) on
             // Wiimote/Nunchuk (enables vWii boot-to-Versus without GCC ports).
-            bool wiiSimple = (i >= 4
-                              && (status.m_controllerType == gfPadType::WIIMOTE
-                                  || status.m_controllerType == gfPadType::NUNCHUK));
-            u32 mask = wiiSimple ? static_cast<u32>(game::kPadWiiMinus)
-                                 : ((i < 4 || status.m_controllerType == gfPadType::WII_CLASSIC)
-                                        ? static_cast<u32>(kVersusHold)
-                                        : 0u);
+            u32 mask = kVersusHold;
+            bool wiiSimple = false;
+            if (i >= 4)
+            {
+                u32 ct = status.m_controllerType;
+                if (ct == gfPadType::WIIMOTE || ct == gfPadType::NUNCHUK)
+                {
+                    wiiSimple = true;
+                    mask = game::kPadWiiMinus;
+                }
+                else if (ct != gfPadType::WII_CLASSIC)
+                {
+                    continue;
+                }
+            }
             if ((status.m_buttonsCurrentFrame.bits & mask) != 0u)
             {
                 (void)wiiSimple;
                 TM_STUB_LOG("boot: %s held on pad %d, Versus\n", wiiSimple ? "Minus" : "X/Y", i);
                 return;
             }
-            menuPad = menuPad < 0 ? i : menuPad;
+            if (menuPad < 0)
+            {
+                menuPad = i;
+            }
         }
-        menuPad = menuPad < 0 ? 0 : menuPad;
+        if (menuPad < 0)
+        {
+            menuPad = 0;
+        }
         saved[1] = reinterpret_cast<u32>(training);
-        *reinterpret_cast<s32*>(reinterpret_cast<u8*>(g_GameGlobal->m_setRule) + kMenuPad) = menuPad;
+        *reinterpret_cast<s32*>(reinterpret_cast<u8*>(gg->m_setRule) + kMenuPad) = menuPad;
         TM_STUB_LOG("boot: Training, menu on pad %d\n", menuPad);
     }
 

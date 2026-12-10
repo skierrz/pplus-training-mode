@@ -1,12 +1,15 @@
 #pragma once
 
-class CoreApi;
+#include "stub/hook.h"
 
 namespace tm {
 namespace stub {
-    // Hooks gfSceneManager::process just before it calls the current scene's
-    // start() and exit(), and hands both moments to the loader. Returns true
-    // only if both hooks are in place.
-    bool installSceneHooks();
+    // gfSceneManager::process start()/exit() and changeNextScene() hooks.
+    extern const hook::Site kExitSite;
+    extern const hook::Site kSeqChangeSite;
+    extern const hook::Site kStartSite;
+    void sceneExitEntry();
+    void seqChangeEntry();
+    void sceneStartEntry();
 }
 }

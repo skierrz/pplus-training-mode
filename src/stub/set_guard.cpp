@@ -83,11 +83,11 @@ namespace stub {
             return;
         }
 #endif
-        if (loader::extraHeap() < 0 || !game::isRam(loader) || !game::isRam(player) || player[1] == kAbsent)
+        if (!loader::hasExtra() || !game::isRam(loader) || !game::isRam(player) || player[1] == kAbsent)
         {
             return;
         }
-        const drills::Session* s = drills::sessionIn(dispatch::table().services.settings());
+        const drills::Session* s = dispatch::session();
         if (s == NULL || s->drill == drills::kDrillNone || s->drillRan == 0)
         {
             return;

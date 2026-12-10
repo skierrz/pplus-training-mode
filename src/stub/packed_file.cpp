@@ -21,9 +21,45 @@ namespace packed {
         return hash;
     }
 
+    // Packed null-delimited error messages (avoids separate lis/addi pairs and
+    // .rodata alignment gaps across all 14 rejection reasons).
+    static const char kErrs[] =
+        "too small\0"
+        "wrong module id\0"
+        "not a version 3 REL\0"
+        "bad fixSize\0"
+        "bad section table\0"
+        "bad tables\0"
+        "alignment above 32\0"
+        "bss too big\0"
+        "no prolog or epilog\0"
+        "no trailer\0"
+        "unknown format\0"
+        "bad module table\0"
+        "out of range\0"
+        "checksum mismatch";
+
+    enum {
+        kErrTooSmall = 0,
+        kErrWrongId = 10,
+        kErrNotV3 = 26,
+        kErrBadFix = 46,
+        kErrBadSec = 58,
+        kErrBadTables = 76,
+        kErrBadAlign = 87,
+        kErrBssBig = 106,
+        kErrNoEntry = 118,
+        kErrNoTrailer = 138,
+        kErrBadFmt = 149,
+        kErrBadModTab = 164,
+        kErrOutRange = 181,
+        kErrChecksum = 194
+    };
+    typedef char kErrsSizeCheck[kErrChecksum + sizeof("checksum mismatch") == sizeof(kErrs) ? 1 : -1];
+
     static bool alignmentOk(u32 align)
     {
-        return align != 0u && align <= kMaxAlign && (align & (align - 1u)) == 0u;
+        return (align - 1u) < kMaxAlign && (align & (align - 1u)) == 0u;
     }
 
 #ifdef __MWERKS__
@@ -55,136 +91,155 @@ namespace packed {
 
     const char* checkHeader(const OSModuleHeader* header, u32 size, u32 moduleId)
     {
+        u8 err = 0;
         if (size < sizeof(OSModuleHeader))
         {
-            return "too small";
+            err = kErrTooSmall;
+            goto fail;
         }
-        const OSModuleInfo& info = header->info;
-        if (info.id != moduleId)
         {
-            return "wrong module id";
-        }
-        if (info.version != kRelVersion)
-        {
-            return "not a version 3 REL";
-        }
-        // The loader puts .bss at fixSize, so nothing the module needs once
-        // linked may lie past it. pack-rel.py also checks the import order
-        // and the relocation lists that stay.
-        u32 fix = header->fixSize;
-        u32 secBytes = info.numSections * sizeof(OSSectionInfo);
-        if (fix < sizeof(OSModuleHeader) || fix > size || header->relOffset > size || (header->impOffset & 3u) != 0u
-            || (header->impSize % sizeof(OSImportInfo)) != 0u
-            || !inside(header->impOffset, header->impSize, fix))
-        {
-            return "bad fixSize";
-        }
-        if (info.numSections == 0 || info.numSections > kMaxSections || (info.sectionInfoOffset & 3u) != 0u
-            || !inside(info.sectionInfoOffset, secBytes, fix))
-        {
-            return "bad section table";
-        }
-        const OSImportInfo* imps = reinterpret_cast<const OSImportInfo*>(
-            reinterpret_cast<const u8*>(header) + header->impOffset);
-        u32 impCount = header->impSize / sizeof(OSImportInfo);
-        bool dropped = false;
-        for (u32 i = 0; i < impCount; i++)
-        {
-            if (imps[i].id == 0 || imps[i].id == info.id)
+            const OSModuleInfo& info = header->info;
+            if (info.id != moduleId)
             {
-                dropped = true;
+                err = kErrWrongId;
+                goto fail;
             }
-            else if (dropped)
+            if (info.version != kRelVersion)
             {
-                return "bad tables";
+                err = kErrNotV3;
+                goto fail;
             }
-            u32 lim = dropped ? size : fix;
-            if (!inside(imps[i].offset, sizeof(OSRel), lim))
+            // The loader puts .bss at fixSize, so nothing the module needs once
+            // linked may lie past it. pack-rel.py also checks the import order
+            // and the relocation lists that stay.
+            u32 fix = header->fixSize;
+            u32 secBytes = info.numSections * sizeof(OSSectionInfo);
+            if (fix < sizeof(OSModuleHeader) || fix > size || header->relOffset > size || (header->impOffset & 3u) != 0u
+                || (header->impSize % sizeof(OSImportInfo)) != 0u
+                || !inside(header->impOffset, header->impSize, fix))
             {
-                return "bad tables";
+                err = kErrBadFix;
+                goto fail;
             }
-        }
-        const OSSectionInfo* sections = reinterpret_cast<const OSSectionInfo*>(
-            reinterpret_cast<const u8*>(header) + info.sectionInfoOffset);
-        for (u32 i = 0; i < info.numSections; i++)
-        {
-            u32 at = sections[i].offset & ~OS_SECTIONINFO_EXEC;
-            if (at != 0 && !inside(at, sections[i].size, fix))
+            if (info.numSections == 0 || info.numSections > kMaxSections || (info.sectionInfoOffset & 3u) != 0u
+                || !inside(info.sectionInfoOffset, secBytes, fix))
             {
-                return "bad fixSize";
+                err = kErrBadSec;
+                goto fail;
             }
-        }
-        if (!alignmentOk(header->align)
-            || (header->bssSize != 0u ? !alignmentOk(header->bssAlign) : header->bssAlign > kMaxAlign))
-        {
-            return "alignment above 32";
-        }
-        if (header->bssSize > kMaxBss)
-        {
-            return "bss too big";
-        }
-        if (!entryOk(sections, info.numSections, header->prologSection, header->prolog)
-            || !entryOk(sections, info.numSections, header->epilogSection, header->epilog))
-        {
-            return "no prolog or epilog";
+            const OSImportInfo* imps = reinterpret_cast<const OSImportInfo*>(
+                reinterpret_cast<const u8*>(header) + header->impOffset);
+            u32 impCount = header->impSize / sizeof(OSImportInfo);
+            bool dropped = false;
+            for (u32 i = 0; i < impCount; i++)
+            {
+                bool drop = (imps[i].id == 0 || imps[i].id == info.id);
+                if (drop)
+                {
+                    dropped = true;
+                }
+                u32 lim = dropped ? size : fix;
+                if ((!drop && dropped) || !inside(imps[i].offset, sizeof(OSRel), lim))
+                {
+                    err = kErrBadTables;
+                    goto fail;
+                }
+            }
+            const OSSectionInfo* sections = reinterpret_cast<const OSSectionInfo*>(
+                reinterpret_cast<const u8*>(header) + info.sectionInfoOffset);
+            for (u32 i = 0; i < info.numSections; i++)
+            {
+                u32 at = sections[i].offset & ~OS_SECTIONINFO_EXEC;
+                if (at != 0 && !inside(at, sections[i].size, fix))
+                {
+                    err = kErrBadFix;
+                    goto fail;
+                }
+            }
+            if (!alignmentOk(header->align)
+                || (header->bssSize != 0u ? !alignmentOk(header->bssAlign) : header->bssAlign > kMaxAlign))
+            {
+                err = kErrBadAlign;
+                goto fail;
+            }
+            if (header->bssSize > kMaxBss)
+            {
+                err = kErrBssBig;
+                goto fail;
+            }
+            if (!entryOk(sections, info.numSections, header->prologSection, header->prolog)
+                || !entryOk(sections, info.numSections, header->epilogSection, header->epilog))
+            {
+                err = kErrNoEntry;
+                goto fail;
+            }
         }
         return NULL;
+    fail:
+        return kErrs + err;
     }
 
     const char* inspect(const u8* file, u32 fileSize, Image* images, u32& count)
     {
         count = 0;
+        u8 err = kErrNoTrailer;
         if (fileSize < kTrailerSize || (fileSize & 31u) != 0u)
         {
-            return "no trailer";
+            goto fail;
         }
-        u32 end = fileSize - kTrailerSize;
-        const Trailer* trailer = reinterpret_cast<const Trailer*>(file + end);
-        if (trailer->magic != kTrailerMagic)
         {
-            return "no trailer";
-        }
-        if (trailer->format != kFormatVersion)
-        {
-            return "unknown format";
-        }
-        if (trailer->count == 0 || trailer->count > kMaxModules || (trailer->tableOffset & 3u) != 0u
-            || trailer->tableOffset > end || end - trailer->tableOffset != trailer->count * kEntrySize)
-        {
-            return "bad module table";
-        }
-        const Entry* entries = reinterpret_cast<const Entry*>(file + trailer->tableOffset);
-        for (u32 i = 0; i < trailer->count; i++)
-        {
-            const Entry& e = entries[i];
-            Image& out = images[i];
-            out.id = e.id;
-            out.kind = e.kind;
-            out.offset = e.offset;
-            out.size = e.size;
-            out.checksum = e.checksum;
-            out.bssSize = 0;
-            out.rejected = NULL;
-            if ((e.offset & 31) != 0 || (e.size & 31) != 0 || e.size == 0
-                || !inside(e.offset, e.size, trailer->tableOffset))
+            u32 end = fileSize - kTrailerSize;
+            const Trailer* trailer = reinterpret_cast<const Trailer*>(file + end);
+            if (trailer->magic != kTrailerMagic)
             {
-                out.rejected = "out of range";
-                continue;
+                goto fail;
             }
-            const OSModuleHeader* header = reinterpret_cast<const OSModuleHeader*>(file + e.offset);
-            out.rejected = checkHeader(header, e.size, e.id);
-            if (out.rejected == NULL && checksum(header, e.size) != e.checksum)
+            if (trailer->format != kFormatVersion)
             {
-                out.rejected = "checksum mismatch";
+                err = kErrBadFmt;
+                goto fail;
             }
-            if (out.rejected == NULL)
+            if (trailer->count == 0 || trailer->count > kMaxModules || (trailer->tableOffset & 3u) != 0u
+                || trailer->tableOffset > end || end - trailer->tableOffset != trailer->count * kEntrySize)
             {
-                out.fixSize = header->fixSize;
-                out.bssSize = header->bssSize;
+                err = kErrBadModTab;
+                goto fail;
             }
+            const Entry* entries = reinterpret_cast<const Entry*>(file + trailer->tableOffset);
+            for (u32 i = 0; i < trailer->count; i++)
+            {
+                const Entry& e = entries[i];
+                Image& out = images[i];
+                out.id = e.id;
+                out.kind = e.kind;
+                out.offset = e.offset;
+                out.size = e.size;
+                out.checksum = e.checksum;
+                out.bssSize = 0;
+                out.rejected = NULL;
+                if ((e.offset & 31) != 0 || (e.size & 31) != 0 || e.size == 0
+                    || !inside(e.offset, e.size, trailer->tableOffset))
+                {
+                    out.rejected = kErrs + kErrOutRange;
+                    continue;
+                }
+                const OSModuleHeader* header = reinterpret_cast<const OSModuleHeader*>(file + e.offset);
+                out.rejected = checkHeader(header, e.size, e.id);
+                if (out.rejected == NULL && checksum(header, e.size) != e.checksum)
+                {
+                    out.rejected = kErrs + kErrChecksum;
+                }
+                if (out.rejected == NULL)
+                {
+                    out.fixSize = header->fixSize;
+                    out.bssSize = header->bssSize;
+                }
+            }
+            count = trailer->count;
         }
-        count = trailer->count;
         return NULL;
+    fail:
+        return kErrs + err;
     }
 }
 }

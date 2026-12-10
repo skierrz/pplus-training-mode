@@ -29,7 +29,7 @@ namespace stub {
         0x387E0118, // addi r3,r30,0x118
         0x48002B11  // bl 0x8001A440 (runs the callback list at gfApplication+0x118)
     };
-    static const hook::Site kRenderSite = {"render", addrs::hooks::kRenderSite, kRenderSiteWords, 2};
+    const hook::Site kRenderSite = {"render", addrs::hooks::kRenderSite, kRenderSiteWords, 2};
 
     static u32 s_calls = 0;
     static const char* s_lastScene = NULL;
@@ -58,9 +58,6 @@ namespace stub {
             if (cmOpen && !s_codeMenuOpen)
             {
                 s_codeMenuOpen = true;
-#if !defined(TM_TEST_TELEMETRY) || (TM_TEST_TELEMETRY != 0)
-                s_codeMenuSkipped = 0;
-#endif
                 if (render != NULL)
                 {
                     TM_STUB_LOG("render hook: code menu open, draw skipped\n");
@@ -81,8 +78,8 @@ namespace stub {
                 if (s_codeMenuSkipped > 0)
                 {
                     TM_STUB_LOG("render hook: code menu closed, %u draw(s) skipped\n", s_codeMenuSkipped);
+                    s_codeMenuSkipped = 0;
                 }
-                s_codeMenuSkipped = 0;
 #endif
                 s_codeMenuOpen = false;
             }
@@ -94,8 +91,7 @@ namespace stub {
 #if !defined(TM_TEST_TELEMETRY) || (TM_TEST_TELEMETRY != 0)
         if (s_calls == 120)
         {
-            TM_LOG("render hook: call 120, frame counter %u, scene %s\n",
-                   game::frameCounter(), game::sceneName());
+            TM_LOG("render hook: call 120, frame counter %u, scene %s\n", game::frameCounter(), scene);
         }
 #endif
 #ifdef TM_PERF
@@ -103,17 +99,12 @@ namespace stub {
 #endif
     }
 
-    static asm void renderEntry()
+    asm void renderEntry()
     {
         nofralloc
         lis r12, tmRenderHookBody@h
         ori r12, r12, tmRenderHookBody@l
         b tmPreservingCall
-    }
-
-    bool installRenderHook()
-    {
-        return hook::installInline(kRenderSite, renderEntry);
     }
 }
 }
