@@ -533,7 +533,7 @@ namespace extra {
 
         // Pass 1: all quads (equal cell heights bh / count, seam-centered 2px dividers).
         const float cellH = bh / i2f(count);
-        drawSmokedPlate(b.x0, b.y0, bw, bh, fadeRgba(0x0C0E14D8u, alpha));
+        drawSmokedPlate(b.x0, b.y0, bw, bh, fadeRgba(0x10101090u, alpha));
         for (int i = 1; i < count; i++)
         {
             float seamY = b.y0 + i2f(i) * cellH;
@@ -551,7 +551,7 @@ namespace extra {
             float blockTop = cellTop + (cellH - kBlockH) * 0.5f;
             if (rows[i].label != NULL && rows[i].label[0] != '\0')
             {
-                drawShadowCapCenterAlpha(cx, blockTop, rows[i].label, 0xD8DCE4FFu, kLabelCap, maxW, alpha);
+                drawShadowCapCenterAlpha(cx, blockTop, rows[i].label, kHudTextLabel, kLabelCap, maxW, alpha);
             }
             if (rows[i].value != NULL && rows[i].value[0] != '\0')
             {
