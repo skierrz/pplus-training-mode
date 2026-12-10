@@ -265,15 +265,50 @@ namespace savestate {
     {
         ftEntryManager* entries = g_ftEntryManager;
         ftEntry* entry = game::isRam(entries) ? entries->getEntity(ref.entryId) : NULL;
-        if (!game::isRam(entry) || entry->m_activeInstanceIndex != 0)
+        if (!game::isRam(entry))
+        {
+            return true;
+        }
+        int active = entry->m_activeInstanceIndex;
+        if (active < 0 || active >= 4)
+        {
+            return true;
+        }
+        int kind = static_cast<int>(entry->m_instances[active].m_kind);
+        // Timed Final Smash forms (Giga Bowser 0x30, Wario-Man 0x31) remain
+        // blocked when entered mid-match; steady-state CSS picks (active == 0)
+        // and steady-state Zelda/Sheik or Samus/ZSS forms (active == 1) are allowed.
+        if (active != 0 && (kind == 0x30 || kind == 0x31))
+        {
+            return true;
+        }
+        if (entry->m_instances[active].m_fighter != ref.fighter || !game::isRam(ref.fighter))
         {
             return true;
         }
         Fighter* f[2] = {ref.fighter, ref.partner};
         for (int i = 0; i < 2; i++)
         {
-            const soModuleEnumeration* m = f[i] != NULL ? game::fighterModules(f[i]) : NULL;
-            if (m != NULL && game::fighterStatus(m) == game::kStatusFinal)
+            if (f[i] == NULL)
+            {
+                continue;
+            }
+            const soModuleEnumeration* m = game::fighterModules(f[i]);
+            if (m == NULL)
+            {
+                if (i == 0)
+                {
+                    return true;
+                }
+                continue;
+            }
+            int st = game::fighterStatus(m);
+            if (st < 0 || st == game::kStatusFinal)
+            {
+                return true;
+            }
+            // Refuse mid-transform Zelda/Sheik Down-B before instance swap settles.
+            if (i == 0 && (kind == 0x0D || kind == 0x0E) && st == game::kStatusSpecialLw)
             {
                 return true;
             }
