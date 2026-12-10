@@ -116,6 +116,7 @@ namespace game {
         u8 pendingTakeoverTicks;
         u8 pendingTakeoverTarget;
         u8 pendingTakeoverPort;
+        bool desyncWasOpen;
         u32 desyncPrevBtns;
 #endif
     };
@@ -482,7 +483,11 @@ namespace game {
         {
             s_net->core.extSourceSubKind = static_cast<u8>(replay::kSrcSdBrep);
             s_net->core.totalFrames = extra::brepPlayerTotalFrames();
-            if (extra::brepPlayerTakeoverAtLaunch() == 0u || main::settings().controls.replayTakeover == 0)
+            if (extra::brepPlayerTakeoverAtLaunch() == 0u)
+            {
+                main::settings().controls.replayTakeover = 0u;
+            }
+            if (main::settings().controls.replayTakeover == 0)
             {
                 s_net->core.hudHidden = 1u;
             }
@@ -1114,6 +1119,11 @@ namespace game {
         ReplayTakeoverCore& core = s_net->core;
         if (core.sourceKind != kReplaySrcExternalBridge)
         {
+            if (core.pendingSave != 0u)
+            {
+                playMenuSound(kSoundError);
+                return;
+            }
             FighterRef refs[kMaxFighters];
             int fighterCount = listFighters(refs, kMaxFighters);
             if (!replaySavestateAllowed(core, fighterCount))
@@ -1985,6 +1995,13 @@ namespace game {
                 else if (pads[p].m_stickX > 40) c |= kPadDRight;
                 curAll |= c;
             }
+            if (!s_net->desyncWasOpen)
+            {
+                s_net->desyncWasOpen = true;
+                s_net->desyncPrevBtns = curAll;
+                swallowAllPads(pads);
+                return;
+            }
             u32 edge = curAll & ~s_net->desyncPrevBtns;
             s_net->desyncPrevBtns = curAll;
             up = (edge & kPadDUp) != 0u;
@@ -1998,12 +2015,14 @@ namespace game {
             swallowAllPads(pads);
             if (dcmd == kReplayDesyncCmdContinue)
             {
+                s_net->desyncWasOpen = false;
                 latchModalCloseRelease(preBtns, pads);
                 setModalFreeze(false);
                 playMenuSound(kSoundConfirm);
             }
             else if (dcmd == kReplayDesyncCmdExit)
             {
+                s_net->desyncWasOpen = false;
                 playMenuSound(kSoundBack);
                 replayExitToVault();
             }
@@ -2013,6 +2032,7 @@ namespace game {
             }
             return;
         }
+        s_net->desyncWasOpen = false;
         s_net->desyncPrevBtns = 0u;
         pollExternalBridge(match);
         FighterRef refs[kMaxFighters];
@@ -2496,7 +2516,10 @@ namespace game {
                 core.slice.playCursor = 0u;
             }
 #ifdef __MWERKS__
-            syncAiFlagsForMode(core.targetPlayer, static_cast<ReplayOpponentMode>(core.opponentMode));
+            if (core.phase == kReplayActive)
+            {
+                syncAiFlagsForMode(core.targetPlayer, static_cast<ReplayOpponentMode>(core.opponentMode));
+            }
 #endif
         }
         core.keyframes.prerollFrames = prerollFrames;

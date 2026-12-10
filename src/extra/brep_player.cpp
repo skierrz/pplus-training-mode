@@ -43,6 +43,7 @@ namespace extra {
             bool irqHeld;
             bool injectedValid;
             bool wasFrozen;
+            bool crcSuppressed;
             int savedIrq;
             u32 curReplayIdx;
             u32 preStepFc;
@@ -1087,7 +1088,8 @@ namespace extra {
             return;
         }
         s_bp->injectedValid = false;
-        if (core.modal.desyncIgnored != 0u || core.modal.desyncOpen != 0u)
+        if (s_bp->crcSuppressed || core.phase != game::kReplayWatching || core.modal.desyncIgnored != 0u
+            || core.modal.desyncOpen != 0u)
         {
             return;
         }
@@ -1166,9 +1168,39 @@ namespace extra {
         if (s_bp == NULL) return false;
         s_bp->eofReached = false;
         s_bp->wasFrozen = false;
+        s_bp->injectedValid = false;
+        s_bp->crcSuppressed = true;
         s_bp->curReplayIdx = replayIdx;
         s_bp->chunkLoaded = false;
-        return loadFrmsChunkAt(s_bp, fileOff) && ensureReplayIdxLoaded(s_bp, replayIdx);
+        if (!loadFrmsChunkAt(s_bp, fileOff) || !ensureReplayIdxLoaded(s_bp, replayIdx))
+        {
+            return false;
+        }
+        // If we restored mid-pass (after onBeforeUpdateGame already swapped pads for the
+        // pre-rewind timeline), re-inject the restored frame's pads immediately so frame 0
+        // after savestate restore does not consume stale pre-rewind inputs.
+        if (s_bp->padsSwapped)
+        {
+            u8 framePads[4][brep::kPadBytes];
+            u32 local = replayIdx - s_bp->chunkHdr.firstFrame;
+            for (int p = 0; p < 4; p++)
+            {
+                if (s_bp->chunkPortBase[p] != 0u)
+                {
+                    memcpy(framePads[p], s_bp->rawBuf + s_bp->chunkPortBase[p] + local * brep::kPadBytes,
+                           brep::kPadBytes);
+                }
+                else
+                {
+                    memset(framePads[p], 0, brep::kPadBytes);
+                    framePads[p][0x38] = 0xFFu;
+                }
+            }
+            injectFourPads(framePads);
+            memcpy(s_bp->injectedRawPads, reinterpret_cast<const void*>(addrs::dol::kPadGcBuffers),
+                   sizeof(s_bp->injectedRawPads));
+        }
+        return true;
 #else
         (void)fileOff;
         (void)replayIdx;
