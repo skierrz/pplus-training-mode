@@ -146,11 +146,11 @@ MAIN_BUDGET ?= 292832
 # select (293,728 B free in OverlayMenu) and Vault Replays scReplay
 # (217,664 B free in OverlayMenu alongside mod6+mod7; match is not loaded).
 MENU_BUDGET ?= 143360
-# Core extra module (HUD/DI/Overlays/Replay/VS): loaded into PokemonResource
-# (1,024 KiB; leaves >= 640 KiB free for sqReplay preloaded Pokemon > 636.5 KiB
-# empirical floor) and fits in AssistFigureResource (409.6 KiB) for Offline VS
-# when Poke Balls are on.
-EXTRA_BUDGET ?= 393216
+# Core extra module (HUD/DI/Replay/VS): loaded into PokemonResource (1,024 KiB;
+# leaves >= 646 KiB free for sqReplay preloaded Pokemon, strictly above the
+# ~643-645 KiB ceiling measured on Vault replays) and fits in AssistFigureResource
+# (409.6 KiB) for Offline VS when Poke Balls are on.
+EXTRA_BUDGET ?= 387072
 # Training-only extra2 module (curated modes, drills, scenarios, Item Training,
 # tech/mechanics/RNG): co-located in PokemonResource (1,024 KiB) after extra
 # strictly in Training Mode (AssistFigureResource fallback on custom modpacks),
@@ -183,11 +183,10 @@ INFO_EXTRA_SRCS := src/main/ui/info_display.cpp src/main/game/status_names.cpp s
                    src/main/game/ready_go_skip.cpp \
                    src/main/storage/recording_file.cpp src/main/cpu/script_source.cpp \
                    src/main/game/replay_takeover.cpp \
-                   src/main/game/overlays.cpp \
                    src/main/record/slots.cpp
 EXTRA2_MAIN_SRCS := src/main/lab_menu_driver.cpp src/main/record/hud.cpp src/main/ui/settings_modal.cpp \
                     src/main/game/code_menu.cpp src/main/game/training_damage.cpp \
-                    src/main/savestate/snapshot_tms.cpp
+                    src/main/game/overlays.cpp src/main/savestate/snapshot_tms.cpp
 MAIN_MOVED_SRCS :=
 MAIN_SRCS   := $(filter-out $(INFO_EXTRA_SRCS) $(EXTRA2_MAIN_SRCS),$(sort $(call rwildcard,src/main,*.cpp))) $(MAIN_MOVED_SRCS) \
                $(filter-out src/shared/per_char_bests.cpp,$(SHARED_SRCS)) src/shared/game/menu_sound.cpp
