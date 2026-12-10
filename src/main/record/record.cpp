@@ -1125,7 +1125,7 @@ namespace record {
             else if (rule == kAutoCounter)
             {
                 int st = cpuStatus();
-                restore = c.counter || game::outOfPlay(st, false) || st == game::kStatusCliffWait;
+                restore = c.counter || game::outOfPlay(st, false);
             }
             if (restore || s_restoreTimer > 0)
             {
