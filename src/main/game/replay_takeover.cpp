@@ -1942,11 +1942,13 @@ namespace game {
                     s_net->swallowGameOnce = false;
                     if (core.sourceKind != kReplaySrcSdBrep || core.phase != kReplayWatching)
                     {
+                        s_net->swallowFighterMask = 0xFFu;
                         swallowAllPads(pads);
                     }
                 }
                 else
                 {
+                    s_net->swallowFighterMask = 0u;
                     if (core.phase == kReplayWatching)
                     {
                         // Only strip kPadsGame in native sqReplay where ipKeyRecorder feeds fighters separately.
@@ -2014,7 +2016,6 @@ namespace game {
             return;
         }
 #ifdef __MWERKS__
-        s_net->swallowFighterMask = 0u;
         if (s_net->exitVaultPhase != 0u && pads != NULL)
         {
             u8 ep = s_net->exitVaultPort < iface::kPadCount ? s_net->exitVaultPort : 0u;

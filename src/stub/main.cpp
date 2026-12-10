@@ -4,6 +4,7 @@
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <OS/OSCache.h>
 #include <OS/OSError.h>
 #include <sy_core.h>
 
@@ -76,6 +77,7 @@ namespace stub {
         game::initMem2End();
         const Syringe::PluginMeta* meta = reinterpret_cast<const Syringe::PluginMeta*>(&kMetaPod);
         replay::BootToken* bootTok = reinterpret_cast<replay::BootToken*>(addrs::os::kExternalReplayBootToken);
+        DCFlushRange(bootTok, sizeof(*bootTok));
         bool extPlaybackBoot = replay::bridgeBootTokenValid(bootTok);
         if (policy::isNetplay() && !extPlaybackBoot)
         {
@@ -84,10 +86,13 @@ namespace stub {
         }
         u8* block = dispatch::table().services.settings();
         replay::bridgeInit(block);
-        u32 bridgeAddr = reinterpret_cast<u32>(replay::bridgeIn(block));
+        replay::ExternalReplayBridge* ext = replay::bridgeIn(block);
+        DCFlushRange(ext, sizeof(*ext));
+        u32 bridgeAddr = reinterpret_cast<u32>(ext);
         if (extPlaybackBoot)
         {
             bootTok->bridgePtr = bridgeAddr;
+            DCFlushRange(bootTok, sizeof(*bootTok));
         }
         TM_LOG("v" TM_VERSION " loaded%s (TMRB %08x)\n", extPlaybackBoot ? " [ext-playback]" : "", bridgeAddr);
         if (installSceneHooks() && installRenderHook() && installPadHooks())

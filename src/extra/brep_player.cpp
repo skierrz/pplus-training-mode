@@ -62,6 +62,7 @@ namespace extra {
             bool chunkLoaded;
             u8 countdownPads[4][brep::kPadBytes];
             u8 savedRawPads[8 * brep::kPadBytes];
+            u8 liveRawPadsSnap[8 * brep::kPadBytes];
             u8 injectedRawPads[8 * brep::kPadBytes];
             u8 savedSysPads[8 * brep::kPadBytes];
             brep::InflateWork inflateWork;
@@ -1069,9 +1070,19 @@ namespace extra {
     const gfPadStatus* brepPlayerLivePads()
     {
 #ifdef __MWERKS__
-        if (s_bp != NULL && s_bp->padsSwapped)
+        if (s_bp != NULL)
         {
-            return reinterpret_cast<const gfPadStatus*>(s_bp->savedRawPads);
+            BOOL irq = OSDisableInterrupts();
+            bool swapped = s_bp->padsSwapped;
+            if (swapped)
+            {
+                memcpy(s_bp->liveRawPadsSnap, s_bp->savedRawPads, sizeof(s_bp->liveRawPadsSnap));
+            }
+            OSRestoreInterrupts(irq);
+            if (swapped)
+            {
+                return reinterpret_cast<const gfPadStatus*>(s_bp->liveRawPadsSnap);
+            }
         }
 #endif
         return NULL;
