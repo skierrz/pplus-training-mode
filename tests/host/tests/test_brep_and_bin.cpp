@@ -525,6 +525,49 @@ TEST(brep_and_bin, info_setp_json_tasks_and_sd_brep_bridge)
     CHECK_EQ(1u, setp.hasStartPos);
     CHECK_EQ(2u, setp.syncStartPos[0]);
 
+    // SETP without match_setup recovers stageKind from init[0x12..0x13] and
+    // players + 12-byte GC layouts from setup_key without crashing StageFiles.
+    {
+        u8 key[457];
+        memset(key, 0, sizeof(key));
+        key[0x12] = 0x00u;
+        key[0x13] = 0x2Du;
+        key[0x20] = 0x00u; key[0x21] = 0x00u; key[0x22] = 0x04u; key[0x23] = 0x02u; // P1 Mario c2
+        key[0x24] = 0x07u; key[0x25] = 0x00u; key[0x26] = 0x04u; key[0x27] = 0x01u; // P2 Fox c1
+        key[0x28] = 0x3Eu; key[0x29] = 0x03u;
+        key[0x2C] = 0x3Eu; key[0x2D] = 0x03u;
+        key[0x30] = 0x03u; key[0x3B] = 0x80u; // P1 GC layout byte 0 + byte 11
+        key[0x3C] = 0x04u; key[0x47] = 0x00u; // P2 GC layout byte 0 + tap-jump off
+        brep::SetupKeyInfo sk;
+        CHECK(brep::parseSetupKey(key, sizeof(key), 81u, sk));
+        brep::SetpData bare;
+        memset(&bare, 0, sizeof(bare));
+        bare.hasInit = 1u;
+        bare.init[0x12] = 0x00u;
+        bare.init[0x13] = 0x2Du;
+        bare.ports = 0x03u;
+        bare.hasSetupKey = 1u;
+        bare.setupKeyLen = sizeof(key);
+        memcpy(bare.setupKey, key, sizeof(key));
+        brep::fillMissingSetupFromKey(sk, bare);
+        CHECK_EQ(0x2Du, bare.stageKind);
+        CHECK_EQ(1u, bare.players[0].present);
+        CHECK_EQ(0x00u, bare.players[0].charKind);
+        CHECK_EQ(2u, bare.players[0].costume);
+        CHECK_EQ(2u, bare.players[0].hasPortValues);
+        CHECK_EQ(1u, bare.players[1].present);
+        CHECK_EQ(0x07u, bare.players[1].charKind);
+        CHECK_EQ(0u, bare.players[2].present);
+        u8 defLay[brep::kPadLayoutBytes];
+        memset(defLay, 0x05u, sizeof(defLay));
+        u8 outLay[brep::kPadLayoutBytes];
+        brep::sanitizeGcLayoutOnly(bare.players[0].portValues + 0x0Cu, defLay, outLay);
+        CHECK_EQ(0x03u, outLay[0]);
+        CHECK_EQ(0x80u, outLay[0x0B]);
+        CHECK_EQ(0x05u, outLay[0x1F]); // Wii tail untouched
+        CHECK_EQ(0x05u, outLay[0x2C]);
+    }
+
     TaskWalkAccum accum;
     memset(&accum, 0, sizeof(accum));
     CHECK(brep::walkSetpTasks(setpJson, static_cast<u32>(n), onTestTask, onTestListEnd, &accum));

@@ -516,6 +516,68 @@ namespace brep {
         }
     }
 
+    static inline void sanitizeGcLayoutOnly(const u8 gcLayout[12],
+                                            const u8 defaultLayout[kPadLayoutBytes],
+                                            u8 outLayout[kPadLayoutBytes])
+    {
+        memcpy(outLayout, defaultLayout, kPadLayoutBytes);
+        for (u32 k = 0u; k < 12u; k++)
+        {
+            u8 v = gcLayout[k];
+            if (k == 0x0Bu)
+            {
+                outLayout[k] = static_cast<u8>(v & 0xF0u);
+            }
+            else
+            {
+                outLayout[k] = (v <= 0x0Eu) ? v : defaultLayout[k];
+            }
+        }
+    }
+
+    // Populates stageKind and missing player slots from SETP.init + SETP.setup_key
+    // for `.brep` files recorded without a room `match_setup` block (sets
+    // `hasPortValues = 2` to indicate the 12-byte GC layout slice at +0x0C).
+    static inline void fillMissingSetupFromKey(const SetupKeyInfo& skInfo, SetpData& setp)
+    {
+        if (setp.stageKind == 0u && setp.hasInit != 0u)
+        {
+            setp.stageKind = readBe16(setp.init + 0x12u);
+        }
+        u32 pStride = skInfo.isTeams != 0u ? 5u : 4u;
+        u32 cfgBase = 0x20u + 4u * pStride;
+        for (int i = 0; i < 4; i++)
+        {
+            if (setp.players[i].present != 0u)
+            {
+                continue;
+            }
+            const u8* kp = setp.setupKey + 0x20u + static_cast<u32>(i) * pStride;
+            if ((setp.ports & (1u << i)) == 0u || kp[0] >= 0x3Eu || kp[1] > 1u)
+            {
+                continue;
+            }
+            SetpPlayer& pl = setp.players[i];
+            pl.present = 1u;
+            pl.charKind = kp[0];
+            pl.costume = static_cast<u8>(kp[3] & 0x1Fu);
+            pl.altFlags = static_cast<u8>(kp[3] & 0xC0u);
+            pl.team = (skInfo.isTeams != 0u) ? kp[4] : 0xFFu;
+            if (cfgBase + 52u <= setp.setupKeyLen)
+            {
+                memset(pl.portValues, 0, sizeof(pl.portValues));
+                pl.portValues[0] = 1u;
+                memcpy(pl.portValues + 0x0Cu, setp.setupKey + cfgBase + static_cast<u32>(i) * 12u, 12u);
+                u8 padByte = setp.setupKey[cfgBase + 48u + static_cast<u32>(i)];
+                if (padByte >= 4u && padByte < 8u)
+                {
+                    pl.portValues[0x3Bu] = 1u;
+                }
+                pl.hasPortValues = 2u;
+            }
+        }
+    }
+
     static inline void buildCountdownSlots(u8 ports, const u16 holds[4], u8 outPads[4][kPadBytes])
     {
         memset(outPads, 0, 4u * kPadBytes);
@@ -1372,6 +1434,10 @@ namespace brep {
             if (c.p < c.end && *c.p == '}')
             {
                 c.p++;
+                if (out.hasInit != 0u && out.stageKind == 0u)
+                {
+                    out.stageKind = readBe16(out.init + 0x12u);
+                }
                 return out.hasInit != 0u && out.hasSetupKey != 0u && out.ports != 0u && (out.ports & ~0x0Fu) == 0u;
             }
             if (!first && !jsonConsumeChar(c, ',')) return false;
