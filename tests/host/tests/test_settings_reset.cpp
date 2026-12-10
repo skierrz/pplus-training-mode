@@ -15,7 +15,7 @@
 #include "main/ui/lab_menu.h"
 #include "main/ui/menu.h"
 #include "main/ui/osd_place.h"
-#include "main/ui/pages/alter_inputs.h"
+#include "main/ui/pages/frame_editor.h"
 #include "main/ui/pages/pages.h"
 #include "main/ui/pages/scenarios.h"
 #include "main/ui/suggested_osds.h"
@@ -43,7 +43,7 @@ namespace {
     void populateValidScratch(u8 out[ui::kScratchBytes])
     {
         memset(ui::menuScratch(), 0, ui::kScratchBytes);
-        ui::pages::AlterCopy* alter = reinterpret_cast<ui::pages::AlterCopy*>(ui::menuScratch());
+        ui::pages::FrameEditCopy* alter = reinterpret_cast<ui::pages::FrameEditCopy*>(ui::menuScratch());
         alter->frame = 15;
         alter->axis[0] = 40;
         alter->button[0] = 1;
@@ -505,8 +505,8 @@ TEST(settings_reset, reset_settings_page_resets_only_target_page)
     main::settings() = dirty;
     u8 scratchBefore[ui::kScratchBytes];
     populateValidScratch(scratchBefore);
-    CHECK(main::resetSettingsPage(ui::pages::P_ALTER_INPUTS));
-    CHECK_BYTES("P_ALTER_INPUTS leaves Settings untouched", &dirty, &main::settings(), sizeof(Settings));
+    CHECK(main::resetSettingsPage(ui::pages::P_FRAME_EDITOR));
+    CHECK_BYTES("P_FRAME_EDITOR leaves Settings untouched", &dirty, &main::settings(), sizeof(Settings));
     CHECK(memcmp(scratchBefore, ui::menuScratch(), sizeof(scratchBefore)) == 0);
 
     // Out-of-range pages return false with zero mutations (even on out-of-range fields).
@@ -585,7 +585,7 @@ TEST(settings_reset, reset_settings_option_resets_single_row_and_preserves_sibli
     CHECK(!main::resetSettingsOption(ui::pages::P_GENERAL, 10));   // Return to Mode Select (kKindFunc)
     CHECK(!main::resetSettingsOption(ui::pages::P_DISPLAY, 2));    // DI Display (kFlagScratch)
     CHECK(!main::resetSettingsOption(ui::pages::P_SCENARIOS, 0));  // kFlagScratch
-    CHECK(!main::resetSettingsOption(ui::pages::P_ALTER_INPUTS, 0));
+    CHECK(!main::resetSettingsOption(ui::pages::P_FRAME_EDITOR, 0));
     CHECK(!main::resetSettingsOption(ui::pages::P_FIGHTER_SWAP, 0));
     CHECK(!main::resetSettingsOption(-1, 0));
     CHECK(!main::resetSettingsOption(ui::pages::P_COUNT, 0));

@@ -20,7 +20,7 @@
 #include "main/storage/storage.h"
 #include "main/ui/lab_menu.h"
 #include "main/ui/menu.h"
-#include "main/ui/pages/alter_inputs.h"
+#include "main/ui/pages/frame_editor.h"
 #include "main/ui/pages/fighter_swap.h"
 #include "main/ui/pages/olimar.h"
 #include "main/ui/pages/pages.h"
@@ -639,7 +639,7 @@ TEST(olimar_lab, menu_scratch_regions_are_disjoint_and_olimar_preserves_btt_and_
         u32 size;
     };
     const Region regions[] = {
-        {"AlterCopy", 0u, static_cast<u32>(sizeof(ui::pages::AlterCopy))},
+        {"FrameEditCopy", 0u, static_cast<u32>(sizeof(ui::pages::FrameEditCopy))},
         {"FighterSwap", ui::pages::kFighterSwapScratchOffset, static_cast<u32>(sizeof(ui::pages::FighterSwapMenuState))},
         {"ShieldSize", ui::kShieldSizeScratchOffset, 1u},
         {"CtrlBy", ui::kCtrlByScratchOffset, 1u},

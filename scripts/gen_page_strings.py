@@ -1203,7 +1203,7 @@ def _emit_color_overlays(
 
     lines = [
         "#ifdef TM_PAGE_GEN_COLOR_OVERLAYS",
-        "    extern Page kHmnOverlays = {NULL, NULL, 0, {0, 0, 0}};",
+        "    extern Page kP1Overlays = {NULL, NULL, 0, {0, 0, 0}};",
         "    extern Page kCpuOverlays = {NULL, NULL, 0, {0, 0, 0}};",
         "",
         "    Option* initOverlayPages(Option* buf)",
@@ -1233,8 +1233,8 @@ def _emit_color_overlays(
         f"            c.onChange = i == 0 ? {cpu[0].on_change} : {cpu[1].on_change};",
         "            if (pageStringsReady()) { while (*nm++ != '\\0') {} }",
         "        }",
-        "        kHmnOverlays.options = buf;",
-        f"        kHmnOverlays.count = {n};",
+        "        kP1Overlays.options = buf;",
+        f"        kP1Overlays.count = {n};",
         f"        kCpuOverlays.options = buf + {n};",
         f"        kCpuOverlays.count = {n};",
         "        return buf + kOverlayRowCount;",
@@ -1269,7 +1269,7 @@ def _emit_info_display(
 
     lines = [
         "#ifdef TM_PAGE_GEN_INFO_DISPLAY",
-        "    extern Page kHmnInfo = {NULL, NULL, 0, {0, 0, 0}};",
+        "    extern Page kP1Info = {NULL, NULL, 0, {0, 0, 0}};",
         "    extern Page kCpuInfo = {NULL, NULL, 0, {0, 0, 0}};",
         "",
         "    Option* initInfoPages(Option* buf)",
@@ -1299,8 +1299,8 @@ def _emit_info_display(
         "            c.enabled = NULL;",
         "            if (pageStringsReady()) { while (*nm++ != '\\0') {} }",
         "        }",
-        "        kHmnInfo.options = buf;",
-        f"        kHmnInfo.count = {n};",
+        "        kP1Info.options = buf;",
+        f"        kP1Info.count = {n};",
         f"        kCpuInfo.options = buf + {n};",
         f"        kCpuInfo.count = {n};",
         "        return buf + kInfoRowCount;",
@@ -1310,7 +1310,7 @@ def _emit_info_display(
     return lines, 2 * n
 
 
-def _emit_slot_chances(
+def _emit_slot_odds(
     arrays: dict[str, list[ParsedRow]],
     local_labels: dict[str, LabelTable],
     pool: StringPool,
@@ -1318,11 +1318,11 @@ def _emit_slot_chances(
     rows = arrays["kRows"]
     n = len(rows)
     if n != 14:
-        raise ValueError(f"slot_chances.cpp: expected 14 rows (Player + 12 slots + Equalize), got {n}")
+        raise ValueError(f"slot_odds.cpp: expected 14 rows (Player + 12 slots + Equalize), got {n}")
     for i in range(12):
         want_h = f"TM_FIELD(recording.hmnChance[{i}])" if i < 6 else f"TM_FIELD(recording.hmnChanceExt[{i - 6}])"
         if rows[1 + i].offset != want_h:
-            raise ValueError(f"slot_chances.cpp: slot {i} offset mismatch ({rows[1 + i].offset} vs {want_h})")
+            raise ValueError(f"slot_odds.cpp: slot {i} offset mismatch ({rows[1 + i].offset} vs {want_h})")
 
     pool.add("sc_names", _pack_strings([r.name for r in rows]))
     fmt_sym = pool.intern_literal(_eval_tm_l_arg(rows[1].data))
@@ -1330,10 +1330,10 @@ def _emit_slot_chances(
     gates = ", ".join(r.enabled for r in rows[1:13])
 
     lines = [
-        "#ifdef TM_PAGE_GEN_SLOT_CHANCES",
-        "    extern Page kSlotChances = {NULL, NULL, 0, {0, 0, 0}};",
+        "#ifdef TM_PAGE_GEN_SLOT_ODDS",
+        "    extern Page kSlotOdds = {NULL, NULL, 0, {0, 0, 0}};",
         "",
-        "    Option* initSlotChancesPages(Option* buf)",
+        "    Option* initSlotOddsPages(Option* buf)",
         "    {",
         "        static bool (*const kGates[12])() = {" + gates + "};",
         "        const char* nm = pageStr(kPs_sc_names);",
@@ -1376,10 +1376,10 @@ def _emit_slot_chances(
         f"        buf[13].onChange = {rows[13].on_change};",
         f"        buf[13].enabled = {rows[13].enabled};",
         "        s_slotChanceRows = buf;",
-        "        syncSlotChancesSide();",
-        "        kSlotChances.options = buf;",
-        f"        kSlotChances.count = {n};",
-        "        return buf + kSlotChancesRowCount;",
+        "        syncSlotOddsSide();",
+        "        kSlotOdds.options = buf;",
+        f"        kSlotOdds.count = {n};",
+        "        return buf + kSlotOddsRowCount;",
         "    }",
         "#endif",
     ]
@@ -1594,9 +1594,9 @@ def generate() -> tuple[str, str, str, int, int, int]:
         ("recording.cpp", "rec", "kRecordingRowCount"),
         ("general.cpp", "gen", "kGeneralRowCount"),
         ("controls.cpp", "ctrl", "kControlsRowCount"),
-        ("alter_inputs.cpp", "alt", "kAlterInputsRowCount"),
-        ("slot_management.cpp", "sm", "kSlotManagementRowCount"),
-        ("slot_chances.cpp", "sc", "kSlotChancesRowCount"),
+        ("frame_editor.cpp", "alt", "kFrameEditorRowCount"),
+        ("recording_slots.cpp", "sm", "kRecordingSlotsRowCount"),
+        ("slot_odds.cpp", "sc", "kSlotOddsRowCount"),
         ("advanced_counter.cpp", "ac", "kAdvCounterRowCount"),
     ]
 
@@ -1649,8 +1649,8 @@ def generate() -> tuple[str, str, str, int, int, int]:
     standard_configs = [
         ("general.cpp", "TM_PAGE_GEN_GENERAL", "initGeneralPage", "kGeneralRowCount", "gen_names", None, None),
         ("advanced_counter.cpp", "TM_PAGE_GEN_ADVANCED_COUNTER", "initAdvancedCounterPage", "kAdvCounterRowCount", "ac_names", None, None),
-        ("alter_inputs.cpp", "TM_PAGE_GEN_ALTER_INPUTS", "initAlterInputsPage", "kAlterInputsRowCount", "alt_names", ["s_alterRows = buf;"], None),
-        ("slot_management.cpp", "TM_PAGE_GEN_SLOT_MANAGEMENT", "initSlotManagementPage", "kSlotManagementRowCount", "sm_names", None, None),
+        ("frame_editor.cpp", "TM_PAGE_GEN_FRAME_EDITOR", "initFrameEditorPage", "kFrameEditorRowCount", "alt_names", ["s_alterRows = buf;"], None),
+        ("recording_slots.cpp", "TM_PAGE_GEN_RECORDING_SLOTS", "initRecordingSlotsPage", "kRecordingSlotsRowCount", "sm_names", None, None),
         ("olimar.cpp", "TM_PAGE_GEN_OLIMAR", "initOlimarPage", "kOlimarRowCount", "oli_names", None, None),
         ("scenarios.cpp", "TM_PAGE_GEN_SCENARIOS", "initScenariosPage", "kScenariosRowCount", "scen_names", None, None),
         ("display_options.cpp", "TM_PAGE_GEN_DISPLAY_OPTIONS", "initDisplayPages", "kDisplayRowCount", "disp_names", None, None),
@@ -1705,10 +1705,10 @@ def generate() -> tuple[str, str, str, int, int, int]:
     row_counts.append(("kInfoRowCount", info_cnt))
     spec_blocks.append(info_lines)
 
-    sc_lines, sc_cnt = _emit_slot_chances(
-        arrays_by_file["slot_chances.cpp"], local_labels_by_file["slot_chances.cpp"], pool
+    sc_lines, sc_cnt = _emit_slot_odds(
+        arrays_by_file["slot_odds.cpp"], local_labels_by_file["slot_odds.cpp"], pool
     )
-    row_counts.append(("kSlotChancesRowCount", sc_cnt))
+    row_counts.append(("kSlotOddsRowCount", sc_cnt))
     spec_blocks.append(sc_lines)
 
     cpu_lines, cpu_cnt = _emit_cpu_options(

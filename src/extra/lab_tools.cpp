@@ -1,4 +1,4 @@
-// Alter Inputs (lab_tools.h): writes a row's changed value into the managed
+// Frame Editor (lab_tools.h): writes a row's changed value into the managed
 // recording slot.
 #include "extra/lab_tools.h"
 
@@ -8,15 +8,15 @@
 #include "main/record/record.h"
 #include "main/record/slots.h"
 #include "main/settings.h"
-#include "main/ui/pages/alter_inputs.h"
+#include "main/ui/pages/frame_editor.h"
 #include "shared/log.h"
 #include "shared/math_util.h"
 
 namespace tm {
 namespace extra {
-    // ---- Alter Inputs ------------------------------------------------------
+    // ---- Frame Editor ------------------------------------------------------
 
-    // The rows (ui/pages/alter_inputs.cpp) show one frame of the managed
+    // The rows (ui/pages/frame_editor.cpp) show one frame of the managed
     // slot as stored; a change goes straight into the slot in its format
     // (record/slots.h) for the next playback. Only the value a row changed is
     // rewritten: other values and the bits no row shows stay exact.
@@ -28,14 +28,14 @@ namespace extra {
 
     // The rows' axes are the Input's six floats from x on, in their order.
     TM_STATIC_ASSERT(offsetof(record::Input, r) == offsetof(record::Input, x) + 20, tm_input_floats_in_a_row);
-    static const float kScale[ui::pages::kAlterAxes] = {80.0f, 80.0f, 80.0f, 80.0f, 150.0f, 150.0f};
+    static const float kScale[ui::pages::kFrameEditAxes] = {80.0f, 80.0f, 80.0f, 80.0f, 150.0f, 150.0f};
     // aiInput button bits (ipPadButton, ip/input.h). Clearing the side
     // taunt also clears its direction (0x2000 left, 0x4000 right).
-    static const u16 kButtonBits[ui::pages::kAlterButtons] = {0x1, 0x2, 0x4, 0x8, 0x20, 0x100, 0x400, 0x800, 0x1000};
+    static const u16 kButtonBits[ui::pages::kFrameEditButtons] = {0x1, 0x2, 0x4, 0x8, 0x20, 0x100, 0x400, 0x800, 0x1000};
 
-    static ui::pages::AlterCopy& copy()
+    static ui::pages::FrameEditCopy& copy()
     {
-        return *reinterpret_cast<ui::pages::AlterCopy*>(ui::menuScratch());
+        return *reinterpret_cast<ui::pages::FrameEditCopy*>(ui::menuScratch());
     }
 
     static record::Slot* slot()
@@ -91,7 +91,7 @@ namespace extra {
     bool alterRow()
     {
         record::Slot* s = slot();
-        ui::Option* frame = ui::pages::alterFrameRow();
+        ui::Option* frame = ui::pages::frameEditorFrameRow();
         if (frame == NULL)
         {
             return false;
@@ -102,7 +102,7 @@ namespace extra {
             frame->max = 1;
             return false;
         }
-        ui::pages::AlterCopy& c = copy();
+        ui::pages::FrameEditCopy& c = copy();
         int lo = s->start + 1;
         // Option::min is u8 on Wii; cap at 255 here and enforce the exact
         // [s->start + 1, s->end] range below (and from the Frame row onChange).
@@ -116,11 +116,11 @@ namespace extra {
         c.frame = static_cast<u16>(c.frame <= s->start ? s->start + 1 : (c.frame > s->end ? s->end : c.frame));
         record::Input in;
         frameAt(*s, c.frame - 1, in);
-        for (int k = 0; k < ui::pages::kAlterAxes; k++)
+        for (int k = 0; k < ui::pages::kFrameEditAxes; k++)
         {
             c.axis[k] = static_cast<s16>(shown(&in.x, k));
         }
-        for (int k = 0; k < ui::pages::kAlterButtons; k++)
+        for (int k = 0; k < ui::pages::kFrameEditButtons; k++)
         {
             c.button[k] = (in.buttons & kButtonBits[k]) != 0;
         }
@@ -139,7 +139,7 @@ namespace extra {
         {
             return;
         }
-        const ui::pages::AlterCopy& c = copy();
+        const ui::pages::FrameEditCopy& c = copy();
         if (c.frame <= s->start || c.frame > s->end)
         {
             return;
@@ -149,7 +149,7 @@ namespace extra {
         frameAt(*s, t, in);
         float* axes = &in.x;
         bool analog = false;
-        for (int k = 0; k < ui::pages::kAlterAxes; k++)
+        for (int k = 0; k < ui::pages::kFrameEditAxes; k++)
         {
             if (shown(axes, k) != c.axis[k])
             {
@@ -157,7 +157,7 @@ namespace extra {
                 analog = analog || k >= kFirstAnalog;
             }
         }
-        for (int k = 0; k < ui::pages::kAlterButtons; k++)
+        for (int k = 0; k < ui::pages::kFrameEditButtons; k++)
         {
             if (((in.buttons & kButtonBits[k]) != 0) != (c.button[k] != 0))
             {

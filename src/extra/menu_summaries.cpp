@@ -288,7 +288,7 @@ namespace extra {
                 }
                 return activeOrOff(buf, cap, n, sumStr(0));
             }
-            else if (targetPageId == ui::pages::P_SLOTS || targetPageId == ui::pages::P_SLOT_CHANCES)
+            else if (targetPageId == ui::pages::P_SLOTS || targetPageId == ui::pages::P_SLOT_ODDS)
             {
                 int used = 0;
                 for (int side = 0; side < 2; side++)
@@ -369,13 +369,13 @@ namespace extra {
         {
             return summarizeEarlyPage(targetPageId, s, buf, cap);
         }
-        if (targetPageId == ui::pages::P_HMN_OVERLAYS || targetPageId == ui::pages::P_CPU_OVERLAYS)
+        if (targetPageId == ui::pages::P_P1_OVERLAYS || targetPageId == ui::pages::P_CPU_OVERLAYS)
         {
-            return summarizeOverlays(s.overlay[targetPageId - ui::pages::P_HMN_OVERLAYS], buf, cap);
+            return summarizeOverlays(s.overlay[targetPageId - ui::pages::P_P1_OVERLAYS], buf, cap);
         }
-        if (targetPageId == ui::pages::P_HMN_INFO || targetPageId == ui::pages::P_CPU_INFO)
+        if (targetPageId == ui::pages::P_P1_INFO || targetPageId == ui::pages::P_CPU_INFO)
         {
-            return summarizeInfo(s.info[targetPageId - ui::pages::P_HMN_INFO], buf, cap);
+            return summarizeInfo(s.info[targetPageId - ui::pages::P_P1_INFO], buf, cap);
         }
         if (targetPageId == ui::pages::P_CPU_COUNTERS)
         {

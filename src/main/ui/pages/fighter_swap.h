@@ -3,10 +3,10 @@
 #include <types.h>
 
 #include "main/ui/menu.h"
-#include "main/ui/pages/alter_inputs.h"
+#include "main/ui/pages/frame_editor.h"
 
 // Session-only Fighter Swap menu values, stored in ui::menuScratch() after
-// AlterCopy so they are never persisted to the SD card and never touch
+// FrameEditCopy so they are never persisted to the SD card and never touch
 // main::Settings.
 namespace tm {
 namespace ui {
@@ -26,7 +26,7 @@ namespace pages {
         u8 gridSavedCostume; // previous costume index for B-cancel restore
     };
 
-    TM_STATIC_ASSERT(kFighterSwapScratchOffset >= sizeof(AlterCopy),
+    TM_STATIC_ASSERT(kFighterSwapScratchOffset >= sizeof(FrameEditCopy),
                      tm_fighter_swap_scratch_after_alter_copy);
     TM_STATIC_ASSERT(kFighterSwapScratchOffset + sizeof(FighterSwapMenuState) <= kShieldSizeScratchOffset,
                      tm_fighter_swap_scratch_before_shield_size);

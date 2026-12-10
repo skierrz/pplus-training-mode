@@ -801,7 +801,7 @@ TEST(text_fit, lab_menu_pages)
                     state.depth = 2;
                     state.stack[0] = ui::pages::P_DISPLAY;
                     state.stack[1] = ui::pages::P_HUD_OVERLAYS;
-                    state.stack[2] = ui::pages::P_HMN_OVERLAYS;
+                    state.stack[2] = ui::pages::P_P1_OVERLAYS;
                     state.openStart = openStart != 0;
                     state.controllerType = ct;
                     canvas::clear();

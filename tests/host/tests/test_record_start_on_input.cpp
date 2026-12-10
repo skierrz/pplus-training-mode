@@ -15,7 +15,7 @@
 #include "main/record/start_input.h"
 #include "main/settings.h"
 #include "main/ui/menu.h"
-#include "main/ui/pages/alter_inputs.h"
+#include "main/ui/pages/frame_editor.h"
 #include "main/ui/pages/pages.h"
 
 using namespace tm;
@@ -435,9 +435,9 @@ TEST(record_slots, alter_inputs_frame_min_clamps_above_255)
     record::Slot* s = record::slotAt(0, 0);
     REQUIRE(s != NULL);
 
-    static const ui::Page* const kOnePage[1] = {&ui::pages::kAlterInputs};
+    static const ui::Page* const kOnePage[1] = {&ui::pages::kFrameEditor};
     static const ui::MenuDef kDef = {kOnePage, 1, alterTestValues, 0, NULL, NULL, 0, NULL};
-    ui::pages::AlterCopy& copy = *reinterpret_cast<ui::pages::AlterCopy*>(ui::menuScratch());
+    ui::pages::FrameEditCopy& copy = *reinterpret_cast<ui::pages::FrameEditCopy*>(ui::menuScratch());
 
     const int kStarts[2] = {255, 300};
     for (int tc = 0; tc < 2; tc++)
@@ -460,7 +460,7 @@ TEST(record_slots, alter_inputs_frame_min_clamps_above_255)
         ui::menuReset(kDef, state);
 
         REQUIRE(extra::alterRow());
-        ui::Option* frameRow = ui::pages::alterFrameRow();
+        ui::Option* frameRow = ui::pages::frameEditorFrameRow();
         REQUIRE(frameRow != NULL);
         CHECK_EQ(255, static_cast<int>(frameRow->min));
         CHECK_EQ(end, static_cast<int>(frameRow->max));
@@ -513,7 +513,7 @@ TEST(record_slots, alter_inputs_frame_min_clamps_above_255)
         CHECK_EQ(42, static_cast<int>(verify.x * 80.0f + 0.5f));
     }
 
-    if (ui::Option* frameRow = ui::pages::alterFrameRow())
+    if (ui::Option* frameRow = ui::pages::frameEditorFrameRow())
     {
         frameRow->min = 1;
         frameRow->max = 3600;

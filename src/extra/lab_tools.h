@@ -6,7 +6,7 @@
 // match module through its extra hooks (main/extra.h).
 namespace tm {
 namespace extra {
-    // Alter Inputs: every row's `enabled` and every value row's change.
+    // Frame Editor: every row's `enabled` and every value row's change.
     bool alterRow();
     void alterEdited();
 }

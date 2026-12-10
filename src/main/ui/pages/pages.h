@@ -23,11 +23,11 @@ namespace pages {
         P_TECH,
         P_ADVANCED_COUNTER,
         P_SLOTS,
-        P_ALTER_INPUTS,
-        P_SLOT_CHANCES,
-        P_HMN_OVERLAYS,
+        P_FRAME_EDITOR,
+        P_SLOT_ODDS,
+        P_P1_OVERLAYS,
         P_CPU_OVERLAYS,
-        P_HMN_INFO,
+        P_P1_INFO,
         P_CPU_INFO,
         P_FIGHTER_SWAP,
         P_CPU_COUNTERS,
@@ -61,12 +61,12 @@ namespace pages {
     extern TM_PAGE_QUAL Page kDebug;
     extern TM_PAGE_QUAL Page kTechOptions;
     extern TM_PAGE_QUAL Page kAdvancedCounter;
-    extern TM_PAGE_QUAL Page kSlotManagement;
-    extern TM_PAGE_QUAL Page kAlterInputs;
-    extern TM_PAGE_QUAL Page kSlotChances;
-    extern TM_PAGE_QUAL Page kHmnOverlays;
+    extern TM_PAGE_QUAL Page kRecordingSlots;
+    extern TM_PAGE_QUAL Page kFrameEditor;
+    extern TM_PAGE_QUAL Page kSlotOdds;
+    extern TM_PAGE_QUAL Page kP1Overlays;
     extern TM_PAGE_QUAL Page kCpuOverlays;
-    extern TM_PAGE_QUAL Page kHmnInfo;
+    extern TM_PAGE_QUAL Page kP1Info;
     extern TM_PAGE_QUAL Page kCpuInfo;
     extern const Page kFighterSwap;
     extern TM_PAGE_QUAL Page kCpuCounters;
@@ -81,8 +81,8 @@ namespace pages {
     void osdApplyPreset();
     bool osdApplyPresetToScope(u8 preset, u8 activeDrill, u8 activeScenario);
     void clearResetDataConfirm();
-    void syncSlotChancesSide();
-    void autoSelectSlotChancesSide();
+    void syncSlotOddsSide();
+    void autoSelectSlotOddsSide();
 
 #ifdef __MWERKS__
     struct RowSpec {
@@ -121,11 +121,11 @@ namespace pages {
     void detachRecordingPage();
     Option* initGeneralPage(Option* buf);
     Option* initControlsPage(Option* buf);
-    Option* initAlterInputsPage(Option* buf);
-    void detachAlterInputsPage();
-    Option* initSlotManagementPage(Option* buf);
-    Option* initSlotChancesPages(Option* buf);
-    void detachSlotChancesPage();
+    Option* initFrameEditorPage(Option* buf);
+    void detachFrameEditorPage();
+    Option* initRecordingSlotsPage(Option* buf);
+    Option* initSlotOddsPages(Option* buf);
+    void detachSlotOddsPage();
     Option* initOlimarPage(Option* buf);
 #endif
 

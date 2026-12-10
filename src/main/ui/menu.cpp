@@ -494,7 +494,7 @@ namespace ui {
             // Keep post-save rows stable on P_RECORDING even when temporarily disabled
             // (e.g. Trim Recording at frame 0, Random Slot Odds / Export with 0 slots).
             if (o.onChange == record::prunePositionsPressed || o.onChange == main::extraExportRecording
-                || (o.kind == kKindMenu && o.max == pages::P_SLOT_CHANCES))
+                || (o.kind == kKindMenu && o.max == pages::P_SLOT_ODDS))
             {
                 return false;
             }
@@ -595,15 +595,15 @@ namespace ui {
         {
             pages::olimarSyncFromSettings();
         }
-        else if (id == pages::P_SLOT_CHANCES)
+        else if (id == pages::P_SLOT_ODDS)
         {
             if (state.depth > 0 && state.stack[state.depth - 1] == pages::P_RECORDING)
             {
-                pages::autoSelectSlotChancesSide();
+                pages::autoSelectSlotOddsSide();
             }
             else
             {
-                pages::syncSlotChancesSide();
+                pages::syncSlotOddsSide();
             }
         }
         g_menuCore.rail = isRailStyle(def);

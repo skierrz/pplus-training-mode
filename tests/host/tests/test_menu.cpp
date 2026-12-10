@@ -673,7 +673,7 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(dbg.options[8].name, "Effects") == 0);
     CHECK(strcmp(dbg.options[9].name, "Move Script (PSA)") == 0);
     CHECK(strcmp(dbg.options[10].name, "P1 Info Display") == 0);
-    CHECK_EQ(ui::pages::P_HMN_INFO, dbg.options[10].max);
+    CHECK_EQ(ui::pages::P_P1_INFO, dbg.options[10].max);
     CHECK(strcmp(dbg.options[11].name, "CPU Info Display") == 0);
     CHECK_EQ(ui::pages::P_CPU_INFO, dbg.options[11].max);
     CHECK(strcmp(dbg.options[12].name, "Debug Overlay") == 0);
@@ -3139,7 +3139,7 @@ TEST(lab_menu, menu_scope_filters_categories_rows_solo_p1_values_and_tab_widths)
     // Hidden row (Combo Counter) and hidden submenu (P_CPU_OVERLAYS) are skipped / unreachable.
     const u8 cpuOvPath[] = {ui::pages::P_DISPLAY, ui::pages::P_HUD_OVERLAYS, ui::pages::P_CPU_OVERLAYS};
     CHECK(!ui::menuJump(menu, st, cpuOvPath, 3));
-    const u8 hmnOvPath[] = {ui::pages::P_DISPLAY, ui::pages::P_HUD_OVERLAYS, ui::pages::P_HMN_OVERLAYS};
+    const u8 hmnOvPath[] = {ui::pages::P_DISPLAY, ui::pages::P_HUD_OVERLAYS, ui::pages::P_P1_OVERLAYS};
     CHECK(ui::menuJump(menu, st, hmnOvPath, 3));
 
     // Solo P1 value adapter: Input Viewer stored as CPU-only (2) appears Off and hides children,
@@ -3412,10 +3412,10 @@ TEST(lab_menu, btt_draft1_curated_menu_four_categories_presets_and_isolation)
 
     // P1 Overlays hides Hitstun & Shieldstun (Preset + 14 solo groups = 15); Debug hides Grab/Tether (row 3).
     int visOvl = 0;
-    const ui::Page& hmnOvl = *menu.pages[ui::pages::P_HMN_OVERLAYS];
+    const ui::Page& hmnOvl = *menu.pages[ui::pages::P_P1_OVERLAYS];
     for (int i = 0; i < hmnOvl.count; i++)
     {
-        if (!ui::menuScope()->hideOption(ui::pages::P_HMN_OVERLAYS, hmnOvl.options[i]))
+        if (!ui::menuScope()->hideOption(ui::pages::P_P1_OVERLAYS, hmnOvl.options[i]))
         {
             visOvl++;
         }
@@ -4121,16 +4121,16 @@ TEST(lab_menu, phase4_general_lab_reorg_and_audit_contracts)
     CHECK(ui::menuStep(menu, st, inA)); // A wraps past unavailable Off straight to Track
     CHECK_EQ(static_cast<int>(cpu::kAdaptiveTrack), static_cast<int>(main::settings().cpu.options.adaptiveMode));
 
-    // 7. Unified Depth-1 Random Slot Odds (P_SLOT_CHANCES): Row 0 Player + 12 slots + Row 13 Equalize Odds!
-    CHECK_EQ(14, static_cast<int>(ui::pages::kSlotChances.count));
+    // 7. Unified Depth-1 Random Slot Odds (P_SLOT_ODDS): Row 0 Player + 12 slots + Row 13 Equalize Odds!
+    CHECK_EQ(14, static_cast<int>(ui::pages::kSlotOdds.count));
     main::settings().recording.manageSide = main::kSideHuman;
-    ui::pages::syncSlotChancesSide();
-    CHECK_EQ(static_cast<u16>(offsetof(main::Settings, recording.hmnChance[0])), ui::pages::kSlotChances.options[1].offset);
+    ui::pages::syncSlotOddsSide();
+    CHECK_EQ(static_cast<u16>(offsetof(main::Settings, recording.hmnChance[0])), ui::pages::kSlotOdds.options[1].offset);
     main::settings().recording.manageSide = main::kSideCpu;
-    ui::pages::syncSlotChancesSide();
-    CHECK_EQ(static_cast<u16>(offsetof(main::Settings, recording.cpuChance[0])), ui::pages::kSlotChances.options[1].offset);
+    ui::pages::syncSlotOddsSide();
+    CHECK_EQ(static_cast<u16>(offsetof(main::Settings, recording.cpuChance[0])), ui::pages::kSlotOdds.options[1].offset);
     main::settings().recording.manageSide = main::kSideHuman;
-    ui::pages::syncSlotChancesSide();
+    ui::pages::syncSlotOddsSide();
 
     // 9. Wave 1B Curated Contracts: Ledgedash Ledge Side/Restart Drill + Overlays & Bars > Ledgedash HUD,
     //    Crouch Cancelling dynamic CPU Move labels, and Spacing & % Jitter across all 10 curated scenarios.
@@ -4285,7 +4285,7 @@ TEST(lab_menu, wave2b_menu_consolidation_empty_slot_skip_and_overlay_reset)
 
     // 1. Consolidated page & row counts match Wave 2B pruning.
     CHECK_EQ(27, static_cast<int>(ui::pages::P_COUNT));
-    CHECK_EQ(9, static_cast<int>(ui::pages::kAlterInputs.count));
+    CHECK_EQ(9, static_cast<int>(ui::pages::kFrameEditor.count));
     CHECK_EQ(3, static_cast<int>(menu.utilityCount)); // Reset Settings removed from rail
 
     // 2. Ground Counter wheel dynamically skips empty Slot 1..6 + Random Slot (25..31) when no slots recorded.
@@ -4301,9 +4301,9 @@ TEST(lab_menu, wave2b_menu_consolidation_empty_slot_skip_and_overlay_reset)
     CHECK_EQ(40, static_cast<int>(main::settings().cpu.options.counterGround)); // Random (40), skipped Random Custom (39)
 
     // 3. Action Overlays: 5-choice Preset (0=Off, 1=Actionable, 2=Audio Cues, 3=Movement, 4=Custom).
-    const u8 ovPath[] = {ui::pages::P_DISPLAY, ui::pages::P_HUD_OVERLAYS, ui::pages::P_HMN_OVERLAYS};
+    const u8 ovPath[] = {ui::pages::P_DISPLAY, ui::pages::P_HUD_OVERLAYS, ui::pages::P_P1_OVERLAYS};
     REQUIRE(ui::menuJump(menu, st, ovPath, 3));
-    st.cursor[ui::pages::P_HMN_OVERLAYS] = 0; // Preset
+    st.cursor[ui::pages::P_P1_OVERLAYS] = 0; // Preset
     main::settings().overlay[0].preset = 0;
     CHECK(ui::menuStep(menu, st, inRight)); // Off -> Actionable (1)
     CHECK_EQ(1, static_cast<int>(main::settings().overlay[0].preset));
@@ -4336,15 +4336,15 @@ TEST(lab_menu, wave2b_menu_consolidation_empty_slot_skip_and_overlay_reset)
     }
     CHECK_EQ(1, static_cast<int>(game::kOverlaySound));
 
-    // 4. Unified Depth-1 Random Slot Odds (P_SLOT_CHANCES) follows Player (HMN vs CPU) on rows 1..12.
+    // 4. Unified Depth-1 Random Slot Odds (P_SLOT_ODDS) follows Player (HMN vs CPU) on rows 1..12.
     main::settings().recording.hmnChance[0] = 60;
     main::settings().recording.cpuChance[0] = 25;
     main::settings().recording.manageSide = 0; // HMN
-    ui::pages::syncSlotChancesSide();
-    CHECK_EQ(60, ui::optionValue(menu, ui::pages::kSlotChances.options[1]));
+    ui::pages::syncSlotOddsSide();
+    CHECK_EQ(60, ui::optionValue(menu, ui::pages::kSlotOdds.options[1]));
     main::settings().recording.manageSide = 1; // CPU
-    ui::pages::syncSlotChancesSide();
-    CHECK_EQ(25, ui::optionValue(menu, ui::pages::kSlotChances.options[1]));
+    ui::pages::syncSlotOddsSide();
+    CHECK_EQ(25, ui::optionValue(menu, ui::pages::kSlotOdds.options[1]));
 
     // 5. Wave 2B Bucket 1 menu gates:
     //    (a) Combo Lab: switching Combo Escape -> Counter seeds non-zero default counters when all 3 were 0.
