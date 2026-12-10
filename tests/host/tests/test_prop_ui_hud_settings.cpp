@@ -529,7 +529,8 @@ TEST(prop_ui, olimar_bitpack_colorblind_vs_policy_and_select_rules)
             }
             else
             {
-                bool allowedVs = in.optInEnabled && in.isSqVsMelee && in.gameMode == policy::kMeleeGameMode
+                bool vsMode = (in.gameMode == policy::kMeleeGameMode || in.gameMode == policy::kSpecialMeleeGameMode);
+                bool allowedVs = in.optInEnabled && in.isSqVsMelee && vsMode
                                  && !in.isNetplayGct && !in.isNetplayVsync && !in.isReplayFlag;
                 if (!allowedVs)
                 {

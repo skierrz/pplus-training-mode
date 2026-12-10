@@ -154,7 +154,7 @@ namespace policy {
                 setExtraFallback(out[2]);
                 return kPlanMatchExtraAndExtra2;
             }
-            if (gm != kMeleeGameMode || !isVsSeq || !setOk || block[block::kOfflineVersusOffset] == 0)
+            if (!vsMode || !isOfflineVsSequence(seq) || !setOk || block[block::kOfflineVersusOffset] == 0)
             {
                 return kPlanNone;
             }

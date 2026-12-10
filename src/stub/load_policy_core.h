@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string.h>
 #include <types.h>
 
 #include "shared/block_layout.h"
@@ -164,6 +165,24 @@ namespace policy {
         return kPlanMatchAndExtra;
     }
 
+    // True for offline multiplayer Versus sequences sharing scMelee Preset 0:
+    // Standard VS (sqVsMelee), Special VS / All-Star VS (sqSpMelee),
+    // Rotation (sqQuMelee), and Tourney (sqToMelee).
+    static inline bool isOfflineVsSequence(const char* seq)
+    {
+        if (seq == NULL || seq[0] != 's' || seq[1] != 'q' || seq[2] == '\0' || seq[3] == '\0')
+        {
+            return false;
+        }
+        if (strcmp(seq + 4, "Melee") != 0)
+        {
+            return false;
+        }
+        u16 tag = static_cast<u16>((static_cast<u16>(static_cast<u8>(seq[2])) << 8)
+                                   | static_cast<u16>(static_cast<u8>(seq[3])));
+        return tag == 0x5673u || tag == 0x5370u || tag == 0x5175u || tag == 0x546Fu;
+    }
+
     // Pure scMelee load + extra-heap decision (single source of truth).
     static inline MatchPlan decideMeleePlacement(const SceneGateInput& in, ExtraHeapChoice& outExtraHeap)
     {
@@ -177,7 +196,8 @@ namespace policy {
             outExtraHeap = kExtraHeapPokemon;
             return kPlanMatchExtraAndExtra2;
         }
-        if (!in.optInEnabled || !in.isSqVsMelee || in.gameMode != kMeleeGameMode)
+        bool vsMode = (in.gameMode == kMeleeGameMode || in.gameMode == kSpecialMeleeGameMode);
+        if (!in.optInEnabled || !in.isSqVsMelee || !vsMode)
         {
             return kPlanNone;
         }

@@ -111,14 +111,40 @@ TEST(stage6b_vs, hard_blocks_netplay_replays_and_non_vs_modes_even_when_opted_in
         in.isReplayFlag = true;
         CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideMeleeLoad(in)));
     }
-    // Non-sqVsMelee sequences (sqReplay, sqNetFriendMelee, sqNetAnyOkiraku, sqSpMelee, sqToMelee, sqQuMelee).
+    // Non-VS sequences (sqReplay, sqNetFriendMelee, sqNetAnyOkiraku, sqEvent, sqSimple, sqAllStar, sqAdventure).
     {
         policy::SceneGateInput in = localOfflineVs(2, true);
         in.isSqVsMelee = false;
         CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideMeleeLoad(in)));
     }
-    // Non-Melee gameMode values (modeMelee+0x08 >> 2 != 0).
-    static const int kBlockedModes[] = {-1, 1, 2, 3, 4, 0x10};
+    // Sequence matcher accepts Standard VS, Special VS / All-Star VS, Rotation, and Tourney only.
+    {
+        CHECK(policy::isOfflineVsSequence("sqVsMelee"));
+        CHECK(policy::isOfflineVsSequence("sqSpMelee"));
+        CHECK(policy::isOfflineVsSequence("sqQuMelee"));
+        CHECK(policy::isOfflineVsSequence("sqToMelee"));
+        CHECK(!policy::isOfflineVsSequence(NULL));
+        CHECK(!policy::isOfflineVsSequence(""));
+        CHECK(!policy::isOfflineVsSequence("sq"));
+        CHECK(!policy::isOfflineVsSequence("sqV"));
+        CHECK(!policy::isOfflineVsSequence("sqVsMele"));
+        CHECK(!policy::isOfflineVsSequence("sqVsMelee2"));
+        CHECK(!policy::isOfflineVsSequence("sqTraining"));
+        CHECK(!policy::isOfflineVsSequence("sqReplay"));
+        CHECK(!policy::isOfflineVsSequence("sqEvent"));
+        CHECK(!policy::isOfflineVsSequence("sqSimple"));
+        CHECK(!policy::isOfflineVsSequence("sqAllStar"));
+        CHECK(!policy::isOfflineVsSequence("sqAdventure"));
+        CHECK(!policy::isOfflineVsSequence("sqNetFriendMelee"));
+    }
+    // Tourney gameMode (Game_Mode_Tournament = 1) is allowed alongside standard Melee (0).
+    {
+        policy::SceneGateInput in = localOfflineVs(2, true);
+        in.gameMode = policy::kSpecialMeleeGameMode;
+        CHECK_EQ(static_cast<int>(policy::kPlanMatchAndExtra), static_cast<int>(policy::decideMeleeLoad(in)));
+    }
+    // Non-VS gameMode values (Events, Classic, All-Star 1P, Subspace, Netplay) stay hard-blocked.
+    static const int kBlockedModes[] = {-1, 2, 3, 4, 6, 7, 8, 9, 0xA, 0x10};
     for (u32 i = 0; i < sizeof(kBlockedModes) / sizeof(kBlockedModes[0]); i++)
     {
         policy::SceneGateInput in = localOfflineVs(2, true);
