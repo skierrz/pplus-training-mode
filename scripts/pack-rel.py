@@ -60,7 +60,16 @@ TRAILER_MAGIC = 0x544D504B  # "TMPK"
 FORMAT_VERSION = 2
 TRAILER_SIZE = 0x20
 ENTRY = struct.Struct(">8I")
-KINDS = {"match": 0x4D544348, "menu": 0x4D454E55, "extra": 0x58545241, "extra2": 0x58545232}
+KINDS = {
+    "match": 0x4D544348,
+    "menu": 0x4D454E55,
+    "extra": 0x58545241,
+    "extra_replay": 0x52504C59,
+    "extra_lab": 0x584C4142,
+    "extra_scen": 0x5853434E,
+    "extra_drills": 0x5844524C,
+    "extra_char": 0x58434852,
+}
 KIND_NAMES = {v: k for k, v in KINDS.items()}
 MODULE_MAGIC = b"TMMD"
 REL_HEADER = struct.Struct(">12I4B6I")  # OSModuleHeader, 0x4C bytes
@@ -390,9 +399,16 @@ def check_fixed(data, h, what):
             raise SystemExit(f"error: {what}: {name} ends at 0x{end:x}, past fixSize 0x{fix:x}")
 
 
-# Which kinds may import which: the stub loads extra right after match, and
-# extra2 right after extra (Training only), unloading strictly LIFO.
-MAY_IMPORT = {"extra": {"match"}, "extra2": {"match", "extra"}}
+# Which kinds may import which: the stub loads extra right after match, and at
+# most one mode-family Slot-2 module right after extra, unloading strictly LIFO.
+MAY_IMPORT = {
+    "extra": {"match"},
+    "extra_replay": {"match", "extra"},
+    "extra_lab": {"match", "extra"},
+    "extra_scen": {"match", "extra"},
+    "extra_drills": {"match", "extra"},
+    "extra_char": {"match", "extra"},
+}
 
 
 def code_offset(h):

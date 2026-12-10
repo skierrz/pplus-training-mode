@@ -809,11 +809,11 @@ namespace savestate {
 #pragma dont_inline on
 #endif
     // Returns validated section table of a non-TM module (NULL for our own
-    // modules: stub/match/menu/extra IDs or any module containing &s_net).
+    // modules: stub/match/menu/extra/slot-2 IDs or any module containing &s_net).
     const OSSectionInfo* snap_detail::foreignModuleSections(OSModuleInfo* m, u32& countOut)
     {
         countOut = 0u;
-        if (m->id >= TM_STUB_MODULE_ID && m->id <= TM_STUB_MODULE_ID + 4)
+        if (m->id >= TM_STUB_MODULE_ID && m->id <= TM_STUB_MODULE_ID + 8)
         {
             return NULL;
         }

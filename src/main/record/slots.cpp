@@ -336,6 +336,9 @@ namespace record {
         return true;
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     void slotCopy(Slot& to, const Slot& from)
     {
         if (&to != &from)
@@ -343,6 +346,9 @@ namespace record {
             memcpy(&to, &from, sizeof(Slot));
         }
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     void slotDropFront(Slot& s, int frames)
     {

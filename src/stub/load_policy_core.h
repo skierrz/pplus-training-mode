@@ -4,6 +4,8 @@
 #include <types.h>
 
 #include "shared/block_layout.h"
+#include "shared/drill_session.h"
+#include "shared/interface.h"
 #include "shared/replay_bridge.h"
 
 // Pure module-load policy logic for scMelee (host-testable without Brawl or
@@ -70,10 +72,11 @@ namespace policy {
     };
 
     enum MatchPlan {
-        kPlanNone = 0,               // load no modules
-        kPlanMatchOnly = 1,          // load match in OverlayMenu (leave fighter/item heaps untouched)
-        kPlanMatchAndExtra = 2,      // load match in OverlayMenu + extra in selected MEM2 heap
-        kPlanMatchExtraAndExtra2 = 3 // Training: match + extra + extra2 co-located in PokemonResource (Assist fallback)
+        kPlanNone = 0,                // load no modules
+        kPlanMatchOnly = 1,           // load match in OverlayMenu (leave fighter/item heaps untouched)
+        kPlanMatchAndExtra = 2,       // load match in OverlayMenu + extra in selected MEM2 heap
+        kPlanMatchExtraAndExtra2 = 3, // Training: match + extra + mode-family slot-2 ({XLAB,XSCN,XDRL})
+        kPlanMatchExtraAndReplay = 3  // Replay: match + extra + RPLY co-located in selected MEM2 heap
     };
 
     enum ExtraHeapChoice {
@@ -120,12 +123,31 @@ namespace policy {
         return b[block::kReplayTakeoverOffset] != 0;
     }
 
+    // Selects the Training mode-family Slot-2 module kind from drills::Session
+    // armed on the Boot Mode Select screen before scMelee starts.
+    static inline u32 trainingSlot2Kind(const u8* b)
+    {
+        const drills::Session* s = drills::sessionIn(const_cast<u8*>(b));
+        if (s != NULL)
+        {
+            if (s->drill != drills::kDrillNone)
+            {
+                return iface::kKindExtraDrills;
+            }
+            if (s->pendingScenario != 0u)
+            {
+                return iface::kKindExtraScen;
+            }
+        }
+        return iface::kKindExtraLab;
+    }
+
     // Pure sqReplay -> scMelee load + extra-heap decision. Prefers
     // AssistFigureResource (leaving all 1,024 KiB of PokemonResource untouched)
     // when Poke Balls are on and Assist Trophies are off, and otherwise loads
-    // extra into PokemonResource (leaving >= 640 KiB free alongside extra).
-    // An armed SD .brep handoff always loads match + extra so playback runs
-    // even when Replay Takeover chrome is toggled Off.
+    // extra + extra_replay into PokemonResource (leaving >= 639 KiB free).
+    // An armed SD .brep handoff always loads match + extra + extra_replay so
+    // playback runs even when Replay Takeover chrome is toggled Off.
     static inline MatchPlan decideReplayPlacement(const ReplayGateInput& in, ExtraHeapChoice& outExtraHeap)
     {
         outExtraHeap = kExtraHeapNone;
@@ -139,7 +161,7 @@ namespace policy {
             return kPlanNone;
         }
         outExtraHeap = (in.pokeBallsEnabled && !in.assistTrophiesEnabled) ? kExtraHeapAssist : kExtraHeapPokemon;
-        return kPlanMatchAndExtra;
+        return kPlanMatchExtraAndReplay;
     }
 
     static inline MatchPlan decideReplayLoad(const ReplayGateInput& in)
@@ -168,7 +190,7 @@ namespace policy {
         {
             return kPlanNone;
         }
-        return kPlanMatchAndExtra;
+        return kPlanMatchExtraAndReplay;
     }
 
     // True for offline multiplayer Versus sequences sharing scMelee Preset 0:
