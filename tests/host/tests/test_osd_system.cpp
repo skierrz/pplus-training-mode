@@ -1274,7 +1274,7 @@ TEST(osd_custom_slots, save_recall_step_and_legacy_migration)
     CHECK(ui::menuStep(menu, st, inA));
     CHECK_EQ(main::kOsdCustomSavedBit | maskA, main::settings().osdPresets.customMask[0]);
     CHECK_EQ(static_cast<int>(main::kOsdPresetCustom1), static_cast<int>(main::settings().osd.preset));
-    CHECK_STR("Custom 1 (2)", static_cast<const char*>(osdPage.options[1].data));
+    CHECK_STR("Custom 1 (2 OSDs)", static_cast<const char*>(osdPage.options[1].data));
 
     // Selecting an empty Custom 2 preset does NOT wipe active OSDs, and exposes Save to Custom -> Custom 2 (Empty).
     st.cursor[ui::pages::P_OSD_MENU] = 0;

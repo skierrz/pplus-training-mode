@@ -1093,6 +1093,11 @@ namespace ui {
                 u32 eff = effectiveOsdMask(main::settings(), dr, sc);
                 return matchOsdPresetForMask(eff, main::settings().osdPresets) != o.def;
             }
+            if (v >= main::kOsdPresetCustom1 && v <= main::kOsdPresetCustom3)
+            {
+                u32 raw = main::settings().osdPresets.customMask[v - main::kOsdPresetCustom1];
+                return (raw & main::kOsdCustomSavedBit) != 0u;
+            }
         }
         if (o.offset == static_cast<u16>(offsetof(main::Settings, cpu.options.tdi)))
         {
@@ -1793,7 +1798,7 @@ namespace ui {
                 {
                     g_menuCore.activeRow = cur;
                     o.onChange();
-                    sound = game::kSoundConfirm;
+                    sound = pages::isSavestateSlotOption(o) ? game::kSoundMove : game::kSoundConfirm;
                 }
                 else if (o.kind == kKindToggle || o.kind == kKindChoice)
                 {

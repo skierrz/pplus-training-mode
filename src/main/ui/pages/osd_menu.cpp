@@ -81,7 +81,7 @@ namespace pages {
     }
 
     static char s_fighterTechRowName[32];
-    static char s_saveCustomVal[20];
+    static char s_saveCustomVal[24];
     static u8 s_saveCustomSlot = 0;
     static u8 s_saveCustomLastPreset = 0xFF;
 #ifdef __MWERKS__
@@ -114,8 +114,9 @@ namespace pages {
         u32 raw = main::settings().osdPresets.customMask[s_saveCustomSlot];
         if ((raw & main::kOsdCustomSavedBit) != 0u)
         {
-            snprintf(s_saveCustomVal, sizeof(s_saveCustomVal), "Custom %d (%d)",
-                     static_cast<int>(s_saveCustomSlot) + 1, countMaskBits(raw));
+            int n = countMaskBits(raw);
+            snprintf(s_saveCustomVal, sizeof(s_saveCustomVal), "Custom %d (%d %s)",
+                     static_cast<int>(s_saveCustomSlot) + 1, n, n == 1 ? "OSD" : "OSDs");
         }
         else
         {

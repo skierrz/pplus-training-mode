@@ -177,7 +177,7 @@ namespace quickSetup {
 
 #ifndef __MWERKS__
     static const char* const kMainHelp[] = {
-        "Apply Off, Essentials, Movement, or Defense OSD presets.",
+        "Apply Off, Essentials, Movement, Defense, or Custom 1-3 OSDs.",
         "Where OSD notifications appear during matches.",
         "OSD card plate style: Bare Text, Smoked, or Solid.",
         "Live controller stick and button overlays.",
