@@ -68,6 +68,7 @@ namespace extra {
         void (*recordHudDraw)(const record::HudInfo& info);
         void (*codeMenuSync)();
         void (*labMenuStep)(int openPort, bool openStart);
+        void (*trainingDamageStep)(const game::MatchState& match);
     };
 
     // Exported from extra (called by extra2::attach / extra2::detach):

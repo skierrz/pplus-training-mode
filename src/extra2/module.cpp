@@ -28,6 +28,7 @@
 #include "extra/wolf_flash.h"
 #include "main/extra.h"
 #include "main/game/code_menu.h"
+#include "main/game/training_damage.h"
 #include "main/gfx/draw.h"
 #include "main/lab_internal.h"
 #include "main/module.h"
@@ -306,7 +307,8 @@ namespace extra2 {
         onSettingsModal,
         record::hudDraw,
         game::codeMenuSync,
-        lab::detail::stepMenuHook
+        lab::detail::stepMenuHook,
+        game::trainingDamageStep
     };
 
     // Training-only backing buffer for MenuDescNet (~42.9 KiB) inside idle
@@ -353,6 +355,7 @@ namespace extra2 {
     static void detach()
     {
         registerExtra2(NULL);
+        game::trainingDamageRestore();
         game::codeMenuMatchDetach();
         creditsModalDetach();
         breakTargetsDetach();
