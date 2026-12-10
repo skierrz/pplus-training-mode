@@ -39,30 +39,30 @@ The maximum settings file buffer size is `storage::kSettingsFileCap = 1024` byte
 Each area represents one feature struct inside `main::Settings`, written without its trailing `reserved` bytes (`areas.cpp`):
 
 1. **General** (16 bytes, gen 1): Player percent/lock, Frame Advance, Ledgedash HUD options, Camera Mode, Game Speed, Move Staling, DI Display, Player Infinite Shields, Offline Versus opt-in, Frame Meter (Action Log) target, and native top-left Combo Counter HUD toggle.
-2. **Controls** (12 bytes, gen 1): Frame Advance button and hold-delay ABI slot, Lab Menu Button ABI slot, D-Pad Left/Right/Up/Down bindings, Frame Rewind Button, Allow P+ Code Menu toggle, Menu Style (`Sidebar` / `Top Tabs`), Skip Ready... Go!, and Replay Takeover.
+2. **Controls** (14 bytes, gen 1): Frame Advance button and hold-delay ABI slot, Lab Menu Button ABI slot, D-Pad Left/Right/Up/Down bindings, Frame Rewind Button, Allow P+ Code Menu toggle, Menu Style (`Sidebar` / `Top Tabs`), Skip Ready... Go!, Replay Takeover, Drill Success Sound, and Drill Miss Sound.
 3. **Display** (16 bytes, gen 1): Debug Overlay, Match HUD, Hitboxes, Fighter Models, Stage Collision, Stage Model, Effects, Hitbox Heatmap options, Grab / Tether Visualizer, Live Input Viewer, Hitbox Colors, DI Display guide mode, and Move Script (PSA) target.
-4. **HMN Info Display** (10 bytes, gen 1): Preset, text size, and 8 row selections.
-5. **CPU Info Display** (10 bytes, gen 1): Preset, text size, and 8 row selections.
+4. **P1 Info Display (`kAreaInfoHmn`)** (10 bytes, gen 1): Preset, text size, and 8 row selections.
+5. **CPU Info Display (`kAreaInfoCpu`)** (10 bytes, gen 1): Preset, text size, and 8 row selections.
 6. **OSD Menu** (32 bytes, gen 1): Position, Shield/Hit Frame Advantage toggles and internal tolerance slot, 17 OSD toggles, Max Messages, OSD background color/opacity, Lab Menu accent, Info Display background color/opacity, Input Timing Bar mode, OSD Preset, Movement FX mode, Colorblind Mode, and Auto Mode OSDs toggle.
-7. **CPU Options** (64 bytes, gen 2): CPU percent/lock (3 bytes) and `cpu::CpuOptions` (61 bytes: control, behavior, TDI, SDI/ASDI/Dual-Stick SDI, ground/air/shield counters and delay, Auto L-Cancel, SHFFL Timing, Multi-Slot Reversals, Shield Timing, infinite shields/health/angle, intangible, tech/get-up modes and weights, grab escape/release, controlled-by port, tech sound/trap/lockout/miss-wait, active Advanced Counter editor fields, offstage recovery, on-ledge option, clatter escape, adaptive mode, and Fighter Tech OSD).
-8. **Recording** (40 bytes, gen 1): HMN/CPU Random Percent, HMN/CPU modes and 12-slot selectors, Mirrored playback, CPU Counter trigger, Loop, Auto-Restore, Start Paused, Takeover, 12-slot random weights (`hmnChance`/`cpuChance` + `hmnChanceExt`/`cpuChanceExt`), Slot Management fields, and Start On Input.
-9. **HMN Color Overlays** (18 bytes, gen 1): Preset and 17 state-group color choices.
-10. **CPU Color Overlays** (18 bytes, gen 1): Preset and 17 state-group color choices.
+7. **CPU Options** (64 bytes, gen 2): CPU percent/lock (3 bytes) and `cpu::CpuOptions` (61 bytes: control, behavior, TDI, SDI/ASDI/Dual-Stick SDI, ground/air/shield counters and delay, Auto L-Cancel, SHFFL Timing, Per-Hit bypass / legacy multi-slot reversal byte, Shield Timing, infinite shields/health/angle, intangible, tech/get-up modes and weights, grab escape/release, controlled-by port, tech sound/trap/lockout/miss-wait, active Advanced Counter editor fields, offstage recovery, on-ledge option, clatter escape, adaptive mode, and Fighter Tech OSD).
+8. **Recording** (40 bytes, gen 1): Player/CPU Random Percent, Player/CPU modes and 12-slot selectors, Mirrored playback, CPU Counter trigger, Loop, Auto-Restore, Start Paused, Takeover, 12-slot random weights (`hmnChance`/`cpuChance` + `hmnChanceExt`/`cpuChanceExt`), Slot Management fields, and Start On Input.
+9. **P1 Action Overlays (`kAreaOverlayHmn`)** (18 bytes, gen 1): Preset and 17 state-group color choices.
+10. **CPU Action Overlays (`kAreaOverlayCpu`)** (18 bytes, gen 1): Preset and 17 state-group color choices.
 11. **Tech Invisibility** (3 bytes, gen 1): Mode, delay, and pre-tech aerial drift.
 12. **CPU Tables** (98 bytes, gen 2): `ready` flag, 10 `AdvancedHit` pages (70 bytes), `poolReady`, three 64-bit Custom Counter Pool bitmasks (Ground, Air, Shield), and custom TDI stick X/Y.
 13. **Character RNG** (4 bytes, gen 1): Peach Turnip, Peach Forward Smash, Mr. Game & Watch Judge, and Luigi Misfire.
 14. **Stage Options** (6 bytes, gen 1): Stage Hazards, Moving Platforms mode, Fountain of Dreams Left/Right heights, Wolf Flash 3D Guide mode, and Ledge-Grab Box.
 15. **Combo Trainer** (16 bytes, gen 3): Enable, Combo Reset (`Both Fighters`, `CPU Only`, `Load State`), Fix Position, Randomize Position, Ground Only, Randomize Damage, Recovery Trainer, Reset Timer Adjustment, Fixed Damage, 7-bit Fighter Bars mask, Fixed Damage Mode, Reset Delay, Post-Hitstun Escape, Recovery Mixup, and Frame Numbers (`Off` / `Frame Adv` / `Always`).
 16. **Fighter Mechanics** (32 bytes, gen 1): Per-fighter charge, resource, float, and Waddle Toss overrides, Ice Climbers Nana Throw, and bit-packed Olimar Lab Kit settings (legacy single-color/maturity, Pull Pool, Whistle Lead, per-color maturity, D-Pad Mode, 4-slot starting lineup, and 4 D-Pad preset IDs).
-17. **OSD Presets** (16 bytes, gen 1): Three 32-bit saved OSD toggle masks (`Custom 1`, `Custom 2`, `Custom 3`), Movement FX Effect Style (`techSparkleStyle`), RAR OSD, B-Reverse / Wavebounce OSD, and OSD flags (`Show CPU OSDs`, `Only Missed Techs`).
-18. **Drill OSDs** (224 bytes, gen 1): Per-mode OSD override masks (`28` slots x `8` bytes: `addedMask` and `mutedMask`, covering drills `1..17` and scenarios `1..10` plus `1` spare slot) so tuning OSDs inside a dedicated drill or scenario never overwrites your Home Lab OSD toggles.
+17. **OSD Presets** (16 bytes, gen 1): Three 32-bit saved OSD toggle masks (`Custom 1`, `Custom 2`, `Custom 3`), Movement FX Effect Style (`movementFxStyle`), RAR OSD, B-Reverse / Wavebounce OSD, and OSD flags (`Show CPU OSDs`, `Timing OSDs: Misses Only`, `OSD Stacking: Rolling`, `Fade Over Fighters`).
+18. **Drill OSDs** (224 bytes, gen 1): Per-mode OSD override masks (`28` slots x `8` bytes: `addedMask` and `mutedMask`, covering drills `1..19` and scenarios `1..10`) so tuning OSDs inside a dedicated drill or scenario never overwrites your Home Lab OSD toggles.
 19. **Input Viewer** (4 used bytes, 4 reserved, gen 1): `InputViewerSettings` (`mode`: Show Action vs. Show Button; `labels`: button letters Off/On; `moveFrameData`: Frame Meter Move Frame Data `Off`/`Frame Adv`/`Always`; `hitboxArrows`: Hitbox Launch-Angle Arrows `Off`/`Frame Adv`/`Always`).
 
 ### Compatibility and Upgrades
 
 - **Additive field rule:** New settings are always appended to the end of their area (taken from its `reserved` tail) so existing bytes keep their meaning. Reading copies `min(file.used, current.used)` bytes; newly added trailing fields keep their defaults; areas missing from the file or carrying a different `generation` reset to defaults; unknown areas are skipped. Every loaded value is then clamped to its row's valid range, sanitized, and checked against retired choice labels.
 - **Upgrading from v1 (`layout < 2`):** When a valid layout v1 save is detected on the first Training match of a session, `P+TMM` holds the file intact and opens an interactive **Update Saved Settings** modal offering three choices: **Reset All to New Defaults (Recommended)**, **Reset Updated Options Only**, or **Keep Existing Settings**. If the match ends before a choice is confirmed, the prompt appears again on the next match.
-- **Silent v2 upgrades:** Layout v2 files from earlier builds upgrade silently without a warning banner and queue a full v2 save automatically. This covers 16-, 17-, and 18-area v2 files (before `OsdPresets`, `DrillOsds`, and `InputViewer`), Boot Menu Quick Setup partial saves (1 to 5 areas: `General`, `Display`, `Osd`, and optionally `Cpu` and/or `OsdPresets`), and additive area growths on Area 1 (`General`: `15 -> 16`), Area 6 (`Osd`: `30/31 -> 32`), Area 14 (`StageOptions`: `4/5 -> 6`), Area 15 (`ComboTrainer` gen 3: `15 -> 16`), Area 17 (`OsdPresets`: `12/13/15 -> 16`), and Area 19 (`InputViewer`: `2 -> 4`). Earlier layout v2 enum layouts for `Input Timing Bar`, `Hitbox Colors` arrows, `DI Display`, and `Fighter Bars` numbers migrate automatically on load.
+- **Silent v2 upgrades:** Layout v2 files from earlier builds upgrade silently without a warning banner and queue a full v2 save automatically. This covers 16-, 17-, and 18-area v2 files (before `OsdPresets`, `DrillOsds`, and `InputViewer`), Boot Menu Quick Setup partial saves (1 to 5 areas: `General`, `Display`, `Osd`, and optionally `Cpu` and/or `OsdPresets`), and additive area growths on Area 1 (`General`: `15 -> 16`), Area 2 (`Controls`: `12 -> 14`), Area 6 (`Osd`: `30/31 -> 32`), Area 14 (`StageOptions`: `4/5 -> 6`), Area 15 (`ComboTrainer` gen 3: `15 -> 16`), Area 17 (`OsdPresets`: `12/13/15 -> 16`), and Area 19 (`InputViewer`: `2 -> 4`). Earlier layout v2 enum layouts for `Input Timing Bar`, `Hitbox Colors` arrows, `DI Display`, and `Fighter Bars` numbers migrate automatically on load.
 - **Newer-version protection:** If the newest file on the card has `format > 1` or `layout > 2`, it is marked newer and ignored for the session, and `P+TMM` refuses to write either settings slot so the newer save stays untouched on SD. Even if a future version writes a file larger than `kSettingsFileCap` (1024 bytes), the reader verifies the actual on-card file size covers the header's `size` before treating it as newer rather than damaged.
 
 ### Session-Only Fields
@@ -98,11 +98,11 @@ After the 32-byte common header (`TMBF`, format `2`; format `1` files remain rea
 
 Total v2 logical file size is `3,688` bytes inside a `4,096`-byte buffer cap (`bests::kCap`). Bests are read once per session on Training's character select and written back only when an overall or per-character best improves (or when explicitly cleared via **Reset Data**). Newer-format best files (`format > 2`) are preserved untouched, including files larger than the 4,096-byte buffer cap when the on-card size covers the header's `size`. On a locked SD card, bests remain in memory for the session. **Reset Settings** does not clear bests.
 
-## Recordings: `YYMMDD-HHMMSS.tmr`
+## Recordings: `<P1>-<CPU>-<Stage>-MMDD-HHMM.tmr`
 
-Exported recordings are named from the console's calendar clock (`-2`, `-3`, and so on if the name already exists). Each export is written once under a new name, so an interrupted write leaves only that damaged file.
+Exported recordings are named from the matchup, stage, and console calendar clock (`-2`, `-3`, and so on if the name already exists; legacy `YYMMDD-HHMMSS.tmr` files remain fully readable). Each export is written once under a new name, so an interrupted write leaves only that damaged file.
 
-After the 32-byte common header (`TMRF`, format `1` raw frames or format `2` optional RLE runs + 12-slot support via `hmnSlotsHi`/`cpuSlotsHi`), a 64-byte `RecordingInfo` block holds the metadata listed by the Recordings browser:
+After the 32-byte common header (`TMRF`, format `1` raw frames or format `2` optional RLE runs + 12-slot support via `hmnSlotsHi`/`cpuSlotsHi`), a 64-byte `RecordingInfo` block holds the metadata listed by **Saved Lab Setups**:
 
 | Offset | Size | Field |
 |--------|------|-------|
@@ -118,7 +118,7 @@ After the 32-byte common header (`TMRF`, format `1` raw frames or format `2` opt
 | `0x58` | 4 | Character-select `+5` and `+6` costume bytes for HMN and CPU |
 | `0x5C` | 1 | Stage hazards flag (Project+ `m_isHazardOff`: `0` hazards on, `1` hazards off; `0` in older files) |
 | `0x5D` | 2 | High slot bitmasks (`hmnSlotsHi`, `cpuSlotsHi`, bits 0-3 for slots 9-12 in v2; `0` in v1) |
-| `0x5F` | 1 | Zero |
+| `0x5F` | 1 | Recording info flags (`bit 0 = kRecordingInfoFlagReplayMoment` `0x01` when exported from Match Replay Takeover; `0` otherwise) |
 
 Following `RecordingInfo`:
 
@@ -131,7 +131,12 @@ Following `RecordingInfo`:
 
 - **`.tms` (`src/main/savestate/tms_format.h`):** 128-byte big-endian DMA-aligned `TMSV` v1 header with compatibility hashes (`layoutHash`, `archivesHash`, `sndArcsHash`, `codesetSig`, `setup[14]`), header IEEE CRC-32, and chunked payload CRC-32 (up to `16 MiB` safety cap).
 - **Share Codes (`src/main/storage/share_code.h`):** Composable Crockford Base32 (`XXXX-XXXX-...`) subset encoder over any non-empty mask of the 19 settings areas with optional zero-run RLE and CRC-16/CCITT-FALSE verification.
-- `.tmr` v1/v2, `.tms` v1, `settings-*.bin`, `bests-*.bin`, and Share Codes are supported offline by `tools/tm_cli.py` with full cross-parity host tests.
+- `.tmr` v1/v2, `.tms` v1, `settings-*.bin`, `bests-*.bin`, and Share Codes are supported offline by `tools/tm_cli.py` and `tools/lab_studio/index.html` with full cross-parity host tests.
+
+## Custom SD Themes & SD Replays
+
+- **Custom SD Themes (`/Project+/tm/themes/custom.ini`, fallback `/Project+/tm/theme.ini`):** Optional plain-text `.ini` color overrides loaded when **Controls > Menu Accent** is set to **SD Custom** (parsed in `src/extra/theme_ini.*`).
+- **SD Replays (`/Project+/replays/`):** Optional read-only folder scanned by Brawl's enhanced **Vault -> Replays** (`scReplay`) for Brawlback / Project+ `.bin` replays (including `YYYY-MM/` subfolders) and same-build Brawl Online `.brep` replays. P+TMM never modifies or deletes files in `/Project+/replays/`.
 
 ### Import Behavior and Validation
 
