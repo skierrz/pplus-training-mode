@@ -1885,6 +1885,54 @@ def o_throw_behavior(r):
     return res
 
 
+def o_throw_behavior_nontumble(r):
+    """Behavior Shield + active Shield OOS counter across a non-tumble throw:
+    Mario grabs a shielding Fox at 0% and forward-throws (non-tumble Damage_Air).
+    Fox must land cleanly, re-shield without firing a bogus Shield OOS Catch,
+    under both Recovery Off and PPlusAI."""
+    res = Result("Behavior Shield non-tumble throw")
+    for rec in (RECOVERY["Off"], RECOVERY["PPlusAI"]):
+        r.load("near", on(behavior=BEHAVIOR["Shield"], recovery=rec,
+                          counterShield=SHIELD_ACTIONS["Grab"], counterGround=GROUND["None"]),
+               percent=0)
+        seen = {}
+        pos = len(r.emu.log_text())
+
+        def each(i, rows):
+            if i == 30:
+                r.emu.hold(0, buttons=["Z"])
+            elif i == 34:
+                r.emu.neutral(0)
+            c = rows[-1][CPU] if rows else None
+            if c is not None and "held" not in seen and c["status"] in (0x3D, 0x3E):
+                seen["held"] = i
+                toward = 255 if rows[-1][CPU]["x"] > rows[-1][P1]["x"] else 0
+                r.emu.hold(0, stick=(toward, 128))  # Forward-Throw (non-tumble Damage_Air at 0%)
+            elif "held" in seen and i == seen["held"] + 3:
+                r.emu.neutral(0)
+        rows = r.record(200, players=(CPU, P1), each=each)
+        r.emu.neutral(0)
+        thrown = first(rows, 0, lambda x: x[CPU]["status"] == 0x42)
+        air_hit = first(rows, thrown or 0, lambda x: x[CPU]["status"] == STATUS["Damage_Air"]) if thrown is not None else None
+        saw_tumble = any(x[CPU]["status"] in TUMBLE for x in rows[thrown or 0:])
+        back = first(rows, air_hit or thrown or 0,
+                     lambda x: not x[CPU]["air"] and x[CPU]["status"] not in GONE | FLYING and x[CPU]["status"] != 0x42) \
+            if thrown is not None else None
+        guard = first(rows, back, lambda x: x[CPU]["status"] in (STATUS["Guard_On"], STATUS["Guard"])) \
+            if back is not None else None
+        bad_act = sorted({sname(x[CPU]["status"]) for x in rows[thrown or 0:]
+                          if x[CPU]["status"] == STATUS["Catch"]})
+        counter_logs = [ln for ln in r.emu.log_text()[pos:].splitlines() if "counter list 2" in ln]
+        res.note(f"Recovery {rec}: thrown {thrown}, Damage_Air {air_hit}, tumble {saw_tumble}, "
+                 f"back {back}, guard {guard}, bad {bad_act}, logs {counter_logs}")
+        res.row(f"Recovery {rec}: non-tumble throw re-shields without bogus OOS counter",
+                "thrown, Damage_Air (no tumble), Guard within 20 rows of landing, no Catch",
+                f"thrown {thrown}, air_hit {air_hit}, tumble {saw_tumble}, back {back}, guard {guard}, bad {bad_act}, logs {len(counter_logs)}",
+                thrown is not None and air_hit is not None and not saw_tumble and back is not None
+                and guard is not None and guard <= back + 20 and not bad_act and not counter_logs)
+    return res
+
+
 def o_counter_tumble(r):
     """Behavior Shield after an air counter action in tumble, no KO: Mario's
     up smash from 'near' at the lowest percent from 60 whose hitstun ends in
@@ -6654,7 +6702,8 @@ SCENARIOS = [("c1", c1_shield), ("c2", c2_jump), ("c3", c3_sequence), ("c4", c4_
              ("tech-lockout", o_tech_lockout), ("tech-damage-air", o_tech_damage_air), ("tech-edge", o_tech_edge),
              ("tech-drift", o_tech_drift),
              ("wall-tech", o_wall_tech), ("percent-lock", o_percent_lock),
-             ("throw-behavior", o_throw_behavior), ("counter-tumble", o_counter_tumble),
+             ("throw-behavior", o_throw_behavior), ("throw-nontumble", o_throw_behavior_nontumble),
+             ("counter-tumble", o_counter_tumble),
              ("after-tech-counter", o_after_tech_counter),
              ("auto-lcancel", o_auto_lcancel), ("shffl-timing", o_shffl_timing), ("ffl-air", o_ffl_air),
              ("wall-tech-gate", o_wall_tech_gate), ("savestate-rebase", o_savestate_rebase),

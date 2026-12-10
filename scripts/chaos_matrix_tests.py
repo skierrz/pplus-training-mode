@@ -1,14 +1,14 @@
-"""Archetype x 16-Mode Strict-MMU Live-Physics Chaos Matrix (run through emu.py).
+"""Archetype x 18-Mode Strict-MMU Live-Physics Chaos Matrix (run through emu.py).
 
-  make test-chaos-matrix [CHAOS_ARGS="--only lcancel ledgedash" | "--list" | "--jit"]
+  make test-chaos-matrix [CHAOS_ARGS="--only 05-lcancel-olimar 18-item-training-diddy" | "--list" | "--jit"]
 
 Slams high-complexity P+ fighter archetypes (Ice Climbers, Olimar, Zelda/Sheik
-Down-B transform, Bowser, Squirtle, Peach, Mewtwo, Yoshi, Snake, Lucas) across
-all 16 curated Boot Launcher modes under Strict Wii MMU (CPUCore=5 Cached
+Down-B transform, Bowser, Squirtle, Peach, Mewtwo, Yoshi, Snake, Lucas, Diddy)
+across all 18 curated Boot Launcher modes under Strict Wii MMU (CPUCore=5 Cached
 Interpreter, MMU=True, Fastmem=False, PageTableFastmem=False, css_cache=False).
 
 Each cell verifies:
-  - Curated mode arms from the Boot Launcher ("All Modes" rows 1..16)
+  - Curated mode arms from the Boot Launcher ("All Modes" rows 2..19)
   - Extra MEM2 module loads cleanly into PokemonResource (1 block)
   - Real scripted combat/movement/special actions execute with advancing game_frame
     and finite in-bounds fighter physics (plus live Zelda -> Sheik transform check)
@@ -35,13 +35,13 @@ import wii_strict_tests as WS  # noqa: E402
 from harness import HarnessError, Timeout  # noqa: E402
 
 # (cell_id, all_modes_row, solo, p1, cpu, stage, action_kind)
-# Row indices match kAllModesIndices in src/menu/drill_list.cpp (rows 2..18; row 1 is Replays).
+# Row indices match kAllModesIndices in src/menu/mode_select.cpp (rows 2..19; row 1 is Replays).
 MATRIX = [
     ("01-combolab-squirtle",     2,  False, "squirtle",     "bowser",       "yoshis_story",      "combat"),
     ("02-techchase-sheik-ic",    3,  False, "sheik",        "ice_climbers", "battlefield",       "combat"),
     ("03-edgeguard-mewtwo-snake",4,  False, "mewtwo",       "snake",        "smashville",        "specials"),
     ("04-shieldpress-yoshi-oli", 5,  False, "yoshi",        "olimar",       "battlefield",       "combat"),
-    ("05-lcancel-olimar",        6,  False, "olimar",       "bowser",       "battlefield",       "olimar"),
+    ("05-lcancel-olimar",        6,  True,  "olimar",       "bowser",       "battlefield",       "olimar"),
     ("06-wavedash-ic",           7,  True,  "ice_climbers", "fox",          "pokemon_stadium_2", "wavedash"),
     ("07-ledgedash-mewtwo",      8,  True,  "mewtwo",       "fox",          "final_destination", "ledgedash"),
     ("08-powershield-lucas",     9,  False, "lucas",        "fox",          "final_destination", "shield"),
@@ -51,9 +51,10 @@ MATRIX = [
     ("12-slideoff-squirtle",     13, False, "squirtle",     "marth",        "pokemon_stadium_2", "combat"),
     ("13-grabdef-bowser-ic",     14, False, "bowser",       "ice_climbers", "final_destination", "combat"),
     ("14-sdi-yoshi",             15, False, "yoshi",        "fox",          "yoshis_story",      "combat"),
-    ("15-floorhug-olimar",       16, False, "olimar",       "fox",          "battlefield",       "olimar"),
+    ("15-crouchcancel-olimar",   16, False, "olimar",       "fox",          "battlefield",       "olimar"),
     ("16-floathover-peach",      17, True,  "peach",        "fox",          "final_destination", "float"),
     ("17-footstool-falco",       18, False, "falco",        "fox",          "battlefield",       "combat"),
+    ("18-item-training-diddy",   19, False, "diddy_kong",   "fox",          "battlefield",       "item_training"),
 ]
 
 CELL_NAMES = [c[0] for c in MATRIX]
@@ -148,6 +149,15 @@ def _run_action_script(emu, action_kind):
         emu.press(0, ["X"], frames=2, after=6)
         emu.press(0, ["A"], frames=3, after=16)
         return
+    if action_kind == "item_training":
+        # Give item via D-Pad Right, toss forward, jump + Z-catch/glide toss.
+        emu.press(0, ["DRIGHT"], frames=3, after=14)
+        emu.press(0, ["A"], stick=(228, 128), frames=3, after=16)
+        emu.press(0, ["DRIGHT"], frames=3, after=12)
+        emu.press(0, ["X"], frames=2, after=5)
+        emu.press(0, ["L", "A"], stick=(228, 128), frames=3, after=16)
+        emu.press(0, ["Z"], frames=3, after=12)
+        return
     if action_kind == "specials":
         emu.press(0, ["B"], stick=(128, 28), frames=4, after=20)
         emu.press(0, ["B"], frames=4, after=18)
@@ -231,7 +241,7 @@ def cmd_test_chaos_matrix(rest):
 
                     # Verify curated mode actually armed (not silently dropped back to Freeplay Lab).
                     cell_log = emu.log_text()[cell_pos:]
-                    if not re.search(r"curated:|drills:.*armed|scenario_presets:|drill_practice:|combo_break_rush:", cell_log):
+                    if not re.search(r"curated:|drills:.*armed|scenario_presets:|drill_practice:|combo_break_rush:|item_training:", cell_log):
                         raise ChaosError("curated mode did not emit arm/attach confirmation in log")
                     if "main: attached in scMelee" not in cell_log:
                         raise ChaosError("match module did not attach cleanly")
