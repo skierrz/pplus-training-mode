@@ -192,7 +192,7 @@ KNOWN_DISPATCH_EDGES = (
      "extra2", "onSwapOp__Q22tm6extra2FUlPCvPCv", "extra2.onSwapOp"),
     ("extra", "extra2CpuInStandby__Q22tm5extraFv",
      "extra2", "onQuery__Q22tm6extra2FUlPCv", "extra2.onQuery"),
-    ("extra", "extra2RushActive__Q22tm5extraFv",
+    ("extra", "extra2BreakTargetsActive__Q22tm5extraFv",
      "extra2", "onQuery__Q22tm6extra2FUlPCv", "extra2.onQuery"),
     ("extra", "extra2DrillHudActiveId__Q22tm5extraFv",
      "extra2", "onQuery__Q22tm6extra2FUlPCv", "extra2.onQuery"),

@@ -21,7 +21,7 @@ namespace extra {
 
     enum Extra2Query {
         kE2CpuInStandby = 0u,
-        kE2RushActive = 1u,
+        kE2BreakTargetsActive = 1u,
         kE2DrillHudId = 2u,
         kE2ScenarioWantsDraw = 3u,
         kE2ScenarioPlateRows = 4u,
@@ -75,7 +75,7 @@ namespace extra {
 #if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
     // Implemented in src/extra/module.cpp when building core `extra`:
     bool extra2CpuInStandby();
-    bool extra2RushActive();
+    bool extra2BreakTargetsActive();
     int extra2DrillHudActiveId();
     bool extra2ScenarioWantsDraw(const game::MatchState& match);
     int extra2ScenarioPlateRows(const game::MatchState& match);

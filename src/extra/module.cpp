@@ -10,7 +10,7 @@
 #include "extra/di_picker_core.h"
 #include "extra/drill_core_engines.h"
 #include "extra/drill_frame_snapshot.h"
-#include "extra/drill_hover_ps_engines.h"
+#include "extra/drill_float_ps_engines.h"
 #include "extra/drill_pplus_tech_engines.h"
 #include "extra/extra2_bridge.h"
 #include "extra/fighter_swap.h"
@@ -116,9 +116,9 @@ namespace extra {
         return s_extra2 != NULL && s_extra2->query != NULL && s_extra2->query(kE2CpuInStandby, NULL) != 0u;
     }
 
-    bool extra2RushActive()
+    bool extra2BreakTargetsActive()
     {
-        return s_extra2 != NULL && s_extra2->query != NULL && s_extra2->query(kE2RushActive, NULL) != 0u;
+        return s_extra2 != NULL && s_extra2->query != NULL && s_extra2->query(kE2BreakTargetsActive, NULL) != 0u;
     }
 
     int extra2DrillHudActiveId()
@@ -259,7 +259,7 @@ namespace extra {
             extraFrameSnapshotCapture();
             frameDataFrame();
             coreDrillEnginesFrame();
-            hoverPsFrame();
+            floatPsFrame();
             pplusTechFrame();
             actionLogFrame();
             if (s_mode == kModeReplayTakeover)
@@ -273,7 +273,7 @@ namespace extra {
         frameDataFrame();
         extraFrameSnapshotCapture();
         coreDrillEnginesFrame();
-        hoverPsFrame();
+        floatPsFrame();
         pplusTechFrame();
         if (s_extra2 != NULL && s_extra2->onFrame != NULL)
         {
@@ -290,7 +290,7 @@ namespace extra {
         frameDataReset();
         coreDrillEnginesSavestateReset();
         ui::ledgedashHudReset();
-        hoverPsResetTransient();
+        floatPsResetTransient();
         pplusTechReset();
         actionLogReset();
     }
@@ -309,7 +309,7 @@ namespace extra {
         pplusRecoveryReset(-1);
         coreDrillEnginesSavestateReset();
         ui::ledgedashHudReset();
-        hoverPsResetTransient();
+        floatPsResetTransient();
         pplusTechReset();
         if (s_extra2 != NULL && s_extra2->onComboReset != NULL)
         {
@@ -805,7 +805,7 @@ namespace extra {
             stageGeomAttach();
             coreDrillEnginesAttach();
             ui::ledgedashHudReset();
-            hoverPsAttach();
+            floatPsAttach();
             pplusTechAttach();
             diAttach();
             frameDataAttach();
@@ -854,7 +854,7 @@ namespace extra {
         pplusRecoveryAttach();
         coreDrillEnginesAttach();
         ui::ledgedashHudReset();
-        hoverPsAttach();
+        floatPsAttach();
         pplusTechAttach();
         adaptiveCpuAttach();
         diAttach();
@@ -910,7 +910,7 @@ namespace extra {
             diHideDrawDi(false);
             diDetach();
             pplusTechDetach();
-            hoverPsDetach();
+            floatPsDetach();
             coreDrillEnginesDetach();
             stageGeomDetach();
             extraFrameSnapshotDetach();
@@ -954,7 +954,7 @@ namespace extra {
         grabVizDetach();
         adaptiveCpuDetach();
         coreDrillEnginesDetach();
-        hoverPsDetach();
+        floatPsDetach();
         pplusRecoveryDetach();
         stageGeomDetach();
         menuDescDetach();

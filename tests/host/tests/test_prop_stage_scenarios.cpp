@@ -5,7 +5,7 @@
 #include <math.h>
 #include <string.h>
 
-#include "extra/combo_break_rush_core.h"
+#include "extra/break_targets_core.h"
 #include "extra/combo_trainer_core.h"
 #include "extra/scenario_presets_core.h"
 #include "extra/stage_geom_math.h"

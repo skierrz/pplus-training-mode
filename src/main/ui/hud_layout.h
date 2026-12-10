@@ -295,7 +295,7 @@ namespace layout {
         return unite(frameBarBox(cells, wide), unite(ledgeHeaderBox(wide), ledgeLegendBox(wide)));
     }
 
-    // ---- Combo-Break Rush top HUD (extra/combo_break_rush.cpp) ----
+    // ---- Combo-Break Rush top HUD (extra/break_targets.cpp) ----
     // Shares the centered top-band safe slot (y 24..64) so side panels step
     // cleanly below labBand on both 4:3 and 16:9.
     inline Box comboBreakHudBox(bool wide)

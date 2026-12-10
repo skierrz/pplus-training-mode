@@ -13,14 +13,14 @@
 namespace tm {
 namespace extra {
     enum {
-        kHoverPsDebugMagic = 0x544D3450, // "TM4P"
-        kHoverPsDebugVersion = 1,
-        kHoverPsMaxSlots = 8             // matches game::kMaxTracked
+        kFloatPsDebugMagic = 0x544D3450, // "TM4P"
+        kFloatPsDebugVersion = 1,
+        kFloatPsMaxSlots = 8             // matches game::kMaxTracked
     };
 
     // Naturally aligned 152-byte (0x98) per-slot telemetry snapshot for live
     // Dolphin RAM verification.
-    struct HoverPsDebugSlot {
+    struct FloatPsDebugSlot {
         // Identification (8 bytes, offset 0..8)
         u8 used;
         u8 partner;
@@ -89,21 +89,21 @@ namespace extra {
         s32 lastPsEventFrame;
     };
 
-    struct HoverPsDebugBlock {
-        u32 magic;      // kHoverPsDebugMagic ("TM4P")
-        u32 version;    // kHoverPsDebugVersion
+    struct FloatPsDebugBlock {
+        u32 magic;      // kFloatPsDebugMagic ("TM4P")
+        u32 version;    // kFloatPsDebugVersion
         u32 frame;      // latest tracker frame
         u32 resetCount; // increments on every savestate transient reset
-        HoverPsDebugSlot slots[kHoverPsMaxSlots];
+        FloatPsDebugSlot slots[kFloatPsMaxSlots];
     };
 
-    void hoverPsAttach();
-    void hoverPsDetach();
-    void hoverPsResetTransient();
-    void hoverPsResetAll();
-    void hoverPsFrame();
+    void floatPsAttach();
+    void floatPsDetach();
+    void floatPsResetTransient();
+    void floatPsResetAll();
+    void floatPsFrame();
 
-    const FloatDjcSlot* hoverPsFloatDjcSlot(int trackedIndex);
-    const PsSlot* hoverPsPowershieldSlot(int trackedIndex);
+    const FloatDjcSlot* floatPsFloatDjcSlot(int trackedIndex);
+    const PsSlot* floatPsPowershieldSlot(int trackedIndex);
 }
 }

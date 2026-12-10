@@ -12,12 +12,12 @@
 #include "extra/action_log.h"
 #include "extra/adaptive_cpu.h"
 #include "extra/character_rng.h"
-#include "extra/combo_break_rush.h"
+#include "extra/break_targets.h"
 #include "extra/combo_trainer.h"
 #include "extra/di_display.h"
 #include "extra/drill_core_engines.h"
 #include "extra/drill_frame_snapshot.h"
-#include "extra/drill_hover_ps_engines.h"
+#include "extra/drill_float_ps_engines.h"
 #include "extra/drill_hud.h"
 #include "extra/drill_practice_driver.h"
 #include "extra/drill_pplus_tech_engines.h"
@@ -450,9 +450,9 @@ namespace extra {
             game::MatchState m = game::matchState();
             return s_net != NULL && m.running && m.training
 #if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
-                   && (!drillActive() || extra2RushActive() || extra2DrillHudActiveId() != 0)
+                   && (!drillActive() || extra2BreakTargetsActive() || extra2DrillHudActiveId() != 0)
 #else
-                   && (!drillActive() || comboBreakRushActive() || drillHudActiveId() != 0)
+                   && (!drillActive() || breakTargetsActive() || drillHudActiveId() != 0)
 #endif
                    && !s_net->swapInProgress && !savestate::loadingFiles();
         }
@@ -689,7 +689,7 @@ namespace extra {
                 {
                     net.p1Swapped = false;
                     drillHudOnFighterSwap();
-                    comboBreakRushOnFighterSwap();
+                    breakTargetsOnFighterSwap();
                 }
                 if (drillHudActiveId() != 0)
                 {
@@ -761,7 +761,7 @@ namespace extra {
                 if (didP1)
                 {
                     drillHudOnFighterSwap();
-                    comboBreakRushOnFighterSwap();
+                    breakTargetsOnFighterSwap();
                 }
                 if (didP1 && drillHudActiveId() != 0)
                 {
@@ -876,7 +876,7 @@ namespace extra {
 #else
             scenarioPresetsPrepareSwap();
             drillHudPrepareSwap();
-            comboBreakRushPrepareSwap();
+            breakTargetsPrepareSwap();
 #endif
             record::prepareSwap();
             savestate::resetForSwap();
@@ -889,7 +889,7 @@ namespace extra {
             comboTrainerReset();
 #endif
             coreDrillEnginesSavestateReset();
-            hoverPsResetTransient();
+            floatPsResetTransient();
             pplusTechReset();
             heatmapReset();
             adaptiveCpuReset();
@@ -1015,9 +1015,9 @@ namespace extra {
                                      bool wantChange[game::kMaxFighters], int& p1Slot, int& cpuSlot)
         {
 #if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
-            if (drillActive() && !extra2RushActive() && extra2DrillHudActiveId() == 0)
+            if (drillActive() && !extra2BreakTargetsActive() && extra2DrillHudActiveId() == 0)
 #else
-            if (drillActive() && !comboBreakRushActive() && drillHudActiveId() == 0)
+            if (drillActive() && !breakTargetsActive() && drillHudActiveId() == 0)
 #endif
             {
                 recordRefusal(kRefuseDrill, "drill active");

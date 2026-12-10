@@ -194,7 +194,7 @@ MENU_SRCS   := $(sort $(call rwildcard,src/menu,*.cpp)) src/main/gfx/draw.cpp sr
 # split into extra2 (Heaps::AssistFigureResource) so core extra stays lean
 # for Offline VS fallback and sqReplay Pokemon preload headroom.
 EXTRA2_CORE_SRCS := src/extra/curated_menu.cpp src/extra/character_rng.cpp \
-                    src/extra/combo_break_rush.cpp src/extra/combo_trainer.cpp \
+                    src/extra/break_targets.cpp src/extra/combo_trainer.cpp \
                     src/extra/credits_modal.cpp src/extra/curated_isolation.cpp \
                     src/extra/drill_hud.cpp src/extra/drill_practice_driver.cpp \
                     src/extra/fighter_mechanics.cpp src/extra/item_training.cpp \

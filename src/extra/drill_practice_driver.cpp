@@ -15,7 +15,7 @@
 #include <stddef.h>
 #include <string.h>
 
-#include "extra/combo_break_rush.h"
+#include "extra/break_targets.h"
 #include "extra/drill_core_engines.h"
 #include "extra/hud_draw.h"
 #include "extra/net_alloc.h"
@@ -804,14 +804,14 @@ namespace extra {
         {
             if (d == kPracticeDrillNone)
             {
-                if (net.externalStandby != 0u && wantStandby && hmn != NULL && snapOk && comboBreakRushCameraEnabled())
+                if (net.externalStandby != 0u && wantStandby && hmn != NULL && snapOk && breakTargetsCameraEnabled())
                 {
                     // Option C (Break the Targets!): leave P1's soCameraModule 100%
                     // untouched and smoothly glide the hidden CPU's native cmSubject
                     // to the live targets' centroid so Brawl's cmAIController frames
                     // P1 + targets like a relaxed 1v1 with zero wobble or whip.
                     float gx = 0.0f, gy = 0.0f;
-                    bool hasGoal = comboBreakRushCameraGoal(gx, gy);
+                    bool hasGoal = breakTargetsCameraGoal(gx, gy);
                     applyTargetCameraSubject(net, refs, n, hasGoal, gx, gy);
                     clearTransient(net, refs, n, kFlagPsIntang | kFlagNoReact);
                 }

@@ -661,7 +661,7 @@ FILE_RULES = {
         Rule(lambda l: l.var == "kTabLabels", kind="fit",
              emit=lambda c, l: c.item("fit", l, l.text, scale_for_cap(11.0), 0, 88.0, 0.0)),
     ],
-    "extra/combo_break_rush.cpp": [
+    "extra/break_targets.cpp": [
         _take_rule(lambda l: l.text.startswith("/stage/")),
         _fit_rule(lambda l: l.func == "drawBttResultsOverlay" and l.name == "snprintf" and l.arg == 2, 9.0, 180.0,
                   buf=32.0, expand=2),

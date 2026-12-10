@@ -26,12 +26,12 @@
 #include <string.h>
 
 #include "extra/curated_menu.h"
-#include "extra/combo_break_rush.h"
+#include "extra/break_targets.h"
 #include "extra/combo_trainer.h"
 #include "extra/curated_isolation.h"
 #include "extra/curated_isolation_core.h"
 #include "extra/drill_core_engines.h"
-#include "extra/drill_hover_ps_engines.h"
+#include "extra/drill_float_ps_engines.h"
 #include "extra/drill_hud.h"
 #include "extra/menu_descriptions.h"
 #include "extra/drill_pplus_tech_engines.h"
@@ -788,7 +788,7 @@ namespace extra {
         if (call == main::kScenarioChanged)
         {
             if (ui::pages::scenarioMenuState()->preset != kScenarioOff
-                && (drillHudActiveId() != 0 || comboBreakRushActive()))
+                && (drillHudActiveId() != 0 || breakTargetsActive()))
             {
                 drillHudDisable();
                 if (drills::Session* sess = drills::sessionIn(main::services().settings()))
@@ -947,7 +947,7 @@ namespace extra {
                 ui::menuScratch()[ui::kPsMoveScratchOffset] = defCfg.psMovement;
                 drillPracticeApplyMenu();
                 coreDrillEnginesRepReset();
-                hoverPsResetTransient();
+                floatPsResetTransient();
                 drillPracticeReset();
                 if ((cur >= 1u && cur <= 8u) || cur == drills::kDrillFootstool)
                 {

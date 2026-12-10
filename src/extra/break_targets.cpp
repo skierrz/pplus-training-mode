@@ -1,4 +1,4 @@
-#include "extra/combo_break_rush.h"
+#include "extra/break_targets.h"
 
 #include <GX/GXGeometry.h>
 #include <GX/GXHardware.h>
@@ -24,7 +24,7 @@
 
 #define TM_COMBO_BREAK_CORE_IMPL 1
 #include "extra/curated_menu.h"
-#include "extra/combo_break_rush_core.h"
+#include "extra/break_targets_core.h"
 #include "extra/curated_isolation.h"
 #include "extra/drill_practice_driver.h"
 #include "extra/hud_draw.h"
@@ -813,7 +813,7 @@ namespace extra {
         }
     }
 
-    void comboBreakRushAttach()
+    void breakTargetsAttach()
     {
         TM_STATIC_ASSERT(kRushBestSlot == drills::kDrillBreakTargets, tm_rush_best_slot_matches_drill_id);
         TM_STATIC_ASSERT(kRushBestSlot30 == drills::kBestSlotBreakTargets30, tm_rush_best_slot30_matches);
@@ -846,7 +846,7 @@ namespace extra {
 #endif
     }
 
-    void comboBreakRushDetach()
+    void breakTargetsDetach()
     {
         RushNet* const net = s_net;
         if (net != NULL)
@@ -868,7 +868,7 @@ namespace extra {
         s_net = NULL;
     }
 
-    void comboBreakRushReset()
+    void breakTargetsReset()
     {
         RushNet* const net = s_net;
         if (net != NULL && net->st.mode != kRushOff)
@@ -877,14 +877,14 @@ namespace extra {
         }
     }
 
-    void comboBreakRushSetActive(u8 mode)
+    void breakTargetsSetActive(u8 mode)
     {
         RushNet* const net = s_net;
         if (net == NULL) return;
         rushRestartRun(*net, mode, false);
     }
 
-    void comboBreakRushOnStageLayoutChanged()
+    void breakTargetsOnStageLayoutChanged()
     {
         RushNet* const net = s_net;
         if (net == NULL || net->st.mode == kRushOff)
@@ -898,31 +898,31 @@ namespace extra {
         net->stageLayoutDirty = 2u;
     }
 
-    bool comboBreakRushActive()
+    bool breakTargetsActive()
     {
         return s_net != NULL && s_net->st.mode != kRushOff;
     }
 
-    bool comboBreakRushModalOpen()
+    bool breakTargetsModalOpen()
     {
         return s_net != NULL && s_net->st.mode != kRushOff && s_net->timeUpPhase != 0u;
     }
 
-    bool comboBreakRushCameraEnabled()
+    bool breakTargetsCameraEnabled()
     {
         return s_net != NULL && s_net->st.mode != kRushOff && s_net->cameraMode == 0u;
     }
 
-    bool comboBreakRushCameraGoal(float& outX, float& outY)
+    bool breakTargetsCameraGoal(float& outX, float& outY)
     {
-        if (!comboBreakRushCameraEnabled())
+        if (!breakTargetsCameraEnabled())
         {
             return false;
         }
         return rushCameraGoal(s_net->st, outX, outY);
     }
 
-    void comboBreakRushPrepareSwap()
+    void breakTargetsPrepareSwap()
     {
         RushNet* const net = s_net;
         if (net != NULL && net->st.mode != kRushOff)
@@ -934,7 +934,7 @@ namespace extra {
         }
     }
 
-    void comboBreakRushOnFighterSwap()
+    void breakTargetsOnFighterSwap()
     {
         RushNet* const net = s_net;
         if (net == NULL)
@@ -950,7 +950,7 @@ namespace extra {
         rushRestartRun(*net, net->st.mode, false, false);
     }
 
-    u32 comboBreakRushHook(u32 phase, gfPadStatus* pads)
+    u32 breakTargetsHook(u32 phase, gfPadStatus* pads)
     {
         RushNet* const net = s_net;
         if (net == NULL || net->st.mode == kRushOff || pads == NULL)
@@ -1090,7 +1090,7 @@ namespace extra {
         return modal ? 1u : 0u;
     }
 
-    void comboBreakRushFrame()
+    void breakTargetsFrame()
     {
         if (s_net == NULL) return;
         RushNet& net = *s_net;
@@ -1213,7 +1213,7 @@ namespace extra {
         syncDebug(net);
     }
 
-    void comboBreakRushDraw3d(const game::MatchState& match)
+    void breakTargetsDraw3d(const game::MatchState& match)
     {
         if (s_net == NULL || s_net->st.mode == kRushOff || !match.running || match.paused || lab::menuOpen()) return;
         gfCameraManager* camMgr = beginWorld3dPass();
@@ -1378,7 +1378,7 @@ namespace extra {
 #endif
     }
 
-    void comboBreakRushDraw(const game::MatchState& match)
+    void breakTargetsDraw(const game::MatchState& match)
     {
         RushNet* const net = s_net;
         if (net == NULL || net->st.mode == kRushOff || !match.running || match.paused || lab::menuOpen()

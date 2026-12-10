@@ -26,12 +26,12 @@
 #include <string.h>
 
 #include "extra/curated_menu.h"
-#include "extra/combo_break_rush.h"
+#include "extra/break_targets.h"
 #include "extra/combo_trainer.h"
 #include "extra/curated_isolation.h"
 #include "extra/curated_isolation_core.h"
 #include "extra/drill_core_engines.h"
-#include "extra/drill_hover_ps_engines.h"
+#include "extra/drill_float_ps_engines.h"
 #include "extra/drill_hud.h"
 #include "extra/drill_pplus_tech_engines.h"
 #include "extra/drill_practice_driver.h"
