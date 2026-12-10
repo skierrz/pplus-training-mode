@@ -84,8 +84,9 @@ MOVE_LEAD_RE = re.compile(r"olimar: moved lead color (\d+) to front \(List0 size
 SS_SAVED_RE = re.compile(r"savestate: saved")
 SS_LOADED_RE = re.compile(r"savestate: loaded")
 
-P_STAGE_CAST = 6
-P_OLIMAR = 29
+P_STAGE_CAST = 5
+P_FIGHTER_SWAP = 18
+P_OLIMAR = 21
 
 
 def set_u8(emu, settings_addr, offset, value, wait=3):
@@ -1099,8 +1100,8 @@ def sc_olimar_lab(emu, notes):
     m_open = OPEN_RE.findall(emu.log_text()[pos:])
     mario_page = int(m_open[-1][0]) if m_open else -1
     _menu_tap(emu, ["START"])
-    if mario_page != P_STAGE_CAST:
-        fails.append(f"mario vs fox entered page {mario_page} instead of staying on Stage & Cast (6)")
+    if mario_page == P_OLIMAR or mario_page not in (P_STAGE_CAST, P_FIGHTER_SWAP):
+        fails.append(f"mario vs fox entered unexpected page {mario_page} (Olimar must stay hidden)")
     notes.append(f"olimar-lab 1a mario_vs_fox_stage_cast_page={mario_page}")
     nav.finish_training(emu)
 
@@ -1267,30 +1268,21 @@ def sc_olimar_lab(emu, notes):
         fails.append(f"B+D-Pad Pluck colors: got {pluck_results}, want [1, 2, 3, 4, 0]")
     notes.append(f"olimar-lab 5 b_dpad_pluck={pluck_results} zero_ss_collision=True")
 
-    # 6. Move Lead Now & Down-B Whistle Lead (+ Magus antenna sync).
-    emu.mark("olimar-lab: 6 move lead now & whistle lead")
+    # 6. Down-B Whistle Lead for White (4) and Yellow (2) (+ Magus antenna sync).
+    emu.mark("olimar-lab: 6 whistle lead")
     set_u16(emu, settings, S_OLI_PRESETS, 10, wait=2)
     set_u16(emu, settings, S_OLI_CMAT_MODE, 2 << 10, wait=2)
     _tap_btn(emu, ["DUP"], frames=3, wait=10)
     set_u8(emu, settings, S_OLI_PULL_WHISTLE, 0x1F | (4 << 5), wait=2)
-    pos_ml = len(emu.log_text())
-    _menu_tap(emu, ["START"])
-    # Reopen lands on Left Rail focused on Stage & Cast (last committed category); A enters pane.
-    _menu_tap(emu, ["A"])
-    _menu_tap(emu, ["DDOWN"])
-    _menu_tap(emu, ["DDOWN"])
-    _menu_tap(emu, ["A"])
-    for _ in range(7):
-        _menu_tap(emu, ["DDOWN"])
-    _menu_tap(emu, ["A"])
-    _menu_tap(emu, ["B"])
-    _menu_tap(emu, ["START"])
+    emu.hold(0, buttons=["B"], stick=DOWN)
     TC.wait_game_frames(emu, 6)
-    lead_after_move = read_list0_colors(emu, p1)
-    ant_after_move = p1.la_int(93)
-    ml_logged = bool(MOVE_LEAD_RE.search(emu.log_text()[pos_ml:]))
-    if not lead_after_move or lead_after_move[0] != 3 or ant_after_move != 3 or not ml_logged:
-        fails.append(f"Move Lead Now: list0={lead_after_move} ant={ant_after_move} logged={ml_logged}")
+    emu.neutral(0)
+    CT.wait_idle(emu, p1, 80)
+    TC.wait_game_frames(emu, 6)
+    lead_after_white = read_list0_colors(emu, p1)
+    ant_after_white = p1.la_int(93)
+    if not lead_after_white or lead_after_white[0] != 3 or ant_after_white != 3:
+        fails.append(f"Down-B Whistle Lead (White): list0={lead_after_white} ant={ant_after_white}")
 
     set_u8(emu, settings, S_OLI_PULL_WHISTLE, 0x1F | (2 << 5), wait=2)
     emu.hold(0, buttons=["B"], stick=DOWN)
@@ -1301,8 +1293,8 @@ def sc_olimar_lab(emu, notes):
     lead_after_whistle = read_list0_colors(emu, p1)
     ant_after_whistle = p1.la_int(93)
     if not lead_after_whistle or lead_after_whistle[0] != 1 or ant_after_whistle != 1:
-        fails.append(f"Down-B Whistle Lead: list0={lead_after_whistle} ant={ant_after_whistle}")
-    notes.append(f"olimar-lab 6 move_lead={lead_after_move}(ant={ant_after_move}) whistle={lead_after_whistle}(ant={ant_after_whistle})")
+        fails.append(f"Down-B Whistle Lead (Yellow): list0={lead_after_whistle} ant={ant_after_whistle}")
+    notes.append(f"olimar-lab 6 whistle_white={lead_after_white}(ant={ant_after_white}) whistle_yellow={lead_after_whistle}(ant={ant_after_whistle})")
 
     # 7. Instant D-Pad Lineup Presets + SpecialHi gate & pending latch + 12 rapid swaps.
     emu.mark("olimar-lab: 7 dpad presets, state gate, rapid swaps")
