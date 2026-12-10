@@ -28,7 +28,8 @@ namespace game {
             return false;
         }
         u32 root = wordAt(reinterpret_cast<const void*>(kCodeMenuBase), kCodeMenuRootOffset);
-        return (root & 3u) == 0u && root >= addrs::pplus::kCodeMenuRootMin && root < addrs::pplus::kCodeMenuRootMax;
+        return (root & 3u) == 0u
+               && (root - addrs::pplus::kCodeMenuRootMin) < (addrs::pplus::kCodeMenuRootMax - addrs::pplus::kCodeMenuRootMin);
     }
 
     // True while P+'s Code Menu is open (state 4 at 0x804E0034: game paused

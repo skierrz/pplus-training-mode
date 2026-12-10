@@ -2,6 +2,7 @@
 #include "stub/load_policy.h"
 
 #include <OS/OSCache.h>
+#include <gf/gf_scene.h>
 #include <gm/gm_global.h>
 #include <string.h>
 
@@ -75,9 +76,10 @@ namespace policy {
     u32 forSceneStart(const gfScene* scene, Placement out[kMaxPlacements])
     {
         u8* block = dispatch::table().services.settings();
-        DCFlushRange(replay::bridgeIn(block), sizeof(replay::ExternalReplayBridge));
+        replay::ExternalReplayBridge* br = replay::bridgeIn(block);
+        DCFlushRange(br, sizeof(*br));
         bool extBridgeArmed = replay::bridgeOfflinePlaybackArmed(block);
-        bool sdBrepArmed = extBridgeArmed && replay::bridgeIn(block)->sourceKind == replay::kSrcSdBrep;
+        bool sdBrepArmed = extBridgeArmed && br->sourceKind == replay::kSrcSdBrep;
         bool netplay = isNetplay();
         if (netplay && (!extBridgeArmed || sdBrepArmed))
         {
@@ -86,9 +88,14 @@ namespace policy {
         memset(out, 0, sizeof(Placement) * kMaxPlacements);
         out[0].heap = kOverlayMenu;
         const char* seq = game::sequenceName();
-        if (game::sceneIs(scene, "scMelee"))
+        const char* scName = (game::isRam(scene) && game::isRam(scene->m_sceneName)) ? scene->m_sceneName : "";
+        if (strcmp(scName, "scMelee") == 0)
         {
-            if (!game::isRam(g_GameGlobal) || !game::isRam(g_GameGlobal->m_modeMelee))
+            GameGlobal* gg = g_GameGlobal;
+            const u8* mode = (game::isRam(gg) && game::isRam(gg->m_modeMelee))
+                                 ? reinterpret_cast<const u8*>(gg->m_modeMelee)
+                                 : NULL;
+            if (mode == NULL)
             {
                 return kPlanNone;
             }
@@ -96,11 +103,9 @@ namespace policy {
             out[1].kind = iface::kKindExtra;
             out[1].heap = Heaps::PokemonResource;
             out[1].onlyIfEmpty = true;
-            const u8* mode = reinterpret_cast<const u8*>(g_GameGlobal->m_modeMelee);
             int gm = static_cast<int>(mode[kModeMeleeGameMode] >> 2);
             bool vsMode = (gm == kMeleeGameMode || gm == kSpecialMeleeGameMode);
-            bool isVsSeq = strcmp(seq, "sqVsMelee") == 0;
-            if (extBridgeArmed && !sdBrepArmed && isVsSeq)
+            if (extBridgeArmed && !sdBrepArmed && strcmp(seq, "sqVsMelee") == 0)
             {
                 if (!vsMode)
                 {
@@ -115,14 +120,14 @@ namespace policy {
             {
                 return kPlanNone;
             }
-            bool itemsOn = mode[kItemFrequencyOffset] != 0;
-            u8 itemBits = mode[kItemSwitchLowByte];
-            bool assistOn = itemsOn && (itemBits & kAssistTrophyMask) != 0;
-            bool pokeOn = itemsOn && (itemBits & kPokeBallMask) != 0;
+            u8 itemBits = mode[kItemFrequencyOffset] != 0 ? mode[kItemSwitchLowByte] : 0u;
+            bool assistOn = (itemBits & kAssistTrophyMask) != 0;
+            bool pokeOn = (itemBits & kPokeBallMask) != 0;
             bool setOk = settingsHeaderValid(block);
             if (strcmp(seq, "sqReplay") == 0)
             {
-                if (!vsMode || (!sdBrepArmed && ((setOk ? block[block::kReplayTakeoverOffset] : (block[block::kReplayBridge + 0x36] != 1u)) == 0)))
+                bool takeoverOff = setOk ? (block[block::kReplayTakeoverOffset] == 0) : (br->vaultTakeoverPref == 1u);
+                if (!vsMode || (!sdBrepArmed && takeoverOff))
                 {
                     return kPlanNone;
                 }
@@ -154,7 +159,8 @@ namespace policy {
                 setExtraFallback(out[2]);
                 return kPlanMatchExtraAndExtra2;
             }
-            if (!vsMode || !isOfflineVsSequence(seq) || !setOk || block[block::kOfflineVersusOffset] == 0)
+            if (!vsMode || !isOfflineVsSequence(seq, "sqVsMelee" + 4) || !setOk
+                || block[block::kOfflineVersusOffset] == 0)
             {
                 return kPlanNone;
             }
@@ -174,8 +180,8 @@ namespace policy {
             return kPlanMatchOnly;
         }
         if (!netplay
-            && ((game::sceneIs(scene, "scSelctCharacter") && strcmp(seq, "sqTraining") == 0)
-                || game::sceneIs(scene, "scReplay")))
+            && ((strcmp(scName, "scSelctCharacter") == 0 && strcmp(seq, "sqTraining") == 0)
+                || strcmp(scName, "scReplay") == 0))
         {
             out[0].kind = iface::kKindMenu;
             return 1;

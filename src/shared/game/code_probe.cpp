@@ -4,6 +4,15 @@
 namespace tm {
 namespace game {
 namespace code_probe {
+#if defined(__MWERKS__) && defined(TM_MODULE_STUB)
+    bool inMem1Code(u32 addr, u32 bytes)
+    {
+        u32 off = addr - kMem1CodeStart;
+        return (addr & 3u) == 0u && bytes <= (kMem1CodeEnd - kMem1CodeStart)
+               && off <= (kMem1CodeEnd - kMem1CodeStart) - bytes;
+    }
+#endif
+
 #if !defined(__MWERKS__) || !defined(TM_MODULE_STUB)
     static bool inAnyCode(u32 addr, u32 bytes)
     {
@@ -153,6 +162,7 @@ namespace code_probe {
     }
 #endif
 
+#if !defined(__MWERKS__) || !defined(TM_MODULE_STUB)
 #if defined(__MWERKS__)
 #pragma dont_inline on
 #if defined(TM_MODULE_MAIN)
@@ -162,28 +172,14 @@ namespace code_probe {
     bool matchC2(u32 site, const u32* expectedBody, u32 count)
     {
         u32 target = followC2(site);
-#if defined(__MWERKS__) && defined(TM_MODULE_STUB)
-        if (target == 0u || !inMem1Code(target, count * 4u))
-        {
-            return false;
-        }
-        for (u32 i = 0u; i < count; i++)
-        {
-            if (readWord(target + i * 4u) != expectedBody[i])
-            {
-                return false;
-            }
-        }
-        return true;
-#else
         return target != 0u && matchWordsHi16Mask(target, expectedBody, 0u, count);
-#endif
     }
 #if defined(__MWERKS__)
 #if defined(TM_MODULE_MAIN)
 #pragma force_active reset
 #endif
 #pragma dont_inline reset
+#endif
 #endif
 
 #if !defined(__MWERKS__) || !defined(TM_MODULE_STUB)
@@ -270,7 +266,21 @@ namespace code_probe {
 #pragma dont_inline on
     static bool matchStubC2(int idx)
     {
-        return matchC2(kStubC2[idx].site, kStubC2[idx].w, 4u);
+        const StubC2Sig& sig = kStubC2[idx];
+        u32 target = followC2(sig.site);
+        if (!inMem1Code(target, 16u))
+        {
+            return false;
+        }
+        const u32* words = reinterpret_cast<const u32*>(target);
+        for (u32 i = 0u; i < 4u; i++)
+        {
+            if (words[i] != sig.w[i])
+            {
+                return false;
+            }
+        }
+        return true;
     }
 #pragma dont_inline reset
     bool hasMultiGct() { return matchStubC2(0); }

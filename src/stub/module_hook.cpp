@@ -3,6 +3,7 @@
 #include <gf/gf_module.h>
 #include <sy_core.h>
 
+#include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
 
@@ -30,7 +31,7 @@ namespace hook {
                 continue;
             }
             u32 text = header->getTextSectionAddr();
-            if (text < 0x80000000u || text >= 0x81800000u || ms->offset >= 0x81800000u - text)
+            if (!game::code_probe::inMem1Code(text, ms->offset + 4u))
             {
                 continue;
             }

@@ -15,14 +15,20 @@ namespace game {
         || ((defined(TM_MODULE_MAIN) || defined(TM_MODULE_MENU) || defined(TM_MODULE_STUB)) \
             && !defined(TM_MAIN_OUTOFLINE_IMPL)))
     extern u32 g_mem2EndHi;
+#if !defined(TM_MODULE_STUB)
     u32 mem2End();
+#endif
     void initMem2End();
     bool isRamSpan(u32 addr, u32 bytes);
     bool isRamWord(const void* base, u32 offset = 0u);
 #else
 #if defined(__MWERKS__) && (defined(TM_EXTRA_OUTOFLINE_IMPL) || defined(TM_MAIN_OUTOFLINE_IMPL))
     u32 g_mem2EndHi = 0x0360u;
+#if defined(TM_MODULE_STUB)
+    inline u32 mem2End()
+#else
     u32 mem2End()
+#endif
 #else
     inline u32 mem2End()
 #endif

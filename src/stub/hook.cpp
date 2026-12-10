@@ -10,6 +10,7 @@
 #include <string.h>
 #include <sy_core.h>
 
+#include "shared/game/code_probe.h"
 #include "shared/log.h"
 #include "stub/inline_stub.h"
 #include "stub/ppc.h"
@@ -88,17 +89,8 @@ namespace hook {
     // The stub the site branches to, or NULL if the site holds no `b` into MEM1.
     static u32* stubOf(const Site& site)
     {
-        u32 word = *words(site.address);
-        if (!ppc::isBranch(word))
-        {
-            return NULL;
-        }
-        u32 target = ppc::branchTarget(site.address, word);
-        if (target < 0x80000000u || target > 0x81800000u - 20u * 4u)
-        {
-            return NULL;
-        }
-        return words(target);
+        u32 target = game::code_probe::followC2(site.address);
+        return game::code_probe::inMem1Code(target, 20u * 4u) ? words(target) : NULL;
     }
 
     static bool matchesFrom(const Site& site, u32 start)
@@ -143,9 +135,11 @@ namespace hook {
 
     bool installInline(const Site& site, void (*entry)())
     {
-        if (site.count == 0u || entry == NULL || (site.address & 3u) != 0u
+        if (site.count == 0u || entry == NULL
 #ifdef __MWERKS__
-            || site.address < 0x80000000u || site.address >= 0x81800000u
+            || !game::code_probe::inMem1Code(site.address, 4u)
+#else
+            || (site.address & 3u) != 0u
 #endif
             || !matchesFrom(site, 1u))
         {
@@ -155,7 +149,9 @@ namespace hook {
         u32 word0 = *words(site.address);
         bool direct = (word0 == site.expected[0]);
         u32* upstream = NULL;
+#ifndef __MWERKS__
         int upstreamTail = -1;
+#endif
 
         if (!direct)
         {
@@ -168,14 +164,17 @@ namespace hook {
             inline_stub::Result r = inline_stub::checkAndFix(upstream, site.address);
             TM_STUB_LOG("hook %s: stub check: %s\n", site.name, inline_stub::describe(r));
 #ifdef __MWERKS__
-            upstreamTail = (r != inline_stub::kUnknown) ? 12 : -1;
+            if (r == inline_stub::kUnknown)
+            {
+                return false;
+            }
 #else
             upstreamTail = (r != inline_stub::kUnknown) ? inline_stub::tailBranchIndex(upstream, site.address) : -1;
-#endif
             if (upstreamTail < 1)
             {
                 return false;
             }
+#endif
         }
 
         int existing = findSlot(site.address, entryAddr);
@@ -192,7 +191,11 @@ namespace hook {
             return true;
         }
         u32 slotAddr = reinterpret_cast<u32>(slot);
+#ifdef __MWERKS__
+        u32* patchPtr = direct ? words(site.address) : &upstream[12];
+#else
         u32* patchPtr = direct ? words(site.address) : &upstream[upstreamTail];
+#endif
         u32 patchAddr = reinterpret_cast<u32>(patchPtr);
 #ifndef __MWERKS__
         if (!canReach(patchAddr, slotAddr)
@@ -224,8 +227,12 @@ namespace hook {
 #endif
 
         *patchPtr = ppc::makeBranch(patchAddr, slotAddr, false);
+#ifdef __MWERKS__
+        ppc::flushCode(patchPtr, sizeof(u32));
+#else
         ppc::flushCode(direct ? patchPtr : upstream,
                        direct ? sizeof(u32) : static_cast<u32>(upstreamTail + 1) * sizeof(u32));
+#endif
 #ifdef __MWERKS__
         OSRestoreInterrupts(irq);
 #endif

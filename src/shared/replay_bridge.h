@@ -141,15 +141,20 @@ namespace replay {
 
     static inline u32 bridgeTokenCrc(u32 magic, u32 flags)
     {
-        const u32 words[2] = {magic, flags};
+        u32 words[2];
+        words[0] = magic;
+        words[1] = flags;
         return bridgeFnvWords(words, 2u);
     }
 
     static inline u32 bridgeHeaderCrc(u32 flags, u8 sourceKind, u32 totalFrames)
     {
-        const u32 words[5] = {
-            kBridgeMagic, (kBridgeVersion << 16) | kBridgeSize, flags, static_cast<u32>(sourceKind), totalFrames
-        };
+        u32 words[5];
+        words[0] = kBridgeMagic;
+        words[1] = (kBridgeVersion << 16) | kBridgeSize;
+        words[2] = flags;
+        words[3] = static_cast<u32>(sourceKind);
+        words[4] = totalFrames;
         return bridgeFnvWords(words, 5u);
     }
 

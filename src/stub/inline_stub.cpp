@@ -50,21 +50,13 @@ namespace inline_stub {
         0           // b <site + 4> (per site)
     };
 
+#ifndef __MWERKS__
     static inline bool readableStub(const u32* stub, u32 words)
     {
-        if (stub == NULL)
-        {
-            return false;
-        }
-#ifdef __MWERKS__
-        return game::code_probe::inMem1Code(reinterpret_cast<u32>(stub), words * sizeof(u32));
-#else
         (void)words;
-        return true;
-#endif
+        return stub != NULL;
     }
 
-#ifndef __MWERKS__
     // Structural recognition for future sy_core (> 0.6.0) inline stubs whose
     // stack size or save/restore layout differs from the 13-word 0.6.0 build.
     // Returns the index of the tail `b <site + 4>` instruction, or -1.
@@ -127,6 +119,17 @@ namespace inline_stub {
 
     static bool matchesExact060(const u32* stub, u32 site)
     {
+#ifdef __MWERKS__
+        if (!game::code_probe::inMem1Code(reinterpret_cast<u32>(stub), kWords * sizeof(u32)))
+        {
+            return false;
+        }
+        if (!ppc::isBranchLink(stub[6])
+            || game::code_probe::followC2(reinterpret_cast<u32>(&stub[12])) != site + 4)
+        {
+            return false;
+        }
+#else
         if (!readableStub(stub, kWords))
         {
             return false;
@@ -136,6 +139,7 @@ namespace inline_stub {
         {
             return false;
         }
+#endif
         for (int i = 1; i < kWords; i++)
         {
             if (kFixedWords[i] != 0 && stub[i] != kFixedWords[i])
@@ -163,14 +167,14 @@ namespace inline_stub {
 
     bool belongsTo(const u32* stub, u32 site, u32 original)
     {
+#ifdef __MWERKS__
+        return matchesExact060(stub, site) && stub[0] == original;
+#else
         if (!readableStub(stub, kWords) || stub[0] != original)
         {
             return false;
         }
-#ifndef __MWERKS__
         return matchesExact060(stub, site) || structuralTailIndex(stub, site, original) >= 0;
-#else
-        return matchesExact060(stub, site);
 #endif
     }
 
@@ -188,21 +192,29 @@ namespace inline_stub {
             return kUnknown;
 #endif
         }
-        if (stub[7] == kLoadSavedLr && stub[9] == kLoadSavedR0)
+        u32 w7 = stub[7];
+        u32 w9 = stub[9];
+        const u32 loadLr = kLoadSavedLr;
+        const u32 loadR0 = kLoadSavedR0;
+        if (w7 == loadLr && w9 == loadR0)
         {
             return kCorrect;
         }
-        if (stub[7] != kLoadSavedR0 || stub[9] != kLoadSavedLr)
+        if (w7 != loadR0 || w9 != loadLr)
         {
             return kUnknown;
         }
 
         // The hook has not run yet (we are still in _prolog), so nothing can
         // be executing these words while they change.
-        stub[7] = kLoadSavedLr;
-        stub[9] = kLoadSavedR0;
+        stub[7] = loadLr;
+        stub[9] = loadR0;
         ppc::flushCode(&stub[7], 3 * sizeof(u32));
-        return (stub[7] == kLoadSavedLr && stub[9] == kLoadSavedR0) ? kFixed : kUnknown;
+#ifdef __MWERKS__
+        return kFixed;
+#else
+        return (stub[7] == loadLr && stub[9] == loadR0) ? kFixed : kUnknown;
+#endif
     }
 
     const char* describe(Result result)
