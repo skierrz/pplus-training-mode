@@ -363,13 +363,14 @@ def apply_swap_via_menu(emu, sb, p1=None, p1_cos=None, cpu=None, cpu_cos=None, f
     return wait_swap_done(emu, sb, d_before["completedCount"])
 
 
-def start_clean_match(emu, p1_name="Mario", cpu_name="Fox", stage="final_destination"):
+def start_clean_match(emu, p1_name="Mario", cpu_name="Fox", stage="final_destination", pending_scenario=0):
     if nav.scene(emu)[0] == "scMelee":
         nav.finish_training(emu)
         emu.advance(45)
     p1_k, p1_i = ROSTER_INFO[p1_name]
     cpu_k, cpu_i = ROSTER_INFO[cpu_name]
-    nav.start_quick_match(emu, stage=stage, p1=(p1_k, p1_i), cpu=(cpu_k, cpu_i), seed_rng=True)
+    nav.start_quick_match(emu, stage=stage, p1=(p1_k, p1_i), cpu=(cpu_k, cpu_i), seed_rng=True,
+                          pending_scenario=pending_scenario)
     emu.neutral(0)
     emu.advance(45)
     sb = SwapBlock(emu)
@@ -569,7 +570,7 @@ def sc_simultaneous_swap(emu):
 def sc_active_scenario_and_recording_cleanup(emu):
     res = CT.Result("active-scenario-and-recording-cleanup")
     match_pos = len(emu.log_text())
-    sb, base = start_clean_match(emu, "Mario", "Fox")
+    sb, base = start_clean_match(emu, "Mario", "Fox", pending_scenario=0xFF)
     scen = SP.ScenarioBlock(emu)
     scen.find()
 

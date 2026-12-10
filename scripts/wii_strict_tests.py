@@ -283,20 +283,6 @@ def run_strict_mmu(rel, cpu_core=5):
             raise StrictError(f"strict-mmu: fighter swap did not complete ({sw})")
         print(f"  fighter swap OK (Mario -> Peach, completed={sw['completedCount']})")
 
-        # Break the Targets! DVDReadPrio streaming under real disc speed + AccurateCPUCache.
-        tmbr_addr = TC.find_debug_block(emu, RUSH_BLOCK_RE, "TMBR", since_pos=match_pos, synced=False)
-        TC.write_u8(emu, tmbr_addr + TMBR_CMD_OFF, 3)
-        t_st = None
-        for _ in range(120):
-            emu.advance(2)
-            t_st = TC.read_tmbr(emu, tmbr_addr)
-            if t_st["active"] == 1 and t_st["texLoaded"] == 1 and t_st["activeTargets"] >= 2:
-                break
-        if not t_st or t_st["active"] != 1 or t_st["texLoaded"] != 1 or t_st["activeTargets"] < 2:
-            raise StrictError(f"strict-mmu: BTT DVD stream failed ({t_st})")
-        emu.advance(30)
-        print(f"  BTT DVD stream OK (texLoaded={t_st['texLoaded']}, targets={t_st['activeTargets']})")
-
         largest_net, total_net, _blocks, _alloc = _network_heap_stats(emu)
         if largest_net < MIN_COSTUME_FREE:
             raise StrictError(f"strict-mmu: Heaps::Network largest={largest_net:#x} < {MIN_COSTUME_FREE:#x}")
@@ -312,6 +298,26 @@ def run_strict_mmu(rel, cpu_core=5):
         if assist_after is not None and assist_after[2] != 0:
             raise StrictError(f"strict-mmu: AssistFigureResource leaked after exit: {assist_after}")
         _assert_clean_unload(emu, match_pos, "strict-mmu")
+
+        # Break the Targets! DVDReadPrio streaming under real disc speed + AccurateCPUCache (XDRL).
+        btt_pos = len(emu.log_text())
+        nav.start_quick_match(emu, stage="final_destination", seed_rng=True, drill=0xFF)
+        emu.advance(30)
+        tmbr_addr = TC.find_debug_block(emu, RUSH_BLOCK_RE, "TMBR", since_pos=btt_pos, synced=False)
+        TC.write_u8(emu, tmbr_addr + TMBR_CMD_OFF, 3)
+        t_st = None
+        for _ in range(120):
+            emu.advance(2)
+            t_st = TC.read_tmbr(emu, tmbr_addr)
+            if t_st["active"] == 1 and t_st["texLoaded"] == 1 and t_st["activeTargets"] >= 2:
+                break
+        if not t_st or t_st["active"] != 1 or t_st["texLoaded"] != 1 or t_st["activeTargets"] < 2:
+            raise StrictError(f"strict-mmu: BTT DVD stream failed ({t_st})")
+        emu.advance(30)
+        print(f"  BTT DVD stream OK (texLoaded={t_st['texLoaded']}, targets={t_st['activeTargets']})")
+        nav.finish_training(emu)
+        emu.advance(30)
+        _assert_clean_unload(emu, btt_pos, "strict-mmu-btt")
     print("strict-mmu: PASS")
 
 

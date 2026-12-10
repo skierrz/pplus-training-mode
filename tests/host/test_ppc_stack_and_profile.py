@@ -1080,7 +1080,10 @@ class TestRealBuildSmoke(unittest.TestCase):
         self.assertEqual(rc, 0, "real build/ ELFs must pass default stack ceilings")
         payload = json.loads(buf.getvalue())
 
-        self.assertEqual(set(payload["modules"].keys()), {"stub", "main", "menu", "extra", "extra2"})
+        self.assertEqual(
+            set(payload["modules"].keys()),
+            {"stub", "main", "menu", "extra", "extra_replay", "extra_lab", "extra_scen", "extra_drills"},
+        )
         for mod, rep in payload["modules"].items():
             self.assertGreater(rep["function_count"], 20, mod)
             self.assertEqual(rep["dynamic_stack"], [], f"{mod} should have zero stwux r1")
@@ -1111,7 +1114,10 @@ class TestRealBuildSmoke(unittest.TestCase):
 
             with open(snap, encoding="utf-8") as f:
                 prof = json.load(f)
-            self.assertEqual(set(prof["modules"].keys()), {"stub", "main", "menu", "extra", "extra2"})
+            self.assertEqual(
+                set(prof["modules"].keys()),
+                {"stub", "main", "menu", "extra", "extra_replay", "extra_lab", "extra_scen", "extra_drills"},
+            )
             fc = prof["packed_rel"]["far_calls"]
             self.assertIsNotNone(fc)
             self.assertEqual(fc["ext_rel24"], 0)

@@ -37,7 +37,7 @@ RE_STUB = re.compile(
     re.M,
 )
 RE_MOD = re.compile(
-    r"^size\s+(match|menu|extra2|extra)\s+module\s+\d+\s+bytes,\s+fixSize\s+0x[0-9a-fA-F]+\s+\+\s+\.bss\s+0x[0-9a-fA-F]+:\s+"
+    r"^size\s+(match|menu|extra_replay|extra_lab|extra_scen|extra_drills|extra)\s+module\s+\d+\s+bytes,\s+fixSize\s+0x[0-9a-fA-F]+\s+\+\s+\.bss\s+0x[0-9a-fA-F]+:\s+"
     r"(\d+)\s+bytes loaded(?:,\s+budget\s+(\d+))?",
     re.M,
 )
@@ -199,7 +199,7 @@ def check_builds(make_cmd, env, args):
             errors.append(f"make exit {rc}")
         if warnings:
             errors.append(f"{len(warnings)} warning(s)")
-        for mod in ("stub", "match", "menu", "extra", "extra2", "temp"):
+        for mod in ("stub", "match", "menu", "extra", "extra_replay", "extra_lab", "extra_scen", "extra_drills", "temp"):
             if mod not in sizes:
                 errors.append(f"missing {mod} size")
                 continue
@@ -208,6 +208,10 @@ def check_builds(make_cmd, env, args):
             size_rows.append((label, mod, used, budget, headroom))
             if budget and used > budget:
                 errors.append(f"{mod} over budget by {used - budget} B")
+        if "extra" in sizes and "extra_replay" in sizes:
+            replay_pair = sizes["extra"][0] + sizes["extra_replay"][0]
+            if replay_pair > 409600:
+                errors.append(f"extra + extra_replay {replay_pair} B > 409600 B AssistFigureResource ceiling")
         if label == "PERF=1" and "match" in sizes:
             used, budget = sizes["match"]
             headroom = budget - used
@@ -383,7 +387,9 @@ def check_telemetry_scrub_selftest():
         ("main", os.path.join(REPO_ROOT, "build", "main", "TrainingModeMain.elf")),
         ("menu", os.path.join(REPO_ROOT, "build", "menu", "TrainingModeMenu.elf")),
         ("extra", os.path.join(REPO_ROOT, "build", "extra", "TrainingModeExtra.elf")),
-        ("extra2", os.path.join(REPO_ROOT, "build", "extra2", "TrainingModeExtra2.elf")),
+        ("extra_lab", os.path.join(REPO_ROOT, "build", "extra_lab", "TrainingModeExtraLab.elf")),
+        ("extra_scen", os.path.join(REPO_ROOT, "build", "extra_scen", "TrainingModeExtraScen.elf")),
+        ("extra_drills", os.path.join(REPO_ROOT, "build", "extra_drills", "TrainingModeExtraDrills.elf")),
     )
     counts = {}
     missing = []
@@ -395,10 +401,7 @@ def check_telemetry_scrub_selftest():
     if missing:
         return False, ("telemetry scrub selftest", "FAIL", f"missing TELEMETRY=1 ELF(s): {', '.join(missing)}")
     zero = [m for m, n in counts.items() if n == 0]
-    detail = (
-        f"TELEMETRY=1 hits: main={counts['main']}, menu={counts['menu']}, "
-        f"extra={counts['extra']}, extra2={counts['extra2']}"
-    )
+    detail = "TELEMETRY=1 hits: " + ", ".join(f"{m}={counts[m]}" for m, _ in expected)
     if zero:
         return False, ("telemetry scrub selftest", "FAIL", f"0 hits in {', '.join(zero)} ({detail})")
     return True, ("telemetry scrub selftest", "PASS", detail)
@@ -417,7 +420,7 @@ def check_release_binary():
             hits.append(f"{label} ({m.group(0).decode('ascii', errors='replace')[:48]})")
     elf_globs = [
         os.path.join(REPO_ROOT, "build", "release", sub, "*.elf")
-        for sub in ("stub", "main", "menu", "extra", "extra2")
+        for sub in ("stub", "main", "menu", "extra", "extra_replay", "extra_lab", "extra_scen", "extra_drills")
     ]
     scanned_elfs = 0
     for g in elf_globs:
@@ -425,8 +428,8 @@ def check_release_binary():
             scanned_elfs += 1
             hits.extend(_scan_elf_telemetry_leaks(elf_p))
     info = (rel_relpath, len(raw), sha256_file(rel_abs))
-    if scanned_elfs != 5:
-        return False, ("release binary scrub", "FAIL", f"expected 5 release ELFs, scanned {scanned_elfs}"), info
+    if scanned_elfs != 8:
+        return False, ("release binary scrub", "FAIL", f"expected 8 release ELFs, scanned {scanned_elfs}"), info
     if hits:
         return False, ("release binary scrub", "FAIL", f"{len(hits)} leak(s): " + "; ".join(hits[:4])), info
     return (

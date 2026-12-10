@@ -50,20 +50,20 @@ TEST(replay_takeover, load_policy_opt_in_netplay_block_and_mode_gate)
     in.pokeBallsEnabled = false;
     in.sdBrepArmed = false;
 
-    // Standard VS & Special VS replays load match (OverlayMenu) + extra (PokemonResource).
-    CHECK_EQ(static_cast<int>(policy::kPlanMatchAndExtra), static_cast<int>(policy::decideReplayLoad(in)));
+    // Standard VS & Special VS replays load match (OverlayMenu) + extra + extra_replay (PokemonResource).
+    CHECK_EQ(static_cast<int>(policy::kPlanMatchExtraAndReplay), static_cast<int>(policy::decideReplayLoad(in)));
     CHECK_EQ(static_cast<int>(policy::kExtraHeapPokemon), static_cast<int>(policy::decideReplayExtraHeap(in)));
-    // Poke Balls ON + Assist Trophies OFF routes sqReplay extra to AssistFigureResource.
+    // Poke Balls ON + Assist Trophies OFF routes sqReplay extra + extra_replay to AssistFigureResource.
     in.pokeBallsEnabled = true;
-    CHECK_EQ(static_cast<int>(policy::kPlanMatchAndExtra), static_cast<int>(policy::decideReplayLoad(in)));
+    CHECK_EQ(static_cast<int>(policy::kPlanMatchExtraAndReplay), static_cast<int>(policy::decideReplayLoad(in)));
     CHECK_EQ(static_cast<int>(policy::kExtraHeapAssist), static_cast<int>(policy::decideReplayExtraHeap(in)));
-    // Both ON falls back to PokemonResource (leaving >= 676 KiB alongside extra).
+    // Both ON falls back to PokemonResource (leaving >= 639 KiB alongside extra + extra_replay).
     in.assistTrophiesEnabled = true;
     CHECK_EQ(static_cast<int>(policy::kExtraHeapPokemon), static_cast<int>(policy::decideReplayExtraHeap(in)));
     in.assistTrophiesEnabled = false;
     in.pokeBallsEnabled = false;
     in.gameMode = policy::kSpecialMeleeGameMode;
-    CHECK_EQ(static_cast<int>(policy::kPlanMatchAndExtra), static_cast<int>(policy::decideReplayLoad(in)));
+    CHECK_EQ(static_cast<int>(policy::kPlanMatchExtraAndReplay), static_cast<int>(policy::decideReplayLoad(in)));
     CHECK_EQ(static_cast<int>(policy::kExtraHeapPokemon), static_cast<int>(policy::decideReplayExtraHeap(in)));
 
     // Opt-in OFF -> kPlanNone for stock replays, but armed SD .brep still loads playback engine.
@@ -71,7 +71,7 @@ TEST(replay_takeover, load_policy_opt_in_netplay_block_and_mode_gate)
     in.replayOptInEnabled = false;
     CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideReplayLoad(in)));
     in.sdBrepArmed = true;
-    CHECK_EQ(static_cast<int>(policy::kPlanMatchAndExtra), static_cast<int>(policy::decideReplayLoad(in)));
+    CHECK_EQ(static_cast<int>(policy::kPlanMatchExtraAndReplay), static_cast<int>(policy::decideReplayLoad(in)));
     // Netplay ALWAYS blocked even when SD .brep is armed.
     in.isNetplayGct = true;
     CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideReplayLoad(in)));
@@ -432,7 +432,7 @@ TEST(replay_takeover, external_bridge_mailbox_boot_token_and_offline_policy_gate
     in.isSqVsMelee = true;
     in.gameMode = policy::kMeleeGameMode;
     in.bridgeArmed = true;
-    CHECK_EQ(static_cast<int>(policy::kPlanMatchAndExtra), static_cast<int>(policy::decideExternalReplayLoad(in)));
+    CHECK_EQ(static_cast<int>(policy::kPlanMatchExtraAndReplay), static_cast<int>(policy::decideExternalReplayLoad(in)));
 
     // Unarmed bridge, non-VS sequence, or non-melee mode hard-blocks.
     in.bridgeArmed = false;

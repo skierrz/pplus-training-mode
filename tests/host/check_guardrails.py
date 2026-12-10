@@ -135,7 +135,10 @@ def check_elf_stacks(errors, build_dir="build", require_elfs=False):
         ("menu", f"{build_dir}/menu/TrainingModeMenu.elf", 768),
         ("main", f"{build_dir}/main/TrainingModeMain.elf", 1024),
         ("extra", f"{build_dir}/extra/TrainingModeExtra.elf", 1024),
-        ("extra2", f"{build_dir}/extra2/TrainingModeExtra2.elf", 1024),
+        ("extra_replay", f"{build_dir}/extra_replay/TrainingModeExtraReplay.elf", 1024),
+        ("extra_lab", f"{build_dir}/extra_lab/TrainingModeExtraLab.elf", 1024),
+        ("extra_scen", f"{build_dir}/extra_scen/TrainingModeExtraScen.elf", 1024),
+        ("extra_drills", f"{build_dir}/extra_drills/TrainingModeExtraDrills.elf", 1024),
     ]
     checked = 0
     for mod, rel_elf, limit in specs:
@@ -218,14 +221,19 @@ def check_pragmas_and_rel24(errors, build_dir="build", require_elfs=False):
             if magic != 0x544D504B or ver != 2:
                 errors.append(f"rel24: build/TrainingMode.rel trailer invalid (magic=0x{magic:08x}, ver={ver})")
                 return
+            mem2_kinds = {
+                0x58545241: "XTRA",
+                0x52504C59: "RPLY",
+                0x584C4142: "XLAB",
+                0x5853434E: "XSCN",
+                0x5844524C: "XDRL",
+            }
             found_slices = {}
             for i in range(n_entries):
                 _mid, kind, off, sz = struct.unpack_from(">4I", pkg, table_off + i * 32)
-                if kind == 0x58545241:  # "XTRA"
-                    found_slices["XTRA"] = pkg[off:off + sz]
-                elif kind == 0x58545232:  # "XTR2"
-                    found_slices["XTR2"] = pkg[off:off + sz]
-            for tag in ("XTRA", "XTR2"):
+                if kind in mem2_kinds:
+                    found_slices[mem2_kinds[kind]] = pkg[off:off + sz]
+            for tag in ("XTRA", "RPLY", "XLAB", "XSCN", "XDRL"):
                 mod_slice = found_slices.get(tag)
                 if mod_slice is None or len(mod_slice) < 0x4C:
                     errors.append(f"rel24: {build_dir}/TrainingMode.rel missing valid {tag} module")
@@ -440,7 +448,10 @@ def check_elf_weak_locals(errors, build_dir="build", require_elfs=False):
         ("main", f"{build_dir}/main/TrainingModeMain.elf"),
         ("menu", f"{build_dir}/menu/TrainingModeMenu.elf"),
         ("extra", f"{build_dir}/extra/TrainingModeExtra.elf"),
-        ("extra2", f"{build_dir}/extra2/TrainingModeExtra2.elf"),
+        ("extra_replay", f"{build_dir}/extra_replay/TrainingModeExtraReplay.elf"),
+        ("extra_lab", f"{build_dir}/extra_lab/TrainingModeExtraLab.elf"),
+        ("extra_scen", f"{build_dir}/extra_scen/TrainingModeExtraScen.elf"),
+        ("extra_drills", f"{build_dir}/extra_drills/TrainingModeExtraDrills.elf"),
     )
     for mod, rel_elf in specs:
         path = os.path.join(ROOT, rel_elf)
@@ -504,7 +515,10 @@ def check_ppc_broadway_elf_hygiene(errors, build_dir="build", require_elfs=False
         ("main", f"{build_dir}/main/TrainingModeMain.elf", 32),
         ("menu", f"{build_dir}/menu/TrainingModeMenu.elf", 20),
         ("extra", f"{build_dir}/extra/TrainingModeExtra.elf", 16),
-        ("extra2", f"{build_dir}/extra2/TrainingModeExtra2.elf", 16),
+        ("extra_replay", f"{build_dir}/extra_replay/TrainingModeExtraReplay.elf", 16),
+        ("extra_lab", f"{build_dir}/extra_lab/TrainingModeExtraLab.elf", 16),
+        ("extra_scen", f"{build_dir}/extra_scen/TrainingModeExtraScen.elf", 16),
+        ("extra_drills", f"{build_dir}/extra_drills/TrainingModeExtraDrills.elf", 16),
     )
     allowed_relocs = {1, 4, 5, 6, 10}
     kept_reloc_secs = {".init", ".text", ".ctors", ".dtors", ".rodata", ".data"}
