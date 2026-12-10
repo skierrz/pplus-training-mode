@@ -1517,6 +1517,7 @@ namespace list {
         {
             if (training::selectRunning())
             {
+                gfx::setWidescreen(training::widescreen());
                 gfx::begin();
                 if (s_anim.closeTick > 0)
                 {
@@ -1529,6 +1530,7 @@ namespace list {
             }
             return;
         }
+        gfx::setWidescreen(training::widescreen());
         gfx::begin();
         if (browser::isOpen())
         {

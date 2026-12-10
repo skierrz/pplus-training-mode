@@ -1421,6 +1421,23 @@ TEST(text_fit, recording_bar_and_watermark)
             s_checked += a == 0 ? 1 : 0;
             canvas::clear();
             record::hudDraw(infos[k]);
+            if (infos[k].mode == record::kHudControl)
+            {
+                REQUIRE(canvas::rects() == 1);
+                const canvas::Rect& pill = canvas::rect(0);
+                for (int i = 0; i < canvas::runs(); i++)
+                {
+                    const canvas::Run& r = canvas::run(i);
+                    float out = (pill.x - r.x > 0.0f ? pill.x - r.x : 0.0f)
+                                + (r.right - (pill.x + pill.width) > 0.0f ? r.right - (pill.x + pill.width) : 0.0f);
+                    if (out > 0.05f)
+                    {
+                        misfit("bar-number", "main/record/hud.cpp", r.text,
+                               "%.1f units outside DRIVE CPU pill on %s", out, kAspectNames[a]);
+                    }
+                }
+                continue;
+            }
             REQUIRE(canvas::rects() >= 2);
             const canvas::Rect& bar = canvas::rect(0);
             const canvas::Rect& track = canvas::rect(1);

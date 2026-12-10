@@ -61,7 +61,8 @@ namespace replayVault {
         kStateUnread = 0,
         kStateReady = 1,
         kStateWiiEncrypted = 2,
-        kStateInvalid = 3
+        kStateInvalid = 3,
+        kStateBadVersion = 4
     };
 
     enum {
@@ -900,7 +901,7 @@ namespace replayVault {
         return true;
     }
 
-    static bool launchBrepReplay(const ReplayEntry& e, u8* work)
+    static bool launchBrepReplay(ReplayEntry& e, u8* work)
     {
         if (!game::isRam(g_GameGlobal) || !game::isRam(g_GameGlobal->m_modeMelee)
             || !game::isRam(g_GameGlobal->m_selCharData) || !game::isRam(g_GameGlobal->m_setRule)
@@ -1019,6 +1020,7 @@ namespace replayVault {
         if (setp.sim < 1u || setp.sim > 4u
             || !brep::parseSetupKey(setp.setupKey, setp.setupKeyLen, liveCmCount, skInfo))
         {
+            e.state = kStateBadVersion;
             setNotice("Different P+ version.", true);
             return false;
         }
@@ -1299,6 +1301,7 @@ namespace replayVault {
     static const char* sourceLabel(const ReplayEntry& e)
     {
         if (e.state == kStateWiiEncrypted) return "Stock Wii SD";
+        if (e.state == kStateBadVersion) return "Wrong P+";
         if (e.state == kStateInvalid) return "Unsupported";
         if (e.source == kSrcBrawlOnline) return "Brawl Online";
         if (e.source == kSrcBrawlback) return "Brawlback";
@@ -1383,21 +1386,47 @@ namespace replayVault {
         const float right43 = 610.0f;
         const float left43 = 358.0f;
         drawSlantBar(left43, right43, stripTop, stripH, false, 0x121822E4u, 0x0B0F16ECu, kLabBorderColor);
-        const char* tkLabel = s_v->takeoverOn ? "Takeover: ON" : "Takeover: OFF";
+        const char* tkLabel = s_v->takeoverOn ? "Takeover: On" : "Takeover: Off";
         gfx::Rgba tkCol = s_v->takeoverOn ? kLabFocusGold : kLabMutedText;
         bool isWiiBasic = (s_v->controllerType == gfPadType::WIIMOTE || s_v->controllerType == gfPadType::NUNCHUK);
+        bool isClassic = (s_v->controllerType == gfPadType::WII_CLASSIC);
+        const char* zGlyph = isWiiBasic ? "-" : (isClassic ? "ZL/ZR" : "Z");
+        gfx::Rgba zCol = (isWiiBasic || isClassic) ? kBtnLight : kBtnZ;
         const FooterBadgeItem items[2] = {
-            {isWiiBasic ? "-" : "Z", tkLabel, isWiiBasic ? kBtnLight : kBtnZ, isWiiBasic ? kBadgeRound : 0u, tkCol},
+            {zGlyph, tkLabel, zCol, isWiiBasic ? kBadgeRound : 0u, tkCol},
             {isWiiBasic ? "+" : "Y", "SD Replays", kBtnLight, kBadgeRound, kText}
         };
         drawFooterBadges(cx(left43 + 14.0f), stripTop + stripH * 0.5f, 15.0f, items, 2);
     }
 
+    static bool isDefaultPortTag(const char* tag, int portIdx)
+    {
+        return tag[0] == 'P' && tag[1] == static_cast<char>('1' + portIdx) && tag[2] == '\0';
+    }
+
     static void drawDrawerDetail(float descX, float dY0, float dY1, float descMaxW, float pScale)
     {
+        char line1[96];
+        line1[0] = '\0';
+        if (s_v->count > 0)
+        {
+            const ReplayEntry& e = s_v->entries[s_v->row];
+            if (e.folder[0] != '\0')
+            {
+                snprintf(line1, sizeof(line1), "%s - %s", e.folder, baseNameOf(e.path));
+            }
+            else
+            {
+                copyShortStr(line1, sizeof(line1), baseNameOf(e.path));
+            }
+        }
         if (s_v->notice[0] != '\0')
         {
             drawFitText(descX, dY0, s_v->notice, s_v->noticeError ? kHudRed : kLabFocusGold, pScale, descMaxW);
+            if (line1[0] != '\0')
+            {
+                drawFitText(descX, dY1, line1, kLabMutedText, pScale, descMaxW);
+            }
             return;
         }
         if (s_v->count <= 0)
@@ -1406,7 +1435,7 @@ namespace replayVault {
         }
         const ReplayEntry& e = s_v->entries[s_v->row];
         char line0[96];
-        char line1[96];
+        gfx::Rgba line0Col = kText;
         if (e.state == kStateReady)
         {
             char tags[56];
@@ -1414,7 +1443,7 @@ namespace replayVault {
             u32 pos = 0u;
             for (int p = 0; p < 4; p++)
             {
-                if ((e.activeMask & (1u << p)) != 0u && e.tag[p][0] != '\0')
+                if ((e.activeMask & (1u << p)) != 0u && e.tag[p][0] != '\0' && !isDefaultPortTag(e.tag[p], p))
                 {
                     int wn = snprintf(tags + pos, sizeof(tags) - pos, "%sP%d: %s", pos > 0u ? "  " : "", p + 1,
                                       e.tag[p]);
@@ -1433,6 +1462,11 @@ namespace replayVault {
                 snprintf(line0, sizeof(line0), "%s", stageName(e.stageKind));
             }
         }
+        else if (e.state == kStateBadVersion)
+        {
+            copyShortStr(line0, sizeof(line0), "Different P+ version.");
+            line0Col = kHudRed;
+        }
         else if (e.state == kStateWiiEncrypted)
         {
             copyShortStr(line0, sizeof(line0), "Encrypted Wii Vault export - open on the native SD tab.");
@@ -1441,15 +1475,7 @@ namespace replayVault {
         {
             copyShortStr(line0, sizeof(line0), baseNameOf(e.path));
         }
-        if (e.folder[0] != '\0')
-        {
-            snprintf(line1, sizeof(line1), "%s - %s", e.folder, baseNameOf(e.path));
-        }
-        else
-        {
-            copyShortStr(line1, sizeof(line1), baseNameOf(e.path));
-        }
-        drawFitText(descX, dY0, line0, kText, pScale, descMaxW);
+        drawFitText(descX, dY0, line0, line0Col, pScale, descMaxW);
         drawFitText(descX, dY1, line1, kLabMutedText, pScale, descMaxW);
     }
 
@@ -1546,14 +1572,18 @@ namespace replayVault {
         float fx = cx(inL43 + kFibPad);
         BtnGlyphs g = btnGlyphs(s_v->controllerType);
         bool isWiiBasic = (s_v->controllerType == gfPadType::WIIMOTE || s_v->controllerType == gfPadType::NUNCHUK);
-        const char* zGlyph = isWiiBasic ? "-" : "Z";
-        gfx::Rgba zCol = isWiiBasic ? kBtnLight : kBtnZ;
+        bool isClassic = (s_v->controllerType == gfPadType::WII_CLASSIC);
+        const char* zGlyph = isWiiBasic ? "-" : (isClassic ? "ZL/ZR" : "Z");
+        gfx::Rgba zCol = (isWiiBasic || isClassic) ? kBtnLight : kBtnZ;
         u32 zFlags = isWiiBasic ? kBadgeRound : 0u;
-        const char* tkText = s_v->takeoverOn ? "Takeover: ON" : "Takeover: OFF";
+        const char* tkText = s_v->takeoverOn ? "Takeover: On" : "Takeover: Off";
         gfx::Rgba tkCol = s_v->takeoverOn ? kLabFocusGold : kLabMutedText;
         FooterBadgeItem foot[4];
         int footN = 0;
-        if (s_v->count > 0)
+        bool rowPlayable = s_v->count > 0
+                           && (s_v->entries[s_v->row].state == kStateReady
+                               || s_v->entries[s_v->row].state == kStateUnread);
+        if (rowPlayable)
         {
             FooterBadgeItem playItem = {g.ok, "Play", kBtnA, kBadgeRound, kLabMutedText};
             foot[footN++] = playItem;

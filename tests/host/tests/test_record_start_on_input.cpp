@@ -298,6 +298,24 @@ TEST(record_start_on_input, armed_hud_tag_fits_bar_on_both_aspects)
         {
             host::canvas::clear();
             record::hudDraw(states[k]);
+            if (states[k].mode == record::kHudControl)
+            {
+                REQUIRE(host::canvas::rects() == 1);
+                const host::canvas::Rect& pill = host::canvas::rect(0);
+                bool saw = false;
+                for (int i = 0; i < host::canvas::runs(); i++)
+                {
+                    const host::canvas::Run& r = host::canvas::run(i);
+                    if (strcmp(r.text, expectLabels[k]) == 0)
+                    {
+                        saw = true;
+                    }
+                    CHECK(r.x >= pill.x - 0.05f);
+                    CHECK(r.right <= pill.x + pill.width + 0.05f);
+                }
+                CHECK(saw);
+                continue;
+            }
             REQUIRE(host::canvas::rects() >= 2);
             const host::canvas::Rect& bar = host::canvas::rect(0);
             const host::canvas::Rect& track = host::canvas::rect(1);

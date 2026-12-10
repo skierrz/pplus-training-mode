@@ -165,7 +165,7 @@ namespace pages {
                         3, 1, "Cancel on Input", kTakeover, takeoverChanged, takeoverRowGate),
         TM_REC_TOP_TOGGLE("Record on First Input", recording.startOnFirstInput, 1, NULL),
         TM_REC_MENU("Random Slot Odds", P_SLOT_CHANCES, hasAnyRecordingSlot),
-        TM_REC_MENU("Recording Slots", P_SLOTS, record::positionsSaved),
+        TM_REC_MENU("Slots", P_SLOTS, record::positionsSaved),
         TM_REC_FUNC("Export Recording", NULL, main::extraExportRecording, main::extraExportAvailable),
         TM_REC_FUNC("Re-Save Positions", record::g_resavePosLabel, record::resavePositionsPressed, record::positionsSaved),
         TM_REC_FUNC("Trim Recording", record::g_trimLabel, record::prunePositionsPressed, trimRowGate),

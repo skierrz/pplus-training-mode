@@ -529,7 +529,7 @@ namespace extra {
         float bw = b.x1 - b.x0;
         float bh = b.y1 - b.y0;
         float cx = (b.x0 + b.x1) * 0.5f;
-        float maxW = bw - 2.0f * ui::style::kFibTight * xs;
+        float maxW = bw - 2.0f * ui::style::kFibGap * xs;
 
         // Pass 1: all quads (equal cell heights bh / count, seam-centered 2px dividers).
         const float cellH = bh / i2f(count);

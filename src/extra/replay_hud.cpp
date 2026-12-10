@@ -352,36 +352,58 @@ namespace extra {
             return bw + 3.5f * xs + lwPx + 6.5f * xs;
         }
 
-        void drawWatchBadgeRow(float cy, const char* takeLbl, const char* pauseLbl, bool watchPaused, float xs)
+        void drawWatchBadgeRow(float cy, const char* takeLbl, const char* pauseLbl, bool watchPaused, float xs, u8 ct)
         {
             const float badgeH = 14.0f;
             const u8 denseFlags = kBadgeTightGap | kBadgeDense;
             const char* rLbl = watchPaused ? "+1f" : "4x";
             gfx::Rgba rCol = watchPaused ? kColTextGold : kColTextBright;
+            const bool isWiimote = (ct == 2u);  // gfPadType::WIIMOTE
+            const bool isNunchuk = (ct == 3u);  // gfPadType::NUNCHUK
+            const bool isClassic = (ct == 1u);  // gfPadType::WII_CLASSIC
+            const bool isWii = (ct != 0u);
 
             FooterBadgeItem items[8];
-            items[0].glyph = "A"; items[0].label = takeLbl; items[0].theme = kBtnA;
-            items[0].flags = kBadgeRound | denseFlags; items[0].labelCol = kColTextBright;
-            items[1].glyph = "D-Pad"; items[1].label = "Port"; items[1].theme = kBtnLight;
-            items[1].flags = denseFlags; items[1].labelCol = kColTextBright;
-            // Discrete [X] [Y] Stock pills (zero "X/Y" slash).
-            items[2].glyph = "X"; items[2].label = ""; items[2].theme = kBtnLight;
-            items[2].flags = denseFlags; items[2].labelCol = kColTextBright;
-            items[3].glyph = "Y"; items[3].label = "Stock"; items[3].theme = kBtnLight;
-            items[3].flags = denseFlags; items[3].labelCol = kColTextBright;
-            items[4].glyph = "Z"; items[4].label = pauseLbl; items[4].theme = kBtnZ;
-            items[4].flags = denseFlags; items[4].labelCol = kColTextBright;
-            items[5].glyph = "R"; items[5].label = rLbl; items[5].theme = kBtnLight;
-            items[5].flags = denseFlags; items[5].labelCol = rCol;
-            items[6].glyph = "B"; items[6].label = "Hide"; items[6].theme = kBtnB;
-            items[6].flags = kBadgeRound | denseFlags; items[6].labelCol = kColTextBright;
-            items[7].glyph = "START"; items[7].label = "Menu"; items[7].theme = kBtnLight;
-            items[7].flags = denseFlags; items[7].labelCol = kColTextBright;
+            int n = 0;
+            int pairIdx = -1;
+            items[n].glyph = isWiimote ? "2" : "A"; items[n].label = takeLbl; items[n].theme = kBtnA;
+            items[n].flags = kBadgeRound | denseFlags; items[n].labelCol = kColTextBright; n++;
+            items[n].glyph = "D-Pad"; items[n].label = "Port"; items[n].theme = kBtnLight;
+            items[n].flags = denseFlags; items[n].labelCol = kColTextBright; n++;
+            if (!isWiimote && !isNunchuk)
+            {
+                // Discrete [X] [Y] Stock pills on GCC & Classic (zero "X/Y" slash).
+                pairIdx = n;
+                items[n].glyph = "X"; items[n].label = ""; items[n].theme = kBtnLight;
+                items[n].flags = denseFlags; items[n].labelCol = kColTextBright; n++;
+                items[n].glyph = "Y"; items[n].label = "Stock"; items[n].theme = kBtnLight;
+                items[n].flags = denseFlags; items[n].labelCol = kColTextBright; n++;
+            }
+            else if (isNunchuk)
+            {
+                items[n].glyph = "C"; items[n].label = "Stock"; items[n].theme = kBtnLight;
+                items[n].flags = kBadgeRound | denseFlags; items[n].labelCol = kColTextBright; n++;
+            }
+            if (!isWiimote)
+            {
+                items[n].glyph = isClassic ? "ZL/ZR" : "Z"; items[n].label = pauseLbl;
+                items[n].theme = isClassic ? kBtnLight : kBtnZ;
+                items[n].flags = denseFlags; items[n].labelCol = kColTextBright; n++;
+            }
+            if (!isWiimote && !isNunchuk)
+            {
+                items[n].glyph = "R"; items[n].label = rLbl; items[n].theme = kBtnLight;
+                items[n].flags = denseFlags; items[n].labelCol = rCol; n++;
+            }
+            items[n].glyph = isWiimote ? "1" : "B"; items[n].label = "Hide"; items[n].theme = kBtnB;
+            items[n].flags = kBadgeRound | denseFlags; items[n].labelCol = kColTextBright; n++;
+            items[n].glyph = isWii ? "+" : "START"; items[n].label = "Menu"; items[n].theme = kBtnLight;
+            items[n].flags = (isWii ? kBadgeRound : 0u) | denseFlags; items[n].labelCol = kColTextBright; n++;
 
             float totalW = 0.0f;
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < n; i++)
             {
-                totalW += denseBadgeWidth(items[i], badgeH, xs, i == 2);
+                totalW += denseBadgeWidth(items[i], badgeH, xs, i == pairIdx);
             }
             totalW -= 6.5f * xs; // no trailing pad after final badge
 
@@ -390,25 +412,29 @@ namespace extra {
             {
                 curX = 36.0f;
             }
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < n; i++)
             {
                 drawFooterBadges(curX, cy, badgeH, &items[i], 1);
-                curX += denseBadgeWidth(items[i], badgeH, xs, i == 2);
+                curX += denseBadgeWidth(items[i], badgeH, xs, i == pairIdx);
             }
         }
 
-        // Frameless top-right Live Takeover cue (zero scrim, zero slashes):
-        //   [D-Left] Retry  -  [START] Menu  (omits Retry in 4P local replays)
-        void drawLiveTopRightCue(float tlCapY, float scLead, float xs, bool canRetry)
+        // Frameless top-right Live Takeover cue (zero scrim, clean air gap):
+        //   [D-Left] Retry   [START/+] Menu  (omits Retry in 4P local replays)
+        void drawLiveTopRightCue(float tlCapY, float scLead, float xs, bool canRetry, u8 ct)
         {
             const float badgeH = 14.0f;
             const float scPill = scaleForCap(kTypeMicro);
-            float startW = gfx::textWidth("START", scPill) + 12.0f * xs;
+            const bool isWii = (ct != 0u);
+            const char* startGlyph = isWii ? "+" : "START";
+            const u8 startFlags = static_cast<u8>((isWii ? kBadgeRound : 0u) | kBadgeTightGap | kBadgeDense);
+            float startW = isWii ? (badgeH * xs) : (gfx::textWidth(startGlyph, scPill) + 12.0f * xs);
             float menuW = gfx::textWidth("Menu", scLead);
             float gap = 4.0f * xs;
+            float airGap = 12.0f * xs;
             float pillCy = tlCapY + 5.0f;
             float txtY = textYForCap(tlCapY + 1.0f, scLead);
-            FooterBadgeItem stItem = {"START", "", kBtnLight, kBadgeTightGap | kBadgeDense, kColTextBright};
+            FooterBadgeItem stItem = {startGlyph, "", kBtnLight, startFlags, kColTextBright};
             if (!canRetry)
             {
                 float x = snapPx(608.0f - (startW + gap + menuW));
@@ -419,15 +445,14 @@ namespace extra {
             }
             float dLeftW = gfx::textWidth("D-Left", scPill) + 12.0f * xs;
             float retryW = gfx::textWidth("Retry", scLead);
-            float sepW = gfx::textWidth(" - ", scLead);
-            float totalW = dLeftW + gap + retryW + sepW + startW + gap + menuW;
+            float totalW = dLeftW + gap + retryW + airGap + startW + gap + menuW;
             float x = snapPx(608.0f - totalW);
 
             FooterBadgeItem dlItem = {"D-Left", "", kBtnLight, kBadgeTightGap | kBadgeDense, kColTextBright};
             drawFooterBadges(x, pillCy, badgeH, &dlItem, 1);
             x += dLeftW + gap;
             x = outlinedText(x, txtY, "Retry", kColTextBright, kColOutline, scLead, xs);
-            x = outlinedText(x, txtY, " - ", kLabMutedText, kColOutline, scLead, xs);
+            x += airGap;
             drawFooterBadges(x, pillCy, badgeH, &stItem, 1);
             x += startW + gap;
             outlinedText(x, txtY, "Menu", kColTextBright, kColOutline, scLead, xs);
@@ -521,7 +546,7 @@ namespace extra {
                 u8 effMult = core.watchPaused != 0u ? 1u : (core.ffHoldActive != 0u ? 4u : core.fastForwardMult);
                 if (core.watchPaused != 0u)
                 {
-                    outlinedText(curX + 7.0f * xs, textYForCap(tlCapY + 1.0f, scLead), "PAUSED", kColSoloGold,
+                    outlinedText(curX + 12.0f * xs, textYForCap(tlCapY + 1.0f, scLead), "PAUSED", kColSoloGold,
                                  kColOutline, scLead, xs);
                 }
                 else if (effMult > 1u)
@@ -546,16 +571,17 @@ namespace extra {
                              scaleAlpha(kColOutline, a), scLead, xs);
             }
 
+            const u8 ct = game::replayViewerControllerType();
             if (!isLive)
             {
-                // 3. WATCH 3-segment feathered dark wash cleanly ABOVE bottom P1-P4 portraits (y=346..390).
+                // 3. WATCH 3-segment feathered dark wash cleanly ABOVE bottom P1-P4 portraits (y=338..382).
                 float stripW = wide ? 548.0f : 568.0f;
                 float stripX = 320.0f - stripW * 0.5f;
                 float stripH = 44.0f;
-                float stripTop = 346.0f;
+                float stripTop = 338.0f;
                 drawFeatheredWash(stripX, stripTop, stripW, stripH, kColWash);
 
-                // Upper row: tabular fixed-cell timestamp + 3px hairline seekbar + stock/bookmark ticks + playhead dot.
+                // Upper row: tabular timestamp + centered 3px hairline seekbar + muted total duration.
                 const float ty = stripTop + 12.0f;
                 const float scTime = scaleForCap(kTypeMicro);
                 u32 curF = core.watchFrame;
@@ -566,11 +592,20 @@ namespace extra {
                 char timeBuf[16];
                 formatFrameTime(curF, timeBuf, sizeof(timeBuf));
                 float tw = gfx::textTabularWidth(timeBuf, scTime);
-                float barW = stripW * 0.66f;
-                float barX = 320.0f - barW * 0.5f + tw * 0.45f;
+                bool hasTotal = (core.totalFrames > 0u);
+                float barW = stripW * (hasTotal ? 0.60f : 0.66f);
+                float barX = hasTotal ? (320.0f - barW * 0.5f) : (320.0f - barW * 0.5f + tw * 0.45f);
                 float timeY = textYForCap(ty - 4.0f, scTime);
                 gfx::textTabular(barX - 8.0f * xs - tw + xs, timeY + 1.0f, timeBuf, kColShadow, scTime);
                 gfx::textTabular(barX - 8.0f * xs - tw, timeY, timeBuf, kColTextBright, scTime);
+                if (hasTotal)
+                {
+                    char durBuf[16];
+                    formatFrameTime(core.totalFrames, durBuf, sizeof(durBuf));
+                    float dx = barX + barW + 8.0f * xs;
+                    gfx::textTabular(dx + xs, timeY + 1.0f, durBuf, kColShadow, scTime);
+                    gfx::textTabular(dx, timeY, durBuf, kLabMutedText, scTime);
+                }
 
                 gfx::fillRect(barX, ty - 1.5f, barW, 3.0f, kColSeekTrack);
                 float frac = static_cast<float>(curF) / static_cast<float>(span);
@@ -607,13 +642,13 @@ namespace extra {
                 char takeLbl[16];
                 snprintf(takeLbl, sizeof(takeLbl), "Take P%d", activePlayer + 1);
                 const char* pauseLbl = core.watchPaused != 0u ? "Play" : "Pause";
-                drawWatchBadgeRow(stripTop + 31.5f, takeLbl, pauseLbl, core.watchPaused != 0u, xs);
+                drawWatchBadgeRow(stripTop + 31.5f, takeLbl, pauseLbl, core.watchPaused != 0u, xs, ct);
             }
             else
             {
                 bool canRetry = (core.sourceKind == game::kReplaySrcExternalBridge)
                                 || game::replaySavestateAllowed(core, fighterCount);
-                drawLiveTopRightCue(tlCapY, scLead, xs, canRetry);
+                drawLiveTopRightCue(tlCapY, scLead, xs, canRetry, ct);
             }
         }
 
@@ -656,11 +691,12 @@ namespace extra {
                 drawFitText(cx(320.0f), textYForCap(y + 5.0f, scBody), kActions[i], col, scBody, w(256.0f), true);
             }
 
-            static const FooterBadgeItem kFooter[2] = {
-                {"A", "Select", kBtnA, kBadgeRound | kBadgeTightGap, kText},
-                {"B", "Continue", kBtnB, kBadgeRound | kBadgeTightGap, kText}
+            const bool isWiimote = (game::replayViewerControllerType() == 2u);
+            const FooterBadgeItem footer[2] = {
+                {isWiimote ? "2" : "A", "Select", kBtnA, kBadgeRound | kBadgeTightGap, kText},
+                {isWiimote ? "1" : "B", "Continue", kBtnB, kBadgeRound | kBadgeTightGap, kText}
             };
-            drawFooterBadges(cx(148.0f + kLabBorder + kFibPad), 314.0f, 16.0f, kFooter, 2);
+            drawFooterBadges(cx(148.0f + kLabBorder + kFibPad), 314.0f, 16.0f, footer, 2);
         }
 #ifdef __MWERKS__
 #pragma dont_inline reset

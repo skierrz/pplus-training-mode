@@ -1349,6 +1349,7 @@ namespace lab {
         {
             return;
         }
+        gfx::setWidescreen(game::widescreen());
         LabNet& net = *detail::s_net;
         MatchPadState& st = net.st;
         const main::Settings& cfg = settings();
