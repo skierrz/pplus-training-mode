@@ -279,29 +279,31 @@ namespace extra {
             const float py = lo.panelT;
             const float pw = ui::style::w(lo.panelR - lo.panelL);
             const float ph = lo.panelB - lo.panelT;
-            const float px1 = ui::style::w(1.0f);
-            const float px2 = ui::style::w(2.0f);
+            const float bx = ui::style::gw(ui::style::kFibHair);
+            const float by = ui::style::kFibHair;
 
-            // 1. Batched panel frame + P+ Teal header strip + 45 cells.
-            gfx::fillRect(px - px1, py - 1.0f, pw + 2.0f * px1, ph + 2.0f, 0x05080DF8u);
+            // 1. Batched panel frame + P+ Lab header strip + 45 cells.
+            gfx::fillRect(px - bx, py - by, pw + 2.0f * bx, ph + 2.0f * by, 0x05080DF8u);
             gfx::fillGradV(px, py, pw, ph, 0x131B26F8u, 0x0C111AF8u);
-            // P+ Lab slate header strip & clean 1px border (no glowing cyan stripe).
+            // P+ Lab slate header strip & clean 2px CRT-safe rules (no glowing cyan stripe).
             gfx::fillGradV(px, py, pw, lo.hdrH, 0x1A293AF8u, 0x121D2BF8u);
-            gfx::fillRect(px, py, pw, 1.0f, 0x2C4056FFu);
-            gfx::fillRect(px, py + lo.hdrH - 1.0f, pw, 1.0f, 0x2C4056FFu);
+            gfx::fillRect(px, py, pw, by, 0x2C4056FFu);
+            gfx::fillRect(px, py + lo.hdrH - by, pw, by, 0x2C4056FFu);
 
             // Side badge pill (Solo-Gold P1 vs bold Crimson CPU).
-            const float badgeW = ui::style::w(32.0f);
+            const float hdrMid = py + lo.hdrH * 0.5f;
+            const float badgeW = ui::style::gw(32.0f);
             const float badgeH = 16.0f;
-            const float badgeX = px + ui::style::w(8.0f);
-            const float badgeY = py + 3.0f + (lo.hdrH - 4.0f - badgeH) * 0.5f;
+            const float badgeX = px + ui::style::gw(8.0f);
+            const float badgeY = hdrMid - badgeH * 0.5f;
             const gfx::Rgba cursorCol = isP1 ? 0xFFD400FFu : 0xFF424EFFu;
             const gfx::Rgba badgeBot = isP1 ? 0xC89E00FFu : 0xC4202CFFu;
             gfx::fillGradV(badgeX, badgeY, badgeW, badgeH, cursorCol, badgeBot);
 
             const float cw = ui::style::w(lo.cellW);
             const float ch = lo.cellH;
-            const float insetX = ui::style::w(2.0f);
+            const float insetX = ui::style::gw(2.0f);
+            const float tabW = ui::style::gw(9.0f);
             const u8* gmKinds = miniCssGmKinds();
             for (int c = 0; c < kMiniCssCount; c++)
             {
@@ -322,12 +324,11 @@ namespace extra {
                 }
                 if (c == p1Cell)
                 {
-                    gfx::fillRect(cx0 + insetX, vy + 2.0f, ui::style::w(9.0f), 4.0f, 0xFFD400FFu);
+                    gfx::fillRect(cx0 + insetX, vy + 2.0f, tabW, 4.0f, 0xFFD400FFu);
                 }
                 if (c == cpuCell)
                 {
-                    gfx::fillRect(cx0 + cw - insetX - ui::style::w(9.0f), vy + 2.0f, ui::style::w(9.0f), 4.0f,
-                                  0xFF424EFFu);
+                    gfx::fillRect(cx0 + cw - insetX - tabW, vy + 2.0f, tabW, 4.0f, 0xFF424EFFu);
                 }
             }
 
@@ -336,7 +337,7 @@ namespace extra {
             bool hasBrres = openStockBrres(stockView);
             if (hasBrres && s_net != NULL)
             {
-                const float iw = ui::style::w(lo.iconSize);
+                const float iw = ui::style::gw(lo.iconSize);
                 const float ih = lo.iconSize;
                 setupTexturedQuadGx();
                 for (int c = 0; c < kMiniCssCount; c++)
@@ -358,21 +359,18 @@ namespace extra {
             }
 
             // 3. Header typography: side tag, fighter name, cast-filter tag or "Costume N / M" pill.
-            const float ms = ui::style::menuScale();
             float badgeScale = ui::style::scaleForCap(8.5f);
-            float badgeTy = ui::style::textYForCap(badgeY + (badgeH - 8.5f) * 0.5f, badgeScale);
+            float badgeTy = ui::style::textYForCap(hdrMid - 8.5f * 0.5f, badgeScale);
             const char* sideLbl = isP1 ? "P1" : "CPU";
-            float sideW = gfx::textWidth(sideLbl, badgeScale) * ms;
+            float sideW = gfx::textWidth(sideLbl, badgeScale);
             gfx::text(badgeX + (badgeW - sideW) * 0.5f, badgeTy, sideLbl, isP1 ? 0x10141CFFu : 0xFFFFFFFFu,
-                      badgeScale * ms, badgeScale);
+                      badgeScale, badgeScale);
 
             const FighterSwapEntry* curEntry = fighterSwapAt(miniCssRosterIndex(curCell));
             const char* fName = (curEntry != NULL && curEntry->name != NULL) ? curEntry->name : "";
             const bool curElig = curEntry == NULL || fighterSwapCellEligible(side, curEntry->gmKind);
             float nameScale = ui::style::scaleForCap(10.5f);
-            float nameTy = ui::style::textYForCap(py + 3.0f + (lo.hdrH - 4.0f - 10.5f) * 0.5f, nameScale);
-            gfx::text(badgeX + badgeW + ui::style::w(8.0f), nameTy, fName,
-                      curElig ? 0xF4F8FCFFu : 0x8C9AB0FFu, nameScale * ms, nameScale);
+            float nameTy = ui::style::textYForCap(hdrMid - 10.5f * 0.5f, nameScale);
 
             char rightBuf[28];
             gfx::Rgba rightCol = maxCostume > 0 ? 0xFFD400FFu : 0xA8B6C8FFu;
@@ -387,10 +385,16 @@ namespace extra {
                          static_cast<unsigned>(maxCostume + 1u));
             }
             float cosScale = ui::style::scaleForCap(8.5f);
-            float cosTy = ui::style::textYForCap(py + 3.0f + (lo.hdrH - 4.0f - 8.5f) * 0.5f, cosScale);
-            float cosW = gfx::textWidth(rightBuf, cosScale) * ms;
-            gfx::text(ui::style::cx(lo.panelR - 8.0f) - cosW, cosTy, rightBuf, rightCol, cosScale * ms, cosScale);
-            (void)px2;
+            float cosTy = ui::style::textYForCap(hdrMid - 8.5f * 0.5f, cosScale);
+            float cosW = gfx::textWidth(rightBuf, cosScale);
+            float cosX = (px + pw) - ui::style::gw(8.0f) - cosW;
+            float nameX = badgeX + badgeW + ui::style::gw(8.0f);
+            float nameMaxW = cosX - ui::style::gw(8.0f) - nameX;
+            float nameW = gfx::textWidth(fName, nameScale);
+            float nameSx = (nameMaxW > 4.0f && nameW > nameMaxW && nameW > 0.0f) ? (nameScale * nameMaxW / nameW)
+                                                                                 : nameScale;
+            gfx::text(nameX, nameTy, fName, curElig ? 0xF4F8FCFFu : 0x8C9AB0FFu, nameSx, nameScale);
+            gfx::text(cosX, cosTy, rightBuf, rightCol, cosScale, cosScale);
         }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -398,8 +402,8 @@ namespace extra {
 
         void drawStockCard(float x, float y, float tw, float th, gfx::Rgba frameTop, gfx::Rgba frameBot)
         {
-            float px2 = ui::style::w(2.0f);
-            float px1 = ui::style::w(1.0f);
+            float px2 = ui::style::gw(2.0f);
+            float px1 = ui::style::gw(1.0f);
             gfx::fillRect(x, y, tw, th, 0x05080DF8u);
             gfx::fillGradV(x + px2, y + 2.0f, tw - 2.0f * px2, th - 4.0f, frameTop, frameBot);
             gfx::fillRect(x + 2.0f * px2, y + 4.0f, tw - 4.0f * px2, th - 8.0f, 0x05080DF0u);
@@ -489,12 +493,14 @@ namespace extra {
         float tileW = 54.0f;
         float tileH = 54.0f;
         float gap = 36.0f;
+        float tw = ui::style::gw(tileW);
+        float gapPx = ui::style::gw(gap);
+        float midX = ui::style::cx(paneCenter);
 
         float cardX[2] = {
-            solo ? ui::style::cx(paneCenter - tileW * 0.5f) : ui::style::cx(paneCenter - gap * 0.5f - tileW),
-            ui::style::cx(paneCenter + gap * 0.5f)
+            solo ? (midX - tw * 0.5f) : (midX - gapPx * 0.5f - tw),
+            midX + gapPx * 0.5f
         };
-        float tw = ui::style::w(tileW);
 
         // 1. Batched geometric chrome: subtle beveled P1 crimson & CPU cobalt framed cards.
         static const gfx::Rgba kFrameTop[2] = {0xF25860FFu, 0x5AB2FCFFu};
@@ -531,7 +537,7 @@ namespace extra {
             return;
         }
 
-        float iconW = ui::style::w(32.0f);
+        float iconW = ui::style::gw(32.0f);
         float iconH = 32.0f;
         float iconY = topY + (tileH - iconH) * 0.5f;
         if (!setupTexturedQuadGx())

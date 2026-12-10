@@ -445,7 +445,7 @@ namespace common {
             {TM_CREDITS_BTN_DPAD, TM_CREDITS_HINT_SCROLL, kBtnLight, kBadgeTightGap | kBadgeWidePad, mutedCol},
             {closeBtn, TM_CREDITS_HINT_CLOSE, kBtnB, kBadgeRound | kBadgeTightGap, mutedCol}
         };
-        drawFooterBadges(padX, footMid, 17.0f, foot, 2);
+        drawFooterBadges(padX, footMid, 16.0f, foot, 2);
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset

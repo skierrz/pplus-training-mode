@@ -727,7 +727,7 @@ namespace ui {
         const char* rightTag = scopeTag != NULL ? scopeTag : TM_VERSION_MARK;
         gfx::Rgba rightCol = scopeTag != NULL ? pal.accentTop : pal.mutedText;
         float verW = boldWidth(rightTag, verScale);
-        boldText(cx(kLabInnerRight - kFibGap) - verW, textYForCap(headerMid - kTypeMicro * 0.5f, verScale),
+        boldText(cx(kLabInnerRight - kFibPad) - verW, textYForCap(headerMid - kTypeMicro * 0.5f, verScale),
                  rightTag, rightCol, verScale, verScale);
 
         if (railGliding)

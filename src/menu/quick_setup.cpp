@@ -1722,7 +1722,7 @@ namespace quickSetup {
             {g.ok, okLabel, kBtnA, flags, kLabMutedText},
             {g.back, backLabel, kBtnB, flags, kLabMutedText}
         };
-        drawFooterBadges(fx, fy, 17.0f, foot, 2);
+        drawFooterBadges(fx, fy, 16.0f, foot, 2);
     }
 }
 }

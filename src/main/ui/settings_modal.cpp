@@ -123,7 +123,6 @@ namespace ui {
         };
         const float inL43 = kFrame.left43 + kLabBorder;
         const float inR43 = kFrame.right43 - kLabBorder;
-        const float inTop = kFrame.topY + dy + kLabBorder;
         if (!pending)
         {
             gfx::fillRect(0.0f, 0.0f, 640.0f, 480.0f, scaleAlpha(kLabModalBackdropHeavy, alpha));
@@ -185,9 +184,6 @@ namespace ui {
         fx = drawFooterBadge(fx, footMid, 16.0f, "D-Pad", "Choose", kBtnLight, dpadFlags);
         drawFooterBadge(fx, footMid, 16.0f, s_ctrlType == gfPadType::WIIMOTE ? "2" : "A", "Confirm & Save", kBtnA,
                         btnFlags);
-
-        // Subtle 2px top inner bevel matching existing modal framing.
-        gfx::fillRect(cx(inL43), inTop, w(inR43 - inL43), kFibHair, kLabDivider);
     }
 }
 }
