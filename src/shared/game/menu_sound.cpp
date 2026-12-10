@@ -56,6 +56,9 @@ namespace game {
 #endif
     }
 
+#if defined(__MWERKS__) && defined(TM_MODULE_MAIN)
+#pragma force_active on
+#endif
     int playSoundStyled(int id, bool dry, float vol, float pitch, int autoStopFrames)
     {
         typedef int (*PlaySeFn)(void* system, int id, int, int, int, int);
@@ -71,5 +74,8 @@ namespace game {
         }
         return handle;
     }
+#if defined(__MWERKS__) && defined(TM_MODULE_MAIN)
+#pragma force_active reset
+#endif
 }
 }

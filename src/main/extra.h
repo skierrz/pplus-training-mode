@@ -150,12 +150,12 @@ namespace main {
         u32 (*settingsModal)(u32 op, const void* arg);
         // Debug text overlay (main/ui/debug_overlay.cpp, linked in extra).
         void (*debugOverlay)(u32 call, const game::MatchState& match);
-        // Recording seekbar HUD (main/record/hud.cpp, linked in extra).
+        // Recording seekbar HUD (main/record/hud.cpp, linked in extra2).
         void (*recordHudDraw)(const record::HudInfo& info);
         // Native Training match HUD (main/ui/match_hud.cpp, linked in extra).
         // op 0 = showMatchTimer(arg), 1 = showComboCounter(arg), 2 = resetCounterCache, 3 = matchHudApply(*match).
         void (*matchHud)(u32 op, s32 arg, const game::MatchState* match);
-        // Training Code Menu combo block sync (main/game/code_menu.cpp, linked in extra).
+        // Training Code Menu combo block sync (main/game/code_menu.cpp, linked in extra2).
         void (*codeMenuSync)();
         // Recording SD export/import (main/storage/recording_file.cpp, linked in extra).
         // op 0 = recordingUpdate, 1 = exportRecording, 2 = exportAvailable.
@@ -183,7 +183,7 @@ namespace main {
         void (*menuDraw)(const ui::MenuDef* def, ui::MenuState* state);
         // Active P1 fighter-specific tech label for character-aware Fighter Tech OSD.
         const char* (*fighterTechName)();
-        // Lab menu open/step driver (main/lab_menu_driver.cpp, linked in extra).
+        // Lab menu open/step driver (main/lab_menu_driver.cpp, linked in extra2).
         void (*labMenuStep)(int openPort, bool openStart);
     };
 

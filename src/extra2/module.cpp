@@ -29,6 +29,7 @@
 #include "main/extra.h"
 #include "main/game/code_menu.h"
 #include "main/gfx/draw.h"
+#include "main/lab_internal.h"
 #include "main/module.h"
 #include "main/record/hud.h"
 #include "main/settings.h"
@@ -304,7 +305,8 @@ namespace extra2 {
         stageOptions,
         onSettingsModal,
         record::hudDraw,
-        game::codeMenuSync
+        game::codeMenuSync,
+        lab::detail::stepMenuHook
     };
 
     // Training-only backing buffer for MenuDescNet (~42.9 KiB) inside idle

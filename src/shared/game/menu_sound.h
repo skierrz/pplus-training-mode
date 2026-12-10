@@ -1,10 +1,6 @@
 #pragma once
 
 #include <types.h>
-#if defined(__MWERKS__) && !defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_MENU)
-#include <OS/OSInterrupt.h>
-#include "shared/game/mem.h"
-#endif
 
 #include "shared/pplus_addrs.h"
 
@@ -45,7 +41,7 @@ namespace game {
         kAuxA = 0
     };
 
-#if defined(__MWERKS__) && (defined(TM_MODULE_EXTRA) || defined(TM_MODULE_MENU))
+#if defined(__MWERKS__)
     // The sound's handle, or -1 if refused; dry clears the stage AUX_A send.
     int playSoundStyled(int id, bool dry, float vol, float pitch, int autoStopFrames = 0);
     inline int playSound(int id, bool dry)

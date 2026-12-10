@@ -219,6 +219,8 @@ KNOWN_DISPATCH_EDGES = (
      "extra2", "creditsModalHook__Q22tm5extraFUlPCQ32tm4main7MenuPad", "trainHooks.creditsHook"),
     ("main", "extraFighterTechName__Q22tm4mainFv",
      "extra2", "techTrackerHumanFighterLabel__Q22tm5extraFv", "trainHooks.fighterTechName"),
+    ("main", "extraLabMenuStep__Q22tm4mainFib",
+     "extra2", "stepMenuHook__Q32tm3lab6detailFib", "trainHooks.labMenuStep"),
 )
 
 # Runtime entry points reported in cross-module and per-module summaries.
