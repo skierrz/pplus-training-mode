@@ -1330,7 +1330,7 @@ namespace extra {
             using namespace ui::style;
             const ComboBreakState& st = net.st;
             const float xs = ui::layout::xsOf(gfx::widescreen());
-            const float ribY = 144.0f, ribH = 176.0f, statTop = ribY + 104.0f;
+            const float ribY = 156.0f, ribH = 150.0f, statTop = ribY + 104.0f;
             const float colSpan = 360.0f * xs, colLeft = 320.0f - colSpan * 0.5f, colW = colSpan / 3.0f;
 
             gfx::fillRect(0.0f, 0.0f, 640.0f, 480.0f, brAlpha(0x0606069Cu, alpha));
@@ -1340,8 +1340,8 @@ namespace extra {
             gfx::fillRect(0.0f, ribY + ribH - 2.0f, 640.0f, 2.0f, edgeCol);
             gfx::Rgba ruleCol = brAlpha(0xCCCCCC34u, alpha);
             gfx::fillRect(colLeft, statTop - 6.0f, colSpan, 2.0f, ruleCol);
-            gfx::fillRect(colLeft + colW, statTop + 2.0f, 2.0f * xs, 30.0f, ruleCol);
-            gfx::fillRect(colLeft + colW * 2.0f, statTop + 2.0f, 2.0f * xs, 30.0f, ruleCol);
+            gfx::fillRect(colLeft + colW - xs, statTop + 2.0f, 2.0f * xs, 30.0f, ruleCol);
+            gfx::fillRect(colLeft + colW * 2.0f - xs, statTop + 2.0f, 2.0f * xs, 30.0f, ruleCol);
 
             char buf[32];
             drawOutlinedCapCenter(320.0f, ribY + 14.0f,
@@ -1360,7 +1360,7 @@ namespace extra {
             for (int c = 0; c < 3; c++)
             {
                 float cx = colLeft + (i2f(c) + 0.5f) * colW;
-                drawOutlinedCapCenter(cx, statTop + 2.0f, kColLabels[c], kHudTextLabel, 8.5f, 0.0f, alpha);
+                drawOutlinedCapCenter(cx, statTop + 2.0f, kColLabels[c], kHudTextLabel, 8.5f, colW - 8.0f * xs, alpha);
                 snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(vals[c]));
                 bool gld = (c == 0 && st.newBest != 0u);
                 drawArcadeNum(cx, statTop + 16.0f, buf, gld ? 0xFFF090FFu : 0xFFFFFFFFu,
@@ -1474,7 +1474,7 @@ namespace extra {
         else
         {
             snprintf(metaBuf, sizeof(metaBuf), "BREAKS %u", static_cast<unsigned>(st.breaks));
-            drawShadowCapText(320.0f, topY + 6.0f, metaBuf, 0xF4F4F4FFu, 10.0f, false);
+            drawShadowCapCenter(320.0f, topY + 6.0f, metaBuf, 0xF4F4F4FFu, 10.0f);
         }
 #if TM_TEST_TELEMETRY
         net->debug.draw2dCalls++;

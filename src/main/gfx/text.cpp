@@ -1133,12 +1133,12 @@ namespace gfx {
         {
             return;
         }
-        const float pad = 6.0f;
+        const float padX = 6.0f * xScale();
         float w = widths[slot];
         float left = centre ? x - w * 0.5f : x;
         if (w > 0.0f)
         {
-            fillRect(left - pad, y, w + 2 * pad, lineHeight(scale) + 3.0f, box);
+            fillRect(left - padX, y - 1.25f, w + 2.0f * padX, lineHeight(scale) + 3.0f, box);
         }
         text(left + xScale(), y + 1.0f, str, 0x000000D4u, scale);
         widths[slot] = text(left, y, str, color, scale) - left;

@@ -75,7 +75,7 @@ namespace record {
         float scale = scaleForCap(cap);
         float dotR = 3.0f;
         float dotGap = 4.0f;
-        float dotSpan = w(dotR * 2.0f + dotGap);
+        float dotSpan = gw(dotR * 2.0f + dotGap);
         float pad = 4.0f;
         float room = w((zoneRight - zoneLeft) - pad * 2.0f) - dotSpan;
         if (room < 4.0f)
@@ -92,12 +92,12 @@ namespace record {
         float totalW = dotSpan + width;
         float centre = (zoneLeft + zoneRight) * 0.5f;
         float clusterX = cx(centre) - totalW * 0.5f;
-        float dotCx = clusterX + w(dotR);
-        gfx::fillEllipse(dotCx, kBarCentreY, w(dotR + 1.0f), dotR + 1.0f, kRecDotRing);
-        gfx::fillEllipse(dotCx, kBarCentreY, w(dotR), dotR, dotColor);
+        float dotCx = clusterX + gw(dotR);
+        gfx::fillEllipse(dotCx, kBarCentreY, gw(dotR + 1.0f), dotR + 1.0f, kRecDotRing);
+        gfx::fillEllipse(dotCx, kBarCentreY, gw(dotR), dotR, dotColor);
         if (hollow)
         {
-            gfx::fillEllipse(dotCx, kBarCentreY, w(dotR - 1.4f), dotR - 1.4f, kRecDotRing);
+            gfx::fillEllipse(dotCx, kBarCentreY, gw(dotR - 1.4f), dotR - 1.4f, kRecDotRing);
         }
         float tx = clusterX + dotSpan;
         float ty = textYForCap(kBarCentreY - cap * 0.5f, scale);
@@ -175,7 +175,7 @@ namespace record {
             bool hasRight = info.random || info.end > 0;
             float trW = hasRight ? 132.0f : 174.0f;
             gfx::fillRect(cx(trL), trackY, w(trW), kTrackH, kTrack);
-            gfx::fillRect(cx(trL), kBarCentreY - kKnobH * 0.5f, w(3.0f), kKnobH, kWarn);
+            gfx::fillRect(cx(trL), kBarCentreY - kKnobH * 0.5f, gw(3.0f), kKnobH, kWarn);
             drawZoneText(kBarLeft, trL, "WAIT INPUT", kWarn, 9.2f);
             if (info.random)
             {
@@ -195,7 +195,7 @@ namespace record {
             float trL = 294.0f;
             float trW = 114.0f;
             gfx::fillRect(cx(trL), trackY, w(trW), kTrackH, kTrack);
-            gfx::fillRect(cx(trL), kBarCentreY - 4.5f, w(2.5f), 9.0f, kWarn);
+            gfx::fillRect(cx(trL), kBarCentreY - 4.5f, gw(2.5f), 9.0f, kWarn);
             formatRecLabel(left, sizeof(left), "ARMED", info.sideMask, info.slotNum);
             drawDotLabel(kBarLeft, trL, left, kWarn, kWarn, true, 8.8f);
             drawZoneText(trL + trW, barRight, "Ready", kWarn, 9.5f);
@@ -223,12 +223,14 @@ namespace record {
                     fillW = 2.0f;
                 }
                 gfx::fillRect(cx(trL), trackY, w(fillW), kTrackH, capColor);
-                float tipX = trL + fillW - 1.5f;
-                if (tipX < trL)
+                float tipW = gw(2.0f);
+                float tipX = cx(trL + fillW) - tipW * 0.5f;
+                float minTipX = cx(trL);
+                if (tipX < minTipX)
                 {
-                    tipX = trL;
+                    tipX = minTipX;
                 }
-                gfx::fillRect(cx(tipX), kBarCentreY - 4.5f, w(2.0f), 9.0f, kKnob);
+                gfx::fillRect(tipX, kBarCentreY - 4.5f, tipW, 9.0f, kKnob);
             }
             gfx::Rgba numCol = frame >= kMaxFrames ? kFull : (frame * 5 >= kMaxFrames * 4 ? kWarn : kWhite);
             formatRecLabel(left, sizeof(left), "REC", info.sideMask, info.slotNum);
@@ -258,13 +260,15 @@ namespace record {
             }
             if (isLive)
             {
-                float tick = kTrackLeft + at * kTrackW - 1.0f;
-                gfx::fillRect(cx(tick), kBarCentreY - 4.5f, w(2.0f), 9.0f, kCancelTick);
+                float tickW = gw(2.0f);
+                float tickX = cx(kTrackLeft + at * kTrackW) - tickW * 0.5f;
+                gfx::fillRect(tickX, kBarCentreY - 4.5f, tickW, 9.0f, kCancelTick);
             }
             else
             {
-                float knob = kTrackLeft + at * kTrackW - kKnobW * 0.5f;
-                gfx::fillRect(cx(knob), kBarCentreY - kKnobH * 0.5f, w(kKnobW), kKnobH,
+                float knobW = gw(kKnobW);
+                float knobX = cx(kTrackLeft + at * kTrackW) - knobW * 0.5f;
+                gfx::fillRect(knobX, kBarCentreY - kKnobH * 0.5f, knobW, kKnobH,
                               isReRecord ? kRecDot : kKnob);
             }
         }
