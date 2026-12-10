@@ -187,6 +187,9 @@ namespace main {
         void (*labMenuStep)(int openPort, bool openStart);
         // Training pause CPU damage guard (main/game/training_damage.cpp, linked in extra2).
         void (*trainingDamageStep)(const game::MatchState& match);
+        // Fighter colour overlays & hiding (main/game/overlays.cpp, linked in extra).
+        // op 0 = apply (arg = const OverlayConfig*), 1 = clear, 2 = fixCamera (arg = Fighter*).
+        void (*overlaysOp)(u32 op, bool live, const void* arg);
     };
 
     static inline void initExtraHooks(ExtraHooks& hooks)
