@@ -867,7 +867,7 @@ def s_migrate(emu, ctx):
     got = read_settings(emu, base, want)
     res.row("fields: kept / new in General / OSD and Controls at defaults", want, got, got == want)
     migrated = read_settings(emu, base, DEFAULTS)
-    migrated["decrementButton"] += 1
+    migrated["decrementButton"] = 3  # R (UI order Off/L/R/Z/X/Y skips L while Frame Advance = L)
     ctx["migrated"] = migrated
     emu.advance(30)
     ctx["shots"].append(emu.screenshot("storage-migrated-notice")[0])

@@ -329,8 +329,22 @@ namespace ui {
 #pragma dont_inline on
     bool defaultOption(const MenuDef& def, const Option& o)
     {
-        if (!stored(o) || (o.flags & kFlagScratch))
+        if (!stored(o))
         {
+            return false;
+        }
+        if (o.flags & kFlagScratch)
+        {
+            if (o.offset == kCtrlAdvScratchOffset || o.offset == kCtrlDecScratchOffset
+                || o.offset == kRecTakeoverScratchOffset)
+            {
+                setOptionValue(def, o, clampTo(o, o.def));
+                if (o.onChange != NULL)
+                {
+                    o.onChange();
+                }
+                return true;
+            }
             return false;
         }
         setOptionValue(def, o, clampTo(o, o.def));
@@ -345,6 +359,10 @@ namespace ui {
             for (int i = 0; i < p.count; i++)
             {
                 const Option& o = p.options[i];
+                if (!respectScope && (o.flags & kFlagScratch) != 0)
+                {
+                    continue;
+                }
                 if (respectScope && g_menuCore.scope != NULL
                     && (hiddenByScope(pg, o)
                         || ((o.flags & kFlagHideWhenDisabled) != 0 && o.enabled != NULL && !o.enabled())))
@@ -1175,6 +1193,10 @@ namespace ui {
                                   ? (r.hmnMode == 0 ? static_cast<int>(record::kModeOff) : static_cast<int>(r.hmnMode) + 1)
                                   : static_cast<int>(r.cpuMode);
                 return record::recSlotChoiceSkipped(m, record::occupiedSlotMask(side), idx);
+            }
+            else if (o.offset == kCtrlDecScratchOffset && idx > 0)
+            {
+                return idx == static_cast<int>(main::advanceButtonStoredToUi(main::settings().controls.advanceButton)) + 1;
             }
         }
         int list = counterWheelList(def, o);

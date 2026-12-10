@@ -835,6 +835,13 @@ namespace extra {
             return true;
         }
 
+        bool isFreeOrInfiniteAdvanceGate()
+        {
+            ui::menuScratch()[ui::kCtrlAdvScratchOffset] =
+                main::advanceButtonStoredToUi(main::settings().controls.advanceButton);
+            return isFreeOrInfiniteMode();
+        }
+
         bool isSoloNow()
         {
             const CuratedModeDesc& d = activeDesc();
@@ -1503,7 +1510,7 @@ namespace extra {
                 if (gated)
                 {
                     o.flags |= ui::kFlagHideWhenDisabled;
-                    o.enabled = isFreeOrInfiniteMode;
+                    o.enabled = isFreeOrInfiniteAdvanceGate;
                 }
                 net.prefOpts[pCnt] = o;
                 pCnt++;

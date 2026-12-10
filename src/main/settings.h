@@ -124,7 +124,36 @@ namespace main {
     // Value 1 stays Frame Advance so existing SD saves keep their FA bind; 0 is the new Place CPU default.
     enum DpadDown { kDownPlaceCpu = 0, kDownFrameAdvance = 1, kDownNone = 2, kDownCount = 3 };
 
-    // Controls > Frame Advance / Frame Rewind conflict check (shared by Controls UI & sanitizeSettings).
+    // Controls > Frame Advance / Frame Rewind conflict check & UI-order mapping
+    // (preserves Area 2 ControlSettings SD save ABI while showing L/R/Z/X/Y order).
+    static inline u8 advanceButtonStoredToUi(u8 stored)
+    {
+        static const u8 kMap[kAdvanceButtonCount] = {0u, 2u, 3u, 4u, 1u};
+        return stored < kAdvanceButtonCount ? kMap[stored] : 0u;
+    }
+
+    static inline u8 advanceButtonUiToStored(u8 uiIdx)
+    {
+        static const u8 kMap[kAdvanceButtonCount] = {
+            kAdvanceL, kAdvanceR, kAdvanceZ, kAdvanceX, kAdvanceY
+        };
+        return uiIdx < kAdvanceButtonCount ? kMap[uiIdx] : static_cast<u8>(kAdvanceL);
+    }
+
+    static inline u8 decrementButtonStoredToUi(u8 stored)
+    {
+        static const u8 kMap[kDecrementButtonCount] = {0u, 3u, 1u, 2u, 4u, 5u};
+        return stored < kDecrementButtonCount ? kMap[stored] : 0u;
+    }
+
+    static inline u8 decrementButtonUiToStored(u8 uiIdx)
+    {
+        static const u8 kMap[kDecrementButtonCount] = {
+            kDecrementNone, kDecrementL, kDecrementR, kDecrementZ, kDecrementX, kDecrementY
+        };
+        return uiIdx < kDecrementButtonCount ? kMap[uiIdx] : static_cast<u8>(kDecrementNone);
+    }
+
     static inline bool frameAdvRewindConflict(u8 advanceBtn, u8 decrementBtn)
     {
         static const u8 kDecToAdv[kDecrementButtonCount] = {
