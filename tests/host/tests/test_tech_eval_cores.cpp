@@ -395,14 +395,15 @@ TEST(wave2d_lcancel, autocancel_late_miss_and_p_gt_4_auto_trim_clamp_le_27)
 
 TEST(wave2d_fighter_tech, fighter_has_unique_tech_honesty_and_zero_universal_leakage)
 {
-    // Exact 35 covered ftKinds (34 + Nana 0x10).
+    // Exact 36 covered ftKinds (35 + Nana 0x10).
     const int covered[] = {
         kFtEvalLink, kFtEvalSamus, kFtEvalYoshi, kFtEvalFox, kFtEvalLuigi, kFtEvalFalcon,
         kFtEvalNess, kFtEvalPeach, kFtEvalZelda, kFtEvalSheik, kFtEvalPopo, kFtEvalNana,
         kFtEvalMarth, kFtEvalGameWatch, kFtEvalFalco, kFtEvalGanondorf, kFtEvalMetaKnight,
-        kFtEvalPit, kFtEvalZss, kFtEvalLucas, kFtEvalDiddy, kFtEvalCharizard, kFtEvalSquirtle,
-        kFtEvalIvysaur, kFtEvalLucario, kFtEvalIke, kFtEvalRob, kFtEvalJigglypuff, kFtEvalMewtwo,
-        kFtEvalRoy, kFtEvalToonLink, kFtEvalWolf, kFtEvalKnuckles, kFtEvalSnake, kFtEvalSonic
+        kFtEvalPit, kFtEvalZss, kFtEvalOlimar, kFtEvalLucas, kFtEvalDiddy, kFtEvalCharizard,
+        kFtEvalSquirtle, kFtEvalIvysaur, kFtEvalLucario, kFtEvalIke, kFtEvalRob, kFtEvalJigglypuff,
+        kFtEvalMewtwo, kFtEvalRoy, kFtEvalToonLink, kFtEvalWolf, kFtEvalKnuckles, kFtEvalSnake,
+        kFtEvalSonic
     };
     for (int i = 0; i < static_cast<int>(sizeof(covered) / sizeof(covered[0])); i++)
     {
@@ -412,7 +413,7 @@ TEST(wave2d_fighter_tech, fighter_has_unique_tech_honesty_and_zero_universal_lea
     // Honest false for fighters with no unique detector in this table & invalid IDs.
     const int uncovered[] = {
         kFtEvalMario, kFtEvalDonkeyKong, kFtEvalKirby, kFtEvalPikachu, kFtEvalBowser,
-        kFtEvalWario, kFtEvalOlimar, kFtEvalDedede, kFtEvalGigaBowser, kFtEvalWarioMan,
+        kFtEvalWario, kFtEvalDedede, kFtEvalGigaBowser, kFtEvalWarioMan,
         -1, 0x1C, 0x24, 0x28, 0x2A, 0x2B, 0x32, 0x99
     };
     for (int i = 0; i < static_cast<int>(sizeof(uncovered) / sizeof(uncovered[0])); i++)
@@ -801,6 +802,85 @@ TEST(wave2d_fighter_tech, tether_solarbeam_agt_asc_ike_sonic_glide_zs_ics_classi
     CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(gwEv.grade));
     CHECK_STR("Judge 9", gwEv.title);
     checkNoCountOrUniversal(gwEv);
+}
+
+TEST(wave2d_fighter_tech, olimar_pluck_nil_edge_cancel_and_whistle_iasa)
+{
+    FighterTechEvalState st;
+    fighterTechEvalReset(st);
+
+    // 1. Air Pluck NIL (0x1D0 SpecialAirNFailure -> Wait on ground = 0f Land, Emerald).
+    CHECK(!fighterTechEvalStep(st, makeFtIn(1, kFtEvalOlimar, kStatusSpecialN, kFteStOlimarAirPluck, 1)).fired);
+    FighterTechEvent nilOk = fighterTechEvalStep(st, makeFtIn(10, kFtEvalOlimar, kStatusWait, 0, 0));
+    CHECK(nilOk.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(nilOk.grade));
+    CHECK_STR("Pluck NIL", nilOk.title);
+    CHECK_STR("0f Land", nilOk.detail);
+    checkNoCountOrUniversal(nilOk);
+
+    // 1b. Buffered Air Pluck NIL (Wait intra-frame -> Dash on ground = 0f Land, Emerald).
+    fighterTechEvalStep(st, makeFtIn(20, kFtEvalOlimar, kStatusSpecialN, kFteStOlimarAirPluck, 1));
+    FighterTechEvalInput bufNil = makeFtIn(28, kFtEvalOlimar, kStatusDash, 0, 0);
+    bufNil.eventCount = 1;
+    bufNil.events[0].status = kStatusWait;
+    bufNil.events[0].prev = kStatusSpecialN;
+    FighterTechEvent nilBuf = fighterTechEvalStep(st, bufNil);
+    CHECK(nilBuf.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(nilBuf.grade));
+    CHECK_STR("Pluck NIL", nilBuf.title);
+    CHECK_STR("0f Land", nilBuf.detail);
+
+    // 1c. Missed Air Pluck NIL (0x1D0 -> Landing 0x16 = 4f Lag, Red).
+    fighterTechEvalStep(st, makeFtIn(40, kFtEvalOlimar, kStatusSpecialN, kFteStOlimarAirPluck, 1));
+    FighterTechEvent nilMiss = fighterTechEvalStep(st, makeFtIn(52, kFtEvalOlimar, kStatusLanding, 0, 0));
+    CHECK(nilMiss.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeRed), static_cast<int>(nilMiss.grade));
+    CHECK_STR("Pluck NIL", nilMiss.title);
+    CHECK_STR("4f Lag", nilMiss.detail);
+
+    // 1d. Midair Air Pluck exit (0x1D0 -> Fall offstage) stays silent.
+    fighterTechEvalStep(st, makeFtIn(60, kFtEvalOlimar, kStatusSpecialN, kFteStOlimarAirPluck, 1));
+    CHECK(!fighterTechEvalStep(st, makeFtIn(107, kFtEvalOlimar, kStatusFall, 0, 1)).fired);
+
+    // 2. Ground Pluck Edge-Cancel (0x1CE SpecialNStart -> Fall within ticks 1..9 = Edge Cancel, Emerald).
+    fighterTechEvalStep(st, makeFtIn(120, kFtEvalOlimar, kStatusSpecialN, kFteStOlimarPluckStart, 0));
+    FighterTechEvent ec = fighterTechEvalStep(st, makeFtIn(124, kFtEvalOlimar, kStatusFall, 0, 1));
+    CHECK(ec.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(ec.grade));
+    CHECK_STR("Pluck Cancel", ec.title);
+    CHECK_STR("Edge Cancel", ec.detail);
+
+    // 2b. Ground Pluck exited at/after IASA tick 10 or failed ground pluck (0x1CF) stays silent.
+    fighterTechEvalStep(st, makeFtIn(140, kFtEvalOlimar, kStatusSpecialN, kFteStOlimarPluckStart, 0));
+    CHECK(!fighterTechEvalStep(st, makeFtIn(150, kFtEvalOlimar, kStatusJumpSquat, 0, 0)).fired);
+    fighterTechEvalStep(st, makeFtIn(160, kFtEvalOlimar, kStatusSpecialN, 0x1CF, 0));
+    CHECK(!fighterTechEvalStep(st, makeFtIn(164, kFtEvalOlimar, kStatusFall, 0, 1)).fired);
+
+    // 3. Whistle IASA (0x115 -> active interrupt at dt=11..18 -> f12 IASA Emerald, f14 Good Gold, f17 Late Red).
+    fighterTechEvalStep(st, makeFtIn(200, kFtEvalOlimar, kStatusSpecialLw, 0x1D3, 0));
+    FighterTechEvent wPerf = fighterTechEvalStep(st, makeFtIn(211, kFtEvalOlimar, kStatusDash, 0, 0));
+    CHECK(wPerf.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(wPerf.grade));
+    CHECK_STR("Whistle IASA", wPerf.title);
+    CHECK_STR("f12 IASA", wPerf.detail);
+
+    fighterTechEvalStep(st, makeFtIn(230, kFtEvalOlimar, kStatusSpecialLw, 0x1D4, 1));
+    FighterTechEvent wGood = fighterTechEvalStep(st, makeFtIn(243, kFtEvalOlimar, kStatusJumpAerial, 0, 1));
+    CHECK(wGood.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeGold), static_cast<int>(wGood.grade));
+    CHECK_STR("f14 Good", wGood.detail);
+
+    fighterTechEvalStep(st, makeFtIn(260, kFtEvalOlimar, kStatusSpecialLw, 0x1D3, 0));
+    FighterTechEvent wLate = fighterTechEvalStep(st, makeFtIn(276, kFtEvalOlimar, kStatusGuardOn, 0, 0));
+    CHECK(wLate.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeRed), static_cast<int>(wLate.grade));
+    CHECK_STR("f17 Late", wLate.detail);
+
+    // 3b. Whistle passive end (Wait/Fall) and pre-IASA ledge grab stay silent.
+    fighterTechEvalStep(st, makeFtIn(300, kFtEvalOlimar, kStatusSpecialLw, 0x1D3, 0));
+    CHECK(!fighterTechEvalStep(st, makeFtIn(318, kFtEvalOlimar, kStatusWait, 0, 0)).fired);
+    fighterTechEvalStep(st, makeFtIn(330, kFtEvalOlimar, kStatusSpecialLw, 0x1D4, 1));
+    CHECK(!fighterTechEvalStep(st, makeFtIn(335, kFtEvalOlimar, kStatusCliffCatch, 0, 1)).fired);
 }
 
 // =============================================================================

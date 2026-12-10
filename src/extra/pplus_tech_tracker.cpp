@@ -87,7 +87,7 @@ namespace extra {
             "\0JC Shine\0Float Cancel\0Hover / TP\0DJC / Parry\0DJC / PSI\0Shellshift\0"
             "Beam / Tether\0SWD / Zair\0Bomb AGT\0Banana AGT\0Gyro AGT\0Zair / Tether\0"
             "ASC\0Quick Draw JC\0Glide Cancel\0Wall Climb\0Needle / Trans\0IC Desync\0"
-            "Tipper\0Sweetspot\0Sweet Knee\0Rest\0Misfire\0Cypher Cancel\0Judge\0Spin Dash JC";
+            "Tipper\0Sweetspot\0Sweet Knee\0Rest\0Misfire\0Cypher Cancel\0Judge\0Spin Dash JC\0Pluck/Whistle";
 #endif
 
         const char* uniqueFighterMenuLabel(int ftKind)
@@ -95,7 +95,7 @@ namespace extra {
             static const u8 kIdx[50] = {
                 0,  0,  9,  8,  4,  0,  1,  0,  23, 21, // 0x00..0x09 (Link=9, Samus=8, Yoshi=4, Fox=1, Luigi=23, Falcon=21)
                 5,  0,  2,  17, 17, 18, 18, 19, 25, 1,  // 0x0A..0x13 (Ness=5, Peach=2, Zelda/Sheik=17, ICs=18, Marth=19, G&W=25, Falco=1)
-                2,  0,  15, 15, 12, 0,  5,  10, 0,  15, // 0x14..0x1D (Ganon=2, MK=15, Pit=15, ZSS=12, Lucas=5, Diddy=10, Charizard=15)
+                2,  0,  15, 15, 12, 27, 5,  10, 0,  15, // 0x14..0x1D (Ganon=2, MK=15, Pit=15, ZSS=12, Olimar=27, Lucas=5, Diddy=10, Charizard=15)
                 6,  7,  0,  13, 14, 11, 0,  22, 3,  20, // 0x1E..0x27 (Squirtle=6, Ivy=7, Lucario=13, Ike=14, ROB=11, Puff=22, Mewtwo=3, Roy=20)
                 0,  9,  0,  0,  1,  16, 24, 26, 0,  0   // 0x28..0x31 (TL=9, Wolf=1, Knux=16, Snake=24, Sonic=26)
             };
