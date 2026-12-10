@@ -43,6 +43,7 @@
 #include "extra/wolf_flash_core.h"
 #include "host/card.h"
 #include "host/fakes.h"
+#include "main/record/recording_fsm.h"
 #include "main/record/slots.h"
 #include "host/fixtures.h"
 #include "host/prop.h"
@@ -1396,6 +1397,211 @@ TEST(fuzz_godmode, fighter_tech_eval_and_roster_oob_torture)
                 CHECK(ev.grade <= extra::kFtTechGradeEmerald);
                 CHECK(ev.title[extra::kFtTechTextLen - 1] == '\0');
                 CHECK(ev.detail[extra::kFtTechTextLen - 1] == '\0');
+            }
+        }
+    }
+}
+
+TEST(fuzz_godmode, replay_recording_shield_and_controls_fsm_torture)
+{
+    const int iters = envFuzzIters(160);
+    Rng rng(envFuzzSeed(0xB0Bu));
+
+    // 1. Controls Frame Advance / Step Back & Recording Cancel-on-Input bijections + sanitizeSettings.
+    for (int adv = 0; adv < 256; adv++)
+    {
+        for (int dec = 0; dec < 8; dec++)
+        {
+            main::Settings s;
+            memset(&s, 0, sizeof(s));
+            s.controls.advanceButton = static_cast<u8>(adv);
+            s.controls.decrementButton = static_cast<u8>(dec);
+            s.recording.takeover = static_cast<u8>(adv);
+            main::sanitizeSettings(s);
+            CHECK(s.controls.advanceButton < main::kAdvanceButtonCount);
+            CHECK(s.controls.decrementButton < main::kDecrementButtonCount);
+            CHECK(s.recording.takeover <= 2u);
+            u8 uiAdv = main::advanceButtonStoredToUi(s.controls.advanceButton);
+            CHECK(uiAdv < main::kAdvanceButtonCount);
+            CHECK_EQ(s.controls.advanceButton, main::advanceButtonUiToStored(uiAdv));
+            u8 uiDec = main::decrementButtonStoredToUi(s.controls.decrementButton);
+            CHECK(uiDec < main::kDecrementButtonCount);
+            CHECK_EQ(s.controls.decrementButton, main::decrementButtonUiToStored(uiDec));
+            // Same physical button on Frame Advance & Step Back must always be flagged as conflict.
+            bool conflict = main::frameAdvRewindConflict(s.controls.advanceButton, s.controls.decrementButton);
+            CHECK_EQ(s.controls.decrementButton != main::kDecrementNone && uiDec == uiAdv + 1u, conflict);
+        }
+    }
+
+    // 2. RecordingPhase FSM exhaustive-style randomized invariants.
+    for (int i = 0; i < iters * 4; i++)
+    {
+        record::PhaseSnapshot snap;
+        snap.active = rng.coin(80u);
+        snap.positionsSaved = rng.coin(70u);
+        snap.detached = rng.coin(40u);
+        snap.holding = rng.coin(30u);
+        snap.recArmed = rng.coin(35u);
+        snap.rawHmnMode = rng.intRange(0, 4);
+        snap.rawCpuMode = rng.intRange(0, 4);
+        snap.effHmnMode = rng.intRange(0, 4);
+        snap.effCpuMode = rng.intRange(0, 4);
+        snap.hmnCancelled = rng.coin(50u);
+        snap.hmnTakenOver = rng.coin(50u);
+        snap.cpuCancelled = rng.coin(50u);
+        snap.cpuTakenOver = rng.coin(50u);
+        record::RecordingPhase ph = record::deriveRecordingPhase(snap);
+        CHECK(ph >= record::kRecPhaseIdle && ph <= record::kRecPhaseDetached);
+        if (!snap.active)
+        {
+            CHECK_EQ(static_cast<int>(record::kRecPhaseIdle), static_cast<int>(ph));
+            CHECK(!record::phaseShowsSeekbar(ph));
+        }
+        if (ph == record::kRecPhaseIdle || ph == record::kRecPhaseDetached)
+        {
+            CHECK(!record::phaseShowsSeekbar(ph));
+            CHECK_EQ(static_cast<int>(record::kStopNone), static_cast<int>(record::deriveStopEscapeKind(ph)));
+        }
+        record::DpadLoadRoute rt = record::routeDpadLoad(snap.active, snap.positionsSaved,
+                                                         snap.effHmnMode != 0 || snap.effCpuMode != 0,
+                                                         rng.coin(50u), true, rng.coin(50u));
+        if (snap.active && snap.positionsSaved && (snap.effHmnMode != 0 || snap.effCpuMode != 0))
+        {
+            CHECK_EQ(static_cast<int>(record::kDpadLoadSkip), static_cast<int>(rt));
+        }
+    }
+
+    // 3. ReplayTakeoverCore multi-frame sparse-port, chord, desync, and marker-jump torture.
+    for (int trial = 0; trial < iters; trial++)
+    {
+        game::ReplayTakeoverCore core;
+        game::ReplaySourceKind src = static_cast<game::ReplaySourceKind>(1 + (trial % 3));
+        game::replayCoreReset(core, true, src);
+        u8 mask = static_cast<u8>(1u + (rng.next() % 15u));
+        int fc = 0;
+        for (int p = 0; p < 4; p++)
+        {
+            if ((mask & (1u << p)) != 0u) fc++;
+        }
+        core.armedPlayer = game::replayFirstOccupiedPort(mask, fc);
+        for (int step = 0; step < 32; step++)
+        {
+            u32 btns[game::kReplayMaxPorts];
+            bool conn[game::kReplayMaxPorts];
+            for (int p = 0; p < game::kReplayMaxPorts; p++)
+            {
+                conn[p] = rng.coin(40u);
+                btns[p] = conn[p] ? (rng.next() & 0x0FFFu) : 0u;
+            }
+            int target = 0, port = 0;
+            game::ReplayAction act = game::replayPollChords(core, btns, conn, fc, target, port, NULL, mask);
+            if (act == game::kReplayActCyclePort)
+            {
+                core.armedPlayer = game::replayStepOccupiedPort(core.armedPlayer, mask, target < 0 ? -1 : 1, fc);
+                CHECK((mask & (1u << core.armedPlayer)) != 0u);
+            }
+            else if (act == game::kReplayActTakeover)
+            {
+                CHECK(target >= 0 && target < 4);
+                CHECK((mask & (1u << target)) != 0u);
+                if (fc >= 2)
+                {
+                    (void)game::replayCoreActivate(core, target, port,
+                                                   static_cast<game::ReplayOpponentMode>(core.opponentMode),
+                                                   static_cast<u32>(step * 15), fc);
+                }
+            }
+            else if (act == game::kReplayActBookmark)
+            {
+                game::replayRecordMarker(core.markers, static_cast<u32>(step * 20), game::kReplayMarkBookmark,
+                                         core.armedPlayer);
+            }
+            else if (act == game::kReplayActJumpPrevMarker || act == game::kReplayActJumpNextMarker)
+            {
+                u32 dest = 0u;
+                (void)game::replayPlanMarkerJump(core.markers, static_cast<u32>(step * 20),
+                                                 act == game::kReplayActJumpNextMarker ? 1 : -1, dest);
+            }
+            else if (act == game::kReplayActReturnToWatch)
+            {
+                (void)game::replayCoreReturnToWatch(core, static_cast<u32>(step * 10));
+            }
+            if (rng.coin(10u))
+            {
+                game::replayDesyncTrigger(core, static_cast<u32>(step * 10));
+            }
+            if (core.modal.desyncOpen != 0u)
+            {
+                (void)game::replayDesyncStep(core, rng.coin(30u), rng.coin(30u), rng.coin(20u), rng.coin(20u),
+                                             rng.coin(40u), rng.coin(20u));
+                CHECK(core.modal.desyncCursor <= 1u);
+            }
+            game::replayTickVisualTimers(core);
+            game::replayTickNotice(core);
+            CHECK(core.armedPlayer < game::kReplayMaxPlayers);
+            CHECK(core.targetPlayer < game::kReplayMaxPlayers);
+            CHECK(core.markers.count <= game::kReplayMaxMarkers);
+            CHECK(core.fastForwardMult == 1u || core.fastForwardMult == 2u || core.fastForwardMult == 4u
+                  || core.fastForwardMult == 8u);
+        }
+    }
+
+    // 4. Shield Pressure Offense & Defense FSM torture with hostile inputs.
+    for (int trial = 0; trial < iters / 2; trial++)
+    {
+        extra::ScenarioState st;
+        memset(&st, 0, sizeof(st));
+        extra::ScenarioConfig cfg;
+        memset(&cfg, 0, sizeof(cfg));
+        cfg.preset = extra::kScenarioShieldPressure;
+        cfg.side = static_cast<u8>(rng.u32Range(0u, 3u));
+        cfg.variance = static_cast<u8>(rng.u32Range(0u, 3u));
+        cfg.shieldRole = static_cast<u8>(trial & 1); // Offense vs Defense
+        cfg.oosAction = static_cast<u8>(rng.u32Range(0u, 11u));
+        cfg.shieldDefAttack = static_cast<u8>(rng.u32Range(0u, 10u));
+        cfg.shieldDefRandomDelay = rng.coin(50u) ? 1u : 0u;
+        cfg.autoReset = 1u;
+        main::Settings s;
+        memset(&s, 0, sizeof(s));
+        main::sanitizeSettings(s);
+        extra::StageGeometry g;
+        memset(&g, 0, sizeof(g));
+        g.floor.valid = 1;
+        g.floor.leftX = -68.0f;
+        g.floor.rightX = 68.0f;
+        g.floor.centerY = 0.0f;
+        for (int step = 0; step < 32; step++)
+        {
+            extra::ScenarioStepInput in;
+            memset(&in, 0, sizeof(in));
+            in.geom = g;
+            in.hmnX = rng.coin(15u) ? rng.hostileFloat() : rng.floatRange(-60.0f, 60.0f);
+            in.hmnY = rng.coin(15u) ? rng.hostileFloat() : rng.floatRange(0.0f, 30.0f);
+            in.hmnStatus = rng.intRange(0, 120);
+            in.hmnShieldStun = rng.intRange(0, 20);
+            in.hmnHitlag = rng.intRange(0, 10);
+            in.hmnAir = rng.coin(30u);
+            in.hmnActionable = rng.coin(50u);
+            in.hmnAttackActive = rng.coin(25u);
+            in.cpuX = rng.coin(15u) ? rng.hostileFloat() : -in.hmnX;
+            in.cpuY = in.hmnY;
+            in.cpuLr = rng.coin(50u) ? 1.0f : -1.0f;
+            in.cpuStatus = rng.intRange(0, 120);
+            in.cpuShieldStun = rng.intRange(0, 20);
+            in.cpuHitstun = rng.intRange(0, 20);
+            in.cpuAir = rng.coin(30u);
+            in.cpuActionable = rng.coin(50u);
+            in.lastAdvValue = static_cast<s16>(rng.intRange(-20, 20));
+            in.lastAdvShield = rng.coin(50u) ? 1u : 0u;
+            in.lastAdvFrame = 100 + step;
+            extra::ScenarioStepAction act;
+            extra::stepScenario(st, cfg, in, s, act);
+            CHECK_EQ(static_cast<u8>(extra::kScenarioShieldPressure), st.activePreset);
+            extra::ScenarioHudPlate plate;
+            memset(&plate, 0, sizeof(plate));
+            if (extra::formatScenarioStatPlate(st, cfg, plate))
+            {
+                CHECK(plate.count >= 0 && plate.count <= 3);
             }
         }
     }
