@@ -39,6 +39,9 @@ namespace ui {
         kReplayAutoRetryScratchOffset = 133,  // [133]     Replay Pause Menu: Auto-Retry (0=Manual, 1=Combo Ends, 2=10s, 3=20s)
         kReplaySpeedScratchOffset = 134,      // [134]     Replay Pause Menu: Playback Speed (0=1x, 1=2x, 2=4x, 3=8x)
         kReplayToggleScratchOffset = 135,     // [135]     Replay Pause Menu: Replay Takeover (0=Off, 1=On)
+        kCtrlAdvScratchOffset = 136,          // [136]     Controls: Frame Advance Button UI order (L/R/Z/X/Y)
+        kCtrlDecScratchOffset = 137,          // [137]     Controls: Frame Rewind Button UI order (Off/L/R/Z/X/Y)
+        kRecTakeoverScratchOffset = 138,      // [138]     Recording: Cancel on Input UI order (Off/Player/CPU)
         kScratchBytes = 144
     };
 
@@ -62,7 +65,7 @@ namespace ui {
                      tm_scratch_item_fits);
     TM_STATIC_ASSERT(kRecCpuSlotScratchOffset + 1 <= kScratchBytes,
                      tm_scratch_rec_slots_fit);
-    TM_STATIC_ASSERT(kReplayToggleScratchOffset + 1 <= kScratchBytes,
+    TM_STATIC_ASSERT(kRecTakeoverScratchOffset + 1 <= kScratchBytes,
                      tm_scratch_replay_slots_fit);
 }
 }

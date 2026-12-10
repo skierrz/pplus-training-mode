@@ -249,7 +249,7 @@ TABLES = {
         "Configure Olimar pull pool, maturity, lineup, whistle, and presets.",
     ],
     "kControlsDesc": [
-        "Hold to advance at normal speed.",
+        "Button that steps one frame ahead in Frame Advance (hold to play).",
         "Step back 1 frame in Freeplay or Recording Playback Frame Advance.",
         "Keep D-Pad Up as Taunt or disable it in Training Lab.",
         "Place CPU in front of P1, toggle Frame Advance, or leave unbound.",

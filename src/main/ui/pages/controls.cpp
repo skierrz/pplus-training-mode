@@ -60,37 +60,42 @@ namespace pages {
     }
 #pragma dont_inline reset
 
+    static bool advanceButtonGate()
+    {
+        menuScratch()[kCtrlAdvScratchOffset] =
+            main::advanceButtonStoredToUi(main::settings().controls.advanceButton);
+        return true;
+    }
+
     static void advanceButtonChanged()
     {
         main::ControlSettings& c = main::settings().controls;
+        c.advanceButton = main::advanceButtonUiToStored(menuScratch()[kCtrlAdvScratchOffset]);
         if (main::frameAdvRewindConflict(c.advanceButton, c.decrementButton))
         {
             c.decrementButton = main::kDecrementNone;
+            menuScratch()[kCtrlDecScratchOffset] = 0u;
             storage::notice(storage::kNoticeOk, "Frame Rewind cleared (same button)");
         }
     }
 
-    static u8 s_prevDecrement = main::kDecrementNone;
+    static bool decrementButtonGate()
+    {
+        menuScratch()[kCtrlDecScratchOffset] =
+            main::decrementButtonStoredToUi(main::settings().controls.decrementButton);
+        return true;
+    }
 
     static void decrementButtonChanged()
     {
         main::ControlSettings& c = main::settings().controls;
-        if (main::frameAdvRewindConflict(c.advanceButton, c.decrementButton))
+        u8 next = main::decrementButtonUiToStored(menuScratch()[kCtrlDecScratchOffset]);
+        if (main::frameAdvRewindConflict(c.advanceButton, next))
         {
-            int dir = (c.decrementButton > s_prevDecrement
-                       && !(s_prevDecrement == 0 && c.decrementButton == main::kDecrementButtonCount - 1))
-                          || (s_prevDecrement == main::kDecrementButtonCount - 1 && c.decrementButton == 0)
-                          ? 1
-                          : -1;
-            int next = (static_cast<int>(c.decrementButton) + dir + main::kDecrementButtonCount)
-                       % main::kDecrementButtonCount;
-            c.decrementButton = static_cast<u8>(next);
-            if (main::frameAdvRewindConflict(c.advanceButton, c.decrementButton))
-            {
-                c.decrementButton = main::kDecrementNone;
-            }
+            next = main::kDecrementNone;
+            menuScratch()[kCtrlDecScratchOffset] = 0u;
         }
-        s_prevDecrement = c.decrementButton;
+        c.decrementButton = next;
     }
 
     static void drillSuccessSoundChanged()
@@ -129,8 +134,8 @@ namespace pages {
     }
 
 #ifndef __MWERKS__
-    TM_LABELS_BEGIN(kAdvanceButton) TM_L("L") TM_L("Z") TM_L("X") TM_L("Y") TM_L("R") TM_LABELS_END
-    TM_LABELS_BEGIN(kDecrementButton) TM_L("None") TM_L("Z") TM_L("L") TM_L("R") TM_L("X") TM_L("Y") TM_LABELS_END
+    TM_LABELS_BEGIN(kAdvanceButton) TM_L("L") TM_L("R") TM_L("Z") TM_L("X") TM_L("Y") TM_LABELS_END
+    TM_LABELS_BEGIN(kDecrementButton) TM_L("Off") TM_L("L") TM_L("R") TM_L("Z") TM_L("X") TM_L("Y") TM_LABELS_END
     TM_LABELS_BEGIN(kDpadUp) TM_L("Taunt") TM_L("None") TM_LABELS_END
     TM_LABELS_BEGIN(kDpadDown) TM_L("Place CPU") TM_L("Frame Advance") TM_L("None") TM_LABELS_END
     TM_LABELS_BEGIN(kDpadLeft) TM_L("Load State") TM_L("None") TM_LABELS_END
@@ -154,8 +159,10 @@ namespace pages {
     TM_LABELS_ASSERT(kDrillMissSfx, game::kDrillSfxMissCount, tm_drill_miss_sfx_labels_match);
 
     static const Option kRows[] = {
-        TM_CHOICE_P("Frame Advance Button", controls.advanceButton, kAdvanceButton, main::kAdvanceButtonCount, main::kAdvanceL, advanceButtonChanged),
-        TM_CHOICE_P("Frame Rewind Button", controls.decrementButton, kDecrementButton, main::kDecrementButtonCount, main::kDecrementNone, decrementButtonChanged),
+        TM_ROW_CHOICE_P(::tm::ui::kFlagScratch, kCtrlAdvScratchOffset, main::kAdvanceButtonCount, 0,
+                        "Frame Advance Button", kAdvanceButton, advanceButtonChanged, advanceButtonGate),
+        TM_ROW_CHOICE_P(::tm::ui::kFlagScratch, kCtrlDecScratchOffset, main::kDecrementButtonCount, 0,
+                        "Frame Rewind Button", kDecrementButton, decrementButtonChanged, decrementButtonGate),
         TM_CHOICE_P("D-Pad Up", controls.dpadUp, kDpadUp, 2, main::kUpTaunt, NULL),
         TM_CHOICE_P("D-Pad Down", controls.dpadDown, kDpadDown, main::kDownCount, main::kDownPlaceCpu, NULL),
         TM_CHOICE_P("D-Pad Left", controls.dpadLeft, kDpadLeft, 2, savestate::kLeftLoadState, NULL),
