@@ -405,7 +405,7 @@ namespace extra {
             return;
         }
 
-        // Smooth pointer glide (dx * 0.3f) + multi-press arrow stacking.
+        // Smooth pointer glide (alpha 0.30, 0.02-cell snap via shared chase60) + multi-press arrow stacking.
         if (targetCount > 0)
         {
             bool resetGlide = (net->glideKind[chosenP] != v.kind || net->glideCount[chosenP] == 0u);
@@ -415,10 +415,7 @@ namespace extra {
                 float cur = (resetGlide || ti >= static_cast<int>(net->glideCount[chosenP]))
                                 ? tgt
                                 : net->glidePos[chosenP][ti];
-                float dx = tgt - cur;
-                if (dx > 0.02f || dx < -0.02f) cur += dx * 0.30f;
-                else cur = tgt;
-                net->glidePos[chosenP][ti] = cur;
+                net->glidePos[chosenP][ti] = ui::style::chase60(cur * 12.5f, tgt * 12.5f, 0.30f) * 0.08f;
             }
             net->glideCount[chosenP] = static_cast<u8>(targetCount);
             net->glideKind[chosenP] = v.kind;

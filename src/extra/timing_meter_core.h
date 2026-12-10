@@ -116,8 +116,6 @@ namespace extra {
         s16 lcWindowLeft;
         s16 lcEarlyFrames;
         s16 lcHoldLate;
-        u16 lcHitlagLog;
-        u16 lcHoldHitlagLog;
         s32 lcLandFrame;
         s32 lcPressFrames[4];
         s32 lcHoldPressFrames[4];
@@ -311,7 +309,6 @@ namespace extra {
                     st.lcWindowLeft = 0;
                     st.lcEarlyFrames = 0;
                     st.lcPressCount = 0;
-                    st.lcHitlagLog = 0u;
                     st.lcLandingListen = 0u;
                 }
                 else if (e.status == game::kStatusLandingAttackAir && e.prev == game::kStatusAttackAir && aerial)
@@ -326,7 +323,6 @@ namespace extra {
                         continue;
                     }
                     st.lcLandFrame = in.frame;
-                    st.lcHoldHitlagLog = st.lcHitlagLog;
                     st.lcHoldLate = 0;
                     if (in.guardEdge != 0u && st.lcPressCount < 4u)
                     {
@@ -385,7 +381,6 @@ namespace extra {
             if (aerial && in.status == game::kStatusAttackAir)
             {
                 st.lcInAerial = 1;
-                st.lcHitlagLog = static_cast<u16>((st.lcHitlagLog << 1) | (in.hitlag > 0 ? 1u : 0u));
                 if (in.guardEdge != 0u && st.lcPressCount < 4u)
                 {
                     st.lcPressFrames[st.lcPressCount++] = in.frame;
