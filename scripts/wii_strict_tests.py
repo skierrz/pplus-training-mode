@@ -254,10 +254,10 @@ def run_strict_mmu(rel, cpu_core=5):
         table = L.heap_table(emu)
         poke = table.get("PokemonResource")
         assist = table.get("AssistFigureResource")
-        if poke is None or poke[2] != 1:
-            raise StrictError(f"strict-mmu: PokemonResource expected 1 block (extra), got {poke}")
-        if assist is None or assist[2] != 1:
-            raise StrictError(f"strict-mmu: AssistFigureResource expected 1 block (extra2), got {assist}")
+        if poke is None or poke[2] != 2:
+            raise StrictError(f"strict-mmu: PokemonResource expected 2 blocks (extra + extra2), got {poke}")
+        if assist is None or assist[2] != 0:
+            raise StrictError(f"strict-mmu: AssistFigureResource expected 0 blocks (free for Assists), got {assist}")
         print(f"  extra/extra2 MEM2 loaded OK: PokemonResource={poke}, AssistFigureResource={assist}")
 
         # Save + load savestate via real controller D-pad path under strict MMU + AccurateCPUCache.
@@ -327,10 +327,10 @@ def run_strict_dsp_lle(rel, cpu_core=5):
         lle_tbl = L.heap_table(emu)
         poke = lle_tbl.get("PokemonResource")
         assist = lle_tbl.get("AssistFigureResource")
-        if poke is None or poke[2] != 1:
-            raise StrictError(f"strict-dsp-lle: PokemonResource expected 1 block (extra), got {poke}")
-        if assist is None or assist[2] != 1:
-            raise StrictError(f"strict-dsp-lle: AssistFigureResource expected 1 block (extra2), got {assist}")
+        if poke is None or poke[2] != 2:
+            raise StrictError(f"strict-dsp-lle: PokemonResource expected 2 blocks (extra + extra2), got {poke}")
+        if assist is None or assist[2] != 0:
+            raise StrictError(f"strict-dsp-lle: AssistFigureResource expected 0 blocks (free for Assists), got {assist}")
 
         # Exercise Lab Menu navigation sounds under synchronous DSP LLE (clearReverbSend IRQ lock).
         lab = LT.Lab(emu, [])

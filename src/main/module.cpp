@@ -217,14 +217,17 @@ namespace main {
     }
 
     static void (*s_recordPads)(u32, gfPadStatus*) = NULL;
+    static bool s_assistPreloadUnlocked = false;
 
-    // Skip Brawl/P+'s unused Training preloads of 5 Pokemon (PokemonResource,
-    // 1,024 KiB, holding `extra`) and 1 Assist Trophy (AssistFigureResource,
-    // 410 KiB, holding `extra2`) by clearing itManager+0x149F = 0 (before
-    // scMelee::start sets +0xFF5 = 1; itManager::processBegin checks
-    // lbz r0, 0xFF5(r28) at 0x809AD580 and lbz r0, 0x149F(r28) at 0x809AD58C
-    // with zero g_mtRand churn) and latching m_preloadPokemonTimer = -1 as
-    // belt-and-suspenders.
+    // In Training Mode, `extra` and `extra2` co-locate inside PokemonResource
+    // (1,024 KiB), leaving AssistFigureResource (410 KiB) free for 26/27 native
+    // Assist Trophies (all except Mr. Resetti, which loads into FighterTechqniq).
+    // Always latch m_preloadPokemonTimer = -1 (0x116C) so unused 5-Pokemon
+    // preloads never touch PokemonResource or churn g_mtRand. If a custom
+    // modpack fell back onto AssistFigureResource, clear itManager+0x149F = 0;
+    // otherwise keep Assist preloading latched (-1 at +0x10C4) until an Assist
+    // Trophy actually spawns (m_itemNums[Item_Assist] != 0) so normal Training
+    // and Skip Ready... Go! autoSave never race background Assist disc reads.
     static void skipTrainingItemPreload()
     {
 #ifdef __MWERKS__
@@ -233,10 +236,30 @@ namespace main {
             return;
         }
         itManager* mgr = itManager::getInstance();
-        if (game::isRam(mgr))
+        if (!game::isRam(mgr))
+        {
+            return;
+        }
+        mgr->m_preloadPokemonTimer = -1;
+        if (main::extraUsesHeap(static_cast<u32>(Heaps::AssistFigureResource)))
         {
             *reinterpret_cast<u8*>(reinterpret_cast<u32>(mgr) + 0x149Fu) = 0;
-            mgr->m_preloadPokemonTimer = -1;
+            return;
+        }
+        if (!s_assistPreloadUnlocked)
+        {
+            if (mgr->m_itemNums[Item_Assist] != 0u)
+            {
+                s_assistPreloadUnlocked = true;
+                if (mgr->m_preloadAssistTimer < 0)
+                {
+                    mgr->m_preloadAssistTimer = 0;
+                }
+            }
+            else
+            {
+                mgr->m_preloadAssistTimer = -1;
+            }
         }
 #endif
     }
@@ -396,6 +419,7 @@ namespace main {
                             && !replay::bridgeSdBrepArmed(block));
         s_sessionMode = isReplay ? kSessionReplay : (game::trainingGameMode() ? kSessionTraining : kSessionVsReadOnly);
         s_vsPrevRan = false;
+        s_assistPreloadUnlocked = false;
 #ifdef __MWERKS__
         {
             u32 slabHint = 48u * 1024u;

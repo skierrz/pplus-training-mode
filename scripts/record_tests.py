@@ -3655,11 +3655,11 @@ def s_resetti(r):
     res.row("Resetti switch bits clear (modeMelee & itManager)", "False / False",
             f"modeMelee {st_a['mode_resetti']} ({mode_hex}), itManager {st_a['mgr_resetti']}",
             st_a["mode_resetti"] is False and st_a["mgr_resetti"] is False)
-    res.row("Extra in PokemonResource (1 blk), Extra2 in AssistFigureResource (1 blk), FighterTechqniq 0 B on boot",
-            "pokemon 1 blk (extra), assist 1 blk (extra2), ftq 0 blk, next -1",
+    res.row("Extra+Extra2 in PokemonResource (2 blks), AssistFigureResource 0 blks, FighterTechqniq 0 B on boot",
+            "pokemon 2 blks (extra+extra2), assist 0 blks, ftq 0 blk, next -1",
             f"next {st_a['next_assist']}, assist {st_a['assist_blocks']} blk/{st_a['assist_used']} B, "
             f"pokemon {st_a['pokemon_blocks']} blk/{st_a['pokemon_used']} B, ftq {st_a['ftq_blocks']} blk",
-            st_a["next_assist"] == -1 and st_a["pokemon_blocks"] == 1 and st_a["assist_blocks"] == 1
+            st_a["next_assist"] == -1 and st_a["pokemon_blocks"] == 2 and st_a["assist_blocks"] == 0
             and st_a["ftq_blocks"] == 0 and not bool(tb["flags"] & FLAG_STORAGE))
 
     C.set_training_option(emu, "Stop")
@@ -3708,11 +3708,11 @@ def s_resetti(r):
     log_u = log_since(emu, pos_u)
     r.refresh()
     tb_u = rec.status()
-    res.row("ordinary unseeded match keeps PokemonResource=1 blk (extra), AssistFigureResource=1 blk (extra2), FighterTechqniq=0 B",
-            "pokemon 1 blk, assist 1 blk, ftq 0 blk, next -1",
+    res.row("ordinary unseeded match keeps PokemonResource=2 blks (extra+extra2), AssistFigureResource=0 blks, FighterTechqniq=0 B",
+            "pokemon 2 blks, assist 0 blks, ftq 0 blk, next -1",
             f"next {st_u['next_assist']}, assist {st_u['assist_blocks']} blk/{st_u['assist_used']} B, "
             f"pokemon {st_u['pokemon_blocks']} blk/{st_u['pokemon_used']} B, ftq {st_u['ftq_blocks']} blk",
-            st_u["next_assist"] == -1 and st_u["pokemon_blocks"] == 1 and st_u["assist_blocks"] == 1
+            st_u["next_assist"] == -1 and st_u["pokemon_blocks"] == 2 and st_u["assist_blocks"] == 0
             and st_u["ftq_blocks"] == 0 and not bool(tb_u["flags"] & FLAG_STORAGE)
             and "record: no storage" not in log_u)
     nav.finish_training(emu)
