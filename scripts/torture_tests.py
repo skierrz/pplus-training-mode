@@ -1555,7 +1555,7 @@ def run_cat10(rel):
             # 2. Break the Targets! (DVD stream) -> CSS.
             mpos = len(emu.log_text())
             nav.start_quick_match(emu, stage=STAGE_BF, p1=FSW.ROSTER_INFO["Fox"],
-                                  cpu=FSW.ROSTER_INFO["Mario"], seed_rng=True)
+                                  cpu=FSW.ROSTER_INFO["Mario"], seed_rng=True, drill=0xFF)
             emu.advance(15)
             tmbr = S3B.find_block(emu, S3B.RUSH_BLOCK_RE, mpos, "TMBR")
             w8(emu, tmbr + S3B.TMBR_CMD_OFF, 3)

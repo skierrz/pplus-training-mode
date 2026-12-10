@@ -74,7 +74,10 @@ DEFAULT_MODULES = (
     ("main", "main/TrainingModeMain.elf"),
     ("menu", "menu/TrainingModeMenu.elf"),
     ("extra", "extra/TrainingModeExtra.elf"),
-    ("extra2", "extra2/TrainingModeExtra2.elf"),
+    ("extra_replay", "extra_replay/TrainingModeExtraReplay.elf"),
+    ("extra_lab", "extra_lab/TrainingModeExtraLab.elf"),
+    ("extra_scen", "extra_scen/TrainingModeExtraScen.elf"),
+    ("extra_drills", "extra_drills/TrainingModeExtraDrills.elf"),
 )
 
 # Per-function ceilings match tests/host/check_guardrails.py.
@@ -83,7 +86,10 @@ DEFAULT_FUNC_LIMITS = {
     "menu": 768,
     "main": 1024,
     "extra": 1024,
-    "extra2": 1024,
+    "extra_replay": 1024,
+    "extra_lab": 1024,
+    "extra_scen": 1024,
+    "extra_drills": 1024,
     "default": 1024,
 }
 
@@ -93,7 +99,10 @@ DEFAULT_CUM_LIMITS = {
     "menu": 2048,
     "main": 3072,
     "extra": 3072,
-    "extra2": 3072,
+    "extra_replay": 3072,
+    "extra_lab": 3072,
+    "extra_scen": 3072,
+    "extra_drills": 3072,
     "default": 3072,
 }
 
@@ -166,7 +175,13 @@ KNOWN_DISPATCH_EDGES = (
     ("stub", "onSceneStart__Q22tm6loaderFv",
      "extra", "attach__Q22tm5extraFPQ32tm5iface9Interface", "module.attach"),
     ("stub", "onSceneStart__Q22tm6loaderFv",
-     "extra2", "attach__Q22tm6extra2FPQ32tm5iface9Interface", "module.attach"),
+     "extra_replay", "attach__Q22tm12extra_replayFPQ32tm5iface9Interface", "module.attach"),
+    ("stub", "onSceneStart__Q22tm6loaderFv",
+     "extra_lab", "attach__Q22tm6extra2FPQ32tm5iface9Interface", "module.attach"),
+    ("stub", "onSceneStart__Q22tm6loaderFv",
+     "extra_scen", "attach__Q22tm6extra2FPQ32tm5iface9Interface", "module.attach"),
+    ("stub", "onSceneStart__Q22tm6loaderFv",
+     "extra_drills", "attach__Q22tm6extra2FPQ32tm5iface9Interface", "module.attach"),
     ("stub", "onSceneStart__Q22tm6loaderFv",
      "menu", "attach__Q22tm4menuFPQ32tm5iface9Interface", "module.attach"),
     ("stub", "unload__Q22tm6loaderFPCc",
@@ -174,61 +189,90 @@ KNOWN_DISPATCH_EDGES = (
     ("stub", "unload__Q22tm6loaderFPCc",
      "extra", "detach__Q22tm5extraFv", "module.detach"),
     ("stub", "unload__Q22tm6loaderFPCc",
-     "extra2", "detach__Q22tm6extra2Fv", "module.detach"),
+     "extra_replay", "detach__Q22tm12extra_replayFv", "module.detach"),
+    ("stub", "unload__Q22tm6loaderFPCc",
+     "extra_lab", "detach__Q22tm6extra2Fv", "module.detach"),
+    ("stub", "unload__Q22tm6loaderFPCc",
+     "extra_scen", "detach__Q22tm6extra2Fv", "module.detach"),
+    ("stub", "unload__Q22tm6loaderFPCc",
+     "extra_drills", "detach__Q22tm6extra2Fv", "module.detach"),
     ("stub", "unload__Q22tm6loaderFPCc",
      "menu", "detach__Q22tm4menuFv", "module.detach"),
-    # Extra -> Extra2 bridge dispatch (src/extra/module.cpp -> src/extra2/module.cpp).
+    # Extra -> ExtraReplay bridge dispatch (src/extra/module.cpp -> src/extra_replay/module.cpp).
     ("extra", "onRender__Q22tm5extraFUlRCQ32tm4game10MatchState",
-     "extra2", "onPreRender__Q22tm6extra2FRCQ32tm4game10MatchState", "extra2.onPreRender"),
+     "extra_replay", "onRenderPre__Q22tm12extra_replayFRCQ32tm4game10MatchState", "extra_replay.onRenderPre"),
     ("extra", "onRender__Q22tm5extraFUlRCQ32tm4game10MatchState",
-     "extra2", "wantsRender2d__Q22tm6extra2FRCQ32tm4game10MatchStatebb", "extra2.wantsRender2d"),
+     "extra_replay", "wantsRender2d__Q22tm12extra_replayFRCQ32tm4game10MatchState", "extra_replay.wantsRender2d"),
     ("extra", "onRender__Q22tm5extraFUlRCQ32tm4game10MatchState",
-     "extra2", "onRender2d__Q22tm6extra2FRCQ32tm4game10MatchStatebbUl", "extra2.onRender2d"),
+     "extra_replay", "onRender2d__Q22tm12extra_replayFRCQ32tm4game10MatchState", "extra_replay.onRender2d"),
     ("extra", "onFrame__Q22tm5extraFv",
-     "extra2", "onFrame__Q22tm6extra2Fv", "extra2.onFrame"),
-    ("extra", "onComboReset__Q22tm5extraFv",
-     "extra2", "onComboReset__Q22tm6extra2Fv", "extra2.onComboReset"),
-    ("extra", "onTimingAndPracticeDraw__Q22tm5extraFRCQ32tm4game10MatchState",
-     "extra2", "onTimingAndPracticeDraw__Q22tm6extra2FRCQ32tm4game10MatchState", "extra2.onTimingAndPracticeDraw"),
-    ("extra", "onDrillHook__Q22tm5extraFUlP11gfPadStatus",
-     "extra2", "onDrillHook__Q22tm6extra2FUlP11gfPadStatus", "extra2.onDrillHook"),
-    ("extra", "onCpuStep__Q22tm5extraFRCQ32tm3cpu5OwnerRCQ32tm3cpu4ViewP7FighterRQ32tm3cpu5FrameUl",
-     "extra2", "onCpuStep__Q22tm6extra2FRCQ32tm3cpu5OwnerRCQ32tm3cpu4ViewP7FighterRQ32tm3cpu5FrameUl", "extra2.onCpuStep"),
-    ("extra", "onSavedView__Q22tm5extraFRQ32tm4main8Settings",
-     "extra2", "onSavedView__Q22tm6extra2FRQ32tm4main8Settings", "extra2.onSavedView"),
-    ("extra", "extra2SwapOp__Q22tm5extraFUlPCvPCv",
-     "extra2", "onSwapOp__Q22tm6extra2FUlPCvPCv", "extra2.onSwapOp"),
-    ("extra", "extra2CpuInStandby__Q22tm5extraFv",
-     "extra2", "onQuery__Q22tm6extra2FUlPCv", "extra2.onQuery"),
-    ("extra", "extra2BreakTargetsActive__Q22tm5extraFv",
-     "extra2", "onQuery__Q22tm6extra2FUlPCv", "extra2.onQuery"),
-    ("extra", "extra2DrillHudActiveId__Q22tm5extraFv",
-     "extra2", "onQuery__Q22tm6extra2FUlPCv", "extra2.onQuery"),
-    ("extra", "extra2ScenarioWantsDraw__Q22tm5extraFRCQ32tm4game10MatchState",
-     "extra2", "onQuery__Q22tm6extra2FUlPCv", "extra2.onQuery"),
-    ("extra", "extra2ScenarioPlateRows__Q22tm5extraFRCQ32tm4game10MatchState",
-     "extra2", "onQuery__Q22tm6extra2FUlPCv", "extra2.onQuery"),
-    # Main -> Extra2 Training-only merged s_trainHooks dispatch (src/main/extra.cpp -> src/extra2/*).
+     "extra_replay", "onFrame__Q22tm12extra_replayFv", "extra_replay.onFrame"),
+    ("extra", "onReplayStepPads__Q22tm5extraFUlP11gfPadStatusRCQ32tm4game10MatchState",
+     "extra_replay", "replayStepPads__Q22tm4gameFUlP11gfPadStatusRCQ32tm4game10MatchState", "extra_replay.stepPads"),
+    ("extra", "onBackendHook__Q22tm5extraFUlUlPCv",
+     "extra_replay", "onBackendOp__Q22tm12extra_replayFUlUlPCv", "extra_replay.backendOp"),
+    # Extra -> Training Slot-2 bridge dispatch (extra_lab / extra_scen / extra_drills).
+    *[e for m in ("extra_lab", "extra_scen", "extra_drills") for e in (
+        ("extra", "onRender__Q22tm5extraFUlRCQ32tm4game10MatchState",
+         m, "onPreRender__Q22tm6extra2FRCQ32tm4game10MatchState", f"{m}.onPreRender"),
+        ("extra", "onRender__Q22tm5extraFUlRCQ32tm4game10MatchState",
+         m, "wantsRender2d__Q22tm6extra2FRCQ32tm4game10MatchStatebb", f"{m}.wantsRender2d"),
+        ("extra", "onRender__Q22tm5extraFUlRCQ32tm4game10MatchState",
+         m, "onRender2d__Q22tm6extra2FRCQ32tm4game10MatchStatebbUl", f"{m}.onRender2d"),
+        ("extra", "onFrame__Q22tm5extraFv",
+         m, "onFrame__Q22tm6extra2Fv", f"{m}.onFrame"),
+        ("extra", "onComboReset__Q22tm5extraFv",
+         m, "onComboReset__Q22tm6extra2Fv", f"{m}.onComboReset"),
+        ("extra", "onTimingAndPracticeDraw__Q22tm5extraFRCQ32tm4game10MatchState",
+         m, "onTimingAndPracticeDraw__Q22tm6extra2FRCQ32tm4game10MatchState", f"{m}.onTimingAndPracticeDraw"),
+        ("extra", "onDrillHook__Q22tm5extraFUlP11gfPadStatus",
+         m, "onDrillHook__Q22tm6extra2FUlP11gfPadStatus", f"{m}.onDrillHook"),
+        ("extra", "onCpuStep__Q22tm5extraFRCQ32tm3cpu5OwnerRCQ32tm3cpu4ViewP7FighterRQ32tm3cpu5FrameUl",
+         m, "onCpuStep__Q22tm6extra2FRCQ32tm3cpu5OwnerRCQ32tm3cpu4ViewP7FighterRQ32tm3cpu5FrameUl", f"{m}.onCpuStep"),
+        ("extra", "onSavedView__Q22tm5extraFRQ32tm4main8Settings",
+         m, "onSavedView__Q22tm6extra2FRQ32tm4main8Settings", f"{m}.onSavedView"),
+        ("extra", "extra2SwapOp__Q22tm5extraFUlPCvPCv",
+         m, "onSwapOp__Q22tm6extra2FUlPCvPCv", f"{m}.onSwapOp"),
+        ("extra", "extra2CpuInStandby__Q22tm5extraFv",
+         m, "onQuery__Q22tm6extra2FUlPCv", f"{m}.onQuery"),
+        ("extra", "extra2BreakTargetsActive__Q22tm5extraFv",
+         m, "onQuery__Q22tm6extra2FUlPCv", f"{m}.onQuery"),
+        ("extra", "extra2DrillHudActiveId__Q22tm5extraFv",
+         m, "onQuery__Q22tm6extra2FUlPCv", f"{m}.onQuery"),
+        ("extra", "extra2ScenarioWantsDraw__Q22tm5extraFRCQ32tm4game10MatchState",
+         m, "onQuery__Q22tm6extra2FUlPCv", f"{m}.onQuery"),
+        ("extra", "extra2ScenarioPlateRows__Q22tm5extraFRCQ32tm4game10MatchState",
+         m, "onQuery__Q22tm6extra2FUlPCv", f"{m}.onQuery"),
+        ("main", "extraComboDraw__Q22tm4mainFRCQ32tm4game10MatchState",
+         m, "comboTrainerDraw__Q22tm5extraFRCQ32tm4game10MatchState", "trainHooks.comboDraw"),
+        ("main", "extraSubmenuSummary__Q22tm4mainFUcPcUl",
+         m, "menuSubmenuSummary__Q22tm5extraFUcPcUl", "trainHooks.submenuSummary"),
+        ("main", "extraFighterTechName__Q22tm4mainFv",
+         m, "techTrackerHumanFighterLabel__Q22tm5extraFv", "trainHooks.fighterTechName"),
+        ("main", "extraCredits__Q22tm4mainFUlPCQ32tm4main7MenuPad",
+         m, "creditsModalHook__Q22tm5extraFUlPCQ32tm4main7MenuPad", "trainHooks.creditsHook"),
+        ("main", "extraLabMenuStep__Q22tm4mainFib",
+         m, "stepMenuHook__Q32tm3lab6detailFib", "trainHooks.labMenuStep"),
+    )],
+    # Mode-family-specific Main -> Slot-2 hooks.
     ("main", "extraAlterRow__Q22tm4mainFv",
-     "extra2", "alterRow__Q22tm5extraFv", "trainHooks.alterRow"),
+     "extra_lab", "alterRow__Q22tm5extraFv", "trainHooks.alterRow"),
     ("main", "extraAlterEdited__Q22tm4mainFv",
-     "extra2", "alterEdited__Q22tm5extraFv", "trainHooks.alterEdited"),
+     "extra_lab", "alterEdited__Q22tm5extraFv", "trainHooks.alterEdited"),
     ("main", "extraCharacterRng__Q22tm4mainFv",
-     "extra2", "characterRng__Q22tm5extraFi", "trainHooks.characterRng"),
-    ("main", "extraComboDraw__Q22tm4mainFRCQ32tm4game10MatchState",
-     "extra2", "comboTrainerDraw__Q22tm5extraFRCQ32tm4game10MatchState", "trainHooks.comboDraw"),
-    ("main", "extraScenarioCall__Q22tm4mainFi",
-     "extra2", "scenarioPresetsCall__Q22tm5extraFi", "trainHooks.scenarioCall"),
+     "extra_lab", "characterRng__Q22tm5extraFi", "trainHooks.characterRng"),
+    ("main", "extraCharacterRng__Q22tm4mainFv",
+     "extra_scen", "characterRng__Q22tm5extraFi", "trainHooks.characterRng"),
     ("main", "extraOlimarAction__Q22tm4mainFUlUlUl",
-     "extra2", "olimarLabAction__Q22tm5extraFUlUlUl", "trainHooks.olimarAction"),
-    ("main", "extraSubmenuSummary__Q22tm4mainFUcPcUl",
-     "extra2", "menuSubmenuSummary__Q22tm5extraFUcPcUl", "trainHooks.submenuSummary"),
-    ("main", "extraCredits__Q22tm4mainFUlPCQ32tm4main7MenuPad",
-     "extra2", "creditsModalHook__Q22tm5extraFUlPCQ32tm4main7MenuPad", "trainHooks.creditsHook"),
-    ("main", "extraFighterTechName__Q22tm4mainFv",
-     "extra2", "techTrackerHumanFighterLabel__Q22tm5extraFv", "trainHooks.fighterTechName"),
-    ("main", "extraLabMenuStep__Q22tm4mainFib",
-     "extra2", "stepMenuHook__Q32tm3lab6detailFib", "trainHooks.labMenuStep"),
+     "extra_lab", "olimarLabAction__Q22tm5extraFUlUlUl", "trainHooks.olimarAction"),
+    ("main", "extraOlimarAction__Q22tm4mainFUlUlUl",
+     "extra_scen", "olimarLabAction__Q22tm5extraFUlUlUl", "trainHooks.olimarAction"),
+    ("main", "extraScenarioCall__Q22tm4mainFi",
+     "extra_lab", "onLabScenarioCall__Q22tm6extra2Fi", "trainHooks.scenarioCall"),
+    ("main", "extraScenarioCall__Q22tm4mainFi",
+     "extra_scen", "scenarioPresetsCall__Q22tm5extraFi", "trainHooks.scenarioCall"),
+    ("main", "extraScenarioCall__Q22tm4mainFi",
+     "extra_drills", "onDrillsScenarioCall__Q22tm6extra2Fi", "trainHooks.scenarioCall"),
 )
 
 # Runtime entry points reported in cross-module and per-module summaries.
@@ -253,8 +297,14 @@ KNOWN_ENTRY_POINTS = (
     ("menu::onPads", "menu", "onPads__Q32tm4menu10modeSelectFUlP11gfPadStatus", False),
     ("extra::onRender", "extra", "onRender__Q22tm5extraFUlRCQ32tm4game10MatchState", False),
     ("extra::onFrame", "extra", "onFrame__Q22tm5extraFv", False),
-    ("extra2::onRender2d", "extra2", "onRender2d__Q22tm6extra2FRCQ32tm4game10MatchStatebbUl", False),
-    ("extra2::onFrame", "extra2", "onFrame__Q22tm6extra2Fv", False),
+    ("extra_replay::onRender2d", "extra_replay", "onRender2d__Q22tm12extra_replayFRCQ32tm4game10MatchState", False),
+    ("extra_replay::onFrame", "extra_replay", "onFrame__Q22tm12extra_replayFv", False),
+    ("extra_lab::onRender2d", "extra_lab", "onRender2d__Q22tm6extra2FRCQ32tm4game10MatchStatebbUl", False),
+    ("extra_lab::onFrame", "extra_lab", "onFrame__Q22tm6extra2Fv", False),
+    ("extra_scen::onRender2d", "extra_scen", "onRender2d__Q22tm6extra2FRCQ32tm4game10MatchStatebbUl", False),
+    ("extra_scen::onFrame", "extra_scen", "onFrame__Q22tm6extra2Fv", False),
+    ("extra_drills::onRender2d", "extra_drills", "onRender2d__Q22tm6extra2FRCQ32tm4game10MatchStatebbUl", False),
+    ("extra_drills::onFrame", "extra_drills", "onFrame__Q22tm6extra2Fv", False),
 )
 
 
@@ -1207,16 +1257,17 @@ def analyze_cross_module(modules, exports_path=None, top_n=10):
         })
         return True
 
-    # 1. extra/extra2 -> main (and extra2 -> extra) via exports.lst / global symbols.
+    # 1. extra/slot-2 -> main (and slot-2 -> extra) via exports.lst / global symbols.
     exports = parse_exports_lst(exports_path) if exports_path else {}
-    for src_name in ("extra", "extra2"):
+    slot2_mods = ("extra_replay", "extra_lab", "extra_scen", "extra_drills")
+    for src_name in ("extra",) + slot2_mods:
         if src_name not in modules:
             continue
         src_mod = modules[src_name]
         targets = []
         if "main" in modules:
             targets.append(("main", modules["main"], exports))
-        if src_name == "extra2" and "extra" in modules:
+        if src_name in slot2_mods and "extra" in modules:
             targets.append(("extra", modules["extra"], {}))
         for addr in src_mod["sorted_addrs"]:
             fn = src_mod["functions"][addr]

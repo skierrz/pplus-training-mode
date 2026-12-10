@@ -257,7 +257,8 @@ def test_extra2_imports_and_far_calls():
         stub_path = os.path.join(td, "stub.rel")
         match_path = os.path.join(td, "match.rel")
         extra_path = os.path.join(td, "extra.rel")
-        extra2_path = os.path.join(td, "extra2.rel")
+        extra_replay_path = os.path.join(td, "extra_replay.rel")
+        extra_lab_path = os.path.join(td, "extra_lab.rel")
         bad_extra_path = os.path.join(td, "bad_extra.rel")
         out_path = os.path.join(td, "out.rel")
 
@@ -274,29 +275,36 @@ def test_extra2_imports_and_far_calls():
              (0, [(1, 0x14, P.R_PPC_REL24, 0, 0x80004000)])],
         )
 
-        # extra2 imports BOTH match (21582) AND extra (21584) plus DOL (0).
-        t_extra2 = bytearray(b"\x60\x00\x00\x00" * 32)
-        struct.pack_into(">I", t_extra2, 0x10, 0x48000001)
-        struct.pack_into(">I", t_extra2, 0x14, 0x48000001)
-        struct.pack_into(">I", t_extra2, 0x18, 0x48000001)
-        extra2_rel = build_synthetic_rel(
-            21585, t_extra2, b"\x00" * 16, 0x20,
+        # Slot-2 modules import BOTH match (21582) AND extra (21584) plus DOL (0).
+        t_slot2 = bytearray(b"\x60\x00\x00\x00" * 32)
+        struct.pack_into(">I", t_slot2, 0x10, 0x48000001)
+        struct.pack_into(">I", t_slot2, 0x14, 0x48000001)
+        struct.pack_into(">I", t_slot2, 0x18, 0x48000001)
+        extra_replay_rel = build_synthetic_rel(
+            21585, t_slot2, b"\x00" * 16, 0x20,
+            [(21582, [(1, 0x10, P.R_PPC_REL24, 1, 0x40)]),
+             (21584, [(1, 0x14, P.R_PPC_REL24, 1, 0x80)]),
+             (0, [(1, 0x18, P.R_PPC_REL24, 0, 0x80004000)])],
+        )
+        extra_lab_rel = build_synthetic_rel(
+            21586, t_slot2, b"\x00" * 16, 0x20,
             [(21582, [(1, 0x10, P.R_PPC_REL24, 1, 0x40)]),
              (21584, [(1, 0x14, P.R_PPC_REL24, 1, 0x80)]),
              (0, [(1, 0x18, P.R_PPC_REL24, 0, 0x80004000)])],
         )
 
-        # Disallowed reverse edge: extra importing extra2 must fail MAY_IMPORT.
+        # Disallowed reverse edge: extra importing extra_lab must fail MAY_IMPORT.
         bad_extra_rel = build_synthetic_rel(
             21584, t_extra, b"\x00" * 16, 0x20,
-            [(21585, [(1, 0x10, P.R_PPC_REL24, 1, 0x40)]),
+            [(21586, [(1, 0x10, P.R_PPC_REL24, 1, 0x40)]),
              (0, [(1, 0x14, P.R_PPC_REL24, 0, 0x80004000)])],
         )
 
         open(stub_path, "wb").write(stub_rel)
         open(match_path, "wb").write(match_rel)
         open(extra_path, "wb").write(extra_rel)
-        open(extra2_path, "wb").write(extra2_rel)
+        open(extra_replay_path, "wb").write(extra_replay_rel)
+        open(extra_lab_path, "wb").write(extra_lab_rel)
         open(bad_extra_path, "wb").write(bad_extra_rel)
 
         class GoodArgs:
@@ -304,43 +312,45 @@ def test_extra2_imports_and_far_calls():
             module = [
                 f"match:21582:{match_path}",
                 f"extra:21584:{extra_path}",
-                f"extra2:21585:{extra2_path}",
+                f"extra_replay:21585:{extra_replay_path}",
+                f"extra_lab:21586:{extra_lab_path}",
             ]
             stub_budget = 20480
             temp_budget = 65536
-            budget = ["match=292832", "extra=393216", "extra2=393216"]
-            far_calls = ["extra", "extra2"]
+            budget = ["match=292832", "extra=335872", "extra_replay=81920", "extra_lab=229376"]
+            far_calls = ["extra", "extra_replay", "extra_lab"]
             break_kind = None
             break_module = ""
             pad = 0
             output = out_path
 
-        assert P.cmd_pack(GoodArgs) == 0, "expected match + extra + extra2 pack with far-calls to succeed"
+        assert P.cmd_pack(GoodArgs) == 0, "expected match + extra + slot-2 pack with far-calls to succeed"
         pkg = open(out_path, "rb").read()
         magic, ver, count, tbl_off = struct.unpack_from(">4I", pkg, len(pkg) - 32)
-        assert magic == P.TRAILER_MAGIC and ver == P.FORMAT_VERSION and count == 3
-        found_xtr2 = False
+        assert magic == P.TRAILER_MAGIC and ver == P.FORMAT_VERSION and count == 4
+        found_slot2 = set()
         for i in range(count):
             mid, kind, off, sz, _ = struct.unpack_from(">5I", pkg, tbl_off + i * 32)
-            if kind == P.KINDS["extra2"]:
-                found_xtr2 = True
-                assert mid == 21585
+            if kind in (P.KINDS["extra_replay"], P.KINDS["extra_lab"]):
+                found_slot2.add((kind, mid))
                 sl = pkg[off:off + sz]
-                h = P.rel_header(sl, "extra2")
-                assert P.count_external_rel24(sl, h, "extra2") == 0
-        assert found_xtr2, "extra2 entry missing from TMPK trailer"
+                h = P.rel_header(sl, "slot2")
+                assert P.count_external_rel24(sl, h, "slot2") == 0
+        assert found_slot2 == {(P.KINDS["extra_replay"], 21585), (P.KINDS["extra_lab"], 21586)}, (
+            f"slot-2 entries missing from TMPK trailer: {found_slot2}"
+        )
 
         GoodArgs.module = [
             f"match:21582:{match_path}",
             f"extra:21584:{bad_extra_path}",
-            f"extra2:21585:{extra2_path}",
+            f"extra_lab:21586:{extra_lab_path}",
         ]
         GoodArgs.output = os.path.join(td, "bad.rel")
         try:
             bad_rc = P.cmd_pack(GoodArgs)
         except SystemExit as exc:
             bad_rc = exc.code
-        assert bad_rc != 0, "extra importing extra2 must fail MAY_IMPORT"
+        assert bad_rc != 0, "extra importing extra_lab must fail MAY_IMPORT"
         assert not os.path.exists(GoodArgs.output)
 
 

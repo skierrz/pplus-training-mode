@@ -63,11 +63,11 @@ report = TC.report
 
 LOADED = r"\[{name}\] module MTCH: loaded v\S+ at ([0-9a-f]{{8}}) in (\w+); free (\w+) largest (\w+) blocks (\d+) -> free (\w+) largest (\w+)"
 UNLOADED = r"\[{name}\] module MTCH: unloaded at scene exit; free (\w+) largest (\w+) blocks (\d+), back to baseline: (yes|NO)"
-# The extra and extra2 modules, loaded right after match and unloaded LIFO.
+# Core extra and mode-family Slot-2 modules, loaded right after match and unloaded LIFO.
 EXTRA_LOADED = LOADED.replace("MTCH", "XTRA") + r"; (\d+) us"
 EXTRA_UNLOADED = UNLOADED.replace("MTCH", "XTRA")
-EXTRA2_LOADED = LOADED.replace("MTCH", "XTR2") + r"; (\d+) us"
-EXTRA2_UNLOADED = UNLOADED.replace("MTCH", "XTR2")
+EXTRA2_LOADED = LOADED.replace("MTCH", "(?:XLAB|XSCN|XDRL|RPLY)") + r"; (\d+) us"
+EXTRA2_UNLOADED = UNLOADED.replace("MTCH", "(?:XLAB|XSCN|XDRL|RPLY)")
 # Its one log line per match: what it read and called in the match module.
 EXTRA_PROOF = r"\[{name}\] extra: match v\S+, frame (\d+), slot 0 status (-?\d+), trace (\d+) \(render call (\d+)\)"
 

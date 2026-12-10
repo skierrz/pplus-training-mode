@@ -1542,7 +1542,8 @@ def cmd_test_scenarios(rest):
                 if current_match != key:
                     if nav.scene(emu)[0] == "scMelee":
                         nav.finish_training(emu)
-                    nav.start_quick_match(emu, stage_name, p1=CHARS[p1_name], cpu=CHARS[cpu_name])
+                    nav.start_quick_match(emu, stage_name, p1=CHARS[p1_name], cpu=CHARS[cpu_name],
+                                          pending_scenario=0xFF)
                     emu.advance(45)
                     current_match = key
                 r.refresh()

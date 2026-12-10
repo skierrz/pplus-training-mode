@@ -705,11 +705,13 @@ def start_training_match(emu, p1, cpu, stage="final_destination", p1_costume=0, 
     return setup
 
 
-def start_quick_match(emu, stage="final_destination", p1=(0x00, 0x00), cpu=(0x07, 0x07), port=0, seed_rng=False):
+def start_quick_match(emu, stage="final_destination", p1=(0x00, 0x00), cpu=(0x07, 0x07), port=0, seed_rng=False,
+                      drill=0, pending_scenario=0):
     """Start a Training match directly from Training's character select via
-    the menu module's test block (src/menu/drill_list.cpp). `stage` is a name
+    the menu module's test block (src/menu/mode_select.cpp). `stage` is a name
     in QUICK_STAGES / STAGES or an integer srStageKind; `p1` and `cpu` are
-    (gmCharacterKind, CSS icon id) pairs (default Mario vs Fox CPU)."""
+    (gmCharacterKind, CSS icon id) pairs (default Mario vs Fox CPU). Pass
+    `drill=0xFF` or `pending_scenario=0xFF` to load XDRL or XSCN idle."""
     import struct
     found = re.findall(r"\] drills: test block at ([0-9a-f]{8})", emu.log_text())
     if not found:
@@ -728,7 +730,8 @@ def start_quick_match(emu, stage="final_destination", p1=(0x00, 0x00), cpu=(0x07
         stage_kind = int(stage)
     p1_kind, p1_icon = p1
     cpu_kind, cpu_icon = cpu
-    payload = struct.pack(">BBBBHBB", p1_kind, p1_icon, cpu_kind, cpu_icon, stage_kind, port, 0)
+    payload = struct.pack(">BBBBHBBB", p1_kind, p1_icon, cpu_kind, cpu_icon, stage_kind, port,
+                          drill & 0xFF, pending_scenario & 0xFF)
     pos = len(emu.log_text())
     emu.h.call("write_mem", addr=addr + 0xC, hex=payload.hex())
     emu.h.call("write_mem", addr=addr + 4, hex="00000001")

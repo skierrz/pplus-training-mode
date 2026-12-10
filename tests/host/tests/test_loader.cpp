@@ -8,6 +8,7 @@
 #include "host/log.h"
 #include "host/mem.h"
 #include "host/test.h"
+#include "stub/load_policy_core.h"
 #include "stub/loader.cpp"
 
 namespace {
@@ -132,17 +133,18 @@ namespace {
     }
 
     struct PackedImage {
-        u8 bytes[0x100 + 2 * kRelSize + 2 * packed::kEntrySize + packed::kTrailerSize];
+        u8 bytes[0x100 + packed::kMaxModules * kRelSize + packed::kMaxModules * packed::kEntrySize
+                 + packed::kTrailerSize];
         u32 size;
-        u32 modOffset[2];
+        u32 modOffset[packed::kMaxModules];
     };
 
     void packPlugin(PackedImage& img, u32 count, const u32* kinds, const u32* ids)
     {
         memset(&img, 0, sizeof(img));
         u32 pos = 0x40; // stub placeholder
-        u32 modOff[2] = {0, 0};
-        u32 modSum[2] = {0, 0};
+        u32 modOff[packed::kMaxModules] = {0};
+        u32 modSum[packed::kMaxModules] = {0};
         for (u32 i = 0; i < count; i++)
         {
             modOff[i] = pos;
@@ -746,4 +748,58 @@ TEST(loader, sd_path_normalizes_missing_trailing_slash_in_mod_patch_dir)
     CHECK(!loader::sdPath(path));
 
     memcpy(MOD_PATCH_DIR, saved, sizeof(saved));
+}
+
+TEST(loader, eight_module_table_and_training_slot2_routing)
+{
+    static const u32 kKinds[8] = {
+        iface::kKindMatch,
+        iface::kKindMenu,
+        iface::kKindExtra,
+        iface::kKindExtraReplay,
+        iface::kKindExtraLab,
+        iface::kKindExtraScen,
+        iface::kKindExtraDrills,
+        iface::kKindExtraChar
+    };
+    static const u32 kIds[8] = {21582u, 21583u, 21584u, 21585u, 21586u, 21587u, 21588u, 21589u};
+    PackedImage img;
+    packPlugin(img, 8u, kKinds, kIds);
+
+    packed::Image out[packed::kMaxModules];
+    u32 count = 0u;
+    REQUIRE(packed::inspect(img.bytes, img.size, out, count) == NULL);
+    CHECK_EQ(8u, count);
+    for (u32 i = 0u; i < 8u; i++)
+    {
+        CHECK(out[i].rejected == NULL);
+        CHECK_EQ(kKinds[i], out[i].kind);
+        CHECK_EQ(kIds[i], out[i].id);
+    }
+
+    // Scene-start mode-family routing: Lab default, pendingScenario -> XSCN, drill -> XDRL (wins if both set).
+    u8 block[iface::kSettingsBlockSize];
+    memset(block, 0, sizeof(block));
+    CHECK_EQ(static_cast<u32>(iface::kKindExtraLab), policy::trainingSlot2Kind(NULL));
+    CHECK_EQ(static_cast<u32>(iface::kKindExtraLab), policy::trainingSlot2Kind(block));
+
+    drills::Session* s = reinterpret_cast<drills::Session*>(block + drills::kSessionOffset);
+    s->magic = drills::kSessionMagic;
+    s->version = drills::kSessionVersion;
+    s->drill = drills::kDrillNone;
+    s->pendingScenario = 0u;
+    CHECK_EQ(static_cast<u32>(iface::kKindExtraLab), policy::trainingSlot2Kind(block));
+
+    s->pendingScenario = 1u;
+    CHECK_EQ(static_cast<u32>(iface::kKindExtraScen), policy::trainingSlot2Kind(block));
+
+    s->pendingScenario = 0xFFu;
+    CHECK_EQ(static_cast<u32>(iface::kKindExtraScen), policy::trainingSlot2Kind(block));
+
+    s->drill = drills::kDrillWavedash;
+    CHECK_EQ(static_cast<u32>(iface::kKindExtraDrills), policy::trainingSlot2Kind(block));
+
+    s->pendingScenario = 0u;
+    s->drill = 0xFFu;
+    CHECK_EQ(static_cast<u32>(iface::kKindExtraDrills), policy::trainingSlot2Kind(block));
 }
