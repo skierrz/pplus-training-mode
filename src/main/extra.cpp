@@ -45,10 +45,10 @@ namespace main {
     static void syncModuleSavestateExclusion(u32 slot, u32 modId, bool present)
     {
         u32 idx = slot == 2u ? 1u : 0u;
+        s_extraModAddr[idx] = 0u;
+        savestate::setOwnExclusionAt(slot, 0, 0);
         if (!present)
         {
-            s_extraModAddr[idx] = 0u;
-            savestate::setOwnExclusionAt(slot, 0, 0);
             return;
         }
         OSModuleInfo* const* head = reinterpret_cast<OSModuleInfo* const*>(addrs::os::kModuleHead);
@@ -108,9 +108,9 @@ namespace main {
     // Only the extra module calls these: kept from the linker's stripping,
     // as anything else only the extra module uses must be.
 #pragma force_active on
-    void setExtra2Exclusion(bool present)
+    void setSlot2Exclusion(u32 modId)
     {
-        syncModuleSavestateExclusion(2, TM_STUB_MODULE_ID + 4, present);
+        syncModuleSavestateExclusion(2, modId, modId != 0u);
     }
 
     bool setExtraHooks(const ExtraHooks* hooks)

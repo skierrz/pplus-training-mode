@@ -18,7 +18,7 @@ namespace packed {
         kFormatVersion = 2,
         kTrailerSize = 0x20,
         kEntrySize = 0x20,
-        kMaxModules = 4
+        kMaxModules = 8
     };
 
     struct Trailer {

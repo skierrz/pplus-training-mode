@@ -114,7 +114,9 @@ namespace policy {
                 out[0].onlyIfEmpty = true;
                 out[1].onlyIfEmpty = false;
                 setExtraFallback(out[1]);
-                return kPlanMatchAndExtra;
+                out[2] = out[1];
+                out[2].kind = iface::kKindExtraReplay;
+                return kPlanMatchExtraAndReplay;
             }
             if (netplay)
             {
@@ -144,7 +146,9 @@ namespace policy {
                         setExtraFallback(out[1]);
                     }
                 }
-                return kPlanMatchAndExtra;
+                out[2] = out[1];
+                out[2].kind = iface::kKindExtraReplay;
+                return kPlanMatchExtraAndReplay;
             }
             if (game::code_probe::hasReplaysHook() && *reinterpret_cast<const u32*>(kReplayFlagAddr) == 1u)
             {
@@ -153,7 +157,7 @@ namespace policy {
             if (gm == kTrainingGameMode)
             {
                 setExtraFallback(out[1]);
-                out[2].kind = iface::kKindExtra2;
+                out[2].kind = trainingSlot2Kind(block);
                 out[2].heap = Heaps::PokemonResource;
                 out[2].onlyIfEmpty = true;
                 setExtraFallback(out[2]);

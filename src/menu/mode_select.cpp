@@ -367,16 +367,18 @@ namespace modeSelect {
     // that Training match directly from the character select (no menu row or
     // controller binding).
     struct TestBlock {
-        u32 magic;   // 0x00 kTestMagic
-        u32 request; // 0x04 1 = start match; cleared to 0 when handled
-        u32 result;  // 0x08 0 = none, 1 = started, 2 = refused
-        u8 p1Kind;   // 0x0C gmCharacterKind (default Mario 0x00)
-        u8 p1Icon;   // 0x0D CSS icon id (default Mario 0x00)
-        u8 cpuKind;  // 0x0E gmCharacterKind (default Fox 0x07)
-        u8 cpuIcon;  // 0x0F CSS icon id (default Fox 0x07)
-        u16 stage;   // 0x10 srStageKind (default Final Destination 0x02)
-        u8 port;     // 0x12 controller port 0-7 (default 0)
-        u8 reserved; // 0x13
+        u32 magic;          // 0x00 kTestMagic
+        u32 request;        // 0x04 1 = start match; cleared to 0 when handled
+        u32 result;         // 0x08 0 = none, 1 = started, 2 = refused
+        u8 p1Kind;          // 0x0C gmCharacterKind (default Mario 0x00)
+        u8 p1Icon;          // 0x0D CSS icon id (default Mario 0x00)
+        u8 cpuKind;         // 0x0E gmCharacterKind (default Fox 0x07)
+        u8 cpuIcon;         // 0x0F CSS icon id (default Fox 0x07)
+        u16 stage;          // 0x10 srStageKind (default Final Destination 0x02)
+        u8 port;            // 0x12 controller port 0-7 (default 0)
+        u8 drill;           // 0x13 optional DrillId (0 = none; != 0 loads XDRL; 0xFF = idle XDRL)
+        u8 pendingScenario; // 0x14 optional ScenarioId (0 = none; != 0 loads XSCN; 0xFF = idle XSCN)
+        u8 reserved[3];     // 0x15..0x17
     };
     static TestBlock s_test;
 #endif
@@ -965,8 +967,10 @@ namespace modeSelect {
         }
         s_test.result = 1;
         s_starting = true;
-        session().pendingScenario = 0;
-        session().drill = drills::kDrillNone;
+        session().pendingScenario = s_test.pendingScenario;
+        session().drill = s_test.drill;
+        s_test.pendingScenario = 0;
+        s_test.drill = 0;
         session().labChosen = 0;
         session().drillsStarted++;
         if (s_open)
@@ -1558,16 +1562,11 @@ namespace modeSelect {
         common::creditsModalReset(s_credits);
         memset(&s_anim, 0, sizeof(s_anim));
 #if TM_TEST_TELEMETRY
+        memset(&s_test, 0, sizeof(s_test));
         s_test.magic = kTestMagic;
-        s_test.request = 0;
-        s_test.result = 0;
-        s_test.p1Kind = 0x00;
-        s_test.p1Icon = 0x00;
         s_test.cpuKind = 0x07;
         s_test.cpuIcon = 0x07;
         s_test.stage = 0x02;
-        s_test.port = 0;
-        s_test.reserved = 0;
         TM_LOG("drills: test block at %08x\n", &s_test);
 #endif
         setupBrowser::attach();

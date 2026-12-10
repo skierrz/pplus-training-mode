@@ -23,11 +23,14 @@ namespace iface {
         // unloaded first. It fills no callback slots; the match module calls
         // it through what it registers (main/extra.h).
         kKindExtra = 0x58545241,
-        // "XTR2": Training-only curated modes module co-located after "XTRA" in
-        // PokemonResource (AssistFigureResource fallback on custom modpacks),
-        // linked against match and extra, and unloaded first (LIFO: extra2 ->
-        // extra -> match) before scMelee::exit.
-        kKindExtra2 = 0x58545232,
+        // Slot-2 packed modules (at most one resident per scMelee, co-located
+        // after "XTRA" in PokemonResource with AssistFigureResource fallback,
+        // linked against match and extra, unloaded strictly LIFO before extra):
+        kKindExtraReplay = 0x52504C59, // "RPLY" (ID +4): sqReplay & external replay takeover
+        kKindExtraLab = 0x584C4142,    // "XLAB" (ID +5): General Training Lab
+        kKindExtraScen = 0x5853434E,   // "XSCN" (ID +6): Curated Scenarios (1..10)
+        kKindExtraDrills = 0x5844524C, // "XDRL" (ID +7): Curated Skill Drills, BTT, Item Training
+        kKindExtraChar = 0x58434852,   // "XCHR" (ID +8): reserved for Character Training drills
         // Bytes in the stub's settings block (see Services::settings).
         kSettingsBlockSize = 1024,
         // gfPadStatus records handed to Callbacks::pads: GameCube ports 1-4,
