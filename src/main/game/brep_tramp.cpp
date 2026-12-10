@@ -26,6 +26,11 @@ namespace game {
         static void (*s_afterUpdateGameFn)() = NULL;
         static u32 s_afterTramp[9];
 
+        static u32 s_lowSite = 0u;
+        static u32 s_lowOrig = 0u;
+        static void (*s_afterUpdateLowFn)() = NULL;
+        static u32 s_lowTramp[9];
+
         static inline u32 ppcLwz(u32 rd, u32 ra, s32 disp)
         {
             return (32u << 26) | (rd << 21) | (ra << 16) | (static_cast<u32>(disp) & 0xFFFFu);
@@ -90,6 +95,15 @@ namespace game {
     extern "C" void tmBrepInvokeAfterUpdateGame()
     {
         void (*fn)() = s_afterUpdateGameFn;
+        if (fn != NULL)
+        {
+            fn();
+        }
+    }
+
+    extern "C" void tmBrepInvokeAfterUpdateLow()
+    {
+        void (*fn)() = s_afterUpdateLowFn;
         if (fn != NULL)
         {
             fn();
@@ -180,7 +194,7 @@ namespace game {
         return s_stageData[4];
     }
 
-    bool brepInstallUpdateGameHook(void (*beforeFn)(), void (*afterFn)())
+    bool brepInstallUpdateGameHook(void (*beforeFn)(), void (*afterFn)(), void (*afterLowFn)())
     {
         brepRemoveUpdateGameHook();
         if (beforeFn == NULL)
@@ -205,25 +219,42 @@ namespace game {
         {
             return false;
         }
-        // Install post-ipSwitch pad-restore hook at 0x8004AB30 so Magus's P+ input
-        // lag fix (HOOK @ 0x8002AD8C, which reads 0x805BAD00 directly inside
-        // ipSwitch::update's 4-port getPad loop) still sees the injected .brep pads,
-        // then immediately restores live pads & IRQs (~15 us total IRQ-off window).
+        // Validate optional post-ipSwitch (0x8004AB30) and post-updateLow (0x8002BA84)
+        // sites before patching any DOL instruction so failure leaves zero partial hooks.
+        u32 afterSite = 0u, afterOrig = 0u, bToAfter = 0u, blAfter = 0u, bAfterBack = 0u;
         if (afterFn != NULL)
         {
-            u32 afterSite = addrs::dol::kIpSwitchAfterPads;
-            u32 afterOrig = *reinterpret_cast<const u32*>(afterSite);
+            afterSite = addrs::dol::kIpSwitchAfterPads;
+            afterOrig = *reinterpret_cast<const u32*>(afterSite);
             u32 afterTrampAddr = reinterpret_cast<u32>(s_afterTramp);
             u32 afterHelperAddr = reinterpret_cast<u32>(&tmBrepInvokeAfterUpdateGame);
-            u32 bToAfter = 0u;
-            u32 blAfter = 0u;
-            u32 bAfterBack = 0u;
             if (isPpcBranch(afterOrig) || !encodeBranch(afterSite, afterTrampAddr, false, bToAfter)
                 || !encodeBranch(afterTrampAddr + 3u * 4u, afterHelperAddr, true, blAfter)
                 || !encodeBranch(afterTrampAddr + 8u * 4u, afterSite + 4u, false, bAfterBack))
             {
                 return false;
             }
+        }
+        u32 lowSite = 0u, lowOrig = 0u, bToLow = 0u, blLow = 0u, bLowBack = 0u;
+        if (afterLowFn != NULL)
+        {
+            lowSite = addrs::dol::kPadUpdateLowEndSite;
+            lowOrig = *reinterpret_cast<const u32*>(lowSite);
+            u32 lowTrampAddr = reinterpret_cast<u32>(s_lowTramp);
+            u32 lowHelperAddr = reinterpret_cast<u32>(&tmBrepInvokeAfterUpdateLow);
+            if (isPpcBranch(lowOrig) || !encodeBranch(lowSite, lowTrampAddr, false, bToLow)
+                || !encodeBranch(lowTrampAddr + 3u * 4u, lowHelperAddr, true, blLow)
+                || !encodeBranch(lowTrampAddr + 8u * 4u, lowSite + 4u, false, bLowBack))
+            {
+                return false;
+            }
+        }
+        // Install post-ipSwitch pad-restore hook at 0x8004AB30 so Magus's P+ input
+        // lag fix (HOOK @ 0x8002AD8C, which reads 0x805BAD00 directly inside
+        // ipSwitch::update's 4-port getPad loop) still sees the injected .brep pads,
+        // then releases IRQs (~15 us IRQ-off window).
+        if (afterFn != NULL)
+        {
             s_afterTramp[0] = 0x9421FFF0u; // stwu r1, -0x10(r1)
             s_afterTramp[1] = 0x7C0802A6u; // mflr r0
             s_afterTramp[2] = ppcStw(0u, 1u, 0x0C);
@@ -238,6 +269,27 @@ namespace game {
             s_afterSite = afterSite;
             s_afterOrig = afterOrig;
             writeSiteWord(afterSite, bToAfter);
+        }
+        // Install pad-thread post-updateLow hook at 0x8002BA84 (immediately after
+        // gfPadSystem::updateLow and P+'s post-poll code) so async SI/BT polls
+        // never clobber injected 0x805BAD00 pads before ButtonPresses.asm:308 reads
+        // analog L/R and C-Stick during fighter updates.
+        if (afterLowFn != NULL)
+        {
+            s_lowTramp[0] = 0x9421FFF0u; // stwu r1, -0x10(r1)
+            s_lowTramp[1] = 0x7C0802A6u; // mflr r0
+            s_lowTramp[2] = ppcStw(0u, 1u, 0x0C);
+            s_lowTramp[3] = blLow;
+            s_lowTramp[4] = ppcLwz(0u, 1u, 0x0C);
+            s_lowTramp[5] = 0x7C0803A6u; // mtlr r0
+            s_lowTramp[6] = 0x38210010u; // addi r1, r1, 0x10
+            s_lowTramp[7] = lowOrig;
+            s_lowTramp[8] = bLowBack;
+            s_afterUpdateLowFn = afterLowFn;
+            flushCodeRange(s_lowTramp, sizeof(s_lowTramp));
+            s_lowSite = lowSite;
+            s_lowOrig = lowOrig;
+            writeSiteWord(lowSite, bToLow);
         }
         s_updTramp[0] = 0x9421FFE8u; // stwu r1, -0x18(r1)
         s_updTramp[1] = 0x7C0802A6u; // mflr r0
@@ -259,6 +311,7 @@ namespace game {
 #else
         s_beforeUpdateGameFn = beforeFn;
         s_afterUpdateGameFn = afterFn;
+        s_afterUpdateLowFn = afterLowFn;
         return false;
 #endif
     }
@@ -278,6 +331,13 @@ namespace game {
             writeSiteWord(s_afterSite, s_afterOrig);
             s_afterSite = 0u;
             s_afterOrig = 0u;
+        }
+        s_afterUpdateLowFn = NULL;
+        if (s_lowSite != 0u)
+        {
+            writeSiteWord(s_lowSite, s_lowOrig);
+            s_lowSite = 0u;
+            s_lowOrig = 0u;
         }
     }
 

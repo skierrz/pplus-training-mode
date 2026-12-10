@@ -19,6 +19,7 @@
 #include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
 #include "shared/game/menu_sound.h"
+#include "shared/game/scene.h"
 #include "shared/log.h"
 #include "shared/pplus_addrs.h"
 #include "shared/replay_bridge.h"
@@ -580,6 +581,27 @@ namespace extra {
             }
         }
 
+        static void onAfterUpdateLow()
+        {
+            int irq = OSDisableInterrupts();
+            BrepRuntime* bp = s_bp;
+            if (bp != NULL && bp->watching)
+            {
+                // Preserve the pad thread's latest live physical controller sample for
+                // viewer controls, then re-assert the active .brep frame's pads into
+                // 0x805BAD00..0x805BAEFF so P+'s ButtonPresses.asm:308 (analog L/R and
+                // C-Stick) never reads live or neutral hardware bytes mid-step.
+                memcpy(bp->savedRawPads, reinterpret_cast<const void*>(addrs::dol::kPadGcBuffers),
+                       sizeof(bp->savedRawPads));
+                if (bp->padsSwapped)
+                {
+                    memcpy(reinterpret_cast<void*>(addrs::dol::kPadGcBuffers), bp->injectedRawPads,
+                           sizeof(bp->injectedRawPads));
+                }
+            }
+            OSRestoreInterrupts(irq);
+        }
+
         static void restoreSwappedPads(BrepRuntime* bp)
         {
             if (bp == NULL)
@@ -589,30 +611,7 @@ namespace extra {
             if (bp->padsSwapped)
             {
                 int irq = bp->irqHeld ? bp->savedIrq : OSDisableInterrupts();
-                u8* rawDst = reinterpret_cast<u8*>(addrs::dol::kPadGcBuffers);
-                // Only restore raw pad slots that still hold our injected .brep bytes;
-                // if Brawl's async pad thread already wrote a fresher live physical poll
-                // into a slot, preserve that fresh poll so viewer Z/A/X/Y/D-Pad presses
-                // are never clobbered back to stale pre-step state.
-                for (int slot = 0; slot < 8; slot++)
-                {
-                    u32 off = static_cast<u32>(slot) * brep::kPadBytes;
-                    const u32* curW = reinterpret_cast<const u32*>(rawDst + off);
-                    const u32* injW = reinterpret_cast<const u32*>(bp->injectedRawPads + off);
-                    bool unchanged = true;
-                    for (u32 w = 0u; w < brep::kPadBytes / 4u; w++)
-                    {
-                        if (curW[w] != injW[w])
-                        {
-                            unchanged = false;
-                            break;
-                        }
-                    }
-                    if (unchanged)
-                    {
-                        memcpy(rawDst + off, bp->savedRawPads + off, brep::kPadBytes);
-                    }
-                }
+                memcpy(reinterpret_cast<void*>(addrs::dol::kPadGcBuffers), bp->savedRawPads, sizeof(bp->savedRawPads));
                 memcpy(reinterpret_cast<void*>(addrs::dol::kPadSysBuffers), bp->savedSysPads, sizeof(bp->savedSysPads));
                 bp->padsSwapped = false;
                 bp->irqHeld = false;
@@ -947,7 +946,7 @@ namespace extra {
         u32 stCtorAddr =
             game::code_probe::relAddr(addrs::rel::kModSoraMelee, addrs::rel::kSoraMeleeText, addrs::rel::kStMeleeCtorSite);
         bool stageOk = game::brepInstallStageCreateHook(stCtorAddr, ho->matchSeeds);
-        bool updOk = game::brepInstallUpdateGameHook(onBeforeUpdateGame, brepPlayerAfterUpdateGame);
+        bool updOk = game::brepInstallUpdateGameHook(onBeforeUpdateGame, brepPlayerAfterUpdateGame, onAfterUpdateLow);
         if (!stageOk || !updOk)
         {
             TM_LOG("brep: hook install failed (stage=%d upd=%d)\n", stageOk ? 1 : 0, updOk ? 1 : 0);
@@ -966,19 +965,22 @@ namespace extra {
     {
 #ifdef __MWERKS__
         game::brepRemoveAllHooks();
-        if (s_bp != NULL)
+        int irq = OSDisableInterrupts();
+        BrepRuntime* bp = s_bp;
+        s_bp = NULL;
+        OSRestoreInterrupts(irq);
+        if (bp != NULL)
         {
-            restoreSwappedPads(s_bp);
+            restoreSwappedPads(bp);
             setPadSystemUseQueue(true);
-            if (s_bp->fh != NULL)
+            if (bp->fh != NULL)
             {
-                FAFclose(s_bp->fh);
-                s_bp->fh = NULL;
+                FAFclose(bp->fh);
+                bp->fh = NULL;
             }
-            replay::SdBrepHandoff* ho = s_bp->handoff;
-            s_bp->handoff = NULL;
-            void* slot = s_bp;
-            s_bp = NULL;
+            replay::SdBrepHandoff* ho = bp->handoff;
+            bp->handoff = NULL;
+            void* slot = bp;
             freeNetSlot(&slot);
             if (ho != NULL)
             {
@@ -1093,6 +1095,14 @@ namespace extra {
         {
             return;
         }
+        // Suppress checksum checks once scMelee signals GAME! (state flag 0x80 at +0xD8):
+        // GAME! slow-mo stalls g_GameFrame relative to recorded FRMS indices after the match
+        // has already finished cleanly.
+        gfScene* sc = game::currentScene();
+        if (game::sceneIs(sc, "scMelee") && (reinterpret_cast<const u8*>(sc)[0xD8u] & 0x80u) != 0u)
+        {
+            return;
+        }
         u32 postFc = *reinterpret_cast<const u32*>(addrs::dol::kGameFrameCounter);
         if (postFc != s_bp->preStepFc + 1u)
         {
@@ -1196,9 +1206,11 @@ namespace extra {
                     framePads[p][0x38] = 0xFFu;
                 }
             }
+            int irq = OSDisableInterrupts();
             injectFourPads(framePads);
             memcpy(s_bp->injectedRawPads, reinterpret_cast<const void*>(addrs::dol::kPadGcBuffers),
                    sizeof(s_bp->injectedRawPads));
+            OSRestoreInterrupts(irq);
         }
         return true;
 #else
