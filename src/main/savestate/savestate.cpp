@@ -80,6 +80,15 @@ namespace savestate {
         kIoQueue2 = 0xC,
         kQueueRing = 0x18,
         kRingCount = 0x2,
+        kRingItems = 0x4,
+        kReqFlags17 = 0x17,
+        // gfFileIORequest +0x17 bits verified in RSBE01 0x800228C8 & 0x80023114:
+        //   0x20 (unk17_b5): background gfFileIOThread finished I/O
+        //   0x02 (unk17_b1): replay-synced request held in m_queue2 until replay CRC
+        //   0x01 (unk17_b0): replay CRC matched (ready to pop on next main-thread tick)
+        kReqIoDoneBit = 0x20,
+        kReqReplaySyncBit = 0x02,
+        kReqReplayApprovedBit = 0x01,
         // soSoundModuleImpl's vtable slot 11 is stopStatusSE: it stops the
         // sound handle at +0x38 (read from its code on this build).
         kStopStatusSeSlot = 11
@@ -107,6 +116,7 @@ namespace savestate {
     // frame by frame: started on that pass, its second frame showed first).
 
     static bool s_known = false;
+    static bool s_replaySession = false;
     static u32 s_loop = 0;
     static u32 s_heldRight = 0;
     static bool s_holdUsed = false; // this hold of D-pad right has saved
@@ -253,7 +263,7 @@ namespace savestate {
         return game::isRam(menu) ? static_cast<int>(game::wordAt(menu, kTrainingCpus)) : -1;
     }
 
-    static bool queueBusy(u32 queue)
+    static bool queueBusy(u32 queue, bool skipReplayParked)
     {
         if (!game::isRam(reinterpret_cast<void*>(queue)))
         {
@@ -264,7 +274,34 @@ namespace savestate {
         {
             return true;
         }
-        return *reinterpret_cast<const u16*>(ring + kRingCount) != 0;
+        u16 count = *reinterpret_cast<const u16*>(ring + kRingCount);
+        if (count == 0u)
+        {
+            return false;
+        }
+        if (!skipReplayParked)
+        {
+            return true;
+        }
+        u16 cap = *reinterpret_cast<const u16*>(ring);
+        if (count > cap || count > 128u)
+        {
+            return true;
+        }
+        for (u16 i = 0u; i < count; i++)
+        {
+            u32 req = game::wordAt(reinterpret_cast<void*>(ring), kRingItems + static_cast<u32>(i) * 4u);
+            if (!game::isRam(reinterpret_cast<void*>(req)))
+            {
+                return true;
+            }
+            u8 flags17 = game::byteAt(reinterpret_cast<const void*>(req), kReqFlags17);
+            if (!isReplayParkedFileRequest(flags17))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
 #pragma force_active on
@@ -275,7 +312,11 @@ namespace savestate {
         {
             return true;
         }
-        return queueBusy(game::wordAt(io, kIoQueue1)) || queueBusy(game::wordAt(io, kIoQueue2));
+        if (queueBusy(game::wordAt(io, kIoQueue1), false))
+        {
+            return true;
+        }
+        return queueBusy(game::wordAt(io, kIoQueue2), s_replaySession);
     }
 #pragma force_active reset
 
@@ -1399,9 +1440,10 @@ namespace savestate {
     }
 #pragma force_active reset
 
-    void attach()
+    void attach(bool replaySession)
     {
         s_known = layoutKnown();
+        s_replaySession = replaySession;
         s_modeBlocked = false;
         s_loop = 0;
         s_heldRight = 0;
