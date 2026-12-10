@@ -29,6 +29,7 @@
 #include "extra/wolf_flash.h"
 #include "main/extra.h"
 #include "main/game/code_menu.h"
+#include "main/game/overlays.h"
 #include "main/game/training_damage.h"
 #include "main/gfx/draw.h"
 #include "main/lab_internal.h"
@@ -291,6 +292,22 @@ namespace extra2 {
         return savestate::tmsSlotOp(op, args->arg, args->loopPass, args->outMsg, args->notify);
     }
 
+    static void onOverlaysOp(u32 op, bool live, const void* arg)
+    {
+        if (op == 0u && arg != NULL)
+        {
+            game::overlaysApply(live, *static_cast<const game::OverlayConfig*>(arg));
+        }
+        else if (op == 1u)
+        {
+            game::overlaysClear();
+        }
+        else if (op == 2u)
+        {
+            game::overlaysFixCamera(const_cast<void*>(arg));
+        }
+    }
+
     static const Extra2Bridge kBridge = {
         kExtra2BridgeMagic,
         kExtra2BridgeVersion,
@@ -322,7 +339,8 @@ namespace extra2 {
         game::codeMenuSync,
         lab::detail::stepMenuHook,
         game::trainingDamageStep,
-        onTmsOp
+        onTmsOp,
+        onOverlaysOp
     };
 
     // Training-only backing buffer for MenuDescNet (~42.9 KiB) inside extra2's
@@ -340,6 +358,7 @@ namespace extra2 {
             return false;
         }
         menuDescBindBacking(reinterpret_cast<u8*>(s_menuDescBacking), static_cast<u32>(sizeof(s_menuDescBacking)));
+        game::overlaysAttach();
         comboTrainerAttach();
         techTrackerAttach();
         curatedIsolationAttach();
@@ -388,6 +407,7 @@ namespace extra2 {
         characterRngDetach();
         stageOptionsDetach();
         comboTrainerDetach();
+        game::overlaysDetach();
         menuDescUnbindBacking();
         TM_LOG("extra2: detaching\n");
     }
