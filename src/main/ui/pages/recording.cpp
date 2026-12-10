@@ -92,6 +92,28 @@ namespace pages {
         return record::positionsSaved() && record::anySlotHasInputs();
     }
 
+    static u8 takeoverStoredToUi(u8 stored)
+    {
+        // Stored: 0 = Player (default), 1 = CPU, 2 = Off -> UI: 0 = Off, 1 = Player, 2 = CPU.
+        return stored == 0u ? 1u : (stored == 1u ? 2u : 0u);
+    }
+
+    static u8 takeoverUiToStored(u8 uiIdx)
+    {
+        return uiIdx == 1u ? 0u : (uiIdx == 2u ? 1u : 2u);
+    }
+
+    static bool takeoverRowGate()
+    {
+        menuScratch()[kRecTakeoverScratchOffset] = takeoverStoredToUi(main::settings().recording.takeover);
+        return record::positionsSaved();
+    }
+
+    static void takeoverChanged()
+    {
+        main::settings().recording.takeover = takeoverUiToStored(menuScratch()[kRecTakeoverScratchOffset]);
+    }
+
     static bool trimRowGate()
     {
         record::refreshTrimLabel();
@@ -109,7 +131,7 @@ namespace pages {
     TM_LABELS_BEGIN(kMirrored) TM_L("Off") TM_L("On") TM_L("Random") TM_LABELS_END
     TM_LABELS_BEGIN(kCpuCounter) TM_L("Off") TM_L("After Playback") TM_L("On CPU Hit") TM_L("On P1 Hit") TM_L("On Any Hit") TM_LABELS_END
     TM_LABELS_BEGIN(kAfterPlayback) TM_L("Stop") TM_L("Loop") TM_L("Auto Restore") TM_L("Restore on Counter") TM_LABELS_END
-    TM_LABELS_BEGIN(kTakeover) TM_L("P1") TM_L("CPU") TM_L("None") TM_LABELS_END
+    TM_LABELS_BEGIN(kTakeover) TM_L("Off") TM_L("Player") TM_L("CPU") TM_LABELS_END
     TM_LABELS_ASSERT(kHmnMode, 4, tm_rec_hmn_mode_match);
     TM_LABELS_ASSERT(kCpuMode, 5, tm_rec_cpu_mode_match);
     TM_LABELS_ASSERT(kSlot, 13, tm_rec_slot_match);
@@ -139,7 +161,8 @@ namespace pages {
                       record::mirrorRowAvailable),
         TM_REC_CHOICE("CPU Counter", recording.cpuCounter, kCpuCounter, 5, 1, NULL, record::cpuCounterRowAvailable),
         TM_REC_TOGGLE("Wait on Restore", recording.startPaused, 0, record::positionsSaved),
-        TM_REC_CHOICE("Cancel on Input", recording.takeover, kTakeover, 3, 0, NULL, record::positionsSaved),
+        TM_ROW_CHOICE_P(::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled, kRecTakeoverScratchOffset,
+                        3, 1, "Cancel on Input", kTakeover, takeoverChanged, takeoverRowGate),
         TM_REC_TOP_TOGGLE("Record on First Input", recording.startOnFirstInput, 1, NULL),
         TM_REC_MENU("Random Slot Odds", P_SLOT_CHANCES, hasAnyRecordingSlot),
         TM_REC_MENU("Recording Slots", P_SLOTS, record::positionsSaved),
