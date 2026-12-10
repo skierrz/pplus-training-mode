@@ -303,7 +303,7 @@ def _parse_credits(path: pathlib.Path) -> tuple[str, bytes]:
         defines["TM_CREDITS_SUBTITLE"],
         defines["TM_CREDITS_LICENSE"],
     ]
-    for i in range(9):
+    for i in range(10):
         items.append(defines[f"TM_CREDITS_N{i}"])
         items.append(defines[f"TM_CREDITS_R{i}A"])
         items.append(defines.get(f"TM_CREDITS_R{i}B", ""))

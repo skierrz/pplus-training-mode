@@ -60,6 +60,9 @@
 #define TM_CREDITS_N8 "Brawl Online & Brawlback"
 #define TM_CREDITS_R8A "sarahkittyy & the Brawlback team"
 
+#define TM_CREDITS_N9 "Ethical Melee Unlocked"
+#define TM_CREDITS_R9A "0xburn - Replay Takeover HUD (GPL-2.0-or-later)"
+
 namespace tm {
 namespace common {
     struct CreditsEntry {
@@ -69,7 +72,7 @@ namespace common {
     };
 
     enum {
-        kCreditsEntryCount = 9
+        kCreditsEntryCount = 10
     };
 
     // Modal frame layout in 4:3 coordinates matching quick_setup.cpp (56..584 x 34..446,
@@ -100,9 +103,9 @@ namespace common {
     static const float kCreditsRow1H = 24.0f;      // name (10.5) + gap (4.5) + role1 (9.0)
     static const float kCreditsRow2H = 37.0f;      // + role2 (13.0 pitch)
     static const float kCreditsRowGap = 16.0f;     // generous vertical separation w/ centered 2px hairline
-    // Content height: 12 + 59 + 2*(37+16) + 5*(24+16) + 24 + 14 = 415.0 px; viewH = 283.0 px.
-    static const float kCreditsContentH = 415.0f;
-    static const float kCreditsMaxScroll = 132.0f;
+    // Content height: 12 + 59 + 2*(37+16) + 6*(24+16) + 24 + 14 = 455.0 px; viewH = 283.0 px.
+    static const float kCreditsContentH = 455.0f;
+    static const float kCreditsMaxScroll = 172.0f;
 
     static const float kCreditsTitleCap = ui::style::kTypeBody;
     static const float kCreditsSubCap = 10.0f;
@@ -131,7 +134,8 @@ namespace common {
             {TM_CREDITS_N5, TM_CREDITS_R5A, TM_CREDITS_R5B},
             {TM_CREDITS_N6, TM_CREDITS_R6A, NULL},
             {TM_CREDITS_N7, TM_CREDITS_R7A, NULL},
-            {TM_CREDITS_N8, TM_CREDITS_R8A, NULL}
+            {TM_CREDITS_N8, TM_CREDITS_R8A, NULL},
+            {TM_CREDITS_N9, TM_CREDITS_R9A, NULL}
         };
         return kEntries;
     }

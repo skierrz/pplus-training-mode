@@ -384,7 +384,7 @@ namespace extra {
 
     static const char* onOptionDesc(u8 pageId, u8 row)
     {
-        if (pageId == ui::pages::P_COUNT && row == 11u && s_extra2 != NULL && s_extra2->creditsDesc != NULL)
+        if (pageId == ui::pages::P_COUNT && row == 10u && s_extra2 != NULL && s_extra2->creditsDesc != NULL)
         {
             return s_extra2->creditsDesc();
         }
