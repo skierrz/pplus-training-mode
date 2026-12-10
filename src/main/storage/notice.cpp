@@ -16,6 +16,9 @@ namespace storage {
         kSlot = gfx::kTextSlots - 6
     };
     static const gfx::Rgba kBox = 0x101010B8;
+    static const gfx::Rgba kMenuBox = 0x0B111BF0;
+    static const gfx::Rgba kMenuBorder = 0x05080EFF;
+    static const gfx::Rgba kTextShadow = 0x000000D8;
 
     static char s_text[64];
     static gfx::Rgba s_color = kNoticeOk;
@@ -55,9 +58,17 @@ namespace storage {
         {
             float y = menuOpen ? ui::layout::menuNoticeY(ui::style::kLabBottom, lineH) : ui::layout::kNoticeY;
             float cx = 320.0f;
+            float alpha = s_timer < kFadeFrames ? static_cast<float>(s_timer + 1) / static_cast<float>(kFadeFrames + 1)
+                                                : 1.0f;
             if (menuOpen)
             {
-                float halfBox = gfx::textWidth(s_text, scale) * 0.5f + 6.0f * gfx::xScale();
+                float xs = gfx::xScale();
+                float tw = gfx::textWidth(s_text, scale);
+                float padX = 8.0f * xs;
+                float padY = 2.5f;
+                float bw = tw + padX * 2.0f;
+                float bh = lineH + padY * 2.0f;
+                float halfBox = bw * 0.5f;
                 // Keep long menu-strip notices clear of the bottom-right watermark slot on 4:3.
                 const float kMaxRight = 476.0f;
                 if (cx + halfBox > kMaxRight)
@@ -69,9 +80,16 @@ namespace storage {
                         cx = minCx;
                     }
                 }
+                float bx = ui::style::snapPx(cx - halfBox);
+                float by = ui::style::snapPx(y - padY);
+                float ob = 2.0f;
+                gfx::fillRect(bx - ob * xs, by - ob, bw + 2.0f * ob * xs, bh + 2.0f * ob,
+                              ui::style::scaleAlpha(kMenuBorder, alpha));
+                gfx::fillRect(bx, by, bw, bh, ui::style::scaleAlpha(kMenuBox, alpha));
+                gfx::textShadow(bx + padX, by + padY, s_text, ui::style::scaleAlpha(s_color, alpha),
+                                ui::style::scaleAlpha(kTextShadow, alpha), scale, scale, xs, 1.0f);
+                return;
             }
-            float alpha = s_timer < kFadeFrames ? static_cast<float>(s_timer + 1) / static_cast<float>(kFadeFrames + 1)
-                                                : 1.0f;
             gfx::textBox(kSlot, cx, y, s_text, ui::style::scaleAlpha(s_color, alpha),
                          ui::style::scaleAlpha(kBox, alpha), scale, true);
         }

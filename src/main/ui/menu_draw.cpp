@@ -554,9 +554,13 @@ namespace ui {
                 {
                     aLabel = "Toggle";
                 }
-                else if (o.kind == kKindChoice)
+                else if (o.kind == kKindChoice || pages::isSavestateSlotOption(o))
                 {
                     aLabel = "Cycle";
+                }
+                else if (pages::isOsdSaveCustomOption(o))
+                {
+                    aLabel = "Save";
                 }
                 else if (o.kind == kKindMenu)
                 {
@@ -677,10 +681,22 @@ namespace ui {
         fillBox(kLabInnerLeft + kFibGap, kRailUtilDivY, railW - 2.0f * kFibGap, kFibHair, pal.divider);
 
         // Flush vertical left edge on top emerald-teal header ribbon + // stripes.
-        // On subpages, widen the ribbon and draw the breadcrumb inline.
+        // On subpages, widen the ribbon and draw the breadcrumb inline, clamping
+        // cleanly before rightTag (scope label or version watermark) in both 16:9 and 4:3.
         const char* scopeTag = !utilFoc ? osdScopeSubtitle(def, state.stack[state.depth]) : NULL;
+        float verScale = scaleForCap(kTypeMicro);
+        const char* rightTag = scopeTag != NULL ? scopeTag : TM_VERSION_MARK;
+        gfx::Rgba rightCol = scopeTag != NULL ? pal.accentTop : pal.mutedText;
+        float verW = boldWidth(rightTag, verScale);
+        float ms = menuScale();
+        float rightTagLayoutLeft = (kLabInnerRight - kFibPad) - (ms > 0.0f ? verW / ms : verW);
         float hdrH = kRailHeaderBottom - kLabInnerTop;
         float ribbonRight = (!utilFoc && state.depth > 0) ? (scopeTag != NULL ? 380.0f : 472.0f) : 292.0f;
+        float maxRibbonRight = rightTagLayoutLeft - 14.0f;
+        if (ribbonRight > maxRibbonRight)
+        {
+            ribbonRight = maxRibbonRight;
+        }
         drawHeaderRibbon(kLabInnerLeft, ribbonRight, kLabInnerTop, hdrH, pal.accentTop, pal.accentBot);
 
         // Flush vertical left edge on active Sidebar category/utility bar (slanted right edge).
@@ -723,10 +739,6 @@ namespace ui {
             fitDisplay(kLabInnerLeft + kFibPad, headerMid - kTypeHeading * 0.5f, hdr, pal.activeTabText, kTypeHeading,
                        ribbonMaxW, 0);
         }
-        float verScale = scaleForCap(kTypeMicro);
-        const char* rightTag = scopeTag != NULL ? scopeTag : TM_VERSION_MARK;
-        gfx::Rgba rightCol = scopeTag != NULL ? pal.accentTop : pal.mutedText;
-        float verW = boldWidth(rightTag, verScale);
         boldText(cx(kLabInnerRight - kFibPad) - verW, textYForCap(headerMid - kTypeMicro * 0.5f, verScale),
                  rightTag, rightCol, verScale, verScale);
 

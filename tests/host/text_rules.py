@@ -799,13 +799,13 @@ def lab_page(c, src):
             c.item("menu-value", lit, t)
             c.buffer(lit, t, 20.0)
         elif base == "osd_menu.cpp" and (lit.func == "refreshSaveCustomLabel" or "s_saveCustomVal" in lit.stmt):
-            t = "Custom 3 (Empty)" if "Empty" in lit.text else "Custom 3 (21)"
+            t = "Custom 3 (Empty)" if "Empty" in lit.text else "Custom 3 (21 OSDs)"
             c.item("menu-value", lit, t)
-            c.buffer(lit, t, 20.0)
-        elif base == "osd_menu.cpp" and lit.func == "fighterTechRowEnabled":
-            t = "Fighter: Quick Draw JC" if "%s" in lit.text else lit.text
-            c.item("menu-name", lit, t)
             c.buffer(lit, t, 24.0)
+        elif base == "osd_menu.cpp" and lit.func == "fighterTechRowEnabled":
+            t = "Fighter: Pluck & Whistle" if "%s" in lit.text else lit.text
+            c.item("menu-name", lit, t)
+            c.buffer(lit, t, 32.0)
         elif base == "controls.cpp" and lit.name == "strcpy" and "s_resetDataLabels" in lit.first:
             c.item("menu-value", lit, lit.text)
             c.buffer(lit, lit.text, 12.0)
