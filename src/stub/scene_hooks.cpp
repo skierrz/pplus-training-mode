@@ -39,9 +39,9 @@ namespace stub {
         0x81830004, // lwz r12,0x4(r3)
         0x818C0010  // lwz r12,0x10(r12)   exit()
     };
-    static const hook::Site kStartSite = {"scene start", addrs::hooks::kSceneStartSite, kStartWords, 3};
-    static const hook::Site kExitSite = {"scene exit", addrs::hooks::kSceneExitSite, kExitWords, 3};
-    static const hook::Site kSeqChangeSite = {"seq change", addrs::hooks::kSeqChangeSite, kSeqChangeWords, 3};
+    const hook::Site kStartSite = {"scene start", addrs::hooks::kSceneStartSite, kStartWords, 3};
+    const hook::Site kExitSite = {"scene exit", addrs::hooks::kSceneExitSite, kExitWords, 3};
+    const hook::Site kSeqChangeSite = {"seq change", addrs::hooks::kSeqChangeSite, kSeqChangeWords, 3};
 
     extern "C" void tmSceneStartBody()
     {
@@ -58,7 +58,7 @@ namespace stub {
         loader::onSequenceChange();
     }
 
-    static asm void sceneStartEntry()
+    asm void sceneStartEntry()
     {
         nofralloc
         lis r12, tmSceneStartBody@h
@@ -66,7 +66,7 @@ namespace stub {
         b tmPreservingCall
     }
 
-    static asm void sceneExitEntry()
+    asm void sceneExitEntry()
     {
         nofralloc
         lis r12, tmSceneExitBody@h
@@ -74,24 +74,12 @@ namespace stub {
         b tmPreservingCall
     }
 
-    static asm void seqChangeEntry()
+    asm void seqChangeEntry()
     {
         nofralloc
         lis r12, tmSeqChangeBody@h
         ori r12, r12, tmSeqChangeBody@l
         b tmPreservingCall
-    }
-
-    bool installSceneHooks()
-    {
-        // The exit hook goes in first: without it a loaded main module could
-        // outlive its heap, so the start hook is only installed after it.
-        if (!hook::installInline(kExitSite, sceneExitEntry))
-        {
-            return false;
-        }
-        hook::installInline(kSeqChangeSite, seqChangeEntry);
-        return hook::installInline(kStartSite, sceneStartEntry);
     }
 }
 }

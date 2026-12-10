@@ -47,31 +47,14 @@ namespace loader {
     // The same relative form Syriinge reads plugins with ("plugins/<file>"),
     // which P+'s file patch resolves under MOD_PATCH_DIR "pf/". Syriinge
     // does not tell a plugin its file name, so the name is fixed.
-    static const char kPath[] = "plugins/" TM_PLUGIN_NAME ".rel";
+    static const char kPfPath[] = "pf/plugins/" TM_PLUGIN_NAME ".rel";
+    static const char* const kPath = kPfPath + 3;
 
     // Block and .bss both start 32-byte aligned (the header check limits a
     // module's own alignment to 32).
     static u32 align32(u32 n)
     {
         return (n + 31) & ~31u;
-    }
-
-    // Modules are linked as gfModule::create (0x800264D8) links the game's
-    // own: the module file is read into a temporary buffer in kTempHeap, its
-    // first fixSize bytes are copied into the permanent block, OSLinkFixed
-    // applies every relocation against the tables still in the temporary
-    // buffer, drops the import entries for the game and the module itself and
-    // zeroes .bss at align32(fixSize) (Brawl decompilation, OSLink.c:176-261),
-    // the kept import table is repointed into the permanent block and the
-    // temporary buffer is freed. The permanent block holds only fixSize + .bss.
-    static u32 bssOffset(const packed::Image& image)
-    {
-        return align32(image.fixSize);
-    }
-
-    static u32 blockSize(const packed::Image& image)
-    {
-        return bssOffset(image) + align32(image.bssSize);
     }
 
     typedef const iface::ModuleInfo* (*ModuleProlog)();
@@ -136,7 +119,7 @@ namespace loader {
 
 #if !defined(TM_TEST_TELEMETRY) || (TM_TEST_TELEMETRY != 0)
         const char* root = game::isRam(MOD_PATCH_DIR) ? MOD_PATCH_DIR : "?";
-        TM_STUB_LOG("modules: %spf/%s: %s; %u-byte file, %u module(s)\n", root, kPath, why != NULL ? why : "ok", size,
+        TM_STUB_LOG("modules: %s%s: %s; %u-byte file, %u module(s)\n", root, kPfPath, why != NULL ? why : "ok", size,
                     s_imageCount);
 #else
         (void)why;
@@ -153,16 +136,17 @@ namespace loader {
     // the file P+'s file patch serves for kPath, named on the SD card itself.
     // Appends a trailing '/' if MOD_PATCH_DIR omits one. False if MOD_PATCH_DIR
     // does not start with '/' or is not null-terminated.
-    static const u32 kSdPathMax = 3 + sizeof(MOD_PATCH_DIR) + 1 + 3 + sizeof(kPath);
+    static const u32 kSdPathMax = 3 + sizeof(MOD_PATCH_DIR) + 1 + sizeof(kPfPath);
     static bool sdPath(char* out)
     {
         if (MOD_PATCH_DIR[0] != '/')
         {
             return false;
         }
-        u32 at = 0;
-        memcpy(out, "sd:", 3);
-        at += 3;
+        out[0] = 's';
+        out[1] = 'd';
+        out[2] = ':';
+        u32 at = 3;
         for (u32 i = 0; i < sizeof(MOD_PATCH_DIR) && MOD_PATCH_DIR[i] != '\0'; i++)
         {
             out[at++] = MOD_PATCH_DIR[i];
@@ -172,23 +156,12 @@ namespace loader {
             return false;
         }
         // Strip trailing '/' and "/." padding (e.g. FPC REDUX "/rex_/././" -> "/rex_/").
-        while (at > 4)
+        while (at > 3 && (out[at - 1] == '/' || (out[at - 1] == '.' && out[at - 2] == '/')))
         {
-            if (out[at - 1] == '/' || (out[at - 1] == '.' && out[at - 2] == '/'))
-            {
-                at--;
-            }
-            else
-            {
-                break;
-            }
+            at--;
         }
-        if (out[at - 1] != '/')
-        {
-            out[at++] = '/';
-        }
-        memcpy(out + at, "pf/", 3);
-        memcpy(out + at + 3, kPath, sizeof(kPath));
+        out[at++] = '/';
+        memcpy(out + at, kPfPath, sizeof(kPfPath));
         return true;
     }
 
@@ -294,7 +267,7 @@ namespace loader {
         }
 
         // fixSize from the boot check: linking turns the header's into an address.
-        bool linked = OSLinkFixed(&header->info, block + bssOffset(image)) != 0;
+        bool linked = OSLinkFixed(&header->info, block + align32(image.fixSize)) != 0;
         if (temp != NULL)
         {
             free(temp);
@@ -442,7 +415,8 @@ namespace loader {
         {
             return TM_NOT_LOADED(kind, image == NULL ? "none in file" : "rejected at boot");
         }
-        u32 bytes = blockSize(*image);
+        u32 fixAligned = align32(image->fixSize);
+        u32 bytes = fixAligned + align32(image->bssSize);
         game::HeapUsage before;
         bool onlyIfEmpty = place.onlyIfEmpty;
         bool heapOk = heapFits(heap, onlyIfEmpty, bytes, before);
@@ -456,6 +430,7 @@ namespace loader {
         }
         if (!heapOk)
         {
+#if !defined(TM_TEST_TELEMETRY) || (TM_TEST_TELEMETRY != 0)
             if (!game::heapUsage(place.heap, before))
             {
                 return TM_NOT_LOADED(kind, "no heap");
@@ -467,6 +442,7 @@ namespace loader {
                 return false;
             }
             TM_STUB_LOG("module " TM_KIND ": needs %x/%x\n", TM_KIND_ARG(kind), bytes, before.largest);
+#endif
             return false;
         }
         if (path == NULL || fileSize < image->offset || fileSize - image->offset < image->size)
@@ -474,7 +450,6 @@ namespace loader {
             return TM_NOT_LOADED(kind, "read failed");
         }
 
-        u32 fixAligned = align32(image->fixSize);
         u32 tailStart = image->fixSize & ~31u;
         u32 tailSize = image->fixSize < image->size ? (image->size - tailStart) : 0u;
         u32 tailAlloc = align32(tailSize);
@@ -573,7 +548,8 @@ namespace loader {
         const OSModuleHeader* header = reinterpret_cast<const OSModuleHeader*>(block);
         // A later module only registers with the ones before it; if it is
         // refused, the callbacks they filled are put back as they were.
-        iface::Callbacks kept = dispatch::table().callbacks;
+        iface::Callbacks kept;
+        memcpy(&kept, &dispatch::table().callbacks, sizeof(kept));
         const iface::ModuleInfo* info = reinterpret_cast<ModuleProlog>(header->prolog)();
         why = checkInfo(info, kind);
         if (why == NULL && !info->attach(&dispatch::table()))
@@ -582,7 +558,7 @@ namespace loader {
         }
         if (why != NULL)
         {
-            dispatch::table().callbacks = kept;
+            memcpy(&dispatch::table().callbacks, &kept, sizeof(kept));
             unlinkAndFree(header, block);
             TM_STUB_LOG("module " TM_KIND ": refused (%s; v%u)\n", TM_KIND_ARG(kind), why, iface::kVersion);
             return false;
@@ -649,7 +625,11 @@ namespace loader {
         {
             return;
         }
+#if !defined(TM_TEST_TELEMETRY) || (TM_TEST_TELEMETRY != 0)
         u32 startTick = OSGetTick();
+#else
+        u32 startTick = 0u;
+#endif
         char path[kSdPathMax];
         const char* sd = s_imageCount != 0 && sdPath(path) ? path : NULL;
         u32 fileSize = sd != NULL ? fileSizeNow(sd) : 0;
@@ -670,14 +650,14 @@ namespace loader {
 
     void onSequenceChange()
     {
-        drills::Session* sess = drills::sessionIn(dispatch::table().services.settings());
+        drills::Session* sess = dispatch::session();
         if (sess == NULL || sess->pendingSequence != drills::kPendingSeqReplay)
         {
             return;
         }
         sess->pendingSequence = drills::kPendingSeqNone;
-        gfSceneManager* m = gfSceneManager::getInstance();
-        if (!game::isRam(m))
+        gfSceneManager* m = game::sceneMgr();
+        if (m == NULL)
         {
             return;
         }
@@ -694,16 +674,9 @@ namespace loader {
         }
     }
 
-    s32 extraHeap()
+    bool hasExtra()
     {
-        for (u32 i = 0; i < s_loadedCount; i++)
-        {
-            if (s_mods[i].image->kind == iface::kKindExtra)
-            {
-                return static_cast<s32>(s_mods[i].heap);
-            }
-        }
-        return -1;
+        return s_loadedCount >= 2u;
     }
 
     void checkScene()

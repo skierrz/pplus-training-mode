@@ -1,15 +1,15 @@
 #pragma once
 
-class CoreApi;
+#include "stub/hook.h"
 
 namespace tm {
 namespace stub {
-    // Hooks gfPadSystem where it has just refreshed the debug pads (once per
-    // main-loop pass) and the game pads (once per game step), and hands each
-    // array to the module's pads callback before anything reads it; and
-    // ipSwitch where it is about to turn a port's pad into a player's
-    // controls, for the module's fighterPad callback. Returns true only if
-    // all three hooks are in place.
-    bool installPadHooks();
+    // gfPadSystem updateSystem/updateGame and ipSwitch::update pad hooks.
+    extern const hook::Site kPadsSystemSite;
+    extern const hook::Site kPadsGameSite;
+    extern const hook::Site kPadsFighterSite;
+    void padsSystemEntry();
+    void padsGameEntry();
+    void padsFighterEntry();
 }
 }

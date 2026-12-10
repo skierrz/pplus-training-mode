@@ -75,7 +75,7 @@ namespace policy {
     // without allocating three gate-input structs on the stub's stack.
     u32 forSceneStart(const gfScene* scene, Placement out[kMaxPlacements])
     {
-        u8* block = dispatch::table().services.settings();
+        u8* block = dispatch::settings();
         replay::ExternalReplayBridge* br = replay::bridgeIn(block);
         DCFlushRange(br, sizeof(*br));
         bool extBridgeArmed = replay::bridgeOfflinePlaybackArmed(block);

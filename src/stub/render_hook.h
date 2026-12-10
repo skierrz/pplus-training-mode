@@ -1,12 +1,11 @@
 #pragma once
 
-class CoreApi;
+#include "stub/hook.h"
 
 namespace tm {
 namespace stub {
-    // Hooks the end of the game's frame drawing. Each call logs scene changes
-    // and runs the main module's render callback, if one is attached. Logs
-    // and leaves the game untouched if the site does not hold the expected code.
-    bool installRenderHook();
+    // End-of-frame render hook: logs scene changes and runs the module render callback.
+    extern const hook::Site kRenderSite;
+    void renderEntry();
 }
 }

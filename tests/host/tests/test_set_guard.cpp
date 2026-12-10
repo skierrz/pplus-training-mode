@@ -22,16 +22,16 @@ namespace {
 
 namespace tm {
 namespace loader {
-    static s32 set_guard_test_extraHeap()
+    static bool set_guard_test_hasExtra()
     {
-        return s_testExtraHeap;
+        return s_testExtraHeap >= 0;
     }
 }
 }
 
-#define extraHeap set_guard_test_extraHeap
+#define hasExtra set_guard_test_hasExtra
 #include "stub/set_guard.cpp"
-#undef extraHeap
+#undef hasExtra
 
 namespace {
     using namespace tm;
