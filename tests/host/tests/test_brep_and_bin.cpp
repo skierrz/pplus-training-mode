@@ -258,9 +258,28 @@ TEST(brep_and_bin, bin_container_crc_lz11_pr05_meta_and_npr_skip)
     CHECK(replay::binLz11Decompress(kLz11, sizeof(kLz11), lzOut, sizeof(lzOut), lzOutLen));
     CHECK_EQ(18u, lzOutLen);
     for (u32 i = 0u; i < 18u; i++) CHECK_EQ(static_cast<u8>('X'), lzOut[i]);
-    // Reject truncated/OOB LZ11.
+    // Reject truncated/OOB LZ11 and P0 #2 regressions (lzSize == 0 extended-size bypass & short CRC underflow).
     CHECK(!replay::binLz11Decompress(kLz11, 5u, lzOut, sizeof(lzOut), lzOutLen));
     CHECK(!replay::binLz11Decompress(kLz11, sizeof(kLz11), lzOut, 10u, lzOutLen));
+    {
+        u8 badExt[0x30];
+        memset(badExt, 0, sizeof(badExt));
+        badExt[0x15] = 2u;
+        badExt[0x17] = 0xDBu;
+        writeBe32(badExt + 0x18u, replay::kBinMinDecompLen);
+        writeBe32(badExt + 0x1Cu, 0x10u);
+        badExt[0x20] = 0x11u; // LZ11 magic with 24-bit lzSize == 0 and extended 32-bit size > decompLen
+        writeLe32(badExt + 0x24u, 0x00100000u);
+        replay::BinHeaderInfo badHdr;
+        CHECK(!replay::binParseOuterHeader(badExt, sizeof(badExt), badHdr));
+
+        // Short buffer (< kBinOuterHdrSize) must never underflow unsigned fileSize - kBinOuterHdrSize.
+        replay::BinHeaderInfo dummyHdr;
+        memset(&dummyHdr, 0, sizeof(dummyHdr));
+        dummyHdr.compLen = 16u;
+        CHECK(!replay::binVerifyOuterCrc(badExt, 0u, dummyHdr));
+        CHECK(!replay::binVerifyOuterCrc(badExt, replay::kBinOuterHdrSize - 1u, dummyHdr));
+    }
 
     // File type & subdir helpers.
     static const u8 kNpr[8] = {'B', 'B', 'N', 'P', 'R', 0x00, 0x0D, 0x0A};
@@ -563,4 +582,120 @@ TEST(brep_and_bin, info_setp_json_tasks_and_sd_brep_bridge)
     CHECK_EQ(1u, core.modal.desyncIgnored);
     game::replayDesyncTrigger(core, 600u);
     CHECK_EQ(0u, core.modal.desyncOpen);
+}
+
+TEST(brep_and_bin, frms_3p_4p_120f_buffers_and_adversarial_fuzz)
+{
+    // Verify full 120-frame 3P (23,528 B) and 4P (31,208 B) FRMS chunks fit within the 32 KiB
+    // runtime raw buffer and decode cleanly across delta-XOR frames.
+    static const u8 kPortMasks[2] = {0x07u, 0x0Fu};
+    static const u32 kPortCounts[2] = {3u, 4u};
+    static u8 s_raw[32768];
+    static u8 s_pads[120 * 4 * 64];
+    static u32 s_crcs[120];
+    for (int m = 0; m < 2; m++)
+    {
+        const u32 nFrames = 120u;
+        const u32 nPorts = kPortCounts[m];
+        const u32 rawSize = 8u + nFrames * (nPorts * 64u + 4u);
+        CHECK(rawSize <= 32768u);
+        memset(s_raw, 0, rawSize);
+        writeLe32(s_raw + 0u, 240u);
+        writeLe16(s_raw + 4u, static_cast<u16>(nFrames));
+        s_raw[6] = kPortMasks[m];
+        for (u32 pi = 0u; pi < nPorts; pi++)
+        {
+            u8* pBase = s_raw + 8u + pi * nFrames * 64u;
+            pBase[0x02] = static_cast<u8>(1u << pi); // frame 0 button bit
+            pBase[64u + 0x02] = 0x08u;               // frame 1 XOR delta
+        }
+        u32 crcOff = 8u + nPorts * nFrames * 64u;
+        writeLe32(s_raw + crcOff + (nFrames - 1u) * 4u, 0xCAFEBABEu);
+        brep::FrmsHeader hdr;
+        CHECK(brep::decodeFrmsChunk(s_raw, rawSize, hdr, s_pads, nFrames, s_crcs));
+        CHECK_EQ(240u, hdr.firstFrame);
+        CHECK_EQ(nFrames, static_cast<u32>(hdr.count));
+        CHECK_EQ(0xCAFEBABEu, s_crcs[nFrames - 1u]);
+        // Frame 1 port 2 should have (1<<2) ^ 0x08 = 0x0C.
+        CHECK_EQ(0x0Cu, s_pads[(1u * 4u + 2u) * 64u + 0x02u]);
+        if (nPorts == 3u)
+        {
+            CHECK_EQ(0xFFu, s_pads[3u * 64u + 0x38u]);
+        }
+    }
+
+    // Adversarial fuzz over .bin outer header, LZ11, metadata, and .brep inflate/JSON/FRMS/SetupKey.
+    u32 rng = 0xB5E9A11Fu;
+    brep::InflateWork work;
+    u8 inBuf[384];
+    u8 outBuf[512];
+    u8 frmsOut[16 * 4 * 64];
+    u32 frmsCrc[16];
+    for (int iter = 0; iter < 256; iter++)
+    {
+        rng ^= rng << 13;
+        rng ^= rng >> 17;
+        rng ^= rng << 5;
+        u32 len = rng % sizeof(inBuf);
+        for (u32 i = 0u; i < len; i++)
+        {
+            rng = rng * 1664525u + 1013904223u;
+            inBuf[i] = static_cast<u8>(rng >> 24);
+        }
+        // Bias some iterations toward valid magic prefixes so deep parser paths get hammered.
+        if ((iter & 3) == 0 && len >= 40u)
+        {
+            inBuf[0x15] = 2u;
+            inBuf[0x16] = static_cast<u8>(iter & 3);
+            inBuf[0x17] = 0xDBu;
+            inBuf[0x20] = 0x11u;
+        }
+        else if ((iter & 3) == 1 && len >= 6u)
+        {
+            inBuf[0] = 0x78u;
+            inBuf[1] = 0x9Cu;
+        }
+        else if ((iter & 3) == 2 && len >= 2u)
+        {
+            inBuf[0] = '{';
+            inBuf[len - 1u] = '}';
+        }
+
+        replay::BinHeaderInfo bhdr;
+        if (replay::binParseOuterHeader(inBuf, len, bhdr))
+        {
+            CHECK(bhdr.compLen > 0u && bhdr.compLen < replay::kBinMaxCompLen);
+            CHECK(bhdr.decompLen >= replay::kBinMinDecompLen && bhdr.decompLen <= replay::kBinMaxDecompLen);
+            (void)replay::binVerifyOuterCrc(inBuf, len, bhdr);
+        }
+        u32 decLen = 0u;
+        if (replay::binLz11Decompress(inBuf, len, outBuf, sizeof(outBuf), decLen))
+        {
+            CHECK(decLen > 0u && decLen <= sizeof(outBuf));
+            replay::BinMeta bmeta;
+            (void)replay::binParseDecompressedMeta(outBuf, decLen, bmeta);
+        }
+        u32 infLen = 0u;
+        if (brep::zlibInflate(inBuf, len, outBuf, sizeof(outBuf), &work, infLen))
+        {
+            CHECK(infLen <= sizeof(outBuf));
+        }
+        brep::InfoMeta imeta;
+        (void)brep::parseInfoJson(reinterpret_cast<const char*>(inBuf), len, imeta);
+        brep::SetpData sdata;
+        (void)brep::parseSetpJson(reinterpret_cast<const char*>(inBuf), len, sdata);
+        TaskWalkAccum acc;
+        memset(&acc, 0, sizeof(acc));
+        (void)brep::walkSetpTasks(reinterpret_cast<const char*>(inBuf), len, onTestTask, onTestListEnd, &acc);
+        brep::FrmsHeader fhdr;
+        if (brep::decodeFrmsChunk(inBuf, len, fhdr, frmsOut, 16u, frmsCrc))
+        {
+            CHECK(fhdr.count <= 16u);
+        }
+        brep::SetupKeyInfo ski;
+        (void)brep::parseSetupKey(inBuf, len, 81u, ski);
+        brep::CodeMenuLine lines[8];
+        const u32 slotAddrs[4] = {0u, 0u, 0u, 0u};
+        CHECK(brep::scanCodeMenuLines(inBuf, 0x804E0000u, len, slotAddrs, lines, 8u) <= 8u);
+    }
 }

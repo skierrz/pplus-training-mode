@@ -761,3 +761,53 @@ TEST(replay_takeover, watch_paused_step_one_frame_dpad_left_retry_and_opp_order)
              static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port)));
     CHECK_EQ(0, port);
 }
+
+TEST(replay_takeover, sparse_ports_and_4p_savestate_retry_gate)
+{
+    // Non-contiguous 2P replay on P1 + P3 (mask 0x05) and P2 + P4 (mask 0x0A).
+    CHECK_EQ(0u, game::replayFirstOccupiedPort(0x05u, 2));
+    CHECK_EQ(1u, game::replayFirstOccupiedPort(0x0Au, 2));
+    CHECK_EQ(2u, game::replayStepOccupiedPort(0u, 0x05u, 1, 2));
+    CHECK_EQ(0u, game::replayStepOccupiedPort(2u, 0x05u, 1, 2));
+    CHECK_EQ(2u, game::replayStepOccupiedPort(0u, 0x05u, -1, 2));
+    CHECK_EQ(1u, game::replayStepOccupiedPort(0u, 0x0Au, 1, 2)); // unoccupied P1 snaps to P2
+    CHECK_EQ(3u, game::replayStepOccupiedPort(1u, 0x0Au, 1, 2));
+    CHECK_EQ(1u, game::replayStepOccupiedPort(3u, 0x0Au, -1, 2));
+
+    game::ReplayTakeoverCore core;
+    game::replayCoreReset(core, true, game::kReplaySrcSdBrep);
+    core.armedPlayer = 0u; // P1 is unoccupied in P2+P4 (0x0A)
+    u32 btns[game::kReplayMaxPorts];
+    bool conn[game::kReplayMaxPorts];
+    memset(btns, 0, sizeof(btns));
+    memset(conn, 0, sizeof(conn));
+    conn[0] = true;
+    int target = -1, port = -1;
+
+    // Pressing A in P2+P4 snaps unoccupied armedPlayer=0 to P2 (index 1).
+    btns[0] = 0x0100u;
+    CHECK_EQ(static_cast<int>(game::kReplayActTakeover),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port, NULL, 0x0Au)));
+    CHECK_EQ(1, target);
+    btns[0] = 0u;
+    (void)game::replayPollChords(core, btns, conn, 2, target, port, NULL, 0x0Au);
+
+    // L+R+Y targets P4 (index 3) even though fighterCount == 2!
+    btns[0] = game::kReplayChordHold | game::kReplayChordP4;
+    CHECK_EQ(static_cast<int>(game::kReplayActTakeover),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port, NULL, 0x0Au)));
+    CHECK_EQ(3, target);
+    btns[0] = game::kReplayChordHold;
+    (void)game::replayPollChords(core, btns, conn, 2, target, port, NULL, 0x0Au);
+
+    // L+R+X (P3) is rejected when P3 is absent in 0x0A.
+    btns[0] = game::kReplayChordHold | game::kReplayChordP3;
+    CHECK_EQ(static_cast<int>(game::kReplayActNone),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port, NULL, 0x0Au)));
+
+    // Savestate Retry gate: allowed in 2P/3P, blocked in 4P.
+    CHECK(game::replayCoreActivate(core, 1, 0, game::kReplayOppLabCpu, 300u, 2));
+    CHECK(game::replaySavestateAllowed(core, 2));
+    CHECK(game::replaySavestateAllowed(core, 3));
+    CHECK(!game::replaySavestateAllowed(core, 4));
+}
