@@ -70,5 +70,23 @@ namespace cpu {
     // those the load restored in aiMgr.
     void driverSaved(int which = 0);
     void driverLoaded(int which = 0);
+
+    // Pure host-testable helper: drops a human fighter off the angel platform
+    // (kStatusRebirth = 0xBE) when stick and non-tap-jump buttons are neutral.
+    static inline bool applyHumanRespawnDrop(bool enabled, int status, u32 frame, const Frame& produced, Frame& out)
+    {
+        if (!enabled || status != 0xBE)
+        {
+            return false;
+        }
+        if ((produced.buttons & ~static_cast<u32>(button::kFlickJump)) != 0u
+            || produced.x <= -0.28f || produced.x >= 0.28f || produced.y <= -0.28f || produced.y >= 0.28f)
+        {
+            return false;
+        }
+        out = produced;
+        out.y = (frame & 1u) != 0u ? -1.0f : 0.0f;
+        return true;
+    }
 }
 }

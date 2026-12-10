@@ -359,7 +359,7 @@ namespace extra {
                         tmStartHold(st, kTmKindLCancel, kTmOutcomeEarly, static_cast<s16>(-early), 1.0f, kTmColAmber,
                                     kTmHoldFrames, 0);
                     }
-                    else if (in.autoLCancel == 0)
+                    else
                     {
                         tmStartHold(st, kTmKindLCancel, kTmOutcomeMiss, 0, 1.0f, kTmColRed, kTmHoldFrames, 0);
                     }

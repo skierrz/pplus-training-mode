@@ -581,8 +581,8 @@ TEST(settings_reset, reset_settings_option_resets_single_row_and_preserves_sibli
     memset(scratchBefore, 0x6B, sizeof(scratchBefore));
     memcpy(ui::menuScratch(), scratchBefore, sizeof(scratchBefore));
 
-    CHECK(!main::resetSettingsOption(ui::pages::P_GENERAL, 8));    // Brawl Training (kKindFunc)
-    CHECK(!main::resetSettingsOption(ui::pages::P_GENERAL, 10));   // Return to Mode Select (kKindFunc)
+    CHECK(!main::resetSettingsOption(ui::pages::P_GENERAL, 9));    // Brawl Training (kKindFunc)
+    CHECK(!main::resetSettingsOption(ui::pages::P_GENERAL, 11));   // Return to Mode Select (kKindFunc)
     CHECK(!main::resetSettingsOption(ui::pages::P_DISPLAY, 2));    // DI Display (kFlagScratch)
     CHECK(!main::resetSettingsOption(ui::pages::P_SCENARIOS, 0));  // kFlagScratch
     CHECK(!main::resetSettingsOption(ui::pages::P_FRAME_EDITOR, 0));

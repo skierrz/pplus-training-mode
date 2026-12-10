@@ -1206,7 +1206,7 @@ TEST(timing_meter, jumpsquat_frame1_auto_lcancel_and_agt_not_miss)
     tmStepSlot(st, js4);
     CHECK_EQ(4, static_cast<int>(st.wdSquatFrames));
 
-    // 2. Auto L-Cancel rule suppresses RED MISS when landing unpressed.
+    // 2. Auto L-Cancel rule still flashes RED MISS on the L-Cancel Timing Bar when landing unpressed.
     tmResetSlot(st);
     TimingStepInput alc1 = makeInput(40, game::kStatusAttackAir, game::kStatusFall, kTmModeLCancel);
     alc1.autoLCancel = 1;
@@ -1217,8 +1217,9 @@ TEST(timing_meter, jumpsquat_frame1_auto_lcancel_and_agt_not_miss)
     alc2.autoLCancel = 1;
     addEv(alc2, game::kStatusLandingAttackAir, game::kStatusAttackAir, 0);
     tmStepSlot(st, alc2);
-    CHECK_EQ(static_cast<int>(kTmPhaseHidden), static_cast<int>(st.view.phase));
-    CHECK_EQ(0u, st.eventCount);
+    CHECK_EQ(static_cast<int>(kTmPhaseHold), static_cast<int>(st.view.phase));
+    CHECK_EQ(static_cast<int>(kTmOutcomeMiss), static_cast<int>(st.lastOutcome));
+    CHECK_EQ(1u, st.eventCount);
 
     // Still shows Early amber if player actively pressed too early with ALC on.
     tmResetSlot(st);

@@ -580,7 +580,7 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
         CHECK(!(lab.options[i].kind == ui::kKindMenu && lab.options[i].max == ui::pages::P_OSD_MENU));
         CHECK(!(lab.options[i].name != NULL && strcmp(lab.options[i].name, "OSD Menu") == 0));
     }
-    REQUIRE(lab.count == 11);
+    REQUIRE(lab.count == 12);
     CHECK(strcmp(lab.options[0].name, "P1 Damage") == 0);
     CHECK(strcmp(lab.options[2].name, "Random % on State Load") == 0);
     CHECK_EQ(static_cast<u16>(offsetof(main::Settings, recording.randomPercent[0])), lab.options[2].offset);
@@ -588,9 +588,11 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(lab.options[6].name, "Move Staling") == 0);
     CHECK(strcmp(lab.options[7].name, "Camera") == 0);
     CHECK((lab.options[7].flags & ui::kFlagTabsOnly) == 0);
-    CHECK((lab.options[8].flags & ui::kFlagTabsOnly) != 0);
+    CHECK(strcmp(lab.options[8].name, "Respawn Auto-Drop") == 0);
+    CHECK((lab.options[8].flags & ui::kFlagTabsOnly) == 0);
     CHECK((lab.options[9].flags & ui::kFlagTabsOnly) != 0);
     CHECK((lab.options[10].flags & ui::kFlagTabsOnly) != 0);
+    CHECK((lab.options[11].flags & ui::kFlagTabsOnly) != 0);
 
     const ui::Page& ctrls = ui::pages::kControls;
     CHECK(strcmp(ctrls.options[0].name, "Frame Advance Button") == 0);
@@ -609,13 +611,15 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK_EQ(1, static_cast<int>(ctrls.options[11].def));
     CHECK(strcmp(ctrls.options[12].name, "Hide Short Replays") == 0);
     CHECK_EQ(1, static_cast<int>(ctrls.options[12].def));
-    CHECK(strcmp(ctrls.options[13].name, "Offline VS Displays") == 0);
+    CHECK(strcmp(ctrls.options[13].name, "Snapback Filter") == 0);
     CHECK_EQ(0, static_cast<int>(ctrls.options[13].def));
-    CHECK(strcmp(ctrls.options[14].name, "Allow P+ Code Menu") == 0);
+    CHECK(strcmp(ctrls.options[14].name, "Offline VS Displays") == 0);
     CHECK_EQ(0, static_cast<int>(ctrls.options[14].def));
-    CHECK_EQ(16, static_cast<int>(ctrls.count));
-    CHECK(strcmp(ctrls.options[15].name, "Reset Data") == 0);
-    CHECK_EQ(ui::pages::P_RESET_DATA, ctrls.options[15].max);
+    CHECK(strcmp(ctrls.options[15].name, "Allow P+ Code Menu") == 0);
+    CHECK_EQ(0, static_cast<int>(ctrls.options[15].def));
+    CHECK_EQ(17, static_cast<int>(ctrls.count));
+    CHECK(strcmp(ctrls.options[16].name, "Reset Data") == 0);
+    CHECK_EQ(ui::pages::P_RESET_DATA, ctrls.options[16].max);
     const ui::Page& resetData = ui::pages::kResetData;
     CHECK_EQ(3, static_cast<int>(resetData.count));
     CHECK(strcmp(resetData.options[0].name, "Reset Settings") == 0);
@@ -1507,19 +1511,19 @@ TEST(lab_menu, rail_hides_tabs_only_utilities_and_clamps_on_live_style_switch)
     ui::MenuInput inDown = {0, 1, 0, 0, false, false, false, false};
     ui::MenuInput noop = {0, 0, 0, 0, false, false, false, false};
 
-    // Draft C (Rail): Lab has 8 visible rows (0..7); rows 8..10 (kFlagTabsOnly) are omitted.
+    // Draft C (Rail): Lab has 9 visible rows (0..8); rows 9..11 (kFlagTabsOnly) are omitted.
     main::settings().controls.menuStyle = main::kMenuStyleRail;
     st.railFocus = false;
     for (int i = 0; i < 15; i++)
     {
         ui::menuStep(menu, st, inDown);
     }
-    CHECK_EQ(7, static_cast<int>(st.cursor[ui::pages::P_GENERAL]));
+    CHECK_EQ(8, static_cast<int>(st.cursor[ui::pages::P_GENERAL]));
     host::canvas::clear();
     ui::menuDraw(menu, st);
     CHECK(!menuCanvasDrew("Offline VS Displays"));
     CHECK(menuCanvasDrew("Move Staling"));
-    CHECK_EQ(7, static_cast<int>(st.cursor[ui::pages::P_GENERAL]));
+    CHECK_EQ(8, static_cast<int>(st.cursor[ui::pages::P_GENERAL]));
 
     // Live switch to Draft A (Tabs): Brawl Training / Return to Mode Select appear (Credits hidden w/o hook).
     main::settings().controls.menuStyle = main::kMenuStyleTabs;
@@ -1527,7 +1531,7 @@ TEST(lab_menu, rail_hides_tabs_only_utilities_and_clamps_on_live_style_switch)
     {
         ui::menuStep(menu, st, inDown);
     }
-    CHECK_EQ(10, static_cast<int>(st.cursor[ui::pages::P_GENERAL]));
+    CHECK_EQ(11, static_cast<int>(st.cursor[ui::pages::P_GENERAL]));
     for (int f = 0; f < 8; f++)
     {
         host::canvas::clear();
@@ -1536,10 +1540,10 @@ TEST(lab_menu, rail_hides_tabs_only_utilities_and_clamps_on_live_style_switch)
     CHECK(menuCanvasDrew("Brawl Training"));
     CHECK(menuCanvasDrew("Return to Mode Select"));
 
-    // Live switch back to Sidebar while row 10 is highlighted: cursor clamps cleanly to row 7.
+    // Live switch back to Sidebar while row 11 is highlighted: cursor clamps cleanly to row 8.
     main::settings().controls.menuStyle = main::kMenuStyleRail;
     ui::menuStep(menu, st, noop);
-    CHECK_EQ(7, static_cast<int>(st.cursor[ui::pages::P_GENERAL]));
+    CHECK_EQ(8, static_cast<int>(st.cursor[ui::pages::P_GENERAL]));
     (void)inUp;
     storage::detach();
 }
@@ -1672,7 +1676,7 @@ TEST(menu, compressed_option_descriptions_decode_all_pages_and_bounds)
                  "Set P1 damage (Left/Right) or press A to reset to 0%.") == 0);
     CHECK(strcmp(extra::optionDesc(ui::pages::P_GENERAL, 4),
                  "Step frame-by-frame (rebind advance button in Controls).") == 0);
-    CHECK(strcmp(extra::optionDesc(ui::pages::P_GENERAL, 8),
+    CHECK(strcmp(extra::optionDesc(ui::pages::P_GENERAL, 9),
                  "Switch directly to Brawl's built-in Training pause menu.") == 0);
     CHECK(strcmp(extra::optionDesc(ui::pages::P_STAGE_CAST, 32),
                  "Show Wolf Flash angle lines, shorten ticks, and sweetspot ring.") == 0);
@@ -2929,7 +2933,7 @@ TEST(lab_menu, commit5_ux_flow_slide_recording_preview_and_drill_rail)
     // Enter Controls > Reset Data -> depth 1, 7f slide; exit via B -> depth 0, 5f slide -> settles at rest.
     const u8 ctrlTopPath[] = {ui::pages::P_CONTROLS};
     REQUIRE(ui::menuJump(menu, st, ctrlTopPath, 1));
-    st.cursor[ui::pages::P_CONTROLS] = 15; // Reset Data
+    st.cursor[ui::pages::P_CONTROLS] = 16; // Reset Data
     ui::menuStep(menu, st, inA);
     CHECK_EQ(1, static_cast<int>(st.depth));
     CHECK_EQ(ui::pages::P_RESET_DATA, ui::currentPage(st));
@@ -3988,7 +3992,7 @@ TEST(lab_menu, master_detail_focus_preview_revert_commit_and_reopen)
     ui::menuReset(menu, st);
     const u8 ctrlSubPath[] = {ui::pages::P_CONTROLS};
     REQUIRE(ui::menuJump(menu, st, ctrlSubPath, 1));
-    st.cursor[ui::pages::P_CONTROLS] = 15; // Reset Data
+    st.cursor[ui::pages::P_CONTROLS] = 16; // Reset Data
     CHECK(ui::menuStep(menu, st, inA));
     CHECK_EQ(1, static_cast<int>(st.depth));
     CHECK_EQ(ui::pages::P_RESET_DATA, ui::currentPage(st));

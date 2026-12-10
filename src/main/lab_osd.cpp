@@ -114,11 +114,15 @@ namespace lab {
         {
             int rate = t.b > 0 ? t.a * 100 / t.b : 0;
             bool isAuto = t.flag == game::kLCancelAuto;
-            gfx::Rgba c = isAuto ? osd::kYellow : (t.flag == game::kLCancelHit ? osd::kGreen : osd::kRed);
-            if (isAuto || t.frame == game::kNoValue)
+            gfx::Rgba c = t.flag == game::kLCancelHit ? osd::kGreen : osd::kRed;
+            if (t.frame == game::kNoValue)
             {
                 m = osd::post(t.player, osd::kIdLCancel, osd::kWhite,
-                              isAuto ? "L-Cancel (%d%%)\nALC Rule On" : "L-Cancel (%d%%)\nMissed", rate);
+                              isAuto ? "L-Cancel (%d%%)\nMissed (Auto)" : "L-Cancel (%d%%)\nMissed", rate);
+            }
+            else if (isAuto)
+            {
+                m = osd::post(t.player, osd::kIdLCancel, osd::kWhite, "L-Cancel (%d%%)\n%d/7 (Auto)", rate, t.frame);
             }
             else
             {

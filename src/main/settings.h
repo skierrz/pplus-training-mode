@@ -109,7 +109,7 @@ namespace main {
         u8 drillSuccessSound; // game::DrillSuccessCue (0 Off, 1 Coin [def], 2 Chime, 3 Confirm, 4 Impact)
         u8 drillMissSound;    // game::DrillMissCue (0 Off, 1 Beep [def], 2 Tick, 3 Buzz)
         u8 hideShortReplays;  // 0: Off; 1: Hide <30s SD replays in SD Replays browser (default On)
-        u8 reserved[1];
+        u8 snapbackFilter;    // 0: Off (default); 1: OEM GameCube stick snapback compensation
     };
 
     enum RewindButton {
@@ -435,7 +435,8 @@ namespace main {
         u8 startOnFirstInput; // 0/1: arm recording until first non-neutral input
         u8 hmnChanceExt[6];  // percent per slot 7-12 (Random; additive inside reserved)
         u8 cpuChanceExt[6];
-        u8 reserved[24];
+        u8 respawnAutoDrop;  // 0: Off (default); 1: Auto-drop P1 off angel platform when neutral
+        u8 reserved[23];
     };
 
     enum { kOverlayGroups = 17 };
@@ -830,6 +831,7 @@ namespace main {
                      tm_settings_replay_takeover_at_35);
     TM_STATIC_ASSERT(offsetof(Settings, controls.hideShortReplays) == block::kHideShortReplaysOffset,
                      tm_settings_hide_short_replays_at_38);
+    TM_STATIC_ASSERT(offsetof(Settings, controls.snapbackFilter) == 39, tm_settings_snapback_filter_at_39);
     TM_STATIC_ASSERT(offsetof(Settings, cpu) == 120, tm_settings_cpu_at_120);
     TM_STATIC_ASSERT(offsetof(Settings, recording.randomPercent) == 184, tm_settings_random_percent_at_184);
     TM_STATIC_ASSERT(offsetof(Settings, recording.hmnMode) == 186, tm_settings_recording_modes_at_186);
@@ -837,6 +839,7 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, recording.startOnFirstInput) == 211, tm_settings_recording_start_on_input_at_211);
     TM_STATIC_ASSERT(offsetof(Settings, recording.hmnChanceExt) == 212, tm_settings_recording_hmn_chance_ext_at_212);
     TM_STATIC_ASSERT(offsetof(Settings, recording.cpuChanceExt) == 218, tm_settings_recording_cpu_chance_ext_at_218);
+    TM_STATIC_ASSERT(offsetof(Settings, recording.respawnAutoDrop) == 224, tm_settings_respawn_auto_drop_at_224);
     TM_STATIC_ASSERT(offsetof(Settings, overlay) == 248, tm_settings_overlay_at_248);
     TM_STATIC_ASSERT(offsetof(Settings, techInvis) == 288, tm_settings_tech_invis_at_288);
     TM_STATIC_ASSERT(offsetof(Settings, characterRng) == 292, tm_settings_character_rng_at_292);

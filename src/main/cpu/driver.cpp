@@ -5,6 +5,7 @@
 #include "main/cpu/nana_throw_core.h"
 #include "main/cpu/view.h"
 #include "main/game/fighters.h"
+#include "main/game/match.h"
 #include "main/savestate/snapshot.h"
 #include "main/settings.h"
 #include "shared/game/heap.h"
@@ -220,6 +221,20 @@ namespace cpu {
         if (s.source == NULL)
         {
             s.lastButtons = 0;
+            if (!who.cpu && main::settings().recording.respawnAutoDrop != 0 && game::matchState().training)
+            {
+                Fighter* rf = fighterOf(who.entryId, false);
+                View rv;
+                if (rf != NULL && readView(rf, rv) && rv.status == game::kStatusRebirth)
+                {
+                    Frame prod, drop;
+                    readFrame(input, prod);
+                    if (applyHumanRespawnDrop(true, rv.status, s.frame, prod, drop))
+                    {
+                        writeFrame(input, drop);
+                    }
+                }
+            }
             return;
         }
         View v;

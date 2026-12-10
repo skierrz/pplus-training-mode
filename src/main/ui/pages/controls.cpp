@@ -177,6 +177,7 @@ namespace pages {
         TM_TOGGLE("Skip Ready... Go!", controls.skipReadyGo, 0, NULL),
         TM_TOGGLE("Replay Takeover", controls.replayTakeover, 1, NULL),
         TM_TOGGLE("Hide Short Replays", controls.hideShortReplays, 1, NULL),
+        TM_TOGGLE("Snapback Filter", controls.snapbackFilter, 0, NULL),
         TM_TOGGLE("Offline VS Displays", general.offlineVersus, 0, NULL),
         TM_TOGGLE("Allow P+ Code Menu", controls.allowCodeMenu, 0, main::extraCodeMenuSync),
         TM_MENU("Reset Data", P_RESET_DATA)

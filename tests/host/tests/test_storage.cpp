@@ -763,7 +763,7 @@ TEST(settings_file, a_controls_area_without_allow_code_menu_reads_blocked_defaul
     const char* newest = header(kFileB)->sequence > header(kFileA)->sequence ? kFileB : kFileA;
     storage::AreaEntry* controls = areaEntry(newest, storage::kAreaControls);
     REQUIRE(controls != NULL);
-    CHECK_EQ(offsetof(main::ControlSettings, reserved), controls->used);
+    CHECK_EQ(sizeof(main::ControlSettings), controls->used);
 
     // Current file preserves allowCodeMenu = 1 across a reboot.
     boot();
@@ -805,8 +805,8 @@ TEST(settings_file, a_controls_area_without_menu_style_defaults_to_rail_c)
     const char* newest = header(kFileB)->sequence > header(kFileA)->sequence ? kFileB : kFileA;
     storage::AreaEntry* controls = areaEntry(newest, storage::kAreaControls);
     REQUIRE(controls != NULL);
-    CHECK_EQ(offsetof(main::ControlSettings, reserved), controls->used);
-    CHECK_EQ(15u, controls->used);
+    CHECK_EQ(sizeof(main::ControlSettings), controls->used);
+    CHECK_EQ(16u, controls->used);
 
     // Current file preserves menuStyle = Top Tabs across a reboot.
     boot();

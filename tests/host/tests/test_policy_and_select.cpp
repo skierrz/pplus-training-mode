@@ -231,19 +231,20 @@ TEST(stage6b_vs, training_mode_policy_unchanged)
 TEST(stage6b_vs, hud_overlays_page_appends_offline_vs_row_and_description)
 {
     const ui::Page& gen = ui::pages::kGeneral;
-    REQUIRE(gen.count == 11);
-    CHECK(strcmp(gen.options[9].name, "Credits") == 0);
-    CHECK(strcmp(gen.options[10].name, "Return to Mode Select") == 0);
+    REQUIRE(gen.count == 12);
+    CHECK(strcmp(gen.options[8].name, "Respawn Auto-Drop") == 0);
+    CHECK(strcmp(gen.options[10].name, "Credits") == 0);
+    CHECK(strcmp(gen.options[11].name, "Return to Mode Select") == 0);
 
     const ui::Page& ctrls = ui::pages::kControls;
-    REQUIRE(ctrls.count == 16);
-    CHECK(strcmp(ctrls.options[13].name, "Offline VS Displays") == 0);
-    CHECK_EQ(static_cast<int>(ui::kKindToggle), static_cast<int>(ctrls.options[13].kind));
-    CHECK_EQ(0, static_cast<int>(ctrls.options[13].def));
-    CHECK_EQ(static_cast<u16>(offsetof(Settings, general.offlineVersus)), ctrls.options[13].offset);
-    CHECK((ctrls.options[13].flags & ui::kFlagTabsOnly) == 0);
+    REQUIRE(ctrls.count == 17);
+    CHECK(strcmp(ctrls.options[14].name, "Offline VS Displays") == 0);
+    CHECK_EQ(static_cast<int>(ui::kKindToggle), static_cast<int>(ctrls.options[14].kind));
+    CHECK_EQ(0, static_cast<int>(ctrls.options[14].def));
+    CHECK_EQ(static_cast<u16>(offsetof(Settings, general.offlineVersus)), ctrls.options[14].offset);
+    CHECK((ctrls.options[14].flags & ui::kFlagTabsOnly) == 0);
 
-    const char* desc = extra::optionDesc(ui::pages::P_CONTROLS, 13);
+    const char* desc = extra::optionDesc(ui::pages::P_CONTROLS, 14);
     REQUIRE(desc != NULL);
     CHECK(desc[0] != '\0');
 }
