@@ -386,12 +386,13 @@ const PPLUS_CODECS = (function () {
       ["moveStaling", 10, "B", 1], ["diDisplay", 11, "B", 1], ["playerInfiniteShields", 12, "B", 1],
       ["offlineVersus", 13, "B", 1], ["actionLog", 14, "B", 1], ["comboCounter", 15, "B", 1],
     ]},
-    { id: 2, name: "controls", gen: 1, used: 14, fields: [
+    { id: 2, name: "controls", gen: 1, used: 16, fields: [
       ["advanceButton", 0, "B", 1], ["advanceDelay", 1, "B", 1], ["startOpensMenu", 2, "B", 1],
       ["dpadLeft", 3, "B", 1], ["dpadRight", 4, "B", 1], ["decrementButton", 5, "B", 1],
       ["dpadUp", 6, "B", 1], ["dpadDown", 7, "B", 1], ["allowCodeMenu", 8, "B", 1],
       ["menuStyle", 9, "B", 1], ["skipReadyGo", 10, "B", 1], ["replayTakeover", 11, "B", 1],
       ["drillSuccessSound", 12, "B", 1], ["drillMissSound", 13, "B", 1],
+      ["hideShortReplays", 14, "B", 1], ["snapbackFilter", 15, "B", 1],
     ]},
     { id: 3, name: "display", gen: 1, used: 16, fields: [
       ["debugOverlay", 0, "B", 1], ["hud", 1, "B", 1], ["hitboxes", 2, "B", 1], ["models", 3, "B", 1],
@@ -429,12 +430,13 @@ const PPLUS_CODECS = (function () {
       ["multiReversal", 49, "B", 1], ["revSlot2Action", 50, "B", 4], ["revSlot2Delay", 54, "B", 4],
       ["revSlot2Weight", 58, "B", 4], ["techTrackerOsd", 62, "B", 1], ["shieldTiming", 63, "B", 1],
     ]},
-    { id: 8, name: "recording", gen: 1, used: 40, fields: [
+    { id: 8, name: "recording", gen: 1, used: 42, fields: [
       ["randomPercent", 0, "B", 2], ["hmnMode", 2, "B", 1], ["hmnSlot", 3, "B", 1], ["cpuMode", 4, "B", 1],
       ["cpuSlot", 5, "B", 1], ["mirrored", 6, "B", 1], ["cpuCounter", 7, "B", 1], ["loop", 8, "B", 1],
       ["autoRestore", 9, "B", 1], ["startPaused", 10, "B", 1], ["takeover", 11, "B", 1],
       ["hmnChance", 12, "B", 6], ["cpuChance", 18, "B", 6], ["manageSide", 24, "B", 1], ["manageSlot", 25, "B", 1],
       ["manageCopyTo", 26, "B", 1], ["startOnFirstInput", 27, "B", 1], ["hmnChanceExt", 28, "B", 6], ["cpuChanceExt", 34, "B", 6],
+      ["respawnAutoDrop", 40, "B", 1], ["savestateRng", 41, "B", 1],
     ]},
     { id: 9, name: "overlay_hmn", gen: 1, used: 18, fields: [["preset", 0, "B", 1], ["groups", 1, "B", 17]] },
     { id: 10, name: "overlay_cpu", gen: 1, used: 18, fields: [["preset", 0, "B", 1], ["groups", 1, "B", 17]] },
