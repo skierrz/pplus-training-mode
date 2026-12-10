@@ -703,17 +703,33 @@ def run_strict_savestate_lle_storm(rel, cpu_core=5):
             # Trigger Zelda Down-B transform to Sheik (m_activeInstanceIndex == 1):
             # 1) Verify mid-transform Down-B refuses cleanly both pre-swap (0x115)
             #    and post-swap during Sheik materialization (0x11E).
+            def _p1_status_uncached():
+                en = CT.Game(emu).entry(0)
+                act = en["active"]
+                ft = en["fighters"][act] if 0 <= act < 4 else 0
+                if not emu.is_ram(ft):
+                    return -1
+                acc = emu.u32(ft + 0x60)
+                if not emu.is_ram(acc):
+                    return -1
+                enum_ptr = emu.u32(acc + 0xD8)
+                if not emu.is_ram(enum_ptr):
+                    return -1
+                sm = emu.u32(enum_ptr + 0x70)
+                return emu.u32(sm + 0x34) if emu.is_ram(sm) else -1
+
             emu.hold(0, stick=(128, 30), buttons=["B"])
             emu.advance(8)
             emu.neutral(0)
             _, mid_err = FS.dpad_load(emu)
             if mid_err != "transformation or Final Smash":
                 raise StrictError(f"strict-savestate-lle-storm: expected mid-transform refusal (0x115), got {mid_err!r}")
-            emu.advance(32)
-            _, mat_err = FS.dpad_save(emu)
+            emu.wait_for("Sheik 0x11E materialization", lambda: _p1_status_uncached() == 0x11E, 60, every=1)
+            _, mat_err = FS.dpad_load(emu)
             if mat_err != "transformation or Final Smash":
                 raise StrictError(f"strict-savestate-lle-storm: expected materialization refusal (0x11E), got {mat_err!r}")
-            emu.advance(55)
+            emu.wait_for("Sheik steady-state Wait", lambda: _p1_status_uncached() == 0x0, 90, every=2)
+            emu.advance(10)
             # 2) Once steady-state as Sheik (index 1): cross-form Zelda slot MUST refuse cleanly
             #    with "files loaded since the save", while fresh Sheik save + load SUCCEEDS under LLE!
             _, cross_err = FS.dpad_load(emu)
