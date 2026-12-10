@@ -701,24 +701,39 @@ def run_strict_savestate_lle_storm(rel, cpu_core=5):
             if err_z is not None:
                 raise StrictError(f"strict-savestate-lle-storm: Zelda/ICs pre-transform save failed: {err_z}")
             # Trigger Zelda Down-B transform to Sheik (m_activeInstanceIndex == 1):
-            # 1) Verify savestate load refuses cleanly with "transformation or Final Smash" while transformed.
+            # 1) Verify mid-transform Down-B refuses cleanly ("transformation or Final Smash").
             emu.hold(0, stick=(128, 30), buttons=["B"])
-            emu.advance(10)
+            emu.advance(8)
             emu.neutral(0)
+            _, mid_err = FS.dpad_load(emu)
+            if mid_err != "transformation or Final Smash":
+                raise StrictError(f"strict-savestate-lle-storm: expected mid-transform refusal, got {mid_err!r}")
             emu.advance(85)
-            _, ref_err = FS.dpad_load(emu)
-            if ref_err != "transformation or Final Smash":
-                raise StrictError(f"strict-savestate-lle-storm: expected transform refusal as Sheik, got {ref_err!r}")
-            # 2) Transform Sheik -> Zelda (m_activeInstanceIndex == 0):
-            #    verify stale pre-transform slot refuses cleanly ("files loaded since the save")
-            #    after Sheik's module/resource load, then verify a fresh Zelda/ICs save+load works!
+            # 2) Once steady-state as Sheik (index 1): cross-form Zelda slot MUST refuse cleanly
+            #    with "files loaded since the save", while fresh Sheik save + load SUCCEEDS under LLE!
+            _, cross_err = FS.dpad_load(emu)
+            if cross_err != "files loaded since the save":
+                raise StrictError(f"strict-savestate-lle-storm: expected cross-form refusal as Sheik, got {cross_err!r}")
+            slot_sh, err_sh = FS.dpad_save(emu)
+            if err_sh is not None:
+                raise StrictError(f"strict-savestate-lle-storm: steady-state Sheik save failed: {err_sh}")
+            emu.advance(25)
+            gf_sh, lerr_sh = FS.dpad_load(emu)
+            if lerr_sh is not None:
+                raise StrictError(f"strict-savestate-lle-storm: steady-state Sheik restore failed: {lerr_sh}")
+            emu.advance(20)
+            if nav.game_frame(emu) <= gf_sh:
+                raise StrictError("strict-savestate-lle-storm: clock hung after steady-state Sheik restore")
+            # 3) Transform Sheik -> Zelda (m_activeInstanceIndex == 0):
+            #    verify stale Sheik slot refuses cleanly ("files loaded since the save"),
+            #    then verify a fresh Zelda/ICs save+load works!
             emu.hold(0, stick=(128, 30), buttons=["B"])
             emu.advance(10)
             emu.neutral(0)
             emu.advance(110)
             _, stale_err = FS.dpad_load(emu)
             if stale_err != "files loaded since the save":
-                raise StrictError(f"strict-savestate-lle-storm: expected stale-files refusal after Sheik load, got {stale_err!r}")
+                raise StrictError(f"strict-savestate-lle-storm: expected stale-files refusal after Sheik->Zelda, got {stale_err!r}")
             slot_z2, err_z2 = FS.dpad_save(emu)
             if err_z2 is not None:
                 raise StrictError(f"strict-savestate-lle-storm: post-transform Zelda/ICs save failed: {err_z2}")
@@ -729,7 +744,7 @@ def run_strict_savestate_lle_storm(rel, cpu_core=5):
             emu.advance(25)
             if nav.game_frame(emu) <= gf_z:
                 raise StrictError("strict-savestate-lle-storm: clock hung after Zelda/Sheik restore")
-            print(f"  Zelda -> Sheik refusal + stale-files guard + post-transform Zelda/ICs LLE restore OK (slot {slot_z2}, frame {gf_z})")
+            print(f"  Zelda -> Sheik mid-refusal + cross-form guard + steady-state Sheik (slot {slot_sh}) & Zelda (slot {slot_z2}) LLE restore OK")
 
             # Recording capture + playback + Frame-Decrement Rewind (OSDisableInterrupts forgetFrames!) + SD export.
             r = RT.Runner(emu)
