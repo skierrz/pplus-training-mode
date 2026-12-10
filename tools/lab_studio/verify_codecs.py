@@ -43,16 +43,19 @@ def run_node(js_codecs, test_script):
 def main():
     js = extract_js_codecs()
 
-    # 1. Share Code vectors (raw + zero-RLE + multi-area)
+    # 1. Share Code vectors (raw + zero-RLE + multi-area + Area 2/17 latest fields)
     gen_bytes = bytes([0, 45, 1, 0, 1, 10, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1])
+    ctrl_bytes = bytes([1, 2, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 3])  # Area 2 (14 B incl. drillSuccess/MissSound)
+    osdp_bytes = bytes([0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 1, 1, 1, 0x05])  # Area 17 (16 B incl. flags)
     cpu_bytes = bytes([0, 75, 1, 1, 2, 3, 2, 1] + [0] * 56)
     sc_py_1 = tm_cli.encode_share_code_areas([(1, 1, gen_bytes)])
-    sc_py_2 = tm_cli.encode_share_code_areas([(1, 1, gen_bytes), (7, 2, cpu_bytes)])
+    sc_py_2 = tm_cli.encode_share_code_areas([(1, 1, gen_bytes), (2, 1, ctrl_bytes), (7, 2, cpu_bytes), (17, 1, osdp_bytes)])
     sc_py_dec = tm_cli.decode_share_code(sc_py_2["code"])
 
-    # 2. .tmr v2 RLE vector (compiled via tm_cli TAS compiler)
+    # 2. .tmr v2 RLE vector (compiled via tm_cli TAS compiler, with ReplayMoment flag)
     tas_src = "1: A\n10: A + LSTICK(1.0, 0.0)\n5: B + CSTICK(0.0, -1.0)\n"
-    rec_py = tm_cli.compile_tas_script(tas_src, hmn=0x07, cpu=0x13, stage=0x02, slot=1, side="hmn", name="studio-test")
+    rec_py = tm_cli.compile_tas_script(tas_src, hmn=0x07, cpu=0x13, stage=0x41, slot=1, side="hmn", name="studio-test")
+    rec_py["info"]["flags"] = tm_cli.RECORDING_INFO_FLAG_REPLAY_MOMENT
     tmr_bytes = tm_cli.encode_tmr_v2(rec_py)
     tmr_py = tm_cli.parse_tmr(tmr_bytes)
 
@@ -82,6 +85,8 @@ def main():
 
     payload = {
         "genHex": gen_bytes.hex(),
+        "ctrlHex": ctrl_bytes.hex(),
+        "osdpHex": osdp_bytes.hex(),
         "cpuHex": cpu_bytes.hex(),
         "sc2Code": sc_py_2["code"],
         "tmrHex": tmr_bytes.hex(),
@@ -95,9 +100,9 @@ def main():
       for (let i = 0; i < u.length; i++) u[i] = parseInt(h.slice(i*2, i*2+2), 16);
       return u;
     }}
-    const gen = fromHex(inp.genHex), cpu = fromHex(inp.cpuHex);
+    const gen = fromHex(inp.genHex), ctrl = fromHex(inp.ctrlHex), osdp = fromHex(inp.osdpHex), cpu = fromHex(inp.cpuHex);
     const enc1 = PPLUS_CODECS.encodeShareCodeAreas([[1, 1, gen]]);
-    const enc2 = PPLUS_CODECS.encodeShareCodeAreas([[1, 1, gen], [7, 2, cpu]]);
+    const enc2 = PPLUS_CODECS.encodeShareCodeAreas([[1, 1, gen], [2, 1, ctrl], [7, 2, cpu], [17, 1, osdp]]);
     const dec2 = PPLUS_CODECS.decodeShareCode(inp.sc2Code);
     const tmr = PPLUS_CODECS.parseTmr(fromHex(inp.tmrHex));
     const tms = PPLUS_CODECS.parseTms(fromHex(inp.tmsHex));
@@ -105,6 +110,9 @@ def main():
     const atkMd = PPLUS_CODECS.formatAtkdiffMarkdown(atkEntries);
     const atkBc = PPLUS_CODECS.formatAtkdiffBrawlCrate(atkEntries);
     console.log(JSON.stringify({{
+      areaDefs: PPLUS_CODECS.AREA_DEFS.map(a => ({{id: a.id, name: a.name, gen: a.gen, used: a.used, fields: a.fields}})),
+      stageNames: PPLUS_CODECS.STAGE_NAMES,
+      charNames: PPLUS_CODECS.CHARACTER_NAMES,
       enc1Code: enc1.code,
       enc1Crc: enc1.crc16,
       enc2Code: enc2.code,
@@ -112,6 +120,8 @@ def main():
       dec2Areas: dec2.areas.map(a => ({{id: a.id, name: a.name, fields: a.fields}})),
       tmrFormat: tmr.header.format,
       tmrName: tmr.info.name,
+      tmrFromReplay: tmr.info.fromMatchReplay,
+      tmrStageName: PPLUS_CODECS.stageName(tmr.info.stage),
       tmrSlots: tmr.slots.map(s => ({{side: s.side, slot: s.slot, frameCount: s.frameCount, rle: s.rle, firstBtn: s.frames[0][0], lastBtn: s.frames[s.frames.length - 1][0]}})),
       tmsValid: tms.valid,
       tmsHeaderCrc: tms.header.headerCrc,
@@ -124,13 +134,32 @@ def main():
     """
     res = run_node(js, test_js)
 
+    py_areas = [
+        {"id": a["id"], "name": a["name"], "gen": a["gen"], "used": a["used"],
+         "fields": [list(f) for f in a["fields"]]}
+        for a in tm_cli.AREA_DEFS
+    ]
+    py_stages = {str(k): v for k, v in tm_cli.STAGE_NAMES.items()}
+    py_chars = {str(k): v for k, v in tm_cli.CHARACTER_NAMES.items()}
+    dec_by_id = {a["id"]: a["fields"] for a in res["dec2Areas"]}
+    py_dec_by_id = {a["id"]: a["fields"] for a in sc_py_dec["areas"]}
+
     checks = [
+        ("all_19_area_defs_exact_parity", res["areaDefs"] == py_areas),
+        ("all_stage_names_exact_parity", res["stageNames"] == py_stages),
+        ("all_character_names_exact_parity", res["charNames"] == py_chars),
         ("share_single_code_bit_exact", res["enc1Code"] == sc_py_1["code"] and res["enc1Crc"] == sc_py_1["crc16"]),
         ("share_multi_rle_code_bit_exact", res["enc2Code"] == sc_py_2["code"] and res["enc2Rle"] == sc_py_2["compressed"]),
-        ("share_decode_fields_match", res["dec2Areas"][0]["fields"]["playerPercent"] == sc_py_dec["areas"][0]["fields"]["playerPercent"]
-         and res["dec2Areas"][1]["fields"]["percent"] == sc_py_dec["areas"][1]["fields"]["percent"]),
-        ("tmr_v2_rle_decode_match", res["tmrFormat"] == tmr_py["header"]["format"]
+        ("share_decode_fields_match",
+         dec_by_id[1]["playerPercent"] == py_dec_by_id[1]["playerPercent"]
+         and dec_by_id[2]["drillSuccessSound"] == 2 and dec_by_id[2]["drillMissSound"] == 3
+         and dec_by_id[7]["percent"] == py_dec_by_id[7]["percent"]
+         and dec_by_id[17]["flags"] == 0x05),
+        ("tmr_v2_rle_decode_and_replay_flag_match",
+         res["tmrFormat"] == tmr_py["header"]["format"]
          and res["tmrName"] == tmr_py["info"]["name"]
+         and res["tmrFromReplay"] is True and tmr_py["info"]["fromMatchReplay"] is True
+         and res["tmrStageName"] == "Mario Circuit"
          and res["tmrSlots"][0]["frameCount"] == tmr_py["slots"][0]["frameCount"]
          and res["tmrSlots"][0]["firstBtn"] == tmr_py["slots"][0]["frames"][0][0]
          and res["tmrSlots"][0]["lastBtn"] == tmr_py["slots"][0]["frames"][-1][0]),
