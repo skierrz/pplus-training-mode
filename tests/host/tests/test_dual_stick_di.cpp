@@ -412,7 +412,7 @@ TEST(dual_stick_di, settings_layout_menu_row_and_storage_round_trip)
     // Dual-Stick SDI lives inline on P_CPU (row 9); counters live on P_CPU_COUNTERS;
     // Tech Sparkle lives on P_OSD_MENU (row 7); Fighter Tech lives on P_OSD_INDIVIDUAL (row 19).
     const ui::Page& cpuPage = ui::pages::kCpuOptions;
-    REQUIRE(cpuPage.count == 24);
+    REQUIRE(cpuPage.count == 25);
     CHECK(strcmp(cpuPage.options[8].name, "Dual-Stick SDI") == 0);
     CHECK_EQ(ui::kKindToggle, cpuPage.options[8].kind);
     CHECK_EQ(0, cpuPage.options[8].def);
@@ -428,7 +428,7 @@ TEST(dual_stick_di, settings_layout_menu_row_and_storage_round_trip)
     CHECK(strcmp(cntPage.options[9].name, "SHFFL Timing") == 0);
 
     const ui::Page& osdPage = ui::pages::kOsdMenu;
-    REQUIRE(osdPage.count == 11);
+    REQUIRE(osdPage.count == 12);
     CHECK(strcmp(osdPage.options[1].name, "Save to Custom") == 0);
     CHECK(strcmp(osdPage.options[3].name, "Timing OSDs") == 0);
     CHECK(strcmp(osdPage.options[4].name, "Show CPU OSDs") == 0);

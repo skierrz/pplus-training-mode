@@ -461,7 +461,7 @@ TEST(reversals_tech, sd_migration_from_46_byte_cpu_options_and_round_trip)
     // Streamlined CPU & OSD menu placement: Counters & Reversals hosts Shield Timing,
     // Custom Pools, Per-Hit Counters, Adaptive CPU, and SHFFL Timing (Reversal Slots & Auto L-Cancel cut).
     const ui::Page& cpuPage = ui::pages::kCpuOptions;
-    REQUIRE(cpuPage.count == 24);
+    REQUIRE(cpuPage.count == 25);
     CHECK(strcmp(cpuPage.options[2].name, "Random % on State Load") == 0);
     CHECK(strcmp(cpuPage.options[10].name, "Counters & Reversals") == 0);
     CHECK_EQ(static_cast<int>(ui::pages::P_CPU_COUNTERS), static_cast<int>(cpuPage.options[10].max));
@@ -477,7 +477,7 @@ TEST(reversals_tech, sd_migration_from_46_byte_cpu_options_and_round_trip)
     CHECK(strcmp(countersPage.options[9].name, "SHFFL Timing") == 0);
 
     const ui::Page& osdPage = ui::pages::kOsdMenu;
-    REQUIRE(osdPage.count == 11);
+    REQUIRE(osdPage.count == 12);
     CHECK(strcmp(osdPage.options[1].name, "Save to Custom") == 0);
     CHECK(strcmp(osdPage.options[3].name, "Timing OSDs") == 0);
     CHECK_EQ(0, static_cast<int>(osdPage.options[3].def));

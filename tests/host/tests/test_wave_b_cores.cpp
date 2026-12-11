@@ -3,11 +3,18 @@
 //   2. Threat Range 2D Geometry + Proximity & Ledge-Trap Triggers (threat_range_core.h)
 //   3. Warm-Up Playlists + Anti-Crutch Withdrawal (warmup_playlist_core.h)
 //   4. < 4 KiB P+ 3.2.1b Tech Encyclopedia (tech_encyclopedia_core.h)
+#include "extra/curated_isolation_core.h"
 #include "extra/tech_encyclopedia_core.h"
 #include "extra/techchase_defense_core.h"
 #include "extra/threat_range_core.h"
 #include "extra/warmup_playlist_core.h"
+#include "host/fakes.h"
 #include "host/test.h"
+#include "main/settings.h"
+#include "main/ui/osd.h"
+#include "main/ui/pages/pages.h"
+#include "main/ui/pages/scenarios.h"
+#include "shared/per_char_bests.h"
 #include <math.h>
 #include <string.h>
 
@@ -374,6 +381,40 @@ TEST(wave_b, techchase_def_chaser_ai_reaction_delay_and_styles)
         seenMask |= (1u << st.resolvedStyle);
     }
     CHECK_EQ(0x7u, seenMask);
+
+    // 5. DamageFall with hmnActionable==1 must NOT prematurely latch p1ActionableSeen;
+    //    lying flat in DownWait triggers delayed down-tilt attack after reactionDelay.
+    techchaseDefReset(st, 0x33445566u);
+    cfg.chaserStyle = kTcdStyleReactionGrab;
+    cfg.reactionDelay = 14u;
+    techchaseDefStartRep(st);
+    in = makeTcdIn(10, tm::game::kStatusWait, 0.0f, -10.0f);
+    in.stageReady = 1u;
+    techchaseDefStep(st, cfg, in, out); // Stage -> Launch
+    for (int f = 0; f < 30; f++)
+    {
+        in = makeTcdIn(11 + f, tm::game::kStatusDamageFall, 0.0f, -10.0f);
+        in.hmnActionable = 1u; // Brawl reports canAct() == true during DamageFall tumble
+        techchaseDefStep(st, cfg, in, out);
+        CHECK_EQ(kTcdChase, out.phase);
+        CHECK_EQ(0u, st.p1ActionableSeen);
+    }
+    // P1 misses tech -> lies flat in DownWait -> CPU waits 14f reaction delay then swings low attack.
+    for (int f = 0; f < 14; f++)
+    {
+        in = makeTcdIn(41 + f, tm::game::kStatusDownWait, 0.0f, -10.0f);
+        in.hmnActionable = 1u;
+        techchaseDefStep(st, cfg, in, out);
+        CHECK_EQ(kTcdChase, out.phase);
+        CHECK_EQ(0u, st.p1ActionableSeen);
+        CHECK_EQ(kTcdIntentIdle, out.chaser.intent);
+    }
+    in = makeTcdIn(55, tm::game::kStatusDownWait, 0.0f, -10.0f);
+    in.hmnActionable = 1u;
+    techchaseDefStep(st, cfg, in, out);
+    CHECK_EQ(kTcdIntentAttack, out.chaser.intent);
+    CHECK_EQ(static_cast<u32>(kTcdBtnAttack), out.chaser.buttons);
+    CHECK(out.chaser.stickY < -0.5f);
 }
 
 TEST(wave_b, threat_range_2d_bubbles_and_facing_symmetry)
@@ -928,6 +969,100 @@ TEST(wave_b, edge_cases_and_stack_footprint_bounds)
             techchaseDefStep(st, cfg, in, out);
         }
         CHECK_EQ(kTcdIdle, out.phase);
+        CHECK_EQ(1u, st.awaitingManualReset);
+        // Auto-Reset=Off MUST stay in kTcdIdle across subsequent frames even with stageReady=1 until manual reset.
+        for (int f = 0; f < 120; f++)
+        {
+            in = makeTcdIn(260 + f, tm::game::kStatusWait, 0.0f, -10.0f);
+            in.stageReady = 1u;
+            techchaseDefStep(st, cfg, in, out);
+            CHECK_EQ(kTcdIdle, out.phase);
+            CHECK_EQ(0u, out.requestLaunch);
+            CHECK_EQ(0u, out.requestReset);
+        }
+        in = makeTcdIn(400, tm::game::kStatusWait, 0.0f, -10.0f);
+        in.stageReady = 1u;
+        in.manualResetEdge = 1u;
+        techchaseDefStep(st, cfg, in, out);
+        CHECK_EQ(kTcdReset, out.phase);
+        CHECK_EQ(1u, out.requestReset);
+        CHECK_EQ(0u, st.awaitingManualReset);
+
+        // Holding Shield does NOT auto-win against Reaction Grab; CPU can still re-grab!
+        techchaseDefReset(st, 0x55667788u);
+        cfg.autoReset = 1u;
+        cfg.chaserStyle = kTcdStyleReactionGrab;
+        techchaseDefStartRep(st);
+        in = makeTcdIn(500, tm::game::kStatusWait, 0.0f, -6.0f);
+        in.stageReady = 1u;
+        techchaseDefStep(st, cfg, in, out); // Launch
+        in = makeTcdIn(501, tm::game::kStatusPassive, 0.0f, -6.0f);
+        techchaseDefStep(st, cfg, in, out); // Chase
+        in = makeTcdIn(505, tm::game::kStatusGuardOn, 0.0f, -6.0f);
+        techchaseDefStep(st, cfg, in, out);
+        CHECK_EQ(kTcdChase, out.phase);
+        CHECK_EQ(0u, out.completedThisFrame);
+        in = makeTcdIn(506, tm::game::kStatusCapturePulled, 0.0f, -6.0f);
+        techchaseDefStep(st, cfg, in, out);
+        CHECK_EQ(kTcdResult, out.phase);
+        CHECK_EQ(kTcdGradeReGrabbed, st.lastGrade);
+        CHECK_STR("Option", st.panel.rows[1].label);
+
+        // Authentic DamageFly knockdown launch (hitstun > 0) enters Chase without
+        // false-grading Punished during airborne fall or same-frame tech transition,
+        // and grades Escaped Clean once P1 techs and spotdodges on frame 0.
+        techchaseDefReset(st, 0x33445566u);
+        cfg.autoReset = 1u;
+        cfg.chaserStyle = kTcdStyleReactionGrab;
+        techchaseDefStartRep(st);
+        in = makeTcdIn(700, tm::game::kStatusWait, 0.0f, -12.0f);
+        in.stageReady = 1u;
+        techchaseDefStep(st, cfg, in, out); // Stage -> Launch
+        in = makeTcdIn(701, tm::game::kStatusDamageFly, 0.0f, -12.0f);
+        in.hmnHitstun = 20;
+        techchaseDefStep(st, cfg, in, out); // Launch -> Chase (sawPostLaunchTechOrAct == 0)
+        CHECK_EQ(kTcdChase, out.phase);
+        CHECK_EQ(0u, st.sawPostLaunchTechOrAct);
+        in = makeTcdIn(702, tm::game::kStatusDamageFly, 0.0f, -12.0f);
+        in.hmnHitstun = 19;
+        techchaseDefStep(st, cfg, in, out); // still falling in hitstun: NOT Punished!
+        CHECK_EQ(kTcdChase, out.phase);
+        CHECK_EQ(0u, out.completedThisFrame);
+        in = makeTcdIn(705, tm::game::kStatusPassive, 0.0f, -12.0f);
+        in.hmnHitstun = 16; // Brawl leaves raw LA-Basic[56] non-zero when DamageFly enters Passive/Down
+        in.hmnEventCount = 2u;
+        in.hmnEvents[0].status = tm::game::kStatusDamageFly;
+        in.hmnEvents[0].motionKind = -1;
+        in.hmnEvents[1].status = tm::game::kStatusPassive;
+        in.hmnEvents[1].motionKind = -1;
+        techchaseDefStep(st, cfg, in, out); // same-frame [DamageFly, Passive] -> NOT Punished!
+        CHECK_EQ(kTcdChase, out.phase);
+        CHECK_EQ(0u, out.completedThisFrame);
+        CHECK_EQ(1u, st.sawPostLaunchTechOrAct);
+        CHECK_EQ(kTcdOptInPlace, st.activeOption);
+        in = makeTcdIn(725, tm::game::kStatusEscape, 0.0f, -12.0f);
+        in.hmnActionable = 1u;
+        techchaseDefStep(st, cfg, in, out);
+        CHECK_EQ(kTcdResult, out.phase);
+        CHECK_EQ(1u, out.completedThisFrame);
+        CHECK_EQ(kTcdGradeEscapedClean, st.lastGrade);
+        CHECK_EQ(1u, st.streak);
+
+        // Air tumble wiggle-out before touching floor resets cleanly without penalizing streak.
+        techchaseDefReset(st, 0x778899AAu);
+        st.streak = 2u;
+        techchaseDefStartRep(st);
+        in = makeTcdIn(600, tm::game::kStatusWait, 0.0f, -10.0f);
+        in.stageReady = 1u;
+        techchaseDefStep(st, cfg, in, out); // Launch
+        in = makeTcdIn(601, tm::game::kStatusDamageFall, 0.0f, -10.0f);
+        techchaseDefStep(st, cfg, in, out); // Chase (sawPostLaunchTechOrAct == 0)
+        in = makeTcdIn(602, tm::game::kStatusJumpAerial, 0.0f, -10.0f);
+        techchaseDefStep(st, cfg, in, out);
+        CHECK_EQ(kTcdReset, out.phase);
+        CHECK_EQ(1u, out.requestReset);
+        CHECK_EQ(0u, out.completedThisFrame);
+        CHECK_EQ(2u, st.streak);
     }
 
     // 2. Threat Range: Left ledge (ledgeDir = +1), cpuCanAct hold, cooldown vs re-entry.
@@ -1002,6 +1137,85 @@ TEST(wave_b, edge_cases_and_stack_footprint_bounds)
         CHECK_EQ(kCrutchBlindFlow, ac.tier);
         CHECK_EQ(2u, ac.tierChanges); // Full -> Reduced -> Blind, then steady
     }
+}
+
+TEST(wave_b, menu_doors_curated_isolation_pb_slot_and_sanitization)
+{
+    // 1. Settings ABI size unchanged and Wave B fields default strictly to 0 (Sensible Defaults).
+    tm::main::Settings s;
+    tm::main::resetSettings();
+    s = tm::main::settings();
+    CHECK_EQ(728u, sizeof(tm::main::Settings));
+    CHECK_EQ(0u, s.inputViewerOpts.threatRange);
+    CHECK_EQ(0u, s.inputViewerOpts.antiCrutch);
+    CHECK_EQ(0u, s.inputViewerOpts.threatTrigger);
+
+    // Out-of-range Wave B fields clamp cleanly to their max bounds.
+    s.inputViewerOpts.threatRange = 99u;
+    s.inputViewerOpts.antiCrutch = 99u;
+    s.inputViewerOpts.threatTrigger = 99u;
+    tm::main::sanitizeSettings(s);
+    CHECK_EQ(static_cast<u8>(tm::display::kWhoBoth), s.inputViewerOpts.threatRange);
+    CHECK_EQ(static_cast<u8>(tm::main::kAntiCrutchAutoFade), s.inputViewerOpts.antiCrutch);
+    CHECK_EQ(static_cast<u8>(tm::main::kThreatTrigLedgeTrap), s.inputViewerOpts.threatTrigger);
+
+    // Valid Wave B values survive sanitization intact.
+    s.inputViewerOpts.threatRange = static_cast<u8>(tm::display::kWhoBoth);
+    s.inputViewerOpts.antiCrutch = static_cast<u8>(tm::main::kAntiCrutchAutoFade);
+    s.inputViewerOpts.threatTrigger = static_cast<u8>(tm::main::kThreatTrigLedgeTrap);
+    tm::main::sanitizeSettings(s);
+    CHECK_EQ(static_cast<u8>(tm::display::kWhoBoth), s.inputViewerOpts.threatRange);
+    CHECK_EQ(static_cast<u8>(tm::main::kAntiCrutchAutoFade), s.inputViewerOpts.antiCrutch);
+    CHECK_EQ(static_cast<u8>(tm::main::kThreatTrigLedgeTrap), s.inputViewerOpts.threatTrigger);
+
+    // 2. Curated isolation: Layer 2 strips Lab-only threatRange/threatTrigger on curated entry,
+    //    while preserving Home Lab's values and carrying Layer 1 antiCrutch across modes.
+    CuratedIsolationState iso;
+    memset(&iso, 0, sizeof(iso));
+    tm::main::Settings live = s;
+    curatedIsolationEnter(iso, live, kCuratedResetLayer2);
+    CHECK_EQ(0u, live.inputViewerOpts.threatRange);
+    CHECK_EQ(0u, live.inputViewerOpts.threatTrigger);
+    CHECK_EQ(static_cast<u8>(tm::main::kAntiCrutchAutoFade), live.inputViewerOpts.antiCrutch);
+
+    // Toggling antiCrutch Off inside curated propagates back to Home Lab without wiping threatRange/threatTrigger.
+    live.inputViewerOpts.antiCrutch = static_cast<u8>(tm::main::kAntiCrutchOff);
+    curatedIsolationExit(iso, live);
+    CHECK_EQ(static_cast<u8>(tm::main::kAntiCrutchOff), live.inputViewerOpts.antiCrutch);
+    CHECK_EQ(static_cast<u8>(tm::display::kWhoBoth), live.inputViewerOpts.threatRange);
+    CHECK_EQ(static_cast<u8>(tm::main::kThreatTrigLedgeTrap), live.inputViewerOpts.threatTrigger);
+
+    // 3. Dedicated Techchase Defense PB slot (slot 30) distinct from Offense slot (24).
+    CHECK_EQ(30, static_cast<int>(tm::drills::kBestSlotTechchaseDefense));
+    CHECK_EQ(31, static_cast<int>(tm::drills::kBestSlotUsedCount));
+    CHECK_EQ(static_cast<int>(tm::drills::kBestSlotTechchase), tm::drills::scenarioBestSlot(2, 0));
+    CHECK_EQ(static_cast<int>(tm::drills::kBestSlotTechchaseDefense), tm::drills::scenarioBestSlot(2, 1));
+
+    // 4. Exact menu door placements & Sensible Defaults.
+    CHECK(strcmp(tm::ui::pages::kHudOverlays.options[tm::ui::pages::kHudOverlaysThreatRangeRow].name, "Threat Range")
+          == 0);
+    CHECK_EQ(0, static_cast<int>(tm::ui::pages::kHudOverlays.options[tm::ui::pages::kHudOverlaysThreatRangeRow].def));
+    CHECK(strcmp(tm::ui::pages::kOsdMenu.options[11].name, "Fade Aids on Streak") == 0);
+    CHECK_EQ(0, static_cast<int>(tm::ui::pages::kOsdMenu.options[11].def));
+    CHECK(strcmp(tm::ui::pages::kCpuOptions.options[19].name, "Proximity Trigger") == 0);
+    CHECK_EQ(0, static_cast<int>(tm::ui::pages::kCpuOptions.options[19].def));
+    CHECK(strcmp(tm::ui::pages::kGeneral.options[10].name, "Warm-Up Playlist") == 0);
+    CHECK(strcmp(tm::ui::pages::kGeneral.options[11].name, "Tech Guide") == 0);
+
+    // 5. Auto-Fade OSD suppression hides normal OSDs in Blind Flow while keeping kIdAutoFade
+    //    and critical kIdSavestate error/refusal toasts visible.
+    host::fakes::reset();
+    tm::osd::setAutoFadeSuppress(true);
+    tm::osd::post(0, tm::osd::kIdWavedash, tm::osd::kGreen, "Wavedash\n0f");
+    CHECK_EQ(0, host::fakes::osdCount());
+    tm::osd::post(0, tm::osd::kIdAutoFade, tm::osd::kGreen, "Fade Aids\nBlind Flow");
+    CHECK_EQ(1, host::fakes::osdCount());
+    tm::osd::post(0, tm::osd::kIdSavestate, tm::osd::kRed, "Save failed\nout of memory");
+    CHECK_EQ(2, host::fakes::osdCount());
+    tm::osd::setAutoFadeSuppress(false);
+    tm::osd::post(0, tm::osd::kIdWavedash, tm::osd::kGreen, "Wavedash\n0f");
+    CHECK_EQ(3, host::fakes::osdCount());
+    host::fakes::reset();
 }
 
 }

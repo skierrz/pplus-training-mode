@@ -315,6 +315,21 @@ NUMBERS = {
     ("scenario_presets.cpp", "Edge Dist: %du"): ["14"],
     ("drill_lucario_asc_core.h", "Late (+%df)"): ["15"],
     ("drill_lucario_asc_core.h", "Early (-%df)"): ["15"],
+    ("scenario_presets_frame.inl", "%u (Best %u)"): ["99", "999"],
+    ("scenario_presets_frame.inl", "%u (Best 0)"): ["99"],
+    ("techchase_defense_core.h", "%s +%uf"): ["Spotdodge", "12"],
+    ("techchase_defense_core.h", "%u (Best %u)"): ["99", "999"],
+    ("techchase_defense_core.h", "%u"): ["99"],
+    ("study_tools.cpp", "%d of %d"): ["24", "24"],
+    ("study_tools.cpp", "Total: %u %s (%u%% Pass) - %u:%02u"): ["999", "Reps", "100", "9", "59"],
+    ("study_tools.cpp", "%u. %s"): ["4", None],
+    ("study_tools.cpp", "Active - %u/%u Reps"): ["20", "20"],
+    ("study_tools.cpp", "%s - %u/%u (%u%%)"): [None, "20", "20", "100"],
+    ("study_tools.cpp", "Goal: %u Reps - %u:%02u"): ["20", "9", "59"],
+    ("wave_b_lab.cpp", "%u/%u Cleared - %u %s (%u%% Pass)"): ["4", "4", "99", "Reps", "100"],
+    ("wave_b_lab.cpp", "%u/%u"): ["20", "20"],
+    ("wave_b_lab.cpp", "%u/%u %s"): ["4", "4", None],
+    ("wave_b_lab.cpp", "%u:%02u"): ["9", "59"],
 }
 
 
@@ -419,6 +434,17 @@ WORDS = {
     ("drill_hud.cpp", "fcName"): ["Float Cancel", "Hover Cancel", "Dead Man's Float"],
     ("scenario_presets.cpp", "spStr(9 + nextSlot)"): ["Left", "Right", "Top"],
     ("char_drill_spacie_shorten_core.h", "spacieTierName(st.activeTargetTier)"): ["Short", "Mid", "Long", "Full"],
+    ("anti_crutch.cpp", "tierLbl"): ["Full Aids", "Reduced Aids", "Blind Flow"],
+    ("study_tools.cpp", "scopeTxt"): ["Universal P+ Tech", "Character Tech"],
+    ("study_tools.cpp", "techEncCategoryName(cur.category)"): ["Movement", "Defense", "Offense", "Recovery", "Items & Ledge"],
+    ("study_tools.cpp", "sd.title"): ["Crouch Cancel Counter", "Out of Shield Counter", "Reverse Aerial Rush", "Ledgedash Invuln"],
+    ("study_tools.cpp", "repWord"): ["Rep", "Reps"],
+    ("techchase_defense_core.h", "techchaseDefGradeName(grade)"): ["Escaped (Clean)", "Escaped (Tight)", "Re-Grabbed", "Punished"],
+    ("techchase_defense_core.h", "techchaseDefToolName(tool)"): ["Spotdodge", "Airdodge", "Shield", "Attack", "Roll", "Jump", "Dash"],
+    ("techchase_defense_core.h", "techchaseDefOptionName(st.activeOption)"): ["Neutral Getup", "Getup Roll", "Getup Attack", "In-Place", "Roll Right"],
+    ("wave_b_lab.cpp", "nextTitle"): ["Crouch Cancel Counter", "Out of Shield Counter", "Finish"],
+    ("wave_b_lab.cpp", "repWord"): ["Rep", "Reps"],
+    ("wave_b_lab.cpp", "cur->title != NULL ? cur->title : \"Warm-Up\""): ["Crouch Cancel Counter", "Out of Shield Counter", "Warm-Up"],
 }
 
 
@@ -692,6 +718,45 @@ FILE_RULES = {
                       13.0, 108.0, buf=24.0, expand=2),
         _squeeze_rule(lambda l: l.func == "scenarioPresetsDraw" and (not l.calls or l.name == "drawTimingBar"),
                       13.0, 108.0),
+    ],
+    "extra/scenario_presets_frame.inl": [
+        _squeeze_rule(lambda l: l.func == "stepTechchaseDefenseLive" and l.name == "snprintf" and l.arg == 2,
+                      12.0, 108.0, buf=24.0, expand=2),
+    ],
+    "extra/techchase_defense_core.h": [
+        _take_rule(lambda l: l.var == "kNames" and l.func in ("techchaseDefStyleName", "techchaseDefOptionName")),
+        _squeeze_rule(lambda l: l.var == "kNames", 12.0, 108.0, buf=24.0),
+        _squeeze_rule(lambda l: l.name == "snprintf" and l.arg == 2, 12.0, 108.0, buf=24.0, expand=2),
+        _squeeze_rule(lambda l: True, 8.5, 108.0, buf=20.0),
+    ],
+    "extra/threat_range_core.h": [
+        Rule(lambda l: l.var == "kNames", kind="menu-value"),
+    ],
+    "extra/warmup_playlist_core.h": [
+        _squeeze_rule(lambda l: l.var == "kNames", 10.5, 220.0, buf=24.0),
+        _squeeze_rule(lambda l: l.var == "kPresets", 10.5, 222.0, buf=36.0),
+        _squeeze_rule(lambda l: True, 10.5, 222.0, buf=36.0),
+    ],
+    "extra/tech_encyclopedia_core.h": [
+        Rule(lambda l: "kCategoryNames" in l.stmt,
+             emit=lambda c, l: [c.item("squeeze", l, part, scale_for_cap(8.5), 0, 116.0, 0.0)
+                                for part in l.text.split("\0") if part]),
+        Rule(lambda l: "kStrings" in l.stmt,
+             emit=lambda c, l: [
+                 c.item("squeeze", l, part, scale_for_cap(10.5 if (idx % 4) == 0 else 11.5), 0,
+                        202.0 if (idx % 4) == 0 else 268.0, 0.0)
+                 if (idx % 4) in (0, 1)
+                 else c.item("fit", l, part, scale_for_cap(9.5), 0, 268.0 * (3.0 if (idx % 4) == 2 else 4.0), 0.0)
+                 for idx, part in enumerate(l.text.split("\0")) if part]),
+    ],
+    "extra/wave_b_lab.cpp": [
+        _squeeze_rule(lambda l: l.func == "waveBLabDraw2d" and l.name == "drawOutlinedCapCenter",
+                      16.0, 360.0),
+        _squeeze_rule(lambda l: l.func == "waveBLabDraw2d" and l.name == "snprintf" and l.arg == 2
+                      and "Cleared -" in l.text,
+                      9.0, 340.0, buf=48.0, expand=2),
+        _squeeze_rule(lambda l: l.name == "snprintf" and l.arg == 2, 8.5, 240.0, buf=48.0, expand=2),
+        _squeeze_rule(lambda l: True, 8.5, 200.0),
     ],
     "extra/action_log_core.h": [
         _take_rule(lambda l: l.func == "actionLogShortLabel" and l.text == "AttackAir"),

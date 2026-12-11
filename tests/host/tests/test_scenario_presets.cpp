@@ -705,9 +705,9 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     CHECK_EQ(static_cast<int>(kSlideStartStanding), static_cast<int>(clean.slideOffStart));
     CHECK_EQ(static_cast<int>(kEgResetStageSafe), static_cast<int>(clean.edgeguardReset));
 
-    // Lab (kGeneral) has 13 rows (Controls is top-level category 6 of 7).
+    // Lab (kGeneral) has 15 rows (Controls is top-level category 6 of 7).
     const ui::Page& gen = ui::pages::kGeneral;
-    REQUIRE(gen.count == 13);
+    REQUIRE(gen.count == 15);
     CHECK(strcmp(gen.options[6].name, "Move Staling") == 0);
     const ui::Page& disp = ui::pages::kDisplayOptions;
     REQUIRE(disp.count == 13);
@@ -723,12 +723,13 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     CHECK(strcmp(disp.options[12].name, "Debug & Collision") == 0);
     CHECK_EQ(ui::pages::P_DEBUG, disp.options[12].max);
     const ui::Page& hudOvl = ui::pages::kHudOverlays;
-    REQUIRE(hudOvl.count == 9);
+    REQUIRE(hudOvl.count == 10);
     CHECK(strcmp(hudOvl.options[2].name, "Input Timing Bar") == 0);
     CHECK(strcmp(hudOvl.options[3].name, "Movement FX") == 0);
     CHECK(strcmp(hudOvl.options[5].name, "Fighter Bars") == 0);
     CHECK(strcmp(hudOvl.options[6].name, "Ledgedash HUD") == 0);
     CHECK(strcmp(hudOvl.options[8].name, "Fighter-Specific Tech") == 0);
+    CHECK(strcmp(hudOvl.options[9].name, "Threat Range") == 0);
     const ui::Page& bars = ui::pages::kComboMeters;
     REQUIRE(bars.count == 5);
     CHECK(strcmp(bars.options[0].name, "Stun & Hitlag") == 0);

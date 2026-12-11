@@ -276,9 +276,19 @@ TEST(study_tools, menu_doors_hidden_outside_lab_and_route_modal_kinds)
     lab::openShareCodeModal();
     CHECK_EQ(main::kCreditsOpen | (3u << 16), s_lastStudyOp);
 
+    lab::openTechGuideModal();
+    CHECK_EQ(main::kCreditsOpen | (4u << 16), s_lastStudyOp);
+
+    lab::openWarmupModal();
+    CHECK_EQ(main::kCreditsOpen | (5u << 16), s_lastStudyOp);
+
     // Confirm menu doors live at expected indices with kFlagHideWhenDisabled.
     CHECK(strcmp(ui::pages::kGeneral.options[9].name, "Share Setup Code") == 0);
     CHECK((ui::pages::kGeneral.options[9].flags & ui::kFlagHideWhenDisabled) != 0);
+    CHECK(strcmp(ui::pages::kGeneral.options[10].name, "Warm-Up Playlist") == 0);
+    CHECK((ui::pages::kGeneral.options[10].flags & ui::kFlagHideWhenDisabled) != 0);
+    CHECK(strcmp(ui::pages::kGeneral.options[11].name, "Tech Guide") == 0);
+    CHECK((ui::pages::kGeneral.options[11].flags & ui::kFlagHideWhenDisabled) != 0);
     CHECK(strcmp(ui::pages::kDebug.options[12].name, "Move & Kill % Lab") == 0);
     CHECK(strcmp(ui::pages::kDebug.options[13].name, "Attack Stat Editor") == 0);
     CHECK((ui::pages::kDebug.options[12].flags & ui::kFlagHideWhenDisabled) != 0);

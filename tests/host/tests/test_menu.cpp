@@ -580,7 +580,7 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
         CHECK(!(lab.options[i].kind == ui::kKindMenu && lab.options[i].max == ui::pages::P_OSD_MENU));
         CHECK(!(lab.options[i].name != NULL && strcmp(lab.options[i].name, "OSD Menu") == 0));
     }
-    REQUIRE(lab.count == 13);
+    REQUIRE(lab.count == 15);
     CHECK(strcmp(lab.options[0].name, "P1 Damage") == 0);
     CHECK(strcmp(lab.options[2].name, "Savestates") == 0);
     CHECK_EQ(static_cast<int>(ui::kKindMenu), static_cast<int>(lab.options[2].kind));
@@ -603,10 +603,14 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(lab.options[8].name, "Respawn Auto-Drop") == 0);
     CHECK((lab.options[8].flags & ui::kFlagTabsOnly) == 0);
     CHECK(strcmp(lab.options[9].name, "Share Setup Code") == 0);
+    CHECK(strcmp(lab.options[10].name, "Warm-Up Playlist") == 0);
+    CHECK(strcmp(lab.options[11].name, "Tech Guide") == 0);
     CHECK((lab.options[9].flags & ui::kFlagHideWhenDisabled) != 0);
-    CHECK((lab.options[10].flags & ui::kFlagTabsOnly) != 0);
-    CHECK((lab.options[11].flags & ui::kFlagTabsOnly) != 0);
+    CHECK((lab.options[10].flags & ui::kFlagHideWhenDisabled) != 0);
+    CHECK((lab.options[11].flags & ui::kFlagHideWhenDisabled) != 0);
     CHECK((lab.options[12].flags & ui::kFlagTabsOnly) != 0);
+    CHECK((lab.options[13].flags & ui::kFlagTabsOnly) != 0);
+    CHECK((lab.options[14].flags & ui::kFlagTabsOnly) != 0);
 
     const ui::Page& ctrls = ui::pages::kControls;
     CHECK(strcmp(ctrls.options[0].name, "Frame Advance Button") == 0);
@@ -669,13 +673,14 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK_EQ(ui::pages::P_DEBUG, disp.options[12].max);
 
     const ui::Page& ovl = ui::pages::kHudOverlays;
-    REQUIRE(ovl.count == 9);
+    REQUIRE(ovl.count == 10);
     CHECK(strcmp(ovl.options[0].name, "P1 Action Overlays") == 0);
     CHECK(strcmp(ovl.options[2].name, "Input Timing Bar") == 0);
     CHECK(strcmp(ovl.options[3].name, "Movement FX") == 0);
     CHECK(strcmp(ovl.options[5].name, "Fighter Bars") == 0);
     CHECK(strcmp(ovl.options[6].name, "Ledgedash HUD") == 0);
     CHECK(strcmp(ovl.options[8].name, "Fighter-Specific Tech") == 0);
+    CHECK(strcmp(ovl.options[9].name, "Threat Range") == 0);
 
     const ui::Page& bars = ui::pages::kComboMeters;
     REQUIRE(bars.count == 5);
@@ -702,7 +707,7 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(dbg.options[14].name, "Debug Overlay") == 0);
 
     const ui::Page& cpuP = ui::pages::kCpuOptions;
-    REQUIRE(cpuP.count == 24);
+    REQUIRE(cpuP.count == 25);
     CHECK(strcmp(cpuP.options[2].name, "Random % on State Load") == 0);
     CHECK_EQ(static_cast<u16>(offsetof(main::Settings, recording.randomPercent[1])), cpuP.options[2].offset);
     CHECK(strcmp(cpuP.options[3].name, "CPU Behavior") == 0);
@@ -711,13 +716,14 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK_EQ(ui::pages::P_TECH, cpuP.options[11].max);
     CHECK(strcmp(cpuP.options[17].name, "Mash Out") == 0);
     CHECK(strcmp(cpuP.options[18].name, "Grab Release") == 0);
-    CHECK(strcmp(cpuP.options[20].name, "Move CPU") == 0);
-    CHECK(strcmp(cpuP.options[21].name, "Freeze CPU") == 0);
-    CHECK(strcmp(cpuP.options[22].name, "CPU AI") == 0);
-    CHECK(strcmp(cpuP.options[23].name, "Human Controls CPU") == 0);
+    CHECK(strcmp(cpuP.options[19].name, "Proximity Trigger") == 0);
+    CHECK(strcmp(cpuP.options[21].name, "Move CPU") == 0);
+    CHECK(strcmp(cpuP.options[22].name, "Freeze CPU") == 0);
+    CHECK(strcmp(cpuP.options[23].name, "CPU AI") == 0);
+    CHECK(strcmp(cpuP.options[24].name, "Human Controls CPU") == 0);
 
     const ui::Page& osdP = ui::pages::kOsdMenu;
-    REQUIRE(osdP.count == 11);
+    REQUIRE(osdP.count == 12);
     CHECK(strcmp(osdP.options[0].name, "OSD Preset") == 0);
     CHECK(strcmp(osdP.options[1].name, "Save to Custom") == 0);
     CHECK(strcmp(osdP.options[2].name, "Individual OSDs") == 0);
@@ -728,6 +734,7 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(osdP.options[6].name, "OSD Stacking") == 0);
     CHECK(strcmp(osdP.options[8].name, "OSD Style") == 0);
     CHECK(strcmp(osdP.options[10].name, "Fade Over Fighters") == 0);
+    CHECK(strcmp(osdP.options[11].name, "Fade Aids on Streak") == 0);
 
     const ui::Page& osdInd = ui::pages::kOsdIndividual;
     REQUIRE(osdInd.count == 21);
@@ -1550,7 +1557,7 @@ TEST(lab_menu, rail_hides_tabs_only_utilities_and_clamps_on_live_style_switch)
     {
         ui::menuStep(menu, st, inDown);
     }
-    CHECK_EQ(12, static_cast<int>(st.cursor[ui::pages::P_GENERAL]));
+    CHECK_EQ(14, static_cast<int>(st.cursor[ui::pages::P_GENERAL]));
     for (int f = 0; f < 8; f++)
     {
         host::canvas::clear();
@@ -1559,7 +1566,7 @@ TEST(lab_menu, rail_hides_tabs_only_utilities_and_clamps_on_live_style_switch)
     CHECK(menuCanvasDrew("Brawl Training"));
     CHECK(menuCanvasDrew("Return to Mode Select"));
 
-    // Live switch back to Sidebar while row 12 is highlighted: cursor clamps cleanly to row 8.
+    // Live switch back to Sidebar while row 14 is highlighted: cursor clamps cleanly to row 8.
     main::settings().controls.menuStyle = main::kMenuStyleRail;
     ui::menuStep(menu, st, noop);
     CHECK_EQ(8, static_cast<int>(st.cursor[ui::pages::P_GENERAL]));
@@ -1680,14 +1687,14 @@ TEST(menu, compressed_option_descriptions_decode_all_pages_and_bounds)
         CHECK(strlen(d) > 10);
     }
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT), 11u) == NULL);
-    // Curated descriptions table lives at pageId == P_COUNT + 1 (71 entries); P_COUNT + 2 is out of bounds.
-    for (int cd = 0; cd < 71; cd++)
+    // Curated descriptions table lives at pageId == P_COUNT + 1 (74 entries); P_COUNT + 2 is out of bounds.
+    for (int cd = 0; cd < 74; cd++)
     {
         const char* d = extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), static_cast<u8>(cd));
         REQUIRE(d != NULL);
         CHECK(strlen(d) > 10);
     }
-    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 71) == NULL);
+    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 74) == NULL);
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 2), 0) == NULL);
 
     // Exact verbatim spot checks across shared and unique strings.
@@ -1697,7 +1704,7 @@ TEST(menu, compressed_option_descriptions_decode_all_pages_and_bounds)
                  "Step frame-by-frame (rebind advance button in Controls).") == 0);
     CHECK(strcmp(extra::optionDesc(ui::pages::P_GENERAL, 9),
                  "Encode or import compact Lab Setup Share Codes via SD or keypad.") == 0);
-    CHECK(strcmp(extra::optionDesc(ui::pages::P_GENERAL, 10),
+    CHECK(strcmp(extra::optionDesc(ui::pages::P_GENERAL, 12),
                  "Switch directly to Brawl's built-in Training pause menu.") == 0);
     CHECK(strcmp(extra::optionDesc(ui::pages::P_STAGE_CAST, 47),
                  "Configure Olimar Pull colors, maturity, lineup, shuffle, and presets.") == 0);
@@ -2086,7 +2093,7 @@ TEST(lab_menu, stream1_cstick_live_di_aiming_and_display_lab_debug_structure)
 
     // CPU inline DI/SDI has no redundant Custom DI X / Y rows.
     const ui::Page& cpuP2 = ui::pages::kCpuOptions;
-    REQUIRE(cpuP2.count == 24);
+    REQUIRE(cpuP2.count == 25);
     for (int i = 0; i < cpuP2.count; i++)
     {
         CHECK(strcmp(cpuP2.options[i].name, "Custom DI X") != 0);
@@ -2124,7 +2131,7 @@ TEST(lab_menu, stream1_cstick_live_di_aiming_and_display_lab_debug_structure)
         "Movement FX", "Fighter Bars", "Ledgedash HUD", "Fighter-Specific Tech"
     };
     const ui::Page& ovl = ui::pages::kHudOverlays;
-    REQUIRE(ovl.count == 9);
+    REQUIRE(ovl.count == 10);
     int ovlVis = 0;
     for (int i = 0; i < ovl.count; i++)
     {
@@ -3309,7 +3316,7 @@ TEST(lab_menu, sidebar_wrap_detent_ab_only_and_hide_brawl_training)
     st.railFocus = false;
     st.depth = 0;
     st.stack[0] = ui::pages::P_GENERAL;
-    st.cursor[ui::pages::P_GENERAL] = 12;
+    st.cursor[ui::pages::P_GENERAL] = 14;
     CHECK(ui::menuStep(menu, st, neutral));
     for (int f = 0; f < 8; f++)
     {
@@ -4746,7 +4753,7 @@ TEST(lab_menu, playtest_polish_rail_entry_parked_resume_and_dynamic_footers)
 
     const u8 cpuPath[] = {ui::pages::P_CPU};
     REQUIRE(ui::menuJump(menu, st, cpuPath, 1));
-    st.cursor[ui::pages::P_CPU] = 20; // Move CPU
+    st.cursor[ui::pages::P_CPU] = 21; // Move CPU
     main::settings().controls.dpadDown = main::kDownPlaceCpu;
     host::canvas::clear();
     ui::menuDraw(menu, st);

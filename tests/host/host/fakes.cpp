@@ -984,12 +984,18 @@ namespace cpu {
 }
 
 namespace osd {
-    void attach() {}
-    void detach() {}
+    static bool s_autoFadeSuppress = false;
+    void attach() { s_autoFadeSuppress = false; }
+    void detach() { s_autoFadeSuppress = false; }
+    void setAutoFadeSuppress(bool suppress) { s_autoFadeSuppress = suppress; }
 
     // src/main/ui/osd.cpp: the message is kept for the test, not drawn.
     Message* post(int player, int id, gfx::Rgba, const char* format, ...)
     {
+        if (s_autoFadeSuppress && id != kIdAutoFade && id != kIdSavestate)
+        {
+            return NULL;
+        }
         va_list args;
         va_start(args, format);
         vsnprintf(host::fakes::s_osdText, sizeof(host::fakes::s_osdText), format, args);
