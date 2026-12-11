@@ -580,7 +580,7 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
         CHECK(!(lab.options[i].kind == ui::kKindMenu && lab.options[i].max == ui::pages::P_OSD_MENU));
         CHECK(!(lab.options[i].name != NULL && strcmp(lab.options[i].name, "OSD Menu") == 0));
     }
-    REQUIRE(lab.count == 12);
+    REQUIRE(lab.count == 13);
     CHECK(strcmp(lab.options[0].name, "P1 Damage") == 0);
     CHECK(strcmp(lab.options[2].name, "Savestates") == 0);
     CHECK_EQ(static_cast<int>(ui::kKindMenu), static_cast<int>(lab.options[2].kind));
@@ -602,9 +602,11 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK((lab.options[7].flags & ui::kFlagTabsOnly) == 0);
     CHECK(strcmp(lab.options[8].name, "Respawn Auto-Drop") == 0);
     CHECK((lab.options[8].flags & ui::kFlagTabsOnly) == 0);
-    CHECK((lab.options[9].flags & ui::kFlagTabsOnly) != 0);
+    CHECK(strcmp(lab.options[9].name, "Share Setup Code") == 0);
+    CHECK((lab.options[9].flags & ui::kFlagHideWhenDisabled) != 0);
     CHECK((lab.options[10].flags & ui::kFlagTabsOnly) != 0);
     CHECK((lab.options[11].flags & ui::kFlagTabsOnly) != 0);
+    CHECK((lab.options[12].flags & ui::kFlagTabsOnly) != 0);
 
     const ui::Page& ctrls = ui::pages::kControls;
     CHECK(strcmp(ctrls.options[0].name, "Frame Advance Button") == 0);
@@ -680,7 +682,7 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(bars.options[4].name, "Frame Numbers") == 0);
 
     const ui::Page& dbg = ui::pages::kDebug;
-    REQUIRE(dbg.count == 13);
+    REQUIRE(dbg.count == 15);
     CHECK(strcmp(dbg.options[0].name, "Launch-Angle Arrows") == 0);
     CHECK(strcmp(dbg.options[1].name, "Hitbox Heatmap") == 0);
     CHECK(strcmp(dbg.options[3].name, "Grab / Tether Boxes") == 0);
@@ -694,7 +696,9 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK_EQ(ui::pages::P_P1_INFO, dbg.options[10].max);
     CHECK(strcmp(dbg.options[11].name, "CPU Info Display") == 0);
     CHECK_EQ(ui::pages::P_CPU_INFO, dbg.options[11].max);
-    CHECK(strcmp(dbg.options[12].name, "Debug Overlay") == 0);
+    CHECK(strcmp(dbg.options[12].name, "Move & Kill % Lab") == 0);
+    CHECK(strcmp(dbg.options[13].name, "Attack Stat Editor") == 0);
+    CHECK(strcmp(dbg.options[14].name, "Debug Overlay") == 0);
 
     const ui::Page& cpuP = ui::pages::kCpuOptions;
     REQUIRE(cpuP.count == 24);
@@ -1538,13 +1542,13 @@ TEST(lab_menu, rail_hides_tabs_only_utilities_and_clamps_on_live_style_switch)
     CHECK(menuCanvasDrew("Move Staling"));
     CHECK_EQ(8, static_cast<int>(st.cursor[ui::pages::P_GENERAL]));
 
-    // Live switch to Draft A (Tabs): Brawl Training / Return to Mode Select appear (Credits hidden w/o hook).
+    // Live switch to Draft A (Tabs): Brawl Training / Return to Mode Select appear (Share/Credits hidden w/o hook).
     main::settings().controls.menuStyle = main::kMenuStyleTabs;
     for (int i = 0; i < 5; i++)
     {
         ui::menuStep(menu, st, inDown);
     }
-    CHECK_EQ(11, static_cast<int>(st.cursor[ui::pages::P_GENERAL]));
+    CHECK_EQ(12, static_cast<int>(st.cursor[ui::pages::P_GENERAL]));
     for (int f = 0; f < 8; f++)
     {
         host::canvas::clear();
@@ -1553,7 +1557,7 @@ TEST(lab_menu, rail_hides_tabs_only_utilities_and_clamps_on_live_style_switch)
     CHECK(menuCanvasDrew("Brawl Training"));
     CHECK(menuCanvasDrew("Return to Mode Select"));
 
-    // Live switch back to Sidebar while row 11 is highlighted: cursor clamps cleanly to row 8.
+    // Live switch back to Sidebar while row 12 is highlighted: cursor clamps cleanly to row 8.
     main::settings().controls.menuStyle = main::kMenuStyleRail;
     ui::menuStep(menu, st, noop);
     CHECK_EQ(8, static_cast<int>(st.cursor[ui::pages::P_GENERAL]));
@@ -1690,6 +1694,8 @@ TEST(menu, compressed_option_descriptions_decode_all_pages_and_bounds)
     CHECK(strcmp(extra::optionDesc(ui::pages::P_GENERAL, 4),
                  "Step frame-by-frame (rebind advance button in Controls).") == 0);
     CHECK(strcmp(extra::optionDesc(ui::pages::P_GENERAL, 9),
+                 "Encode or import compact Lab Setup Share Codes via SD or keypad.") == 0);
+    CHECK(strcmp(extra::optionDesc(ui::pages::P_GENERAL, 10),
                  "Switch directly to Brawl's built-in Training pause menu.") == 0);
     CHECK(strcmp(extra::optionDesc(ui::pages::P_STAGE_CAST, 32),
                  "Show Wolf Flash angle lines, shorten ticks, and sweetspot ring.") == 0);
@@ -2144,13 +2150,13 @@ TEST(lab_menu, stream1_cstick_live_di_aiming_and_display_lab_debug_structure)
         "Move Script (PSA)", "P1 Info Display", "CPU Info Display"
     };
     const ui::Page& dbg = ui::pages::kDebug;
-    REQUIRE(dbg.count == 13);
+    REQUIRE(dbg.count == 15);
     int dbgVis = 0;
     for (int i = 0; i < dbg.count; i++)
     {
         bool hidden = (dbg.options[i].flags & ui::kFlagHideWhenDisabled) != 0
                       && dbg.options[i].enabled != NULL && !dbg.options[i].enabled();
-        if (!hidden && i < 12) // Row 12 Debug Overlay is telemetry-gated
+        if (!hidden && i < 14) // Rows 12-13 Study modals gated to extra_lab; Row 14 Debug Overlay is telemetry-gated
         {
             REQUIRE(dbgVis < 11);
             CHECK(strcmp(dbg.options[i].name, kExpectedDbg[dbgVis]) == 0);

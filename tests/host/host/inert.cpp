@@ -52,6 +52,22 @@ namespace lab {
     {
         return main::extraCredits(main::kCreditsAvailable) != 0u;
     }
+    void openMoveKbModal()
+    {
+        main::extraCredits(main::kCreditsOpen | (1u << 16));
+    }
+    void openAttackEditorModal()
+    {
+        main::extraCredits(main::kCreditsOpen | (2u << 16));
+    }
+    void openShareCodeModal()
+    {
+        main::extraCredits(main::kCreditsOpen | (3u << 16));
+    }
+    bool studyModalAvailable()
+    {
+        return main::extraCredits(main::kCreditsAvailable | (1u << 16)) != 0u;
+    }
     void exitMatch()
     {
     }
