@@ -385,8 +385,9 @@ $(GEN_DIR)/menu_strings_offs.h $(GEN_DIR)/menu_strings_data.inc: $(GEN_DIR)/.men
 
 SLOT2_RELS := $(EXTRA_REPLAY_REL) $(EXTRA_LAB_REL) $(EXTRA_SCEN_REL) $(EXTRA_DRILLS_REL) $(EXTRA_CHAR_REL)
 # Optional inner-loop filter: SLOT2=extra_lab|extra_scen|extra_drills|extra_char|extra_replay
-# recompiles only the chosen Slot-2 family while reusing existing sibling .rels (building any
-# missing sibling automatically via order-only prerequisites). Default SLOT2=all builds all 9 ELFs.
+# recompiles only the chosen Slot-2 family while reusing existing sibling .rels via
+# $(wildcard ...) parse-time filtering (any missing sibling builds automatically).
+# Default SLOT2=all builds all 9 ELFs; run SLOT2=all after editing main/extra/shared headers.
 SLOT2 ?= all
 ifeq ($(SLOT2),all)
 SLOT2_BUILD_RELS := $(SLOT2_RELS)
@@ -421,6 +422,9 @@ PACK_FAR_CALLS := --far-calls extra --far-calls extra_replay --far-calls extra_l
                   --far-calls extra_scen --far-calls extra_drills --far-calls extra_char
 
 $(BUILT_REL): $(STUB_REL) $(MAIN_REL) $(MENU_REL) $(EXTRA_REL) $(SLOT2_NEED_RELS) $(PACK)
+ifneq ($(SLOT2),all)
+	@echo "note    SLOT2=$(SLOT2): reusing existing sibling Slot-2 .rels (run SLOT2=all before landing)"
+endif
 	@echo "pack    $@"
 	$(Q)$(PYTHON) $(PACK) pack --stub $(STUB_REL) $(MODULES) $(PACK_FAR_CALLS) --stub-budget $(STUB_BUDGET) \
 	    --temp-budget $(TEMP_BUDGET) \

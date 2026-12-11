@@ -14,7 +14,8 @@ Scenarios:
   link-and-luigi   Link Bomb Recovery (ItemEx spawn + Z-drop respawn) and
                    Luigi Misfire Store (LA-Basic[91]/LA-Basic[53] guard + Side-B grade).
   fox-swap-and-zss Fox Side-B Shorten live grade, then mid-match Fighter Swap
-                   to Zero Suit Samus verifying XCHR rebind + CPU ledge-hog.
+                   inside XCHR (Fox -> Ganondorf) verifying charTrainingOnFighterSwap
+                   rebind, followed by ZSS Tether & CPU ledge-hog verification.
   gnw-dual-and-ics Mr. Game & Watch Bucket Brake -> Judge Parity dual-drill switch
                    + live Judge grade, Ice Climbers Handoff -> Belay switch (Nana
                    present), and clean LIFO unload back to baseline.
@@ -58,13 +59,18 @@ def find_extra_char_base(emu):
 
 def find_tmcx(emu):
     base = find_extra_char_base(emu)
-    scan_len = 0x58000
+    scan_len = 0x50000
     chunk = 0x8000
     for off in range(0, scan_len, chunk):
         data = emu.read(base + off, min(chunk, scan_len - off))
-        idx = data.find(MAGIC_TMCX)
-        if idx >= 0 and (idx % 4) == 0:
-            return base + off + idx
+        pos = 0
+        while True:
+            idx = data.find(MAGIC_TMCX, pos)
+            if idx < 0:
+                break
+            if (idx % 4) == 0:
+                return base + off + idx
+            pos = idx + 1
     raise CharTrainingError(f"TMCX debug block not found near XCHR base 0x{base:08x}")
 
 
@@ -221,7 +227,7 @@ def sc_link_and_luigi(t):
     e.advance(35)
     d_lr = read_tmcx(e, tmcx)
     t.check(
-        d_lr["panelValid"] == 1,
+        d_lr["attempts"] >= 1 and d_lr["panelValid"] == 1,
         "luigi-misfire-grade",
         f"attempts={d_lr['attempts']} panelValid={d_lr['panelValid']} val0={d_lr['panelVal0']!r}",
     )
@@ -252,16 +258,30 @@ def sc_fox_swap_and_zss(t):
         f"attempts={df1['attempts']} panelValid={df1['panelValid']} val0={df1['panelVal0']!r}",
     )
 
-    # Open Fighter Swap Mini-CSS inside XCHR (Tab 0 row 7 -> P1 Fighter -> Grid) and verify grid opens cleanly.
+    # Live mid-match Fighter Swap inside XCHR: Fox (0x06, drill 10) -> Ganondorf (0x14, drill 13).
+    # Tab 0 row 7 -> Fighter Swap -> P1 Fighter DRIGHT (Fox -> Ganondorf) -> Apply Swap (row 2 when CPU in standby).
     e.press(0, ["START"], frames=3, after=12)
     e.press(0, ["A"], frames=3, after=8)
     for _ in range(7):
         e.press(0, ["DDOWN"], frames=2, after=5)
-    e.press(0, ["A"], frames=3, after=10)
-    e.press(0, ["A"], frames=3, after=12)
-    e.press(0, ["B"], frames=3, after=8)
-    e.press(0, ["B"], frames=3, after=8)
-    e.press(0, ["START"], frames=3, after=10)
+    e.press(0, ["A"], frames=3, after=10)       # Enter Fighter Swap
+    e.press(0, ["DRIGHT"], frames=3, after=8)   # P1 Fighter: Fox -> Ganondorf
+    e.press(0, ["DDOWN"], frames=2, after=5)    # P1 Costume
+    e.press(0, ["DDOWN"], frames=2, after=5)    # Apply Swap
+    e.press(0, ["A"], frames=3, after=12)       # Apply Swap closes menu and reloads P1
+    e.wait_for(
+        "XCHR live swap Fox -> Ganondorf",
+        lambda: read_tmcx(e, tmcx)["ftKind"] == 0x14 and read_tmcx(e, tmcx)["drillId"] == 13,
+        360,
+        every=4,
+    )
+    e.advance(12)
+    dg = read_tmcx(e, tmcx)
+    t.check(
+        dg["active"] == 1 and dg["ftKind"] == 0x14 and dg["drillId"] == 13 and dg["soloStandby"] == 0,
+        "fox-live-swap-ganon",
+        f"active={dg['active']} ft={dg['ftKind']:#x} drill={dg['drillId']} standby={dg['soloStandby']}",
+    )
 
     # ZSS Tether & Ledge-Hog Survival: CPU hangs on ledge (0x73..0x75) while soloStandby==0.
     tmcx_z = t.enter_drill("zero_suit_samus", "fox", "pokemon_stadium_2")
