@@ -848,12 +848,16 @@ namespace extra {
             }
             if (ss.modules != NULL && game::isRam(ss.modules->m_groundModule) && !ss.modules->m_groundModule->isNull())
             {
-                Vec2f ec = ss.modules->m_groundModule->getCenterPos(0);
-                if (math::isFinitef(ec.m_x) && math::isFinitef(ec.m_y))
+                grCollStatus* cs = ss.modules->m_groundModule->getCollStatus(0);
+                if (game::isRam(cs) && game::isRam(reinterpret_cast<const void*>(game::wordAt(cs, 0x60))))
                 {
-                    in.hasBodyCenter = true;
-                    in.bodyCx = ec.m_x;
-                    in.bodyCy = ec.m_y;
+                    Vec2f ec = ss.modules->m_groundModule->getCenterPos(0);
+                    if (math::isFinitef(ec.m_x) && math::isFinitef(ec.m_y))
+                    {
+                        in.hasBodyCenter = true;
+                        in.bodyCx = ec.m_x;
+                        in.bodyCy = ec.m_y;
+                    }
                 }
             }
             if (in.hitDealt)
@@ -1099,6 +1103,11 @@ namespace extra {
             if (p < 0 || p >= game::kMaxFighters || net->frames[p].crown.kind == kFtoCrownNone
                 || ss.modules == NULL || !game::isRam(ss.modules->m_groundModule)
                 || ss.modules->m_groundModule->isNull())
+            {
+                continue;
+            }
+            grCollStatus* cs = ss.modules->m_groundModule->getCollStatus(0);
+            if (!game::isRam(cs) || !game::isRam(reinterpret_cast<const void*>(game::wordAt(cs, 0x60))))
             {
                 continue;
             }

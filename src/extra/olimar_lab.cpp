@@ -52,9 +52,11 @@ namespace extra {
             bool startSwapPending;
             bool rebirthPending;
             bool shufflePending;
+            bool hasShuffleMaturity;
             u8 rebirthFrames;
             u8 initFrames;
             OlimarLineupSpec shuffleSpec;
+            s8 shuffleMaturity[4];
             OlimarPendingLatch pendingPreset;
         };
 
@@ -84,9 +86,14 @@ namespace extra {
             ps.startSwapPending = false;
             ps.rebirthPending = false;
             ps.shufflePending = false;
+            ps.hasShuffleMaturity = false;
             ps.rebirthFrames = 0;
             ps.initFrames = 0;
             memset(&ps.shuffleSpec, 0, sizeof(ps.shuffleSpec));
+            for (int i = 0; i < 4; i++)
+            {
+                ps.shuffleMaturity[i] = -1;
+            }
             ps.pendingPreset.clear();
         }
 
@@ -563,6 +570,58 @@ namespace extra {
             }
         }
 
+        bool applyShuffleMaturity(Fighter* fighter, const soModuleEnumeration* m, const s8 mat[4])
+        {
+            u8* mgr = pikminManager(fighter, m);
+            if (mgr == NULL)
+            {
+                return false;
+            }
+            s32 n = listSize(mgr);
+            if (n > 4)
+            {
+                n = 4;
+            }
+            int applied = 0;
+            for (s32 i = 0; i < n; i++)
+            {
+                s8 target = mat[i];
+                if (target < 0 || target > 2)
+                {
+                    continue;
+                }
+                StageObject* obj = reinterpret_cast<StageObject*>(listElemAt(mgr, i));
+                if (!game::isRam(obj) || !game::isRam(obj->m_moduleAccesser))
+                {
+                    continue;
+                }
+                const soModuleEnumeration* am = obj->m_moduleAccesser->m_enumerationStart;
+                if (!game::isRam(am) || !game::isRam(am->m_workManageModule) || !game::isRam(am->m_visibilityModule))
+                {
+                    continue;
+                }
+                if (game::isRam(am->m_statusModule) && olimarPikminStatusDying(game::fighterStatus(am)))
+                {
+                    continue;
+                }
+                soWorkManageModule* aWork = am->m_workManageModule;
+                soVisibilityModule* aVis = am->m_visibilityModule;
+                if (aWork->getInt(kVarPikminGrowTimer) != 0)
+                {
+                    aWork->setInt(0, kVarPikminGrowTimer);
+                }
+                if (aWork->getInt(kVarPikminMaturity) != static_cast<s32>(target)
+                    || aVis->get(0) != static_cast<s32>(target))
+                {
+                    aWork->setInt(static_cast<s32>(target), kVarPikminMaturity);
+                    aVis->setStatusDefault(0, static_cast<u8>(target), true);
+                    aVis->setDefaultAll();
+                }
+                applied++;
+            }
+            return n >= 4 && applied >= 4;
+        }
+
         bool isFighterInHitlag(const soModuleEnumeration* m)
         {
             if (!game::isRam(m) || !game::isRam(m->m_stopModule))
@@ -860,9 +919,18 @@ namespace extra {
                 }
                 else if (ps.shufflePending)
                 {
-                    if (safeNow)
+                    s32 curN = mgr != NULL ? listSize(mgr) : 0;
+                    if (curN <= 0 && ps.initFrames < 6)
+                    {
+                        ps.initFrames++;
+                    }
+                    else if (safeNow)
                     {
                         applyOlimarLineup(*net, fighter, m, s, ps.shuffleSpec);
+                        if (ps.hasShuffleMaturity)
+                        {
+                            applyShuffleMaturity(fighter, m, ps.shuffleMaturity);
+                        }
                         ps.shufflePending = false;
                         ps.startSwapPending = false;
                         ps.rebirthPending = false;
@@ -924,14 +992,30 @@ namespace extra {
             ps.prevStatus = status;
         }
 
-        // Feature 2: Per-color maturity locks + global Set All.
-        applyOlimarMaturity(m, s);
+        // Feature 2: Per-color maturity locks + global Set All (+ Character Training shuffle maturity).
+        if (playerNo >= 0 && playerNo < game::kMaxFighters && net->players[playerNo].hasShuffleMaturity)
+        {
+            OlimarPlayerState& mps = net->players[playerNo];
+            bool stampedAll = applyShuffleMaturity(fighter, m, mps.shuffleMaturity);
+            bool uniform = (mps.shuffleMaturity[0] == mps.shuffleMaturity[1]
+                            && mps.shuffleMaturity[0] == mps.shuffleMaturity[2]
+                            && mps.shuffleMaturity[0] == mps.shuffleMaturity[3]);
+            // Uniform Leaf/Bud/Flower stays locked; mixed Random stamps once after swap
+            // so throwing/whistling never morphs remaining Pikmin to another slot's maturity.
+            if (!uniform && !mps.shufflePending && stampedAll)
+            {
+                mps.hasShuffleMaturity = false;
+            }
+        }
+        else
+        {
+            applyOlimarMaturity(m, s);
+        }
 #endif
     }
 
     void olimarLabRequestShuffledLineup(int playerNo, const u8 lineup[4], const s8 maturity[4])
     {
-        (void)maturity;
         OlimarNet* const net = s_net;
         if (net == NULL || playerNo < 0 || playerNo >= game::kMaxFighters || lineup == NULL)
         {
@@ -939,10 +1023,18 @@ namespace extra {
         }
         OlimarPlayerState& ps = net->players[playerNo];
         ps.shuffleSpec.count = 4;
+        bool anyMat = false;
         for (int i = 0; i < 4; i++)
         {
             ps.shuffleSpec.colors[i] = static_cast<s8>(lineup[i] < kOliColorCount ? lineup[i] : 0);
+            s8 mv = (maturity != NULL && maturity[i] >= 0 && maturity[i] <= 2) ? maturity[i] : static_cast<s8>(-1);
+            ps.shuffleMaturity[i] = mv;
+            if (mv >= 0)
+            {
+                anyMat = true;
+            }
         }
+        ps.hasShuffleMaturity = anyMat;
         ps.shufflePending = true;
     }
 
