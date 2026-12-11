@@ -220,8 +220,52 @@ namespace storage {
 #pragma dont_inline reset
 #endif
 
+    struct AreaGenUsed {
+        u8 id;
+        u8 gen;
+        u8 used;
+    };
+
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static bool finishSettingsLoad(Settings& s, bool migrateWolf)
+    {
+        bool migrated = false;
+        if (migrateWolf && s.stageOptions.wolfFlashGuide != main::kWolfFlashOff)
+        {
+            s.inputViewerOpts.fighterTechOverlay = 1u;
+            s.stageOptions.wolfFlashGuide = main::kWolfFlashOff;
+            migrated = true;
+        }
+        if (s.osd.timingMeter >= main::kTimingMeterCount)
+        {
+            s.osd.timingMeter = main::kTimingMeterOff;
+            migrated = true;
+        }
+        copySessionFields(s, s_file + kFileCap, false);
+        ui::clampSettings();
+        main::sanitizeSettings(s);
+        s.osd.preset = ui::matchOsdPresetForMask(ui::homeLabOsdMask(s), s.osdPresets);
+        return migrated;
+    }
+
     static bool isSilentForceUpgrade(const SettingsHead* head, const AreaEntry* entries, const AreaStats& stats)
     {
+        static const AreaGenUsed kSilentGrow[] = {
+            {kAreaGeneral, 1, static_cast<u8>(offsetof(main::GeneralSettings, comboCounter))},
+            {kAreaControls, 1, static_cast<u8>(offsetof(main::ControlSettings, drillSuccessSound))},
+            {kAreaOsd, 1, static_cast<u8>(offsetof(main::OsdSettings, colorblindMode))},
+            {kAreaOsd, 1, static_cast<u8>(offsetof(main::OsdSettings, suggestedOsds))},
+            {kAreaOsdPresets, 1, static_cast<u8>(offsetof(main::OsdPresetsSettings, movementFxStyle))},
+            {kAreaOsdPresets, 1, static_cast<u8>(offsetof(main::OsdPresetsSettings, rarOsd))},
+            {kAreaOsdPresets, 1, static_cast<u8>(offsetof(main::OsdPresetsSettings, flags))},
+            {kAreaStageOptions, 1, static_cast<u8>(offsetof(main::StageOptionsSettings, wolfFlashGuide))},
+            {kAreaStageOptions, 1, static_cast<u8>(offsetof(main::StageOptionsSettings, ledgeGrabBox))},
+            {kAreaInputViewer, 1, static_cast<u8>(offsetof(main::InputViewerSettings, moveFrameData))},
+            {kAreaInputViewer, 1, static_cast<u8>(offsetof(main::InputViewerSettings, fighterTechOverlay))},
+            {kAreaComboTrainer, 3, static_cast<u8>(offsetof(main::ComboTrainerSettings, meterNumbers))},
+        };
         u32 mask = 0u;
         u8 silentGrown = 0;
         bool quickOnly = head->areaCount >= 1 && head->areaCount <= 5 && stats.copied == head->areaCount;
@@ -232,26 +276,14 @@ namespace storage {
             u32 bit = id < 32u ? areaBit(id) : 0u;
             if ((mask & bit) == 0u)
             {
-                if ((e.generation == 1
-                     && ((id == kAreaGeneral && e.used == offsetof(main::GeneralSettings, comboCounter))
-                         || (id == kAreaControls && e.used == offsetof(main::ControlSettings, drillSuccessSound))
-                         || (id == kAreaOsd
-                             && (e.used == offsetof(main::OsdSettings, colorblindMode)
-                                 || e.used == offsetof(main::OsdSettings, suggestedOsds)))
-                         || (id == kAreaOsdPresets
-                             && (e.used == offsetof(main::OsdPresetsSettings, movementFxStyle)
-                                 || e.used == offsetof(main::OsdPresetsSettings, rarOsd)
-                                 || e.used == offsetof(main::OsdPresetsSettings, flags)))
-                         || (id == kAreaStageOptions
-                             && (e.used == offsetof(main::StageOptionsSettings, wolfFlashGuide)
-                                 || e.used == offsetof(main::StageOptionsSettings, ledgeGrabBox)))
-                         || (id == kAreaInputViewer
-                             && (e.used == offsetof(main::InputViewerSettings, moveFrameData)
-                                 || e.used == offsetof(main::InputViewerSettings, fighterTechOverlay)))))
-                    || (e.generation == 3 && id == kAreaComboTrainer
-                        && e.used == offsetof(main::ComboTrainerSettings, meterNumbers)))
+                for (u32 k = 0; k < sizeof(kSilentGrow) / sizeof(kSilentGrow[0]); k++)
                 {
-                    silentGrown++;
+                    if (e.id == kSilentGrow[k].id && e.generation == kSilentGrow[k].gen
+                        && e.used == kSilentGrow[k].used)
+                    {
+                        silentGrown++;
+                        break;
+                    }
                 }
             }
             mask |= bit;
@@ -282,6 +314,9 @@ namespace storage {
                                         + ((mask & areaBit(kAreaInputViewer)) != 0u ? 0 : 1));
         return stats.reset == missingNew && (stats.reset > 0 || stats.grown > 0);
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     static void load()
     {
@@ -382,6 +417,14 @@ namespace storage {
         bool preWave1a = false;
         bool preFighterTechOverlay = true;
         u32 areaMask = 0u;
+        static const AreaGenUsed kPreWave1a[] = {
+            {kAreaGeneral, 1, static_cast<u8>(sizeof(main::GeneralSettings))},
+            {kAreaOsd, 1, static_cast<u8>(sizeof(main::OsdSettings))},
+            {kAreaOsdPresets, 1, static_cast<u8>(sizeof(main::OsdPresetsSettings))},
+            {kAreaStageOptions, 1, static_cast<u8>(offsetof(main::StageOptionsSettings, reserved))},
+            {kAreaComboTrainer, 3, static_cast<u8>(sizeof(main::ComboTrainerSettings))},
+            {kAreaInputViewer, 1, static_cast<u8>(offsetof(main::InputViewerSettings, fighterTechOverlay))},
+        };
         for (u16 i = 0; i < head->areaCount; i++)
         {
             const AreaEntry& e = entries[i];
@@ -394,17 +437,15 @@ namespace storage {
             {
                 preFighterTechOverlay = false;
             }
-            if ((e.id == kAreaGeneral && e.generation == 1 && e.used < sizeof(main::GeneralSettings))
-                || (e.id == kAreaOsd && e.generation == 1 && e.used < sizeof(main::OsdSettings))
-                || (e.id == kAreaOsdPresets && e.generation == 1 && e.used < sizeof(main::OsdPresetsSettings))
-                || (e.id == kAreaStageOptions && e.generation == 1
-                    && e.used < offsetof(main::StageOptionsSettings, reserved))
-                || (e.id == kAreaComboTrainer
-                    && (e.generation < 3 || (e.generation == 3 && e.used < sizeof(main::ComboTrainerSettings))))
-                || (e.id == kAreaInputViewer && e.generation == 1
-                    && e.used < offsetof(main::InputViewerSettings, fighterTechOverlay)))
+            for (u32 k = 0; k < sizeof(kPreWave1a) / sizeof(kPreWave1a[0]); k++)
             {
-                preWave1a = true;
+                if (e.id == kPreWave1a[k].id
+                    && (e.generation < kPreWave1a[k].gen
+                        || (e.generation == kPreWave1a[k].gen && e.used < kPreWave1a[k].used)))
+                {
+                    preWave1a = true;
+                    break;
+                }
             }
         }
         if ((head->areaCount > 5 && (areaMask & areaBit(kAreaInputViewer)) == 0u)
@@ -450,25 +491,10 @@ namespace storage {
                 enumMigrated = true;
             }
         }
-        if (preFighterTechOverlay && s.stageOptions.wolfFlashGuide != main::kWolfFlashOff)
+        if (finishSettingsLoad(s, preFighterTechOverlay))
         {
-            s.inputViewerOpts.fighterTechOverlay = 1u;
-            s.stageOptions.wolfFlashGuide = main::kWolfFlashOff;
             enumMigrated = true;
         }
-        // Migrate retired TimingMeterMode values (ActOut=3, Both=4) -> Off BEFORE
-        // ui::clampSettings() can clamp them down to kTimingMeterWavedash (2).
-        if (s.osd.timingMeter >= main::kTimingMeterCount)
-        {
-            s.osd.timingMeter = main::kTimingMeterOff;
-            enumMigrated = true;
-        }
-        copySessionFields(s, s_file + kFileCap, false);
-        ui::clampSettings();
-        main::sanitizeSettings(s);
-        // Losslessly recompute OSD Preset from the 22 saved individual OSD toggle
-        // bytes so pre-Pass-C SD cards align to Off(0)..Defense(3), Custom(4).
-        s.osd.preset = ui::matchOsdPresetForMask(ui::homeLabOsdMask(s), s.osdPresets);
         TM_LOG("storage: settings loaded from %s (save %u, layout %u): %u areas, %u with new fields, %u at defaults, "
                "%u unknown\n",
                kSpec.names[best], h->sequence, head->layout, stats.copied, stats.grown, stats.reset, stats.skipped);
@@ -565,21 +591,7 @@ namespace storage {
                 main::resetSettings();
             }
         }
-        if (s.stageOptions.wolfFlashGuide != main::kWolfFlashOff)
-        {
-            s.inputViewerOpts.fighterTechOverlay = 1u;
-            s.stageOptions.wolfFlashGuide = main::kWolfFlashOff;
-        }
-        // Migrate retired TimingMeterMode values (ActOut=3, Both=4) -> Off BEFORE
-        // ui::clampSettings() can clamp them down to kTimingMeterWavedash (2).
-        if (s.osd.timingMeter >= main::kTimingMeterCount)
-        {
-            s.osd.timingMeter = main::kTimingMeterOff;
-        }
-        copySessionFields(s, s_file + kFileCap, false);
-        ui::clampSettings();
-        main::sanitizeSettings(s);
-        s.osd.preset = ui::matchOsdPresetForMask(ui::homeLabOsdMask(s), s.osdPresets);
+        finishSettingsLoad(s, true);
 
         clearV1();
 

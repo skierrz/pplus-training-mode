@@ -51,6 +51,7 @@
 #include "extra/theme_ini.h"
 #include "extra/timing_meter.h"
 #if TM_E2_HAS_LAB
+#include "extra/hud_draw.h"
 #include "extra/lab_tools.h"
 #include "extra/study_tools.h"
 #include "extra/tms_streamer.h"
@@ -143,7 +144,7 @@ namespace extra2 {
         bool drawTiming = liveTrain && main::settings().osd.timingMeter != main::kTimingMeterOff;
         bool drawCredits = creditsModalVisible();
 #if TM_E2_HAS_LAB
-        drawCredits = drawCredits || studyToolsVisible();
+        drawCredits = drawCredits || studyToolsVisible() || (liveTrain && match.training);
 #endif
         return drawDrill || drawScen || drawRush || drawMeters || drawTiming || drawCredits;
     }
@@ -172,6 +173,12 @@ namespace extra2 {
         }
         if (layer == 1u)
         {
+#if TM_E2_HAS_LAB
+            if (liveTrain && match.training)
+            {
+                drawCpuStatusTag(match, lab::menuOpen());
+            }
+#endif
 #if TM_E2_HAS_SCEN
             if (liveTrain && scenarioPresetsWantsDraw(match))
             {
@@ -678,10 +685,10 @@ namespace extra2 {
         fighterSwapDrawPageOverlay
     };
 
-    // Training-only backing buffer for MenuDescNet (~42.9 KiB) inside the
-    // loaded Slot-2 module's MEM2 .bss (already excluded from savestates by
-    // Slot 2), keeping StockResource and Heaps::Network completely free.
-    static u32 s_menuDescBacking[(48 * 1024) / 4];
+    // Training-only backing buffer for MenuDescNet inside the loaded Slot-2
+    // module's MEM2 .bss (already excluded from savestates by Slot 2), keeping
+    // StockResource and Heaps::Network completely free.
+    static u32 s_menuDescBacking[(52 * 1024) / 4];
 
     static void detach();
 

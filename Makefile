@@ -202,14 +202,17 @@ MENU_SRCS   := $(sort $(call rwildcard,src/menu,*.cpp)) src/main/gfx/draw.cpp sr
 # fallback): General Lab (extra_lab), Curated Scenarios (extra_scen), and
 # Curated Drills/BTT/Item Training (extra_drills).
 EXTRA2_SHARED_CORE_SRCS := src/extra/combo_trainer.cpp src/extra/credits_modal.cpp \
-                           src/extra/fighter_swap.cpp src/extra/ledge_pocket_draw.cpp \
+                           src/extra/fighter_swap.cpp \
+                           src/extra/ledge_pocket_draw.cpp \
                            src/extra/menu_summaries.cpp src/extra/movement_fx.cpp \
                            src/extra/pplus_tech_tracker.cpp src/extra/stage_options.cpp \
                            src/extra/theme_ini.cpp src/extra/timing_meter.cpp
 EXTRA2_CHAR_LAB_SRCS    := src/extra/character_rng.cpp src/extra/fighter_mechanics.cpp \
                            src/extra/olimar_lab.cpp
-EXTRA2_CURATED_SRCS     := src/extra/curated_isolation.cpp src/extra/curated_menu.cpp
-EXTRA2_LAB_CORE_SRCS    := src/extra/attack_editor.cpp src/extra/lab_tools.cpp \
+EXTRA2_CURATED_SRCS     := src/extra/curated_isolation.cpp src/extra/curated_menu.cpp \
+                           src/extra/hud_draw_curated.cpp
+EXTRA2_LAB_CORE_SRCS    := src/extra/attack_editor.cpp src/extra/hud_draw_lab.cpp \
+                           src/extra/lab_tools.cpp \
                            src/extra/move_framedata.cpp src/extra/study_tools.cpp \
                            src/extra/tms_streamer.cpp
 EXTRA2_SCEN_CORE_SRCS   := src/extra/scenario_presets.cpp

@@ -39,11 +39,19 @@ namespace pages {
         return record::popcount12(mask) >= 2;
     }
 
-#define TM_HAS_FN(n)                                                               \
-    static bool hasSlot##n()                                                       \
-    {                                                                              \
-        return record::slotHasInputs(main::settings().recording.manageSide, n);    \
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static bool hasManagedSlot(int n)
+    {
+        return record::slotHasInputs(main::settings().recording.manageSide, n);
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
+#define TM_HAS_FN(n) \
+    static bool hasSlot##n() { return hasManagedSlot(n); }
     TM_HAS_FN(0)
     TM_HAS_FN(1)
     TM_HAS_FN(2)
