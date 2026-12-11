@@ -28,6 +28,7 @@
 #include "extra/challenge_snake_recovery_core.h"
 #include "extra/char_drill_bomb_recovery_core.h"
 #include "extra/char_drill_bowser_armor_core.h"
+#include "extra/anti_crutch.h"
 #include "extra/char_drill_common_core.h"
 #include "extra/char_drill_ganon_reflect_core.h"
 #include "extra/char_drill_gnw_core.h"
@@ -438,11 +439,19 @@ namespace extra {
             }
             if (cue == kCharSfxSuccess)
             {
-                game::playDrillSuccessCue(main::settings().controls.drillSuccessSound);
+                antiCrutchNotifyRep(true);
+                if (antiCrutchCurrentFlags().playCue)
+                {
+                    game::playDrillSuccessCue(main::settings().controls.drillSuccessSound);
+                }
             }
             else if (cue == kCharSfxMiss)
             {
-                game::playDrillMissCue(main::settings().controls.drillMissSound);
+                antiCrutchNotifyRep(false);
+                if (antiCrutchCurrentFlags().playCue)
+                {
+                    game::playDrillMissCue(main::settings().controls.drillMissSound);
+                }
             }
         }
 

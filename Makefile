@@ -155,9 +155,9 @@ MENU_BUDGET ?= 143360
 # are on. Mode-family Slot-2 modules co-locate after extra and unload strictly LIFO.
 EXTRA_BUDGET        ?= 335872
 EXTRA_REPLAY_BUDGET ?= 73728
-EXTRA_LAB_BUDGET    ?= 294912
-EXTRA_SCEN_BUDGET   ?= 311296
-EXTRA_DRILLS_BUDGET ?= 262144
+EXTRA_LAB_BUDGET    ?= 344064
+EXTRA_SCEN_BUDGET   ?= 335872
+EXTRA_DRILLS_BUDGET ?= 270336
 EXTRA_CHAR_BUDGET   ?= 327680
 # Peak split-stream relocation tail buffer during OSLinkFixed (current peak is
 # ~35 KiB across Normal/PERF=1/TELEMETRY=0; 64 KiB cap catches any split-stream
@@ -203,7 +203,7 @@ MENU_SRCS   := $(sort $(call rwildcard,src/menu,*.cpp)) src/main/gfx/draw.cpp sr
 # scMelee, co-located after extra in PokemonResource with AssistFigureResource
 # fallback): General Lab (extra_lab), Curated Scenarios (extra_scen), and
 # Curated Drills/BTT/Item Training (extra_drills).
-EXTRA2_SHARED_CORE_SRCS := src/extra/combo_trainer.cpp src/extra/credits_modal.cpp \
+EXTRA2_SHARED_CORE_SRCS := src/extra/anti_crutch.cpp src/extra/combo_trainer.cpp src/extra/credits_modal.cpp \
                            src/extra/fighter_swap.cpp \
                            src/extra/ledge_pocket_draw.cpp \
                            src/extra/menu_summaries.cpp src/extra/movement_fx.cpp \
@@ -216,7 +216,7 @@ EXTRA2_CURATED_SRCS     := src/extra/curated_isolation.cpp src/extra/curated_men
 EXTRA2_LAB_CORE_SRCS    := src/extra/attack_editor.cpp src/extra/hud_draw_lab.cpp \
                            src/extra/lab_tools.cpp \
                            src/extra/move_framedata.cpp src/extra/study_tools.cpp \
-                           src/extra/tms_streamer.cpp
+                           src/extra/tms_streamer.cpp src/extra/wave_b_lab.cpp
 EXTRA2_SCEN_CORE_SRCS   := src/extra/scenario_presets.cpp
 EXTRA2_DRILLS_CORE_SRCS := src/extra/break_targets.cpp src/extra/drill_hud.cpp \
                            src/extra/drill_practice_driver.cpp src/extra/item_training.cpp
