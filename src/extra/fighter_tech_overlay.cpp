@@ -154,7 +154,9 @@ namespace extra {
             {
                 return false;
             }
-            return game::wordAt(nr, 0x00) != 0u || game::wordAt(nr, 0x04) != 0u || game::wordAt(nr, 0x10) != 0u;
+            // Check primary super-armor flag (+0x00) and active move-armor mode (+0x04) only;
+            // +0x10 is persistent secondary channel (m_modeStatus2nd) active even while idle/hitstun.
+            return game::wordAt(nr, 0x00) != 0u || game::wordAt(nr, 0x04) != 0u;
         }
 
         bool findClosestOpp(const ExtraFrameSnapshot& snap, int selfPlayerNo, float sx, float sy,
