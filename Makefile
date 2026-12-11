@@ -320,7 +320,7 @@ Q := @
 endif
 
 .PHONY: all gen check-gen clean tools negative sd-folder install run test-load \
-        test-reject test-storage test-card test-release-smoke test-fighter-sets-no-extra test-stage4c \
+        test-reject test-storage test-card test-release-smoke test-fighter-sets-no-extra \
         test-wii-torture test-perf test-big-file match-baseline match-compare check-host fuzz-host \
         fuzz-deep fuzz-godmode verify-release
 
@@ -384,6 +384,32 @@ $(GEN_DIR)/menu_strings_offs.h $(GEN_DIR)/menu_strings_data.inc: $(GEN_DIR)/.men
 	@test -f $@ || $(PYTHON) scripts/gen_menu_strings.py
 
 SLOT2_RELS := $(EXTRA_REPLAY_REL) $(EXTRA_LAB_REL) $(EXTRA_SCEN_REL) $(EXTRA_DRILLS_REL) $(EXTRA_CHAR_REL)
+# Optional inner-loop filter: SLOT2=extra_lab|extra_scen|extra_drills|extra_char|extra_replay
+# recompiles only the chosen Slot-2 family while reusing existing sibling .rels (building any
+# missing sibling automatically via order-only prerequisites). Default SLOT2=all builds all 9 ELFs.
+SLOT2 ?= all
+ifeq ($(SLOT2),all)
+SLOT2_BUILD_RELS := $(SLOT2_RELS)
+SLOT2_SKIP_RELS  :=
+else ifeq ($(SLOT2),extra_replay)
+SLOT2_BUILD_RELS := $(EXTRA_REPLAY_REL)
+SLOT2_SKIP_RELS  := $(filter-out $(EXTRA_REPLAY_REL),$(SLOT2_RELS))
+else ifeq ($(SLOT2),extra_lab)
+SLOT2_BUILD_RELS := $(EXTRA_LAB_REL)
+SLOT2_SKIP_RELS  := $(filter-out $(EXTRA_LAB_REL),$(SLOT2_RELS))
+else ifeq ($(SLOT2),extra_scen)
+SLOT2_BUILD_RELS := $(EXTRA_SCEN_REL)
+SLOT2_SKIP_RELS  := $(filter-out $(EXTRA_SCEN_REL),$(SLOT2_RELS))
+else ifeq ($(SLOT2),extra_drills)
+SLOT2_BUILD_RELS := $(EXTRA_DRILLS_REL)
+SLOT2_SKIP_RELS  := $(filter-out $(EXTRA_DRILLS_REL),$(SLOT2_RELS))
+else ifeq ($(SLOT2),extra_char)
+SLOT2_BUILD_RELS := $(EXTRA_CHAR_REL)
+SLOT2_SKIP_RELS  := $(filter-out $(EXTRA_CHAR_REL),$(SLOT2_RELS))
+else
+$(error invalid SLOT2=$(SLOT2); expected all, extra_replay, extra_lab, extra_scen, extra_drills, or extra_char)
+endif
+SLOT2_NEED_RELS := $(SLOT2_BUILD_RELS) $(foreach r,$(SLOT2_SKIP_RELS),$(if $(wildcard $(r)),,$(r)))
 MODULES := --module match:$(MAIN_ID):$(MAIN_REL) --module menu:$(MENU_ID):$(MENU_REL) \
            --module extra:$(EXTRA_ID):$(EXTRA_REL) \
            --module extra_replay:$(EXTRA_REPLAY_ID):$(EXTRA_REPLAY_REL) \
@@ -394,7 +420,7 @@ MODULES := --module match:$(MAIN_ID):$(MAIN_REL) --module menu:$(MENU_ID):$(MENU
 PACK_FAR_CALLS := --far-calls extra --far-calls extra_replay --far-calls extra_lab \
                   --far-calls extra_scen --far-calls extra_drills --far-calls extra_char
 
-$(BUILT_REL): $(STUB_REL) $(MAIN_REL) $(MENU_REL) $(EXTRA_REL) $(SLOT2_RELS) $(PACK)
+$(BUILT_REL): $(STUB_REL) $(MAIN_REL) $(MENU_REL) $(EXTRA_REL) $(SLOT2_NEED_RELS) $(PACK)
 	@echo "pack    $@"
 	$(Q)$(PYTHON) $(PACK) pack --stub $(STUB_REL) $(MODULES) $(PACK_FAR_CALLS) --stub-budget $(STUB_BUDGET) \
 	    --temp-budget $(TEMP_BUDGET) \
@@ -790,13 +816,6 @@ test-release-smoke: $(if $(filter $(BUILT_REL),$(REL)),$(BUILT_REL))
 WII_TORTURE_ARGS ?=
 test-wii-torture: install
 	$(Q)$(EMU) test-wii-strict $(REL) --tier all $(WII_TORTURE_ARGS)
-
-# STAGE4C_ARGS, e.g. STAGE4C_ARGS="--only cancel-sprint flow-course snake-recovery". Needs STAGE4C=1.
-test-stage4c: install
-ifneq ($(STAGE4C),1)
-	$(error test-stage4c needs the STAGE4C=1 build: make STAGE4C=1 test-stage4c)
-endif
-	$(Q)$(EMU) test-stage4c $(REL) $(STAGE4C_ARGS)
 
 # PERF_ARGS, e.g. PERF_ARGS="--only idle fight --frames 300". Needs PERF=1.
 test-perf: install

@@ -1,11 +1,11 @@
-"""Emulator tests for Theme v2, Custom SD .ini Themes, multi-HUD layout, and overhead timing meter:
+"""Emulator tests for Theme v2, Custom SD .ini Themes, multi-HUD layout, and Input Timing Bar:
   - Theme v2: Controls > Menu Accent presets (P+ Teal / Brawl Navy /
     Subspace Violet / Crimson Steel / SD Custom via /Project+/tm/themes/custom.ini),
     verified visually in D3D and across SD round-trip.
-  - Overhead Timing Helper Meter ("TMTM" RAM debug block): real P+ 3.2.1
-    L-Cancel (hit + miss), Wavedash (frame-1 hit), and Act-Out countdown/flash.
+  - Input Timing Bar ("TMTM" RAM debug block): real P+ 3.2.1 L-Cancel
+    (hit + miss), Wavedash (frame-1 hit), 240f hold expiry, and retired-mode gating.
   - Multi-HUD 4:3 and 16:9 stress layouts (Info Display + Input Viewer + DI
-    Compass + OSD + Timing Meter) captured as crisp D3D evidence screenshots.
+    Compass + OSD + Input Timing Bar) captured as crisp D3D evidence screenshots.
 
   test-hud-theme-meter REL [--only NAME ...] [--list]
 """
@@ -400,7 +400,7 @@ def enable_multi_hud(emu, settings):
 def run_timing_meter_and_hud_16x9(backend, notes, shots_taken):
     fails = []
     with E.harness_run(backend, E.DETERMINISTIC_ARGS, allow_null=False) as (_proc, emu):
-        # 1. Wavedash + Act-Out on Fox (16:9).
+        # 1. Wavedash timing bar on Fox (16:9).
         _lab, settings, p1, _cpu = start_match(emu, "fox", "mario", notes=notes)
         tmtm = find_tmtm(emu)
         blk0 = read_tmtm(emu, tmtm)
