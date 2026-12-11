@@ -180,6 +180,12 @@ namespace extra {
         {
         case kScenarioTechchase:
         {
+            if (cfg.techchaseRole == kTcRoleDefense)
+            {
+                out.resolvedTechPos = 0;
+                setSymmetricFloor(out, centerX, floorY, dir, minf(10.0f, halfW * 0.26f));
+                break;
+            }
             StagePlatform sortedPlats[kMaxStagePlatforms];
             int nPlats = sortPlatformsLowestLeftToRight(geom, sortedPlats);
             bool tumbleDrop = cfg.techSetup == kTechSetupTumbleDrop;
@@ -2536,6 +2542,10 @@ namespace extra {
 
         case kScenarioTechchase:
         {
+            if (cfg.techchaseRole == kTcRoleDefense)
+            {
+                break;
+            }
             bool inPassiveTech = in.cpuStatus == game::kStatusPassive || in.cpuStatus == game::kStatusPassiveFb;
             bool inTechOrDown = isDownOrTechStatus(in.cpuStatus);
             bool inTumble = in.cpuAir && isTumbleStatus(in.cpuStatus);

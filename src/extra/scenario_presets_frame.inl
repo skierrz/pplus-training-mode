@@ -663,6 +663,214 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static void stepTechchaseDefenseLive(ScenarioNet* net, const ScenarioConfig& cfg, const ScenarioStepInput& in,
+                                         const game::FighterRef& hmnRef, const game::FighterRef& cpuRef,
+                                         const soModuleEnumeration* hm, const soModuleEnumeration* cm,
+                                         const main::Settings& s, drills::Session* sess, int gmKind,
+                                         bool manualReset)
+    {
+        ScenarioState& s_state = net->state;
+        bool firstActivation = false;
+        if (net->tcdActive == 0u)
+        {
+            techchaseDefReset(net->tcdState, s_state.rng ^ game::frameCounter());
+            net->tcdState.bestStreak = drills::getPerCharBest(sess, drills::kBestSlotTechchaseDefense, gmKind);
+            tcdFormatStreak(net->tcdState.panel.rows[2].value, sizeof(net->tcdState.panel.rows[2].value),
+                            0u, net->tcdState.bestStreak);
+            techchaseDefStartRep(net->tcdState);
+            net->tcdActive = 1u;
+            net->tcdLaunchApplied = 0u;
+            firstActivation = true;
+        }
+        else if (net->tcdState.bestStreak > 0u
+                 && drills::getPerCharBest(sess, drills::kBestSlotTechchaseDefense, gmKind) == 0u)
+        {
+            net->tcdState.bestStreak = 0u;
+            tcdFormatStreak(net->tcdState.panel.rows[2].value, sizeof(net->tcdState.panel.rows[2].value),
+                            net->tcdState.streak, 0u);
+        }
+        if (game::frozen())
+        {
+            return;
+        }
+
+        TechchaseDefConfig tcdCfg;
+        techchaseDefDefaultConfig(tcdCfg);
+        tcdCfg.chaserStyle = cfg.tcdChaserStyle;
+        tcdCfg.reactionDelay = cfg.tcdReactionDelay;
+        tcdCfg.autoReset = cfg.autoReset != 0 ? 1u : 0u;
+
+        TechchaseDefInput& tcdIn = net->tcdScratchIn;
+        memset(&tcdIn, 0, sizeof(tcdIn));
+        tcdIn.frame = game::trackerFrame();
+        tcdIn.hmnStatus = static_cast<s16>(in.hmnStatus);
+        tcdIn.hmnPrevStatus = static_cast<s16>(s_state.prevHmnStatus);
+        tcdIn.hmnMotionKind = static_cast<s16>(hm != NULL && game::isRam(hm->m_motionModule)
+                                                   ? hm->m_motionModule->getKind()
+                                                   : -1);
+        tcdIn.hmnHitstun = game::effectiveHitstun(in.hmnStatus, in.hmnHitstun);
+        tcdIn.hmnActionable = in.hmnActionable ? 1u : 0u;
+        tcdIn.hmnAirborne = in.hmnAir ? 1u : 0u;
+        tcdIn.hmnOutOfPlay = in.hmnOutOfPlay ? 1u : 0u;
+        tcdIn.cpuCanAct = in.cpuActionable ? 1u : 0u;
+        tcdIn.cpuAirborne = in.cpuAir ? 1u : 0u;
+        tcdIn.cpuOutOfPlay = in.cpuOutOfPlay ? 1u : 0u;
+        tcdIn.manualResetEdge = (!firstActivation && manualReset) ? 1u : 0u;
+        tcdIn.stageReady = in.geom.floor.valid ? 1u : 0u;
+        tcdIn.hmnX = in.hmnX;
+        tcdIn.hmnY = in.hmnY;
+        tcdIn.hmnVx = in.hmnVx;
+        tcdIn.hmnLr = (hm != NULL && game::isRam(hm->m_postureModule))
+                          ? (hm->m_postureModule->getLr() < 0.0f ? -1.0f : 1.0f)
+                          : 1.0f;
+        tcdIn.cpuX = in.cpuX;
+        tcdIn.cpuY = in.cpuY;
+        tcdIn.cpuLr = (cm != NULL && game::isRam(cm->m_postureModule))
+                          ? (cm->m_postureModule->getLr() < 0.0f ? -1.0f : 1.0f)
+                          : -1.0f;
+        tcdIn.floorLeft = in.geom.floor.valid ? in.geom.floor.leftX : -60.0f;
+        tcdIn.floorRight = in.geom.floor.valid ? in.geom.floor.rightX : 60.0f;
+        const game::Tracked* ht = game::trackedEntry(hmnRef.entryId);
+        if (ht != NULL)
+        {
+            u8 evN = ht->eventCount < kChallengeMaxEvents ? static_cast<u8>(ht->eventCount)
+                                                          : static_cast<u8>(kChallengeMaxEvents);
+            tcdIn.hmnEventCount = evN;
+            for (u8 ei = 0u; ei < evN; ei++)
+            {
+                tcdIn.hmnEvents[ei].status = ht->events[ei].status;
+                tcdIn.hmnEvents[ei].prev = ht->events[ei].prev;
+                tcdIn.hmnEvents[ei].motionKind = -1;
+            }
+        }
+
+        techchaseDefStep(net->tcdState, tcdCfg, tcdIn, net->tcdOut);
+
+        if ((net->tcdOut.suppressMask & kTcdSuppressAllReset) != 0u)
+        {
+            lab::latchResetActionGuard();
+        }
+
+        float floorY = in.geom.floor.valid ? in.geom.floor.centerY : 0.0f;
+        float cx = in.geom.floor.valid ? (0.5f * (in.geom.floor.leftX + in.geom.floor.rightX)) : 0.0f;
+        float halfW = in.geom.floor.valid ? (0.5f * (in.geom.floor.rightX - in.geom.floor.leftX)) : 50.0f;
+        float dir = s_state.resolvedSide == kScenarioSideLeft ? -1.0f : 1.0f;
+        float span = math::minf(9.0f, halfW * 0.24f);
+        float hmnAnchorX = cx - dir * span;
+        float cpuAnchorX = cx + dir * span;
+        float hmnPct = i2f(s.general.playerPercent);
+        float cpuPct = i2f(s.cpu.percent);
+
+        if (net->tcdOut.requestReset != 0u)
+        {
+            s_state.resolvedSide = resolveScenarioSide(cfg.side, s_state.altSideToggle, s_state.rng);
+            dir = s_state.resolvedSide == kScenarioSideLeft ? -1.0f : 1.0f;
+            hmnAnchorX = cx - dir * span;
+            cpuAnchorX = cx + dir * span;
+            warpGroundClean(hmnRef, hmnAnchorX, floorY, hmnPct, dir, false, -1);
+            warpGroundClean(cpuRef, cpuAnchorX, floorY, cpuPct, -dir, false, -1);
+            s_placedPlayer[0] = static_cast<s8>(hmnRef.playerNo);
+            s_placedPlayer[1] = static_cast<s8>(cpuRef.playerNo);
+            net->tcdLaunchApplied = 0u;
+            s_state.resetCount++;
+            s_state.pendingReset = false;
+        }
+        if (net->tcdState.phase == kTcdStage)
+        {
+            net->tcdLaunchApplied = 0u;
+        }
+        if (net->tcdOut.requestLaunch != 0u && net->tcdLaunchApplied == 0u)
+        {
+            // Authentic P+ knockdown launch: DamageFly with brief downward hitstun
+            // so pressing L/R before floor contact buffers a real 20f P+ Tech
+            // instead of accidentally airdodging out of 0-hitstun DamageFall.
+            warpAirClean(hmnRef, hmnAnchorX, floorY + 10.0f, hmnPct, dir, true, false);
+            const soModuleEnumeration* hm = game::fighterModules(hmnRef.fighter);
+            if (hm != NULL && game::isRam(hm->m_statusModule) && game::isRam(hm->m_workManageModule)
+                && game::isRam(hmnRef.fighter->m_moduleAccesser))
+            {
+                const int kLaunchHitstun = 20;
+                const float kLaunchVy = -1.8f;
+                if (game::isRam(hm->m_damageModule))
+                {
+                    soDamageLog* log = hm->m_damageModule->getDamageLog();
+                    if (game::isRam(log))
+                    {
+                        memset(log, 0, sizeof(*log));
+                        log->m_height = 1;
+                        log->m_isDamageAir = true;
+                        log->m_reaction = 80.0f;
+                        log->m_level = soDamage::Level_Fly;
+                        log->m_speed.m_x = 0.0f;
+                        log->m_speed.m_y = kLaunchVy;
+                        log->m_angle = 270.0f;
+                        log->m_lr = dir;
+                        log->m_frame = i2f(kLaunchHitstun);
+                        log->m_hitStopFrame = 0u;
+                    }
+                }
+                hm->m_workManageModule->setInt(kLaunchHitstun, kHitstunBasicId);
+                forceStatus(hmnRef.fighter, game::kStatusDamageFly);
+                if (game::isRam(hm->m_kineticModule))
+                {
+                    u32 list = game::wordAt(hm->m_kineticModule, kKineticListOff);
+                    if (game::isRam(reinterpret_cast<void*>(list)))
+                    {
+                        u32 energy = game::wordAt(reinterpret_cast<void*>(list), kDamageEnergySlot);
+                        if (game::isRam(reinterpret_cast<void*>(energy)))
+                        {
+                            float* spd = reinterpret_cast<float*>(energy + kEnergySpeedOff);
+                            spd[0] = 0.0f;
+                            spd[1] = kLaunchVy;
+                        }
+                    }
+                }
+                if (game::isRam(hm->m_stopModule))
+                {
+                    hm->m_stopModule->setHitStopFrame(0, false);
+                }
+            }
+            warpGroundClean(cpuRef, cpuAnchorX, floorY, cpuPct, -dir, false, -1);
+            s_placedPlayer[0] = static_cast<s8>(hmnRef.playerNo);
+            s_placedPlayer[1] = static_cast<s8>(cpuRef.playerNo);
+            net->tcdLaunchApplied = 1u;
+        }
+        if (net->tcdOut.completedThisFrame != 0u)
+        {
+            u8 g = net->tcdState.lastGrade;
+            if (g == kTcdGradeEscapedClean || g == kTcdGradeEscapedTight)
+            {
+                s_state.completionCount++;
+                antiCrutchNotifyRep(true);
+                if (antiCrutchCurrentFlags().playCue)
+                {
+                    game::playDrillSuccessCue(s.controls.drillSuccessSound);
+                }
+                if (net->tcdState.bestStreak > 0u)
+                {
+                    net->tcdState.bestStreak = drills::recordPerCharBest(
+                        sess, drills::kBestSlotTechchaseDefense, gmKind, net->tcdState.bestStreak);
+                    tcdFormatStreak(net->tcdState.panel.rows[2].value, sizeof(net->tcdState.panel.rows[2].value),
+                                    net->tcdState.streak, net->tcdState.bestStreak);
+                }
+            }
+            else if (g == kTcdGradeReGrabbed || g == kTcdGradePunished)
+            {
+                antiCrutchNotifyRep(false);
+                if (antiCrutchCurrentFlags().playCue)
+                {
+                    game::playDrillMissCue(s.controls.drillMissSound);
+                }
+            }
+        }
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
     void scenarioPresetsFrame()
     {
         ScenarioNet* net = s_net;
@@ -937,6 +1145,7 @@ namespace extra {
         u8 prevTcPhase = s_state.tcPhase;
         u8 prevEgDefPhase = s_state.egDefPhase;
         u8 prevEgRole = s_state.lastCfg.edgeguardRole;
+        u8 prevTcRole = s_state.lastCfg.techchaseRole;
         bool wasManualReset = s_state.pendingReset;
         if (cfg.preset != prevPreset)
         {
@@ -1043,7 +1252,8 @@ namespace extra {
             }
         }
         if (s_state.activePreset != prevPreset
-            || (s_state.activePreset == kScenarioEdgeguard && s_state.lastCfg.edgeguardRole != prevEgRole))
+            || (s_state.activePreset == kScenarioEdgeguard && s_state.lastCfg.edgeguardRole != prevEgRole)
+            || (s_state.activePreset == kScenarioTechchase && s_state.lastCfg.techchaseRole != prevTcRole))
         {
             bool spawned = s_state.resetCount > prevResets;
             resetComboCounterHud();
@@ -1054,6 +1264,8 @@ namespace extra {
             syncScenarioGuards(net, s_state.activePreset);
             scenarioLoadPerCharBests(s_state, s_state.activePreset, sess, gmKind);
             s_state.scenarioRepArmed = spawned;
+            net->tcdActive = 0u;
+            net->tcdLaunchApplied = 0u;
         }
         else
         {
@@ -1066,11 +1278,13 @@ namespace extra {
                     {
                         if (s_state.egLastOutcome == kEgOutRecovered || s_state.egLastOutcome == kEgOutLedge)
                         {
-                            game::playDrillSuccessCue(cs.drillSuccessSound);
+                            antiCrutchNotifyRep(true);
+                            if (antiCrutchCurrentFlags().playCue) game::playDrillSuccessCue(cs.drillSuccessSound);
                         }
                         else if (s_state.egLastOutcome == kEgOutKoFail)
                         {
-                            game::playDrillMissCue(cs.drillMissSound);
+                            antiCrutchNotifyRep(false);
+                            if (antiCrutchCurrentFlags().playCue) game::playDrillMissCue(cs.drillMissSound);
                         }
                     }
                 }
@@ -1083,11 +1297,13 @@ namespace extra {
                         if (r == kSpOffOutStuffed || r == kSpOffOutShieldBreak
                             || r == kSpOffOutCrossUp || r == kSpOffOutSafe)
                         {
-                            game::playDrillSuccessCue(cs.drillSuccessSound);
+                            antiCrutchNotifyRep(true);
+                            if (antiCrutchCurrentFlags().playCue) game::playDrillSuccessCue(cs.drillSuccessSound);
                         }
                         else if (r == kSpOffOutPunished || r == kSpOffOutEscaped)
                         {
-                            game::playDrillMissCue(cs.drillMissSound);
+                            antiCrutchNotifyRep(false);
+                            if (antiCrutchCurrentFlags().playCue) game::playDrillMissCue(cs.drillMissSound);
                         }
                     }
                     else if (cfg.shieldRole == kShieldRoleDefense
@@ -1096,26 +1312,30 @@ namespace extra {
                         u8 r = s_state.oosLastResult;
                         if (r == kOosOutPunished)
                         {
-                            game::playDrillSuccessCue(cs.drillSuccessSound);
+                            antiCrutchNotifyRep(true);
+                            if (antiCrutchCurrentFlags().playCue) game::playDrillSuccessCue(cs.drillSuccessSound);
                         }
                         else if (r == kOosOutHit || r == kOosOutLate || r == kOosOutBlocked)
                         {
-                            game::playDrillMissCue(cs.drillMissSound);
+                            antiCrutchNotifyRep(false);
+                            if (antiCrutchCurrentFlags().playCue) game::playDrillMissCue(cs.drillMissSound);
                         }
                     }
                 }
-                else if (s_state.activePreset == kScenarioTechchase)
+                else if (s_state.activePreset == kScenarioTechchase && cfg.techchaseRole == kTcRoleOffense)
                 {
                     if (s_state.techStreak > prevTechStreak)
                     {
-                        game::playDrillSuccessCue(cs.drillSuccessSound);
+                        antiCrutchNotifyRep(true);
+                        if (antiCrutchCurrentFlags().playCue) game::playDrillSuccessCue(cs.drillSuccessSound);
                     }
                     else if ((prevTcPhase != kTcMissed && s_state.tcPhase == kTcMissed)
                              || (!wasManualReset && prevTcPhase != kTcCovered && prevTcPhase != kTcMissed
                                  && prevTcPhase != kTcWaitDrop
                                  && (s_state.resetCount > prevResets || s_state.tcPhase == kTcWaitDrop)))
                     {
-                        game::playDrillMissCue(cs.drillMissSound);
+                        antiCrutchNotifyRep(false);
+                        if (antiCrutchCurrentFlags().playCue) game::playDrillMissCue(cs.drillMissSound);
                     }
                 }
                 else if (scenarioUsesPassFailStreak(s_state.activePreset))
@@ -1123,12 +1343,14 @@ namespace extra {
                     bool repEnded = (s_state.resetCount > prevResets) || (s_state.autoResetRepDone > prevAutoDone);
                     if (s_state.completionCount > prevCompletions)
                     {
-                        game::playDrillSuccessCue(cs.drillSuccessSound);
+                        antiCrutchNotifyRep(true);
+                        if (antiCrutchCurrentFlags().playCue) game::playDrillSuccessCue(cs.drillSuccessSound);
                     }
                     else if (!wasManualReset && repEnded && s_state.scenarioRepArmed
                              && !s_state.scenarioRepCleared && !s_state.sdiNoContest)
                     {
-                        game::playDrillMissCue(cs.drillMissSound);
+                        antiCrutchNotifyRep(false);
+                        if (antiCrutchCurrentFlags().playCue) game::playDrillMissCue(cs.drillMissSound);
                     }
                 }
             }
@@ -1216,7 +1438,8 @@ namespace extra {
                 scenarioCpuStateReset(net->cpuState);
             }
         }
-        if (act.warpHmn)
+        const bool isTechchaseDef = (s_state.activePreset == kScenarioTechchase && cfg.techchaseRole == kTcRoleDefense);
+        if (act.warpHmn && !isTechchaseDef)
         {
             if (act.edgeguardLaunchHmn && in.geom.hasLedges)
             {
@@ -1264,7 +1487,7 @@ namespace extra {
             }
         }
         bool cpuLaunchedEdgeguard = false;
-        if (act.warpCpu)
+        if (act.warpCpu && !isTechchaseDef)
         {
             if (s_state.activePreset == kScenarioEdgeguard && cfg.edgeguardRole == kEgRoleOffense && in.geom.hasLedges)
             {
@@ -1311,6 +1534,17 @@ namespace extra {
             resetSdTrack(net);
         }
 
+        // Techchase > Role: Defense live finite state machine & knockdown launch driver.
+        if (isTechchaseDef)
+        {
+            stepTechchaseDefenseLive(net, cfg, in, hmnRef, cpuRef, hm, cm, s, sess, gmKind, wasManualReset);
+        }
+        else
+        {
+            net->tcdActive = 0u;
+            net->tcdLaunchApplied = 0u;
+        }
+
         syncDebugBlock(hmnRef.fighter, cpuRef.fighter);
     }
 
@@ -1325,7 +1559,8 @@ namespace extra {
         ScenarioState& s_state = net->state;
         u8 p = s_state.activePreset;
         if (p < kScenarioShieldPressure
-            && !(p == kScenarioEdgeguard && s_state.lastCfg.edgeguardRole == kEgRoleDefense))
+            && !(p == kScenarioEdgeguard && s_state.lastCfg.edgeguardRole == kEgRoleDefense)
+            && !(p == kScenarioTechchase && s_state.lastCfg.techchaseRole == kTcRoleDefense))
         {
             return false;
         }
@@ -1343,6 +1578,27 @@ namespace extra {
         }
         ScenarioConfig cfg;
         readMenuConfigInto(cfg);
+
+        if (p == kScenarioTechchase && cfg.techchaseRole == kTcRoleDefense)
+        {
+            out.buttons = 0u;
+            out.x = 0.0f;
+            out.y = 0.0f;
+            const TechchaseDefChaserCmd& ch = net->tcdOut.chaser;
+            if (ch.active != 0u)
+            {
+                u32 btn = 0u;
+                if ((ch.buttons & kTcdBtnAttack) != 0u) btn |= cpu::button::kAttack;
+                if ((ch.buttons & kTcdBtnSpecial) != 0u) btn |= cpu::button::kSpecial;
+                if ((ch.buttons & kTcdBtnJump) != 0u) btn |= cpu::button::kJump;
+                if ((ch.buttons & kTcdBtnGuard) != 0u) btn |= cpu::button::kGuard;
+                if ((ch.buttons & kTcdBtnGrab) != 0u) btn |= (cpu::button::kAttack | cpu::button::kGuard);
+                out.buttons = btn;
+                out.x = ch.stickX;
+                out.y = ch.stickY;
+            }
+            return true;
+        }
 
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);

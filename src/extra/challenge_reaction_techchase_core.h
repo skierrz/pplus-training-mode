@@ -91,7 +91,7 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-    inline u8 tcClassifyEscapeTool(s16 s)
+    static inline u8 tcClassifyEscapeTool(s16 s)
     {
         struct ToolRange {
             s16 lo;
@@ -123,28 +123,28 @@ namespace extra {
         return kTcToolNone;
     }
 
-    inline bool tcIsKnockdownOrTech(s16 s)
+    static inline bool tcIsKnockdownOrTech(s16 s)
     {
         return chInRange(s, game::kStatusDown, game::kStatusDownWaitContinue)
                || chInRange(s, game::kStatusDownStand, game::kStatusDownStandAttack)
                || chInRange(s, game::kStatusPassive, game::kStatusPassiveFb);
     }
 
-    inline bool tcIsReCatchStatus(s16 s)
+    static inline bool tcIsReCatchStatus(s16 s)
     {
         return chInRange(s, game::kStatusCapturePulled, game::kStatusCaptureThrown)
                || chInRange(s, game::kStatusDamage, game::kStatusDamageFlyRoll)
                || s == game::kStatusDownDamage;
     }
 
-    inline bool tcIsVulnerableStatus(s16 s)
+    static inline bool tcIsVulnerableStatus(s16 s)
     {
         return chInRange(s, game::kStatusCapturePulled, game::kStatusCaptureThrown)
                || s == game::kStatusDamageFall
                || tcIsKnockdownOrTech(s);
     }
 
-    inline u8 rtClassifyOpponentCue(s16 s, s16 prev, s16 mk, float lr, float vx)
+    static inline u8 rtClassifyOpponentCue(s16 s, s16 prev, s16 mk, float lr, float vx)
     {
         if (s == game::kStatusPassive)
         {
@@ -170,7 +170,7 @@ namespace extra {
         return tcClassifyEscapeTool(s) == kTcToolAttack ? static_cast<u8>(kCueAttackStartup) : static_cast<u8>(kCueNone);
     }
 
-    inline void reactionTechchaseResetTransient(ReactionTechchaseState& st)
+    static inline void reactionTechchaseResetTransient(ReactionTechchaseState& st)
     {
         st.out.rlCueActive = 0;
         st.out.tcPhase = kTcPhaseIdle;

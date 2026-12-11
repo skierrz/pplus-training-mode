@@ -99,6 +99,12 @@ namespace extra {
         kOosCount = 11
     };
 
+    enum TechchaseRole {
+        kTcRoleOffense = 0,
+        kTcRoleDefense = 1,
+        kTcRoleCount = 2
+    };
+
     enum TechchaseSetup {
         kTechSetupTumbleDrop = 0,
         kTechSetupFreeHit = 1,
@@ -697,6 +703,9 @@ namespace extra {
         u8 shieldDefRandomDelay; // 0 = Off (fixed 10f), 1 = On (8..36f random)
         u8 edgeguardRole;        // EdgeguardRole (0 = Offense, 1 = Defense)
         u8 edgeguardCpuGuard;    // EdgeguardCpuGuard (0 = Mix, 1..4)
+        u8 techchaseRole;        // TechchaseRole (0 = Offense, 1 = Defense)
+        u8 tcdChaserStyle;       // TechchaseChaserStyle (0..3)
+        u8 tcdReactionDelay;     // 14..22 frames (default 16)
     };
 
     struct ScenarioSpawns {
