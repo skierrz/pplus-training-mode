@@ -20,7 +20,7 @@ namespace extra {
     bool studyToolsVisible();
     void studyToolsDraw();
 
-    // Dispatches modalKind 1..3 routed from extra2/module.cpp creditsHook.
+    // Dispatches modalKind 1..5 routed from extra2/module.cpp creditsHook.
     u32 studyToolsModalHook(u32 cmd, u8 modalKind, u8 ctrlType, const main::MenuPad* pad);
 }
 }

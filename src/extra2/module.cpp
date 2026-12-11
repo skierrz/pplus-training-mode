@@ -49,6 +49,7 @@
 
 #define TM_E2_HAS_CURATED (TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS || TM_E2_HAS_CHAR)
 
+#include "extra/anti_crutch.h"
 #include "extra/combo_trainer.h"
 #include "extra/credits_modal.h"
 #include "extra/extra2_bridge.h"
@@ -67,6 +68,7 @@
 #include "extra/lab_tools.h"
 #include "extra/study_tools.h"
 #include "extra/tms_streamer.h"
+#include "extra/wave_b_lab.h"
 #include "main/record/hud.h"
 #endif
 #if TM_E2_HAS_CHAR_LAB
@@ -167,7 +169,7 @@ namespace extra2 {
         bool drawTiming = liveTrain && main::settings().osd.timingMeter != main::kTimingMeterOff;
         bool drawCredits = creditsModalVisible();
 #if TM_E2_HAS_LAB
-        drawCredits = drawCredits || studyToolsVisible() || (liveTrain && match.training);
+        drawCredits = drawCredits || studyToolsVisible() || waveBLabWants2dDraw(match) || (liveTrain && match.training);
 #endif
         return drawDrill || drawScen || drawRush || drawMeters || drawTiming || drawCredits;
     }
@@ -200,6 +202,7 @@ namespace extra2 {
             if (liveTrain && match.training)
             {
                 drawCpuStatusTag(match, lab::menuOpen());
+                waveBLabDraw2d(match);
             }
 #endif
 #if TM_E2_HAS_SCEN
@@ -250,8 +253,10 @@ namespace extra2 {
         techTrackerFrame();
         movementFxFrame();
         timingMeterFrame();
+        antiCrutchFrame();
 #if TM_E2_HAS_LAB
         studyToolsFrame();
+        waveBLabFrame();
 #endif
 #if TM_E2_HAS_DRILLS
         breakTargetsFrame();
@@ -276,6 +281,10 @@ namespace extra2 {
         techTrackerReset();
         movementFxReset();
         timingMeterReset();
+        antiCrutchResetRuntime();
+#if TM_E2_HAS_LAB
+        waveBLabResetTransient();
+#endif
 #if TM_E2_HAS_DRILLS
         breakTargetsReset();
 #endif
@@ -292,6 +301,9 @@ namespace extra2 {
         breakTargetsDraw3d(match);
 #endif
         ledgePocketDraw3d(match);
+#if TM_E2_HAS_LAB
+        waveBLabDraw3d(match);
+#endif
 #if TM_E2_HAS_SCEN
         scenarioPresetsDraw3d(match);
 #endif
@@ -358,19 +370,53 @@ namespace extra2 {
         }
         return bits;
 #else
-        (void)phase;
         if (pads != NULL)
         {
             return 0u;
         }
-        return main::settings().stageOptions.ledgeGrabBox != 0u ? 8u : 0u;
+        if (phase == 2u)
+        {
+            const game::MatchState& match = game::matchState();
+            if (waveBLabWants2dDraw(match))
+            {
+                ui::layout::Box wb = waveBLabTopBandBox(match, gfx::widescreen());
+                ui::layout::Box cur = ui::layout::topBand();
+                if (!ui::layout::empty(wb))
+                {
+                    if (ui::layout::empty(cur))
+                    {
+                        cur = wb;
+                    }
+                    else
+                    {
+                        if (wb.x0 < cur.x0) cur.x0 = wb.x0;
+                        if (wb.y0 < cur.y0) cur.y0 = wb.y0;
+                        if (wb.x1 > cur.x1) cur.x1 = wb.x1;
+                        if (wb.y1 > cur.y1) cur.y1 = wb.y1;
+                    }
+                    ui::layout::setLabBand(cur);
+                }
+            }
+        }
+        u32 bits = main::settings().stageOptions.ledgeGrabBox != 0u ? 8u : 0u;
+        if (waveBLabWants3dDraw())
+        {
+            bits |= 8u;
+        }
+        if (waveBLabWantsCpuPreempt())
+        {
+            bits |= 128u;
+        }
+        return bits;
 #endif
     }
 
-#if TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS || TM_E2_HAS_CHAR
+#if TM_E2_HAS_LAB || TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS || TM_E2_HAS_CHAR
     static bool onCpuStep(const cpu::Owner& who, const cpu::View& v, Fighter* f, cpu::Frame& out, u32 lastButtons)
     {
-#if TM_E2_HAS_DRILLS
+#if TM_E2_HAS_LAB
+        return waveBLabCpuStep(who, v, f, out, lastButtons);
+#elif TM_E2_HAS_DRILLS
         return drillPracticeCpuStep(who, v, f, out, lastButtons);
 #elif TM_E2_HAS_CHAR
         return charTrainingCpuStep(who, v, f, out, lastButtons);
@@ -414,7 +460,9 @@ namespace extra2 {
             movementFxReset();
 #if TM_E2_HAS_LAB
             studyToolsPrepareSwap();
+            waveBLabResetTransient();
 #endif
+            antiCrutchResetRuntime();
 #if TM_E2_HAS_CHAR_LAB
             characterRngPrepareSwap();
 #endif
@@ -667,9 +715,10 @@ namespace extra2 {
         }
         if (cmd == main::kCreditsStep && studyToolsVisible())
         {
-            if (studyToolsModalHook(cmd, 0u, ctrlType, pad) != 0u)
+            u32 sr = studyToolsModalHook(cmd, 0u, ctrlType, pad);
+            if (sr != 0u)
             {
-                return 1u;
+                return sr;
             }
         }
 #else
@@ -694,7 +743,7 @@ namespace extra2 {
         onComboReset,
         onTimingAndPracticeDraw,
         onDrillHook,
-#if TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS || TM_E2_HAS_CHAR
+#if TM_E2_HAS_LAB || TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS || TM_E2_HAS_CHAR
         onCpuStep,
 #else
         NULL,
@@ -796,6 +845,7 @@ namespace extra2 {
         movementFxAttach();
         themeIniAttach();
         timingMeterAttach();
+        antiCrutchAttach();
         fighterSwapAttach();
 #if TM_E2_HAS_DRILLS
         itemTrainingAttach();
@@ -810,6 +860,7 @@ namespace extra2 {
         creditsModalAttach();
 #if TM_E2_HAS_LAB
         studyToolsAttach();
+        waveBLabAttach();
 #endif
         ui::settingsModalAttach();
         game::codeMenuMatchAttach();
@@ -829,6 +880,7 @@ namespace extra2 {
         game::trainingDamageRestore();
         game::codeMenuMatchDetach();
 #if TM_E2_HAS_LAB
+        waveBLabDetach();
         studyToolsDetach();
 #endif
         creditsModalDetach();
@@ -843,6 +895,7 @@ namespace extra2 {
         olimarLabDetach();
 #endif
         fighterSwapDetach();
+        antiCrutchDetach();
         timingMeterDetach();
 #if TM_E2_HAS_LAB
         tmsStreamerDetach();

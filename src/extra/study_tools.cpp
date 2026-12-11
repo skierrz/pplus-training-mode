@@ -9,6 +9,7 @@
 #endif
 #include <string.h>
 
+#include "extra/anti_crutch.h"
 #include "extra/attack_editor.h"
 #include "extra/drill_frame_snapshot.h"
 #include "extra/fighter_swap.h"
@@ -16,6 +17,8 @@
 #include "extra/net_alloc.h"
 #include "extra/stage_geom.h"
 #include "extra/study_tools_core.h"
+#include "extra/tech_encyclopedia_core.h"
+#include "extra/wave_b_lab.h"
 #include "main/game/fighters.h"
 #include "main/game/pad_inmatch.h"
 #include "main/gfx/draw.h"
@@ -162,6 +165,12 @@ namespace extra {
             u8* sdBuf;
             u32 sdBytes;
             char diffBuf[kAtkDiffBufBytes];
+
+            // Tech Guide (modalKind = 4) & Warm-Up Playlist (modalKind = 5) state.
+            u8 techCat;
+            u8 warmupPresetSel;
+            u8 pendingCloseLabMenu;
+            u8 padWaveB;
         };
 
         StudyToolsNet* s_net = NULL;
@@ -2171,6 +2180,545 @@ namespace extra {
             };
             drawFooterBadges(cx(52.0f), 412.0f + dy, 16.0f, fItems, 3);
         }
+
+        // Word-wraps `src` cleanly inside `maxW` pixels (max 4 lines, zero needle squeezing).
+        int drawWrappedLines(float x, float topCapY, float lineStep, float capPx, float maxW,
+                             const char* src, gfx::Rgba col, int maxLines)
+        {
+            if (src == NULL || src[0] == '\0' || maxLines <= 0)
+            {
+                return 0;
+            }
+            const float sc = scaleForCap(capPx);
+            const char* p = src;
+            int drawn = 0;
+            char line[80];
+            while (*p != '\0' && drawn < maxLines)
+            {
+                while (*p == ' ') p++;
+                if (*p == '\0') break;
+                int bestLen = 0;
+                int curLen = 0;
+                const char* scan = p;
+                while (*scan != '\0' && curLen < static_cast<int>(sizeof(line)) - 2)
+                {
+                    line[curLen] = *scan;
+                    line[curLen + 1] = '\0';
+                    float lw = gfx::textWidth(line, sc);
+                    if (lw > maxW && curLen > 0)
+                    {
+                        break;
+                    }
+                    curLen++;
+                    if (*scan == ' ')
+                    {
+                        bestLen = curLen - 1;
+                    }
+                    scan++;
+                    if (*scan == '\0')
+                    {
+                        bestLen = curLen;
+                    }
+                }
+                int take = (bestLen > 0 && drawn + 1 < maxLines) ? bestLen : curLen;
+                if (take <= 0) take = 1;
+                if (take >= static_cast<int>(sizeof(line))) take = static_cast<int>(sizeof(line)) - 1;
+                memcpy(line, p, static_cast<size_t>(take));
+                line[take] = '\0';
+                while (take > 0 && line[take - 1] == ' ')
+                {
+                    line[--take] = '\0';
+                }
+                drawFitText(x, textYForCap(topCapY + i2f(drawn) * lineStep, sc), line, col, sc, maxW);
+                drawn++;
+                p += take;
+                while (*p == ' ') p++;
+            }
+            return drawn;
+        }
+
+        const char* catBtnLabel(u8 ctrlType)
+        {
+            if (ctrlType == gfPadType::WIIMOTE) return "A";
+            if (ctrlType == gfPadType::NUNCHUK) return "C/2";
+            return "L/R";
+        }
+
+        enum { kTechGuideVisibleRows = 9 };
+
+        void stepTechGuideModal(StudyToolsNet& net, const main::MenuPad& pad)
+        {
+            const game::InMatchPad& m = game::inMatchPad(pad.controllerType);
+            if ((pad.pressed & (m.start | game::kPadB)) != 0u)
+            {
+                ui::menuSound(game::kSoundBack);
+                net.openModal = kStudyModalNone;
+                modalAnimClose(net.anim);
+                syncTelemetry(net);
+                return;
+            }
+            bool prevC = (pad.pressed & m.prevCat) != 0u;
+            bool nextC = (pad.pressed & m.nextCat) != 0u;
+            if (prevC != nextC)
+            {
+                int next = static_cast<int>(net.techCat) + (nextC ? 1 : -1);
+                if (next < 0) next = kTechCatCount - 1;
+                if (next >= kTechCatCount) next = 0;
+                net.techCat = static_cast<u8>(next);
+                net.cursor = 0u;
+                net.scroll = 0u;
+                ui::menuSound(game::kSoundMove);
+                syncTelemetry(net);
+                return;
+            }
+
+            const int cnt = techEncCountByCategory(net.techCat);
+            if (cnt <= 0)
+            {
+                return;
+            }
+            bool up = (pad.held & game::kPadDUp) != 0u || pad.stickY > kStickThresh;
+            bool down = (pad.held & game::kPadDDown) != 0u || pad.stickY < -kStickThresh;
+            if (up != down && stepRepeat(net.dirHeldY, net.repeatY, true, false) != 0)
+            {
+                int next = static_cast<int>(net.cursor) + (down ? 1 : -1);
+                if (next < 0) next = cnt - 1;
+                if (next >= cnt) next = 0;
+                net.cursor = static_cast<u8>(next);
+                if (net.cursor < net.scroll)
+                {
+                    net.scroll = net.cursor;
+                }
+                else if (net.cursor >= net.scroll + kTechGuideVisibleRows)
+                {
+                    net.scroll = static_cast<u8>(net.cursor - kTechGuideVisibleRows + 1);
+                }
+                ui::menuSound(game::kSoundMove);
+                syncTelemetry(net);
+            }
+            else if (up == down)
+            {
+                net.dirHeldY = 0u;
+                net.repeatY = 0u;
+            }
+        }
+
+        void drawTechGuideModal(StudyToolsNet& net, float dy, float alpha)
+        {
+            const float pa = alpha >= 0.99f ? 1.0f : (0.25f + 0.75f * alpha);
+            drawModalFrame(kStudyFrame, "Tech Guide", dy, alpha);
+
+            const int cnt = techEncCountByCategory(net.techCat);
+            if (cnt > 0 && static_cast<int>(net.cursor) >= cnt)
+            {
+                net.cursor = static_cast<u8>(cnt - 1);
+            }
+            if (net.cursor < net.scroll) net.scroll = net.cursor;
+
+            // Top category tab strip (x 52..588, y 74..96).
+            static const float kTabW[kTechCatCount] = {54.0f, 88.0f, 80.0f, 80.0f, 88.0f, 126.0f};
+            const float tabY = 74.0f + dy;
+            const float tabH = 22.0f;
+            const float tabGap = 4.0f;
+
+            // Left master list (x 52..282, y 106..372, 9 visible rows x 30px pitch = 266px).
+            const float rowL = 52.0f;
+            const float rowR = 282.0f;
+            const float rowH = 26.0f;
+            const float rowPitch = 30.0f;
+            const float topY = 106.0f + dy;
+            const float listH = i2f(kTechGuideVisibleRows) * rowPitch - (rowPitch - rowH); // 266px
+
+            // Pass 1: category pills, list bars, focus bar, scrollbar, vertical divider.
+            setBarAlpha(pa);
+            {
+                float tx = 52.0f;
+                for (int c = 0; c < kTechCatCount; c++)
+                {
+                    bool act = (c == static_cast<int>(net.techCat));
+                    drawSlantBar(tx, tx + kTabW[c], tabY, tabH, false,
+                                 act ? kLabTealTop : kLabRowSlateTop,
+                                 act ? kLabTealBot : kLabRowSlateBot,
+                                 act ? kLabTealEdge : kLabRowSlateEdge);
+                    tx += kTabW[c] + tabGap;
+                }
+            }
+            float selY = modalAnimCursor(net.anim, topY + i2f(static_cast<int>(net.cursor) - static_cast<int>(net.scroll)) * rowPitch);
+            for (int v = 0; v < kTechGuideVisibleRows; v++)
+            {
+                int idx = static_cast<int>(net.scroll) + v;
+                if (idx >= cnt) break;
+                float ry = topY + i2f(v) * rowPitch;
+                drawSlantBar(rowL, rowR, ry, rowH, false, kLabRowSlateTop, kLabRowSlateBot, kLabRowSlateEdge);
+            }
+            if (cnt > 0 && net.cursor >= net.scroll && net.cursor < net.scroll + kTechGuideVisibleRows)
+            {
+                drawGoldBar(rowL, rowR, selY, rowH, 8.0f, false, rowR - 8.0f);
+            }
+            setBarAlpha(1.0f);
+
+            if (cnt > kTechGuideVisibleRows)
+            {
+                drawScrollBarFloat(288.0f, topY, listH, cnt, modalAnimScroll(net.anim, i2f(net.scroll)),
+                                   kTechGuideVisibleRows, scaleAlpha(kLabDivider, pa), scaleAlpha(kLabTealTop, pa),
+                                   scaleAlpha(kLabTealBot, pa));
+            }
+            gfx::fillRect(snapPx(cx(304.0f)), snapPx(topY), 2.0f, listH, scaleAlpha(kLabDivider, pa));
+            if (cnt > 0)
+            {
+                gfx::fillRect(cx(318.0f), snapPx(topY + 37.0f), w(268.0f), kFibHair, scaleAlpha(kLabDivider, pa));
+            }
+
+            // Pass 2: header counter, category labels, list titles, right detail pane, footer.
+            char hdrBuf[28];
+            snprintf(hdrBuf, sizeof(hdrBuf), "%d of %d", cnt > 0 ? (static_cast<int>(net.cursor) + 1) : 0, cnt);
+            float hdrSc = scaleForCap(kTypeMeta);
+            float hdrW = gfx::textWidth(hdrBuf, hdrSc);
+            drawFitText(cx(588.0f) - hdrW, textYForCap(41.5f + dy, hdrSc), hdrBuf, scaleAlpha(kLabDescText, pa), hdrSc,
+                        w(140.0f));
+
+            float tabSc = scaleForCap(8.5f);
+            {
+                float tx = 52.0f;
+                for (int c = 0; c < kTechCatCount; c++)
+                {
+                    bool act = (c == static_cast<int>(net.techCat));
+                    drawFitText(cx(tx + kTabW[c] * 0.5f), textYForCap(tabY + (tabH - 8.5f) * 0.5f, tabSc),
+                                techEncCategoryName(static_cast<u8>(c)),
+                                scaleAlpha(act ? kLabActiveTabText : kLabDescText, pa), tabSc, w(kTabW[c] - 10.0f), true);
+                    tx += kTabW[c] + tabGap;
+                }
+            }
+
+            float bodySc = scaleForCap(kTypeBody);
+            for (int v = 0; v < kTechGuideVisibleRows; v++)
+            {
+                int idx = static_cast<int>(net.scroll) + v;
+                if (idx >= cnt) break;
+                TechEncEntry e;
+                if (!techEncAtFiltered(net.techCat, idx, e)) break;
+                float ry = topY + i2f(v) * rowPitch;
+                bool sel = (idx == static_cast<int>(net.cursor));
+                float ty = textYForCap(ry + (rowH - kTypeBody) * 0.5f, bodySc);
+                drawFitText(cx(rowL + 22.0f), ty, e.title, scaleAlpha(sel ? kLabGoldInk : kText, pa), bodySc,
+                            w(rowR - rowL - 34.0f));
+            }
+
+            // Right detail pane (x 318..588).
+            TechEncEntry cur;
+            if (cnt > 0 && techEncAtFiltered(net.techCat, static_cast<int>(net.cursor), cur))
+            {
+                const float rx = cx(318.0f);
+                const float rw = w(268.0f);
+                float titleSc = scaleForCap(13.0f);
+                float subSc = scaleForCap(8.5f);
+                float lblSc = scaleForCap(8.0f);
+                float winSc = scaleForCap(11.5f);
+
+                drawFitText(rx, textYForCap(topY + 2.0f, titleSc), cur.title, scaleAlpha(kText, pa), titleSc, rw);
+                const char* scopeTxt = cur.isCharTech != 0u ? "Character Tech" : "Universal P+ Tech";
+                char metaLine[44];
+                snprintf(metaLine, sizeof(metaLine), "%s - %s", scopeTxt, techEncCategoryName(cur.category));
+                drawFitText(rx, textYForCap(topY + 21.0f, subSc), metaLine,
+                            scaleAlpha(cur.isCharTech != 0u ? kLabFocusGold : kLabAccent, pa), subSc, rw);
+
+                // Timing window block
+                drawFitText(rx, textYForCap(topY + 46.0f, lblSc), "TIMING WINDOW", scaleAlpha(kLabAccent, pa), lblSc, rw);
+                drawFitText(rx, textYForCap(topY + 59.0f, winSc), cur.window, scaleAlpha(kLabFocusGold, pa), winSc, rw);
+
+                // Input block
+                drawFitText(rx, textYForCap(topY + 86.0f, lblSc), "INPUT", scaleAlpha(kLabAccent, pa), lblSc, rw);
+                int inLines = drawWrappedLines(rx, topY + 99.0f, 15.0f, 9.5f, rw, cur.input, scaleAlpha(kText, pa), 3);
+
+                // Notes block
+                float noteTop = topY + 114.0f + i2f(inLines > 0 ? inLines : 1) * 15.0f;
+                drawFitText(rx, textYForCap(noteTop, lblSc), "NOTES", scaleAlpha(kLabAccent, pa), lblSc, rw);
+                drawWrappedLines(rx, noteTop + 13.0f, 15.0f, 9.5f, rw, cur.note, scaleAlpha(kLabDescText, pa), 4);
+            }
+
+            const char* bBtn = backBtnLabel(net.ctrlType);
+            const char* catBtn = catBtnLabel(net.ctrlType);
+            const FooterBadgeItem fItems[2] = {
+                {catBtn, "Category", kBtnLight, kBadgeTightGap | kBadgeWidePad, scaleAlpha(kLabMutedText, pa)},
+                {bBtn, "Back", kBtnB, kBadgeRound | kBadgeTightGap | kBadgeWidePad, scaleAlpha(kLabMutedText, pa)}
+            };
+            drawFooterBadges(cx(52.0f), 412.0f + dy, 16.0f, fItems, 2);
+        }
+
+        enum { kWarmupModalRowCount = 4 };
+
+        void stepWarmupModal(StudyToolsNet& net, const main::MenuPad& pad)
+        {
+            const game::InMatchPad& m = game::inMatchPad(pad.controllerType);
+            if ((pad.pressed & (m.start | game::kPadB)) != 0u)
+            {
+                ui::menuSound(game::kSoundBack);
+                net.openModal = kStudyModalNone;
+                modalAnimClose(net.anim);
+                syncTelemetry(net);
+                return;
+            }
+            bool up = (pad.held & game::kPadDUp) != 0u || pad.stickY > kStickThresh;
+            bool down = (pad.held & game::kPadDDown) != 0u || pad.stickY < -kStickThresh;
+            bool left = (pad.held & game::kPadDLeft) != 0u || pad.stickX < -kStickThresh;
+            bool right = (pad.held & game::kPadDRight) != 0u || pad.stickX > kStickThresh;
+
+            if (up != down && stepRepeat(net.dirHeldY, net.repeatY, true, false) != 0)
+            {
+                int next = static_cast<int>(net.cursor) + (down ? 1 : -1);
+                if (next < 0) next = kWarmupModalRowCount - 1;
+                if (next >= kWarmupModalRowCount) next = 0;
+                net.cursor = static_cast<u8>(next);
+                ui::menuSound(game::kSoundMove);
+            }
+            else if (up == down)
+            {
+                net.dirHeldY = 0u;
+                net.repeatY = 0u;
+            }
+
+            bool confirm = (pad.pressed & game::kPadA) != 0u;
+            int hDir = 0;
+            if (left != right && stepRepeat(net.dirHeldX, net.repeatX, true, false) != 0)
+            {
+                hDir = right ? 1 : -1;
+            }
+            else if (left == right)
+            {
+                net.dirHeldX = 0u;
+                net.repeatX = 0u;
+            }
+
+            if (net.cursor == 0u && (hDir != 0 || confirm))
+            {
+                int next = static_cast<int>(net.warmupPresetSel) + (confirm ? 1 : hDir);
+                if (confirm) next = (next + kWarmupPresetCount) % kWarmupPresetCount;
+                if (next >= 0 && next < kWarmupPresetCount && next != static_cast<int>(net.warmupPresetSel))
+                {
+                    net.warmupPresetSel = static_cast<u8>(next);
+                    ui::menuSound(game::kSoundMove);
+                }
+                else
+                {
+                    triggerWallTap(net, hDir < 0 ? 1u : 2u);
+                }
+                return;
+            }
+
+            if (!confirm)
+            {
+                return;
+            }
+
+            const WarmupPlaylistState& wst = waveBLabWarmupState();
+            if (net.cursor == 1u)
+            {
+                waveBLabWarmupStartPreset(net.warmupPresetSel);
+                ui::menuSound(game::kSoundConfirm);
+                net.openModal = kStudyModalNone;
+                net.pendingCloseLabMenu = 1u;
+                modalAnimClose(net.anim);
+                syncTelemetry(net);
+            }
+            else if (net.cursor == 2u)
+            {
+                if (wst.phase == kWarmupRunning || wst.phase == kWarmupAdvancing)
+                {
+                    waveBLabWarmupSkipStage();
+                    if (waveBLabWarmupState().phase == kWarmupComplete)
+                    {
+                        net.cursor = 1u;
+                    }
+                    ui::menuSound(game::kSoundConfirm);
+                }
+                else
+                {
+                    ui::menuSound(game::kSoundError);
+                }
+            }
+            else if (net.cursor == 3u)
+            {
+                if (wst.phase != kWarmupIdle)
+                {
+                    waveBLabWarmupStop();
+                    net.cursor = 1u;
+                    ui::menuSound(game::kSoundConfirm);
+                }
+                else
+                {
+                    ui::menuSound(game::kSoundError);
+                }
+            }
+        }
+
+        void drawWarmupModal(StudyToolsNet& net, float dy, float alpha)
+        {
+            const float pa = alpha >= 0.99f ? 1.0f : (0.25f + 0.75f * alpha);
+            drawModalFrame(kStudyFrame, "Warm-Up Playlist", dy, alpha);
+
+            const WarmupPlaylistState& wst = waveBLabWarmupState();
+            const WarmupPlaylistDef& def = warmupPresetDef(net.warmupPresetSel);
+            const u8 cb = ui::activeColorblindMode();
+            const gfx::Rgba cGood = ui::gradeColor(ui::kGradeGood, cb);
+            const gfx::Rgba cGold = ui::gradeColor(ui::kGradeOkay, cb);
+            const bool active = (wst.phase == kWarmupRunning || wst.phase == kWarmupAdvancing);
+            const bool runningThis = active && (wst.presetId == net.warmupPresetSel);
+
+            const float rowL = 52.0f;
+            const float rowR = 344.0f;
+            const float pillL = 136.0f;
+            const float rowH = 28.0f;
+            const float rowPitch = 34.0f;
+            const float topY = 82.0f + dy;
+
+            // Pass 1: action bars, focus bar, playlist pill, vertical divider.
+            setBarAlpha(pa);
+            float selY = modalAnimCursor(net.anim, topY + i2f(net.cursor) * rowPitch);
+            for (int r = 0; r < kWarmupModalRowCount; r++)
+            {
+                float ry = topY + i2f(r) * rowPitch;
+                drawSlantBar(rowL, rowR, ry, rowH, false, kLabRowSlateTop, kLabRowSlateBot, kLabRowSlateEdge);
+            }
+            drawGoldBar(rowL, rowR, selY, rowH, 8.0f, false, net.cursor == 0u ? (pillL + 4.5f) : (rowR - 8.0f));
+            drawValuePill(pillL, rowR, topY, rowH, false, true, net.cursor == 0u);
+            if (net.cursor == 0u)
+            {
+                float lShift = (net.wallTicks > 0u && net.wallDir == 1u) ? -2.0f : 0.0f;
+                float rShift = (net.wallTicks > 0u && net.wallDir == 2u) ? 2.0f : 0.0f;
+                const gfx::Rgba kDimArrow = 0x18202868u;
+                gfx::Rgba lCol = (net.warmupPresetSel == 0u) ? kDimArrow : kLabGoldInk;
+                gfx::Rgba rCol = (net.warmupPresetSel + 1u >= kWarmupPresetCount) ? kDimArrow : kLabGoldInk;
+                drawValueArrowsEx(pillL, rowR, topY, rowH, scaleAlpha(lCol, pa), scaleAlpha(rCol, pa), lShift, rShift);
+            }
+            setBarAlpha(1.0f);
+            const float statTop = topY + i2f(kWarmupModalRowCount) * rowPitch + 18.0f;
+            const float rx = cx(368.0f);
+            const float rw = w(220.0f);
+            const float listTop = topY + 22.0f;
+            const float cellH = 66.0f;
+            gfx::fillRect(snapPx(cx(356.0f)), snapPx(topY), 2.0f, 286.0f, scaleAlpha(kLabDivider, pa));
+            gfx::fillRect(cx(rowL), snapPx(statTop - 8.0f), w(rowR - rowL), kFibHair, scaleAlpha(kLabDivider, pa));
+            gfx::fillRect(rx, snapPx(listTop - 4.0f), rw, kFibHair, scaleAlpha(kLabDivider, pa));
+            for (u8 i = 0u; i + 1u < def.stageCount && i + 1u < kWarmupMaxStages; i++)
+            {
+                float seamY = listTop + i2f(i + 1u) * cellH;
+                gfx::fillRect(rx, snapPx(seamY), rw, kFibHair, scaleAlpha(kLabDivider, pa));
+            }
+
+            // Pass 2: header status, left controls & summary, right 4-stage routine list, footer.
+            const char* hdrTxt = active ? "Running" : (wst.phase == kWarmupComplete ? "Complete" : "Idle");
+            gfx::Rgba hdrCol = active ? cGood : (wst.phase == kWarmupComplete ? cGold : kLabDescText);
+            float hdrSc = scaleForCap(kTypeMeta);
+            float hdrW = gfx::textWidth(hdrTxt, hdrSc);
+            drawFitText(cx(588.0f) - hdrW, textYForCap(41.5f + dy, hdrSc), hdrTxt, scaleAlpha(hdrCol, pa), hdrSc,
+                        w(140.0f));
+
+            float bodySc = scaleForCap(kTypeBody);
+            float metaSc = scaleForCap(kTypeMeta);
+            float lblSc = scaleForCap(8.0f);
+
+            const char* rowNames[kWarmupModalRowCount] = {
+                "Playlist",
+                (runningThis || wst.phase == kWarmupComplete) ? "Restart Routine" : "Start Routine",
+                "Skip Stage",
+                wst.phase == kWarmupComplete ? "Clear Results" : "Stop Routine"
+            };
+            bool rowEn[kWarmupModalRowCount] = {
+                true,
+                true,
+                active,
+                wst.phase != kWarmupIdle
+            };
+            for (int r = 0; r < kWarmupModalRowCount; r++)
+            {
+                float ry = topY + i2f(r) * rowPitch;
+                bool sel = (r == static_cast<int>(net.cursor));
+                float ty = textYForCap(ry + (rowH - kTypeBody) * 0.5f, bodySc);
+                gfx::Rgba tc = sel ? kLabGoldInk : (rowEn[r] ? kText : kLabMutedText);
+                drawFitText(cx(rowL + 22.0f), ty, rowNames[r], scaleAlpha(tc, pa), bodySc,
+                            w(r == 0 ? 58.0f : 254.0f));
+            }
+            float pillSc = scaleForCap(9.5f);
+            drawFitText(cx((pillL + rowR) * 0.5f), textYForCap(topY + (rowH - 9.5f) * 0.5f, pillSc),
+                        def.name, scaleAlpha(net.cursor == 0u ? kLabGoldInk : kText, pa), pillSc,
+                        w(rowR - pillL - 44.0f), true);
+
+            // Session status readout beneath left action buttons.
+            drawFitText(cx(rowL + 4.0f), textYForCap(statTop, lblSc), "SESSION STATUS", scaleAlpha(kLabAccent, pa),
+                        lblSc, w(276.0f));
+            char statLine1[56];
+            if (wst.phase != kWarmupIdle)
+            {
+                u32 sec = wst.totalElapsedFrames / 60u;
+                const char* repWord = wst.totalRepsDone == 1u ? "Rep" : "Reps";
+                snprintf(statLine1, sizeof(statLine1), "Total: %u %s (%u%% Pass) - %u:%02u",
+                         static_cast<unsigned>(wst.totalRepsDone), repWord,
+                         static_cast<unsigned>(warmupTotalPassRatePct(wst)),
+                         static_cast<unsigned>(sec / 60u), static_cast<unsigned>(sec % 60u));
+            }
+            else
+            {
+                snprintf(statLine1, sizeof(statLine1), "Ready - choose a playlist and start.");
+            }
+            drawFitText(cx(rowL + 4.0f), textYForCap(statTop + 16.0f, metaSc), statLine1,
+                        scaleAlpha(kLabDescText, pa), metaSc, w(276.0f));
+
+            // Right column: 4-Stage Routine preview & live stage progress (equal 66px cells).
+            drawFitText(rx, textYForCap(topY + 2.0f, lblSc), "4-STAGE ROUTINE", scaleAlpha(kLabAccent, pa), lblSc, rw);
+
+            for (u8 i = 0u; i < def.stageCount && i < kWarmupMaxStages; i++)
+            {
+                const WarmupStageDef& sd = def.stages[i];
+                float cellTop = listTop + i2f(i) * cellH;
+                char titleBuf[44];
+                snprintf(titleBuf, sizeof(titleBuf), "%u. %s", static_cast<unsigned>(i + 1u), sd.title);
+                bool isCur = runningThis && (i == wst.stageIndex);
+                bool isDone = (wst.phase != kWarmupIdle && wst.presetId == net.warmupPresetSel
+                               && (wst.phase == kWarmupComplete || i < wst.stageIndex));
+                bool isCleared = isDone && wst.history[i].completed != 0u;
+                gfx::Rgba titleCol = isCur ? cGold : (isCleared ? cGood : (isDone ? kLabDescText : kText));
+                drawFitText(rx, textYForCap(cellTop + 13.0f, bodySc), titleBuf, scaleAlpha(titleCol, pa), bodySc, rw);
+
+                char detBuf[44];
+                gfx::Rgba detCol = kLabMutedText;
+                if (isCur)
+                {
+                    snprintf(detBuf, sizeof(detBuf), "Active - %u/%u Reps",
+                             static_cast<unsigned>(wst.stageRepsDone), static_cast<unsigned>(sd.targetReps));
+                    detCol = cGold;
+                }
+                else if (isDone)
+                {
+                    const WarmupStageSummary& h = wst.history[i];
+                    u8 pct = h.repsCompleted > 0u
+                                 ? static_cast<u8>((static_cast<u32>(h.repsPassed) * 100u) / h.repsCompleted)
+                                 : 0u;
+                    snprintf(detBuf, sizeof(detBuf), "%s - %u/%u (%u%%)",
+                             h.completed != 0u ? "Cleared" : "Skipped",
+                             static_cast<unsigned>(h.repsCompleted), static_cast<unsigned>(sd.targetReps),
+                             static_cast<unsigned>(pct));
+                    detCol = h.completed != 0u ? cGood : kLabDescText;
+                }
+                else
+                {
+                    u32 tSec = sd.targetFrames / 60u;
+                    snprintf(detBuf, sizeof(detBuf), "Goal: %u Reps - %u:%02u",
+                             static_cast<unsigned>(sd.targetReps),
+                             static_cast<unsigned>(tSec / 60u), static_cast<unsigned>(tSec % 60u));
+                }
+                drawFitText(rx + w(12.0f), textYForCap(cellTop + 34.0f, metaSc), detBuf, scaleAlpha(detCol, pa), metaSc,
+                            rw - w(12.0f));
+            }
+
+            const char* cBtn = confirmBtnLabel(net.ctrlType);
+            const char* bBtn = backBtnLabel(net.ctrlType);
+            const FooterBadgeItem fItems[2] = {
+                {cBtn, net.cursor == 0u ? "Cycle" : "Select", kBtnA, kBadgeRound | kBadgeTightGap | kBadgeWidePad,
+                 scaleAlpha(kLabMutedText, pa)},
+                {bBtn, "Back", kBtnB, kBadgeRound | kBadgeTightGap | kBadgeWidePad, scaleAlpha(kLabMutedText, pa)}
+            };
+            drawFooterBadges(cx(52.0f), 412.0f + dy, 16.0f, fItems, 2);
+        }
 #ifdef __MWERKS__
 #pragma dont_inline reset
 #endif
@@ -2211,6 +2759,7 @@ namespace extra {
         if (s_net != NULL)
         {
             s_net->openModal = kStudyModalNone;
+            s_net->pendingCloseLabMenu = 0u;
             s_net->lastP1AttackSub = kMoveSubactionInvalid;
             s_net->combatSubCount = 0u;
             s_net->atkSubCount = 0u;
@@ -2283,6 +2832,14 @@ namespace extra {
         {
             drawShareCodeModal(*net, dy, alpha);
         }
+        else if (kind == kStudyModalTechGuide)
+        {
+            drawTechGuideModal(*net, dy, alpha);
+        }
+        else if (kind == kStudyModalWarmup)
+        {
+            drawWarmupModal(*net, dy, alpha);
+        }
 #if TM_TEST_TELEMETRY
         net->debug.drawCalls++;
 #endif
@@ -2302,6 +2859,7 @@ namespace extra {
         if (cmd == main::kCreditsForceClose)
         {
             net->openModal = kStudyModalNone;
+            net->pendingCloseLabMenu = 0u;
             net->shareKeypadOpen = 0u;
             modalAnimReset(net->anim);
             syncTelemetry(*net);
@@ -2310,6 +2868,7 @@ namespace extra {
         if (cmd == main::kCreditsOpen)
         {
             net->ctrlType = ctrlType;
+            net->pendingCloseLabMenu = 0u;
             net->cursor = 0u;
             net->scroll = 0u;
             net->dirHeldX = 0u;
@@ -2338,6 +2897,22 @@ namespace extra {
                 net->lastModal = kStudyModalShareCode;
                 net->shareStatus[0] = '\0';
                 generateShareCode(*net, false);
+            }
+            else if (modalKind == kStudyModalTechGuide)
+            {
+                net->openModal = kStudyModalTechGuide;
+                net->lastModal = kStudyModalTechGuide;
+                net->techCat = kTechCatAll;
+            }
+            else if (modalKind == kStudyModalWarmup)
+            {
+                net->openModal = kStudyModalWarmup;
+                net->lastModal = kStudyModalWarmup;
+                const WarmupPlaylistState& wst = waveBLabWarmupState();
+                if (wst.phase != kWarmupIdle && wst.presetId < kWarmupPresetCount)
+                {
+                    net->warmupPresetSel = wst.presetId;
+                }
             }
             else
             {
@@ -2378,7 +2953,21 @@ namespace extra {
             {
                 stepShareCodeModal(*net, *pad);
             }
-            return 1u;
+            else if (net->openModal == kStudyModalTechGuide)
+            {
+                stepTechGuideModal(*net, *pad);
+            }
+            else if (net->openModal == kStudyModalWarmup)
+            {
+                stepWarmupModal(*net, *pad);
+            }
+            u32 res = 1u;
+            if (net->pendingCloseLabMenu != 0u)
+            {
+                net->pendingCloseLabMenu = 0u;
+                res |= 2u;
+            }
+            return res;
         }
         return 0u;
     }

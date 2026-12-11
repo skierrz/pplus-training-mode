@@ -18,7 +18,9 @@ namespace extra {
         kStudyModalNone = 0u,
         kStudyModalMoveKb = 1u,
         kStudyModalAttackEdit = 2u,
-        kStudyModalShareCode = 3u
+        kStudyModalShareCode = 3u,
+        kStudyModalTechGuide = 4u,
+        kStudyModalWarmup = 5u
     };
 
     enum StudyPosPreset {
