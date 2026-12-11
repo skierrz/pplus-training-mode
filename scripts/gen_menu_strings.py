@@ -50,7 +50,7 @@ def _unescape_c_str(raw: str) -> str:
 
 
 def _strip_disabled_boot_blocks(src: str) -> str:
-    """Keep all TM_STAGE4C boot challenge blocks (both flags default to TM_STAGE4C = 1)."""
+    """Return Boot Menu source unmodified."""
     return src
 
 

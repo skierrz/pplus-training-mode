@@ -1,10 +1,9 @@
 // Automated 45-fighter P+ 3.2.1 mechanics truth cross-check locking roster IDs,
 // CSS icons, shared fighter sets, recovery/tech/SDI/tech-frame coverage,
-// Float/Hover/DJC/Cancel-Sprint parity, Powershield projectiles/heavy-jabs,
+// Float/Hover/DJC parity, Powershield projectiles/heavy-jabs,
 // cross-subsystem work-var constants, and live mem1.bin tables.
 #include <string.h>
 
-#include "extra/challenge_cancel_sprint_core.h"
 #include "extra/challenge_snake_recovery_core.h"
 #include "extra/drill_float_djc_core.h"
 #include "extra/drill_lucario_asc_core.h"
@@ -35,8 +34,7 @@ namespace {
         kTfCpuDjc = 1 << 2,
         kTfHeavyJab = 1 << 3,
         kTfNeutralBProj = 1 << 4,
-        kTfMechRow = 1 << 5,
-        kTfCancelSprint = 1 << 6
+        kTfMechRow = 1 << 5
     };
 
     struct FighterTruthRow {
@@ -59,8 +57,8 @@ namespace {
         {"Dedede",           "Dedede",           0x23, 0x20, 0x1F, 0x23, 0, kTfHeavyJab | kTfMechRow},
         {"Diddy Kong",       "Diddy Kong",       0x1C, 0x1B, 0x1A, 0x1C, 0, kTfNeutralBProj},
         {"Donkey Kong",      "Donkey Kong",      0x01, 0x01, 0x01, 0x01, 0, kTfHeavyJab | kTfMechRow},
-        {"Falco",            "Falco",            0x15, 0x13, 0x13, 0x15, 0, kTfNeutralBProj | kTfCancelSprint},
-        {"Fox",              "Fox",              0x07, 0x06, 0x07, 0x07, 0, kTfNeutralBProj | kTfCancelSprint},
+        {"Falco",            "Falco",            0x15, 0x13, 0x13, 0x15, 0, kTfNeutralBProj},
+        {"Fox",              "Fox",              0x07, 0x06, 0x07, 0x07, 0, kTfNeutralBProj},
         {"Ganondorf",        "Ganondorf",        0x16, 0x14, 0x14, 0x16, 0, kTfFloat | kTfHeavyJab | kTfMechRow},
         {"Giga Bowser",      "Giga Bowser",      0x2C, 0x30, 0x0C, 0x0C, 1, kTfHeavyJab},
         {"Ice Climbers",     "Ice Climbers",     0x10, 0x0F, 0x10, 0x10, 0, kTfNeutralBProj},
@@ -70,15 +68,15 @@ namespace {
         {"Kirby",            "Kirby",            0x06, 0x05, 0x06, 0x06, 0, kTfNone},
         {"Knuckles",         "Knuckles",         0x35, 0x2D, 0x30, 0x35, 0, kTfMechRow},
         {"Link",             "Link",             0x02, 0x02, 0x02, 0x02, 0, kTfNeutralBProj},
-        {"Lucario",          "Lucario",          0x24, 0x21, 0x20, 0x24, 0, kTfNeutralBProj | kTfMechRow | kTfCancelSprint},
-        {"Lucas",            "Lucas",            0x1B, 0x1A, 0x19, 0x1B, 0, kTfDjc | kTfCpuDjc | kTfMechRow | kTfCancelSprint},
+        {"Lucario",          "Lucario",          0x24, 0x21, 0x20, 0x24, 0, kTfNeutralBProj | kTfMechRow},
+        {"Lucas",            "Lucas",            0x1B, 0x1A, 0x19, 0x1B, 0, kTfDjc | kTfCpuDjc | kTfMechRow},
         {"Luigi",            "Luigi",            0x09, 0x08, 0x09, 0x09, 0, kTfNeutralBProj | kTfMechRow},
         {"Mario",            "Mario",            0x00, 0x00, 0x00, 0x00, 0, kTfNeutralBProj},
         {"Marth",            "Marth",            0x13, 0x11, 0x11, 0x13, 0, kTfNone},
         {"Meta Knight",      "Meta Knight",      0x18, 0x16, 0x16, 0x18, 0, kTfMechRow},
-        {"Mewtwo",           "Mewtwo",           0x33, 0x26, 0x2E, 0x33, 0, kTfFloat | kTfDjc | kTfCpuDjc | kTfNeutralBProj | kTfMechRow | kTfCancelSprint},
+        {"Mewtwo",           "Mewtwo",           0x33, 0x26, 0x2E, 0x33, 0, kTfFloat | kTfDjc | kTfCpuDjc | kTfNeutralBProj | kTfMechRow},
         {"Mr. Game & Watch", "Mr. Game & Watch", 0x14, 0x12, 0x12, 0x14, 0, kTfNeutralBProj | kTfMechRow},
-        {"Ness",             "Ness",             0x0B, 0x0A, 0x0B, 0x0B, 0, kTfDjc | kTfCpuDjc | kTfCancelSprint},
+        {"Ness",             "Ness",             0x0B, 0x0A, 0x0B, 0x0B, 0, kTfDjc | kTfCpuDjc},
         {"Olimar",           "Olimar",           0x1A, 0x19, 0x18, 0x1A, 0, kTfMechRow},
         {"Peach",            "Peach",            0x0D, 0x0C, 0x0D, 0x0D, 0, kTfFloat | kTfDjc | kTfMechRow},
         {"Pikachu",          "Pikachu",          0x08, 0x07, 0x08, 0x08, 0, kTfNeutralBProj},
@@ -94,7 +92,7 @@ namespace {
         {"Toon Link",        "Toon Link",        0x28, 0x29, 0x24, 0x28, 0, kTfNeutralBProj},
         {"Wario",            "Wario",            0x17, 0x15, 0x15, 0x17, 0, kTfMechRow},
         {"Wario-Man",        "Wario-Man",        0x2D, 0x31, 0x15, 0x17, 1, kTfMechRow},
-        {"Wolf",             "Wolf",             0x29, 0x2C, 0x25, 0x29, 0, kTfNeutralBProj | kTfCancelSprint},
+        {"Wolf",             "Wolf",             0x29, 0x2C, 0x25, 0x29, 0, kTfNeutralBProj},
         {"Yoshi",            "Yoshi",            0x05, 0x04, 0x05, 0x05, 0, kTfDjc},
         {"Zelda",            "Zelda",            0x0E, 0x0D, 0x0E, 0x0E, 0, kTfNone},
         {"Zero Suit Samus",  "Zero Suit Samus",  0x04, 0x18, 0x04, 0x03, 0, kTfNeutralBProj | kTfMechRow}
@@ -213,7 +211,7 @@ TEST(fighter_truth, all_44_ftkinds_covered_across_recovery_tracker_sdi_and_tech_
     }
 }
 
-TEST(fighter_truth, float_hover_djc_and_cancel_sprint_roster_parity)
+TEST(fighter_truth, float_hover_djc_roster_parity)
 {
     const drills::SelectRule* hfRule = drills::selectRuleOf(drills::kDrillFloatDjc);
     REQUIRE(hfRule != NULL);
@@ -233,13 +231,11 @@ TEST(fighter_truth, float_hover_djc_and_cancel_sprint_roster_parity)
         bool wantFloat = (r.flags & kTfFloat) != 0;
         bool wantDjc = (r.flags & kTfDjc) != 0;
         bool wantCpuDjc = (r.flags & kTfCpuDjc) != 0;
-        bool wantCs = (r.flags & kTfCancelSprint) != 0;
 
         CHECK_EQ(wantFloat, isFloatCapable(r.ftKind));
         CHECK_EQ(wantFloat, (recoverySpec(r.ftKind).flags & kRfFloat) != 0u);
         CHECK_EQ(wantDjc, isDjcCapable(r.ftKind));
         CHECK_EQ(wantFloat || wantDjc, drills::setHas(hfRule->player, r.cssIcon));
-        CHECK_EQ(wantCs, cancelSprintSpec(r.ftKind) != NULL);
 
         // CPU DJC/Float counter mapping excludes Yoshi (0x04) and Peach (0x0C) from DJC scripts intentionally.
         int cft = fighterSwapCounterFtKind(r.gmKind);
