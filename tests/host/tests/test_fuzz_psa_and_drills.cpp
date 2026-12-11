@@ -39,10 +39,7 @@
 #undef frameDataDetach
 #undef frameDataAttach
 
-#include "extra/challenge_cancel_sprint_core.h"
-#include "extra/challenge_flow_course_core.h"
 #include "extra/challenge_reaction_techchase_core.h"
-#include "extra/challenge_recovery_floorhug_core.h"
 #include "extra/challenge_snake_recovery_core.h"
 #include "extra/drill_breverse_core.h"
 #include "extra/drill_dacus_core.h"
@@ -818,92 +815,6 @@ namespace {
         }
     };
 
-    struct CancelSprintPred {
-        u32 failStep;
-        char reason[160];
-        extra::CancelSprintState finalSt;
-
-        bool operator()(const extra::ChallengeFrame* seq, int len)
-        {
-            failStep = 0;
-            reason[0] = '\0';
-            extra::cancelSprintResetAll(finalSt);
-            for (int i = 0; i < len; i++)
-            {
-                extra::cancelSprintStep(finalSt, seq[i]);
-                u32 pct = extra::cancelSprintRatePct(finalSt);
-                float avg = extra::cancelSprintAvgFrames(finalSt);
-                if (finalSt.out.lastKind > extra::kCancelKindAsc || finalSt.out.perfectCount > finalSt.out.totalCancels
-                    || finalSt.out.totalCancels > finalSt.out.attempts || finalSt.out.streak > finalSt.out.bestStreak
-                    || finalSt.out.bestStreak > finalSt.out.totalCancels || pct > 100u || !isFiniteFloat(avg)
-                    || avg < 0.0f)
-                {
-                    snprintf(reason, sizeof(reason), "cancel_sprint invariant broken pct=%u avg=%.3g", pct,
-                             static_cast<double>(avg));
-                    failStep = static_cast<u32>(i);
-                    return true;
-                }
-            }
-            return false;
-        }
-    };
-
-    struct FlowStepEv {
-        u8 geomMode; // 0=keep, 1=bf, 2=fd, 3=bad
-        u8 snapToGate;
-        extra::ChallengeFrame cf;
-    };
-
-    struct FlowPred {
-        u32 failStep;
-        char reason[160];
-        extra::StageGeometry bf;
-        extra::StageGeometry fd;
-        extra::StageGeometry bad;
-        extra::FlowCourseState finalSt;
-
-        bool operator()(const FlowStepEv* seq, int len)
-        {
-            failStep = 0;
-            reason[0] = '\0';
-            extra::flowCourseResetAll(finalSt);
-            extra::flowCourseSetGeometry(finalSt, bf);
-            for (int i = 0; i < len; i++)
-            {
-                if (seq[i].geomMode == 1)
-                {
-                    extra::flowCourseSetGeometry(finalSt, bf);
-                }
-                else if (seq[i].geomMode == 2)
-                {
-                    extra::flowCourseSetGeometry(finalSt, fd);
-                }
-                else if (seq[i].geomMode == 3)
-                {
-                    extra::flowCourseSetGeometry(finalSt, bad);
-                }
-                extra::ChallengeFrame cf = seq[i].cf;
-                if (seq[i].snapToGate)
-                {
-                    cf.x = finalSt.out.gateX;
-                    cf.y = finalSt.out.gateY;
-                }
-                extra::flowCourseStep(finalSt, cf);
-                if (finalSt.out.activeGate >= extra::kFlowGateCount
-                    || finalSt.out.flowStreak > finalSt.out.bestFlowStreak
-                    || finalSt.out.bestFlowStreak > finalSt.out.coursesCompleted
-                    || !isFiniteFloat(finalSt.out.gateX) || !isFiniteFloat(finalSt.out.gateY))
-                {
-                    snprintf(reason, sizeof(reason), "flow_course invariant broken gate=%u",
-                             static_cast<unsigned>(finalSt.out.activeGate));
-                    failStep = static_cast<u32>(i);
-                    return true;
-                }
-            }
-            return false;
-        }
-    };
-
     struct RtStepEv {
         extra::ChallengeFrame frames[2];
     };
@@ -949,64 +860,6 @@ namespace {
                         failStep = static_cast<u32>(i);
                         return true;
                     }
-                }
-            }
-            return false;
-        }
-    };
-
-    struct RecFhStepEv {
-        u8 geomPick;
-        u8 fhOp; // 0=none, 1=hit, 2=hit+punish, 3=resetFh
-        u8 fhOutcome;
-        s16 fhSaved;
-        extra::ChallengeFrame cf;
-    };
-
-    struct RecFhPred {
-        u32 failStep;
-        char reason[160];
-        extra::StageGeometry bf;
-        extra::StageGeometry fd;
-        extra::StageGeometry bad;
-        extra::RecoveryFloorhugState finalSt;
-
-        bool operator()(const RecFhStepEv* seq, int len)
-        {
-            failStep = 0;
-            reason[0] = '\0';
-            extra::recoveryFloorhugResetAll(finalSt);
-            extra::FloorhugState fh;
-            extra::floorhugReset(fh);
-            for (int i = 0; i < len; i++)
-            {
-                const extra::StageGeometry& g = (seq[i].geomPick == 0) ? bf : ((seq[i].geomPick == 1) ? fd : bad);
-                extra::recoverySweetspotStep(finalSt, g, seq[i].cf);
-                if (seq[i].fhOp == 3)
-                {
-                    extra::floorhugReset(fh);
-                }
-                else if (seq[i].fhOp == 1 || seq[i].fhOp == 2)
-                {
-                    fh.hitCount++;
-                    fh.last.outcome = seq[i].fhOutcome;
-                    fh.last.hitstunSaved = seq[i].fhSaved;
-                    if (seq[i].fhOp == 2)
-                    {
-                        fh.truePunishCount++;
-                    }
-                }
-                extra::floorhugChallengeObserve(finalSt, fh);
-                const extra::RecoveryFloorhugStats& o = finalSt.out;
-                if (o.recLastGrade > extra::kRecGradeSd
-                    || o.recAttempts != o.recSweetspots + o.recHighCount + o.recNoInvulnCount + o.recSdCount
-                    || o.recStreak > o.recBestStreak || o.recBestStreak > o.recSweetspots
-                    || o.fhSuccesses > o.fhReps || o.fhStreak > o.fhBestStreak || o.fhBestStreak > o.fhSuccesses
-                    || !isFiniteFloat(o.recLastHeightDelta))
-                {
-                    snprintf(reason, sizeof(reason), "recovery_floorhug invariant broken");
-                    failStep = static_cast<u32>(i);
-                    return true;
                 }
             }
             return false;
@@ -2148,141 +2001,18 @@ TEST(fuzz_drills, defense_and_item_cores_floorhug_footstool_agt)
     NOTE("%d frames across Floorhug & Footstool/AGT cores", totalFrames);
 }
 
-// ---- Shrinking stateful fuzzers for ALL 5 challenge_*_core.h + drill_hud_core.h ----
+// ---- Shrinking stateful fuzzers for live challenge_*_core.h + drill_hud_core.h ----
 
-TEST(fuzz_challenges, all_five_challenge_cores_and_drill_hud_state_machine)
+TEST(fuzz_challenges, challenge_cores_and_drill_hud_state_machine)
 {
     const int kSeeds = 25;
     const int kSteps = 128;
     int totalFrames = 0;
     const extra::StageGeometry bf = makeBfStage();
-    const extra::StageGeometry fd = makeFdStage();
     extra::StageGeometry badGeom;
     memset(&badGeom, 0, sizeof(badGeom));
 
-    // 11. challenge_cancel_sprint_core.h
-    static const int kCsFighters[] = {extra::kCsFtFox, extra::kCsFtFalco, extra::kCsFtWolf, extra::kCsFtNess,
-                                      extra::kCsFtLucas, extra::kCsFtMewtwo, extra::kCsFtLucario, 0x00, -1};
-    {
-        extra::CancelSprintState empty;
-        extra::cancelSprintResetAll(empty);
-        CHECK_EQ(0u, extra::cancelSprintRatePct(empty));
-        CHECK_EQ(0.0f, extra::cancelSprintAvgFrames(empty));
-    }
-    for (int s = 0; s < kSeeds; s++)
-    {
-        u32 seed = 0xC1C50000u + static_cast<u32>(s) * 0x131u;
-        Rng rng(seed);
-        extra::ChallengeFrame trace[kSteps];
-        memset(trace, 0, sizeof(trace));
-        s32 f = rng.intRange(0, 10000);
-        int ft = kCsFighters[s % 9];
-        s16 prevSt = game::kStatusWait;
-
-        for (int i = 0; i < kSteps; i++)
-        {
-            if (rng.coin(6u))
-            {
-                ft = kCsFighters[rng.next() % 9u];
-            }
-            f += 1;
-            extra::ChallengeFrame& in = trace[i];
-            in.valid = 1;
-            in.frame = f;
-            in.ftKind = ft;
-            in.status = pickDrillStatus(rng);
-            in.motionKind = rng.coin(40u) ? static_cast<s16>(rng.intRange(0x62, 0x66))
-                                          : static_cast<s16>(rng.intRange(-1, 0x80));
-            in.hitstun = static_cast<s16>(rng.coin(85u) ? 0 : rng.intRange(1, 15));
-            in.outOfPlay = rng.coin(5u) ? 1 : 0;
-            in.groups = rng.coin(50u) ? ((1u << extra::kCsGroupJumpGround) | (1u << extra::kCsGroupJumpAir)) : 0u;
-            in.eventCount = static_cast<u8>(rng.u32Range(0u, 10u));
-            int lim = in.eventCount < extra::kChallengeMaxEvents ? static_cast<int>(in.eventCount)
-                                                                 : extra::kChallengeMaxEvents;
-            s16 cur = prevSt;
-            for (int k = 0; k < lim; k++)
-            {
-                in.events[k].prev = cur;
-                in.events[k].status = pickDrillStatus(rng);
-                in.events[k].motionKind = in.motionKind;
-                cur = in.events[k].status;
-            }
-            prevSt = in.status;
-        }
-        CancelSprintPred pred;
-        if (!verifyWithShrink("challenge_cancel_sprint", seed, trace, kSteps, pred))
-        {
-            break;
-        }
-        totalFrames += kSteps;
-        extra::CancelSprintState fresh;
-        extra::cancelSprintResetAll(fresh);
-        extra::cancelSprintResetAll(pred.finalSt);
-        CHECK_EQ(0, memcmp(&fresh, &pred.finalSt, sizeof(extra::CancelSprintState)));
-    }
-
-    // 12. challenge_flow_course_core.h
-    {
-        extra::FlowCourseState uninit;
-        extra::flowCourseResetAll(uninit);
-        extra::ChallengeFrame dummy;
-        memset(&dummy, 0, sizeof(dummy));
-        CHECK(!extra::flowCourseStep(uninit, dummy));
-    }
-    for (int s = 0; s < kSeeds; s++)
-    {
-        u32 seed = 0xC2FC0000u + static_cast<u32>(s) * 0x137u;
-        Rng rng(seed);
-        FlowStepEv trace[kSteps];
-        memset(trace, 0, sizeof(trace));
-        s32 f = rng.intRange(0, 10000);
-        s16 prevSt = game::kStatusDash;
-
-        for (int i = 0; i < kSteps; i++)
-        {
-            f += 1;
-            FlowStepEv& ev = trace[i];
-            ev.geomMode = rng.coin(6u) ? static_cast<u8>(rng.u32Range(1u, 3u)) : 0u;
-            ev.snapToGate = rng.coin(40u) ? 1 : 0;
-            extra::ChallengeFrame& in = ev.cf;
-            in.valid = 1;
-            in.frame = f;
-            in.status = pickDrillStatus(rng);
-            in.hitstun = static_cast<s16>(rng.coin(90u) ? 0 : rng.intRange(1, 12));
-            in.airborne = rng.coin(45u) ? 1 : 0;
-            in.outOfPlay = rng.coin(5u) ? 1 : 0;
-            in.lr = rng.coin(50u) ? 1.0f : -1.0f;
-            in.vx = pickCoordFloat(rng);
-            in.x = pickCoordFloat(rng);
-            in.y = pickCoordFloat(rng);
-            in.eventCount = static_cast<u8>(rng.u32Range(0u, 10u));
-            int lim = in.eventCount < extra::kChallengeMaxEvents ? static_cast<int>(in.eventCount)
-                                                                 : extra::kChallengeMaxEvents;
-            s16 cur = prevSt;
-            for (int k = 0; k < lim; k++)
-            {
-                in.events[k].prev = cur;
-                in.events[k].status = pickDrillStatus(rng);
-                cur = in.events[k].status;
-            }
-            prevSt = in.status;
-        }
-        FlowPred pred;
-        pred.bf = bf;
-        pred.fd = fd;
-        pred.bad = badGeom;
-        if (!verifyWithShrink("challenge_flow_course", seed, trace, kSteps, pred))
-        {
-            break;
-        }
-        totalFrames += kSteps;
-        extra::FlowCourseState fresh;
-        extra::flowCourseResetAll(fresh);
-        extra::flowCourseResetAll(pred.finalSt);
-        CHECK_EQ(0, memcmp(&fresh, &pred.finalSt, sizeof(extra::FlowCourseState)));
-    }
-
-    // 13. challenge_reaction_techchase_core.h
+    // 1. challenge_reaction_techchase_core.h
     {
         extra::ReactionTechchaseState rNull;
         extra::reactionTechchaseResetAll(rNull, NULL, 0);
@@ -2345,89 +2075,7 @@ TEST(fuzz_challenges, all_five_challenge_cores_and_drill_hud_state_machine)
         CHECK_EQ(0, memcmp(&fresh, &pred.finalSt, sizeof(extra::ReactionTechchaseState)));
     }
 
-    // 14. challenge_recovery_floorhug_core.h
-    {
-        Rng grng(0xC44F0001u);
-        for (int i = 0; i < 120; i++)
-        {
-            float ox = grng.coin(20u) ? makeNaN() : grng.floatRange(-100.0f, 100.0f);
-            float oy = grng.coin(20u) ? makeNaN() : (grng.coin(20u) ? makeInf(grng.coin(50u)) : grng.floatRange(-50.0f, 100.0f));
-            float cw = grng.coin(20u) ? makeNaN() : grng.floatRange(-50.0f, 100.0f);
-            float ch = grng.coin(20u) ? makeNaN() : grng.floatRange(-50.0f, 100.0f);
-            extra::RecoveryGuideGeom out;
-            bool ok = extra::computeRecoveryGuideGeom(bf, ox, oy, cw, ch, out);
-            CHECK(ok && out.valid == 1);
-            for (int sd = 0; sd < 2; sd++)
-            {
-                const extra::RecoveryLedgeGuide& lg = out.sides[sd];
-                CHECK(isFiniteFloat(lg.grabMinX) && isFiniteFloat(lg.grabMaxX) && lg.grabMinX <= lg.grabMaxX);
-                CHECK(isFiniteFloat(lg.grabMinY) && isFiniteFloat(lg.grabMaxY) && lg.grabMinY <= lg.grabMaxY);
-                CHECK(isFiniteFloat(lg.sweetMinX) && isFiniteFloat(lg.sweetMaxX) && lg.sweetMinX <= lg.sweetMaxX);
-                CHECK(isFiniteFloat(lg.sweetCeilY));
-            }
-        }
-        extra::RecoveryGuideGeom badOut;
-        CHECK(!extra::computeRecoveryGuideGeom(badGeom, 0.0f, 9.0f, 10.0f, 10.0f, badOut));
-    }
-    for (int s = 0; s < kSeeds; s++)
-    {
-        u32 seed = 0xC44F1000u + static_cast<u32>(s) * 0x143u;
-        Rng rng(seed);
-        RecFhStepEv trace[kSteps];
-        memset(trace, 0, sizeof(trace));
-        s32 f = rng.intRange(0, 10000);
-
-        for (int i = 0; i < kSteps; i++)
-        {
-            f += 1;
-            RecFhStepEv& ev = trace[i];
-            ev.geomPick = (i % 19 == 0) ? 2u : static_cast<u8>(i % 2);
-            if (rng.coin(5u))
-            {
-                ev.fhOp = 3;
-            }
-            else if (rng.coin(22u))
-            {
-                ev.fhOp = rng.coin(30u) ? 2 : 1;
-                ev.fhOutcome = static_cast<u8>(rng.u32Range(1u, 6u));
-                ev.fhSaved = static_cast<s16>(rng.intRange(-2, 30));
-            }
-            extra::ChallengeFrame& in = ev.cf;
-            in.valid = 1;
-            in.frame = f;
-            in.status = pickDrillStatus(rng);
-            in.hitstun = static_cast<s16>(rng.coin(80u) ? 0 : rng.intRange(1, 20));
-            in.xluFrames = static_cast<s16>(rng.intRange(-2, 31));
-            in.airborne = rng.coin(60u) ? 1 : 0;
-            in.outOfPlay = rng.coin(5u) ? 1 : 0;
-            in.ledgeGrabs = static_cast<u8>(rng.u32Range(0u, 9u));
-            in.x = rng.floatRange(-150.0f, 150.0f);
-            in.y = rng.floatRange(-80.0f, 60.0f);
-            in.eventCount = static_cast<u8>(rng.u32Range(0u, 10u));
-            int lim = in.eventCount < extra::kChallengeMaxEvents ? static_cast<int>(in.eventCount)
-                                                                 : extra::kChallengeMaxEvents;
-            for (int k = 0; k < lim; k++)
-            {
-                in.events[k].prev = pickDrillStatus(rng);
-                in.events[k].status = pickDrillStatus(rng);
-            }
-        }
-        RecFhPred pred;
-        pred.bf = bf;
-        pred.fd = fd;
-        pred.bad = badGeom;
-        if (!verifyWithShrink("challenge_recovery_floorhug", seed, trace, kSteps, pred))
-        {
-            break;
-        }
-        totalFrames += kSteps;
-        extra::RecoveryFloorhugState fresh;
-        extra::recoveryFloorhugResetAll(fresh);
-        extra::recoveryFloorhugResetAll(pred.finalSt);
-        CHECK_EQ(0, memcmp(&fresh, &pred.finalSt, sizeof(extra::RecoveryFloorhugState)));
-    }
-
-    // 15. challenge_snake_recovery_core.h
+    // 2. challenge_snake_recovery_core.h
     {
         static const float kStacks[] = {-100.0f, -0.5f, 0.0f, 0.4f, 0.6f, 3.0f, 6.0f, 7.0f, 100.0f, 10000.0f};
         for (u32 i = 0; i < sizeof(kStacks) / sizeof(kStacks[0]); i++)
@@ -2504,10 +2152,7 @@ TEST(fuzz_challenges, all_five_challenge_cores_and_drill_hud_state_machine)
         extra::RarState lcRar;
         extra::DacusState lcDacus;
         extra::BReverseState lcBrev;
-        extra::CancelSprintState lcCs;
-        extra::FlowCourseState lcFc;
         extra::ReactionTechchaseState lcRt;
-        extra::RecoveryFloorhugState lcRf;
         extra::SnakeRecoveryState lcSnk;
         u16 rtRing[extra::kReactionRingCap];
 
@@ -2520,10 +2165,7 @@ TEST(fuzz_challenges, all_five_challenge_cores_and_drill_hud_state_machine)
         extra::rarReset(lcRar);
         extra::dacusReset(lcDacus);
         extra::breverseReset(lcBrev);
-        extra::cancelSprintResetAll(lcCs);
-        extra::flowCourseResetAll(lcFc);
         extra::reactionTechchaseResetAll(lcRt, rtRing, extra::kReactionRingCap);
-        extra::recoveryFloorhugResetAll(lcRf);
         extra::snakeRecoveryResetAll(lcSnk);
 
         extra::DrillEngineFeed feed;
@@ -2589,19 +2231,10 @@ TEST(fuzz_challenges, all_five_challenge_cores_and_drill_hud_state_machine)
                 lcDacus.last.outcome = static_cast<u8>(hrng.u32Range(1u, 4u));
                 lcBrev.attempts++;
                 lcBrev.last.outcome = static_cast<u8>(hrng.u32Range(1u, 4u));
-                lcCs.out.attempts++;
-                lcCs.out.lastSuccess = hrng.coin(60u) ? 1 : 0;
-                lcCs.out.lastFrames = static_cast<u16>(hrng.u32Range(1u, 8u));
-                lcFc.out.coursesCompleted++;
-                lcFc.out.currentElapsed = hrng.u32Range(60u, 600u);
                 lcRt.out.rlCount++;
                 lcRt.out.rlLastFrames = static_cast<u16>(hrng.u32Range(10u, 40u));
                 lcRt.out.tcEscapes++;
                 lcRt.out.tcLastTightness = static_cast<u16>(hrng.u32Range(0u, 15u));
-                lcRf.out.recAttempts++;
-                lcRf.out.recLastGrade = static_cast<u8>(hrng.u32Range(1u, 4u));
-                lcRf.out.fhReps++;
-                lcRf.lastFhOutcome = static_cast<u8>(hrng.u32Range(1u, 6u));
                 lcSnk.out.refreshCount++;
                 lcSnk.out.loopChain = static_cast<u16>(hrng.u32Range(1u, 8u));
                 lcSnk.out.lastSelfHitKind = static_cast<u8>(hrng.u32Range(1u, 3u));

@@ -3,7 +3,8 @@
 // (src/shared/drill_session.h).
 #include <string.h>
 
-#include "extra/challenge_backends.h"
+#include "extra/challenge_reaction_techchase_core.h"
+#include "extra/challenge_snake_recovery_core.h"
 #include "extra/drill_common_core.h"
 #include "extra/drill_core_engines.h"
 #include "extra/drill_float_ps_engines.h"
@@ -518,11 +519,7 @@ TEST(drill_hud, drill_stats_and_debug_block_layouts)
     CHECK_EQ(28u, static_cast<unsigned>(sizeof(DrillHudDebugBlock)));
     CHECK_EQ(152u, static_cast<unsigned>(sizeof(FloatPsDebugSlot)));
     CHECK_EQ(152u, static_cast<unsigned>(sizeof(PPlusTechDebugSlot)));
-    CHECK_EQ(200u, static_cast<unsigned>(sizeof(ChallengeDebugSlot)));
-    CHECK_EQ(28u, static_cast<unsigned>(sizeof(CancelSprintStats)));
-    CHECK_EQ(36u, static_cast<unsigned>(sizeof(FlowCourseStats)));
     CHECK_EQ(48u, static_cast<unsigned>(sizeof(ReactionTechchaseStats)));
-    CHECK_EQ(48u, static_cast<unsigned>(sizeof(RecoveryFloorhugStats)));
     CHECK_EQ(32u, static_cast<unsigned>(sizeof(SnakeRecoveryStats)));
 }
 

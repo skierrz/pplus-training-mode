@@ -5,10 +5,7 @@
 #include <string.h>
 
 #include "extra/action_log_core.h"
-#include "extra/challenge_cancel_sprint_core.h"
-#include "extra/challenge_flow_course_core.h"
 #include "extra/challenge_reaction_techchase_core.h"
-#include "extra/challenge_recovery_floorhug_core.h"
 #include "extra/challenge_snake_recovery_core.h"
 #include "extra/drill_float_djc_core.h"
 #include "extra/drill_hud_core.h"
@@ -239,7 +236,7 @@ TEST(prop_trackers, tech_sparkle_hitbox_props_and_stage4c_guards)
         }
     }
 
-    // 3. P+ Tech Tracker partner filter (B34) & Stage 4C Floorhug taunt mask/MK guard (B37).
+    // 3. P+ Tech Tracker partner filter (B34).
     for (int u = 0; u < 2; u++)
     {
         for (int p = 0; p < 2; p++)
@@ -248,45 +245,6 @@ TEST(prop_trackers, tech_sparkle_hitbox_props_and_stage4c_guards)
             {
                 bool exp = (u != 0) && (p == 0) && (pno >= 0 && pno < extra::kTechTrackerMaxPlayers);
                 CHECK_EQ(exp, extra::techTrackerEligibleSlot(u != 0, static_cast<u8>(p), pno));
-            }
-        }
-    }
-    u32 seenBits = 0u;
-    for (int pno = -4; pno <= 24; pno++)
-    {
-        for (int partner = 0; partner < 2; partner++)
-        {
-            u32 mask = extra::floorhugTauntMaskBit(pno, partner != 0);
-            if (pno < 0 || pno >= 16)
-            {
-                CHECK_EQ(0u, mask);
-            }
-            else
-            {
-                CHECK(mask != 0u);
-                CHECK_EQ(0u, mask & (mask - 1u)); // single bit
-                CHECK_EQ(0u, seenBits & mask);    // all 32 keys distinct!
-                seenBits |= mask;
-            }
-        }
-    }
-    CHECK_EQ(0xFFFFFFFFu, seenBits);
-
-    for (int ft = -1; ft <= 0x32; ft++)
-    {
-        for (int bits = 0; bits < 8; bits++)
-        {
-            bool onReset = (bits & 1) != 0;
-            bool fhActive = (bits & 2) != 0;
-            bool wasTaunt = (bits & 4) != 0;
-            bool need = extra::floorhugNeedsMetaKnightModuleRestore(ft, onReset, fhActive, wasTaunt);
-            if (!onReset || ft != extra::kFhFtMetaKnight || (!fhActive && !wasTaunt))
-            {
-                CHECK(!need);
-            }
-            else
-            {
-                CHECK(need);
             }
         }
     }

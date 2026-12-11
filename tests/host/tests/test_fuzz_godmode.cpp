@@ -13,7 +13,6 @@
 #include "extra/action_log_core.h"
 #include "extra/adaptive_cpu_core.h"
 #include "extra/attack_editor_core.h"
-#include "extra/challenge_flow_course_core.h"
 #include "extra/challenge_reaction_techchase_core.h"
 #include "extra/challenge_snake_recovery_core.h"
 #include "extra/curated_isolation_core.h"
@@ -598,33 +597,7 @@ TEST(fuzz_godmode, timing_meter_and_drills_wraparound_torture)
         CHECK(st.out.rlRingCount <= st.ringCap);
     }
 
-    // Targeted regression 4: Challenge Flow Course NaN geometry & activeGate >= 4 / >= 32.
-    {
-        extra::FlowCourseState fc;
-        extra::flowCourseResetAll(fc);
-        extra::StageGeometry badG;
-        memset(&badG, 0, sizeof(badG));
-        badG.floor.valid = 1;
-        badG.floor.leftX = makeNaN();
-        badG.floor.rightX = makeInf(false);
-        badG.floor.centerY = 0.0f;
-        extra::flowCourseSetGeometry(fc, badG);
-        CHECK_EQ(0, static_cast<int>(fc.layoutValid));
-
-        // Now initialize valid geometry, then corrupt activeGate to 40 (would OOB gates[] & UB 1u << 40).
-        badG.floor.leftX = -70.0f;
-        badG.floor.rightX = 70.0f;
-        extra::flowCourseSetGeometry(fc, badG);
-        CHECK_EQ(1, static_cast<int>(fc.layoutValid));
-        fc.out.activeGate = 40u;
-        extra::ChallengeFrame cf;
-        memset(&cf, 0, sizeof(cf));
-        cf.frame = 100;
-        extra::flowCourseStep(fc, cf);
-        CHECK(fc.out.activeGate < 4u);
-    }
-
-    // Targeted regression 5: Snake C4 Recovery huge/+Inf dmgDelta & frame rewind.
+    // Targeted regression 4: Snake C4 Recovery huge/+Inf dmgDelta & frame rewind.
     {
         extra::SnakeRecoveryState snk;
         extra::snakeRecoveryResetAll(snk);
