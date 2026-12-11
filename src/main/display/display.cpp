@@ -412,6 +412,7 @@ namespace display {
         bool timingMeter = main::extraLoaded()
                            && (settings().osd.timingMeter != main::kTimingMeterOff
                                || settings().stageOptions.wolfFlashGuide != main::kWolfFlashOff
+                               || settings().inputViewerOpts.fighterTechOverlay != 0u
                                || (main::extraDrill(0, NULL) & 8u) != 0u);
         if (d.hitboxes == kWhoNone && !d.envCollision && !di && !heatmap && !grabViz && !timingMeter)
         {

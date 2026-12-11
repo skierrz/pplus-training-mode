@@ -73,14 +73,15 @@ TEST(fighter_mechanics, ftkind_dispatch_and_mario_fox_disabled)
     CHECK(!extra::fighterHasMechanicsRow(extra::kFtRoy));
     CHECK(!extra::fighterHasMechanicsRow(extra::kFtKnuckles));
 
-    // All 18 supported fighters (plus Ice Climbers Nana Throw gated via live partner).
+    // All 17 supported fighters (plus Ice Climbers Nana Throw gated via live partner).
     static const int kSupported[] = {
         extra::kFtPeach,     extra::kFtLuigi,    extra::kFtGameWatch, extra::kFtSamus,
         extra::kFtMewtwo,    extra::kFtLucario,  extra::kFtWario,     extra::kFtDonkeyKong,
         extra::kFtIvysaur,   extra::kFtRob,      extra::kFtLucas,     extra::kFtSquirtle,
         extra::kFtSheik,     extra::kFtDedede,   extra::kFtSnake,     extra::kFtGanondorf,
-        extra::kFtOlimar,    extra::kFtWolf,
+        extra::kFtOlimar,
     };
+    CHECK(!extra::fighterHasMechanicsRow(extra::kFtWolf));
     for (u32 i = 0; i < sizeof(kSupported) / sizeof(kSupported[0]); i++)
     {
         CHECK(extra::fighterHasMechanicsRow(kSupported[i]));

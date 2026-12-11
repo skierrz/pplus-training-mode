@@ -2,6 +2,7 @@
 
 #include <types.h>
 
+#include "shared/game/stick.h"
 #include "shared/math_util.h"
 
 // Pure C++03 Project+ 3.2.1 forward & inverse knockback, trajectory, kill-%,
@@ -350,28 +351,7 @@ namespace extra {
     // Machine-precision float sqrt without <cmath>; handles 0, negative, NaN, Inf.
     inline float kbSqrt(float v)
     {
-        if (!(v > 0.0f) || !kbIsFinite(v))
-        {
-            return 0.0f;
-        }
-        float scale = 1.0f;
-        float x = v;
-        while (x > 16.0f)
-        {
-            x *= 0.0625f;
-            scale *= 4.0f;
-        }
-        while (x < 0.0625f)
-        {
-            x *= 16.0f;
-            scale *= 0.25f;
-        }
-        float r = 0.5f * (x + 1.0f);
-        for (int i = 0; i < 8; i++)
-        {
-            r = 0.5f * (r + x / r);
-        }
-        return r * scale;
+        return game::stickRoot(v);
     }
 
     // Exact-cardinal, full-float-precision sin/cos from degrees without <cmath>.

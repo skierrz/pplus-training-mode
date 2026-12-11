@@ -746,17 +746,16 @@ TEST(stage5d, nana_throw_menu_row_and_storage_compat)
     CHECK_EQ(32u, sizeof(main::FighterMechanicsSettings));
     CHECK_EQ(712u, sizeof(main::Settings));
 
-    // Nana Throw is at index 31 (after Ganon Float at 30); Wolf Flash Guide at 32; Olimar submenu follows at 33.
+    // Nana Throw is at index 31 (after Ganon Float at 30); Olimar submenu follows at 32.
     const ui::Page* page = ui::labMenu().pages[ui::pages::P_STAGE_CAST];
     REQUIRE(page != NULL);
-    CHECK_EQ(34, page->count);
+    CHECK_EQ(33, page->count);
     CHECK(strcmp(page->options[30].name, "Ganon Float") == 0);
     CHECK(strcmp(page->options[31].name, "Nana Throw") == 0);
-    CHECK(strcmp(page->options[32].name, "Wolf Flash Guide") == 0);
-    CHECK(strcmp(page->options[33].name, "Olimar") == 0);
+    CHECK(strcmp(page->options[32].name, "Olimar") == 0);
     CHECK_EQ(main::kNanaThrowCount - 1, static_cast<int>(page->options[31].max));
-    CHECK_EQ(static_cast<int>(ui::kKindMenu), static_cast<int>(page->options[33].kind));
-    CHECK_EQ(static_cast<int>(ui::pages::P_OLIMAR), static_cast<int>(page->options[33].max));
+    CHECK_EQ(static_cast<int>(ui::kKindMenu), static_cast<int>(page->options[32].kind));
+    CHECK_EQ(static_cast<int>(ui::pages::P_OLIMAR), static_cast<int>(page->options[32].max));
 
     // Storage round-trip and backwards compatibility with pre-nanaThrow area length (22 bytes).
     storage::detach();

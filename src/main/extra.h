@@ -264,7 +264,6 @@ namespace main {
         kRngGanondorf,
         kRngIceClimbers,
         kRngOlimar,
-        kRngWolf,
         kRngOlimarP1,
         kRngFloatDjcP1
     };
@@ -318,7 +317,6 @@ namespace main {
     bool extraGanondorfRows();
     bool extraIceClimbersRows();
     bool extraOlimarRows();
-    bool extraWolfRows();
     bool extraOlimarP1();
     bool extraFloatDjcP1();
     void extraOlimarAction(u32 action, u32 dpadHeld, u32 dpadPressed);

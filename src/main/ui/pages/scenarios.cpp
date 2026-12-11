@@ -114,8 +114,7 @@ namespace pages {
     static bool scenarioEditShieldPoolActive()
     {
         return editPoolActive(kPresetShieldPressure, cpu::kListShield,
-                              scenarioShieldOffenseActive()
-                                  && presetFieldEq(kPresetShieldPressure, offsetof(ScenarioMenuState, oosAction), 10, true));
+                              scenarioMenuState()->shieldRole == 0 && scenarioMenuState()->oosAction == 10);
     }
     static bool scenarioShieldDefenseActive()
     {
@@ -124,19 +123,18 @@ namespace pages {
     static bool scenarioShieldDropActive() { return presetIs(kPresetShieldDrop); }
     static bool scenarioSdSpacingActive()
     {
-        return scenarioShieldDropActive() && scenarioMenuState()->shieldDropAttack != 2;
+        return presetFieldEq(kPresetShieldDrop, offsetof(ScenarioMenuState, shieldDropAttack), 2, false);
     }
     static bool scenarioSdFacingActive()
     {
-        u8 atk = scenarioMenuState()->shieldDropAttack;
-        return scenarioShieldDropActive() && atk != 2 && atk != 4;
+        return scenarioSdSpacingActive() && scenarioMenuState()->shieldDropAttack != 4;
     }
     static bool scenarioLedgetechActive() { return presetIs(kPresetLedgetech); }
     static bool scenarioSlideOffActive() { return presetIs(kPresetSlideOff); }
     static bool scenarioGrabActive() { return presetIs(kPresetGrabDefense); }
     static bool scenarioGrabDmgActive()
     {
-        return scenarioGrabActive() && scenarioMenuState()->grabAction != 6;
+        return presetFieldEq(kPresetGrabDefense, offsetof(ScenarioMenuState, grabAction), 6, false);
     }
     static bool scenarioMultiHitActive() { return presetIs(kPresetMultiHitSdi); }
 

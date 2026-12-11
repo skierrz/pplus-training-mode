@@ -753,11 +753,12 @@ namespace main {
     };
 
     struct InputViewerSettings {
-        u8 mode;          // InputViewerMode (0 Actions, 1 Raw Pad)
-        u8 labels;        // 0 Off (shapes and colors only), 1 On (button letters)
-        u8 moveFrameData; // StudyDisplayMode (0 Off, 1 Frame Adv, 2 Always) for Frame Meter Move Data
-        u8 hitboxArrows;  // StudyDisplayMode (0 Off, 1 Frame Adv, 2 Always) for Hitbox Launch Arrows
-        u8 reserved[4];
+        u8 mode;               // InputViewerMode (0 Actions, 1 Raw Pad)
+        u8 labels;             // 0 Off (shapes and colors only), 1 On (button letters)
+        u8 moveFrameData;      // StudyDisplayMode (0 Off, 1 Frame Adv, 2 Always) for Frame Meter Move Data
+        u8 hitboxArrows;       // StudyDisplayMode (0 Off, 1 Frame Adv, 2 Always) for Hitbox Launch Arrows
+        u8 fighterTechOverlay; // 0 Off (default), 1 On (Fighter-Specific Tech visual guides)
+        u8 reserved[3];
     };
 
     struct Settings {
@@ -874,6 +875,7 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, osdPresets.flags) == 479, tm_settings_osd_flags_at_479);
     TM_STATIC_ASSERT(offsetof(Settings, drillOsds) == 480, tm_settings_drill_osds_at_480);
     TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts) == 704, tm_settings_input_viewer_opts_at_704);
+    TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts.fighterTechOverlay) == 708, tm_settings_fighter_tech_overlay_at_708);
     TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts.mode) == 704, tm_settings_input_viewer_mode_at_704);
     TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts.labels) == 705, tm_settings_input_viewer_labels_at_705);
     TM_STATIC_ASSERT(sizeof(Settings) == 712, tm_settings_size_unchanged);

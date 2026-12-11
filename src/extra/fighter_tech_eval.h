@@ -56,7 +56,7 @@ namespace extra {
         kFteStPsiPktHold = 0x11A, kFteStPsiPktRocket = 0x11C, kFteStPsiPktBonk = 0x11D,
         kFteStNessMagHold = 0x11E, kFteStNessMagHit = 0x11F, kFteStNessMagEnd = 0x120,
         kFteStLucasMagHold = 0x11F, kFteStLucasMagHit = 0x120, kFteStLucasMagEnd = 0x121,
-        kFteStSamusBombGround = 0x120, kFteStSamusSubAirCatch = 0xEA,
+        kFteStSamusBombGround = 0x11D, kFteStSamusBombAir = 0x11E, kFteStSamusSubAirCatch = 0xEA,
         kFteStSquirtleWithdraw = 0x119,
         kFteStIvySubBeamG = 0x3D, kFteStIvySubBeamA = 0x3E, kFteStIvySubBeamA2 = 0x3A,
         kFteStZssDivekick = 0x11B, kFteStZssFootstool = 0x11C,
@@ -361,34 +361,33 @@ namespace extra {
     // Counter, and Roy U-Smash 0x5D which has no hilt/tipper split).
     TM_FTE_FN bool fteSwordSweetspotThreshold(bool isMarth, s16 status, s16 mk, float& outMinDmg)
     {
-        if (isMarth) {
-            if (status == game::kStatusAttackDash && mk == 0x4E) { outMinDmg = 11.4f; return true; }
-            if (status == game::kStatusAttackS3 && (mk == 0x4F || mk == 0x50 || mk == 0x53)) { outMinDmg = 10.8f; return true; }
-            if (status == game::kStatusAttackHi3 && mk == 0x54) { outMinDmg = 10.6f; return true; }
-            if (status == game::kStatusAttackLw3 && mk == 0x55) { outMinDmg = 9.4f; return true; }
-            if (status == game::kStatusAttackS4 && (mk == 0x57 || mk == 0x58 || mk == 0x5A)) { outMinDmg = 16.0f; return true; }
-            if (status == game::kStatusAttackHi4 && mk == 0x5D) { outMinDmg = 16.2f; return true; }
-            if (status == game::kStatusAttackLw4 && mk == 0x60) { outMinDmg = 13.0f; return true; }
-            if (status == game::kStatusAttackAir && (mk >= kFtTechMotAirF && mk <= kFtTechMotAirLw)) { outMinDmg = 11.0f; return true; }
-            if (status == game::kStatusSpecialHi && (mk == 0x1E8 || mk == 0x1E9)) { outMinDmg = 11.2f; return true; }
-            return false;
-        }
-        if (status == game::kStatusAttackDash && mk == 0x4E) { outMinDmg = 11.5f; return true; }
-        if (status == game::kStatusAttackS3) {
-            if (mk == 0x4F) { outMinDmg = 11.5f; return true; }
-            if (mk == 0x50) { outMinDmg = 10.5f; return true; }
-            if (mk == 0x53) { outMinDmg = 9.5f; return true; }
-            return false;
-        }
-        if (status == game::kStatusAttackHi3 && mk == 0x54) { outMinDmg = 10.2f; return true; }
-        if (status == game::kStatusAttackLw3 && mk == 0x55) { outMinDmg = 10.8f; return true; }
-        if (status == game::kStatusAttackS4 && (mk == 0x57 || mk == 0x58 || mk == 0x5A)) { outMinDmg = 15.5f; return true; }
-        if (status == game::kStatusAttackLw4 && mk == 0x60) { outMinDmg = 12.5f; return true; }
-        if (status == game::kStatusAttackAir) {
-            if (mk == kFtTechMotAirF) { outMinDmg = 10.2f; return true; }
-            if (mk == kFtTechMotAirB) { outMinDmg = 13.0f; return true; }
-            if (mk == kFtTechMotAirHi) { outMinDmg = 9.8f; return true; }
-            if (mk == kFtTechMotAirLw) { outMinDmg = 14.0f; return true; }
+        struct SwordSweetRow { u16 status; u16 mk; u8 marthD10; u8 royD10; };
+        static const SwordSweetRow kRows[17] = {
+            {game::kStatusAttackDash, 0x004Eu, 114u, 115u},
+            {game::kStatusAttackS3,   0x004Fu, 108u, 115u},
+            {game::kStatusAttackS3,   0x0050u, 108u, 105u},
+            {game::kStatusAttackS3,   0x0053u, 108u,  95u},
+            {game::kStatusAttackHi3,  0x0054u, 106u, 102u},
+            {game::kStatusAttackLw3,  0x0055u,  94u, 108u},
+            {game::kStatusAttackS4,   0x0057u, 160u, 155u},
+            {game::kStatusAttackS4,   0x0058u, 160u, 155u},
+            {game::kStatusAttackS4,   0x005Au, 160u, 155u},
+            {game::kStatusAttackHi4,  0x005Du, 162u,   0u},
+            {game::kStatusAttackLw4,  0x0060u, 130u, 125u},
+            {game::kStatusAttackAir,  kFtTechMotAirF,  110u, 102u},
+            {game::kStatusAttackAir,  kFtTechMotAirB,  110u, 130u},
+            {game::kStatusAttackAir,  kFtTechMotAirHi, 110u,  98u},
+            {game::kStatusAttackAir,  kFtTechMotAirLw, 110u, 140u},
+            {game::kStatusSpecialHi,  0x01E8u, 112u,   0u},
+            {game::kStatusSpecialHi,  0x01E9u, 112u,   0u}
+        };
+        for (int i = 0; i < 17; i++) {
+            if (static_cast<s16>(kRows[i].status) == status && static_cast<s16>(kRows[i].mk) == mk) {
+                const u8 d10 = isMarth ? kRows[i].marthD10 : kRows[i].royD10;
+                if (d10 == 0u) return false;
+                outMinDmg = static_cast<float>(d10) * 0.1f;
+                return true;
+            }
         }
         return false;
     }
@@ -795,7 +794,7 @@ namespace extra {
     // 5. Samus (0x03): Super Wavedash (SWD f41-42), Missile Cancel, & Zair (Tipper/Inner/20f Lag).
     TM_FTE_FN void fteEvalSamus(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
     {
-        if (in.status == kFteStSamusBombGround) {
+        if (in.status == kFteStSamusBombGround || (st.phase == 1 && in.status == kFteStSamusBombAir)) {
             if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame; st.dirSign = 0; st.flags &= ~7u; }
             const int bf = static_cast<int>(in.frame - st.startFrame) + 1;
             const s8 sx = static_cast<s8>((in.stickX >= 0.25f) ? 1 : (in.stickX <= -0.25f ? -1 : 0));

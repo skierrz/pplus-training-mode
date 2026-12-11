@@ -24,6 +24,7 @@ namespace extra {
     void fighterSwapApply();
     bool fighterSwapBusy();
     u32 fighterSwapGrid(u32 op, const main::MenuPad* pad);
+    void fighterSwapDrawPageOverlay(u8 pageId, bool railMode);
     u8 fighterSwapMaxCostume(int side);
     bool fighterSwapCellEligible(int side, u8 gmKind);
 

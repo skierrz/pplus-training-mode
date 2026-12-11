@@ -4,6 +4,7 @@
 
 #include "main/display/input_display.h"
 #include "shared/game/pad_bits.h"
+#include "shared/game/stick.h"
 #include "shared/ui_icons.h"
 
 // Pure multi-controller Input Viewer layout tables, stick/trigger normalization,
@@ -182,16 +183,7 @@ namespace extra {
 
     inline float viewerSqrt(float v)
     {
-        if (v <= 0.0f)
-        {
-            return 0.0f;
-        }
-        float x = v > 1.0f ? v : 1.0f;
-        for (int i = 0; i < 5; i++)
-        {
-            x = 0.5f * (x + v / x);
-        }
-        return x;
+        return game::stickRoot(v);
     }
 
     inline void viewerStickNorm(s8 rawX, s8 rawY, float& outX, float& outY)

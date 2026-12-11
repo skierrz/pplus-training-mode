@@ -121,7 +121,6 @@ ALLOWED_CYCLES = frozenset({
     ("extra", ("tm::extra::conditional", "tm::extra::walk")),
     ("extra", ("tm::extra::walk",)),
     ("extra", ("tm::extra::scan",)),
-    ("extra", ("tm::extra::fighterSwapGrid",)),
 })
 
 # Known dispatch edges through function pointers in stub and main.
@@ -231,6 +230,10 @@ KNOWN_DISPATCH_EDGES = (
          m, "onCpuStep__Q22tm6extra2FRCQ32tm3cpu5OwnerRCQ32tm3cpu4ViewP7FighterRQ32tm3cpu5FrameUl", f"{m}.onCpuStep"),
         ("extra", "onSavedView__Q22tm5extraFRQ32tm4main8Settings",
          m, "onSavedView__Q22tm6extra2FRQ32tm4main8Settings", f"{m}.onSavedView"),
+        ("extra", "onDrawPageOverlay__Q22tm5extraFUcb",
+         m, "fighterSwapDrawPageOverlay__Q22tm5extraFUcb", f"{m}.drawPageOverlay"),
+        ("extra", "onBackendHook__Q22tm5extraFUlUlPCv",
+         m, "fighterSwapGrid__Q22tm5extraFUlPCQ32tm4main7MenuPad", f"{m}.fighterSwapGrid"),
         ("extra", "extra2SwapOp__Q22tm5extraFUlPCvPCv",
          m, "onSwapOp__Q22tm6extra2FUlPCvPCv", f"{m}.onSwapOp"),
         ("extra", "extra2CpuInStandby__Q22tm5extraFv",
@@ -1090,18 +1093,99 @@ def parse_exports_lst(path):
     return exports
 
 
-def _discover_extra_hooks_edges(main_mod, extra_mod):
-    """Automatically resolve `main -> extra` ExtraHooks dispatch edges from ELF tables.
+def _discover_extra2_bridge_targets(extra_mod, modules):
+    """Map ExtraHooks slot byte offsets populated in registerExtra2() to Slot-2 targets.
 
-    1. Reads `kHooks` in extra's .rodata/.data relocations -> `{slot_offset: extra_func_addr}`.
+    Reads the `lwz rT, bridge_off(rB)` -> `stw rT, hook_off(rH)` pairs in
+    `extra::registerExtra2`, then resolves `bridge_off` against each Slot-2
+    module's `kBridge` table relocations.
+    Returns `{hook_off: [(slot2_mod_name, fn_addr), ...]}`.
+    """
+    reg_addrs = []
+    for nm, addrs in extra_mod["name_to_addrs"].items():
+        if nm.startswith("registerExtra2__") or nm == "registerExtra2":
+            reg_addrs.extend(addrs)
+    if not reg_addrs:
+        return {}
+
+    edata = extra_mod["data"]
+    etext_off = extra_mod["text_off"]
+    hook_to_bridge = {}
+    for addr in reg_addrs:
+        fn = extra_mod["functions"][addr]
+        end = addr + fn["size"]
+        bridge_reg = 3
+        loaded = {}  # reg -> bridge_off
+        for pc in range(addr, end - (fn["size"] % 4), 4):
+            (w,) = struct.unpack_from(">I", edata, etext_off + pc)
+            op = w >> 26
+            rd = (w >> 21) & 0x1F
+            ra = (w >> 16) & 0x1F
+            rb = (w >> 11) & 0x1F
+            # mr rA, r3  (or rA, rS, rS -> op=31, xo=444, rs==rb)
+            if op == 31 and ((w >> 1) & 0x3FF) == 444 and rd == rb and rd == 3:
+                bridge_reg = ra
+            elif op == 32 and ra == bridge_reg:  # lwz rd, disp(bridge_reg)
+                disp = _s16(w)
+                if disp >= 12 and (disp % 4) == 0:
+                    loaded[rd] = disp
+            elif op == 36 and rd in loaded and ra != bridge_reg and ra != 1:  # stw rd, disp(rH)
+                h_off = _s16(w)
+                if h_off >= 8 and (h_off % 4) == 0:
+                    hook_to_bridge[h_off] = loaded[rd]
+                del loaded[rd]
+            elif op == 18:  # branch/call clobbers volatile load tracking
+                loaded.clear()
+
+    if not hook_to_bridge:
+        return {}
+
+    bridge_to_targets = {}
+    for mod_name in ("extra_lab", "extra_scen", "extra_drills"):
+        if mod_name not in modules:
+            continue
+        smod = modules[mod_name]
+        kbridge_sym = None
+        for s in smod["raw_syms"]:
+            if s["name"].startswith("kBridge__") or s["name"] == "kBridge":
+                if s["shndx"] != SHN_UNDEF and s["size"] >= 16:
+                    kbridge_sym = s
+                    break
+        if kbridge_sym is None:
+            continue
+        b_val = kbridge_sym["value"]
+        b_end = b_val + kbridge_sym["size"]
+        b_shndx = kbridge_sym["shndx"]
+        for r_off, _rt, sym_idx, r_addend in smod["section_relocs"].get(b_shndx, ()):
+            if not (b_val <= r_off < b_end) or sym_idx >= len(smod["raw_syms"]):
+                continue
+            sym = smod["raw_syms"][sym_idx]
+            if sym["shndx"] == smod["text_idx"]:
+                t_addr = sym["value"] + r_addend
+                if t_addr in smod["functions"]:
+                    bridge_to_targets.setdefault(r_off - b_val, []).append((mod_name, t_addr))
+
+    out = {}
+    for h_off, b_off in hook_to_bridge.items():
+        targets = bridge_to_targets.get(b_off)
+        if targets:
+            out[h_off] = targets
+    return out
+
+
+def _discover_extra_hooks_edges(main_mod, extra_mod, modules=None):
+    """Automatically resolve `main -> extra/extra2` ExtraHooks dispatch edges.
+
+    1. Reads `kHooks` in extra's .rodata/.data relocations -> `{slot_offset: [(mod, addr)]}`,
+       plus Slot-2 `kBridge` overrides copied by `extra::registerExtra2`.
     2. Scans main's .text for functions loading `s_hooks` and performing either:
        - Direct `lwz rX, slot_off(r_hooks)` + `bctr`/`bctrl`, or
        - Indexed `lwzx rX, r_hooks, r3` + `bctr`/`bctrl` (helpers like `callVoid`,
          `callBool`, `callBoolInt`, `callMatch`, `callMatchBool`), then traces
          callers setting `li r3, slot_off` before calling those helpers.
-    Returns list of (main_addr, extra_addr, caller_live_frame, slot_offset).
+    Returns list of (main_addr, dst_mod, dst_addr, caller_live_frame, slot_offset).
     """
-    # Step 1: decode kHooks table in extra.
+    # Step 1: decode kHooks table in extra (+ registerExtra2 Slot-2 overrides).
     khooks_sym = None
     for s in extra_mod["raw_syms"]:
         if s["name"].startswith("kHooks__") or s["name"] == "kHooks":
@@ -1114,7 +1198,7 @@ def _discover_extra_hooks_edges(main_mod, extra_mod):
     k_val = khooks_sym["value"]
     k_end = k_val + khooks_sym["size"]
     k_shndx = khooks_sym["shndx"]
-    extra_slots = {}  # byte offset -> extra func addr
+    slot_targets = {}  # byte offset -> [(mod_name, func_addr), ...]
     for r_off, rtype, sym_idx, r_addend in extra_mod["section_relocs"].get(k_shndx, ()):
         if not (k_val <= r_off < k_end) or sym_idx >= len(extra_mod["raw_syms"]):
             continue
@@ -1122,8 +1206,11 @@ def _discover_extra_hooks_edges(main_mod, extra_mod):
         if sym["shndx"] == extra_mod["text_idx"]:
             t_addr = sym["value"] + r_addend
             if t_addr in extra_mod["functions"]:
-                extra_slots[r_off - k_val] = t_addr
-    if not extra_slots:
+                slot_targets.setdefault(r_off - k_val, []).append(("extra", t_addr))
+    if modules:
+        for h_off, tgts in _discover_extra2_bridge_targets(extra_mod, modules).items():
+            slot_targets.setdefault(h_off, []).extend(tgts)
+    if not slot_targets:
         return []
 
     # Step 2: scan main for direct s_hooks->slot calls and indexed helpers.
@@ -1139,7 +1226,7 @@ def _discover_extra_hooks_edges(main_mod, extra_mod):
         return mrel.get(pc + 2)
 
     indexed_helpers = {}  # main_func_name -> main_func_addr
-    edges = []            # (main_addr, extra_addr, caller_live_frame, slot_off)
+    edges = []            # (main_addr, dst_mod, dst_addr, caller_live_frame, slot_off)
 
     for addr in main_mod["sorted_addrs"]:
         fn = main_mod["functions"][addr]
@@ -1180,8 +1267,8 @@ def _discover_extra_hooks_edges(main_mod, extra_mod):
         elif (has_bctrl or has_bctr) and slot_offs:
             live = fn["local_frame"] if has_bctrl else 0
             for off in slot_offs:
-                if off in extra_slots:
-                    edges.append((addr, extra_slots[off], live, off))
+                for dst_mod, dst_addr in slot_targets.get(off, ()):
+                    edges.append((addr, dst_mod, dst_addr, live, off))
 
     # Step 3: resolve callers passing `li r3, slot_off` into indexed helpers.
     for addr in main_mod["sorted_addrs"]:
@@ -1196,11 +1283,12 @@ def _discover_extra_hooks_edges(main_mod, extra_mod):
                 last_r3 = _s16(w)
             elif op == 18 and rel is not None and rel[0] in (R_PPC_REL24, R_PPC_ADDR24):
                 sym_nm = msyms[rel[1]]["name"] if rel[1] < len(msyms) else ""
-                if sym_nm in indexed_helpers and last_r3 is not None and last_r3 in extra_slots:
+                if sym_nm in indexed_helpers and last_r3 is not None and last_r3 in slot_targets:
                     lk = w & 1
                     helper_fn = main_mod["functions"][indexed_helpers[sym_nm]]
                     live = (fn["local_frame"] + helper_fn["local_frame"]) if lk else helper_fn["local_frame"]
-                    edges.append((addr, extra_slots[last_r3], live, last_r3))
+                    for dst_mod, dst_addr in slot_targets[last_r3]:
+                        edges.append((addr, dst_mod, dst_addr, live, last_r3))
                 last_r3 = None
             elif op == 18:
                 last_r3 = None
@@ -1292,13 +1380,13 @@ def analyze_cross_module(modules, exports_path=None, top_n=10):
                             edge_summary["extra_to_main"] += 1
                         break
 
-    # 2. main -> extra via ExtraHooks / s_hooks discovery.
+    # 2. main -> extra / extra2 via ExtraHooks / s_hooks + registerExtra2 discovery.
     if "main" in modules and "extra" in modules:
-        hook_edges = _discover_extra_hooks_edges(modules["main"], modules["extra"])
+        hook_edges = _discover_extra_hooks_edges(modules["main"], modules["extra"], modules)
         covered_slots = set()
-        for m_addr, e_addr, live, slot_off in hook_edges:
+        for m_addr, dst_mod, dst_addr, live, slot_off in hook_edges:
             covered_slots.add(slot_off)
-            if add_edge(("main", m_addr), ("extra", e_addr), "extra_hook", live):
+            if add_edge(("main", m_addr), (dst_mod, dst_addr), "extra_hook", live):
                 edge_summary["main_to_extra"] += 1
         edge_summary["main_to_extra_slots"] = len(covered_slots)
 

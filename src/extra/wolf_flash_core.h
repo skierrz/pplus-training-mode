@@ -2,6 +2,7 @@
 
 #include <types.h>
 
+#include "shared/game/stick.h"
 #include "shared/math_util.h"
 
 // Pure host-testable Project+ 3.2.1 Wolf Flash (SpecialS, status 0x113)
@@ -192,20 +193,7 @@ namespace extra {
 
     inline float wolfSqrtf(float x)
     {
-        if (!(x > 0.0f) || !math::isFinitef(x))
-        {
-            return 0.0f;
-        }
-        u32 bits = 0u;
-        memcpy(&bits, &x, sizeof(bits));
-        bits = (bits + 0x3F800000u) >> 1;
-        float g = 0.0f;
-        memcpy(&g, &bits, sizeof(g));
-        for (int i = 0; i < 6; i++)
-        {
-            g = 0.5f * (g + x / g);
-        }
-        return g;
+        return game::stickRoot(x);
     }
 
     inline void computeWolfFlashRay(float startX, float startY, float lrSign, u8 angle, WolfFlashRay& out)

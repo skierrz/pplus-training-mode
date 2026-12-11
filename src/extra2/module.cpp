@@ -40,6 +40,7 @@
 #include "extra/combo_trainer.h"
 #include "extra/credits_modal.h"
 #include "extra/extra2_bridge.h"
+#include "extra/fighter_swap.h"
 #include "extra/ledge_pocket_draw.h"
 #include "extra/menu_descriptions.h"
 #include "extra/menu_summaries.h"
@@ -59,7 +60,6 @@
 #include "extra/character_rng.h"
 #include "extra/fighter_mechanics.h"
 #include "extra/olimar_lab.h"
-#include "extra/wolf_flash.h"
 #endif
 #if TM_E2_HAS_CURATED
 #include "extra/curated_isolation.h"
@@ -110,6 +110,7 @@ namespace extra2 {
 
     static void onPreRender(const game::MatchState& match)
     {
+        fighterSwapTick(match);
         themeIniStep();
 #if TM_E2_HAS_SCEN
         scenarioPresetsOnRender(match);
@@ -200,6 +201,7 @@ namespace extra2 {
 
     static void onFrame()
     {
+        fighterSwapTick(game::matchState());
 #if TM_E2_HAS_SCEN
         scenarioPresetsFrame();
 #endif
@@ -211,9 +213,6 @@ namespace extra2 {
 #endif
         techTrackerFrame();
         movementFxFrame();
-#if TM_E2_HAS_CHAR_LAB
-        wolfFlashFrame();
-#endif
         timingMeterFrame();
 #if TM_E2_HAS_LAB
         studyToolsFrame();
@@ -236,9 +235,6 @@ namespace extra2 {
 #endif
         techTrackerReset();
         movementFxReset();
-#if TM_E2_HAS_CHAR_LAB
-        wolfFlashReset();
-#endif
         timingMeterReset();
 #if TM_E2_HAS_DRILLS
         breakTargetsReset();
@@ -248,9 +244,6 @@ namespace extra2 {
     static void onTimingAndPracticeDraw(const game::MatchState& match)
     {
         timingMeterDraw(match);
-#if TM_E2_HAS_CHAR_LAB
-        wolfFlashDraw3d(match);
-#endif
 #if TM_E2_HAS_DRILLS
         drillPracticeDraw(match);
         breakTargetsDraw3d(match);
@@ -361,7 +354,6 @@ namespace extra2 {
             studyToolsPrepareSwap();
 #endif
 #if TM_E2_HAS_CHAR_LAB
-            wolfFlashReset();
             characterRngPrepareSwap();
 #endif
             timingMeterReset();
@@ -677,7 +669,13 @@ namespace extra2 {
         NULL,
 #endif
         onOverlaysOp,
-        onTrainingControllerOp
+        onTrainingControllerOp,
+        fighterSwapRow,
+        fighterSwapChanged,
+        fighterSwapApply,
+        fighterSwapBusy,
+        fighterSwapGrid,
+        fighterSwapDrawPageOverlay
     };
 
     // Training-only backing buffer for MenuDescNet (~42.9 KiB) inside the
@@ -710,9 +708,6 @@ namespace extra2 {
 #endif
         movementFxAttach();
         themeIniAttach();
-#if TM_E2_HAS_CHAR_LAB
-        wolfFlashAttach();
-#endif
         timingMeterAttach();
 #if TM_E2_HAS_DRILLS
         itemTrainingAttach();
@@ -725,6 +720,7 @@ namespace extra2 {
         studyToolsAttach();
 #endif
         ui::settingsModalAttach();
+        fighterSwapAttach();
         game::codeMenuMatchAttach();
         if (!registerExtra2(&kBridge))
         {
@@ -738,6 +734,7 @@ namespace extra2 {
     static void detach()
     {
         registerExtra2(NULL);
+        fighterSwapDetach();
         game::trainingControllerRestore();
         game::trainingDamageRestore();
         game::codeMenuMatchDetach();
@@ -754,9 +751,6 @@ namespace extra2 {
         timingMeterDetach();
 #if TM_E2_HAS_LAB
         tmsStreamerDetach();
-#endif
-#if TM_E2_HAS_CHAR_LAB
-        wolfFlashDetach();
 #endif
         themeIniDetach();
         movementFxDetach();

@@ -267,6 +267,7 @@ namespace main {
             TM_CLAMP(inputViewerOpts.labels, 0, 1),
             TM_CLAMP(inputViewerOpts.moveFrameData, 0, kStudyModeCount - 1),
             TM_CLAMP(inputViewerOpts.hitboxArrows, 0, kStudyModeCount - 1),
+            TM_CLAMP(inputViewerOpts.fighterTechOverlay, 0, 1),
         };
 #undef TM_CLAMP
         u8* raw = reinterpret_cast<u8*>(&s);
@@ -400,12 +401,22 @@ namespace main {
 
     bool resetSettingsPage(int pageId)
     {
-        return finishReset(ui::applyMenuDefaultPage(pageId));
+        bool ok = ui::applyMenuDefaultPage(pageId);
+        if (ok && pageId == ui::pages::P_HUD_OVERLAYS)
+        {
+            settings().stageOptions.wolfFlashGuide = kWolfFlashOff;
+        }
+        return finishReset(ok);
     }
 
     bool resetSettingsOption(int pageId, int row)
     {
-        return finishReset(ui::applyMenuDefaultOption(pageId, row));
+        bool ok = ui::applyMenuDefaultOption(pageId, row);
+        if (ok && pageId == ui::pages::P_HUD_OVERLAYS && row == ui::pages::kHudOverlaysFighterTechRow)
+        {
+            settings().stageOptions.wolfFlashGuide = kWolfFlashOff;
+        }
+        return finishReset(ok);
     }
 #pragma force_active reset
 

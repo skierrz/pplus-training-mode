@@ -657,13 +657,14 @@ TEST(wave2d_fighter_tech, squirtle_and_samus_archetypes)
     CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(wjc.grade));
     CHECK_STR("Withdraw JC", wjc.title);
 
-    // Samus SWD f41/42 Perfect + Zair Tipper / 20f Lag
+    // Samus SWD f41/42 Perfect (P+ 3.2.1b: 0x11D start -> 0x11E hop -> 0x11D ground) + Zair Tipper / 20f Lag
     fighterTechEvalReset(st);
     for (s32 f = 1; f <= 41; f++)
     {
-        FighterTechEvalInput bi = makeFtIn(f, kFtEvalSamus, kFteStSamusBombGround);
+        s16 bombSt = (f >= 2 && f <= 33) ? static_cast<s16>(kFteStSamusBombAir) : static_cast<s16>(kFteStSamusBombGround);
+        FighterTechEvalInput bi = makeFtIn(f, kFtEvalSamus, bombSt);
         if (f == 40) bi.stickX = 1.0f;
-        if (f == 41) { bi.stickX = -1.0f; bi.vx = -4.2f; }
+        if (f == 41) { bi.stickX = -1.0f; bi.vx = -5.74f; }
         FighterTechEvent ev = fighterTechEvalStep(st, bi);
         if (f == 41)
         {

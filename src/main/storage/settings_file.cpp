@@ -245,7 +245,9 @@ namespace storage {
                          || (id == kAreaStageOptions
                              && (e.used == offsetof(main::StageOptionsSettings, wolfFlashGuide)
                                  || e.used == offsetof(main::StageOptionsSettings, ledgeGrabBox)))
-                         || (id == kAreaInputViewer && e.used == offsetof(main::InputViewerSettings, moveFrameData))))
+                         || (id == kAreaInputViewer
+                             && (e.used == offsetof(main::InputViewerSettings, moveFrameData)
+                                 || e.used == offsetof(main::InputViewerSettings, fighterTechOverlay)))))
                     || (e.generation == 3 && id == kAreaComboTrainer
                         && e.used == offsetof(main::ComboTrainerSettings, meterNumbers)))
                 {
@@ -378,6 +380,7 @@ namespace storage {
         const AreaEntry* entries =
             reinterpret_cast<const AreaEntry*>(s_file + sizeof(FileHeader) + sizeof(SettingsHead));
         bool preWave1a = false;
+        bool preFighterTechOverlay = true;
         u32 areaMask = 0u;
         for (u16 i = 0; i < head->areaCount; i++)
         {
@@ -385,6 +388,11 @@ namespace storage {
             if (e.id < 32u)
             {
                 areaMask |= areaBit(e.id);
+            }
+            if (e.id == kAreaInputViewer && e.generation == 1
+                && e.used > offsetof(main::InputViewerSettings, fighterTechOverlay))
+            {
+                preFighterTechOverlay = false;
             }
             if ((e.id == kAreaGeneral && e.generation == 1 && e.used < sizeof(main::GeneralSettings))
                 || (e.id == kAreaOsd && e.generation == 1 && e.used < sizeof(main::OsdSettings))
@@ -394,7 +402,7 @@ namespace storage {
                 || (e.id == kAreaComboTrainer
                     && (e.generation < 3 || (e.generation == 3 && e.used < sizeof(main::ComboTrainerSettings))))
                 || (e.id == kAreaInputViewer && e.generation == 1
-                    && e.used < offsetof(main::InputViewerSettings, reserved)))
+                    && e.used < offsetof(main::InputViewerSettings, fighterTechOverlay)))
             {
                 preWave1a = true;
             }
@@ -422,31 +430,18 @@ namespace storage {
                     enumMigrated = true;
                 }
             }
-            if (s.display.hitboxColorMode == 3u)
+            if (s.display.hitboxColorMode == 3u || s.display.hitboxColorMode == 4u)
             {
-                s.display.hitboxColorMode = main::kHitboxColorProperty;
+                s.display.hitboxColorMode = static_cast<u8>(s.display.hitboxColorMode - 2u);
                 s.inputViewerOpts.hitboxArrows = main::kStudyAlways;
                 enumMigrated = true;
             }
-            else if (s.display.hitboxColorMode == 4u)
+            if (s.display.diVectorMode >= 1u && s.display.diVectorMode <= 9u)
             {
-                s.display.hitboxColorMode = main::kHitboxColorPriority;
-                s.inputViewerOpts.hitboxArrows = main::kStudyAlways;
-                enumMigrated = true;
-            }
-            if (s.display.diVectorMode == 8u)
-            {
-                s.display.diVectorMode = main::kDiGuideSurvival;
-                enumMigrated = true;
-            }
-            else if (s.display.diVectorMode == 9u)
-            {
-                s.display.diVectorMode = main::kDiGuideAll;
-                enumMigrated = true;
-            }
-            else if (s.display.diVectorMode >= 1u && s.display.diVectorMode <= 7u)
-            {
-                s.display.diVectorMode = main::kDiGuideOff;
+                s.display.diVectorMode = s.display.diVectorMode == 8u
+                                             ? static_cast<u8>(main::kDiGuideSurvival)
+                                             : (s.display.diVectorMode == 9u ? static_cast<u8>(main::kDiGuideAll)
+                                                                             : static_cast<u8>(main::kDiGuideOff));
                 enumMigrated = true;
             }
             if ((s.comboTrainer.enabledMeters & 0x80u) != 0u)
@@ -454,6 +449,12 @@ namespace storage {
                 s.comboTrainer.meterNumbers = main::kStudyAlways;
                 enumMigrated = true;
             }
+        }
+        if (preFighterTechOverlay && s.stageOptions.wolfFlashGuide != main::kWolfFlashOff)
+        {
+            s.inputViewerOpts.fighterTechOverlay = 1u;
+            s.stageOptions.wolfFlashGuide = main::kWolfFlashOff;
+            enumMigrated = true;
         }
         // Migrate retired TimingMeterMode values (ActOut=3, Both=4) -> Off BEFORE
         // ui::clampSettings() can clamp them down to kTimingMeterWavedash (2).
@@ -563,6 +564,11 @@ namespace storage {
             {
                 main::resetSettings();
             }
+        }
+        if (s.stageOptions.wolfFlashGuide != main::kWolfFlashOff)
+        {
+            s.inputViewerOpts.fighterTechOverlay = 1u;
+            s.stageOptions.wolfFlashGuide = main::kWolfFlashOff;
         }
         // Migrate retired TimingMeterMode values (ActOut=3, Both=4) -> Off BEFORE
         // ui::clampSettings() can clamp them down to kTimingMeterWavedash (2).

@@ -374,7 +374,7 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 43},   // Reset Now
             {ui::pages::P_STAGE_CAST, 0},   // Fighter Swap >
 
-            // [103..115] Edgeguard Subpage "Stage & Rules" (13 rows; Offense/Defense role-scoped)
+            // [103..114] Edgeguard Subpage "Stage & Rules" (12 rows; Offense/Defense role-scoped)
             {ui::pages::P_CPU, 0},             // CPU Damage (Offense only)
             {ui::pages::P_GENERAL, 0},         // P1 Damage (Defense only)
             {ui::pages::P_SCENARIOS, 1},       // Auto-Reset (Defense only)
@@ -387,7 +387,6 @@ namespace extra {
             {ui::pages::P_STAGE_CAST, 2},      // Platforms
             {ui::pages::P_STAGE_CAST, 3},      // Left Platform
             {ui::pages::P_STAGE_CAST, 4},      // Right Platform
-            {ui::pages::P_STAGE_CAST, 32},     // Wolf Flash Guide
 
             // [111..119] SDI Training Main (9 rows; 6-7 visible)
             {kSynthPage, kSynthSdiPreset},     // Preset
@@ -537,7 +536,7 @@ namespace extra {
             {ui::pages::P_STAGE_CAST, 0},   // Fighter Swap >
             {kSynthPage, kSynthSubMenu}     // Stage & Speed >
         };
-        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 234, tm_curated_row_pool_count);
+        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 233, tm_curated_row_pool_count);
 
         // Track-1 clean Visuals templates (6-8 default visible rows -> 0 default scroll;
         // Overlays & Bars and Debug & Collision scope cleanly to P1 in Solo modes).
@@ -674,7 +673,7 @@ namespace extra {
              kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmAllowLedgeHud | kCmIsScenario,
              90, 103,
-             kCurModeEdgeguard, kCurVisFocused, 13, 13,
+             kCurModeEdgeguard, kCurVisFocused, 13, 12,
              24, 24, 60, 26, 8, 21, 23, 24, 32, 0},
 
             // 10: SDI Training
@@ -683,7 +682,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             116, 125,
+             115, 124,
              kCurModeSdi, kCurVisFocused, 9, 8,
              35, 36, 60, 37, 8, 30, 23, 24, 32, 0},
 
@@ -693,7 +692,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             133, 144,
+             132, 143,
              kCurModeLedgetech, kCurVisFocused, 11, 9,
              38, 39, 60, 51, 8, 31, 23, 24, 32, 0},
 
@@ -703,7 +702,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             153, 160,
+             152, 159,
              kCurModeSlideOff, kCurVisFocused, 7, 10,
              40, 40, 60, 52, 8, 39, 23, 24, 32, 0},
 
@@ -713,7 +712,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             189, 178,
+             188, 177,
              kCurModeCc, kCurVisFocused, 9, 6,
              41, 42, 60, 53, 8, 40, 23, 24, 32, 0},
 
@@ -723,7 +722,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             198, 170,
+             197, 169,
              kCurModeShieldDrop, kCurVisNoDi, 7, 8,
              43, 43, 60, 54, 8, 41, 23, 24, 32, 0},
 
@@ -733,7 +732,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             205, 184,
+             204, 183,
              kCurModeShieldPressure, kCurVisNoDi, 9, 5,
              44, 45, 60, 55, 8, 42, 23, 24, 32, 0},
 
@@ -743,7 +742,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             214, 178,
+             213, 177,
              kCurModeGrabDefense, kCurVisFocused, 8, 6,
              46, 47, 60, 56, 8, 43, 23, 24, 32, 0},
 
@@ -752,7 +751,7 @@ namespace extra {
              kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmGateSpeedByMode
                  | kCmBlockDpadDownInSet | kCmKeepDpadDown | kCmHasSub | kCmSanitizeCpuInit,
-             222, 6,
+             221, 6,
              kCurModeFootstool, kCurVisNoDi, 5, 3,
              50, 50, 25, 7, 9, 50, 22, 24, 9, 0},
 
@@ -763,7 +762,7 @@ namespace extra {
              kHideLo2p,
              kCmDynamicSolo | kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit,
-             227, 0,
+             226, 0,
              kCurModeItemTraining, kCurVisSandbox, 7, 6,
              57, 57, 25, 59, 9, 54, 22, 24, 9, 0}
         };

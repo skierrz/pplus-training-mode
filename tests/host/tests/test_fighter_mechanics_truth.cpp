@@ -94,7 +94,7 @@ namespace {
         {"Toon Link",        "Toon Link",        0x28, 0x29, 0x24, 0x28, 0, kTfNeutralBProj},
         {"Wario",            "Wario",            0x17, 0x15, 0x15, 0x17, 0, kTfMechRow},
         {"Wario-Man",        "Wario-Man",        0x2D, 0x31, 0x15, 0x17, 1, kTfNone},
-        {"Wolf",             "Wolf",             0x29, 0x2C, 0x25, 0x29, 0, kTfNeutralBProj | kTfMechRow | kTfCancelSprint},
+        {"Wolf",             "Wolf",             0x29, 0x2C, 0x25, 0x29, 0, kTfNeutralBProj | kTfCancelSprint},
         {"Yoshi",            "Yoshi",            0x05, 0x04, 0x05, 0x05, 0, kTfDjc},
         {"Zelda",            "Zelda",            0x0E, 0x0D, 0x0E, 0x0E, 0, kTfNone},
         {"Zero Suit Samus",  "Zero Suit Samus",  0x04, 0x18, 0x04, 0x03, 0, kTfNeutralBProj}
@@ -317,7 +317,7 @@ TEST(fighter_truth, fighter_mechanics_work_vars_and_cross_subsystem_constants)
             mechCount++;
         }
     }
-    CHECK_EQ(18, mechCount);
+    CHECK_EQ(17, mechCount);
 
     // Cross-subsystem work variable & status constants lock.
     CHECK_EQ(0x1200003Eu, static_cast<u32>(kVarPeachFloatUsed));

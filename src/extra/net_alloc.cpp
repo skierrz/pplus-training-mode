@@ -39,7 +39,7 @@ namespace extra {
 #else
             kArenaDefault = 64 * 1024,
 #endif
-            kArenaMax = 144 * 1024,
+            kArenaMax = 148 * 1024,
             kCostumeReserve = game::kCostumeReserve
         };
 

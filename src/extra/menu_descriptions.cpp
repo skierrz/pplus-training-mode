@@ -2,6 +2,9 @@
 // build/gen/menu_descriptions_data.inc by scripts/gen_menu_descriptions.py.
 #include "extra/menu_descriptions.h"
 
+#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA)
+#include "extra/fighter_tech_overlay.h"
+#endif
 #include "extra/lz77_ascii.h"
 #ifdef __MWERKS__
 #include "extra/net_alloc.h"
@@ -127,6 +130,12 @@ namespace extra {
 
     const char* optionDesc(u8 pageId, u8 row)
     {
+#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA)
+        if (pageId == P_HUD_OVERLAYS && row == kHudOverlaysFighterTechRow)
+        {
+            return fighterTechOverlayHumanDesc();
+        }
+#endif
 #ifdef __MWERKS__
         if (s_net == NULL && !s_attachTried)
         {
