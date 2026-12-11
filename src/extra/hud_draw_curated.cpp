@@ -67,7 +67,7 @@ namespace extra {
             }
         }
         else if (activeScenario == ui::pages::kPresetComboLab) idx = dpadDownIsFa ? 3 : 4;
-        else if (activeScenario == ui::pages::kPresetTechchase) idx = dpadDownIsFa ? 5 : 6;
+        else if (activeScenario == ui::pages::kPresetTechchase) idx = (shieldRole == 1) ? 10 : (dpadDownIsFa ? 5 : 6);
         else if (activeScenario == ui::pages::kPresetShieldDrop) idx = 7;
         else if (activeScenario == ui::pages::kPresetLedgetech
                  || (activeScenario == ui::pages::kPresetShieldPressure && shieldRole == 1)) idx = 8;

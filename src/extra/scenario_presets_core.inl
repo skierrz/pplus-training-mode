@@ -159,6 +159,14 @@ namespace extra {
 
             case kScenarioTechchase:
             {
+                if (cfg.techchaseRole == kTcRoleDefense)
+                {
+                    cpuOpts.counterGround = 0;
+                    cpuOpts.counterAir = 0;
+                    cpuOpts.counterShield = 0;
+                    s.techInvis.mode = 0;
+                    break;
+                }
                 cpuOpts.tech = cpu::kTechRandom;
                 cpuOpts.getup = cpu::kGetupRandom;
                 int tSum = 0, gSum = 0;
@@ -763,7 +771,7 @@ namespace extra {
         return multiHitMove;
     }
 
-    TM_STATIC_ASSERT(sizeof(ScenarioConfig) == 52, tm_scenario_cfg_size);
+    TM_STATIC_ASSERT(sizeof(ScenarioConfig) == 55, tm_scenario_cfg_size);
 
     void sanitizeScenarioConfigInto(const ScenarioConfig& raw, ScenarioConfig& c)
     {
@@ -809,6 +817,11 @@ namespace extra {
         c.shieldDefRandomDelay = raw.shieldDefRandomDelay != 0 ? 1u : 0u;
         c.edgeguardRole = raw.edgeguardRole < kEgRoleCount ? raw.edgeguardRole : 0u;
         c.edgeguardCpuGuard = raw.edgeguardCpuGuard < kEgCpuGuardCount ? raw.edgeguardCpuGuard : 0u;
+        c.techchaseRole = raw.techchaseRole < kTcRoleCount ? raw.techchaseRole : 0u;
+        c.tcdChaserStyle = raw.tcdChaserStyle < 4u ? raw.tcdChaserStyle : 0u;
+        c.tcdReactionDelay = raw.tcdReactionDelay < 14u
+                                 ? 14u
+                                 : (raw.tcdReactionDelay > 22u ? 22u : raw.tcdReactionDelay);
     }
 
     u8 resolveScenarioSide(u8 sideMode, u8& altToggle, u32& rng)

@@ -92,7 +92,16 @@ namespace extra {
 
     bool scenarioPresetsWantsTopBand(const game::MatchState& match)
     {
-        return s_net != NULL && match.running && !match.paused && scenarioHasTopBand(s_net->state.activePreset);
+        if (s_net == NULL || !match.running || match.paused)
+        {
+            return false;
+        }
+        if (s_net->state.activePreset == kScenarioTechchase
+            && s_net->state.lastCfg.techchaseRole == kTcRoleDefense)
+        {
+            return false;
+        }
+        return scenarioHasTopBand(s_net->state.activePreset);
     }
 
     bool scenarioPresetsWantsDraw(const game::MatchState& match)
@@ -183,7 +192,8 @@ namespace extra {
     static void tickAndDrawScenarioHint(ScenarioNet* net, const ScenarioState& st, u8 shieldRole, bool wide)
     {
         if (st.activePreset != net->prevHintPreset
-            || ((st.activePreset == kScenarioShieldPressure || st.activePreset == kScenarioEdgeguard)
+            || ((st.activePreset == kScenarioShieldPressure || st.activePreset == kScenarioEdgeguard
+                 || st.activePreset == kScenarioTechchase)
                 && shieldRole != net->prevHintRole))
         {
             net->prevHintPreset = st.activePreset;
@@ -259,7 +269,8 @@ namespace extra {
         }
         u8 hintRole = st.activePreset == kScenarioEdgeguard
                           ? ui::pages::scenarioExtMenuState()->edgeguardRole
-                          : m->shieldRole;
+                          : (st.activePreset == kScenarioTechchase ? ui::pages::techchaseDefMenuState()->role
+                                                                   : m->shieldRole);
         tickAndDrawScenarioHint(net, st, hintRole, wide);
         if (net->shortcutHintTimer == 0 && !lab::menuOpen() && st.tipTimer > 0u && st.activeTipReason != kFailNone)
         {
@@ -298,6 +309,56 @@ namespace extra {
         gfx::Rgba cBad = ui::gradeColor(ui::kGradeBad, cbMode);
         gfx::Rgba cMid = ui::gradeColor(ui::kGradeOkay, cbMode);
         gfx::Rgba cGood = ui::gradeColor(ui::kGradeGood, cbMode);
+        if (st.lastCfg.techchaseRole == kTcRoleDefense)
+        {
+            const TechchaseDefPanelSnapshot& snap = net->tcdState.panel;
+            const char* resLbl = "Ready";
+            gfx::Rgba resCol = 0xCCCCCCFFu;
+            if (snap.valid != 0u)
+            {
+                if (snap.grade == kTcdGradeEscapedClean)
+                {
+                    resLbl = "Clean Escape";
+                    resCol = cGood;
+                }
+                else if (snap.grade == kTcdGradeEscapedTight)
+                {
+                    resLbl = "Tight Escape";
+                    resCol = cMid;
+                }
+                else if (snap.grade == kTcdGradeReGrabbed)
+                {
+                    resLbl = "Re-Grabbed";
+                    resCol = cBad;
+                }
+                else if (snap.grade == kTcdGradePunished)
+                {
+                    resLbl = "Punished";
+                    resCol = cBad;
+                }
+            }
+            const char* escVal = snap.rows[1].value;
+            if (snap.valid != 0u && (snap.grade == kTcdGradeReGrabbed || snap.grade == kTcdGradePunished))
+            {
+                if (snap.p1Option == kTcdOptMissedNeutral) escVal = "Neutral Getup";
+                else if (snap.p1Option == kTcdOptMissedRoll) escVal = "Missed Roll";
+                else if (snap.p1Option == kTcdOptGetupAttack) escVal = "Getup Atk";
+            }
+            StatPlateRow rows[3];
+            rows[0].label = snap.rows[0].label != NULL ? snap.rows[0].label : "Result";
+            rows[0].value = resLbl;
+            rows[0].valueColor = resCol;
+            rows[1].label = snap.rows[1].label != NULL ? snap.rows[1].label : "Escape";
+            rows[1].value = escVal;
+            rows[1].valueColor = (snap.valid != 0u && (snap.grade == kTcdGradeEscapedClean || snap.grade == kTcdGradeEscapedTight))
+                                     ? resCol
+                                     : 0xECECECFFu;
+            rows[2].label = snap.rows[2].label != NULL ? snap.rows[2].label : "Streak";
+            rows[2].value = snap.rows[2].value;
+            rows[2].valueColor = cMid;
+            drawStatPlate(rows, 3, hudViewerColumnBottom(wide), wide);
+            return;
+        }
         gfx::Rgba tcCells[11];
         for (int i = 0; i < 11; i++)
         {

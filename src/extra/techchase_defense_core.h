@@ -86,7 +86,7 @@ namespace extra {
         kTcdPanelHoldFrames = 240,
         kTcdStageSettleFrames = 6,
         kTcdLaunchTimeoutFrames = 90,
-        kTcdChaseTimeoutFrames = 75,
+        kTcdChaseTimeoutFrames = 150,
         kTcdResultHoldFrames = 24,
         kTcdResetPulseFrames = 2,
         kTcdEscapeCleanMaxGap = 2,
@@ -178,7 +178,7 @@ namespace extra {
         u8 p1ActionableSeen;
         u8 lastGrade;
         u8 lastTool;
-        u8 pad;
+        u8 awaitingManualReset;
         s32 firstActionableFrame;
         s32 optionSeenFrame;
         float targetX;
@@ -254,9 +254,9 @@ namespace extra {
             "In-Place",
             "Roll Left",
             "Roll Right",
-            "Missed Tech Neutral",
+            "Neutral Getup",
             "Getup Attack",
-            "Missed Tech Roll"
+            "Getup Roll"
         };
         return opt < kTcdOptCount ? kNames[opt] : kNames[0];
     }
@@ -334,6 +334,18 @@ namespace extra {
         st.targetX = 0.0f;
     }
 
+    static inline void tcdFormatStreak(char* dst, u32 cap, u16 streak, u16 best)
+    {
+        if (best > 0u)
+        {
+            snprintf(dst, cap, "%u (Best %u)", static_cast<unsigned>(streak), static_cast<unsigned>(best));
+        }
+        else
+        {
+            snprintf(dst, cap, "%u", static_cast<unsigned>(streak));
+        }
+    }
+
     static inline void tcdRefreshPanelDefault(TechchaseDefState& st)
     {
         memset(&st.panel, 0, sizeof(st.panel));
@@ -342,7 +354,7 @@ namespace extra {
         st.panel.rows[1].label = "Escape";
         snprintf(st.panel.rows[1].value, sizeof(st.panel.rows[1].value), "--");
         st.panel.rows[2].label = "Streak";
-        snprintf(st.panel.rows[2].value, sizeof(st.panel.rows[2].value), "0 (Best 0)");
+        tcdFormatStreak(st.panel.rows[2].value, sizeof(st.panel.rows[2].value), st.streak, st.bestStreak);
     }
 
     static inline void techchaseDefReset(TechchaseDefState& st, u32 seed = 0x5EED1234u)
@@ -359,6 +371,7 @@ namespace extra {
     static inline void techchaseDefStartRep(TechchaseDefState& st)
     {
         tcdClearRepTransient(st);
+        st.awaitingManualReset = 0u;
         st.phase = kTcdStage;
     }
 
@@ -379,25 +392,28 @@ namespace extra {
         st.panel.rows[0].label = "Result";
         snprintf(st.panel.rows[0].value, sizeof(st.panel.rows[0].value), "%s", techchaseDefGradeName(grade));
 
-        st.panel.rows[1].label = "Escape";
         if (grade == kTcdGradeEscapedClean || grade == kTcdGradeEscapedTight)
         {
+            st.panel.rows[1].label = "Escape";
             snprintf(st.panel.rows[1].value, sizeof(st.panel.rows[1].value), "%s +%uf",
                      techchaseDefToolName(tool), static_cast<unsigned>(gapFrames));
         }
-        else if (st.activeOption != kTcdOptNone)
-        {
-            snprintf(st.panel.rows[1].value, sizeof(st.panel.rows[1].value), "%s",
-                     techchaseDefOptionName(st.activeOption));
-        }
         else
         {
-            snprintf(st.panel.rows[1].value, sizeof(st.panel.rows[1].value), "Caught");
+            st.panel.rows[1].label = "Option";
+            if (st.activeOption != kTcdOptNone)
+            {
+                snprintf(st.panel.rows[1].value, sizeof(st.panel.rows[1].value), "%s",
+                         techchaseDefOptionName(st.activeOption));
+            }
+            else
+            {
+                snprintf(st.panel.rows[1].value, sizeof(st.panel.rows[1].value), "Missed Tech");
+            }
         }
 
         st.panel.rows[2].label = "Streak";
-        snprintf(st.panel.rows[2].value, sizeof(st.panel.rows[2].value), "%u (Best %u)",
-                 static_cast<unsigned>(st.streak), static_cast<unsigned>(st.bestStreak));
+        tcdFormatStreak(st.panel.rows[2].value, sizeof(st.panel.rows[2].value), st.streak, st.bestStreak);
     }
 
     static inline void tcdCommitResult(TechchaseDefState& st, u8 grade, u8 tool, u16 gapFrames,
@@ -459,7 +475,8 @@ namespace extra {
         cmd.stickX = 0.0f;
         cmd.stickY = 0.0f;
 
-        if (in.cpuOutOfPlay != 0u || st.activeOption == kTcdOptNone)
+        bool lyingDown = (in.hmnStatus == game::kStatusDownWait || in.hmnStatus == game::kStatusDownWaitContinue);
+        if (in.cpuOutOfPlay != 0u || (st.activeOption == kTcdOptNone && !lyingDown))
         {
             return;
         }
@@ -477,6 +494,33 @@ namespace extra {
         float absDx = math::absf(dx);
         float toward = dx >= 0.0f ? 1.0f : -1.0f;
         bool facingTarget = (in.cpuLr * toward) >= 0.0f;
+
+        // If P1 missed tech and stays lying flat, run in and attack (lying fighters cannot be grabbed).
+        if (st.activeOption == kTcdOptNone && lyingDown)
+        {
+            if (absDx > kAttackRange)
+            {
+                cmd.intent = kTcdIntentChaseRun;
+                cmd.stickX = toward;
+            }
+            else if (!facingTarget)
+            {
+                cmd.intent = kTcdIntentChaseRun;
+                cmd.stickX = toward * 0.45f;
+            }
+            else if (in.cpuCanAct != 0u)
+            {
+                cmd.intent = kTcdIntentAttack;
+                cmd.buttons = kTcdBtnAttack;
+                cmd.stickX = 0.0f;
+                cmd.stickY = -0.65f; // down-tilt / jab reset reliably connects on grounded prone hurtbox
+            }
+            else
+            {
+                cmd.intent = kTcdIntentWaitPunish;
+            }
+            return;
+        }
 
         // Respect getup attack invulnerability/active hitbox before punishing.
         if (st.activeOption == kTcdOptGetupAttack && in.hmnStatus == game::kStatusDownStandAttack
@@ -567,6 +611,12 @@ namespace extra {
         }
     }
 
+    static inline bool tcdIsLaunchOrVulnerable(s16 s)
+    {
+        return tcIsVulnerableStatus(s)
+               || chInRange(s, game::kStatusDamageFly, game::kStatusDamageFlyRoll);
+    }
+
     static inline void techchaseDefStep(TechchaseDefState& st, const TechchaseDefConfig& rawCfg,
                                         const TechchaseDefInput& in, TechchaseDefOutput& out)
     {
@@ -584,6 +634,7 @@ namespace extra {
         if (in.manualResetEdge != 0u)
         {
             tcdClearRepTransient(st);
+            st.awaitingManualReset = 0u;
             st.phase = kTcdReset;
             out.phase = st.phase;
             out.requestReset = 1u;
@@ -594,7 +645,7 @@ namespace extra {
         switch (st.phase)
         {
         case kTcdIdle:
-            if (in.stageReady != 0u)
+            if (in.stageReady != 0u && st.awaitingManualReset == 0u)
             {
                 techchaseDefStartRep(st);
                 out.suppressMask = kTcdSuppressAllReset;
@@ -626,13 +677,13 @@ namespace extra {
                 out.suppressMask = kTcdSuppressAllReset;
                 break;
             }
-            bool enteredVuln = tcIsVulnerableStatus(in.hmnStatus);
+            bool enteredVuln = tcdIsLaunchOrVulnerable(in.hmnStatus);
             const int evN = in.hmnEventCount < kChallengeMaxEvents
                                 ? static_cast<int>(in.hmnEventCount)
                                 : kChallengeMaxEvents;
             for (int i = 0; i < evN && !enteredVuln; i++)
             {
-                if (tcIsVulnerableStatus(in.hmnEvents[i].status))
+                if (tcdIsLaunchOrVulnerable(in.hmnEvents[i].status))
                 {
                     enteredVuln = true;
                 }
@@ -680,6 +731,10 @@ namespace extra {
                                 : kChallengeMaxEvents;
 
             // 1. Observe P1's actual tech/getup option and intra-frame events.
+            // Ignore launch DamageFly statuses until P1 has actually entered
+            // knockdown/tech so authentic hitstun knockdown launches never
+            // false-grade Punished on the transition frame.
+            bool seenPost = (st.sawPostLaunchTechOrAct != 0u);
             bool sawReGrab = false;
             bool sawReCatch = false;
             bool sawKdTech = tcIsKnockdownOrTech(in.hmnStatus);
@@ -700,6 +755,7 @@ namespace extra {
                         st.optionSeenFrame = in.frame;
                         st.reactionTimer = 0u;
                         st.sawPostLaunchTechOrAct = 1u;
+                        seenPost = true;
                         float rollShift = (opt == kTcdOptRollRight) ? 24.0f
                                           : ((opt == kTcdOptRollLeft) ? -24.0f : 0.0f);
                         float estX = in.hmnX + rollShift;
@@ -713,12 +769,13 @@ namespace extra {
                 if (tcIsKnockdownOrTech(es))
                 {
                     sawKdTech = true;
+                    seenPost = true;
                 }
-                if (tcdIsReGrabStatus(es))
+                if (seenPost && tcdIsReGrabStatus(es))
                 {
                     sawReGrab = true;
                 }
-                if (tcIsReCatchStatus(es))
+                if (seenPost && tcIsReCatchStatus(es))
                 {
                     sawReCatch = true;
                 }
@@ -737,6 +794,7 @@ namespace extra {
                     st.optionSeenFrame = in.frame;
                     st.reactionTimer = 0u;
                     st.sawPostLaunchTechOrAct = 1u;
+                    seenPost = true;
                     float rollShift = (opt == kTcdOptRollRight) ? 24.0f
                                       : ((opt == kTcdOptRollLeft) ? -24.0f : 0.0f);
                     float estX = in.hmnX + rollShift;
@@ -750,22 +808,35 @@ namespace extra {
             if (sawKdTech)
             {
                 st.sawPostLaunchTechOrAct = 1u;
+                seenPost = true;
             }
-            if (tcdIsReGrabStatus(in.hmnStatus))
+            if (seenPost && tcdIsReGrabStatus(in.hmnStatus))
             {
                 sawReGrab = true;
             }
-            if (tcIsReCatchStatus(in.hmnStatus))
+            if (seenPost && tcIsReCatchStatus(in.hmnStatus))
             {
                 sawReCatch = true;
             }
 
-            // 2. Detect P1's first actionable frame after knockdown/tech.
-            if (st.p1ActionableSeen == 0u && in.hmnHitstun <= 0
-                && (!tcIsVulnerableStatus(in.hmnStatus) || in.hmnActionable != 0u))
+            // If P1 jumped/wiggled out of airborne tumble before entering
+            // knockdown/tech, cleanly reset the rep without penalizing streak.
+            if (st.sawPostLaunchTechOrAct == 0u && !tcdIsLaunchOrVulnerable(in.hmnStatus))
+            {
+                tcdClearRepTransient(st);
+                st.phase = kTcdReset;
+                out.requestReset = 1u;
+                out.suppressMask = kTcdSuppressAllReset;
+                break;
+            }
+
+            // 2. Detect P1's first actionable frame AFTER entering and exiting knockdown/tech.
+            // Never latch while still in airborne tumble/knockback or lying down (DownWait),
+            // even though Brawl reports canAct() == true in those vulnerable states.
+            if (st.p1ActionableSeen == 0u && st.sawPostLaunchTechOrAct != 0u && in.hmnHitstun <= 0
+                && !tcdIsLaunchOrVulnerable(in.hmnStatus))
             {
                 st.p1ActionableSeen = 1u;
-                st.sawPostLaunchTechOrAct = 1u;
                 st.firstActionableFrame = in.frame;
             }
 
@@ -777,7 +848,7 @@ namespace extra {
                     tcdCommitResult(st, kTcdGradeReGrabbed, kTcToolNone, 0u, out);
                     break;
                 }
-                if (sawReCatch || in.hmnHitstun > 0)
+                if (sawReCatch || (in.hmnHitstun > 0 && !tcIsKnockdownOrTech(in.hmnStatus)))
                 {
                     tcdCommitResult(st, kTcdGradePunished, kTcToolNone, 0u, out);
                     break;
@@ -789,6 +860,17 @@ namespace extra {
                 if (escTool == kTcToolNone)
                 {
                     escTool = tcClassifyEscapeTool(in.hmnStatus);
+                }
+                // Holding Shield does not escape Grab or Delayed Regrab; Delayed Regrab
+                // also holds off grading frame-1 Spotdodge until its delayed grab resolves.
+                if (escTool == kTcToolShield && st.resolvedStyle != kTcdStylePunishAttack)
+                {
+                    escTool = kTcToolNone;
+                }
+                else if (escTool == kTcToolSpotdodge && st.resolvedStyle == kTcdStyleDelayedRegrab
+                         && st.waitPunishTimer < kTcdDelayedRegrabExtra)
+                {
+                    escTool = kTcToolNone;
                 }
                 if (escTool != kTcToolNone)
                 {
@@ -836,6 +918,7 @@ namespace extra {
                 else
                 {
                     tcdClearRepTransient(st);
+                    st.awaitingManualReset = 1u;
                     st.phase = kTcdIdle;
                 }
             }

@@ -97,11 +97,15 @@ namespace extra {
     {
         const ui::pages::ScenarioMenuState* m = ui::pages::scenarioMenuState();
         const ui::pages::ScenarioExtMenuState* e = ui::pages::scenarioExtMenuState();
+        const ui::pages::TechchaseDefMenuState* td = ui::pages::techchaseDefMenuState();
         ScenarioConfig raw;
         memset(&raw, 0, sizeof(raw));
         memcpy(&raw, m, sizeof(*m));
         raw.spacingOffset = s_net != NULL ? s_net->spacingOffset : 0;
         memcpy(&raw.leniency, e, sizeof(*e));
+        raw.techchaseRole = td->role;
+        raw.tcdChaserStyle = td->chaserStyle;
+        raw.tcdReactionDelay = td->reactionDelay;
         sanitizeScenarioConfigInto(raw, out);
     }
 
@@ -160,8 +164,15 @@ namespace extra {
             kEgRoleOffense,             // edgeguardRole (Offense)
             kEgCpuMix                   // edgeguardCpuGuard (Mix)
         };
+        static const ui::pages::TechchaseDefMenuState kTcdDef = {
+            kTcRoleOffense,
+            kTcdStyleReactionGrab,
+            kTcdReactionDefault,
+            0u
+        };
         memcpy(ui::pages::scenarioMenuState(), &kDef, sizeof(kDef));
         memcpy(ui::pages::scenarioExtMenuState(), &kExtDef, sizeof(kExtDef));
+        memcpy(ui::pages::techchaseDefMenuState(), &kTcdDef, sizeof(kTcdDef));
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -508,6 +519,9 @@ namespace extra {
         scenarioCpuStateReset(s_cpuState);
         net->cpuHoldActiveFrames = 0u;
         net->ledgetechWallWarnMask = 0u;
+        net->tcdActive = 0u;
+        net->tcdLaunchApplied = 0u;
+        memset(&net->tcdOut, 0, sizeof(net->tcdOut));
         clearTechchaseCustom(net, true);
         resetPlacedGlobals();
         syncDebugBlock(NULL, NULL);
@@ -528,6 +542,9 @@ namespace extra {
         memcpy(ui::pages::scenarioMenuState(), &saved, sizeof(saved));
         memcpy(ui::pages::scenarioExtMenuState(), &savedExt, sizeof(savedExt));
         applyConfigAndPercents(net->state, NULL);
+        net->tcdActive = 0u;
+        net->tcdLaunchApplied = 0u;
+        memset(&net->tcdOut, 0, sizeof(net->tcdOut));
         scenarioLoadPerCharBests(net->state, net->state.activePreset,
                                  drills::sessionIn(main::services().settings()), drills::liveHumanGmKind());
         resetScenarioAndCpu(net);
@@ -540,7 +557,8 @@ namespace extra {
         if (s_net == NULL) return false;
         u8 p = s_net->state.activePreset;
         return p >= kScenarioShieldPressure
-               || (p == kScenarioEdgeguard && s_net->state.lastCfg.edgeguardRole == kEgRoleDefense);
+               || (p == kScenarioEdgeguard && s_net->state.lastCfg.edgeguardRole == kEgRoleDefense)
+               || (p == kScenarioTechchase && s_net->state.lastCfg.techchaseRole == kTcRoleDefense);
     }
 
     u8 scenarioPresetsCanonicalCpuGmKind()
@@ -633,7 +651,8 @@ namespace extra {
             return false;
         }
         ui::pages::ScenarioMenuState* m = ui::pages::scenarioMenuState();
-        if (m == NULL || (net->state.activePreset != kScenarioTechchase && m->preset != kScenarioTechchase))
+        if (m == NULL || (net->state.activePreset != kScenarioTechchase && m->preset != kScenarioTechchase)
+            || ui::pages::techchaseDefMenuState()->role != kTcRoleOffense)
         {
             return false;
         }
@@ -688,7 +707,8 @@ namespace extra {
     static void stepTechchasePosition(ScenarioNet* net, int delta)
     {
         ui::pages::ScenarioMenuState* m = ui::pages::scenarioMenuState();
-        if (net->state.activePreset != kScenarioTechchase && m->preset != kScenarioTechchase)
+        if ((net->state.activePreset != kScenarioTechchase && m->preset != kScenarioTechchase)
+            || ui::pages::techchaseDefMenuState()->role != kTcRoleOffense)
         {
             return;
         }
@@ -837,6 +857,9 @@ namespace extra {
             s_state.scenarioStreak = 0;
             s_state.scenarioRepArmed = false;
             s_state.scenarioRepCleared = false;
+            net->tcdActive = 0u;
+            net->tcdLaunchApplied = 0u;
+            memset(&net->tcdOut, 0, sizeof(net->tcdOut));
             stageGeomReset();
         }
         else if (call == main::kScenarioSettingsReset)
@@ -862,7 +885,8 @@ namespace extra {
         }
         else if (call == main::kScenarioTechchaseMoveCpu)
         {
-            if (s_state.activePreset == kScenarioTechchase)
+            if (s_state.activePreset == kScenarioTechchase
+                && ui::pages::techchaseDefMenuState()->role == kTcRoleOffense)
             {
                 if (!cpu::moveCpuActive()) cpu::moveCpuToggle();
                 net->tcPlaceMode = 1u;
@@ -873,7 +897,8 @@ namespace extra {
         }
         else if (call == main::kScenarioTechchaseMoveHmn)
         {
-            if (s_state.activePreset == kScenarioTechchase)
+            if (s_state.activePreset == kScenarioTechchase
+                && ui::pages::techchaseDefMenuState()->role == kTcRoleOffense)
             {
                 if (cpu::moveCpuActive()) cpu::moveCpuToggle();
                 net->tcPlaceMode = 2u;

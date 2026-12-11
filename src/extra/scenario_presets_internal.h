@@ -3,9 +3,11 @@
 #include <stddef.h>
 #include <types.h>
 
+#include "extra/anti_crutch.h"
 #include "extra/scenario_presets.h"
 #include "extra/scenario_presets_core.h"
 #include "extra/slideoff_grab_eval.h"
+#include "extra/techchase_defense_core.h"
 #include "main/game/fighters.h"
 #include "main/ui/pages/scenarios.h"
 #include "shared/telemetry.h"
@@ -109,6 +111,12 @@ namespace extra {
         u8 tcPlaceGuard;
         u32 tcPrevButtons;
         Stage* tcCustomStage;
+        // Techchase > Role: Defense runtime state (extra_scen).
+        TechchaseDefState tcdState;
+        TechchaseDefInput tcdScratchIn;
+        TechchaseDefOutput tcdOut;
+        u8 tcdLaunchApplied;
+        u8 tcdActive;
     };
 
     enum RestoreRuntimeMode {
