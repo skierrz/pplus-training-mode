@@ -767,6 +767,8 @@ STANDARD_EMU_TESTS := \
 	test-stage4a-pplus-tech:STAGE4A_PPLUS_TECH_ARGS \
 	test-drill-engines:DRILL_ENGINES_ARGS \
 	test-skill-drills-ui:SKILL_DRILLS_UI_ARGS \
+	test-char-training:CHAR_TRAINING_ARGS \
+	test-wave-b-study:WAVE_B_STUDY_ARGS \
 	test-grab-visualizer:GRAB_VIZ_ARGS \
 	test-psa-inspector:PSA_ARGS \
 	test-rush-log:RUSH_LOG_ARGS \
