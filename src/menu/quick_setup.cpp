@@ -882,7 +882,7 @@ namespace quickSetup {
                                     && (e.generation < 3
                                         || (e.generation == 3 && e.used < sizeof(main::ComboTrainerSettings))))
                                 || (e.id == storage::kAreaInputViewer && e.generation == 1
-                                    && e.used < offsetof(main::InputViewerSettings, reserved)))
+                                    && e.used < offsetof(main::InputViewerSettings, fighterTechOverlay)))
                             {
                                 preWave1a = true;
                             }

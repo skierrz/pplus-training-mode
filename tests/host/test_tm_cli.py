@@ -501,7 +501,7 @@ class TestCrossParityWithCppHeaders(unittest.TestCase):
             16: ("fighter_mechanics", 432, 32, 32, 1),
             17: ("osd_presets", 464, 16, 16, 1),
             18: ("drill_osds", 480, 224, 224, 1),
-            19: ("input_viewer", 704, 4, 8, 1),
+            19: ("input_viewer", 704, 5, 8, 1),
         }
         self.assertIn("offsetof(Settings, inputViewerOpts) == 704", settings_h)
         self.assertIn("sizeof(Settings) == 712", settings_h)

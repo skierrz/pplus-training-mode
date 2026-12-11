@@ -16,80 +16,61 @@ namespace layout {
 #pragma force_active reset
 #endif
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static Box centeredLedgeBox(float half, float y0, float y1, bool wide)
+    {
+        float xs = xsOf(wide);
+        float x0 = 320.0f - half;
+        float x1 = 320.0f + half;
+        float maxRight = kViewerRight - kViewerWidth * xs - kStepGap;
+        if (x1 > maxRight)
+        {
+            float shift = x1 - maxRight;
+            x0 -= shift;
+            x1 -= shift;
+        }
+        if (x0 < kSafeMarginX)
+        {
+            x0 = kSafeMarginX;
+        }
+        Box b = {x0, y0, x1, y1};
+        return b;
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
+#ifdef TM_MODULE_MAIN
+#pragma force_active on
+#endif
     Box frameBarBox(int cells, bool wide)
     {
         float xs = xsOf(wide);
         float barScale = wide ? 0.90f : 1.0f;
         int n = cells > 0 ? cells : 1;
-        float innerPadX = 2.0f * xs;
-        float gap = kCellGap * xs;
-        float cellW = kCellW * barScale;
+        float total = 4.0f * xs + n * (kCellW * barScale) + (n - 1) * (kCellGap * xs);
         float maxW = kBarMaxW * barScale;
-        float total = 2.0f * innerPadX + n * cellW + (n - 1) * gap;
         if (total > maxW)
         {
             total = maxW;
         }
-        float x0 = 320.0f - total * 0.5f;
-        float x1 = 320.0f + total * 0.5f;
-        float maxRight = kViewerRight - kViewerWidth * xs - kStepGap;
-        if (x1 > maxRight)
-        {
-            float shift = x1 - maxRight;
-            x0 -= shift;
-            x1 -= shift;
-        }
-        if (x0 < kSafeMarginX)
-        {
-            x0 = kSafeMarginX;
-        }
-        Box b = {x0, kBarTop, x1, kBarBottom};
-        return b;
+        return centeredLedgeBox(total * 0.5f, kBarTop, kBarBottom, wide);
     }
 
     Box ledgeHeaderBox(bool wide)
     {
-        float xs = xsOf(wide);
-        float barScale = wide ? 0.90f : 1.0f;
-        float maxRight = kViewerRight - kViewerWidth * xs - kStepGap;
-        float half = 206.0f * barScale;
-        float x0 = 320.0f - half;
-        float x1 = 320.0f + half;
-        if (x1 > maxRight)
-        {
-            float shift = x1 - maxRight;
-            x0 -= shift;
-            x1 -= shift;
-        }
-        if (x0 < kSafeMarginX)
-        {
-            x0 = kSafeMarginX;
-        }
-        Box b = {x0, kKeyY, x1, kBarTop - 2.0f};
-        return b;
+        return centeredLedgeBox(206.0f * (wide ? 0.90f : 1.0f), kKeyY, kBarTop - 2.0f, wide);
     }
 
     Box ledgeLegendBox(bool wide)
     {
-        float xs = xsOf(wide);
-        float barScale = wide ? 0.90f : 1.0f;
-        float maxRight = kViewerRight - kViewerWidth * xs - kStepGap;
-        float half = 206.0f * barScale;
-        float x0 = 320.0f - half;
-        float x1 = 320.0f + half;
-        if (x1 > maxRight)
-        {
-            float shift = x1 - maxRight;
-            x0 -= shift;
-            x1 -= shift;
-        }
-        if (x0 < kSafeMarginX)
-        {
-            x0 = kSafeMarginX;
-        }
-        Box b = {x0, kBarBottom + 1.0f, x1, kBarBottom + 9.0f};
-        return b;
+        return centeredLedgeBox(206.0f * (wide ? 0.90f : 1.0f), kBarBottom + 1.0f, kBarBottom + 9.0f, wide);
     }
+#ifdef TM_MODULE_MAIN
+#pragma force_active reset
+#endif
 
     Box timerRoom(bool wide)
     {

@@ -116,6 +116,11 @@ namespace pages {
         }
     }
 
+    static void fighterTechOverlayChanged()
+    {
+        main::settings().stageOptions.wolfFlashGuide = main::kWolfFlashOff;
+    }
+
     static bool ledgeHudChildEnabled()
     {
         return main::settings().general.ledgeHud != 0;
@@ -197,7 +202,9 @@ namespace pages {
         TM_MENU("Fighter Bars", P_COMBO_METERS),
         TM_TOGGLE("Ledgedash HUD", general.ledgeHud, 0, NULL),
         TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(general.ledgePanel), 0, 1, 1,
-               "Show Summary", NULL, NULL, ledgeHudChildEnabled)
+               "Show Summary", NULL, NULL, ledgeHudChildEnabled),
+        TM_ROW(::tm::ui::kKindToggle, 0, TM_FIELD(inputViewerOpts.fighterTechOverlay), 0, 1, 0,
+               "Fighter-Specific Tech", NULL, fighterTechOverlayChanged, main::extraLoaded)
     };
 
     static const Option kComboMetersRows[] = {
@@ -234,6 +241,7 @@ namespace pages {
                "Debug Overlay", NULL, NULL, debugOverlayGate)
     };
 #undef TM_METER_BIT
+    TM_STATIC_ASSERT(TM_COUNT(kHudOverlaysRows) - 1 == kHudOverlaysFighterTechRow, hud_overlays_fto_row);
     TM_STATIC_ASSERT(TM_COUNT(kRows) + TM_COUNT(kHudOverlaysRows) + TM_COUNT(kComboMetersRows) + TM_COUNT(kDebugRows)
                          == kDisplayRowCount,
                      display_row_count);

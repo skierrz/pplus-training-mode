@@ -669,12 +669,13 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK_EQ(ui::pages::P_DEBUG, disp.options[12].max);
 
     const ui::Page& ovl = ui::pages::kHudOverlays;
-    REQUIRE(ovl.count == 8);
+    REQUIRE(ovl.count == 9);
     CHECK(strcmp(ovl.options[0].name, "P1 Action Overlays") == 0);
     CHECK(strcmp(ovl.options[2].name, "Input Timing Bar") == 0);
     CHECK(strcmp(ovl.options[3].name, "Movement FX") == 0);
     CHECK(strcmp(ovl.options[5].name, "Fighter Bars") == 0);
     CHECK(strcmp(ovl.options[6].name, "Ledgedash HUD") == 0);
+    CHECK(strcmp(ovl.options[8].name, "Fighter-Specific Tech") == 0);
 
     const ui::Page& bars = ui::pages::kComboMeters;
     REQUIRE(bars.count == 5);
@@ -751,13 +752,13 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(scen.options[58].name, "Exit Drill") == 0);
 
     const ui::Page& sc = ui::pages::kStageCast;
-    REQUIRE(sc.count == 34);
+    REQUIRE(sc.count == 33);
     CHECK(strcmp(sc.options[0].name, "Fighter Swap") == 0);
     CHECK_EQ(ui::pages::P_FIGHTER_SWAP, sc.options[0].max);
     CHECK(strcmp(sc.options[1].name, "Hazards") == 0);
-    CHECK(strcmp(sc.options[32].name, "Wolf Flash Guide") == 0);
-    CHECK(strcmp(sc.options[33].name, "Olimar") == 0);
-    CHECK_EQ(ui::pages::P_OLIMAR, sc.options[33].max);
+    CHECK(strcmp(sc.options[31].name, "Nana Throw") == 0);
+    CHECK(strcmp(sc.options[32].name, "Olimar") == 0);
+    CHECK_EQ(ui::pages::P_OLIMAR, sc.options[32].max);
     storage::detach();
 }
 
@@ -1698,9 +1699,9 @@ TEST(menu, compressed_option_descriptions_decode_all_pages_and_bounds)
     CHECK(strcmp(extra::optionDesc(ui::pages::P_GENERAL, 10),
                  "Switch directly to Brawl's built-in Training pause menu.") == 0);
     CHECK(strcmp(extra::optionDesc(ui::pages::P_STAGE_CAST, 32),
-                 "Show Wolf Flash angle lines, shorten ticks, and sweetspot ring.") == 0);
-    CHECK(strcmp(extra::optionDesc(ui::pages::P_STAGE_CAST, 33),
                  "Configure Olimar pull pool, maturity, lineup, whistle, and presets.") == 0);
+    CHECK(strcmp(extra::optionDesc(ui::pages::P_HUD_OVERLAYS, 8),
+                 "Show fighter-specific visual guides for your active character.") == 0);
     CHECK(strcmp(extra::optionDesc(ui::pages::P_COUNT, 9),
                  "End this session and return to Mode Select and CSS.") == 0);
     CHECK(strcmp(extra::optionDesc(ui::pages::P_COUNT, 10),
@@ -2116,13 +2117,13 @@ TEST(lab_menu, stream1_cstick_live_di_aiming_and_display_lab_debug_structure)
     }
     CHECK_EQ(9, vis);
 
-    // Display > Overlays & Bars is a calm 6-row visible Track-1 menu (Movement FX / Ledgedash children stay hidden).
-    static const char* const kExpectedOvl[6] = {
+    // Display > Overlays & Bars is a calm 7-row visible Track-1 menu (Movement FX / Ledgedash children stay hidden).
+    static const char* const kExpectedOvl[7] = {
         "P1 Action Overlays", "CPU Action Overlays", "Input Timing Bar",
-        "Movement FX", "Fighter Bars", "Ledgedash HUD"
+        "Movement FX", "Fighter Bars", "Ledgedash HUD", "Fighter-Specific Tech"
     };
     const ui::Page& ovl = ui::pages::kHudOverlays;
-    REQUIRE(ovl.count == 8);
+    REQUIRE(ovl.count == 9);
     int ovlVis = 0;
     for (int i = 0; i < ovl.count; i++)
     {
@@ -2130,12 +2131,12 @@ TEST(lab_menu, stream1_cstick_live_di_aiming_and_display_lab_debug_structure)
                       && ovl.options[i].enabled != NULL && !ovl.options[i].enabled();
         if (!hidden)
         {
-            REQUIRE(ovlVis < 6);
+            REQUIRE(ovlVis < 7);
             CHECK(strcmp(ovl.options[i].name, kExpectedOvl[ovlVis]) == 0);
             ovlVis++;
         }
     }
-    CHECK_EQ(6, ovlVis);
+    CHECK_EQ(7, ovlVis);
 
     // Display > Overlays & Bars > Fighter Bars exposes 4 unified bar toggles + Frame Numbers.
     const ui::Page& bars = ui::pages::kComboMeters;
@@ -3847,7 +3848,8 @@ TEST(lab_menu, curated_menu_all_sixteen_modes_4_tabs_and_m4_scenario_scopes)
         CHECK(!sawWolf);
         CHECK(strcmp(menu.utilities[0].name, "Reset Mode Settings") != 0);
     }
-    // Wolf Flash Guide is directly exposed in Edgeguard More Setup (and via Stage & Cast > in Combo Lab).
+    // Fighter-Specific Tech now lives universally in Display > Overlays & Bars (Row 8),
+    // so Edgeguard's Stage & Rules subpage no longer duplicates a one-off Wolf Flash Guide row.
     CHECK(extra::curatedMenuInstall(extra::kCurModeEdgeguard, &cbs));
     {
         const ui::Page& subPg = *ui::labMenu().pages[extra::kCurPageSub];
@@ -3859,7 +3861,7 @@ TEST(lab_menu, curated_menu_all_sixteen_modes_4_tabs_and_m4_scenario_scopes)
                 sawWolf = true;
             }
         }
-        CHECK(sawWolf);
+        CHECK(!sawWolf);
     }
 
     // Explicit Reset BTT Settings utility row requires 2-tap A: Confirm (no Y: Reset Page hotkey).

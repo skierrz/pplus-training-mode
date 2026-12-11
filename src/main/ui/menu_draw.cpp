@@ -1337,12 +1337,8 @@ namespace ui {
                 drawLabScrollBar(totalVis, drawScrollY / kLabRowPitch, visRows, rowTop, scrollH, pal);
             }
 
-            // 4. Optional page-specific overlay from extra (e.g. Fighter Swap stock icon).
-#ifdef TM_MODULE_EXTRA
-            extra::uiAssetsDrawPageOverlay(pageId, railMode);
-#else
+            // 4. Optional page-specific overlay from extra (custom DI / Fighter Swap).
             main::extraDrawPageOverlay(pageId, railMode);
-#endif
         }
 
         // 5. Shared 1-line description strip, unified vector button footer, and bottom inner shadow.

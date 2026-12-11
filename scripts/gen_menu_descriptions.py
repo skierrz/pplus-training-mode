@@ -214,6 +214,7 @@ TABLES = {
         "Toggle overhead fighter bars and optional Frame Numbers.",
         "Show the frame-by-frame ledgedash bar after ledge drops.",
         "Show numeric GALINT, ledge hang frames, and airdodge angle.",
+        "Show fighter-specific visual guides for your active character.",
     ],
     "kStageCastDesc": [
         "Swap P1 or CPU fighters and costumes mid-match without CSS.",
@@ -248,7 +249,6 @@ TABLES = {
         "Allow Snake unlimited Cypher uses without landing resets.",
         "Grant Ganondorf unlimited aerial float duration.",
         "Force Ice Climbers Nana grab throws in a chosen direction.",
-        "Show Wolf Flash angle lines, shorten ticks, and sweetspot ring.",
         "Configure Olimar pull pool, maturity, lineup, whistle, and presets.",
     ],
     "kControlsDesc": [
@@ -605,6 +605,7 @@ EXTRA_STR_TABLES = [
     ("kExtraStrSynthChoices", "src/extra/curated_menu.cpp", "TM_LABELS:kSynthChoiceBlob"),
     ("kExtraStrTechNames", "src/extra/pplus_tech_tracker.cpp", "kTechMenuNames"),
     ("kExtraStrFighterTech", "src/extra/fighter_tech_eval.h", "kFteStr"),
+    ("kExtraStrTechOverlay", "src/extra/fighter_tech_overlay_core.h", "kTechOverlayDescs"),
 ]
 
 # Exact Credits string order matching src/common/credits_modal.h and scripts/gen_menu_strings.py.

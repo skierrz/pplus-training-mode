@@ -17,7 +17,7 @@ namespace tm {
 namespace extra {
     enum {
         kExtra2BridgeMagic = 0x544D4532u, // "TME2"
-        kExtra2BridgeVersion = 2u
+        kExtra2BridgeVersion = 3u
     };
 
     enum Extra2Query {
@@ -74,13 +74,19 @@ namespace extra {
         u32 (*tmsOp)(u32 op, const void* req);
         void (*overlaysOp)(u32 op, bool live, const void* arg);
         u32 (*trainingControllerOp)(u32 op, u32 arg);
+        bool (*fighterSwapRow)();
+        void (*fighterSwapChanged)();
+        void (*fighterSwapApply)();
+        bool (*fighterSwapBusy)();
+        u32 (*fighterSwapGrid)(u32 op, const main::MenuPad* pad);
+        void (*drawPageOverlay)(u8 pageId, bool railMode);
     };
 
     // Exported from extra (called by extra2::attach / extra2::detach):
     bool registerExtra2(const Extra2Bridge* bridge);
 
-#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
-    // Implemented in src/extra/module.cpp when building core `extra`:
+#ifdef __MWERKS__
+    // Implemented in src/extra/module.cpp (exported to Slot-2 modules):
     bool extra2CpuInStandby();
     bool extra2BreakTargetsActive();
     int extra2DrillHudActiveId();

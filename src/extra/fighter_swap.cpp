@@ -4,37 +4,27 @@
 #define TM_FIGHTER_SWAP_IMPL 1
 #include "extra/fighter_swap.h"
 
+#include <cstdio>
 #include <ft/ft_manager.h>
 #include <gm/gm_global.h>
 #include <sr/sr_common.h>
 #include <string.h>
 
-#include "extra/action_log.h"
-#include "extra/adaptive_cpu.h"
-#include "extra/character_rng.h"
-#include "extra/break_targets.h"
-#include "extra/combo_trainer.h"
-#include "extra/di_display.h"
-#include "extra/drill_core_engines.h"
-#include "extra/drill_frame_snapshot.h"
-#include "extra/drill_float_ps_engines.h"
-#include "extra/drill_hud.h"
 #include "extra/drill_practice_driver.h"
-#include "extra/drill_pplus_tech_engines.h"
+#include "extra/extra2_bridge.h"
 #include "extra/fighter_swap_core.h"
-#include "extra/frame_data.h"
-#include "extra/hitbox_heatmap.h"
 #include "extra/menu_descriptions.h"
 #include "extra/mini_css_core.h"
 #include "extra/net_alloc.h"
-#include "extra/pplus_recovery.h"
-#include "extra/scenario_presets.h"
+#include "extra/ui_assets.h"
 #include "main/cpu/driver.h"
 #include "main/cpu/options.h"
 #include "main/extra.h"
 #include "main/game/fighters.h"
 #include "main/game/match.h"
 #include "main/game/pad_inmatch.h"
+#include "main/gfx/draw.h"
+#include "main/gfx/text.h"
 #include "main/lab.h"
 #include "main/record/record.h"
 #include "main/savestate/savestate.h"
@@ -43,6 +33,7 @@
 #include "main/storage/notice.h"
 #include "main/ui/menu.h"
 #include "main/ui/pages/fighter_swap.h"
+#include "main/ui/pages/pages.h"
 #include "main/ui/pages/scenarios.h"
 #include "main/ui/style.h"
 #include "shared/drill_session.h"
@@ -449,7 +440,7 @@ namespace extra {
         {
             game::MatchState m = game::matchState();
             return s_net != NULL && m.running && m.training
-#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
+#ifdef __MWERKS__
                    && (!drillActive() || extra2BreakTargetsActive() || extra2DrillHudActiveId() != 0)
 #else
                    && (!drillActive() || breakTargetsActive() || drillHudActiveId() != 0)
@@ -497,39 +488,6 @@ namespace extra {
             }
         }
     }
-
-    const char* fighterNameForKind(u8 gmKind)
-    {
-        for (int i = 0; i < kFighterSwapCount; i++)
-        {
-            if (kRosterKinds[i] == gmKind)
-            {
-#ifdef TM_MODULE_EXTRA
-                return extraString(kExtraStrRosterNames, static_cast<u8>(i));
-#else
-                const FighterSwapEntry* r = fighterSwapAt(i);
-                return (r != NULL && r->name != NULL) ? r->name : "Fighter";
-#endif
-            }
-        }
-        return "Fighter";
-    }
-
-#ifdef __MWERKS__
-#pragma force_active on
-#endif
-    const char* fighterNameForPlayer(int playerNo)
-    {
-        if (playerNo < 0 || playerNo >= game::kMaxFighters)
-        {
-            return "Fighter";
-        }
-        u8* players = modePlayers();
-        return players != NULL ? fighterNameForKind(players[playerNo * kPlayerSize + kPlayerKind]) : "Fighter";
-    }
-#ifdef __MWERKS__
-#pragma force_active reset
-#endif
 
 #ifdef __MWERKS__
     const FighterSwapEntry* fighterSwapRoster()
@@ -680,13 +638,13 @@ namespace extra {
                 if (net.hadActiveScenario)
                 {
                     net.hadActiveScenario = false;
-#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
+#ifdef __MWERKS__
                     extra2SwapOp(kE2RestoreSwap, &net.savedScenarioMenu, &net.savedScenarioExt);
 #else
                     scenarioPresetsRestoreAfterSwap(net.savedScenarioMenu, net.savedScenarioExt);
 #endif
                 }
-#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
+#ifdef __MWERKS__
                 bool didP1 = net.p1Swapped;
                 net.p1Swapped = false;
                 extra2SwapOp(kE2PostSwapDone, didP1 ? &net : NULL, NULL);
@@ -750,7 +708,7 @@ namespace extra {
                 if (net.hadActiveScenario)
                 {
                     net.hadActiveScenario = false;
-#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
+#ifdef __MWERKS__
                     extra2SwapOp(kE2RestoreSwap, &net.savedScenarioMenu, &net.savedScenarioExt);
 #else
                     scenarioPresetsRestoreAfterSwap(net.savedScenarioMenu, net.savedScenarioExt);
@@ -758,7 +716,7 @@ namespace extra {
                 }
                 bool didP1 = net.p1Swapped && p1Completed;
                 net.p1Swapped = false;
-#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
+#ifdef __MWERKS__
                 if (didP1)
                 {
                     extra2SwapOp(kE2PostSwapDone, &net, NULL);
@@ -877,13 +835,16 @@ namespace extra {
                 net.savedScenarioMenu = *curScen;
                 net.savedScenarioExt = *curExt;
             }
-#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
+#ifdef __MWERKS__
             extra2SwapOp(kE2PrepareSwap, NULL, NULL);
+            record::prepareSwap();
+            savestate::resetForSwap();
+            cpu::optionsPrepareSwap(cpuChanged, cpuChanged ? fighterSwapCounterFtKind(newCpuKind) : -1);
+            lab::prepareSwap();
 #else
             scenarioPresetsPrepareSwap();
             drillHudPrepareSwap();
             breakTargetsPrepareSwap();
-#endif
             record::prepareSwap();
             savestate::resetForSwap();
             cpu::optionsPrepareSwap(cpuChanged, cpuChanged ? fighterSwapCounterFtKind(newCpuKind) : -1);
@@ -891,9 +852,7 @@ namespace extra {
             extraFrameSnapshotReset();
             actionLogReset();
             diReset();
-#if !(defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2))
             comboTrainerReset();
-#endif
             coreDrillEnginesSavestateReset();
             floatPsResetTransient();
             pplusTechReset();
@@ -904,9 +863,6 @@ namespace extra {
             {
                 pplusRecoveryReset(slot);
             }
-            // Detach/restore Peach FitPeach.pac odds and Dedede FitDedede.pac Waddle
-            // weights BEFORE stLoaderPlayer frees the outgoing fighter's .pac files.
-#if !(defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2))
             characterRngPrepareSwap();
 #endif
 
@@ -1020,7 +976,7 @@ namespace extra {
                                      u8 targetIcons[game::kMaxFighters], bool active[game::kMaxFighters],
                                      bool wantChange[game::kMaxFighters], int& p1Slot, int& cpuSlot)
         {
-#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
+#ifdef __MWERKS__
             if (drillActive() && !extra2BreakTargetsActive() && extra2DrillHudActiveId() == 0)
 #else
             if (drillActive() && !breakTargetsActive() && drillHudActiveId() == 0)
@@ -1249,6 +1205,31 @@ namespace extra {
         return after > 0 && (after % ui::style::kRepeatEvery) == 0;
     }
 
+    static void forceCloseSwapGrid(ui::pages::FighterSwapMenuState* st)
+    {
+        if (st->gridOpen != 0 && s_net != NULL)
+        {
+            int side = st->gridOpen == 1 ? 0 : 1;
+            if (side == 0)
+            {
+                st->p1Fighter = st->gridSavedFighter;
+                st->p1Costume = st->gridSavedCostume;
+            }
+            else
+            {
+                st->cpuFighter = st->gridSavedFighter;
+                st->cpuCostume = st->gridSavedCostume;
+            }
+            s_net->userEdited[side] = s_net->gridSavedEdited;
+            fighterSwapChanged();
+        }
+        st->gridOpen = 0;
+        if (s_net != NULL)
+        {
+            memset(s_net->gridRepeat, 0, sizeof(s_net->gridRepeat));
+        }
+    }
+
     u32 fighterSwapGrid(u32 op, const main::MenuPad* pad)
     {
         ui::pages::FighterSwapMenuState* st = ui::pages::fighterSwapMenuState();
@@ -1258,27 +1239,7 @@ namespace extra {
         }
         if (op == main::kSwapGridForceClose)
         {
-            if (st->gridOpen != 0 && s_net != NULL)
-            {
-                int side = st->gridOpen == 1 ? 0 : 1;
-                if (side == 0)
-                {
-                    st->p1Fighter = st->gridSavedFighter;
-                    st->p1Costume = st->gridSavedCostume;
-                }
-                else
-                {
-                    st->cpuFighter = st->gridSavedFighter;
-                    st->cpuCostume = st->gridSavedCostume;
-                }
-                s_net->userEdited[side] = s_net->gridSavedEdited;
-                fighterSwapChanged();
-            }
-            st->gridOpen = 0;
-            if (s_net != NULL)
-            {
-                memset(s_net->gridRepeat, 0, sizeof(s_net->gridRepeat));
-            }
+            forceCloseSwapGrid(st);
             return 0u;
         }
         if (s_net == NULL || !canSwapNow())
@@ -1314,7 +1275,7 @@ namespace extra {
         }
         if (pad == NULL)
         {
-            fighterSwapGrid(main::kSwapGridForceClose, NULL);
+            forceCloseSwapGrid(st);
             return 1u;
         }
 
@@ -1395,6 +1356,217 @@ namespace extra {
             return 1u;
         }
         return 1u;
+    }
+
+    namespace {
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+        void drawMiniCssGrid(bool railMode, const ui::pages::FighterSwapMenuState& st)
+        {
+            const MiniCssLayout lo = miniCssLayout(railMode);
+            const bool isP1 = (st.gridOpen == 1u);
+            const int side = isP1 ? 0 : 1;
+            const u8 curCell = st.gridCursor < kMiniCssCount ? st.gridCursor : 0u;
+            const u8 targetCostume = isP1 ? st.p1Costume : st.cpuCostume;
+            const u8 maxCostume = fighterSwapMaxCostume(side);
+            const bool solo = drillPracticeCpuInStandby();
+            const int p1Cell = static_cast<int>(miniCssCellForRoster(st.p1Fighter));
+            const int cpuCell = solo ? -1 : static_cast<int>(miniCssCellForRoster(st.cpuFighter));
+
+            const float px = ui::style::cx(lo.panelL);
+            const float py = lo.panelT;
+            const float pw = ui::style::w(lo.panelR - lo.panelL);
+            const float ph = lo.panelB - lo.panelT;
+            const float bx = ui::style::gw(ui::style::kFibHair);
+            const float by = ui::style::kFibHair;
+
+            gfx::fillRect(px - bx, py - by, pw + 2.0f * bx, ph + 2.0f * by, 0x05080DF8u);
+            gfx::fillGradV(px, py, pw, ph, 0x131B26F8u, 0x0C111AF8u);
+            gfx::fillGradV(px, py, pw, lo.hdrH, 0x1A293AF8u, 0x121D2BF8u);
+            gfx::fillRect(px, py, pw, by, 0x2C4056FFu);
+            gfx::fillRect(px, py + lo.hdrH - by, pw, by, 0x2C4056FFu);
+
+            const float hdrMid = py + lo.hdrH * 0.5f;
+            const float badgeW = ui::style::gw(32.0f);
+            const float badgeH = 16.0f;
+            const float badgeX = px + ui::style::gw(8.0f);
+            const float badgeY = hdrMid - badgeH * 0.5f;
+            const gfx::Rgba cursorCol = isP1 ? 0xFFD400FFu : 0xFF424EFFu;
+            const gfx::Rgba badgeBot = isP1 ? 0xC89E00FFu : 0xC4202CFFu;
+            gfx::fillGradV(badgeX, badgeY, badgeW, badgeH, cursorCol, badgeBot);
+
+            const float cw = ui::style::w(lo.cellW);
+            const float ch = lo.cellH;
+            const float insetX = ui::style::gw(2.0f);
+            const float tabW = ui::style::gw(9.0f);
+            const u8* gmKinds = miniCssGmKinds();
+            for (int c = 0; c < kMiniCssCount; c++)
+            {
+                float vx = 0.0f, vy = 0.0f;
+                miniCssCellRect(lo, c, vx, vy);
+                float cx0 = ui::style::cx(vx);
+                const bool focused = (c == static_cast<int>(curCell));
+                const bool elig = fighterSwapCellEligible(side, gmKinds[c]);
+                gfx::Rgba border = focused ? cursorCol : (elig ? 0x2C3E52FFu : 0x1A222ECCu);
+                gfx::Rgba fillTop = focused ? 0x2A394BF4u : (elig ? 0x1A2432ECu : 0x10151EE0u);
+                gfx::Rgba fillBot = focused ? 0x1B2635F4u : (elig ? 0x111924ECu : 0x0A0E14E0u);
+                gfx::fillRect(cx0, vy, cw, ch, border);
+                gfx::fillGradV(cx0 + insetX, vy + 2.0f, cw - 2.0f * insetX, ch - 4.0f, fillTop, fillBot);
+                if (focused)
+                {
+                    gfx::fillRect(cx0 + insetX, vy + 2.0f, cw - 2.0f * insetX, 2.0f,
+                                  isP1 ? 0xFFF39AFFu : 0xFF8A92FFu);
+                }
+                if (c == p1Cell)
+                {
+                    gfx::fillRect(cx0 + insetX, vy + 2.0f, tabW, 4.0f, 0xFFD400FFu);
+                }
+                if (c == cpuCell)
+                {
+                    gfx::fillRect(cx0 + cw - insetX - tabW, vy + 2.0f, tabW, 4.0f, 0xFF424EFFu);
+                }
+            }
+
+            if (uiAssetsStockBegin())
+            {
+                const float iw = ui::style::gw(lo.iconSize);
+                const float ih = lo.iconSize;
+                for (int c = 0; c < kMiniCssCount; c++)
+                {
+                    u8 cosIdx = (c == static_cast<int>(curCell)) ? targetCostume : 0u;
+                    float vx = 0.0f, vy = 0.0f;
+                    miniCssCellRect(lo, c, vx, vy);
+                    float cx0 = ui::style::cx(vx);
+                    u32 tint = fighterSwapCellEligible(side, gmKinds[c]) ? 0xFFFFFFFFu : 0xFFFFFF4Du;
+                    uiAssetsDrawStockIcon(2 + c, gmKinds[c], cosIdx, cx0 + (cw - iw) * 0.5f,
+                                          vy + (ch - ih) * 0.5f, iw, ih, tint);
+                }
+                uiAssetsStockEnd();
+            }
+
+            float badgeScale = ui::style::scaleForCap(8.5f);
+            float badgeTy = ui::style::textYForCap(hdrMid - 8.5f * 0.5f, badgeScale);
+            const char* sideLbl = isP1 ? "P1" : "CPU";
+            float sideW = gfx::textWidth(sideLbl, badgeScale);
+            gfx::text(badgeX + (badgeW - sideW) * 0.5f, badgeTy, sideLbl, isP1 ? 0x10141CFFu : 0xFFFFFFFFu,
+                      badgeScale, badgeScale);
+
+            const FighterSwapEntry* curEntry = fighterSwapAt(miniCssRosterIndex(curCell));
+            const char* fName = (curEntry != NULL && curEntry->name != NULL) ? curEntry->name : "";
+            const bool curElig = curEntry == NULL || fighterSwapCellEligible(side, curEntry->gmKind);
+            float nameScale = ui::style::scaleForCap(10.5f);
+            float nameTy = ui::style::textYForCap(hdrMid - 10.5f * 0.5f, nameScale);
+
+            char rightBuf[28];
+            gfx::Rgba rightCol = maxCostume > 0 ? 0xFFD400FFu : 0xA8B6C8FFu;
+            if (!curElig)
+            {
+                strcpy(rightBuf, "Not eligible in this mode");
+                rightCol = 0xFF6B6BFFu;
+            }
+            else
+            {
+                snprintf(rightBuf, sizeof(rightBuf), "Costume %u / %u", static_cast<unsigned>(targetCostume + 1u),
+                         static_cast<unsigned>(maxCostume + 1u));
+            }
+            float cosScale = ui::style::scaleForCap(8.5f);
+            float cosTy = ui::style::textYForCap(hdrMid - 8.5f * 0.5f, cosScale);
+            float cosW = gfx::textWidth(rightBuf, cosScale);
+            float cosX = (px + pw) - ui::style::gw(8.0f) - cosW;
+            float nameX = badgeX + badgeW + ui::style::gw(8.0f);
+            float nameMaxW = cosX - ui::style::gw(8.0f) - nameX;
+            float nameW = gfx::textWidth(fName, nameScale);
+            float nameSx = (nameMaxW > 4.0f && nameW > nameMaxW && nameW > 0.0f) ? (nameScale * nameMaxW / nameW)
+                                                                                 : nameScale;
+            gfx::text(nameX, nameTy, fName, curElig ? 0xF4F8FCFFu : 0x8C9AB0FFu, nameSx, nameScale);
+            gfx::text(cosX, cosTy, rightBuf, rightCol, cosScale, cosScale);
+        }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
+        void drawStockCard(float x, float y, float tw, float th, gfx::Rgba frameTop, gfx::Rgba frameBot)
+        {
+            float px2 = ui::style::gw(2.0f);
+            float px1 = ui::style::gw(1.0f);
+            gfx::fillRect(x, y, tw, th, 0x05080DF8u);
+            gfx::fillGradV(x + px2, y + 2.0f, tw - 2.0f * px2, th - 4.0f, frameTop, frameBot);
+            gfx::fillRect(x + 2.0f * px2, y + 4.0f, tw - 4.0f * px2, th - 8.0f, 0x05080DF0u);
+            gfx::fillGradV(x + 2.0f * px2 + px1, y + 5.0f, tw - 4.0f * px2 - 2.0f * px1, th - 10.0f,
+                           0x364456F8u, 0x243040F8u);
+        }
+    }
+
+    void fighterSwapDrawPageOverlay(u8 pageId, bool railMode)
+    {
+        if (pageId != ui::pages::P_FIGHTER_SWAP)
+        {
+            return;
+        }
+        const ui::pages::FighterSwapMenuState* st = ui::pages::fighterSwapMenuState();
+        if (st == NULL)
+        {
+            return;
+        }
+        if (st->gridOpen != 0)
+        {
+            drawMiniCssGrid(railMode, *st);
+            return;
+        }
+        const FighterSwapEntry* entries[2] = {fighterSwapAt(st->p1Fighter), fighterSwapAt(st->cpuFighter)};
+        if (entries[0] == NULL || entries[1] == NULL)
+        {
+            return;
+        }
+
+        const bool solo = drillPracticeCpuInStandby();
+        const int sides = solo ? 1 : 2;
+        float paneCenter = railMode ? 392.0f : 315.0f;
+        float topY = solo ? (railMode ? 174.0f : 186.0f) : (railMode ? 216.0f : 228.0f);
+        float tileW = 54.0f;
+        float tileH = 54.0f;
+        float gap = 36.0f;
+        float tw = ui::style::gw(tileW);
+        float gapPx = ui::style::gw(gap);
+        float midX = ui::style::cx(paneCenter);
+
+        float cardX[2] = {
+            solo ? (midX - tw * 0.5f) : (midX - gapPx * 0.5f - tw),
+            midX + gapPx * 0.5f
+        };
+
+        static const gfx::Rgba kFrameTop[2] = {0xF25860FFu, 0x5AB2FCFFu};
+        static const gfx::Rgba kFrameBot[2] = {0xB2242CFFu, 0x2470C4FFu};
+        for (int s = 0; s < sides; s++)
+        {
+            drawStockCard(cardX[s], topY, tw, tileH, kFrameTop[s], kFrameBot[s]);
+        }
+
+        if (!solo)
+        {
+            float midY = topY + tileH * 0.5f;
+            const float vsCap = 11.5f;
+            float vsSc = ui::style::displayScaleForCap(vsCap);
+            float vsW = gfx::displayTextWidth("VS", vsSc);
+            float vsY = ui::style::displayYForCap(midY - vsCap * 0.5f, vsSc);
+            gfx::displayText(midX - vsW * 0.5f, vsY, "VS", 0xE6F0F8FFu, 0x8FA4B8FFu, vsSc, vsSc, 1.25f, 0x05080DF0u);
+        }
+
+        const u8 cosIdx[2] = {st->p1Costume, st->cpuCostume};
+        if (!uiAssetsStockBegin())
+        {
+            return;
+        }
+        float iconW = ui::style::gw(32.0f);
+        float iconH = 32.0f;
+        float iconY = topY + (tileH - iconH) * 0.5f;
+        for (int s = 0; s < sides; s++)
+        {
+            uiAssetsDrawStockIcon(s, entries[s]->gmKind, cosIdx[s], cardX[s] + (tw - iconW) * 0.5f,
+                                  iconY, iconW, iconH, 0xFFFFFFFFu);
+        }
+        uiAssetsStockEnd();
     }
 }
 }

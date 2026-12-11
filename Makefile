@@ -202,12 +202,12 @@ MENU_SRCS   := $(sort $(call rwildcard,src/menu,*.cpp)) src/main/gfx/draw.cpp sr
 # fallback): General Lab (extra_lab), Curated Scenarios (extra_scen), and
 # Curated Drills/BTT/Item Training (extra_drills).
 EXTRA2_SHARED_CORE_SRCS := src/extra/combo_trainer.cpp src/extra/credits_modal.cpp \
-                           src/extra/ledge_pocket_draw.cpp \
+                           src/extra/fighter_swap.cpp src/extra/ledge_pocket_draw.cpp \
                            src/extra/menu_summaries.cpp src/extra/movement_fx.cpp \
                            src/extra/pplus_tech_tracker.cpp src/extra/stage_options.cpp \
                            src/extra/theme_ini.cpp src/extra/timing_meter.cpp
 EXTRA2_CHAR_LAB_SRCS    := src/extra/character_rng.cpp src/extra/fighter_mechanics.cpp \
-                           src/extra/olimar_lab.cpp src/extra/wolf_flash.cpp
+                           src/extra/olimar_lab.cpp
 EXTRA2_CURATED_SRCS     := src/extra/curated_isolation.cpp src/extra/curated_menu.cpp
 EXTRA2_LAB_CORE_SRCS    := src/extra/attack_editor.cpp src/extra/lab_tools.cpp \
                            src/extra/move_framedata.cpp src/extra/study_tools.cpp \
@@ -351,7 +351,8 @@ $(GEN_DIR)/page_strings_offs.h $(GEN_DIR)/page_strings_data.inc $(GEN_DIR)/page_
 EXTRA_STR_INPUTS := src/extra/curated_menu.cpp src/extra/drill_hud.cpp src/extra/drill_hud_core.h \
                     src/extra/hud_draw.cpp src/extra/menu_summaries.cpp src/main/ui/info_display.cpp \
                     src/extra/scenario_presets_core.inl src/extra/fighter_swap.cpp src/extra/replay_hud.cpp \
-                    src/extra/pplus_tech_tracker.cpp src/extra/fighter_tech_eval.h src/common/credits_modal.h
+                    src/extra/pplus_tech_tracker.cpp src/extra/fighter_tech_eval.h \
+                    src/extra/fighter_tech_overlay_core.h src/common/credits_modal.h
 
 $(GEN_DIR)/.menu_descriptions.stamp: scripts/gen_menu_descriptions.py scripts/gen_codec.py $(EXTRA_STR_INPUTS)
 	$(Q)$(PYTHON) scripts/gen_menu_descriptions.py

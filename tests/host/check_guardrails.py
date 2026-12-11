@@ -354,11 +354,11 @@ def check_fighter_table_parity(errors):
     m_rc = re.search(r"enum CharacterRngCall\s*\{(.*?)\};", extra_h, re.S)
     ck_items = [s.strip() for s in m_ck.group(1).split(",") if s.strip()] if m_ck else []
     rc_names = re.findall(r"\b(kRng[A-Za-z0-9_]+)\b", m_rc.group(1)) if m_rc else []
-    if "kRngPeach" in rc_names and "kRngWolf" in rc_names:
-        rc_tail = rc_names[rc_names.index("kRngPeach"):rc_names.index("kRngWolf") + 1]
+    if "kRngPeach" in rc_names and "kRngOlimar" in rc_names:
+        rc_tail = rc_names[rc_names.index("kRngPeach"):rc_names.index("kRngOlimar") + 1]
     else:
         rc_tail = []
-    if len(ck_items) != len(rc_tail) or len(ck_items) != 19:
+    if len(ck_items) != len(rc_tail) or len(ck_items) != 18:
         errors.append(f"fighter-parity: character_rng kKinds ({len(ck_items)}) vs CharacterRngCall tail ({len(rc_tail)})")
     else:
         ft_vals = {n: int(v, 16) for n, v in re.findall(r"\b(kFt[A-Za-z0-9_]+)\s*=\s*(0x[0-9A-Fa-f]+)", mech_h)}
@@ -366,7 +366,7 @@ def check_fighter_table_parity(errors):
         m_hi = re.search(r"kHi\s*=\s*(.*?);", mech_h, re.S)
         mech_fts = set(re.findall(r"\b(kFt[A-Za-z0-9_]+)\b", (m_lo.group(1) if m_lo else "") + " " + (m_hi.group(1) if m_hi else "")))
         rng_fts = {x for x in ck_items if x != "0xFF"}
-        if mech_fts != rng_fts or len(rng_fts) != 18:
+        if mech_fts != rng_fts or len(rng_fts) != 17:
             errors.append(
                 f"fighter-parity: fighterHasMechanicsRow set ({sorted(mech_fts)}) "
                 f"!= character_rng kKinds set ({sorted(rng_fts)})"
@@ -422,6 +422,7 @@ def check_vs_readonly_hooks(errors):
         "heatmapDraw", "heatmapReset", "grabVizDraw",
         "infoWanted", "infoStep", "infoDraw", "infoReset", "infoApplyPreset",
         "inputViewerDraw", "drawColoredHitboxes", "diCompassDraw", "psaInspectorDraw",
+        "timingMeterDraw",
         "osdTopStartY", "debugOverlay", "recordHudDraw",
         "backendHook", "replayStepPads",
         "recordStorageAlloc", "recordStorageFree", "recordStorageBase", "recordSlotWrite",
@@ -437,6 +438,11 @@ def check_vs_readonly_hooks(errors):
         errors.append(
             f"vs-readonly-hooks: kVsReadOnlyHooks.backendHook is '{by_field.get('backendHook')}', "
             f"expected 'onVsReadOnlyBackendHook'"
+        )
+    if by_field.get("timingMeterDraw") != "onVsReadOnly3dDraw":
+        errors.append(
+            f"vs-readonly-hooks: kVsReadOnlyHooks.timingMeterDraw is '{by_field.get('timingMeterDraw')}', "
+            f"expected 'onVsReadOnly3dDraw'"
         )
 
 

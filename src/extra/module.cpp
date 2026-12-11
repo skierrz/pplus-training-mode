@@ -14,7 +14,7 @@
 #include "extra/drill_pplus_tech_engines.h"
 #include "extra/extra2_bridge.h"
 #include "extra/extra_replay_bridge.h"
-#include "extra/fighter_swap.h"
+#include "extra/fighter_tech_overlay.h"
 #include "extra/frame_data.h"
 #include "extra/grab_visualizer.h"
 #include "extra/hitbox_colors.h"
@@ -115,6 +115,9 @@ namespace extra {
         }
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     bool extra2CpuInStandby()
     {
         return s_extra2 != NULL && s_extra2->query != NULL && s_extra2->query(kE2CpuInStandby, NULL) != 0u;
@@ -144,11 +147,28 @@ namespace extra {
 
     void extra2SwapOp(u32 op, const void* argA, const void* argB)
     {
+        if (op == kE2PrepareSwap)
+        {
+            extraFrameSnapshotReset();
+            actionLogReset();
+            diReset();
+            coreDrillEnginesSavestateReset();
+            floatPsResetTransient();
+            pplusTechReset();
+            fighterTechOverlayReset();
+            heatmapReset();
+            adaptiveCpuReset();
+            frameDataReset();
+            pplusRecoveryReset(-1);
+        }
         if (s_extra2 != NULL && s_extra2->onSwapOp != NULL)
         {
             s_extra2->onSwapOp(op, argA, argB);
         }
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     void extra2StageOptionsDiState(void* outState)
     {
@@ -186,7 +206,6 @@ namespace extra {
         }
         if (isTrainingMode())
         {
-            fighterSwapTick(match);
             if (s_extra2 != NULL && s_extra2->onPreRender != NULL)
             {
                 s_extra2->onPreRender(match);
@@ -217,15 +236,20 @@ namespace extra {
                         && main::settings().cpu.options.control == cpu::kControlLab
                         && main::settings().cpu.options.adaptiveMode != cpu::kAdaptiveOff;
         bool drawLog = liveHud && main::settings().general.actionLog != main::kActionLogOff;
+        bool drawTechOv = liveHud && fighterTechOverlayWants2d();
         bool drawCpuTag = liveTrain && match.training;
         bool drawReplay = inReplay && s_extraReplay != NULL && s_extraReplay->wantsRender2d != NULL
                           && s_extraReplay->wantsRender2d(match);
-        if (drawExtra2 || drawAdap || drawLog || drawCpuTag || drawReplay)
+        if (drawExtra2 || drawAdap || drawLog || drawTechOv || drawCpuTag || drawReplay)
         {
             gfx::begin();
             if (drawExtra2 && s_extra2->onRender2d != NULL)
             {
                 s_extra2->onRender2d(match, modalUp, liveTrain, 0u);
+            }
+            if (drawTechOv)
+            {
+                fighterTechOverlayDraw2d(match);
             }
             if (drawAdap)
             {
@@ -273,6 +297,7 @@ namespace extra {
             coreDrillEnginesFrame();
             floatPsFrame();
             pplusTechFrame();
+            fighterTechOverlayFrame();
             actionLogFrame();
             if (s_mode == kModeReplayTakeover)
             {
@@ -281,12 +306,12 @@ namespace extra {
             }
             return;
         }
-        fighterSwapTick(game::matchState());
         frameDataFrame();
         extraFrameSnapshotCapture();
         coreDrillEnginesFrame();
         floatPsFrame();
         pplusTechFrame();
+        fighterTechOverlayFrame();
         if (s_extra2 != NULL && s_extra2->onFrame != NULL)
         {
             s_extra2->onFrame();
@@ -304,6 +329,7 @@ namespace extra {
         ui::ledgedashHudReset();
         floatPsResetTransient();
         pplusTechReset();
+        fighterTechOverlayReset();
         actionLogReset();
     }
 
@@ -324,6 +350,7 @@ namespace extra {
         ui::ledgedashHudReset();
         floatPsResetTransient();
         pplusTechReset();
+        fighterTechOverlayReset();
         if (s_extra2 != NULL && s_extra2->onComboReset != NULL)
         {
             s_extra2->onComboReset();
@@ -345,8 +372,14 @@ namespace extra {
         return false;
     }
 
+    static void onVsReadOnly3dDraw(const game::MatchState& match)
+    {
+        fighterTechOverlayDraw3d(match);
+    }
+
     static void onTimingAndPracticeDraw(const game::MatchState& match)
     {
+        fighterTechOverlayDraw3d(match);
         if (s_extra2 != NULL && s_extra2->onTimingAndPracticeDraw != NULL)
         {
             s_extra2->onTimingAndPracticeDraw(match);
@@ -476,7 +509,9 @@ namespace extra {
         }
         else if (op == 16u)
         {
-            return fighterSwapGrid(arg, static_cast<const main::MenuPad*>(ptr));
+            return (s_extra2 != NULL && s_extra2->fighterSwapGrid != NULL)
+                       ? s_extra2->fighterSwapGrid(arg, static_cast<const main::MenuPad*>(ptr))
+                       : 0u;
         }
 #if TM_TEST_TELEMETRY
         else if (op == 5u && ptr != NULL)
@@ -548,6 +583,15 @@ namespace extra {
         }
     }
 
+    static void onDrawPageOverlay(u8 pageId, bool railMode)
+    {
+        uiAssetsDrawPageOverlay(pageId, railMode);
+        if (s_extra2 != NULL && s_extra2->drawPageOverlay != NULL)
+        {
+            s_extra2->drawPageOverlay(pageId, railMode);
+        }
+    }
+
     static const main::ExtraHooks kVsReadOnlyHooks = {
         main::kExtraHooksMagic, main::kExtraHooksVersion, static_cast<u16>(sizeof(main::ExtraHooks)),
         onRender,          NULL,               NULL,               diDraw,
@@ -560,7 +604,7 @@ namespace extra {
         NULL,              NULL,
         ui::infoWanted,    ui::infoStep,       ui::drawInfo,       ui::infoReset,
         ui::applyInfoPreset, inputViewerDraw,  drawColoredHitboxes, diCompassDraw,
-        psaInspectorDraw,   NULL,               NULL,
+        psaInspectorDraw,   onVsReadOnly3dDraw, NULL,
         osdTopStartYHook,  NULL,               NULL,               NULL,
         NULL,              NULL,               ui::drawDebugOverlay,
         NULL,              NULL,               NULL,
@@ -578,8 +622,8 @@ namespace extra {
         pplusRecoveryStep, pplusRecoveryReset, NULL,               onComboReset,
         heatmapDraw,       heatmapReset,       adaptiveCpuBias,    adaptiveCpuReset,
         NULL,              onCpuStep,          onSavedView,        grabVizDraw,
-        fighterSwapRow,    fighterSwapChanged, fighterSwapApply,   fighterSwapBusy,
-        onOptionDesc,      uiAssetsDrawPageOverlay,
+        NULL,              NULL,               NULL,               NULL,
+        onOptionDesc,      onDrawPageOverlay,
         ui::infoWanted,    ui::infoStep,       ui::drawInfo,       ui::infoReset,
         ui::applyInfoPreset, inputViewerDraw,  drawColoredHitboxes, diCompassDraw,
         psaInspectorDraw,   onTimingAndPracticeDraw, onDrillHook,
@@ -604,7 +648,6 @@ namespace extra {
         }
         if (bridge == NULL)
         {
-            fighterSwapSetCastFilter(NULL);
             s_mode = kModeTraining;
             s_extra2 = NULL;
             s_trainHooks = kHooks;
@@ -639,6 +682,10 @@ namespace extra {
         s_trainHooks.labMenuStep = bridge->labMenuStep;
         s_trainHooks.trainingDamageStep = bridge->trainingDamageStep;
         s_trainHooks.overlaysOp = bridge->overlaysOp;
+        s_trainHooks.fighterSwapRow = bridge->fighterSwapRow;
+        s_trainHooks.fighterSwapChanged = bridge->fighterSwapChanged;
+        s_trainHooks.fighterSwapApply = bridge->fighterSwapApply;
+        s_trainHooks.fighterSwapBusy = bridge->fighterSwapBusy;
         main::setSlot2Exclusion(bridge->moduleId);
         TM_LOG("extra: extra2 registered (id %u)\n", bridge->moduleId);
         return true;
@@ -800,9 +847,9 @@ namespace extra {
             }
             s_mode = isReplay ? kModeReplayWatch : kModeVsReadOnly;
 #if TM_TEST_TELEMETRY
-            setArenaHint(isSdBrep ? (136u * 1024u) : (isReplay ? (80u * 1024u) : (60u * 1024u)));
+            setArenaHint(isSdBrep ? (140u * 1024u) : (isReplay ? (84u * 1024u) : (64u * 1024u)));
 #else
-            setArenaHint(isSdBrep ? (132u * 1024u) : (isReplay ? (76u * 1024u) : (56u * 1024u)));
+            setArenaHint(isSdBrep ? (136u * 1024u) : (isReplay ? (80u * 1024u) : (60u * 1024u)));
 #endif
             game::readyGoSkipRestore();
             game::statusNamesAttach();
@@ -818,6 +865,7 @@ namespace extra {
             ui::ledgedashHudReset();
             floatPsAttach();
             pplusTechAttach();
+            fighterTechOverlayAttach();
             diAttach();
             frameDataAttach();
             heatmapAttach();
@@ -846,9 +894,9 @@ namespace extra {
         s_extra2 = NULL;
         brepPlayerDiscardOrphan(main::services().settings());
 #if TM_TEST_TELEMETRY
-        setArenaHint(68u * 1024u);
+        setArenaHint(72u * 1024u);
 #else
-        setArenaHint(60u * 1024u);
+        setArenaHint(64u * 1024u);
 #endif
         game::statusNamesAttach();
 #ifdef __MWERKS__
@@ -864,12 +912,12 @@ namespace extra {
         ui::ledgedashHudReset();
         floatPsAttach();
         pplusTechAttach();
+        fighterTechOverlayAttach();
         adaptiveCpuAttach();
         diAttach();
         frameDataAttach();
         heatmapAttach();
         grabVizAttach();
-        fighterSwapAttach();
         uiAssetsAttach();
         inputViewerAttach();
         hitboxColorsAttach();
@@ -917,6 +965,7 @@ namespace extra {
             frameDataDetach();
             diHideDrawDi(false);
             diDetach();
+            fighterTechOverlayDetach();
             pplusTechDetach();
             floatPsDetach();
             coreDrillEnginesDetach();
@@ -949,8 +998,8 @@ namespace extra {
         hitboxColorsDetach();
         inputViewerDetach();
         uiAssetsDetach();
+        fighterTechOverlayDetach();
         pplusTechDetach();
-        fighterSwapDetach();
         // Project+'s own Draw DI is put back as it was.
         diHideDrawDi(false);
         diDetach();

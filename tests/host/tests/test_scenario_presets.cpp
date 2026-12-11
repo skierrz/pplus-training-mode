@@ -723,11 +723,12 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     CHECK(strcmp(disp.options[12].name, "Debug & Collision") == 0);
     CHECK_EQ(ui::pages::P_DEBUG, disp.options[12].max);
     const ui::Page& hudOvl = ui::pages::kHudOverlays;
-    REQUIRE(hudOvl.count == 8);
+    REQUIRE(hudOvl.count == 9);
     CHECK(strcmp(hudOvl.options[2].name, "Input Timing Bar") == 0);
     CHECK(strcmp(hudOvl.options[3].name, "Movement FX") == 0);
     CHECK(strcmp(hudOvl.options[5].name, "Fighter Bars") == 0);
     CHECK(strcmp(hudOvl.options[6].name, "Ledgedash HUD") == 0);
+    CHECK(strcmp(hudOvl.options[8].name, "Fighter-Specific Tech") == 0);
     const ui::Page& bars = ui::pages::kComboMeters;
     REQUIRE(bars.count == 5);
     CHECK(strcmp(bars.options[0].name, "Stun & Hitlag") == 0);

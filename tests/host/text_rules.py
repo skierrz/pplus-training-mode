@@ -93,11 +93,13 @@ NOT_DRAWN_FILES = [
     (r"extra/module\.cpp$", "describe() formats the frame-120 log line only"),
     (r"extra/di_display\.cpp$", "a text of the game it looks for"),
     (r"extra/stage_options\.cpp$", "stage module and bone names matched in RAM"),
-    (r"extra/fighter_swap\.cpp$", "swap refusal reasons for the log"),
+    (r"extra/fighter_swap\.cpp$", "swap refusal reasons and Mini-CSS labels"),
+    (r"extra/fighter_names\.cpp$", "fallback Fighter label only"),
     (r"extra/ui_assets\.cpp$", "BRRES texture and palette names matched in RAM"),
     (r"extra/theme_ini\.cpp$", "SD theme file paths and log lines"),
     (r"extra/theme_ini_core\.h$", "INI key names for custom SD themes"),
     (r"extra/net_alloc\.cpp$", "logging format wrapper"),
+    (r"extra/fighter_tech_overlay\.cpp$", "telemetry log line only; 0 live HUD text drawn"),
     (r"extra/attack_editor(_core\.h|\.cpp)$", "headless [ATKDIFF] formatter and backend"),
     (r"extra/brep_player\.cpp$", "brep chunk tags, FA mode strings, and log lines"),
     (r"extra/drill_lucario_asc_core\.h$", "pure backend ASC grade formatter"),
@@ -731,6 +733,12 @@ FILE_RULES = {
                  (c.item("osd", l, part), c.buffer(l, part, 24.0))
                  for part in l.text.split("\0") if part.strip()]),
         Rule(lambda l: True, kind="osd", buf=24.0),
+    ],
+    "extra/fighter_tech_overlay_core.h": [
+        Rule(lambda l: l.var == "kTechOverlayDescs" or "\0" in l.text,
+             emit=lambda c, l: [
+                 c.item("squeeze", l, part, scale_for_cap(8.0), 0, 500.0, 0.0)
+                 for part in l.text.split("\0") if part.strip()]),
     ],
     "extra/slideoff_grab_eval.h": [
         Rule(lambda l: True, kind="osd", buf=24.0),

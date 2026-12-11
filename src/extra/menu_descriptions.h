@@ -34,6 +34,7 @@ namespace extra {
         kExtraStrSynthChoices,
         kExtraStrTechNames,
         kExtraStrFighterTech,
+        kExtraStrTechOverlay,
         kExtraStrCredits,
         kExtraStrTableCount
     };
