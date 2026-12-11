@@ -571,7 +571,11 @@ namespace extra {
         ftoEvalTables(s, in, out, chestX, chestY, stChanged);
 
         // Armor ring (steady body-centered ring while armor is active; Yoshi leans forward in DJ).
-        if (((ft == kFtEvalBowser || ft == kFtEvalGigaBowser || ft == kFtEvalDonkeyKong) && in.hasArmor)
+        // Gate Bowser/Giga/DK out of idle & damage/hitstun so the ring strictly reflects live move armor.
+        const bool inDmgState = (st >= game::kStatusDamage && st <= game::kStatusDamageFall)
+                                || st == game::kStatusWait;
+        if (((ft == kFtEvalBowser || ft == kFtEvalGigaBowser || ft == kFtEvalDonkeyKong)
+             && in.hasArmor && !inDmgState)
             || (ft == kFtEvalYoshi && st == game::kStatusJumpAerial && in.hasArmor))
         {
             float baseR = (ft == kFtEvalYoshi) ? 8.8f : 10.0f;
