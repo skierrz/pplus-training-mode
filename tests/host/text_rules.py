@@ -338,6 +338,23 @@ WORDS = {
     ("snapshot_tms.cpp", "tmsResultMessageText(r)"): lambda sources: [
         l.text for l in sources["main/savestate/snapshot_tms.cpp"].literals if l.func == "tmsResultMessageText"
     ],
+    ("study_tools.cpp", "storage::resultText(res)"): file_results,
+    ("study_tools.cpp", "storage::resultText(wChk)"): file_results,
+    ("study_tools.cpp", "studyShareErrText(ar)"): returned("extra/study_tools_core.h", "studyShareErrText"),
+    ("study_tools.cpp", "why"): ["No importable settings", "Unsupported version", "Checksum mismatch"],
+    ("study_tools.cpp", "studyShareErrText(r)"): returned("extra/study_tools_core.h", "studyShareErrText"),
+    ("study_tools.cpp", "studyShareErrText(ir)"): returned("extra/study_tools_core.h", "studyShareErrText"),
+    ("study_tools.cpp", "studyShareScopeName(net.shareScope)"): returned("extra/study_tools_core.h", "studyShareScopeName"),
+    ("study_tools.cpp", "studyAtkRowLabel(net.cursor)"): array("extra/study_tools_core.h", "kLabels"),
+    ("study_tools.cpp", "nm"): lambda _s: ["Rapid Jab Start"],
+    ("study_tools.cpp", "confirmBtnLabel(net.ctrlType)"): ["A", "2"],
+    ("study_tools.cpp", "reason"): ["SD buffer busy", "SD folder failed"],
+    ("study_tools.cpp", "kPosNames[net.posPreset < 3u ? net.posPreset : 0u]"): array("extra/study_tools.cpp", "kPosNames"),
+    ("study_tools.cpp", 'vicName != NULL ? vicName : "Fox"'): lambda _s: ["Zero Suit Samus"],
+    ("study_tools.cpp", 'vicName != NULL ? vicName : "CPU"'): lambda _s: ["Zero Suit Samus"],
+    ("study_tools.cpp", "net.p1Name"): lambda _s: ["Zero Suit Samus"],
+    ("study_tools.cpp", "ac"): lambda _s: ["1-3, 28+"],
+    ("study_tools_core.h", "confirmLbl"): ["A: Confirm", "2: Confirm"],
     ("recording_file.cpp", "s_name"): [RECORDING_FILE],
     ("recording_file.cpp", "name"): [RECORDING_FILE],
     ("settings_file.cpp", "storage::resultText(r)"): file_results,
@@ -687,6 +704,23 @@ FILE_RULES = {
     ],
     "extra/timing_meter.cpp": [
         _fit_rule(lambda l: l.func == "timingMeterDraw2d", 9.0, 260.0, buf=36.0),
+    ],
+    "extra/study_tools_core.h": [
+        _squeeze_rule(lambda l: l.func in ("studyRefVictim", "studyShareScopeName", "studyBlastZoneShort",
+                                           "studyAtkRowLabel", "studyShareErrText", "studyFriendlyMoveName"),
+                      10.5, 220.0),
+        _squeeze_rule(lambda l: l.name == "snprintf" and l.arg == 2, 10.5, 220.0, buf=48.0),
+        _squeeze_rule(lambda l: True, 10.5, 220.0),
+    ],
+    "extra/study_tools.cpp": [
+        _take_rule(lambda l: l.name in ("write", "read", "fileSize", "strncmp")
+                   or (l.func == "refreshLiveContext" and l.name == "copyNameSafe")),
+        _squeeze_rule(lambda l: l.name == "drawModalFrame", 13.0, 280.0),
+        _squeeze_rule(lambda l: l.name == "snprintf" and l.arg == 2
+                      and ("atkStatus" in l.first or "shareStatus" in l.first or "shareKeypadMsg" in l.first),
+                      9.0, 528.0, buf=56.0, expand=2),
+        _squeeze_rule(lambda l: l.name == "snprintf" and l.arg == 2, 10.5, 260.0, buf=48.0, expand=2),
+        _squeeze_rule(lambda l: l.name != "storage::notice", 10.5, 360.0),
     ],
     "extra/lcancel_hitlag_adapter.h": [
         _fit_rule(lambda l: True, 9.0, 140.0, buf=12.0),

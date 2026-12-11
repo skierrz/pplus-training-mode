@@ -231,10 +231,11 @@ TEST(stage6b_vs, training_mode_policy_unchanged)
 TEST(stage6b_vs, hud_overlays_page_appends_offline_vs_row_and_description)
 {
     const ui::Page& gen = ui::pages::kGeneral;
-    REQUIRE(gen.count == 12);
+    REQUIRE(gen.count == 13);
     CHECK(strcmp(gen.options[8].name, "Respawn Auto-Drop") == 0);
-    CHECK(strcmp(gen.options[10].name, "Credits") == 0);
-    CHECK(strcmp(gen.options[11].name, "Return to Mode Select") == 0);
+    CHECK(strcmp(gen.options[9].name, "Share Setup Code") == 0);
+    CHECK(strcmp(gen.options[11].name, "Credits") == 0);
+    CHECK(strcmp(gen.options[12].name, "Return to Mode Select") == 0);
 
     const ui::Page& ctrls = ui::pages::kControls;
     REQUIRE(ctrls.count == 17);
