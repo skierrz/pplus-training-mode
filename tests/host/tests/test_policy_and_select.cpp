@@ -404,7 +404,7 @@ TEST(select_rules, kind_of_icon_matches_source_verified_ids_and_names)
 
     // Unmapped / sentinel / out-of-range icons return -1.
     CHECK_EQ(-1, drills::kindOfIcon(drills::kIconEnd));
-    CHECK_EQ(-1, drills::kindOfIcon(0x00)); // Mario (unmapped, not preset)
+    CHECK_EQ(-1, drills::kindOfIcon(0x01)); // Donkey Kong (unmapped, not preset)
     CHECK_EQ(-1, drills::kindOfIcon(0x28)); // SelectNone
     CHECK_EQ(-1, drills::kindOfIcon(0x29)); // Random
     CHECK_EQ(-1, drills::kindOfIcon(-1));
@@ -538,7 +538,7 @@ TEST(select_rules, strictly_solo_and_2p_drill_classification_is_complete)
         REQUIRE(r != NULL);
         CHECK_EQ(static_cast<int>(drills::kDrillCharTraining), static_cast<int>(r->drill));
         CHECK_EQ(0, static_cast<int>(r->solo));
-        CHECK_EQ(11, countIcons(r->player));
+        CHECK_EQ(20, countIcons(r->player));
         CHECK(drills::anyIcon(r->cpu));
         CHECK(r == drills::selectRuleOf(drills::kDrillCharTraining));
     }

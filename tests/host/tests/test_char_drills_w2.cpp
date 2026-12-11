@@ -242,7 +242,7 @@ TEST(char_drills_w2, catalog_wave2_9_drills_dual_drill_helpers_and_titles)
     CHECK_EQ(1u, charDrillMeta(kCharDrillTetherSurvival).requiresCpu);
     CHECK_EQ(1u, charDrillMeta(kCharDrillBowserArmor).requiresCpu);
     CHECK_EQ(1u, charDrillMeta(kCharDrillGanonReflect).requiresCpu);
-    CHECK_EQ(1u, charDrillMeta(kCharDrillGnwBucketBrake).requiresCpu);
+    CHECK_EQ(0u, charDrillMeta(kCharDrillGnwBucketBrake).requiresCpu);
     CHECK_EQ(1u, charDrillMeta(kCharDrillGnwJudge).requiresCpu);
     CHECK_EQ(0u, charDrillMeta(kCharDrillMarioWallJump).requiresCpu);
     CHECK_EQ(0u, charDrillMeta(kCharDrillKnucklesClimb).requiresCpu);
@@ -540,7 +540,7 @@ TEST(char_drills_w2, tether_survival_boxes_hog_pop_mix_yield_and_0x83_fail)
     CHECK_EQ(1u, st.totalHogSurvivals);
     CHECK_EQ(1u, st.streak);
     CHECK(checkPanelBConcise(st.panelB));
-    CHECK_STR("Hog Survive", st.panelB.value[0]);
+    CHECK_STR("Pop Saved", st.panelB.value[0]);
     CHECK_STR("Pop (30f)", st.panelB.value[1]);
 
     // Case B: Mix mode yield roll -> open ledge -> Ivysaur clean tether sweetspot.
@@ -567,11 +567,38 @@ TEST(char_drills_w2, tether_survival_boxes_hog_pop_mix_yield_and_0x83_fail)
         }
     }
     CHECK(gotYieldRep);
+    // While CPU is still falling toward the ledge (not yet grabbed), Mixup must NOT
+    // press Guard (midair airdodge) and must re-request cpuWarpToLedge on watchdog expiry.
+    in.cpuStatus = game::kStatusFall;
     for (int i = 0; i < kCharSetupSettleFrames; i++)
     {
         in.frame++;
         tetherSurvivalStep(st, cfg, ps2, in, act);
+        CHECK_EQ(0u, act.cpuCmd.buttons);
     }
+    bool sawCpuRetry = false;
+    for (int i = 0; i < 6; i++)
+    {
+        in.frame++;
+        in.hmnStatus = game::kStatusFall;
+        tetherSurvivalStep(st, cfg, ps2, in, act);
+        CHECK_EQ(0u, act.cpuCmd.buttons);
+        if (act.cpuWarpToLedge != 0u)
+        {
+            sawCpuRetry = true;
+            break;
+        }
+    }
+    CHECK(sawCpuRetry);
+    // During 7f CliffCatch (0x74), Mix-yield must wait for CliffWait (0x75) before pressing Guard.
+    in.cpuStatus = game::kStatusCliffCatch;
+    in.frame++;
+    in.hmnStatus = kTetherStSpecialHi;
+    tetherSurvivalStep(st, cfg, ps2, in, act);
+    CHECK_EQ(0u, act.cpuCmd.yieldTriggered);
+    CHECK_EQ(0u, act.cpuCmd.buttons);
+    // Once CPU reaches CliffWait (0x75), Ivysaur Vine Whip triggers clean ledge-roll yield.
+    in.cpuStatus = game::kStatusCliffWait;
     in.frame++;
     in.hmnStatus = kTetherStSpecialHi; // Ivysaur Vine Whip starts tether -> CPU yields with roll
     tetherSurvivalStep(st, cfg, ps2, in, act);
@@ -618,8 +645,8 @@ TEST(char_drills_w2, tether_survival_boxes_hog_pop_mix_yield_and_0x83_fail)
     CHECK_EQ(0u, st.streak);
     CHECK_EQ(2u, st.bestStreak);
     CHECK(checkPanelBConcise(st.panelB));
-    CHECK_STR("Lasso Fail", st.panelB.value[0]);
-    CHECK_STR("0x83 Fail", st.panelB.value[1]);
+    CHECK_STR("Tether Fail", st.panelB.value[0]);
+    CHECK_STR("Too Far", st.panelB.value[1]);
 }
 
 TEST(char_drills_w2, bowser_armor_verified_move_table_live_modes_and_punish)
@@ -708,7 +735,7 @@ TEST(char_drills_w2, bowser_armor_verified_move_table_live_modes_and_punish)
     CHECK_EQ(1u, st.streak);
     CHECK(checkPanelBConcise(st.panelB));
     CHECK_STR("Punish!", st.panelB.value[0]);
-    CHECK_STR("Fsmash F3", st.panelB.value[1]);
+    CHECK_STR("Fsmash f3", st.panelB.value[1]);
 
     // Case B: Giga Bowser Subtractive Armor (mode=4, Tol=80) tank-only on Tilt -> PASS.
     cfg.autoReset = kBowserResetOnTank;
@@ -737,7 +764,7 @@ TEST(char_drills_w2, bowser_armor_verified_move_table_live_modes_and_punish)
     CHECK_EQ(2u, st.streak);
     CHECK(checkPanelBConcise(st.panelB));
     CHECK_STR("Tanked!", st.panelB.value[0]);
-    CHECK_STR("Subtr T80", st.panelB.value[1]);
+    CHECK_STR("Light 80", st.panelB.value[1]);
 
     // Case C: Armor Broken (KB > Tol 80 during Dash Attack) -> FAIL.
     cfg.autoReset = kBowserResetManual;
@@ -768,7 +795,7 @@ TEST(char_drills_w2, bowser_armor_verified_move_table_live_modes_and_punish)
     CHECK_EQ(0u, st.streak);
     CHECK_EQ(2u, st.bestStreak);
     CHECK(checkPanelBConcise(st.panelB));
-    CHECK_STR("Tol 80 Brk", st.panelB.value[1]);
+    CHECK_STR("Over 80 KB", st.panelB.value[1]);
 
     // Case D: Unarmored Bowser move (Up-B 0x114) hit -> kBowserOutNoArmor.
     in.frame = 100;
@@ -860,8 +887,8 @@ TEST(char_drills_w2, ganon_reflect_window_f3_20_float_bonus_and_return_hit)
     CHECK_EQ(1u, st.totalFloatReflects);
     CHECK_EQ(1u, st.streak);
     CHECK(checkPanelBConcise(st.panelB));
-    CHECK_STR("Float Refl!", st.panelB.value[0]);
-    CHECK_STR("F6 (3-20)", st.panelB.value[1]);
+    CHECK_STR("Air Reflect", st.panelB.value[0]);
+    CHECK_STR("f6 (3-20)", st.panelB.value[1]);
 
     // Case B: FloatOnly mode rejects grounded reflect as kGanonOutNoFloat.
     cfg.mode = kGanonModeFloatOnly;
@@ -967,9 +994,9 @@ TEST(char_drills_w2, ganon_reflect_window_f3_20_float_bonus_and_return_hit)
     CHECK_EQ(kGanonOutTooEarly, st.lastOutcome);
     CHECK(checkPanelBConcise(st.panelB));
     CHECK_STR("Too Early", st.panelB.value[0]);
-    CHECK_STR("Past F20", st.panelB.value[1]);
+    CHECK_STR("Past f20", st.panelB.value[1]);
 
-    // Case E: Hit out of 0x117 startup f2 into kStatusDamage -> kGanonOutTooLate ("F2 (<F3)").
+    // Case E: Hit out of 0x117 startup f2 into kStatusDamage -> kGanonOutTooLate ("f2 (3-20)").
     in.frame = 200;
     in.manualReset = 1u;
     in.hmnStatus = game::kStatusWait;
@@ -996,7 +1023,7 @@ TEST(char_drills_w2, ganon_reflect_window_f3_20_float_bonus_and_return_hit)
     CHECK_EQ(kGanonOutTooLate, st.lastOutcome);
     CHECK(checkPanelBConcise(st.panelB));
     CHECK_STR("Too Late", st.panelB.value[0]);
-    CHECK_STR("F2 (<F3)", st.panelB.value[1]);
+    CHECK_STR("f2 (3-20)", st.panelB.value[1]);
 }
 
 TEST(char_drills_w2, gnw_bucket_brake_060x_cut_vert_lockout_and_full_3_lockout)
@@ -1077,7 +1104,7 @@ TEST(char_drills_w2, gnw_bucket_brake_060x_cut_vert_lockout_and_full_3_lockout)
     CHECK_EQ(1u, st.streak);
     CHECK(checkPanelBConcise(st.panelB));
     CHECK_STR("Braked!", st.panelB.value[0]);
-    CHECK_STR("60% NoFlt", st.panelB.value[1]);
+    CHECK_STR("60% Cut", st.panelB.value[1]);
 
     // Case B: Full 3/3 Bucket -> act.fullBucketWarn == 1 -> 0x11B -> KO -> kGnwBucketOutFullLockout.
     cfg.bucketFill = kGnwFillFullWarn;
@@ -1111,7 +1138,40 @@ TEST(char_drills_w2, gnw_bucket_brake_060x_cut_vert_lockout_and_full_3_lockout)
     CHECK_EQ(1u, st.bestStreak);
     CHECK(checkPanelBConcise(st.panelB));
     CHECK_STR("Full Lock!", st.panelB.value[0]);
-    CHECK_STR("3/3 0x11B", st.panelB.value[1]);
+    CHECK_STR("3/3 Full!", st.panelB.value[1]);
+
+    // Case C: P+ 3.2.1b fresh airborne 0x119 vertical float stall (LA-Bit[114]=0 -> 1, Damage id4 intact) -> "Braked!" / "Float OK".
+    cfg.bucketFill = kGnwFillEmpty;
+    in.frame = 100;
+    in.manualReset = 1u;
+    in.outOfPlay = 0u;
+    in.laFloat19 = 0.0f;
+    in.laBit114 = 0u;
+    in.status = game::kStatusDamageFly;
+    in.vx = 2.8f;
+    gnwBucketStep(st, cfg, bf, in, act);
+    in.manualReset = 0u;
+    for (int i = 0; i < kCharSetupSettleFrames; i++)
+    {
+        in.frame++;
+        gnwBucketStep(st, cfg, bf, in, act);
+    }
+    in.frame = 110;
+    in.status = kGnwStBucketAir;
+    in.motionKind = kGnwSubBucketAir;
+    in.vx = 2.75f; // Damage id4 preserved in P+ 3.2.1b; vertical float + gravity reset fires via !LA-Bit[114].
+    in.laBit114 = 1u;
+    CHECK(!gnwBucketStep(st, cfg, bf, in, act));
+    CHECK_EQ(1u, st.usedVertFloat);
+    CHECK_EQ(0u, st.vertFloatLocked);
+    in.frame = 130;
+    in.status = game::kStatusCliffCatch;
+    CHECK(gnwBucketStep(st, cfg, bf, in, act));
+    CHECK_EQ(kGnwBucketOutSaved, st.lastOutcome);
+    CHECK(checkPanelBConcise(st.panelB));
+    CHECK_STR("Braked!", st.panelB.value[0]);
+    CHECK_STR("Float OK", st.panelB.value[1]);
+    CHECK_STR("Brake", st.panelB.label[1]);
 }
 
 TEST(char_drills_w2, gnw_judge_parity_dots_f16_window_modes_and_nine_hunt)
@@ -1181,7 +1241,8 @@ TEST(char_drills_w2, gnw_judge_parity_dots_f16_window_modes_and_nine_hunt)
     CHECK_EQ(1u, st.streak);
     CHECK(checkPanelBConcise(st.panelB));
     CHECK_STR("Parity Hit", st.panelB.value[0]);
-    CHECK_STR("1Dot 14f", st.panelB.value[1]);
+    CHECK_STR("14f (1 Dot)", st.panelB.value[1]);
+    CHECK_STR("React", st.panelB.label[1]);
 
     // Case B: Parity Read 2-dot EVEN (LA-Basic[67] = 3 -> #4 NEXT) -> wrong offensive press -> FAIL.
     in.frame = 60;
@@ -1206,28 +1267,33 @@ TEST(char_drills_w2, gnw_judge_parity_dots_f16_window_modes_and_nine_hunt)
     }
     CHECK_EQ(2u, st.latchedDots);
     in.frame += 10;
-    in.triggerButtons = kCdBtnAttack; // wrong: should defend on 2-dot EVEN
+    // Grab (Z) sets both Attack | Guard in Brawl ip/input.h -> must grade strictly offensive (Wrong Read on 2-dot EVEN).
+    in.triggerButtons = kCdBtnAttack | kCdBtnGuard;
     CHECK(gnwJudgeStep(st, cfg, bf, in, act));
     CHECK_EQ(kGnwJudgeOutWrongRead, st.lastOutcome);
     CHECK_EQ(0u, st.streak);
     CHECK(checkPanelBConcise(st.panelB));
     CHECK_STR("Wrong Read", st.panelB.value[0]);
 
-    // Case C: Nine Hunt mode -> burn low #3 with 2nd Judge -> land #9 hit -> kGnwJudgeOutNineHit!
+    // Case C: Nine Hunt mode -> swing #1 burns low roll (LA-Basic[67] at setup < 8), while 0x113 f1..14
+    // writes writeNextOnly=1 / setLaBasic67=8 after P+'s 0x11AE0 shift so swing #2 rolls #9!
     cfg.mode = kGnwJudgeModeNineHunt;
     in.frame = 120;
     in.manualReset = 1u;
     in.triggerButtons = 0u;
+    in.raBit19 = 0u;
+    in.raBit33 = 0u;
     in.hmnStatus = game::kStatusWait;
     gnwJudgeStep(st, cfg, bf, in, act);
-    CHECK_EQ(8, act.setLaBasic67); // NEXT primed to #9!
+    CHECK(act.setLaBasic67 >= 0 && act.setLaBasic67 < 8);
+    CHECK(act.setLaBasic68 != act.setLaBasic67);
     in.manualReset = 0u;
     for (int i = 0; i < kCharSetupSettleFrames; i++)
     {
         in.frame++;
         gnwJudgeStep(st, cfg, bf, in, act);
     }
-    // 1st Judge: #3 (low roll), no hit -> exits to Wait -> 2nd Judge: #9 hits CPU on f16!
+    // 1st Judge: #3 (low roll), no hit -> verify writeNextOnly primes LA-Basic[67]=8 during f1..14!
     in.hmnStatus = kGnwStJudge;
     in.laBasic68 = 2;
     in.laBasic67 = 8;
@@ -1235,6 +1301,11 @@ TEST(char_drills_w2, gnw_judge_parity_dots_f16_window_modes_and_nine_hunt)
     {
         in.frame++;
         gnwJudgeStep(st, cfg, bf, in, act);
+        if (jf < 16)
+        {
+            CHECK_EQ(1u, act.writeNextOnly);
+            CHECK_EQ(8, act.setLaBasic67);
+        }
     }
     in.frame++;
     in.hmnStatus = game::kStatusWait;
@@ -1366,8 +1437,8 @@ TEST(char_drills_w2, mario_upb_wall_jump_f16_20_window_bit117_and_bit113_lockout
     CHECK_EQ(1u, st.totalUpbWallJumps);
     CHECK_EQ(1u, st.streak);
     CHECK(checkPanelBConcise(st.panelB));
-    CHECK_STR("WJ Recover!", st.panelB.value[0]);
-    CHECK_STR("F18 (16-20)", st.panelB.value[1]);
+    CHECK_STR("Wall Jump!", st.panelB.value[0]);
+    CHECK_STR("f18 (16-20)", st.panelB.value[1]);
 
     // Case A2: Exact lower boundary frame 16 (15f in 0x114 -> 0x67 on f16) accepted; f15 rejected.
     in.frame = 45;
@@ -1427,7 +1498,7 @@ TEST(char_drills_w2, mario_upb_wall_jump_f16_20_window_bit117_and_bit113_lockout
     CHECK_EQ(0u, st.streak);
     CHECK(checkPanelBConcise(st.panelB));
     CHECK_STR("Air Locked", st.panelB.value[0]);
-    CHECK_STR("Bit113 Set", st.panelB.value[1]);
+    CHECK_STR("Used Once", st.panelB.value[1]);
 
     // Case C: Missing wall contact (LA-Bit[117] == 0) -> SD -> kMarioOutNoWallContact.
     in.frame = 110;
@@ -1453,7 +1524,7 @@ TEST(char_drills_w2, mario_upb_wall_jump_f16_20_window_bit117_and_bit113_lockout
     CHECK_EQ(kMarioOutNoWallContact, st.lastOutcome);
     CHECK(checkPanelBConcise(st.panelB));
     CHECK_STR("No Wall", st.panelB.value[0]);
-    CHECK_STR("No Bit117", st.panelB.value[1]);
+    CHECK_STR("Need Wall", st.panelB.value[1]);
 }
 
 TEST(char_drills_w2, knuckles_glide_50f_climb_180f_stamina_and_exits)
@@ -1520,7 +1591,7 @@ TEST(char_drills_w2, knuckles_glide_50f_climb_180f_stamina_and_exits)
     CHECK_EQ(1u, st.totalClimbs);
     CHECK_EQ(1u, st.streak);
     CHECK(checkPanelBConcise(st.panelB));
-    CHECK_STR("Glide+Clmb!", st.panelB.value[0]);
+    CHECK_STR("Glide Climb", st.panelB.value[0]);
     CHECK_STR("72/180f", st.panelB.value[1]);
 
     // Case B: Stamina ceiling (>= 180f) forces 0x0E Fall -> SD -> kKnuxOutStaminaDrop (FAIL).
@@ -1559,7 +1630,7 @@ TEST(char_drills_w2, knuckles_glide_50f_climb_180f_stamina_and_exits)
     CHECK_EQ(1u, st.totalStaminaDrops);
     CHECK_EQ(0u, st.streak);
     CHECK(checkPanelBConcise(st.panelB));
-    CHECK_STR("Stam Drop!", st.panelB.value[0]);
+    CHECK_STR("Ran Out!", st.panelB.value[0]);
     CHECK_STR("180/180f", st.panelB.value[1]);
 }
 
@@ -1646,7 +1717,7 @@ TEST(char_drills_w2, ic_belay_70u_radius_partnered_cliff_pull_solo_fail_and_nana
     CHECK_EQ(1u, st.streak);
     CHECK(checkPanelBConcise(st.panelB));
     CHECK_STR("Partnered!", st.panelB.value[0]);
-    CHECK_STR("58u (<70u)", st.panelB.value[1]);
+    CHECK_STR("58u (In)", st.panelB.value[1]);
 
     // Case B: Nana Cliff-Pull (0x11E -> Popo 0x11F) -> kBelayOutCliffPull.
     in.frame = 60;
@@ -1717,7 +1788,7 @@ TEST(char_drills_w2, ic_belay_70u_radius_partnered_cliff_pull_solo_fail_and_nana
     CHECK_EQ(0u, st.streak);
     CHECK(checkPanelBConcise(st.panelB));
     CHECK_STR("Solo Fail!", st.panelB.value[0]);
-    CHECK_STR("82u (>70u)", st.panelB.value[1]);
+    CHECK_STR("82u (Far)", st.panelB.value[1]);
 
     // Case D: Nana lost before Belay -> kBelayOutNanaLost + requestNanaRepair == 1.
     in.frame = 150;
@@ -1740,7 +1811,43 @@ TEST(char_drills_w2, ic_belay_70u_radius_partnered_cliff_pull_solo_fail_and_nana
     CHECK_EQ(1u, st.nanaRepairs);
     CHECK(checkPanelBConcise(st.panelB));
     CHECK_STR("Nana Lost", st.panelB.value[0]);
-    CHECK_STR("No Nana", st.panelB.value[1]);
+    CHECK_STR("--", st.panelB.value[1]);
+
+    // Case D: Hold-L Sopo (partnerMissingForever == 1) stays calm on "Need Nana" without looping fails.
+    IcBelayState sopoSt;
+    icBelayReset(sopoSt, 0x534F504Fu);
+    IcBelayInput sopoIn;
+    memset(&sopoIn, 0, sizeof(sopoIn));
+    sopoIn.ftKind = kBelayFtPopo;
+    sopoIn.partnerMissingForever = 1u;
+    for (int i = 0; i < 60; i++)
+    {
+        sopoIn.frame = i;
+        CHECK(!icBelayStep(sopoSt, cfg, ps2, sopoIn, act));
+        CHECK_EQ(0u, act.requestWarp);
+        CHECK_EQ(0u, act.sfxCue);
+    }
+    CHECK_EQ(0u, sopoSt.attempts);
+    CHECK_STR("Need Nana", sopoSt.panelB.value[0]);
+
+    // Case E: Nana KO animation during kRepSetup holds setup without spurious Nana Lost commit.
+    IcBelayState koSt;
+    icBelayReset(koSt, 0x4E414B4Fu);
+    IcBelayInput koIn;
+    memset(&koIn, 0, sizeof(koIn));
+    koIn.ftKind = kBelayFtPopo;
+    koIn.hasPartner = 0u;
+    koIn.nanaStatus = game::kStatusDead;
+    koIn.nanaOutOfPlay = 1u;
+    icBelayStep(koSt, cfg, ps2, koIn, act); // kRepIdle -> kRepSetup
+    for (int i = 1; i <= 15; i++)
+    {
+        koIn.frame = i;
+        CHECK(!icBelayStep(koSt, cfg, ps2, koIn, act));
+        CHECK_EQ(static_cast<u8>(kRepSetup), koSt.phase);
+        CHECK_EQ(1u, act.requestNanaRepair);
+    }
+    CHECK_EQ(0u, koSt.attempts);
 }
 
 TEST(char_drills_w2, all_9_wave2_cores_panel_b_budget_determinism_and_nan_safety)
