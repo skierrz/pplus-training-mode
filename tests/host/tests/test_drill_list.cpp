@@ -1820,7 +1820,7 @@ TEST(drill_list, minigames_and_tech_tab_and_locked_flags)
     host::canvas::clear();
     menu::modeSelect::onRender(0);
     CHECK(canvasDrew("Character Training"));
-    CHECK(canvasDrew("11 Fighters"));
+    CHECK(canvasDrew("21 Fighters"));
     setPadInput(pads[0], kDpadDown);
     stepFrame(pads);
     setPadInput(pads[0], 0);
