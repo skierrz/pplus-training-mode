@@ -159,6 +159,9 @@ namespace extra {
         return s_net->text + s_net->offsets[t.start + row];
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     const char* extraString(u8 tableId, u8 idx)
     {
 #ifdef __MWERKS__
@@ -183,5 +186,8 @@ namespace extra {
         }
         return s_net->text + s_net->offsets[t.start + idx];
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 }
 }

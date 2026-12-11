@@ -524,29 +524,23 @@ namespace main {
         callMatch(offsetof(ExtraHooks, trainingDamageStep), match);
     }
 
-    void extraOverlaysApply(bool live, const game::OverlayConfig& config)
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static void callOverlays(u32 op, bool live, const void* arg)
     {
         if (s_hooks != NULL && s_hooks->overlaysOp != NULL)
         {
-            s_hooks->overlaysOp(0u, live, &config);
+            s_hooks->overlaysOp(op, live, arg);
         }
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
-    void extraOverlaysClear()
-    {
-        if (s_hooks != NULL && s_hooks->overlaysOp != NULL)
-        {
-            s_hooks->overlaysOp(1u, false, NULL);
-        }
-    }
-
-    void extraOverlaysFixCamera(void* fighter)
-    {
-        if (s_hooks != NULL && s_hooks->overlaysOp != NULL)
-        {
-            s_hooks->overlaysOp(2u, false, fighter);
-        }
-    }
+    void extraOverlaysApply(bool live, const game::OverlayConfig& config) { callOverlays(0u, live, &config); }
+    void extraOverlaysClear() { callOverlays(1u, false, NULL); }
+    void extraOverlaysFixCamera(void* fighter) { callOverlays(2u, false, fighter); }
 
 #ifdef __MWERKS__
 #pragma dont_inline on
@@ -577,6 +571,11 @@ namespace main {
     static u32 callBackend(u32 op, u32 arg, const void* ptr)
     {
         return (s_hooks != NULL && s_hooks->backendHook != NULL) ? s_hooks->backendHook(op, arg, ptr) : 0u;
+    }
+
+    static bool callBackendBool(u32 op, u32 arg)
+    {
+        return callBackend(op, arg, NULL) != 0u;
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -683,10 +682,10 @@ namespace main {
 namespace game {
     void replayAttach(bool inSqReplay) { main::callBackend(6u, inSqReplay ? 1u : 0u, NULL); }
     void replayDetach() { main::callBackend(7u, 0u, NULL); }
-    bool replaySession() { return main::callBackend(8u, 0u, NULL) != 0u; }
-    bool replayActive() { return main::callBackend(9u, 0u, NULL) != 0u; }
-    bool replayIsLabCpu(int playerNo) { return main::callBackend(10u, static_cast<u32>(playerNo), NULL) != 0u; }
-    bool replayModalOpen() { return main::callBackend(11u, 0u, NULL) != 0u; }
+    bool replaySession() { return main::callBackendBool(8u, 0u); }
+    bool replayActive() { return main::callBackendBool(9u, 0u); }
+    bool replayIsLabCpu(int playerNo) { return main::callBackendBool(10u, static_cast<u32>(playerNo)); }
+    bool replayModalOpen() { return main::callBackendBool(11u, 0u); }
     void replayStepPads(u32 phase, gfPadStatus* pads, const MatchState& match)
     {
         if (main::s_hooks != NULL && main::s_hooks->replayStepPads != NULL)

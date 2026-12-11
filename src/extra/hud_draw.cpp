@@ -6,28 +6,25 @@
 #include <ip/ip_padconfig.h>
 #include <string.h>
 
-#include "extra/break_targets.h"
 #include "extra/di_cstick_core.h"
 #include "extra/drill_hud.h"
 #include "extra/drill_practice_driver.h"
+#include "extra/extra2_bridge.h"
 #include "extra/menu_descriptions.h"
 #include "extra/net_alloc.h"
 #include "extra/scenario_presets.h"
-#include "main/cpu/cpu_settings.h"
 #include "main/display/display.h"
 #include "main/display/input_display.h"
-#include "main/game/freeze.h"
 #include "main/game/match.h"
 #include "main/gfx/text.h"
 #include "main/settings.h"
 #include "main/ui/match_hud.h"
 #include "main/ui/osd.h"
-#include "main/ui/pages/scenarios.h"
 #include "main/ui/state_colors.h"
 #include "main/ui/style.h"
-#include "shared/drill_session.h"
 #include "shared/game/mem.h"
 #include "shared/game/scene.h"
+#include "shared/math_util.h"
 
 namespace tm {
 namespace extra {
@@ -98,6 +95,9 @@ namespace extra {
         drawFitCapCenter(cx, capY, text, color, cap, maxW, 1.0f, kCapShadow);
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     void drawSmokedPlate(float x, float y, float w, float h, gfx::Rgba bg)
     {
         // Matte airy translucent backing plate: zero top accent/sheen bar colliding with text.
@@ -116,8 +116,8 @@ namespace extra {
         }
     }
 
-    static void drawShadowCapCenterAlpha(float cx, float capY, const char* text, gfx::Rgba color, float cap,
-                                         float maxW, float alpha)
+    void drawShadowCapCenterAlpha(float cx, float capY, const char* text, gfx::Rgba color, float cap,
+                                  float maxW, float alpha)
     {
         drawFitCapCenter(cx, capY, text, color, cap, maxW, alpha, kCapShadowAlpha);
     }
@@ -128,17 +128,16 @@ namespace extra {
                           1.0f);
     }
 
-#ifdef __MWERKS__
-#pragma force_active on
-#endif
     void drawOutlinedCapCenter(float cx, float capY, const char* text, gfx::Rgba color, float cap, float maxW,
                                float alpha)
     {
         drawFitCapCenter(cx, capY, text, color, cap, maxW, alpha, kCapOutlined);
     }
-#ifdef __MWERKS__
-#pragma force_active reset
-#endif
+
+    bool hudTrainingSidebarShown()
+    {
+        return game::trainingGameMode() && main::settings().display.hud != main::kMatchHudOff && ui::matchHudCounterShown();
+    }
 
     ui::layout::Box drawTimingBar(const gfx::Rgba* cells, int count, int pointerCell, const TimingLegendItem* legend,
                                   int legendCount, const char* caption, bool wide, const char* leftLabel,
@@ -167,8 +166,6 @@ namespace extra {
         float barCx = (bar.x0 + bar.x1) * 0.5f;
         float maxRight = kViewerRight - kViewerWidth * xs - kStepGap;
 
-        // Precompute header / legend layout so all quads (swatches, cells, pointer)
-        // batch cleanly before any text draws.
         float capSize = kKeyCap;
         float sc = ui::style::scaleForCap(capSize);
         float ty = ui::style::textYForCap(kKeyLabelTop + yOff, sc);
@@ -264,7 +261,6 @@ namespace extra {
             drawTotalW = cw > maxCapW ? maxCapW : cw;
         }
 
-        // Unified square-pixel cell grid shared across timing bars.
         float innerPadX = 2.0f * xs;
         float gap = kCellGap * xs;
         float cellW = (bw - 2.0f * innerPadX - i2f(n - 1) * gap) / i2f(n);
@@ -280,7 +276,6 @@ namespace extra {
         float cellTop = bar.y0 + 2.0f;
         float cellH = bh - 4.0f;
 
-        // Determine pointer position (continuous glide when fx->pointerPos >= 0, else integer pointerCell).
         bool drawPtr = false;
         float ptrIdx = -1.0f;
         if (fx != NULL && fx->pointerPos >= 0.0f)
@@ -311,7 +306,6 @@ namespace extra {
             ptrPx = i2f(f2i(ptrPx + 0.5f));
         }
 
-        // Precompute optional L-Cancel / window end-tick markers ("7f" / "1f", >= 8.0 px cap).
         bool hasTicks = fx != NULL && fx->tickStartLabel != NULL && fx->tickEndLabel != NULL
                         && fx->tickStartCell >= 0 && fx->tickEndCell >= fx->tickStartCell && fx->tickEndCell < n;
         float tickSc = ui::style::scaleForCap(ui::style::kTypeMicro);
@@ -323,7 +317,6 @@ namespace extra {
             tick1W = gfx::textWidth(fx->tickEndLabel, tickSc);
             tickEdge0 = bar.x0 + innerPadX + i2f(fx->tickStartCell) * (cellW + gap);
             tickEdge1 = bar.x0 + innerPadX + i2f(fx->tickEndCell) * (cellW + gap) + cellW;
-            // Default aligned inside the green zone edges; nudge outside if pointer sits right on that edge.
             tick0X = tickEdge0;
             tick1X = tickEdge1 - tick1W;
             if (drawPtr && ptrPx >= tick0X - 5.0f * xs && ptrPx <= tick0X + tick0W + 5.0f * xs)
@@ -344,8 +337,6 @@ namespace extra {
             tick1X = i2f(f2i(tick1X + 0.5f));
         }
 
-        // ---- PASS 1: ALL QUADS & TRIANGLES (zero shape<->text GX flushes) ----
-        // Headers float cleanly as 4-way outlined text above the matte recessed trough (zero boxed header card).
         gfx::Rgba troughCol = fadeRgba(kHudTroughBg, alpha);
         if (lCount > 0)
         {
@@ -363,7 +354,6 @@ namespace extra {
             }
         }
 
-        // Single matte neutral obsidian trough with clean matte cells (no 2px top sheen or empty-pip glint).
         gfx::fillRect(bar.x0, bar.y0, bw, bh, troughCol);
         for (int k = 0; k < n; k++)
         {
@@ -380,7 +370,6 @@ namespace extra {
             }
         }
 
-        // Crisp flush vertical Landing / Release seam divider centered inside the cell gap.
         if (fx != NULL && fx->seamCell > 0 && fx->seamCell < n)
         {
             float sx = bar.x0 + innerPadX + i2f(fx->seamCell) * (cellW + gap) - gap * 0.5f;
@@ -390,7 +379,6 @@ namespace extra {
 
         const float subBarBot = bar.y1;
 
-        // Crisp boundary ticks for green-window end markers ("7f" ... "1f") with floating outlined labels.
         if (hasTicks)
         {
             gfx::Rgba tickCol = fadeRgba(ui::timingTerrainColor(ui::kTimingWindow, ui::activeColorblindMode()), alpha);
@@ -398,7 +386,6 @@ namespace extra {
             gfx::fillRect(tickEdge1 - 2.0f * xs, bar.y1 - 2.0f, 2.0f * xs, 3.0f, tickCol);
         }
 
-        // Bold black-outlined white upward pointer arrow(s) (^) centered under press cells.
         if (drawPtr)
         {
             float halfBase = 4.2f * xs;
@@ -429,7 +416,6 @@ namespace extra {
             }
         }
 
-        // ---- PASS 2: ALL TEXT (single uninterrupted font pass) ----
         if (has3Zone)
         {
             float padX = 6.0f * xs;
@@ -491,11 +477,6 @@ namespace extra {
         return out;
     }
 
-    static bool hudTrainingSidebarShown()
-    {
-        return game::trainingGameMode() && main::settings().display.hud != main::kMatchHudOff && ui::matchHudCounterShown();
-    }
-
     void drawStatPlate(const StatPlateRow* rows, int count, float aboveBottom, bool wide, float alpha)
     {
         if (rows == NULL || count <= 0)
@@ -511,7 +492,6 @@ namespace extra {
         float cx = (b.x0 + b.x1) * 0.5f;
         float maxW = bw - 2.0f * ui::style::kFibGap * xs;
 
-        // Pass 1: all quads (equal cell heights bh / count, seam-centered 2px dividers).
         const float cellH = bh / i2f(count);
         drawSmokedPlate(b.x0, b.y0, bw, bh, fadeRgba(0x10101090u, alpha));
         for (int i = 1; i < count; i++)
@@ -519,8 +499,6 @@ namespace extra {
             float seamY = b.y0 + i2f(i) * cellH;
             drawPlateDivider(b.x0, seamY - 1.0f, bw, xs, alpha);
         }
-        // Pass 2: crisp 1px drop-shadow labels and values symmetrically centered in each cell
-        // (8px label + 4.5px gap + 12px value = 24.5px block -> equal top/mid/bottom margins).
         const float kLabelCap = 8.0f;
         const float kValueCap = 12.0f;
         const float kInnerGap = 4.5f;
@@ -548,178 +526,9 @@ namespace extra {
             }
         }
     }
-
-    static bool cpuIsPassiveDefault(const cpu::CpuOptions& o)
-    {
-        // Untouched Lab defaults (cpu_options.cpp): Lab control, Stand behavior, Random/No DI,
-        // no SDI/intangible/mash/adaptive/multi-reversal, shield not forced Always On,
-        // and default counter slots (Ground=1 Spotdodge, Air=4 Jump Neutral, Shield=1 Grab, or None=0).
-        bool defCounters = (o.counterGround == 0 || o.counterGround == 1)
-                           && (o.counterAir == 0 || o.counterAir == 4)
-                           && (o.counterShield == 0 || o.counterShield == 1);
-        return o.control == cpu::kControlLab && o.behavior == cpu::kBehaviorStand
-               && (o.tdi == cpu::kTdiRandom || o.tdi == cpu::kTdiNone)
-               && o.adaptiveMode == cpu::kAdaptiveOff && o.sdiAmount == 0 && o.intangible == cpu::kIntangibleOff
-               && o.infiniteShields != cpu::kShieldsOn && o.grabEscape == cpu::kMashNone
-               && o.clatterEscape == cpu::kMashNone && o.controlledBy == 0 && o.multiReversal == 0 && defCounters;
-    }
-
 #ifdef __MWERKS__
-#pragma dont_inline on
+#pragma force_active reset
 #endif
-    static const char* hudNthStr(const char* p, int idx)
-    {
-        while (idx > 0)
-        {
-            while (*p++ != '\0') {}
-            idx--;
-        }
-        return p;
-    }
-#ifdef __MWERKS__
-#pragma dont_inline reset
-#endif
-
-    static const char* cpuStatusLabel(const cpu::CpuOptions& o)
-    {
-        if (cpuIsPassiveDefault(o))
-        {
-            return NULL;
-        }
-#ifndef TM_MODULE_EXTRA
-        static const char kCpuLbl[] =
-            "CPU: Port 1\0"     // 0
-            "CPU: Port 2\0"     // 1
-            "CPU: Port 3\0"     // 2
-            "CPU: Port 4\0"     // 3
-            "CPU: Game AI\0"    // 4
-            "CPU: Adaptive\0"   // 5
-            "CPU: Tracking\0"   // 6
-            "CPU: Shield/OoS\0" // 7
-            "CPU: Shield\0"     // 8
-            "CPU: P-Shield\0"   // 9
-            "CPU: Crouch\0"     // 10
-            "CPU: Jump\0"       // 11
-            "CPU: Intang\0"     // 12
-            "CPU: No KB\0"      // 13
-            "CPU: Surv DI\0"    // 14
-            "CPU: Combo DI\0"   // 15
-            "CPU: Rand DI\0"    // 16
-            "CPU: DI In\0"      // 17
-            "CPU: DI Out\0"     // 18
-            "CPU: Custom DI\0"  // 19
-            "CPU: Counter\0"    // 20
-            "CPU: SDI\0"        // 21
-            "CPU: Mash\0"       // 22
-            "CPU: Inf Shield\0" // 23
-            "CPU: Stand";       // 24
-#endif
-        static const u8 kTdiLbl[cpu::kTdiCount] = {0, 17, 18, 14, 0, 15, 16, 18, 18, 19};
-        int idx = 24;
-        if (o.control == cpu::kControlTraining) idx = 4;
-        else if (o.controlledBy != 0) idx = o.controlledBy <= 4 ? static_cast<int>(o.controlledBy - 1) : 0;
-        else if (o.adaptiveMode == cpu::kAdaptiveActive) idx = 5;
-        else if (o.adaptiveMode == cpu::kAdaptiveTrack) idx = 6;
-        else if (o.behavior == cpu::kBehaviorShield) idx = o.counterShield != 0 ? 7 : 8;
-        else if (o.behavior == cpu::kBehaviorPerfectShield) idx = 9;
-        else if (o.behavior == cpu::kBehaviorCrouch) idx = 10;
-        else if (o.behavior == cpu::kBehaviorJump) idx = 11;
-        else if (o.intangible != cpu::kIntangibleOff) idx = o.intangible == cpu::kIntangiblePassThrough ? 12 : 13;
-        else if (o.tdi < cpu::kTdiCount && kTdiLbl[o.tdi] != 0u) idx = kTdiLbl[o.tdi];
-        else if ((o.counterGround != 0 && o.counterGround != 1) || (o.counterAir != 0 && o.counterAir != 4)
-                 || (o.counterShield != 0 && o.counterShield != 1) || o.multiReversal != 0) idx = 20;
-        else if (o.sdiAmount != 0) idx = 21;
-        else if (o.grabEscape != cpu::kMashNone || o.clatterEscape != cpu::kMashNone) idx = 22;
-        else if (o.infiniteShields == cpu::kShieldsOn) idx = 23;
-        else if (o.tdi == cpu::kTdiRandom) idx = 16;
-#ifdef TM_MODULE_EXTRA
-        return extraString(kExtraStrHudCpu, static_cast<u8>(idx));
-#else
-        return hudNthStr(kCpuLbl, idx);
-#endif
-    }
-
-    static u16 s_cpuTagTimer = 0;
-    static const char* s_cpuTagLastLabel = NULL;
-    static bool s_cpuTagWasMenu = false;
-
-    void drawCpuStatusTag(const game::MatchState& match, bool menuOpen)
-    {
-        if (menuOpen)
-        {
-            s_cpuTagWasMenu = true;
-            return;
-        }
-        if (!match.running || !match.training || match.paused || !display::hudShown()
-#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
-            || extra2DrillHudActiveId() != 0 || extra2BreakTargetsActive() || extra2CpuInStandby()
-            || ui::pages::scenarioMenuState()->preset != ui::pages::kPresetOff || extra2ScenarioWantsDraw(match)
-#else
-            || drillHudActiveId() != 0 || breakTargetsActive() || drillPracticeCpuInStandby()
-            || ui::pages::scenarioMenuState()->preset != ui::pages::kPresetOff || scenarioPresetsWantsDraw(match)
-#endif
-            || gfx::lineHeight(0.5f) <= 0.0f)
-        {
-            s_cpuTagTimer = 0;
-            s_cpuTagLastLabel = NULL;
-            return;
-        }
-        const char* label = cpuStatusLabel(main::settings().cpu.options);
-        if (label == NULL)
-        {
-            s_cpuTagTimer = 0;
-            s_cpuTagLastLabel = NULL;
-            s_cpuTagWasMenu = false;
-            return;
-        }
-        if (s_cpuTagWasMenu || label != s_cpuTagLastLabel)
-        {
-            s_cpuTagTimer = 150u; // ~2.5s whisper confirmation after menu close or setting change
-            s_cpuTagLastLabel = label;
-            s_cpuTagWasMenu = false;
-        }
-        if (s_cpuTagTimer == 0u)
-        {
-            return;
-        }
-        float alpha = s_cpuTagTimer < 20u ? (i2f(s_cpuTagTimer) / 20.0f) : 1.0f;
-        if (!game::frozen())
-        {
-            s_cpuTagTimer--;
-        }
-        game::FighterRef refs[game::kMaxFighters];
-        int n = game::listFighters(refs, game::kMaxFighters);
-        int cpuSlot = -1;
-        for (int i = 0; i < n; i++)
-        {
-            if (display::cpuPlayer(refs[i]))
-            {
-                cpuSlot = refs[i].playerNo;
-                break;
-            }
-        }
-        if (cpuSlot < 0)
-        {
-            return;
-        }
-        bool wide = gfx::widescreen();
-        float xs = ui::layout::xsOf(wide);
-        ui::layout::Box b = ui::layout::cpuStatusTagBox(cpuSlot, wide);
-        float bw = b.x1 - b.x0;
-        float bh = b.y1 - b.y0;
-        float cap = 9.0f;
-        float sc = ui::style::scaleForCap(cap);
-        float padX = 6.0f * xs;
-        float maxW = bw - 2.0f * padX;
-        float tw = gfx::textWidth(label, sc);
-        float sx = (tw > maxW && tw > 0.0f) ? (sc * maxW / tw) : sc;
-        float drawW = tw > maxW ? maxW : tw;
-        // Clean floating 1px-shadowed tag above the CPU portrait (auto-fades after 2.5s).
-        float tx = (b.x0 + b.x1) * 0.5f - drawW * 0.5f;
-        float ty = ui::style::textYForCap(b.y0 + (bh - cap) * 0.5f, sc);
-        gfx::textShadow(tx, ty, label, fadeRgba(kHudTextPrimary, alpha), fadeRgba(0x000000E4u, alpha), sx, sc, xs,
-                        1.0f);
-    }
 
     void drawDialRayDot(float cx, float cy, float rx, float ry, float vx, float vy, float rayScale, float dotR,
                         float xs, gfx::Rgba rayCol, gfx::Rgba dotCol, u8 lineW, bool drawRay)
@@ -999,87 +808,6 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma force_active on
 #endif
-    const char* shortcutHintLabel(u8 activeDrill, u8 activeScenario, u8 shieldRole, bool dpadDownIsFa)
-    {
-#ifndef TM_MODULE_EXTRA
-        static const char kHints[] =
-            "D-Left: Reset | L+D-Up: Mode\0"                     // 0
-            "D-Left: Reset | D-Down: Place CPU\0"                // 1
-            "D-Left/Right: Snap Ledge | L+D-Up: Mode\0"          // 2
-            "L+D-Pad: CPU %\0"                                   // 3
-            "L+D-Pad: CPU % | D-Down: Place CPU\0"               // 4
-            "D-Up: Plat | D-Right: Pin Spot | D-Left: Reset\0"   // 5
-            "D-Up/Dn: Plat | D-Right: Pin Spot | D-Left: Reset\0"// 6
-            "D-Up: Platform | D-Left/Right: Spacing\0"           // 7
-            "D-Left/Right: Spacing\0"                            // 8
-            "D-Left/Right: Edge Dist\0"                          // 9
-            "D-Left: Reset\0"                                    // 10
-            "L+D-Left: Reset | L+D-Up: Mode\0"                   // 11
-            "L+D-Up: Focus | D-Right: Give Item";                // 12
-#endif
-        int idx = -1;
-        if (activeDrill != 0)
-        {
-            if (activeDrill == drills::kDrillLCancel || activeDrill == drills::kDrillFloatDjc)
-            {
-                idx = dpadDownIsFa ? 0 : 1;
-            }
-            else if (activeDrill == drills::kDrillLedgedash)
-            {
-                idx = 2;
-            }
-            else if (activeDrill == drills::kDrillFootstool)
-            {
-                idx = 11;
-            }
-            else if (activeDrill == drills::kDrillItemTraining)
-            {
-                idx = 12;
-            }
-            else
-            {
-                idx = 0;
-            }
-        }
-        else if (activeScenario == ui::pages::kPresetComboLab) idx = dpadDownIsFa ? 3 : 4;
-        else if (activeScenario == ui::pages::kPresetTechchase) idx = dpadDownIsFa ? 5 : 6;
-        else if (activeScenario == ui::pages::kPresetShieldDrop) idx = 7;
-        else if (activeScenario == ui::pages::kPresetLedgetech
-                 || (activeScenario == ui::pages::kPresetShieldPressure && shieldRole == 1)) idx = 8;
-        else if (activeScenario == ui::pages::kPresetSlideOff) idx = 9;
-        else if (activeScenario >= ui::pages::kPresetEdgeguard && activeScenario <= ui::pages::kPresetCrouchCancel) idx = 10;
-#ifdef TM_MODULE_EXTRA
-        return idx >= 0 ? extraString(kExtraStrHudHints, static_cast<u8>(idx)) : NULL;
-#else
-        return idx >= 0 ? hudNthStr(kHints, idx) : NULL;
-#endif
-    }
-
-    void drawShortcutHint(const char* text, u16 framesLeft, bool wide)
-    {
-        if (text == NULL || text[0] == '\0' || framesLeft == 0)
-        {
-            return;
-        }
-        float alpha = 0.88f;
-        if (framesLeft > kShortcutHintFrames - 6)
-        {
-            float t = i2f(kShortcutHintFrames - framesLeft + 1) / 6.0f;
-            alpha *= ui::style::easeOutCubic(t);
-        }
-        else if (framesLeft < 24)
-        {
-            float u = i2f(framesLeft) / 24.0f;
-            alpha *= u * u;
-        }
-        if (alpha <= 0.01f)
-        {
-            return;
-        }
-        drawFitCapCenter(320.0f, 78.0f, text, kHudTextPrimary, 8.5f, 420.0f * ui::layout::xsOf(wide), alpha,
-                         kCapOutlined);
-    }
-
     gfCameraManager* beginWorld3dPass()
     {
         gfCameraManager* camMgr = gfCameraManager::getManager();

@@ -237,10 +237,9 @@ namespace extra {
                         && main::settings().cpu.options.adaptiveMode != cpu::kAdaptiveOff;
         bool drawLog = liveHud && main::settings().general.actionLog != main::kActionLogOff;
         bool drawTechOv = liveHud && fighterTechOverlayWants2d();
-        bool drawCpuTag = liveTrain && match.training;
         bool drawReplay = inReplay && s_extraReplay != NULL && s_extraReplay->wantsRender2d != NULL
                           && s_extraReplay->wantsRender2d(match);
-        if (drawExtra2 || drawAdap || drawLog || drawTechOv || drawCpuTag || drawReplay)
+        if (drawExtra2 || drawAdap || drawLog || drawTechOv || drawReplay)
         {
             gfx::begin();
             if (drawExtra2 && s_extra2->onRender2d != NULL)
@@ -262,10 +261,6 @@ namespace extra {
             if (drawLog)
             {
                 actionLogDraw(match);
-            }
-            if (drawCpuTag)
-            {
-                drawCpuStatusTag(match, lab::menuOpen());
             }
             if (drawExtra2 && s_extra2->onRender2d != NULL)
             {

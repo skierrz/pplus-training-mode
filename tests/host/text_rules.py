@@ -569,10 +569,12 @@ FILE_RULES = {
         Rule(lambda l: "Training Menu" in l.text, kind="list-pending"),
         _take_rule(lambda l: True),
     ],
-    "extra/hud_draw.cpp": [
+    "extra/hud_draw_lab.cpp": [
         Rule(lambda l: l.func == "cpuStatusLabel",
              emit=lambda c, l: [c.item("squeeze", l, part, scale_for_cap(10.5), 0, 98.0, 0.0)
                                 for part in l.text.split("\0") if part]),
+    ],
+    "extra/hud_draw_curated.cpp": [
         Rule(lambda l: l.func == "shortcutHintLabel",
              emit=lambda c, l: [c.item("squeeze", l, part, scale_for_cap(8.5), 0, 420.0, 0.0)
                                 for part in l.text.split("\0") if part]),
