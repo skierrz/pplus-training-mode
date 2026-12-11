@@ -56,38 +56,45 @@ namespace pages {
         return sc != NULL && sc->soloP1Values;
     }
 
-    static bool dispActiveWho(bool on, u8 val)
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static bool dispChildGate(u16 fieldOff, bool whoCheck)
     {
-        if (!on)
+        if (!main::extraLoaded())
         {
             return false;
         }
-        return isSoloDisplayScope() ? ((val & display::kWhoHuman) != 0) : (val != 0);
+        u8 val = reinterpret_cast<const u8*>(&main::settings())[fieldOff];
+        return (whoCheck && isSoloDisplayScope()) ? ((val & display::kWhoHuman) != 0) : (val != 0);
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     static bool frameMeterChildEnabled()
     {
-        return main::extraLoaded() && main::settings().general.actionLog != 0;
+        return dispChildGate(TM_FIELD(general.actionLog), false);
     }
 
     static bool inputViewerChildEnabled()
     {
-        return dispActiveWho(main::extraLoaded(), main::settings().display.inputViewer);
+        return dispChildGate(TM_FIELD(display.inputViewer), true);
     }
 
     static bool hitboxColorsEnabled()
     {
-        return dispActiveWho(main::extraLoaded(), main::settings().display.hitboxes);
+        return dispChildGate(TM_FIELD(display.hitboxes), true);
     }
 
     static bool heatmapChildEnabled()
     {
-        return dispActiveWho(main::extraLoaded(), main::settings().display.heatmap);
+        return dispChildGate(TM_FIELD(display.heatmap), true);
     }
 
     static bool movementFxStyleEnabled()
     {
-        return main::extraLoaded() && main::settings().osd.movementFx != main::kMovementFxOff;
+        return dispChildGate(TM_FIELD(osd.movementFx), false);
     }
 
     static bool diDisplayRowGate()
@@ -204,7 +211,9 @@ namespace pages {
         TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(general.ledgePanel), 0, 1, 1,
                "Show Summary", NULL, NULL, ledgeHudChildEnabled),
         TM_ROW(::tm::ui::kKindToggle, 0, TM_FIELD(inputViewerOpts.fighterTechOverlay), 0, 1, 0,
-               "Fighter-Specific Tech", NULL, fighterTechOverlayChanged, main::extraLoaded)
+               "Fighter-Specific Tech", NULL, fighterTechOverlayChanged, main::extraLoaded),
+        TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(inputViewerOpts.threatRange), 4, 0,
+                        "Threat Range", kWho, NULL, lab::studyModalAvailable)
     };
 
     static const Option kComboMetersRows[] = {
@@ -241,7 +250,8 @@ namespace pages {
                "Debug Overlay", NULL, NULL, debugOverlayGate)
     };
 #undef TM_METER_BIT
-    TM_STATIC_ASSERT(TM_COUNT(kHudOverlaysRows) - 1 == kHudOverlaysFighterTechRow, hud_overlays_fto_row);
+    TM_STATIC_ASSERT(TM_COUNT(kHudOverlaysRows) - 2 == kHudOverlaysFighterTechRow, hud_overlays_fto_row);
+    TM_STATIC_ASSERT(TM_COUNT(kHudOverlaysRows) - 1 == kHudOverlaysThreatRangeRow, hud_overlays_threat_row);
     TM_STATIC_ASSERT(TM_COUNT(kRows) + TM_COUNT(kHudOverlaysRows) + TM_COUNT(kComboMetersRows) + TM_COUNT(kDebugRows)
                          == kDisplayRowCount,
                      display_row_count);

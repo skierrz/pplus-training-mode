@@ -182,6 +182,23 @@ namespace pages {
     {
         return reinterpret_cast<ItemMenuState*>(menuScratch() + kItemScratchOffset);
     }
+
+    // Session-only Techchase Role & Defense knobs (4 B at kTechchaseDefScratchOffset).
+    struct TechchaseDefMenuState {
+        u8 role;          // 0 = Offense [def], 1 = Defense
+        u8 chaserStyle;   // 0 = Reaction Grab [def], 1 = Delayed Regrab, 2 = Punish Attack, 3 = Mixup
+        u8 reactionDelay; // 14..22 frames (default 16)
+        u8 pad;
+    };
+
+    TM_STATIC_ASSERT(sizeof(TechchaseDefMenuState) == 4, tm_tcd_menu_state_4b);
+    TM_STATIC_ASSERT(kTechchaseDefScratchOffset + sizeof(TechchaseDefMenuState) <= kScratchBytes,
+                     tm_tcd_scratch_fits_menu_scratch);
+
+    inline TechchaseDefMenuState* techchaseDefMenuState()
+    {
+        return reinterpret_cast<TechchaseDefMenuState*>(menuScratch() + kTechchaseDefScratchOffset);
+    }
 }
 }
 }

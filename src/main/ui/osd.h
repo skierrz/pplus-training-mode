@@ -45,7 +45,8 @@ namespace osd {
         kIdSavestate,
         kIdPPlusTech,
         kIdRar,
-        kIdBReverse
+        kIdBReverse,
+        kIdAutoFade
     };
 
     // Bold arcade P+ status colours: neutral, positive, negative, caution.
@@ -81,6 +82,10 @@ namespace osd {
 
     // An osd::Position (osd_place.h); any other value falls back to HUD.
     void setPosition(int position);
+
+    // Suppresses normal Individual OSD posts during Auto-Fade Blind Flow while
+    // keeping kIdAutoFade transition toasts visible.
+    void setAutoFadeSuppress(bool suppress);
 
     // Posts a message for `player` (HUD slot 0-3), human or CPU. Splits text
     // on '\n' (at most kMaxLines of kLineChars), each line starting in `color`.

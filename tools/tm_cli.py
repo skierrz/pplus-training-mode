@@ -920,7 +920,7 @@ AREA_DEFS = [
         "name": "input_viewer",
         "gen": 1,
         "offset": 704,
-        "used": 5,
+        "used": 8,
         "size": 8,
         "fields": [
             ("mode", 0, "B", 1),
@@ -928,6 +928,9 @@ AREA_DEFS = [
             ("moveFrameData", 2, "B", 1),
             ("hitboxArrows", 3, "B", 1),
             ("fighterTechOverlay", 4, "B", 1),
+            ("threatRange", 5, "B", 1),
+            ("antiCrutch", 6, "B", 1),
+            ("threatTrigger", 7, "B", 1),
         ],
     },
     {

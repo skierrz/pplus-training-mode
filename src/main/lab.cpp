@@ -1921,21 +1921,26 @@ namespace lab {
         }
     }
 
-    void openCreditsModal()
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static void openStudyModal(u32 kind)
     {
         u8 ct = detail::s_net != NULL ? detail::s_net->menu.controllerType : 0u;
-        main::extraCredits(main::kCreditsOpen | (static_cast<u32>(ct) << 8));
+        main::extraCredits(main::kCreditsOpen | (static_cast<u32>(ct) << 8) | (kind << 16));
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
+    void openCreditsModal()
+    {
+        openStudyModal(0u);
     }
 
     bool creditsModalAvailable()
     {
         return main::extraCredits(main::kCreditsAvailable) != 0u;
-    }
-
-    static void openStudyModal(u32 kind)
-    {
-        u8 ct = detail::s_net != NULL ? detail::s_net->menu.controllerType : 0u;
-        main::extraCredits(main::kCreditsOpen | (static_cast<u32>(ct) << 8) | (kind << 16));
     }
 
     void openMoveKbModal()
@@ -1951,6 +1956,16 @@ namespace lab {
     void openShareCodeModal()
     {
         openStudyModal(3u);
+    }
+
+    void openTechGuideModal()
+    {
+        openStudyModal(4u);
+    }
+
+    void openWarmupModal()
+    {
+        openStudyModal(5u);
     }
 
     bool studyModalAvailable()

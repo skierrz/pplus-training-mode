@@ -37,6 +37,8 @@ TABLES = {
         "Switch between normal match camera, zoomed, or fixed view.",
         "Auto-drop P1 off the respawn platform when stick and buttons are neutral.",
         "Encode or import compact Lab Setup Share Codes via SD or keypad.",
+        "Run a 4-stage warm-up routine with automatic smooth stage advance.",
+        "Browse compact Project+ 3.2.1b frame windows, inputs, and tech notes.",
         DESC_TRAINING_MENU,
         DESC_CREDITS,
         DESC_EXIT_CSS,
@@ -122,6 +124,7 @@ TABLES = {
         "How the CPU gets up after grabbing a stage ledge.",
         "CPU mash speed to break grabs, buries, freezes, and status traps.",
         "Whether grab breaks leave the CPU grounded or airborne.",
+        "Trigger CPU pokes, dashes, anti-airs, or ledge traps on proximity.",
         "Prevent hits from launching the CPU (locks CPU damage to 0%).",
         "Reposition the CPU fighter directly on stage with your stick.",
         "Hold the CPU frozen in place without advancing its state.",
@@ -174,6 +177,7 @@ TABLES = {
         "Choose Bare Text, Smoked charcoal plate, or Solid OSD cards.",
         "Limit how many notifications stack at once per player.",
         "Dim peripheral HUD panels when a fighter passes behind them.",
+        "Fade overlays, timing bar, OSDs, and drill audio on clean streaks; restore on misses.",
     ],
     "kOsdIndividualDesc": [
         "Wavedash timing, airdodge angle, and short/full hop.",
@@ -215,6 +219,7 @@ TABLES = {
         "Show the frame-by-frame ledgedash bar after ledge drops.",
         "Show numeric GALINT, ledge hang frames, and airdodge angle.",
         "Show fighter-specific visual guides for your active character.",
+        "Show poke, burst dash, and anti-air threat range bubbles.",
     ],
     "kStageCastDesc": [
         "Swap P1 or CPU fighters and costumes mid-match without CSS.",
@@ -556,6 +561,10 @@ TABLES = {
         "Offense practices edgeguarding the CPU; Defense practices recovering.",
         "Pick how the CPU edgeguards your recovery, or Mix all four.",
         "Whether P1 starts offstage with a double jump available.",
+        # 71..73: Techchase Role Offense/Defense + CPU Style + CPU Reaction
+        "Offense practices covering CPU techs; Defense practices escaping CPU techchases.",
+        "CPU pursuit style: Reaction Grab, Delayed Regrab, Punish Attack, or Mixup.",
+        "Human-realistic CPU reaction delay before chasing your tech option (14-22f).",
     ],
     "kSavestatesDesc": [
         "Pick active quick savestate slot (1-8) for quick save and load.",
