@@ -44,9 +44,7 @@ namespace extra {
 
     // Verified P+ 3.2.1b geometry & window constants (Fit*.pac / FT_*.REL).
     static const float kFtoIcSyncRange = 30.0f;
-    static const float kFtoIcBelayRange = 36.0f;
-    static const float kFtoZssZairRange = 22.0f;
-    static const float kFtoZssWhipRange = 32.0f;
+    static const float kFtoIcBelayRange = 70.0f;    // ft_iceclimber.rel sec[1]+0x14080, FitPopo.pac @0x34644
     static const float kFtoLinkTetherRange = 28.0f;
     static const float kFtoTLinkTetherRange = 24.0f;
     static const float kFtoSamusZairRange = 26.0f;
@@ -187,7 +185,7 @@ namespace extra {
         "Wario: Shoulder Bash and Dair bounce window rings.\0"
         "Meta Knight: Dimensional Cape ray and f6 IDC ring.\0"
         "Pit: Overhead 75f Glide fuel bar and Glide Cancel ring.\0"
-        "ZSS: Zair and Plasma Whip tether reach arcs.\0"
+        "ZSS: Zair, Side-B, and Up-B tether ledge-grab boxes.\0"
         "Olimar: 4-slot Pikmin lineup order and maturity markers.\0"
         "Lucas: Live PKT2 aim ray and Rope Snake tether box.\0"
         "Diddy Kong: Frame-9 Popgun cancel window ring.\0"
@@ -395,25 +393,23 @@ namespace extra {
             }
         }
 
-        // Table 2: Reach arcs (P2: ZSS, Link, Toon Link, Samus, Puff Sing, Dedede).
+        // Table 2: Reach arcs (P2: Link, Toon Link, Samus, Puff Sing, Dedede).
         {
             struct ArcSpec { u8 ft, col1, col2, allowOffstage; s16 st0, st1, mot; float r1, r2, a0, span; };
-            static const ArcSpec kArcs[6] = {
-                {kFtEvalZss,        kFtoColBeam, kFtoColGrab, 1, game::kStatusAirLasso, game::kStatusSpecialHi, -1, kFtoZssZairRange, kFtoZssWhipRange, -10.0f, 70.0f},
+            static const ArcSpec kArcs[5] = {
                 {kFtEvalLink,       kFtoColGrab, 0,           1, game::kStatusAirLasso, game::kStatusAirLassoHang, -1, kFtoLinkTetherRange, 0.0f, -10.0f, 55.0f},
                 {kFtEvalToonLink,   kFtoColGrab, 0,           1, game::kStatusAirLasso, game::kStatusAirLassoHang, -1, kFtoTLinkTetherRange, 0.0f, -10.0f, 55.0f},
                 {kFtEvalSamus,      kFtoColBeam, 0,           0, game::kStatusAirLasso, -1, kFteStSamusSubAirCatch, kFtoSamusZairRange, 0.0f, -12.0f, 32.0f},
                 {kFtEvalJigglypuff, kFtoColGrab, 0,           0, game::kStatusSpecialHi, -1, -1, kFtoPuffSingRadius, 0.0f, 0.0f, 360.0f},
                 {kFtEvalDedede,     kFtoColBeam, 0,           0, kFteStDededeSuperJumpRise, kFteStDededeSuperJumpCancel, -1, 16.0f, 0.0f, -30.0f, 120.0f}
             };
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < 5; i++)
             {
                 const ArcSpec& a = kArcs[i];
                 if (ft != static_cast<int>(a.ft)) continue;
                 bool hit = (st == a.st0) || (a.st1 >= 0 && st == a.st1)
                            || (a.mot >= 0 && in.motionKind == a.mot)
-                           || (a.allowOffstage != 0u && in.offstage && in.airborne)
-                           || (ft == kFtEvalZss && (st == game::kStatusAirLassoHang || st == game::kStatusSpecialS));
+                           || (a.allowOffstage != 0u && in.offstage && in.airborne);
                 if (hit)
                 {
                     out.reach.kind = kFtoReachArc;
@@ -673,10 +669,26 @@ namespace extra {
                 out.reach.linkColKind = dist <= kFtoIcBelayRange ? kFtoColGood : kFtoColBad;
             }
         }
+        else if (ft == kFtEvalZss
+                 && (st == game::kStatusSpecialHi || st == game::kStatusSpecialS || st == game::kStatusAirLasso
+                     || st == game::kStatusAirLassoHang || (in.offstage && in.airborne)))
+        {
+            // FitSZerosuit.pac ledgegrab_list @0x17F1C: Up-B [3] X[-15..37], Y[10..67]; Side-B/Zair [2] X[0..57], Y[-10..38].
+            if (st == game::kStatusSpecialHi)
+            {
+                ftoSetBox(out.reach, in.x - in.lrSign * 15.0f, in.x + in.lrSign * 37.0f, in.y + 10.0f, in.y + 67.0f,
+                          kFtoColGrab);
+            }
+            else
+            {
+                ftoSetBox(out.reach, in.x, in.x + in.lrSign * 57.0f, in.y - 10.0f, in.y + 38.0f, kFtoColBeam);
+            }
+        }
         else if (ft == kFtEvalIvysaur && (st == game::kStatusSpecialHi || st == game::kStatusAirLasso || (in.offstage && in.airborne)))
         {
+            // FitPokeFushigisou.pac ledgegrab[2] @0x17980: x=-10, y=-15, w=60, h=65 -> X[-10..+50], Y[-15..+50].
             u8 col = s.ivyTethersLeft > 0u ? kFtoColGood : kFtoColBad;
-            ftoSetBox(out.reach, in.x - in.lrSign * 10.0f, in.x + in.lrSign * 60.0f, in.y - 15.0f, in.y + 50.0f, col);
+            ftoSetBox(out.reach, in.x - in.lrSign * 10.0f, in.x + in.lrSign * 50.0f, in.y - 15.0f, in.y + 50.0f, col);
             ftoSetPips(out.crown, 2u, static_cast<int>(s.ivyTethersLeft), col);
         }
         else if ((ft == kFtEvalLink || ft == kFtEvalToonLink) && in.hasArticle)
