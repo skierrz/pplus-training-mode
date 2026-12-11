@@ -764,7 +764,9 @@ TEST(drill_osds, slot_mapping_covers_drills_scenarios_and_lab)
     CHECK_EQ(-1, ui::drillOsdSlot(drills::kDrillNone, ui::pages::kPresetOff));
     CHECK_EQ(27, ui::drillOsdSlot(drills::kDrillFootstool, ui::pages::kPresetOff));
     CHECK_EQ(15, ui::drillOsdSlot(drills::kDrillItemTraining, ui::pages::kPresetOff));
-    CHECK_EQ(-1, ui::drillOsdSlot(20, ui::pages::kPresetOff));
+    CHECK_EQ(14, ui::drillOsdSlot(drills::kDrillCharTraining, ui::pages::kPresetOff));
+    CHECK_EQ(-1, ui::drillOsdSlot(21, ui::pages::kPresetOff));
+    CHECK_EQ(ui::kSugTechTracker, ui::suggestedOsdMask(drills::kDrillCharTraining, ui::pages::kPresetOff));
     CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillFootstool, ui::pages::kPresetOff));
     CHECK_EQ(26, ui::drillOsdSlot(0, 10));
     CHECK_EQ(-1, ui::drillOsdSlot(0, 11));

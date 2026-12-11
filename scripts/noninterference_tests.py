@@ -313,6 +313,7 @@ def run_lab_isolation():
             ("Crouch Cancelling",  16, False, "falco",  "fox",    "final_destination"),
             ("Float / Hover",      17, True,  "peach",  "fox",    "final_destination"),
             ("Footstool",          18, False, "falco",  "fox",    "battlefield"),
+            ("Character Training", 20, False, "ness",   "fox",    "battlefield"),
         ]
         for title, row_idx, _solo, p1, cpu, stage in curated_rows:
             nav.finish_training(emu)
@@ -416,6 +417,7 @@ def run_lab_isolation():
             # 0x01 (kOsdFlagShowCpu) | 0x18 (kOsdOnboardGraduated=3 after curated menu opens)
             ("osdPresets.flags",          479, 0x19),
             ("inputViewerOpts.arrows",    707, 0x02),
+            ("inputViewerOpts.techOvly",  708, 0x00),
             ("display.inputViewer P1",    TT.S_INPUT_VIEWER, 0x01),
         ]
         l1_diffs = [f"{name}[{off}]: got {after[off]:#x}, want {want:#x}"

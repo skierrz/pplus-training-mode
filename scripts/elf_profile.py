@@ -89,6 +89,7 @@ DEFAULT_MODULES = (
     ("extra_lab", "TrainingModeExtraLab.elf"),
     ("extra_scen", "TrainingModeExtraScen.elf"),
     ("extra_drills", "TrainingModeExtraDrills.elf"),
+    ("extra_char", "TrainingModeExtraChar.elf"),
 )
 
 
@@ -932,7 +933,7 @@ def format_profile_report(profile, top_n=15, raw_symbols=False):
             f"{'Module':<8} {'ID':>6} {'fixSize':>10} {'.bss':>9} {'Loaded':>10} {'Padded':>10} {'ExtREL24':>9} {'CRC':>6}"
         )
         lines.append("-" * 78)
-        for kind in ("stub", "match", "menu", "extra", "extra_replay", "extra_lab", "extra_scen", "extra_drills"):
+        for kind in ("stub", "match", "menu", "extra", "extra_replay", "extra_lab", "extra_scen", "extra_drills", "extra_char"):
             pm = packed["modules"].get(kind)
             if pm is None:
                 continue

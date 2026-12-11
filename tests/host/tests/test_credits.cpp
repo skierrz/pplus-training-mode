@@ -324,8 +324,8 @@ TEST(credits, lab_menu_utility_row_and_boot_menu_shortcut)
     CHECK(!host::log::contains("drills: credits opened"));
     pads[0].m_buttonsCurrentFrame.bits = 0;
     menu::modeSelect::onPads(iface::kPadsSystem, pads);
-    // Navigate down 22 rows in All Modes to Credits and press A.
-    for (int i = 0; i < 22; i++)
+    // Navigate down 23 rows in All Modes to Credits and press A.
+    for (int i = 0; i < 23; i++)
     {
         pads[0].m_buttonsCurrentFrame.bits = game::kPadDDown;
         menu::modeSelect::onPads(iface::kPadsSystem, pads);

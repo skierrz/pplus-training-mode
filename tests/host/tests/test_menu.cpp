@@ -3566,12 +3566,15 @@ TEST(lab_menu, curated_menu_all_nine_flagships_4_tabs_dynamic_solo_and_adv_toler
         NULL, "Targets", "Ledgedash", "Wavedash", "L-Cancel",
         "Float & DJC", "Powershield", "Combo", "Techchase", "Edgeguard",
         "SDI", "Ledgetech", "Slide-Off", "Crouch Cancel", "Shield Drop",
-        "Shield Pressure", "Grab Defense", "Footstool", "Item Training"
+        "Shield Pressure", "Grab Defense", "Footstool", "Item Training",
+        "Character"
     };
     CHECK_EQ(static_cast<int>(extra::kCurModeFootstool),
              static_cast<int>(extra::curatedModeForDrill(drills::kDrillFootstool)));
     CHECK_EQ(static_cast<int>(extra::kCurModeItemTraining),
              static_cast<int>(extra::curatedModeForDrill(drills::kDrillItemTraining)));
+    CHECK_EQ(static_cast<int>(extra::kCurModeCharTraining),
+             static_cast<int>(extra::curatedModeForDrill(drills::kDrillCharTraining)));
     for (u8 m = extra::kCurModeBtt; m < extra::kCurModeCount; m++)
     {
         CHECK(extra::curatedMenuInstall(m, NULL));
@@ -4529,7 +4532,8 @@ TEST(menu, wave2e_fast_step_page_jump_and_curated_z_reset_parity)
         CHECK(sc->onZAction != NULL);
         const char* wantZ = (mode == extra::kCurModeBtt)
                                 ? "Restart Run"
-                                : ((mode >= extra::kCurModeComboLab && mode <= extra::kCurModeGrabDefense)
+                                : (((mode >= extra::kCurModeComboLab && mode <= extra::kCurModeGrabDefense)
+                                    || mode == extra::kCurModeCharTraining)
                                        ? "Reset Rep"
                                        : "Restart Drill");
         CHECK(sc->zActionLabel != NULL && strcmp(sc->zActionLabel, wantZ) == 0);

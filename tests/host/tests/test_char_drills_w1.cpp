@@ -765,8 +765,8 @@ TEST(char_drills, bomb_recovery_self_hit_upb_refresh_tether_and_ko_fail)
     CHECK_EQ(kCharSfxSuccess, act.sfxCue);
     CHECK_EQ(1u, st.streak);
     CHECK_EQ(240u, st.panelB.holdFrames);
-    CHECK_STR("Bomb Refresh!", st.panelB.value[0]);
-    CHECK_STR("0.9^2 (81%)", st.panelB.value[1]);
+    CHECK_STR("Refreshed!", st.panelB.value[0]);
+    CHECK_STR("81% (x2)", st.panelB.value[1]);
     CHECK_STR("1 (Best 1)", st.panelB.value[2]);
 
     // Manual reset into Toon Link tether recovery -> kBombOutTetherRecover.
@@ -799,7 +799,7 @@ TEST(char_drills, bomb_recovery_self_hit_upb_refresh_tether_and_ko_fail)
     CHECK_EQ(kBombOutTetherRecover, st.lastOutcome);
     CHECK_EQ(2u, st.streak);
     CHECK_STR("Tether Snap", st.panelB.value[0]);
-    CHECK_STR("0.9^1 (90%)", st.panelB.value[1]);
+    CHECK_STR("90% (x1)", st.panelB.value[1]);
 
     // KO fail resets streak, preserves bestStreak & 240f Panel B hold.
     in.frame = 100;
@@ -936,8 +936,8 @@ TEST(char_drills, pkt2_sweetspot_wall_bonk_refresh_fizzle_and_sd)
     CHECK_EQ(kCharSfxSuccess, act.sfxCue);
     CHECK_EQ(1u, st.streak);
     CHECK_EQ(240u, st.panelB.holdFrames);
-    CHECK_STR("Ledge Sweetspot!", st.panelB.value[0]);
-    CHECK_STR("+0 deg (Clean)", st.panelB.value[1]);
+    CHECK_STR("Sweetspot!", st.panelB.value[0]);
+    CHECK_STR("+0 Clean", st.panelB.value[1]);
 
     // Case B: Wall bonk refresh (1st 0x11C -> same-frame 0x11D + 0x0E -> 2nd 0x114 -> 0x11C -> CliffCatch).
     in.frame = 70;
@@ -992,7 +992,7 @@ TEST(char_drills, pkt2_sweetspot_wall_bonk_refresh_fizzle_and_sd)
     CHECK(pkt2Step(st, cfg, ps2, in, act));
     CHECK_EQ(kPktOutWallBonk2nd, st.lastOutcome);
     CHECK_EQ(2u, st.streak);
-    CHECK_STR("Wall Bonk 2nd!", st.panelB.value[0]);
+    CHECK_STR("Wall Bonk!", st.panelB.value[0]);
 
     // Case C: 0x11B (SpecialAirHiEnd) PKT1 fizzle WITHOUT 0x11C must NOT count as PKT2 launch!
     in.frame = 150;
@@ -1159,7 +1159,7 @@ TEST(char_drills, yoshi_armor_tank_djc_counter_break_no_armor_and_whiff)
     CHECK_EQ(1u, st.streak);
     CHECK_EQ(1u, st.totalCounters);
     CHECK_EQ(240u, st.panelB.holdFrames);
-    CHECK_STR("Tanked! (DJC)", st.panelB.value[0]);
+    CHECK_STR("DJC Counter", st.panelB.value[0]);
     CHECK_STR("Fair F6 Hit!", st.panelB.value[1]);
     CHECK_EQ(kCharGradeEmerald, st.panelB.grade[1]);
 
@@ -1192,7 +1192,7 @@ TEST(char_drills, yoshi_armor_tank_djc_counter_break_no_armor_and_whiff)
     CHECK_EQ(1u, st.bestStreak);
     CHECK_EQ(1u, st.totalArmorBreaks);
     CHECK_EQ(240u, st.panelB.holdFrames);
-    CHECK_STR("Broken (>120 KB)", st.panelB.value[0]);
+    CHECK_STR("Broken!", st.panelB.value[0]);
 
     // Case C: Hit without armor (Wait -> DamageHi) -> kYoshiOutHitNoArmor.
     in.frame = 70;
@@ -1366,4 +1366,73 @@ TEST(char_drills, all_5_engines_deterministic_rng_edge_clamping_and_nan_safety)
     CHECK_NEAR(ya1.hmnWarpX, ya2.hmnWarpX, 1e-6);
     CHECK_NEAR(ya1.cpuWarpX, ya2.cpuWarpX, 1e-6);
     CHECK(math::isFinitef(ya1.hmnWarpX) && math::isFinitef(ya1.cpuWarpX));
+}
+
+TEST(char_drills, yoshi_offstage_ledge_clamp_and_luigi_setup_power_preserved)
+{
+    StageGeometry g = makePs2Stage();
+
+    // 1. Yoshi Offstage: CPU at right ledge edge must stop approaching and swing
+    //    instead of walking offstage into an SD.
+    YoshiArmorState ys;
+    yoshiArmorReset(ys, 0x1234u);
+    YoshiArmorConfig ycfg;
+    yoshiArmorDefaults(ycfg);
+    ycfg.position = kYoshiPosOffstage;
+    ycfg.side = kCharSideRight;
+    ycfg.attackDelay = kYoshiDelayOff;
+    ycfg.cpuAttack = kYoshiAtkTilt;
+    YoshiArmorInput yin;
+    memset(&yin, 0, sizeof(yin));
+    yin.ftKind = kYoshiFtKind;
+    yin.frame = 1;
+    YoshiArmorAction yact;
+    yoshiArmorStep(ys, ycfg, g, yin, yact);
+    for (int i = 0; i < kCharSetupSettleFrames; i++)
+    {
+        yin.frame++;
+        yoshiArmorStep(ys, ycfg, g, yin, yact);
+    }
+    CharDrillStageBounds b;
+    charDrillStageBounds(g, b);
+    yin.hmnX = b.rightX + 24.0f; // Yoshi offstage right
+    yin.cpuX = b.rightX - 4.0f;  // CPU right at the edge
+    yin.frame++;
+    yoshiArmorStep(ys, ycfg, g, yin, yact);
+    CHECK(yact.cpuCmd.active != 0u);
+    CHECK_EQ(kYoshiCpuSwing, ys.cpuSwingPhase);
+
+    // 2. Luigi Misfire fired on 0x118 frame 0 (when FitLuigi.pac resets LA-Basic[92] = 27)
+    //    must report the pre-launch setupPower (18%), not post-reset 27%.
+    LuigiMisfireState ls;
+    luigiMisfireReset(ls, 0x5678u);
+    LuigiMisfireConfig lcfg;
+    luigiMisfireDefaults(lcfg);
+    lcfg.primeRate = kLuigiPrimeAlways;
+    lcfg.storePower = 3u; // 18%
+    LuigiMisfireInput lin;
+    memset(&lin, 0, sizeof(lin));
+    lin.ftKind = kLuigiFtKind;
+    lin.frame = 1;
+    LuigiMisfireAction lact;
+    luigiMisfireStep(ls, lcfg, g, lin, lact);
+    CHECK_EQ(18, lact.setLaBasic92);
+    for (int i = 0; i < kCharSetupSettleFrames; i++)
+    {
+        lin.frame++;
+        luigiMisfireStep(ls, lcfg, g, lin, lact);
+    }
+    lin.frame = 20;
+    lin.status = kLuigiStHold;
+    lin.laBasic91 = 7;
+    lin.laBasic92 = 18;
+    luigiMisfireStep(ls, lcfg, g, lin, lact);
+    lin.frame = 32;
+    lin.status = kLuigiStLaunch;
+    lin.motionKind = kLuigiSubMisfire;
+    lin.laBasic91 = 2;  // already reset on frame 0 of 0x118
+    lin.laBasic92 = 27; // already reset on frame 0 of 0x118
+    CHECK(luigiMisfireStep(ls, lcfg, g, lin, lact));
+    CHECK_EQ(kLuigiOutMisfireFired, ls.lastOutcome);
+    CHECK_STR("Missed (18%)", ls.panelB.value[1]);
 }

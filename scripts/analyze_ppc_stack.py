@@ -78,6 +78,7 @@ DEFAULT_MODULES = (
     ("extra_lab", "extra_lab/TrainingModeExtraLab.elf"),
     ("extra_scen", "extra_scen/TrainingModeExtraScen.elf"),
     ("extra_drills", "extra_drills/TrainingModeExtraDrills.elf"),
+    ("extra_char", "extra_char/TrainingModeExtraChar.elf"),
 )
 
 # Per-function ceilings match tests/host/check_guardrails.py.
@@ -90,6 +91,7 @@ DEFAULT_FUNC_LIMITS = {
     "extra_lab": 1024,
     "extra_scen": 1024,
     "extra_drills": 1024,
+    "extra_char": 1024,
     "default": 1024,
 }
 
@@ -103,6 +105,7 @@ DEFAULT_CUM_LIMITS = {
     "extra_lab": 3072,
     "extra_scen": 3072,
     "extra_drills": 3072,
+    "extra_char": 3072,
     "default": 3072,
 }
 
@@ -182,6 +185,8 @@ KNOWN_DISPATCH_EDGES = (
     ("stub", "onSceneStart__Q22tm6loaderFv",
      "extra_drills", "attach__Q22tm6extra2FPQ32tm5iface9Interface", "module.attach"),
     ("stub", "onSceneStart__Q22tm6loaderFv",
+     "extra_char", "attach__Q22tm6extra2FPQ32tm5iface9Interface", "module.attach"),
+    ("stub", "onSceneStart__Q22tm6loaderFv",
      "menu", "attach__Q22tm4menuFPQ32tm5iface9Interface", "module.attach"),
     ("stub", "unload__Q22tm6loaderFPCc",
      "main", "detach__Q22tm4mainFv", "module.detach"),
@@ -195,6 +200,8 @@ KNOWN_DISPATCH_EDGES = (
      "extra_scen", "detach__Q22tm6extra2Fv", "module.detach"),
     ("stub", "unload__Q22tm6loaderFPCc",
      "extra_drills", "detach__Q22tm6extra2Fv", "module.detach"),
+    ("stub", "unload__Q22tm6loaderFPCc",
+     "extra_char", "detach__Q22tm6extra2Fv", "module.detach"),
     ("stub", "unload__Q22tm6loaderFPCc",
      "menu", "detach__Q22tm4menuFv", "module.detach"),
     # Extra -> ExtraReplay bridge dispatch (src/extra/module.cpp -> src/extra_replay/module.cpp).
@@ -210,8 +217,8 @@ KNOWN_DISPATCH_EDGES = (
      "extra_replay", "replayStepPads__Q22tm4gameFUlP11gfPadStatusRCQ32tm4game10MatchState", "extra_replay.stepPads"),
     ("extra", "onBackendHook__Q22tm5extraFUlUlPCv",
      "extra_replay", "onBackendOp__Q22tm12extra_replayFUlUlPCv", "extra_replay.backendOp"),
-    # Extra -> Training Slot-2 bridge dispatch (extra_lab / extra_scen / extra_drills).
-    *[e for m in ("extra_lab", "extra_scen", "extra_drills") for e in (
+    # Extra -> Training Slot-2 bridge dispatch (extra_lab / extra_scen / extra_drills / extra_char).
+    *[e for m in ("extra_lab", "extra_scen", "extra_drills", "extra_char") for e in (
         ("extra", "onRender__Q22tm5extraFUlRCQ32tm4game10MatchState",
          m, "onPreRender__Q22tm6extra2FRCQ32tm4game10MatchState", f"{m}.onPreRender"),
         ("extra", "onRender__Q22tm5extraFUlRCQ32tm4game10MatchState",
@@ -280,6 +287,8 @@ KNOWN_DISPATCH_EDGES = (
      "extra_scen", "scenarioPresetsCall__Q22tm5extraFi", "trainHooks.scenarioCall"),
     ("main", "extraScenarioCall__Q22tm4mainFi",
      "extra_drills", "onDrillsScenarioCall__Q22tm6extra2Fi", "trainHooks.scenarioCall"),
+    ("main", "extraScenarioCall__Q22tm4mainFi",
+     "extra_char", "onLabScenarioCall__Q22tm6extra2Fi", "trainHooks.scenarioCall"),
 )
 
 # Runtime entry points reported in cross-module and per-module summaries.
@@ -312,6 +321,8 @@ KNOWN_ENTRY_POINTS = (
     ("extra_scen::onFrame", "extra_scen", "onFrame__Q22tm6extra2Fv", False),
     ("extra_drills::onRender2d", "extra_drills", "onRender2d__Q22tm6extra2FRCQ32tm4game10MatchStatebbUl", False),
     ("extra_drills::onFrame", "extra_drills", "onFrame__Q22tm6extra2Fv", False),
+    ("extra_char::onRender2d", "extra_char", "onRender2d__Q22tm6extra2FRCQ32tm4game10MatchStatebbUl", False),
+    ("extra_char::onFrame", "extra_char", "onFrame__Q22tm6extra2Fv", False),
 )
 
 
@@ -1145,7 +1156,7 @@ def _discover_extra2_bridge_targets(extra_mod, modules):
         return {}
 
     bridge_to_targets = {}
-    for mod_name in ("extra_lab", "extra_scen", "extra_drills"):
+    for mod_name in ("extra_lab", "extra_scen", "extra_drills", "extra_char"):
         if mod_name not in modules:
             continue
         smod = modules[mod_name]
@@ -1351,7 +1362,7 @@ def analyze_cross_module(modules, exports_path=None, top_n=10):
 
     # 1. extra/slot-2 -> main (and slot-2 -> extra) via exports.lst / global symbols.
     exports = parse_exports_lst(exports_path) if exports_path else {}
-    slot2_mods = ("extra_replay", "extra_lab", "extra_scen", "extra_drills")
+    slot2_mods = ("extra_replay", "extra_lab", "extra_scen", "extra_drills", "extra_char")
     for src_name in ("extra",) + slot2_mods:
         if src_name not in modules:
             continue

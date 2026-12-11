@@ -1082,7 +1082,7 @@ class TestRealBuildSmoke(unittest.TestCase):
 
         self.assertEqual(
             set(payload["modules"].keys()),
-            {"stub", "main", "menu", "extra", "extra_replay", "extra_lab", "extra_scen", "extra_drills"},
+            {"stub", "main", "menu", "extra", "extra_replay", "extra_lab", "extra_scen", "extra_drills", "extra_char"},
         )
         for mod, rep in payload["modules"].items():
             self.assertGreater(rep["function_count"], 20, mod)
@@ -1116,7 +1116,7 @@ class TestRealBuildSmoke(unittest.TestCase):
                 prof = json.load(f)
             self.assertEqual(
                 set(prof["modules"].keys()),
-                {"stub", "main", "menu", "extra", "extra_replay", "extra_lab", "extra_scen", "extra_drills"},
+                {"stub", "main", "menu", "extra", "extra_replay", "extra_lab", "extra_scen", "extra_drills", "extra_char"},
             )
             fc = prof["packed_rel"]["far_calls"]
             self.assertIsNotNone(fc)

@@ -532,6 +532,17 @@ TEST(select_rules, strictly_solo_and_2p_drill_classification_is_complete)
     CHECK_EQ(static_cast<int>(drills::kIconEnd),
              static_cast<int>(drills::defaultSoftCpuIcon(drills::kDrillNone, 0u)));
 
+    // Character Training Wave 1 highlights all 11 eligible fighters with 2P CSS enabled.
+    {
+        const drills::SelectRule* r = drills::selectRuleOf(drills::kDrillCharTraining);
+        REQUIRE(r != NULL);
+        CHECK_EQ(static_cast<int>(drills::kDrillCharTraining), static_cast<int>(r->drill));
+        CHECK_EQ(0, static_cast<int>(r->solo));
+        CHECK_EQ(11, countIcons(r->player));
+        CHECK(drills::anyIcon(r->cpu));
+        CHECK(r == drills::selectRuleOf(drills::kDrillCharTraining));
+    }
+
     // Every restricted rule's icons must all be mapped in kindOfIcon() and < 64.
     for (int d = 0; d < drills::kDrillIdCount; d++)
     {
