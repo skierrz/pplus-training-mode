@@ -1,5 +1,6 @@
 #include "main/display/display.h"
 #include "main/extra.h"
+#include "main/lab.h"
 #include "main/ui/pages/page_strings.h"
 #include "main/ui/pages/pages.h"
 
@@ -225,6 +226,10 @@ namespace pages {
         TM_ROW_CHOICE_P(0, TM_FIELD(display.psaInspector), 3, 0, "Move Script (PSA)", kPsaTargets, NULL, main::extraLoaded),
         TM_MENU("P1 Info Display", P_P1_INFO),
         TM_MENU("CPU Info Display", P_CPU_INFO),
+        TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Move & Kill % Lab", NULL,
+               lab::openMoveKbModal, lab::studyModalAvailable),
+        TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Attack Stat Editor", NULL,
+               lab::openAttackEditorModal, lab::studyModalAvailable),
         TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(display.debugOverlay), 0, 1, 0,
                "Debug Overlay", NULL, NULL, debugOverlayGate)
     };

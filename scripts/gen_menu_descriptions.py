@@ -36,6 +36,7 @@ TABLES = {
         "Toggle P+ stale-move queue tracking for attack damage.",
         "Switch between normal match camera, zoomed, or fixed view.",
         "Auto-drop P1 off the respawn platform when stick and buttons are neutral.",
+        "Encode or import compact Lab Setup Share Codes via SD or keypad.",
         DESC_TRAINING_MENU,
         DESC_CREDITS,
         DESC_EXIT_CSS,
@@ -287,6 +288,8 @@ TABLES = {
         "Inspect live PSA move scripts and FSM timers (modding/debug).",
         "Configure live frame and physics stat rows for Player 1.",
         "Configure live frame and physics stat rows for the CPU.",
+        "Inspect move frame data, Kill %, and Crouch Cancel cutoffs.",
+        "Edit P1 move hitbox stats live in RAM with Kill % preview and diff log.",
         "Show frame counters, scene info, and advantage debug text.",
     ],
     "kTechDesc": [

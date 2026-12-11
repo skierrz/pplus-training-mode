@@ -51,6 +51,7 @@
 #include "extra/timing_meter.h"
 #if TM_E2_HAS_LAB
 #include "extra/lab_tools.h"
+#include "extra/study_tools.h"
 #include "extra/tms_streamer.h"
 #include "main/record/hud.h"
 #endif
@@ -140,6 +141,9 @@ namespace extra2 {
         bool drawMeters = liveTrain && main::settings().comboTrainer.enabledMeters != 0u;
         bool drawTiming = liveTrain && main::settings().osd.timingMeter != main::kTimingMeterOff;
         bool drawCredits = creditsModalVisible();
+#if TM_E2_HAS_LAB
+        drawCredits = drawCredits || studyToolsVisible();
+#endif
         return drawDrill || drawScen || drawRush || drawMeters || drawTiming || drawCredits;
     }
 
@@ -181,6 +185,13 @@ namespace extra2 {
 #endif
             return;
         }
+#if TM_E2_HAS_LAB
+        if (studyToolsVisible())
+        {
+            studyToolsDraw();
+            return;
+        }
+#endif
         if (creditsModalVisible())
         {
             creditsModalDraw();
@@ -204,6 +215,9 @@ namespace extra2 {
         wolfFlashFrame();
 #endif
         timingMeterFrame();
+#if TM_E2_HAS_LAB
+        studyToolsFrame();
+#endif
 #if TM_E2_HAS_DRILLS
         breakTargetsFrame();
 #endif
@@ -343,6 +357,9 @@ namespace extra2 {
             comboTrainerReset();
             techTrackerReset();
             movementFxReset();
+#if TM_E2_HAS_LAB
+            studyToolsPrepareSwap();
+#endif
 #if TM_E2_HAS_CHAR_LAB
             wolfFlashReset();
             characterRngPrepareSwap();
@@ -555,6 +572,42 @@ namespace extra2 {
         return 0u;
     }
 
+    static u32 onCreditsModal(u32 op, const main::MenuPad* pad)
+    {
+        u32 cmd = op & 0xFFu;
+        u8 ctrlType = static_cast<u8>((op >> 8) & 0xFFu);
+        u8 modalKind = static_cast<u8>((op >> 16) & 0xFFu);
+#if TM_E2_HAS_LAB
+        if (cmd == main::kCreditsAvailable && modalKind == 0xFFu)
+        {
+            return studyToolsVisible() ? 1u : 0u;
+        }
+        if (cmd == main::kCreditsForceClose)
+        {
+            studyToolsModalHook(cmd, 0u, ctrlType, pad);
+            return creditsModalHook(op & 0xFFFFu, pad);
+        }
+        if (modalKind != 0u)
+        {
+            return studyToolsModalHook(cmd, modalKind, ctrlType, pad);
+        }
+        if (cmd == main::kCreditsStep && studyToolsVisible())
+        {
+            if (studyToolsModalHook(cmd, 0u, ctrlType, pad) != 0u)
+            {
+                return 1u;
+            }
+        }
+#else
+        if (modalKind != 0u)
+        {
+            (void)ctrlType;
+            return 0u;
+        }
+#endif
+        return creditsModalHook(op & 0xFFFFu, pad);
+    }
+
     static const Extra2Bridge kBridge = {
         kExtra2BridgeMagic,
         kExtra2BridgeVersion,
@@ -606,7 +659,7 @@ namespace extra2 {
         NULL,
 #endif
         menuSubmenuSummary,
-        creditsModalHook,
+        onCreditsModal,
         techTrackerHumanFighterLabel,
         stageOptions,
         onSettingsModal,
@@ -668,6 +721,9 @@ namespace extra2 {
         breakTargetsAttach();
 #endif
         creditsModalAttach();
+#if TM_E2_HAS_LAB
+        studyToolsAttach();
+#endif
         ui::settingsModalAttach();
         game::codeMenuMatchAttach();
         if (!registerExtra2(&kBridge))
@@ -685,6 +741,9 @@ namespace extra2 {
         game::trainingControllerRestore();
         game::trainingDamageRestore();
         game::codeMenuMatchDetach();
+#if TM_E2_HAS_LAB
+        studyToolsDetach();
+#endif
         creditsModalDetach();
 #if TM_E2_HAS_DRILLS
         breakTargetsDetach();

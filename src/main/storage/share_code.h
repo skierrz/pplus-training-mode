@@ -9,6 +9,7 @@
 #include "main/storage/areas.h"
 #include "main/ui/info_display.h"
 #include "shared/game/menu_sound.h"
+#include "shared/telemetry.h"
 
 // Composable, CRC-16 protected, Crockford Base32 shareable lab state codec.
 // Encodes any non-empty subset of main::Settings storage areas into a compact,
@@ -219,7 +220,7 @@ namespace storage {
 
     // Encodes bytes as Crockford Base32 (uppercase, optional XXXX-XXXX hyphen grouping).
     // Returns string length excluding NUL, or 0 if buffer is too small or inputs invalid.
-    inline u32 shareBase32Encode(const u8* in, u32 inLen, char* out, u32 outCap, bool hyphenGroups = true)
+    static inline u32 shareBase32Encode(const u8* in, u32 inLen, char* out, u32 outCap, bool hyphenGroups = true)
     {
         static const char kAlpha[32] = {
             '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F',
@@ -361,7 +362,7 @@ namespace storage {
         u8 wire[kShareMaxWire];
     };
 
-    inline bool shareHostIsLittleEndian()
+    static inline bool shareHostIsLittleEndian()
     {
         const u16 probe = 1u;
         return *reinterpret_cast<const u8*>(&probe) == 1u;
@@ -477,7 +478,11 @@ namespace storage {
         s.controls.drillSuccessSound = shareClampU8(s.controls.drillSuccessSound, 0u, game::kDrillSfxSuccessCount - 1u);
         s.controls.drillMissSound = shareClampU8(s.controls.drillMissSound, 0u, game::kDrillSfxMissCount - 1u);
 
+#if TM_TEST_TELEMETRY
         s.display.debugOverlay = shareClampU8(s.display.debugOverlay, 0u, 1u);
+#else
+        s.display.debugOverlay = 0u;
+#endif
         s.display.hud = shareClampU8(s.display.hud, 0u, main::kMatchHudModeCount - 1u);
         s.display.hitboxes = shareClampU8(s.display.hitboxes, 0u, 3u);
         s.display.models = shareClampU8(s.display.models, 0u, 3u);
@@ -549,8 +554,8 @@ namespace storage {
         o.infiniteShields = shareClampU8(o.infiniteShields, 0u, 2u);
         o.shieldHealth = shareClampU8(o.shieldHealth, 0u, cpu::kShieldFull);
         o.intangible = shareClampU8(o.intangible, 0u, 2u);
-        o.tech = shareClampU8(o.tech, 0u, 4u);
-        o.getup = shareClampU8(o.getup, 0u, 4u);
+        o.tech = shareClampU8(o.tech, 0u, cpu::kTechCount - 1u);
+        o.getup = shareClampU8(o.getup, 0u, cpu::kGetupCount - 1u);
         o.asdi = shareClampU8(o.asdi, 0u, 6u);
         o.shieldAngle = shareClampU8(o.shieldAngle, 0u, 4u);
         o.grabEscape = shareClampU8(o.grabEscape, 0u, 3u);

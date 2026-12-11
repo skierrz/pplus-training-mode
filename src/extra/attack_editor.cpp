@@ -199,9 +199,16 @@ namespace extra {
         return atkScanSubaction(start, subId, out, maxOut, validPtr);
     }
 
+    static bool validHitboxRef(const HitboxRef& ref)
+    {
+        u32 argCount = ref.isSpecial ? 15u : 13u;
+        return game::isRamWord(ref.cmd, 4u)
+               && game::isRamSpan(reinterpret_cast<u32>(ref.cmd->args), argCount * sizeof(PsaRawArg));
+    }
+
     bool attackEditorDecodeHitbox(const HitboxRef& ref, HitboxStats& out)
     {
-        if (s_net == NULL || !pacResident(*s_net) || !game::isRam(ref.cmd) || !game::isRam(ref.cmd->args))
+        if (s_net == NULL || !pacResident(*s_net) || !validHitboxRef(ref))
         {
             return false;
         }
@@ -219,8 +226,7 @@ namespace extra {
             clearBinding(*s_net);
             return kAtkErrNotResident;
         }
-        if (!game::isRamWord(ref.cmd, 4u)
-            || !game::isRamSpan(reinterpret_cast<u32>(ref.cmd->args), 13u * sizeof(PsaRawArg)))
+        if (!validHitboxRef(ref))
         {
             return kAtkErrInvalidArg;
         }
@@ -238,8 +244,7 @@ namespace extra {
             clearBinding(*s_net);
             return kAtkErrNotResident;
         }
-        if (!game::isRamWord(ref.cmd, 4u)
-            || !game::isRamSpan(reinterpret_cast<u32>(ref.cmd->args), 13u * sizeof(PsaRawArg)))
+        if (!validHitboxRef(ref))
         {
             return kAtkErrInvalidArg;
         }
@@ -293,6 +298,65 @@ namespace extra {
         return (s_net != NULL && pacResident(*s_net)) ? atkDirtyCount(s_net->core) : 0u;
     }
 
+    u16 attackEditorMoveDirtyCount(u16 subId)
+    {
+        if (s_net == NULL || !pacResident(*s_net))
+        {
+            return 0u;
+        }
+        u16 n = 0u;
+        for (u16 i = 0u; i < s_net->core.patchCount; i++)
+        {
+            const PatchEntry& pe = s_net->core.patches[i];
+            if (pe.subId == subId && pe.addr != NULL
+                && (pe.addr[0] != pe.origType || pe.addr[1] != pe.origData))
+            {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    bool attackEditorFieldDirty(const HitboxRef& ref, AtkField field)
+    {
+        if (s_net == NULL || !pacResident(*s_net) || !validHitboxRef(ref))
+        {
+            return false;
+        }
+        u8 argIdx = atkFieldArgIdx(field);
+        u8 maxArgs = ref.isSpecial ? 15u : 13u;
+        if (argIdx >= maxArgs)
+        {
+            return false;
+        }
+        const PsaRawArg* arg = &ref.cmd->args[argIdx];
+        int idx = atkFindPatch(s_net->core, reinterpret_cast<const u32*>(arg));
+        if (idx < 0)
+        {
+            return false;
+        }
+        const PatchEntry& pe = s_net->core.patches[idx];
+        if (arg->argType != pe.origType)
+        {
+            return true;
+        }
+        u32 cur = arg->data;
+        u32 orig = pe.origData;
+        switch (field)
+        {
+        case kFieldBone:         return (cur >> 16) != (orig >> 16);
+        case kFieldGroup:        return ((cur >> 8) & 0xFFu) != ((orig >> 8) & 0xFFu);
+        case kFieldId:           return (cur & 0xFFu) != (orig & 0xFFu);
+        case kFieldWbkb:         return (cur >> 16) != (orig >> 16);
+        case kFieldKbg:          return (cur & 0xFFFFu) != (orig & 0xFFFFu);
+        case kFieldShieldDmg:    return (cur >> 16) != (orig >> 16);
+        case kFieldBkb:          return (cur & 0xFFFFu) != (orig & 0xFFFFu);
+        case kFieldFlags:        return (cur & kAtkFlagRebound) != (orig & kAtkFlagRebound);
+        case kFieldSpecialFlags: return (cur & kAtkSpecFlagFrontOnly) != (orig & kAtkSpecFlagFrontOnly);
+        default:                 return cur != orig;
+        }
+    }
+
     int attackEditorFormatDiff(const char* fighterName, char* out, int outSize)
     {
         if (s_net == NULL || !pacResident(*s_net))
@@ -321,10 +385,18 @@ namespace extra {
         char* p = s_net->diffBuf;
         while (*p != '\0')
         {
-            char* nl = strchr(p, '\n');
-            if (nl != NULL)
+            char* nl = p;
+            while (*nl != '\0' && *nl != '\n')
+            {
+                nl++;
+            }
+            if (*nl == '\n')
             {
                 *nl = '\0';
+            }
+            else
+            {
+                nl = NULL;
             }
             if (*p != '\0')
             {

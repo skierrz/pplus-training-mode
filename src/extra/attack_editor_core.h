@@ -401,7 +401,10 @@ namespace extra {
         core.historyLen = core.historyCursor;
         if (core.historyLen >= kAtkMaxHistory)
         {
-            memmove(&core.history[0], &core.history[1], (kAtkMaxHistory - 1) * sizeof(UndoStep));
+            for (int hi = 0; hi < kAtkMaxHistory - 1; hi++)
+            {
+                core.history[hi] = core.history[hi + 1];
+            }
             core.historyLen = kAtkMaxHistory - 1;
             core.historyCursor = core.historyLen;
         }
@@ -819,8 +822,8 @@ namespace extra {
 
     // Pure [ATKDIFF] formatter emitting one ASCII line per dirty PatchEntry.
     // Returns bytes written (excluding NUL), 0 if core.patchCount == 0 or outSize <= 1.
-    inline int atkFormatDiff(const AttackEditorCore& core, const char* fighterName, AtkSubNameFn subNameFn, void* ctx,
-                             char* out, int outSize)
+    static inline int atkFormatDiff(const AttackEditorCore& core, const char* fighterName, AtkSubNameFn subNameFn,
+                                    void* ctx, char* out, int outSize)
     {
         if (out == NULL || outSize <= 0)
         {

@@ -68,6 +68,11 @@ namespace lab {
     // Opens the Credits & Licenses modal (Sidebar utility and Top Tabs row).
     void openCreditsModal();
     bool creditsModalAvailable();
+    // Opens Lab Study Modals inside extra_lab (hidden outside General Lab).
+    void openMoveKbModal();
+    void openAttackEditorModal();
+    void openShareCodeModal();
+    bool studyModalAvailable();
 
     // Savestates: true while the lab is in a transition a save or load must not
     // cut into (menu open, Start during frame advance, the post-pause catch-up,
