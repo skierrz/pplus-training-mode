@@ -152,22 +152,29 @@ def _enter_seeded_vs_match(emu, displays_on):
     emu.advance(20)
     lab = LT.Lab(emu, [])
     cfg = lab.find_settings()
-    # Set offlineVersus flag + enable read-only displays (OSDs, Info, PSA) when displays_on.
-    emu.h.call("write_mem", addr=cfg + TT.S_OFFLINE_VS, hex="01" if displays_on else "00")
-    if displays_on:
-        emu.h.call("write_mem", addr=cfg + TT.S_OSD_FA_SHIELD, hex="01")
-        emu.h.call("write_mem", addr=cfg + TT.S_OSD_FA_HIT, hex="01")
-        emu.h.call("write_mem", addr=cfg + TT.S_OSD_WAVEDASH, hex="01")
-        emu.h.call("write_mem", addr=cfg + TT.S_HMN_INFO_SIZE, hex="01")
-        emu.h.call("write_mem", addr=cfg + TT.S_HMN_INFO_ROWS, hex="0102030405060708")
-        emu.h.call("write_mem", addr=cfg + TT.S_HITBOXES, hex="03")
-        emu.h.call("write_mem", addr=cfg + TT.S_DI_DISPLAY, hex="01")
-        emu.h.call("write_mem", addr=cfg + TT.S_DI_VECTOR, hex="03")
-        emu.h.call("write_mem", addr=cfg + TT.S_HEATMAP, hex="03")
-        emu.h.call("write_mem", addr=cfg + TT.S_GRAB_VIZ, hex="03")
-        emu.h.call("write_mem", addr=cfg + TT.S_INPUT_VIEWER, hex="03")
-        emu.h.call("write_mem", addr=cfg + TT.S_ACTION_LOG, hex="01")
-        emu.h.call("write_mem", addr=cfg + TT.S_PSA, hex="01")
+    # Set offlineVersus flag + enable read-only displays (OSDs, Info, PSA,
+    # Fighter-Specific Tech) while paused so Run A and Run B take identical
+    # frames before VS CSS and never flip Brawl's pre-frame-1 VS spawn order.
+    emu.h.call("pause")
+    try:
+        emu.h.call("write_mem", addr=cfg + TT.S_OFFLINE_VS, hex="01" if displays_on else "00")
+        if displays_on:
+            emu.h.call("write_mem", addr=cfg + TT.S_OSD_FA_SHIELD, hex="01")
+            emu.h.call("write_mem", addr=cfg + TT.S_OSD_FA_HIT, hex="01")
+            emu.h.call("write_mem", addr=cfg + TT.S_OSD_WAVEDASH, hex="01")
+            emu.h.call("write_mem", addr=cfg + TT.S_HMN_INFO_SIZE, hex="01")
+            emu.h.call("write_mem", addr=cfg + TT.S_HMN_INFO_ROWS, hex="0102030405060708")
+            emu.h.call("write_mem", addr=cfg + TT.S_HITBOXES, hex="03")
+            emu.h.call("write_mem", addr=cfg + TT.S_DI_DISPLAY, hex="01")
+            emu.h.call("write_mem", addr=cfg + TT.S_DI_VECTOR, hex="03")
+            emu.h.call("write_mem", addr=cfg + TT.S_HEATMAP, hex="03")
+            emu.h.call("write_mem", addr=cfg + TT.S_GRAB_VIZ, hex="03")
+            emu.h.call("write_mem", addr=cfg + TT.S_INPUT_VIEWER, hex="03")
+            emu.h.call("write_mem", addr=cfg + TT.S_ACTION_LOG, hex="01")
+            emu.h.call("write_mem", addr=cfg + TT.S_PSA, hex="01")
+            emu.h.call("write_mem", addr=cfg + 708, hex="01")  # inputViewerOpts.fighterTechOverlay
+    finally:
+        emu.h.call("resume")
     emu.advance(4)
     nav.finish_training(emu)
     emu.advance(30)
@@ -186,6 +193,13 @@ def _enter_seeded_vs_match(emu, displays_on):
     pos = len(emu.log_text())
     nav.press_until(emu, "VS stage select", ["START"], lambda: nav.scene(emu)[0] == "scSelStage", 600)
     nav.pick_stage(emu, "final_destination")
+    # Seed RNG before scMelee rolls fighter spawn sides, then again at frame 1.
+    emu.h.call("pause")
+    try:
+        for addr, value in nav.RNG_SEEDS:
+            emu.h.call("write_mem", addr=addr, hex="13579bdf" if len(value) == 8 else value)
+    finally:
+        emu.h.call("resume")
     nav.seed_match_rng(emu, seed=0x13579BDF)
     nav.wait_match_start(emu)
     tail = emu.log_text()[pos:]
