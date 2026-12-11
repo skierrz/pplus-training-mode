@@ -51,8 +51,10 @@ namespace extra {
             s32 prevStatus;
             bool startSwapPending;
             bool rebirthPending;
+            bool shufflePending;
             u8 rebirthFrames;
             u8 initFrames;
+            OlimarLineupSpec shuffleSpec;
             OlimarPendingLatch pendingPreset;
         };
 
@@ -81,8 +83,10 @@ namespace extra {
             ps.prevStatus = -1;
             ps.startSwapPending = false;
             ps.rebirthPending = false;
+            ps.shufflePending = false;
             ps.rebirthFrames = 0;
             ps.initFrames = 0;
+            memset(&ps.shuffleSpec, 0, sizeof(ps.shuffleSpec));
             ps.pendingPreset.clear();
         }
 
@@ -852,6 +856,17 @@ namespace extra {
                     applyOlimarLineup(*net, fighter, m, s, spec);
                     ps.startSwapPending = false;
                     ps.rebirthPending = false;
+                    ps.shufflePending = false;
+                }
+                else if (ps.shufflePending)
+                {
+                    if (safeNow)
+                    {
+                        applyOlimarLineup(*net, fighter, m, s, ps.shuffleSpec);
+                        ps.shufflePending = false;
+                        ps.startSwapPending = false;
+                        ps.rebirthPending = false;
+                    }
                 }
                 else if (ps.startSwapPending)
                 {
@@ -914,6 +929,23 @@ namespace extra {
 #endif
     }
 
+    void olimarLabRequestShuffledLineup(int playerNo, const u8 lineup[4], const s8 maturity[4])
+    {
+        (void)maturity;
+        OlimarNet* const net = s_net;
+        if (net == NULL || playerNo < 0 || playerNo >= game::kMaxFighters || lineup == NULL)
+        {
+            return;
+        }
+        OlimarPlayerState& ps = net->players[playerNo];
+        ps.shuffleSpec.count = 4;
+        for (int i = 0; i < 4; i++)
+        {
+            ps.shuffleSpec.colors[i] = static_cast<s8>(lineup[i] < kOliColorCount ? lineup[i] : 0);
+        }
+        ps.shufflePending = true;
+    }
+
     void olimarLabAction(u32 action, u32 dpadHeld, u32 dpadPressed)
     {
         OlimarNet* const net = s_net;
@@ -929,6 +961,7 @@ namespace extra {
             {
                 OlimarPlayerState& ps = net->players[i];
                 ps.startSwapPending = false;
+                ps.shufflePending = false;
                 ps.rebirthPending = false;
                 ps.rebirthFrames = 0;
                 ps.initFrames = 0;

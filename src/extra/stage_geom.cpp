@@ -923,6 +923,23 @@ namespace extra {
         placePairAt(ref, x, y, x, y, false, fallIfNoGround, targetStatus, damage, lr, false, false);
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
+    void warpPartnerStanding(const game::FighterRef& ref, float x, float y, float lr)
+    {
+        Fighter* nana = pairFighter(ref, 1);
+        if (nana == NULL)
+        {
+            return;
+        }
+        warpSingle(nana, game::fighterKind(ref.entryId, true), x, y, false, true, -1, lr, true, false, false);
+        resetWarpAiInputs(ref);
+    }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
+
     void placeFalling(const game::FighterRef& ref, float x, float y, float damage, float lr, bool refreshAir,
                       bool spendDj, int targetStatus)
     {

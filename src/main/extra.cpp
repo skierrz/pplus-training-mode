@@ -273,6 +273,15 @@ namespace main {
     bool extraOlimarRows() { return rngCall(kRngOlimar); }
     bool extraOlimarP1() { return rngCall(kRngOlimarP1); }
     bool extraFloatDjcP1() { return rngCall(kRngFloatDjcP1); }
+    bool extraBowserRows() { return rngCall(kRngBowser); }
+    bool extraWarioManRows() { return rngCall(kRngWarioMan); }
+    bool extraZssRows() { return rngCall(kRngZss); }
+    bool extraIkeRows() { return rngCall(kRngIke); }
+    bool extraKnucklesRows() { return rngCall(kRngKnuckles); }
+    bool extraMetaKnightRows() { return rngCall(kRngMetaKnight); }
+    bool extraPitRows() { return rngCall(kRngPit); }
+    bool extraCharizardRows() { return rngCall(kRngCharizard); }
+    bool extraStartItemRows() { return rngCall(kRngStartItem); }
     void extraOlimarAction(u32 action, u32 dpadHeld, u32 dpadPressed)
     {
         if (s_hooks != NULL && s_hooks->olimarAction != NULL)
@@ -587,6 +596,8 @@ namespace main {
 
     void extraScriptClaim(const cpu::Owner& who) { callBackend(5u, 0u, &who); }
     u32 extraFighterSwapGrid(u32 op, const MenuPad* pad) { return callBackend(16u, op, pad); }
+    void extraIkeQdRelease(int entryId) { callBackend(21u, static_cast<u32>(entryId), NULL); }
+    bool extraIcHoldSpot(int entryId) { return callBackendBool(22u, static_cast<u32>(entryId)); }
     u32 extraTmsOp(u32 op, const void* req)
     {
         if (s_hooks == NULL || s_hooks->backendHook == NULL)

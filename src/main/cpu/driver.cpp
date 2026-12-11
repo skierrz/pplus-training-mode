@@ -4,11 +4,14 @@
 
 #include "main/cpu/nana_throw_core.h"
 #include "main/cpu/view.h"
+#include "main/extra.h"
 #include "main/game/fighters.h"
 #include "main/game/match.h"
+#include "main/game/replay_takeover.h"
 #include "main/savestate/snapshot.h"
 #include "main/settings.h"
 #include "shared/game/heap.h"
+#include "shared/game/mem.h"
 #include "shared/log.h"
 
 namespace tm {
@@ -193,6 +196,24 @@ namespace cpu {
         return s_net != NULL && slot >= 0 && slot < kMaxSlots ? s_net->slots[slot].frame : 0;
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    // On the exact B-release frame during Ike Quick Draw startup/hold (0x113 / 0x11A),
+    // dispatch into extra_lab/fighter_kits.cpp before FitIke.pac enters 0x11B.
+    static void checkIkeQdRelease(int entryId, u32 effButtons)
+    {
+        if (main::settings().fighterKits.ikeQdCharge == main::kIkeQdHoldableFull
+            && (effButtons & button::kSpecial) == 0u
+            && !game::replaySession() && game::matchState().training)
+        {
+            main::extraIkeQdRelease(entryId);
+        }
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
     static void onMain(void* input, const Owner& who)
     {
         DriverNet& net = *s_net;
@@ -221,20 +242,23 @@ namespace cpu {
         if (s.source == NULL)
         {
             s.lastButtons = 0;
+            Frame prod;
+            readFrame(input, prod);
             if (!who.cpu && main::settings().recording.respawnAutoDrop != 0 && game::matchState().training)
             {
                 Fighter* rf = fighterOf(who.entryId, false);
                 View rv;
                 if (rf != NULL && readView(rf, rv) && rv.status == game::kStatusRebirth)
                 {
-                    Frame prod, drop;
-                    readFrame(input, prod);
+                    Frame drop;
                     if (applyHumanRespawnDrop(true, rv.status, s.frame, prod, drop))
                     {
                         writeFrame(input, drop);
+                        prod = drop;
                     }
                 }
             }
+            checkIkeQdRelease(who.entryId, prod.buttons);
             return;
         }
         View v;
@@ -274,6 +298,7 @@ namespace cpu {
             s.lastButtons = produced.buttons;
             if (!wrote)
             {
+                checkIkeQdRelease(who.entryId, produced.buttons);
                 return;
             }
         }
@@ -290,6 +315,7 @@ namespace cpu {
             }
         }
         s.lastButtons = passthru ? produced.buttons : out.buttons;
+        checkIkeQdRelease(who.entryId, s.lastButtons);
         s.driven++;
         net.drivenTotal++;
         // Nana's AI made her own frame when the AI is left on.
@@ -306,6 +332,22 @@ namespace cpu {
     static void onSub(void* input, const Owner& who)
     {
         Slot& s = s_net->slots[who.slot];
+        const bool liveTrain = !game::replaySession() && game::matchState().training;
+        const main::Settings& st = main::settings();
+        // Check Hold Spot BEFORE s.nanaReady so CPU Ice Climbers under CPU options /
+        // recordings also honor Hold Spot instead of mirroring Popo's driven frame.
+        if (liveTrain && st.fighterKits.icNanaAi == main::kIcAiHoldSpot
+            && main::extraIcHoldSpot(who.entryId))
+        {
+            Frame zero;
+            zero.buttons = 0;
+            zero.x = 0.0f;
+            zero.y = 0.0f;
+            writeFrame(input, zero);
+            holdStickStill(who.entryId, true, zero);
+            s.nanaReady = false;
+            return;
+        }
         if (s.source != NULL && s.nanaReady && s.who.entryId == who.entryId)
         {
             writeFrame(input, s.nana);
@@ -316,7 +358,11 @@ namespace cpu {
             s.nanaReady = false;
             return;
         }
-        u8 mode = main::settings().fighterMechanics.nanaThrow;
+        if (!liveTrain)
+        {
+            return;
+        }
+        u8 mode = st.fighterMechanics.nanaThrow;
         if (mode == main::kNanaThrowDefault)
         {
             return;

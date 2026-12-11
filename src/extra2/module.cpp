@@ -59,6 +59,7 @@
 #endif
 #if TM_E2_HAS_CHAR_LAB
 #include "extra/character_rng.h"
+#include "extra/fighter_kits.h"
 #include "extra/fighter_mechanics.h"
 #include "extra/olimar_lab.h"
 #endif
@@ -239,6 +240,7 @@ namespace extra2 {
 #endif
 #if TM_E2_HAS_CHAR_LAB
         fighterMechanicsOnSavestateLoad();
+        fighterKitsOnSavestateLoad();
 #endif
         techTrackerReset();
         movementFxReset();
@@ -682,7 +684,12 @@ namespace extra2 {
         fighterSwapApply,
         fighterSwapBusy,
         fighterSwapGrid,
-        fighterSwapDrawPageOverlay
+        fighterSwapDrawPageOverlay,
+#if TM_E2_HAS_CHAR_LAB
+        fighterKitsInputOp
+#else
+        NULL
+#endif
     };
 
     // Training-only backing buffer for MenuDescNet inside the loaded Slot-2

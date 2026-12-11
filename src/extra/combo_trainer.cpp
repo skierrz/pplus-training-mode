@@ -1,4 +1,7 @@
 #include "extra/combo_trainer.h"
+#if !defined(TM_MODULE_EXTRA2) || defined(TM_MODULE_EXTRA_LAB) || defined(TM_MODULE_EXTRA_SCEN)
+#include "extra/fighter_kits.h"
+#endif
 
 #include <GX/GXTypes.h>
 #include <cstdio>
@@ -616,6 +619,9 @@ namespace extra {
                             warpGroundClean(refs[h], anc.x, anc.y, hmnDmg, hlr, true);
                         }
                     }
+#if !defined(TM_MODULE_EXTRA2) || defined(TM_MODULE_EXTRA_LAB) || defined(TM_MODULE_EXTRA_SCEN)
+                    fighterKitsNotifyAllReset();
+#endif
                 }
             }
 

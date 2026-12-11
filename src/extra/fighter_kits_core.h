@@ -11,10 +11,11 @@
 // mutable globals; compiles cleanly on both PowerPC (MWCC 4.2) and PC host.
 //
 // Covers:
-//   - 7 single-knob fighter overrides:
+//   - 8 single-knob fighter overrides:
 //       Bowser (0x0B) Fireball, Wario-Man (0x31) Waft, Zero Suit Samus (0x18)
 //       Flip Jump, Ike (0x22) Quick Draw Charge (with 0x11A auto-launch guard),
-//       Knuckles (0x2D) Glide, Meta Knight (0x16) Glide, Pit (0x17) Glide.
+//       Knuckles (0x2D) Glide, Meta Knight (0x16) Glide, Pit (0x17) Glide,
+//       Charizard (0x1D) Glide.
 //   - 5 flagship multi-knob fighter kits:
 //       Olimar (0x19) deterministic 4-Pikmin shuffle, Ice Climbers (0x0F/0x10)
 //       Nana state/offset/Hold Spot AI, Luigi (0x08) expanded Misfire & Cyclone,
@@ -33,6 +34,7 @@ namespace extra {
         kKitFtPit = 0x17,
         kKitFtZss = 0x18,
         kKitFtOlimar = 0x19,
+        kKitFtCharizard = 0x1D,
         kKitFtIke = 0x22,
         kKitFtKnuckles = 0x2D,
         kKitFtSnake = 0x2E,
@@ -69,13 +71,18 @@ namespace extra {
         kKitVarPitGlideFuel = 0x11000035, // LA-Float[53]
         kKitVarPitGlideUsed = 0x12000071, // LA-Bit[113]
 
-        // Ice Climbers (ButtonPresses.asm:260-304): Nana 5-frame delayed C-stick/LR link bit
-        // and co-op special status range (Squall Hammer / Belay).
+        // Charizard (FitPokeLizardon.pac @ 0x17FBC): common Flag_No_Glide & fighter glide bit.
+        kKitVarCommonNoGlide = 0x12000016,     // LA-Bit[22] (Flag_No_Glide)
+        kKitVarCharizardGlideUsed = 0x12000071, // LA-Bit[113]
+
+        // Ice Climbers (ButtonPresses.asm:260-304, FitPopo.pac): Nana 5-frame delayed
+        // C-stick/LR link bit and co-op special status range (Squall Hammer / Belay).
         kKitVarIcNanaLinkBit = 0x12000071, // LA-Bit[113] on Nana
         kKitStatusIcCoopFirst = 0x117,
-        kKitStatusIcCoopLast = 0x11C,
+        kKitStatusIcCoopLast = 0x11F,
 
-        // Luigi (FitLuigi.pac): Misfire counter, damage power, stored flag, Cyclone flags.
+        // Luigi (FitLuigi.pac): Wait reroll guard, Misfire counter, damage power, stored flag, Cyclone flags.
+        kKitVarLuigiWaitInit = 0x10000035,        // LA-Basic[53] (Wait rerolls LA-Basic[91] while 0)
         kKitVarLuigiMisfireCount = 0x1000005B,    // LA-Basic[91] (0..7; >=7 misfires)
         kKitVarLuigiMisfirePower = 0x1000005C,    // LA-Basic[92] (27/24/21/18/15)
         kKitVarLuigiMisfireStored = 0x12000071,   // LA-Bit[113]
@@ -228,10 +235,10 @@ namespace extra {
         kKitLuigiMisfireAt = 7
     };
 
-    // Compact POD configuration across all 7 single-knob overrides and 5 flagship kits.
+    // Compact POD configuration across all 8 single-knob overrides and 5 flagship kits.
     // All-zero state means Default / untouched for every fighter.
     struct FighterKitsConfig {
-        // 7 P+ 3.2.1b 1-liners
+        // 8 P+ 3.2.1b single-knob overrides
         u8 bowserFireball; // KitBowserFireball
         u8 warioManWaft;   // KitWarioManWaft
         u8 zssFlipJump;    // KitToggle
@@ -239,6 +246,7 @@ namespace extra {
         u8 knucklesGlide;  // KitToggle
         u8 mkGlide;        // KitToggle
         u8 pitGlide;       // KitToggle
+        u8 charizardGlide; // KitToggle
 
         // Flagship 1: Olimar (0x19)
         u8 olimarRandomizeOnReset; // 0 = Off, 1 = Shuffle 4-Pikmin lineup on resetEdge
@@ -262,7 +270,7 @@ namespace extra {
 
         // Flagship 5: Snake (0x2E)
         u8 snakeCypher; // KitSnakeCypher
-        u8 pad[3];
+        u8 pad[2];
     };
 
     // Per-frame fighter snapshot supplied by the runtime integration layer.
@@ -381,6 +389,7 @@ namespace extra {
             case kKitFtPit:
             case kKitFtZss:
             case kKitFtOlimar:
+            case kKitFtCharizard:
             case kKitFtIke:
             case kKitFtKnuckles:
             case kKitFtSnake:
@@ -491,8 +500,15 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
+    // True for Ice Climbers co-op special statuses (Squall Hammer 0x113 / Belay 0x114 & 0x117..0x11F).
+    static inline bool icStatusIsCoopSpecial(s16 status)
+    {
+        return status == game::kStatusSpecialS || status == game::kStatusSpecialHi
+               || (status >= kKitStatusIcCoopFirst && status <= kKitStatusIcCoopLast);
+    }
+
     // True when Nana must yield Hold Spot AI freeze so throws, grabs, hitstun,
-    // out-of-play transitions, Belay, and co-op specials never lock up.
+    // slips, command grabs, out-of-play transitions, Belay, and Squall never lock up.
     static inline bool icStatusYieldsHoldSpot(s16 status)
     {
         if (status < 0)
@@ -515,6 +531,10 @@ namespace extra {
         {
             return true;
         }
+        if (status >= game::kStatusSlip && status <= game::kStatusSlipStandB)
+        {
+            return true;
+        }
         if (status >= game::kStatusSwimDrown && status <= game::kStatusRebirth)
         {
             return true;
@@ -527,12 +547,15 @@ namespace extra {
         {
             return true;
         }
+        if (status >= 0xCC && status <= 0xFF)
+        {
+            return true;
+        }
         if (status == game::kStatusStandby || status == game::kStatusEntry)
         {
             return true;
         }
-        if (status == game::kStatusSpecialHi
-            || (status >= kKitStatusIcCoopFirst && status <= kKitStatusIcCoopLast))
+        if (icStatusIsCoopSpecial(status))
         {
             return true;
         }
@@ -608,7 +631,7 @@ namespace extra {
 
         switch (in.ftKind)
         {
-            // --- 7 verified P+ 3.2.1b 1-liners ---
+            // --- 8 verified P+ 3.2.1b single-knob overrides ---
             case kKitFtBowser:
             {
                 const u8 mode = kitClampChoice(cfg.bowserFireball, kBowserFireCount);
@@ -652,11 +675,13 @@ namespace extra {
                 if (mode == kIkeQdHoldableFull)
                 {
                     // Holdable Full avoids the 0x11A auto-launch trap by capping RA-Basic[11]
-                    // at 148 during charge (0x11A) and promoting to 150 + RA-Bit[34] on dash (0x11B).
-                    if (in.status == kKitStatusIkeQdHold)
+                    // at 148 during startup/hold (0x113 / 0x11A); fighter_kits.cpp promotes on the
+                    // exact B-release frame before FitIke.pac enters 0x11B, with 0x11B as backstop.
+                    if (in.status == game::kStatusSpecialS || in.status == kKitStatusIkeQdHold)
                     {
                         fighterKitAddRaBasic(plan, kKitVarIkeQdCharge, 148);
                         fighterKitAddRaBasic(plan, kKitVarIkeQdStep, 40);
+                        fighterKitAddRaBit(plan, kKitVarIkeQdFullFlag, false);
                     }
                     else if (in.status == kKitStatusIkeQdDash)
                     {
@@ -667,7 +692,8 @@ namespace extra {
                 }
                 else if (mode == kIkeQdInstantFull)
                 {
-                    if (in.status == kKitStatusIkeQdHold || in.status == kKitStatusIkeQdDash)
+                    if (in.status == game::kStatusSpecialS || in.status == kKitStatusIkeQdHold
+                        || in.status == kKitStatusIkeQdDash)
                     {
                         fighterKitAddRaBasic(plan, kKitVarIkeQdCharge, 150);
                         fighterKitAddRaBasic(plan, kKitVarIkeQdStep, 40);
@@ -691,6 +717,7 @@ namespace extra {
             {
                 if (kitClampChoice(cfg.mkGlide, kKitToggleCount) == kKitToggleOn)
                 {
+                    fighterKitAddLaBit(plan, kKitVarCommonNoGlide, false);
                     fighterKitAddLaBit(plan, kKitVarMkGlideUsed, false);
                 }
                 break;
@@ -701,7 +728,18 @@ namespace extra {
                 if (kitClampChoice(cfg.pitGlide, kKitToggleCount) == kKitToggleOn)
                 {
                     fighterKitAddLaFloat(plan, kKitVarPitGlideFuel, 75.0f);
+                    fighterKitAddLaBit(plan, kKitVarCommonNoGlide, false);
                     fighterKitAddLaBit(plan, kKitVarPitGlideUsed, false);
+                }
+                break;
+            }
+
+            case kKitFtCharizard:
+            {
+                if (kitClampChoice(cfg.charizardGlide, kKitToggleCount) == kKitToggleOn)
+                {
+                    fighterKitAddLaBit(plan, kKitVarCommonNoGlide, false);
+                    fighterKitAddLaBit(plan, kKitVarCharizardGlideUsed, false);
                 }
                 break;
             }
@@ -750,8 +788,7 @@ namespace extra {
                 }
                 if (nanaAi == kIcAiHoldSpot)
                 {
-                    const bool popoInCoop = (in.status == game::kStatusSpecialHi)
-                                            || (in.status >= kKitStatusIcCoopFirst && in.status <= kKitStatusIcCoopLast);
+                    const bool popoInCoop = icStatusIsCoopSpecial(in.status);
                     const bool partnerYields = (in.partnerOutOfPlay != 0) || (in.partnerHurtOrGrabbed != 0)
                                                || icStatusYieldsHoldSpot(in.partnerStatus);
                     if (!popoInCoop && !partnerYields)
@@ -809,6 +846,7 @@ namespace extra {
                     const s32 rolled = 4 + static_cast<s32>(kitPrngNext(prng) % 4u);
                     st.luigiLastRoll = static_cast<u8>(rolled);
                     plan.luigiRolledCount = static_cast<u8>(rolled);
+                    fighterKitAddLaBasic(plan, kKitVarLuigiWaitInit, 1);
                     fighterKitAddLaBasic(plan, kKitVarLuigiMisfireCount, rolled);
                     fighterKitAddLaBit(plan, kKitVarLuigiMisfireStored, false);
                 }

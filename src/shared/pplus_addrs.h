@@ -195,7 +195,8 @@ namespace addrs {
         static const u32 kCollSearchRenderDebug = 0x807597DCu;   // soCollisionSearchModuleImpl::renderDebug
         static const u32 kSoAreaSetup = 0x807AE3F8u;             // soAreaModuleImpl::setup
         static const u32 kFtManagerIsProcessTechnique = 0x80814D70u; // ftManager::isProcessTechnique
-        static const u32 kClearPattern = 0x808E01E4u;            // ftLogPatternModule::clearPattern
+        static const u32 kFighterStandby = 0x8083798Cu;              // Fighter::standby(bool)
+        static const u32 kClearPattern = 0x808E01E4u;                // ftLogPatternModule::clearPattern
         static const u32 kAiInputReset = 0x80905768u;            // aiInput::reset (clears aiAct/target/pos history)
         static const u32 kStMeleeCtorSite = 0x809435F0u;         // stMelee::__ct (stage creation RNG re-seed hook)
         static const u32 kOnStageFileLoadSite = 0x80949C20u;     // stLoaderStage::loadFile (substage/STEX pin hook)

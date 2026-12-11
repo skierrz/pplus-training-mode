@@ -1298,6 +1298,7 @@ namespace extra {
             coreDrillEnginesRepReset();
             floatPsResetTransient();
             pplusTechReset();
+            fighterKitsNotifyAllReset();
             if (!cpuLaunchedEdgeguard)
             {
                 cpu::optionsResetAll();

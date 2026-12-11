@@ -17,7 +17,7 @@ namespace tm {
 namespace extra {
     enum {
         kExtra2BridgeMagic = 0x544D4532u, // "TME2"
-        kExtra2BridgeVersion = 3u
+        kExtra2BridgeVersion = 4u
     };
 
     enum Extra2Query {
@@ -80,6 +80,7 @@ namespace extra {
         bool (*fighterSwapBusy)();
         u32 (*fighterSwapGrid)(u32 op, const main::MenuPad* pad);
         void (*drawPageOverlay)(u8 pageId, bool railMode);
+        u32 (*fighterKitsInputOp)(u32 op, int entryId);
     };
 
     // Exported from extra (called by extra2::attach / extra2::detach):
