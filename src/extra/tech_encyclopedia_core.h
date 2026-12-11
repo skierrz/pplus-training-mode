@@ -86,12 +86,12 @@ namespace extra {
         static const char kStrings[] =
             // 0: Wavedash
             "Wavedash\0"
-            "f1 air, 10f lag\0"
+            "Frame 1 air dodge, 10f lag\0"
             "Jump, then diagonal down + L or R\0"
             "Slide across ground with full actionability after 10f lag.\0"
             // 1: Ledgedash
             "Ledgedash\0"
-            "f3 drop, 31f inv\0"
+            "31f ledge invuln, 10f lag\0"
             "Tap back or down, double jump, waveland onstage\0"
             "Grabs 1-5 grant 31f invuln; land fast for actionable GALINT.\0"
             // 2: L-Cancel
@@ -103,7 +103,7 @@ namespace extra {
             "Powershield\0"
             "f1-2 (5f drop)\0"
             "Hard-press L or R right as the attack hits\0"
-            "Reflects projectiles at 0.76x and allows 5f shield-drop cancel.\0"
+            "Reflects projectiles on f1-2 and allows quick shield-drop cancel.\0"
             // 4: Crouch Cancel
             "Crouch Cancel\0"
             "Squat (2/3 KB)\0"
@@ -121,7 +121,7 @@ namespace extra {
             "Shifts your hurtbox each hitlag frame to escape multi-hits.\0"
             // 7: Shield Drop
             "Shield Drop\0"
-            "4f UCF notch\0"
+            "4f notch window\0"
             "Hold shield on a platform, roll stick to side notch\0"
             "Drops through platforms out of shield without spotdodging.\0"
             // 8: DACUS
@@ -161,7 +161,7 @@ namespace extra {
             "Bounces off foes for locks; needs 20f since last taunt.\0"
             // 15: AGT
             "AGT\0"
-            "Air dodge to Z\0"
+            "Airdodge to throw\0"
             "Airdodge while holding an item, then flick C-Stick or Z\0"
             "Cancels airdodge into a momentum boost and item throw.\0"
             // 16: Shine Jump Cancel (Fox, Falco, Wolf)
@@ -181,7 +181,7 @@ namespace extra {
             "Halts double-jump rise for ultra-low fast aerial pressure.\0"
             // 19: Aura Sphere Cancel (Lucario)
             "Aura Sphere Cancel\0"
-            "20f hit, f1-7\0"
+            "20f on-hit, 7f cancel\0"
             "Hit a normal, tap Neutral B, then tap L or R to cancel\0"
             "Lucario cancels normals on hit via Neutral B shield-cancel.\0"
             // 20: Wolf Flash Shorten (Wolf)
