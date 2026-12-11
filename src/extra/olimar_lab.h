@@ -17,6 +17,7 @@ namespace extra {
     void olimarLabAttach();
     void olimarLabSync();
     void olimarLabApplyFighter(Fighter* fighter, const soModuleEnumeration* m, int status, int playerNo, bool isCpu);
+    void olimarLabRequestShuffledLineup(int playerNo, const u8 lineup[4], const s8 maturity[4]);
     void olimarLabNoOlimarFrame();
     void olimarLabAction(u32 action, u32 dpadHeld, u32 dpadPressed);
     void olimarLabPrepareSwap();

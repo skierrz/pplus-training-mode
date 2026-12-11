@@ -36,6 +36,7 @@
 #include "extra/menu_descriptions.h"
 #include "extra/drill_pplus_tech_engines.h"
 #include "extra/drill_practice_driver.h"
+#include "extra/fighter_kits.h"
 #include "extra/fighter_mechanics.h"
 #include "extra/fighter_swap.h"
 #include "extra/hud_draw.h"

@@ -164,7 +164,7 @@ namespace main {
         // op 5 = cpu::scriptClaim, 6 = replayAttach, 7 = replayDetach,
         // 8 = replaySession, 9 = replayActive, 10 = replayIsLabCpu,
         // 11 = replayModalOpen, 12 = replayOnFighterInput, 13..15 = tms stream ops,
-        // 16 = fighterSwapGrid, 17..20 = trainingController ops.
+        // 16 = fighterSwapGrid, 17..20 = trainingController ops, 21..22 = fighterKitsInputOp.
         u32 (*backendHook)(u32 op, u32 arg, const void* ptr);
         // Replay pad stepping (dedicated slot so training pad paths do not
         // merge statically with replay takeover's savestate capture stack).
@@ -264,8 +264,17 @@ namespace main {
         kRngGanondorf,
         kRngIceClimbers,
         kRngOlimar,
+        kRngBowser,
+        kRngWarioMan,
+        kRngZss,
+        kRngIke,
+        kRngKnuckles,
+        kRngMetaKnight,
+        kRngPit,
+        kRngCharizard,
         kRngOlimarP1,
-        kRngFloatDjcP1
+        kRngFloatDjcP1,
+        kRngStartItem
     };
 
     // What the match module asks of the Stage Options code.
@@ -319,6 +328,15 @@ namespace main {
     bool extraOlimarRows();
     bool extraOlimarP1();
     bool extraFloatDjcP1();
+    bool extraBowserRows();
+    bool extraWarioManRows();
+    bool extraZssRows();
+    bool extraIkeRows();
+    bool extraKnucklesRows();
+    bool extraMetaKnightRows();
+    bool extraPitRows();
+    bool extraCharizardRows();
+    bool extraStartItemRows();
     void extraOlimarAction(u32 action, u32 dpadHeld, u32 dpadPressed);
     const char* extraSubmenuSummary(u8 targetPageId, char* buf, u32 cap);
     // The Main Menu row: any character the page has rows for.
@@ -468,6 +486,9 @@ namespace main {
     };
     // Returns 1 while grid stays open, 2 when confirmed in Solo mode (snap to Apply Swap), 0 closed.
     u32 extraFighterSwapGrid(u32 op, const MenuPad* pad);
+    // Training-only per-fighter input hooks (routed via backendHook ops 21-22 into extra2).
+    void extraIkeQdRelease(int entryId);
+    bool extraIcHoldSpot(int entryId);
     // True when either `extra` or `extra2` is resident inside `heapId`.
     bool extraUsesHeap(u32 heapId);
     // Training pause CPU damage guard (main/game/training_damage.cpp, linked in extra2).

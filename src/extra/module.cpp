@@ -526,6 +526,12 @@ namespace extra {
                        ? s_extra2->trainingControllerOp(op - 17u, arg)
                        : 0u;
         }
+        else if (op == 21u || op == 22u)
+        {
+            return (s_extra2 != NULL && s_extra2->fighterKitsInputOp != NULL)
+                       ? s_extra2->fighterKitsInputOp(op - 21u, static_cast<int>(arg))
+                       : 0u;
+        }
         return 0u;
     }
 

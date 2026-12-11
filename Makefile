@@ -207,8 +207,8 @@ EXTRA2_SHARED_CORE_SRCS := src/extra/combo_trainer.cpp src/extra/credits_modal.c
                            src/extra/menu_summaries.cpp src/extra/movement_fx.cpp \
                            src/extra/pplus_tech_tracker.cpp src/extra/stage_options.cpp \
                            src/extra/theme_ini.cpp src/extra/timing_meter.cpp
-EXTRA2_CHAR_LAB_SRCS    := src/extra/character_rng.cpp src/extra/fighter_mechanics.cpp \
-                           src/extra/olimar_lab.cpp
+EXTRA2_CHAR_LAB_SRCS    := src/extra/character_rng.cpp src/extra/fighter_kits.cpp \
+                           src/extra/fighter_mechanics.cpp src/extra/olimar_lab.cpp
 EXTRA2_CURATED_SRCS     := src/extra/curated_isolation.cpp src/extra/curated_menu.cpp \
                            src/extra/hud_draw_curated.cpp
 EXTRA2_LAB_CORE_SRCS    := src/extra/attack_editor.cpp src/extra/hud_draw_lab.cpp \

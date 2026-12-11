@@ -21,11 +21,13 @@
 #include <so/work/so_work_manage_module_impl.h>
 #include <sr/sr_common.h>
 
+#include "extra/fighter_kits.h"
 #include "extra/fighter_mechanics.h"
 #include "extra/fighter_mechanics_logic.h"
 #include "extra/fighter_swap.h"
 #include "extra/net_alloc.h"
 #include "extra/olimar_lab.h"
+#include "extra/start_item_core.h"
 #if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
 #include "extra/drill_practice_driver.h"
 #endif
@@ -156,72 +158,43 @@ namespace extra {
         return (active >= 0 && active < 4) ? static_cast<int>(entry->m_instances[active].m_kind) : -1;
     }
 
-    static bool hasLivePartner(const game::FighterRef& ref)
+    static bool hasPartnerInstance(const game::FighterRef& ref)
     {
-        if (ref.partner == NULL)
+        if (ref.partner != NULL && ref.partner != ref.fighter)
+        {
+            return true;
+        }
+        ftEntry* entry = extraEntry(ref.entryId);
+        if (!game::isRam(entry) || entry->m_entryId != ref.entryId)
         {
             return false;
         }
-        const soModuleEnumeration* pm = game::fighterModules(ref.partner);
-        if (pm == NULL)
-        {
-            return false;
-        }
-        int status = game::fighterStatus(pm);
-        return status >= 0 && status != game::kStatusDead && status != game::kStatusStandby;
+        Fighter* sub = entry->m_instances[1].m_fighter;
+        return static_cast<int>(entry->m_instances[1].m_kind) == kFtNana && game::isRam(sub) && sub != ref.fighter
+               && game::fighterModules(sub) != NULL;
     }
 
-    static bool matchesQuery(int call, int kind, bool livePartner)
+    static bool matchesQuery(int call, int kind, bool hasPartner)
     {
         if (call == main::kRngAny)
         {
-            return fighterHasMechanicsRow(kind) || (kind == kFtPopo && livePartner);
+            return fighterHasMechanicsRow(kind) || (kind == kFtPopo && hasPartner) || startItemFighterSupported(kind);
         }
         if (call == main::kRngIceClimbers)
         {
-            return kind == kFtPopo && livePartner;
+            return kind == kFtPopo && hasPartner;
+        }
+        if (call == main::kRngStartItem)
+        {
+            return startItemFighterSupported(kind);
         }
         static const u8 kKinds[] = {
             kFtPeach, kFtGameWatch, kFtLuigi, kFtSamus, kFtMewtwo, kFtLucario, kFtWario, kFtDonkeyKong,
-            kFtIvysaur, kFtRob, kFtLucas, kFtSquirtle, kFtSheik, kFtDedede, kFtSnake, kFtGanondorf, 0xFF, kFtOlimar
+            kFtIvysaur, kFtRob, kFtLucas, kFtSquirtle, kFtSheik, kFtDedede, kFtSnake, kFtGanondorf, 0xFF, kFtOlimar,
+            kFtBowser, kFtWarioMan, kFtZss, kFtIke, kFtKnuckles, kFtMetaKnight, kFtPit, kFtCharizard
         };
         int idx = call - main::kRngPeach;
         return idx >= 0 && idx < static_cast<int>(sizeof(kKinds)) && kind == static_cast<int>(kKinds[idx]);
-    }
-
-    // The next Judge is the chosen one. The one before is set to another
-    // number outside status 0x113: with both the same, 0x11AE0 draws twice and
-    // shows the draw. During 0x113, ft_gamewatch.rel 0x0B9D0 reads kJudgeBefore
-    // (copied from kJudgeNext on entry) for wnGameWatchPanel's visible digit,
-    // so leave kJudgeBefore untouched until the Judge ends.
-    static void applyJudge(const soModuleEnumeration* m, int status, int choice)
-    {
-        if (choice == main::kHammerDefault)
-        {
-            return;
-        }
-        soWorkManageModule* work = m->m_workManageModule;
-        work->setInt(choice - 1, kJudgeNext);
-        if (status != kStatusJudge)
-        {
-            work->setInt(choice % 9, kJudgeBefore);
-        }
-    }
-
-    // A misfire stored while charging still gives a normal side special
-    // under Always: the store's flag is left to the script.
-    static void applyMisfire(const soModuleEnumeration* m, int choice)
-    {
-        soWorkManageModule* work = m->m_workManageModule;
-        int count = work->getInt(kMisfireCount);
-        if (choice == main::kMisfireAlways && count < kMisfireAt)
-        {
-            work->setInt(kMisfireAt, kMisfireCount);
-        }
-        else if (choice == main::kMisfireNever && count >= kMisfireAt)
-        {
-            work->setInt(kMisfireAt - 1, kMisfireCount);
-        }
     }
 
 #ifdef __MWERKS__
@@ -483,6 +456,7 @@ namespace extra {
         s_draw = NULL;
         s_drawTried = false;
         fighterMechanicsAttach();
+        fighterKitsAttach();
     }
 
 #ifdef __MWERKS__
@@ -505,6 +479,7 @@ namespace extra {
 
     void characterRngPrepareSwap()
     {
+        fighterKitsPrepareSwap();
         fighterMechanicsPrepareSwap();
         restoreOdds(true);
         s_smashWas = main::kSmashDefault;
@@ -513,6 +488,7 @@ namespace extra {
     void characterRngDetach()
     {
         s_attached = false;
+        fighterKitsDetach();
         fighterMechanicsDetach();
         restoreOdds(false);
         // The item files stay loaded for every later match and mode: the
@@ -546,8 +522,6 @@ namespace extra {
         const main::CharacterRngSettings& s = main::settings().characterRng;
         int turnip = s.peachTurnip < main::kPeachTurnipCount ? s.peachTurnip : main::kTurnipDefault;
         int smash = s.peachSmash < main::kPeachSmashCount ? s.peachSmash : main::kSmashDefault;
-        int judge = s.gnwHammer < main::kGnwHammerCount ? s.gnwHammer : main::kHammerDefault;
-        int misfire = s.luigiMisfire < main::kLuigiMisfireCount ? s.luigiMisfire : main::kMisfireDefault;
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
 #if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
@@ -587,7 +561,7 @@ namespace extra {
                 }
                 continue;
             }
-            if (call != main::kRngApply && matchesQuery(call, kind, hasLivePartner(refs[i])))
+            if (call != main::kRngApply && matchesQuery(call, kind, hasPartnerInstance(refs[i])))
             {
                 matched = true;
             }
@@ -605,15 +579,7 @@ namespace extra {
                 continue;
             }
             int status = game::fighterStatus(m);
-            if (kind == kFtGameWatch)
-            {
-                applyJudge(m, status, judge);
-            }
-            else if (kind == kFtLuigi && misfire != main::kMisfireDefault)
-            {
-                applyMisfire(m, misfire);
-            }
-            else if (kind == kFtPeach)
+            if (kind == kFtPeach)
             {
                 applySmash(m, status, smash, s_smashWas);
                 applyOdds(refs[i].fighter, turnip);
@@ -621,6 +587,7 @@ namespace extra {
                 applyFace(m, status, turnip);
             }
             fighterMechanicsApplyFighter(refs[i].fighter, m, kind, status, refs[i].playerNo, refs[i].cpu);
+            fighterKitsApplyFighter(refs[i], m, kind, status);
         }
         if (call == main::kRngApply)
         {

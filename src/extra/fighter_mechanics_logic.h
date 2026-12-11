@@ -20,6 +20,7 @@ namespace extra {
         kFtLink = 0x02,
         kFtSamus = 0x03,
         kFtLuigi = 0x08,
+        kFtBowser = 0x0B,
         kFtPeach = 0x0C,
         kFtSheik = 0x0E,
         kFtPopo = 0x0F,
@@ -27,18 +28,25 @@ namespace extra {
         kFtGameWatch = 0x12,
         kFtGanondorf = 0x14,
         kFtWario = 0x15,
+        kFtMetaKnight = 0x16,
+        kFtPit = 0x17,
+        kFtZss = 0x18,
         kFtOlimar = 0x19,
         kFtLucas = 0x1A,
+        kFtDiddy = 0x1B,
+        kFtCharizard = 0x1D,
         kFtSquirtle = 0x1E,
         kFtIvysaur = 0x1F,
         kFtDedede = 0x20,
         kFtLucario = 0x21,
+        kFtIke = 0x22,
         kFtRob = 0x23,
         kFtMewtwo = 0x26,
         kFtRoy = 0x27,
         kFtWolf = 0x2C,
         kFtKnuckles = 0x2D,
-        kFtSnake = 0x2E
+        kFtSnake = 0x2E,
+        kFtWarioMan = 0x31
     };
 
     // P+ 3.2.1 fighter work variables (soWorkManageModule IDs) and status IDs.
@@ -209,14 +217,17 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
-    // True if `ftKind` has any row on the Character RNG / Fighter Mechanics page.
+    // True if `ftKind` has any row on the Character RNG / Fighter Mechanics / Kits page.
     static inline bool fighterHasMechanicsRow(int ftKind)
     {
-        static const u32 kLo = (1u << kFtDonkeyKong) | (1u << kFtSamus) | (1u << kFtLuigi) | (1u << kFtPeach)
-                               | (1u << kFtSheik) | (1u << kFtGameWatch) | (1u << kFtGanondorf) | (1u << kFtWario)
-                               | (1u << kFtOlimar) | (1u << kFtLucas) | (1u << kFtSquirtle) | (1u << kFtIvysaur);
-        static const u32 kHi = (1u << (kFtDedede - 32)) | (1u << (kFtLucario - 32)) | (1u << (kFtRob - 32))
-                               | (1u << (kFtMewtwo - 32)) | (1u << (kFtSnake - 32));
+        static const u32 kLo = (1u << kFtDonkeyKong) | (1u << kFtSamus) | (1u << kFtLuigi)
+                               | (1u << kFtBowser) | (1u << kFtPeach) | (1u << kFtSheik) | (1u << kFtGameWatch)
+                               | (1u << kFtGanondorf) | (1u << kFtWario) | (1u << kFtMetaKnight) | (1u << kFtPit)
+                               | (1u << kFtZss) | (1u << kFtOlimar) | (1u << kFtLucas)
+                               | (1u << kFtCharizard) | (1u << kFtSquirtle) | (1u << kFtIvysaur);
+        static const u32 kHi = (1u << (kFtDedede - 32)) | (1u << (kFtLucario - 32)) | (1u << (kFtIke - 32))
+                               | (1u << (kFtRob - 32)) | (1u << (kFtMewtwo - 32)) | (1u << (kFtKnuckles - 32))
+                               | (1u << (kFtSnake - 32)) | (1u << (kFtWarioMan - 32));
         if (ftKind < 0 || ftKind >= 64)
         {
             return false;
@@ -325,8 +336,6 @@ namespace extra {
             MR(kFtSheik, sheikNeedles, main::kSheikNeedlesCount, kOpFlag, kVarSheikNeedlesFull, 0, 1, 0, 0),
             MR(kFtDedede, dededeWaddle, main::kDededeWaddleCount, kOpInt, kVarDededeWaddleCd, kSkip, 0, 0, 0),
             MR(kFtSnake, snakeTranq, main::kMechToggleCount, kOpInt, kVarSnakeTranq, 0, 0, 0, 0),
-            MR(kFtSnake, snakeCypher, main::kMechToggleCount, kOpFloat, kVarSnakeCypherUses, 0, 0, 0, 0),
-            MR(kFtSnake, snakeCypher, main::kMechToggleCount, kOpFlag, kVarSnakeCypherUsed, 0, 0, 0, 0),
             MR(kFtGanondorf, ganonFloat, main::kMechToggleCount, kOpInt, kVarGanonFloatCount, 0, 0, 0, 0)
         };
 #undef MR
