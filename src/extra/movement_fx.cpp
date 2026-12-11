@@ -5,6 +5,7 @@
 #include <mt/mt_vector.h>
 #include <string.h>
 
+#include "extra/anti_crutch.h"
 #include "extra/drill_frame_snapshot.h"
 #include "extra/net_alloc.h"
 #include "extra/movement_fx_core.h"
@@ -206,7 +207,7 @@ namespace extra {
                 in.events[k].flags = t->events[k].flags;
             }
             u8 cue = stepMovementFx(net->slots[p], in);
-            if (cue != kMovementFxNone)
+            if (cue != kMovementFxNone && antiCrutchCurrentFlags().showOverlay)
             {
                 spawnCueEffect(*net, ss, p, cue, f);
             }

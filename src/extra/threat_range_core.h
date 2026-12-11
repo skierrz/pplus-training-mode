@@ -220,13 +220,15 @@ namespace extra {
             z.box.maxY = midY + burstRad;
         }
 
-        // 3. Anti-Air Zone: elevated circle covering rising jump + aerial intercept.
+        // 3. Anti-Air Zone: elevated circle covering rising short-hop / anti-air intercept
+        // without soaring past top platforms or clipping viewport headers.
         {
             ThreatZoneDesc& z = out.antiAir;
+            const float effJumpH = math::minf(jumpH, 34.0f);
             const float fwdOff = airSpd * 4.5f + aReach * 0.45f;
             const float cx = phys.x + lr * fwdOff;
-            const float cy = phys.y + bodyH * 0.65f + jumpH * 0.62f;
-            const float rad = math::clampf(math::maxf(aReach, jumpH * 0.44f), 6.0f, 45.0f);
+            const float cy = phys.y + bodyH * 0.65f + effJumpH * 0.38f;
+            const float rad = math::clampf(math::maxf(aReach * 0.90f, effJumpH * 0.36f), 6.0f, 16.0f);
             z.kind = kThreatAntiAir;
             z.shape = kThreatShapeCircle;
             z.valid = 1u;
@@ -522,7 +524,10 @@ namespace extra {
 
         if (cfg.preset == kTrigLedgeTrap)
         {
-            if (in.hasLedge != 0u)
+            if (in.hasLedge != 0u && math::inCoordRange(in.ledgeX) && math::inCoordRange(in.ledgeY)
+                && math::inCoordRange(in.playerX) && math::inCoordRange(in.playerY)
+                && math::absf(in.cpuPhys.x - in.ledgeX) <= 55.0f
+                && math::absf(in.cpuPhys.y - in.ledgeY) <= 24.0f)
             {
                 const float lDir = in.ledgeDir < 0.0f ? -1.0f : 1.0f;
                 const float inward = (in.playerX - in.ledgeX) * lDir;

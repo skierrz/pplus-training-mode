@@ -6,6 +6,7 @@
 #include <so/work/so_work_manage_module_impl.h>
 #include <string.h>
 
+#include "extra/anti_crutch.h"
 #include "extra/drill_frame_snapshot.h"
 #include "extra/fighter_tech_eval.h"
 #include "extra/menu_descriptions.h"
@@ -436,15 +437,24 @@ namespace extra {
                 TechSlotStats& stats = netSlots(*net)[t->playerNo];
                 stats.ftKind = static_cast<u8>(ftKind);
                 stats.lastFrame = f;
-                if (ev.grade != kFtTechGradeRed)
+                bool passed = (ev.grade != kFtTechGradeRed);
+                if (passed)
                 {
                     stats.successes++;
                 }
-                if (postTechOsd && !(missesOnly && ev.grade == kFtTechGradeEmerald))
+                if (postTechOsd)
                 {
-                    osd::post(t->playerNo, osd::kIdPPlusTech, gradeToOsdColor(ev.grade), "%s\n%s",
-                              ev.title, ev.detail);
-                    stats.osdPosted++;
+                    if (!t->cpu)
+                    {
+                        antiCrutchNotifyRep(passed);
+                    }
+                    if (antiCrutchCurrentFlags().showOsd
+                        && !(missesOnly && ev.grade == kFtTechGradeEmerald))
+                    {
+                        osd::post(t->playerNo, osd::kIdPPlusTech, gradeToOsdColor(ev.grade), "%s\n%s",
+                                  ev.title, ev.detail);
+                        stats.osdPosted++;
+                    }
                 }
             }
         }
