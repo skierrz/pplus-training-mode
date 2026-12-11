@@ -57,6 +57,10 @@ namespace extra {
             {
                 idx = 12;
             }
+            else if (activeDrill == drills::kDrillCharTraining)
+            {
+                idx = 10;
+            }
             else
             {
                 idx = 0;

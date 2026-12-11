@@ -12,6 +12,7 @@
 #define TM_E2_HAS_CHAR_LAB 1
 #define TM_E2_HAS_SCEN 0
 #define TM_E2_HAS_DRILLS 0
+#define TM_E2_HAS_CHAR 0
 #define TM_E2_KIND iface::kKindExtraLab
 #define TM_E2_MOD_ID (TM_STUB_MODULE_ID + 5)
 #define TM_E2_TAG "extra_lab"
@@ -20,6 +21,7 @@
 #define TM_E2_HAS_CHAR_LAB 1
 #define TM_E2_HAS_SCEN 1
 #define TM_E2_HAS_DRILLS 0
+#define TM_E2_HAS_CHAR 0
 #define TM_E2_KIND iface::kKindExtraScen
 #define TM_E2_MOD_ID (TM_STUB_MODULE_ID + 6)
 #define TM_E2_TAG "extra_scen"
@@ -28,14 +30,24 @@
 #define TM_E2_HAS_CHAR_LAB 0
 #define TM_E2_HAS_SCEN 0
 #define TM_E2_HAS_DRILLS 1
+#define TM_E2_HAS_CHAR 0
 #define TM_E2_KIND iface::kKindExtraDrills
 #define TM_E2_MOD_ID (TM_STUB_MODULE_ID + 7)
 #define TM_E2_TAG "extra_drills"
+#elif defined(TM_MODULE_EXTRA_CHAR)
+#define TM_E2_HAS_LAB 0
+#define TM_E2_HAS_CHAR_LAB 0
+#define TM_E2_HAS_SCEN 0
+#define TM_E2_HAS_DRILLS 0
+#define TM_E2_HAS_CHAR 1
+#define TM_E2_KIND iface::kKindExtraChar
+#define TM_E2_MOD_ID (TM_STUB_MODULE_ID + 8)
+#define TM_E2_TAG "extra_char"
 #else
-#error "extra2/module.cpp requires TM_MODULE_EXTRA_LAB, TM_MODULE_EXTRA_SCEN, or TM_MODULE_EXTRA_DRILLS"
+#error "extra2/module.cpp requires TM_MODULE_EXTRA_LAB, TM_MODULE_EXTRA_SCEN, TM_MODULE_EXTRA_DRILLS, or TM_MODULE_EXTRA_CHAR"
 #endif
 
-#define TM_E2_HAS_CURATED (TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS)
+#define TM_E2_HAS_CURATED (TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS || TM_E2_HAS_CHAR)
 
 #include "extra/combo_trainer.h"
 #include "extra/credits_modal.h"
@@ -82,6 +94,10 @@
 #include "main/ui/suggested_osds.h"
 #include "shared/drill_session.h"
 #endif
+#if TM_E2_HAS_CHAR
+#include "extra/char_training.h"
+#include "extra/olimar_lab.h"
+#endif
 #include "main/extra.h"
 #include "main/game/code_menu.h"
 #include "main/game/overlays.h"
@@ -100,10 +116,11 @@
 #include "shared/log.h"
 #include "shared/version.h"
 
-// Training mode-family Slot-2 module compiled into three packed modules:
+// Training mode-family Slot-2 module compiled into four packed modules:
 //   extra_lab    ("XLAB", ID 21586): General Training Lab
 //   extra_scen   ("XSCN", ID 21587): Curated Scenarios (1..10)
 //   extra_drills ("XDRL", ID 21588): Curated Skill Drills, BTT, Item Training
+//   extra_char   ("XCHR", ID 21589): Character Training (per-fighter drills)
 // Exactly one loads at scMelee::start in PokemonResource right after `extra`
 // (AssistFigureResource fallback on custom modpacks) and unloads strictly LIFO.
 namespace tm {
@@ -120,7 +137,10 @@ namespace extra2 {
 #if TM_E2_HAS_DRILLS
         drillPracticeApplyHudVisibility(match);
 #endif
-#if !TM_E2_HAS_SCEN && !TM_E2_HAS_DRILLS
+#if TM_E2_HAS_CHAR
+        charTrainingOnRender(match);
+#endif
+#if !TM_E2_HAS_SCEN && !TM_E2_HAS_DRILLS && !TM_E2_HAS_CHAR
         (void)match;
 #endif
     }
@@ -137,6 +157,8 @@ namespace extra2 {
 #endif
 #if TM_E2_HAS_SCEN
         bool drawScen = liveTrain && scenarioPresetsWantsDraw(match);
+#elif TM_E2_HAS_CHAR
+        bool drawScen = liveTrain && charTrainingWantsDraw(match);
 #else
         (void)match;
         bool drawScen = false;
@@ -186,6 +208,12 @@ namespace extra2 {
                 scenarioPresetsDraw(match);
             }
 #endif
+#if TM_E2_HAS_CHAR
+            if (liveTrain && charTrainingWantsDraw(match))
+            {
+                charTrainingDraw(match);
+            }
+#endif
 #if TM_E2_HAS_DRILLS
             if (liveTrain && breakTargetsActive())
             {
@@ -228,6 +256,9 @@ namespace extra2 {
 #if TM_E2_HAS_DRILLS
         breakTargetsFrame();
 #endif
+#if TM_E2_HAS_CHAR
+        charTrainingFrame();
+#endif
     }
 
     static void onComboReset()
@@ -247,6 +278,9 @@ namespace extra2 {
         timingMeterReset();
 #if TM_E2_HAS_DRILLS
         breakTargetsReset();
+#endif
+#if TM_E2_HAS_CHAR
+        charTrainingReset();
 #endif
     }
 
@@ -312,6 +346,17 @@ namespace extra2 {
             bits |= 8u;
         }
         return bits;
+#elif TM_E2_HAS_CHAR
+        if (pads != NULL)
+        {
+            return charTrainingHook(phase, pads);
+        }
+        u32 bits = charTrainingHook(phase, pads);
+        if (main::settings().stageOptions.ledgeGrabBox != 0u)
+        {
+            bits |= 8u;
+        }
+        return bits;
 #else
         (void)phase;
         if (pads != NULL)
@@ -322,11 +367,13 @@ namespace extra2 {
 #endif
     }
 
-#if TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS
+#if TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS || TM_E2_HAS_CHAR
     static bool onCpuStep(const cpu::Owner& who, const cpu::View& v, Fighter* f, cpu::Frame& out, u32 lastButtons)
     {
 #if TM_E2_HAS_DRILLS
         return drillPracticeCpuStep(who, v, f, out, lastButtons);
+#elif TM_E2_HAS_CHAR
+        return charTrainingCpuStep(who, v, f, out, lastButtons);
 #else
         return scenarioPresetsCpuStep(who, v, f, out, lastButtons);
 #endif
@@ -338,6 +385,9 @@ namespace extra2 {
     {
 #if TM_E2_HAS_SCEN
         scenarioPresetsSavedView(out);
+#endif
+#if TM_E2_HAS_CHAR
+        charTrainingSavedView(out);
 #endif
         curatedIsolationSavedView(out);
     }
@@ -355,6 +405,9 @@ namespace extra2 {
             breakTargetsPrepareSwap();
             itemTrainingPrepareSwap();
             drillPracticeReset();
+#endif
+#if TM_E2_HAS_CHAR
+            charTrainingPrepareSwap();
 #endif
             comboTrainerReset();
             techTrackerReset();
@@ -394,6 +447,13 @@ namespace extra2 {
                 breakTargetsOnStageLayoutChanged();
             }
         }
+#elif TM_E2_HAS_CHAR
+        else if (op == kE2PostSwapDone)
+        {
+            (void)argA;
+            (void)argB;
+            charTrainingOnFighterSwap();
+        }
 #else
         (void)argA;
         (void)argB;
@@ -414,6 +474,19 @@ namespace extra2 {
         if (q == kE2DrillHudId)
         {
             return static_cast<u32>(drillHudActiveId());
+        }
+#elif TM_E2_HAS_CHAR
+        if (q == kE2CpuInStandby)
+        {
+            return charTrainingCpuInStandby() ? 1u : 0u;
+        }
+        if (q == kE2ScenarioWantsDraw && arg != NULL)
+        {
+            return charTrainingWantsDraw(*static_cast<const game::MatchState*>(arg)) ? 1u : 0u;
+        }
+        if (q == kE2ScenarioPlateRows && arg != NULL)
+        {
+            return static_cast<u32>(charTrainingPlateRows(*static_cast<const game::MatchState*>(arg)));
         }
 #endif
 #if TM_E2_HAS_SCEN
@@ -463,7 +536,7 @@ namespace extra2 {
     }
 #endif
 
-#if TM_E2_HAS_LAB
+#if TM_E2_HAS_LAB || TM_E2_HAS_CHAR
     static void onLabScenarioCall(int call)
     {
         if (call == main::kScenarioComboReposition)
@@ -621,7 +694,7 @@ namespace extra2 {
         onComboReset,
         onTimingAndPracticeDraw,
         onDrillHook,
-#if TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS
+#if TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS || TM_E2_HAS_CHAR
         onCpuStep,
 #else
         NULL,
@@ -654,7 +727,7 @@ namespace extra2 {
 #else
         onLabScenarioCall,
 #endif
-#if TM_E2_HAS_CHAR_LAB
+#if TM_E2_HAS_CHAR_LAB || TM_E2_HAS_CHAR
         olimarLabAction,
 #else
         NULL,
@@ -723,18 +796,22 @@ namespace extra2 {
         movementFxAttach();
         themeIniAttach();
         timingMeterAttach();
+        fighterSwapAttach();
 #if TM_E2_HAS_DRILLS
         itemTrainingAttach();
         drillPracticeAttach();
         drillHudAttach();
         breakTargetsAttach();
 #endif
+#if TM_E2_HAS_CHAR
+        olimarLabAttach();
+        charTrainingAttach();
+#endif
         creditsModalAttach();
 #if TM_E2_HAS_LAB
         studyToolsAttach();
 #endif
         ui::settingsModalAttach();
-        fighterSwapAttach();
         game::codeMenuMatchAttach();
         if (!registerExtra2(&kBridge))
         {
@@ -748,7 +825,6 @@ namespace extra2 {
     static void detach()
     {
         registerExtra2(NULL);
-        fighterSwapDetach();
         game::trainingControllerRestore();
         game::trainingDamageRestore();
         game::codeMenuMatchDetach();
@@ -762,6 +838,11 @@ namespace extra2 {
         drillPracticeDetach();
         itemTrainingDetach();
 #endif
+#if TM_E2_HAS_CHAR
+        charTrainingDetach();
+        olimarLabDetach();
+#endif
+        fighterSwapDetach();
         timingMeterDetach();
 #if TM_E2_HAS_LAB
         tmsStreamerDetach();

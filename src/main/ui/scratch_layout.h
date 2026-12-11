@@ -41,7 +41,8 @@ namespace ui {
         kCtrlAdvScratchOffset = 136,          // [136]     Controls: Frame Advance Button UI order (L/R/Z/X/Y)
         kCtrlRewindScratchOffset = 137,          // [137]     Controls: Frame Rewind Button UI order (Off/L/R/Z/X/Y)
         kRecTakeoverScratchOffset = 138,      // [138]     Recording: Cancel on Input UI order (Off/Player/CPU)
-        kScratchBytes = 144
+        kCharTrainScratchOffset = 139,        // [139..146] Character Training active drill knobs (8 B)
+        kScratchBytes = 148
     };
 
     TM_STATIC_ASSERT(kFighterSwapScratchOffsetBase >= kFrameEditCopyScratchOffset + 24,
@@ -66,5 +67,7 @@ namespace ui {
                      tm_scratch_rec_slots_fit);
     TM_STATIC_ASSERT(kRecTakeoverScratchOffset + 1 <= kScratchBytes,
                      tm_scratch_replay_slots_fit);
+    TM_STATIC_ASSERT(kCharTrainScratchOffset + 8 <= kScratchBytes,
+                     tm_scratch_char_train_slots_fit);
 }
 }

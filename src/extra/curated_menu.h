@@ -45,7 +45,8 @@ namespace extra {
         kCurModeGrabDefense = 16,
         kCurModeFootstool = 17,
         kCurModeItemTraining = 18,
-        kCurModeCount = 19
+        kCurModeCharTraining = 19,
+        kCurModeCount = 20
     };
 
     // Tight per-mode allowed OSD bitmasks (Combo Summary bit 16 excluded everywhere).
@@ -73,6 +74,13 @@ namespace extra {
         kOsdMaskItemTraining =
             ui::kSugItemThrow | ui::kSugWavedash | ui::kSugLCancel | ui::kSugFastfall
             | ui::kSugActOoLag | ui::kSugActOoAirborne | ui::kSugTechTracker,
+        kOsdMaskCharTrainingSolo =
+            ui::kSugTechTracker | ui::kSugWavedash | ui::kSugLCancel | ui::kSugLedgedashInfo
+            | ui::kSugFastfall | ui::kSugActOoLag | ui::kSugActOoAirborne | ui::kSugItemThrow
+            | ui::kSugRar | ui::kSugBReverse,
+        kOsdMaskCharTraining2p =
+            kOsdMaskCharTrainingSolo | ui::kSugFrameAdvantage | ui::kSugFrameAdvantageHit
+            | ui::kSugActOos | ui::kSugActOoHitstun | ui::kSugSdi | ui::kSugLockoutTimers,
         kOsdMaskTechchase =
             ui::kSugLockoutTimers | ui::kSugDashback | ui::kSugWavedash | ui::kSugLCancel
             | ui::kSugActOoLag | ui::kSugFrameAdvantageHit | ui::kSugJumpCancel | ui::kSugRar
@@ -115,6 +123,10 @@ namespace extra {
         void (*onResetSettings)(); // 2-tap Reset <Mode> Settings (keeps Home Lab & PBs)
         void (*onPsMoveChanged)(); // Powershield CPU Movement scratch change
         bool (*isCanonicalCpuLoaded)(); // optional: true if live CPU matches canonical preset
+        // Optional dynamic Tab-0 provider (used by Character Training in extra_char).
+        u8 (*populateCustomMain)(ui::Option* outOpts, u8 maxOpts, const char** outTabLabel, const char** outPageTitle);
+        const char* (*customMainDesc)(u8 row); // 0xFF = Left Rail Tab-0 description; else Tab-0 row index
+        bool (*customIsSolo)();                // true when active fighter drill is 1P Solo (CPU Standby)
     };
 
     // Installs a bespoke 4-tab curated menu for any CuratedModeId (1..kCurModeCount-1).

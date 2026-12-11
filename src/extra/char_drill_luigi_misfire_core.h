@@ -537,11 +537,14 @@ namespace extra {
                 return true;
             }
             // Misfire Fired: subaction 0x1D3 OR LA-Basic[91] >= 7 with LA-Bit[113] == 0.
+            // FitLuigi.pac SubMain 0x1D3 immediately resets LA-Basic[92] = 27 on frame 0
+            // of 0x118, so report the pre-launch st.setupPower tier instead of post-reset 27%.
             if (in.motionKind == kLuigiSubMisfire || isPrimedNow || st.sawPrimeFlash != 0u)
             {
                 s32 baseF = st.primeFrame != kCharNoFrame ? st.primeFrame : in.frame;
                 s16 rf = static_cast<s16>(math::clampi(in.frame - baseF, 0, 999));
-                luigiCommitOutcome(st, kLuigiOutMisfireFired, rf, powerPct, counterU8, act);
+                const u8 firedPower = st.setupPower > 0 ? static_cast<u8>(st.setupPower) : powerPct;
+                luigiCommitOutcome(st, kLuigiOutMisfireFired, rf, firedPower, counterU8, act);
                 st.prevButtons = in.buttons;
                 st.prevLaBit113 = in.laBit113;
                 return true;

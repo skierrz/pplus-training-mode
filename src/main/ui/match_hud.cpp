@@ -200,10 +200,11 @@ namespace ui {
         const drills::Session* ds = drills::sessionIn(main::services().settings());
         if (ds != NULL)
         {
-            // Focused Tech Practice drills (1..5 + Footstool + Item Training). Leave normal
+            // Focused Tech Practice & Character Training drills. Leave normal
             // Training Lab (0) and Break the Targets! (17) countdown intact.
             if ((ds->drill >= drills::kDrillLedgedash && ds->drill <= drills::kDrillPowershield)
-                || ds->drill == drills::kDrillFootstool || ds->drill == drills::kDrillItemTraining)
+                || ds->drill == drills::kDrillFootstool || ds->drill == drills::kDrillItemTraining
+                || ds->drill == drills::kDrillCharTraining)
             {
                 return true;
             }

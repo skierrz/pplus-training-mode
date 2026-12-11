@@ -16,7 +16,7 @@ namespace ui {
         TM_STATIC_ASSERT(drills::kDrillTechchaseEscape == 12, tm_sug_drill_techchase_12);
         TM_STATIC_ASSERT(drills::kDrillRecoverySweetspot == 13, tm_sug_drill_recovery_13);
         TM_STATIC_ASSERT(drills::kDrillFloorhug == 14, tm_sug_drill_floorhug_14);
-        TM_STATIC_ASSERT(drills::kDrillIdCount == 20, tm_sug_drill_count_20);
+        TM_STATIC_ASSERT(drills::kDrillIdCount == 21, tm_sug_drill_count_21);
         if (activeDrill == drills::kDrillFloatDjc)
         {
             return kSugActOoLag | kSugActOoAirborne;
@@ -24,6 +24,10 @@ namespace ui {
         if (activeDrill == drills::kDrillItemTraining)
         {
             return kSugItemThrow;
+        }
+        if (activeDrill == drills::kDrillCharTraining)
+        {
+            return kSugTechTracker;
         }
         return 0u;
     }
@@ -70,6 +74,10 @@ namespace ui {
         if (activeDrill == drills::kDrillItemTraining)
         {
             return 15; // unused slot 15 (drill 16 was permanently reserved for kTechBestSlot)
+        }
+        if (activeDrill == drills::kDrillCharTraining)
+        {
+            return 14; // reuses legacy kDrillSnakeRecovery slot 14 (no Settings ABI change)
         }
         if (activeScenario >= 1 && activeScenario <= main::kDrillOsdScenarioCount)
         {
@@ -266,13 +274,15 @@ namespace ui {
                 {
                     u32 sug = i == 15
                                   ? suggestedOsdMaskForDrill(drills::kDrillItemTraining)
-                                  : (i < main::kDrillOsdDrillCount
-                                         ? suggestedOsdMaskForDrill(static_cast<u8>(i + 1))
-                                         : (i < main::kDrillOsdDrillCount + main::kDrillOsdScenarioCount
-                                                ? suggestedOsdMaskForScenario(static_cast<u8>(i - main::kDrillOsdDrillCount + 1))
-                                                : (i == main::kDrillOsdDrillCount + main::kDrillOsdScenarioCount
-                                                       ? suggestedOsdMaskForDrill(drills::kDrillFootstool)
-                                                       : 0u)));
+                                  : (i == 14
+                                         ? suggestedOsdMaskForDrill(drills::kDrillCharTraining)
+                                         : (i < main::kDrillOsdDrillCount
+                                                ? suggestedOsdMaskForDrill(static_cast<u8>(i + 1))
+                                                : (i < main::kDrillOsdDrillCount + main::kDrillOsdScenarioCount
+                                                       ? suggestedOsdMaskForScenario(static_cast<u8>(i - main::kDrillOsdDrillCount + 1))
+                                                       : (i == main::kDrillOsdDrillCount + main::kDrillOsdScenarioCount
+                                                              ? suggestedOsdMaskForDrill(drills::kDrillFootstool)
+                                                              : 0u))));
                     if ((sug & b) == 0u)
                     {
                         s.drillOsds.slots[i].mutedMask &= ~b;

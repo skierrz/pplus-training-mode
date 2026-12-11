@@ -209,11 +209,11 @@ namespace extra {
         switch (st.lastOutcome)
         {
         case kBombOutSelfHitRefresh:
-            snprintf(val0, sizeof(val0), "Bomb Refresh!");
+            snprintf(val0, sizeof(val0), "Refreshed!");
             g0 = kCharGradeEmerald;
             break;
         case kBombOutSelfHitRecover:
-            snprintf(val0, sizeof(val0), "Bomb Self-Hit");
+            snprintf(val0, sizeof(val0), "Self-Hit!");
             g0 = kCharGradeEmerald;
             break;
         case kBombOutTetherRecover:
@@ -236,12 +236,12 @@ namespace extra {
         if (st.peakAgtChain > 0u)
         {
             const int pct = bombAgtDecayPct(static_cast<int>(st.peakAgtChain));
-            snprintf(val1, sizeof(val1), "0.9^%u (%d%%)", static_cast<unsigned>(st.peakAgtChain), pct);
+            snprintf(val1, sizeof(val1), "%d%% (x%u)", pct, static_cast<unsigned>(st.peakAgtChain));
             g1 = st.peakAgtChain <= 2u ? static_cast<u8>(kCharGradeEmerald) : static_cast<u8>(kCharGradeGold);
         }
         else
         {
-            snprintf(val1, sizeof(val1), "None (100%%)");
+            snprintf(val1, sizeof(val1), "None");
             g1 = kCharGradeNeutral;
         }
 
