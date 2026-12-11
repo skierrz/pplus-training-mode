@@ -59,7 +59,7 @@ the playback must not be taken over or end before it.
 menu: the Stage & Cast page through the lab menu itself (three downs below
 Peach Float must not move the cursor: Luigi Misfire and G&W Judge are hidden
 when inactive without a Luigi or a Game & Watch): open the lab menu, down to
-Stage & Cast, A, down past Fighter Swap and Show Inactive to Peach Turnip
+Stage & Cast, A, down past Fighter Swap and Start Holding Item to Peach Turnip
 (visible row 2 on FD), set Stitch Face Turnip and Peach F-Smash to Frying Pan
 with the stick; then a pull and a smash must give them. Screenshot
 `rng-menu.png`. Last, the match is left: the log must show the parameter was

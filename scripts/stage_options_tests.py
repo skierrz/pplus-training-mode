@@ -287,12 +287,11 @@ def test_luigis_mansion(t):
     e.press(0, ["START"])
     e.wait_for("lab menu open", lambda: "lab: menu opened" in e.log_text()[pos:], 60)
     # Rail starts on Lab (cat 0): Down x5 -> Stage & Cast (cat 5), A enters pane.
-    # On Luigi's Mansion (Mario/Fox), visible rows are 0 (Fighter Swap), 1 (Show Inactive), 3 (Platforms).
+    # On Luigi's Mansion (Mario/Fox), visible rows are 0 (Fighter Swap) and 1 (Platforms).
     for _ in range(5):
         e.press(0, [], stick=LT.DOWN, frames=2, after=4)
     e.press(0, ["A"], frames=2, after=6)
-    for _ in range(2):
-        e.press(0, [], stick=LT.DOWN, frames=2, after=4)
+    e.press(0, [], stick=LT.DOWN, frames=2, after=4)
     e.press(0, [], stick=LT.RIGHT, frames=2, after=4)  # Platforms: Cycle -> Freeze (1)
     e.press(0, [], stick=LT.RIGHT, frames=2, after=4)  # Freeze -> Split (2)
     e.press(0, ["START"], frames=2, after=6)

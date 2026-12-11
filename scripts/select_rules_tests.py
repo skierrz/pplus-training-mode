@@ -80,17 +80,32 @@ def _run_all(emu, results, failures):
     grid0 = nav.css_grid(emu)
     _check(len(grid0) == 43, results, failures, "boot-2p-grid", f"len={len(grid0)}")
 
-    # 2. L-Cancel (Tech & Arcade row 0, drill 3): stays 2P unrestricted, NO rebuild.
-    _arm_row(emu, "Tech & Arcade", 0, expect_rebuild=False)
+    # 2. Footstool (Tech & Arcade row 5, drill 18): stays 2P unrestricted, NO rebuild.
+    _arm_row(emu, "Tech & Arcade", 5, expect_rebuild=False)
     rule = nav.select_rule(emu)
     p1, cpu = nav.css_area(emu, 0), nav.css_area(emu, 1)
     _check(
         rule is None and p1 is not None and cpu is not None and p1["kind"] == 1 and cpu["kind"] == 2
         and len(nav.css_grid(emu)) == 43,
-        results, failures, "lcancel-stays-2p",
+        results, failures, "footstool-stays-2p",
         f"rule={rule} p1={p1 and p1['kind']} cpu={cpu and cpu['kind']} grid={len(nav.css_grid(emu))}",
     )
     # L+R reopens Boot Menu cleanly (B on CSS stays 100% native Brawl).
+    n_lr = DT.count(emu, r"\] drills: list opened \(L\+R\)")
+    emu.press(0, ["L", "R"], frames=4, after=10)
+    DT.wait_count(emu, "L+R to reopen Boot Menu from Footstool CSS", r"\] drills: list opened \(L\+R\)", n_lr + 1, 120)
+    emu.advance(8)
+
+    # 2b. L-Cancel (Tech & Arcade row 0, drill 3): 1P Solo CSS (rebuilds to 1 area, 43 icons).
+    _arm_row(emu, "Tech & Arcade", 0, expect_rebuild=True)
+    rule = nav.select_rule(emu)
+    p1, cpu = nav.css_area(emu, 0), nav.css_area(emu, 1)
+    _check(
+        rule is not None and rule["drill"] == 3 and rule["areas"] == 1 and rule["locked"] == 0
+        and len(nav.css_grid(emu)) == 43 and p1 is not None and cpu is None,
+        results, failures, "lcancel-solo-43-grid",
+        f"rule={rule} grid={len(nav.css_grid(emu))} cpu={cpu}",
+    )
     n_lr = DT.count(emu, r"\] drills: list opened \(L\+R\)")
     emu.press(0, ["L", "R"], frames=4, after=10)
     DT.wait_count(emu, "L+R to reopen Boot Menu from L-Cancel CSS", r"\] drills: list opened \(L\+R\)", n_lr + 1, 120)
@@ -141,13 +156,13 @@ def _run_all(emu, results, failures):
                  lambda: nav.drill_list_state(emu) == "open", 300, every=5)
     emu.advance(15)
 
-    # 4. Tech & Arcade clamps cleanly at 7 rows (L-Cancel .. Break the Targets!).
+    # 4. Tech & Arcade clamps cleanly at 9 rows (0..8: L-Cancel .. Break the Targets!).
     DT.go_to_page(emu, "Tech & Arcade", "R")
-    DT.go_to_row(emu, 6)
+    DT.go_to_row(emu, 8)
     emu.press(0, ["DDOWN"], frames=4, after=8)
     _check(
-        DT.last_row(emu) == 6,
-        results, failures, "tech-arcade-7-row-clamp",
+        DT.last_row(emu) == 8,
+        results, failures, "tech-arcade-9-row-clamp",
         f"row={DT.last_row(emu)}",
     )
 

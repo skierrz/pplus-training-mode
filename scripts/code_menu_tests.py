@@ -57,9 +57,8 @@ CM_RUNTIME_SYNC_BYTES = frozenset(
     ]
 )
 
-# Settings offsets (src/main/settings.h) and Controls page row index.
+# Settings offset (src/main/settings.h).
 SET_ALLOW_CODE_MENU = 32
-CONTROLS_CODE_MENU = 11  # Controls page row index of "Allow P+ Code Menu"
 
 # Log lines from stub/render_hook.cpp and main/record/record.cpp.
 RX_DRAW_SKIP = re.compile(r"render hook: code menu open, draw skipped")

@@ -60,8 +60,7 @@ CM_LINES = {1: 0x804E0F34, 2: 0x804E1410, 3: 0x804E1674, 4: 0x804E18D8}
 CM_FLAG = 0x804E0034
 CM_OPEN = 4
 CM_ACTIVATION_VAL = 0x804E0C2C  # 0 Default, 1 PM 3.6, 2 OFF
-# Controls > Allow P+ Code Menu (src/main/ui/pages/controls.cpp, row 11, settings +32).
-CONTROLS_CODE_MENU = 11
+# Controls > Allow P+ Code Menu (src/main/settings.h, settings +32).
 SET_ALLOW_CODE_MENU = 32
 # Character kinds as the match setup holds them (byte 0 of a player entry).
 MARIO, FOX, LUIGI, PEACH, FALCO, JIGGLYPUFF = 0x00, 0x07, 0x09, 0x0D, 0x15, 0x27
@@ -142,7 +141,7 @@ class Run:
 
     def settle(self, label, frames=300):
         """Lets the match run; fails if its frame counter stops or, with the
-        extra module, AssistFigureResource holds anything other than it.
+        extra modules, PokemonResource holds anything other than extra + extra_lab (2 blocks).
         Returns the heap table."""
         e = self.emu
         before = nav.game_frame(e)
@@ -159,8 +158,8 @@ class Run:
         self.results.append(line)
         if after - before < frames // 2:
             raise GuardError(f"{label}: the match froze (game frame {before} -> {after})")
-        if self.extra and (poke is None or poke[2] != 1):
-            raise GuardError(f"{label}: PokemonResource holds {poke[2] if poke else '-'} blocks, not just the extra module")
+        if self.extra and (poke is None or poke[2] != 2):
+            raise GuardError(f"{label}: PokemonResource holds {poke[2] if poke else '-'} blocks, expected 2 (extra + extra_lab)")
         self.shots.append(e.screenshot("fighter-sets-" + re.sub(r"\W+", "-", label).strip("-")))
         return table
 
@@ -434,7 +433,7 @@ def swap_safety(emu, run, checks, mark):
 
 
 def guarded(emu, run, checks, mark, only=None):
-    """With the extra module in AssistFigureResource, all four distinct fighter
+    """With extra + extra_lab in PokemonResource, all four distinct fighter
     heap sets (Mario, Fox, Luigi, Jigglypuff) load cleanly with zero refusals;
     then mid-match swap safety checks."""
     want = set(only) if only else {"sets", "swap"}
@@ -462,7 +461,7 @@ def guarded(emu, run, checks, mark, only=None):
         checks.append(("nothing refused (P4)", refusals(emu, pos) == []))
         checks.append(("P3 Luigi, P4 Jigglypuff", kinds(emu)[2:] == [LUIGI, JIGGLYPUFF]))
         checks.append(("Jigglypuff's code in OverlayFighter4", of4 is not None and of4[2] == 1))
-        checks.append(("extra stays resident in PokemonResource", poke is not None and poke[2] == 1))
+        checks.append(("extra + extra_lab stay resident in PokemonResource", poke is not None and poke[2] == 2))
 
         mark("match 1: the Code Menu again")
         pos = len(emu.log_text())

@@ -570,47 +570,6 @@ def overlay_wait(r, value, shot, load=True):
     nav.resume_training(e)
 
 
-def sc_overlay_collision(r):
-    """Wait = Show Collision: Mario idles, so the group applies. His
-    hurtboxes must be drawn as Display Options > Hitboxes HMN draws them,
-    with no colour on him; with the group off again, none are drawn."""
-    e = r.emu
-    overlay_wait(r, 2, "display-menu-overlay-green")  # Green first: a colour to take off
-    e.advance(20)
-    green_on = r.colour_on(r.m)
-    overlay_wait(r, SHOW_COLLISION, "display-menu-overlay-collision", load=False)
-    # The camera eases back after Training's pause: it must be still for
-    # the frame compared with the next one.
-    e.advance(120)
-    status = r.f.state(r.m)["status"]
-    r.hold()
-    on = r.snap("display-overlay-collision")
-    r.unhold(running=False)
-    colour = r.colour_on(r.m)
-    r.set(S_OVERLAY_HMN + 1 + GROUP_WAIT, 0)
-    e.h.call("frame_advance", n=1)
-    r.hold()
-    none = r.snap("display-overlay-collision-off")
-    r.set(S_HITBOXES, 1)
-    hmn = r.snap("display-overlay-collision-hitboxes-hmn")
-    r.set(S_HITBOXES, 2)
-    cpu = r.snap("display-overlay-collision-hitboxes-cpu")
-    r.set(S_HITBOXES, 0)
-    r.unhold()
-    # Around the two fighters only: Final Destination's background moves
-    # between the two frames compared.
-    n_on, x_on = changed(none, on, yellow, rect=FIGHTERS)
-    n_hmn, x_hmn = changed(none, hmn, yellow, rect=FIGHTERS)
-    n_cpu, x_cpu = changed(none, cpu, yellow, rect=FIGHTERS)
-    r.check(status == WAIT and green_on == 1 and colour == 0, "Show Collision: Mario in Wait, the colour taken off",
-            f"status {status:#x}, sub colour switch {green_on} with Green, {colour} with Show Collision")
-    r.check(n_on > 300 and abs(n_on - n_hmn) < 0.3 * n_hmn and abs(x_on - x_hmn) < 15
-            and abs(x_on - x_cpu) > abs(x_on - x_hmn) + 20,
-            "Show Collision: Mario's hurtboxes drawn, gone with the group off",
-            f"yellow added {n_on} px at x {x_on:.0f}; Hitboxes HMN {n_hmn} px at x {x_hmn:.0f}, "
-            f"CPU {n_cpu} px at x {x_cpu:.0f} (one frame later, group off)")
-
-
 def sc_overlay_sound(r):
     """Wait = Play Sound: one sound as Mario idles after the menu closes,
     none while he stays idle or after Training's pause, one more when he

@@ -53,9 +53,7 @@ SET_ON_HIT, SET_ON_SHIELD, SET_TOLERANCE = LT.SET_ADVANTAGE_HIT, LT.SET_ADVANTAG
 # ui::InfoValue (src/main/ui/info_display.h).
 INFO_ROWS = {"state": 2, "stateframe": 3, "subaction": 30, "actionable": 32, "hitlag": 15, "iasa": 31,
              "airborne": 33, "lasthit": 34, "hitstun": 16, "shield": 18}
-# Lab menu rows (src/main/ui/pages/display_options.cpp, osd_menu.cpp).
-MAIN_OSD, MAIN_DISPLAY = LT.MAIN_OSD, LT.MAIN_DISPLAY
-OSD_POSITION, OSD_ADVANTAGE, OSD_ADVANTAGE_HIT = 1, 9, 10
+# OSD IDs and settings offset (src/main/ui/osd.h, settings.h).
 ID_FRAME_ADVANTAGE, ID_FRAME_ADVANTAGE_HIT = 13, 18
 SET_OSD_POSITION = LT.SET_OSD_POSITION
 STOP_HITLAG = 0x10  # soStopModuleImpl: hitlag frames left

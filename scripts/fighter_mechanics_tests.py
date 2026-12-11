@@ -1091,8 +1091,7 @@ def sc_olimar_lab(emu, notes):
     for _ in range(5):
         _menu_tap(emu, ["DDOWN"])
     _menu_tap(emu, ["A"])
-    _menu_tap(emu, ["DDOWN"])
-    _menu_tap(emu, ["DDOWN"])
+    _menu_tap(emu, ["DDOWN"])  # On FD without Olimar, Fighter Swap (row 0) is the only visible row.
     _menu_tap(emu, ["A"])
     pos = len(emu.log_text())
     _menu_tap(emu, ["START"])
@@ -1123,8 +1122,7 @@ def sc_olimar_lab(emu, notes):
     for _ in range(5):
         _menu_tap(emu, ["DDOWN"])
     _menu_tap(emu, ["A"])
-    _menu_tap(emu, ["DDOWN"])
-    _menu_tap(emu, ["DDOWN"])
+    _menu_tap(emu, ["DDOWN"])  # Visible row 1 on FD with Olimar = Olimar >
     _menu_tap(emu, ["A"])
     pos = len(emu.log_text())
     _menu_tap(emu, ["START"])

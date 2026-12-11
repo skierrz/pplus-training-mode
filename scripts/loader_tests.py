@@ -827,7 +827,7 @@ def boot_offline_vs_readonly(backend):
             return f"general.offlineVersus was not 0 by default ({emu.u8(settings_addr + 21)})"
 
         # Open Lab Menu via Start (opens directly on Left Rail), navigate to
-        # Controls (rail 6) > Offline VS Displays (row 12), and toggle ON.
+        # Controls (rail 6) > Offline VS Displays (row 14), and toggle ON.
         pos_menu = len(log)
         emu.press(0, ["START"], frames=3, after=8)
         emu.wait_for("Lab Menu open in Training",
@@ -836,7 +836,7 @@ def boot_offline_vs_readonly(backend):
         for _ in range(6):
             emu.press(0, ["DDOWN"], frames=2, after=5)
         emu.press(0, ["A"], frames=2, after=6)
-        for _ in range(12):
+        for _ in range(14):
             emu.press(0, ["DDOWN"], frames=2, after=5)
         emu.press(0, ["DRIGHT"], frames=2, after=6)
         if emu.u8(settings_addr + 21) != 1:
@@ -983,7 +983,7 @@ def boot_offline_vs_4p(backend):
         settings_addr = int(m_set.group(1), 16)
 
         # Open Lab Menu via Start (opens directly on Left Rail), enable
-        # Controls (rail 6) > Offline VS Displays (row 12).
+        # Controls (rail 6) > Offline VS Displays (row 14).
         pos_menu = len(log)
         emu.press(0, ["START"], frames=3, after=8)
         emu.wait_for("Lab Menu open in Training",
@@ -992,7 +992,7 @@ def boot_offline_vs_4p(backend):
         for _ in range(6):
             emu.press(0, ["DDOWN"], frames=2, after=5)
         emu.press(0, ["A"], frames=2, after=6)
-        for _ in range(12):
+        for _ in range(14):
             emu.press(0, ["DDOWN"], frames=2, after=5)
         emu.press(0, ["DRIGHT"], frames=2, after=6)
         if emu.u8(settings_addr + 21) != 1:
