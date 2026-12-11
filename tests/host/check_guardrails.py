@@ -221,7 +221,7 @@ def check_pragmas_and_rel24(errors, build_dir="build", require_elfs=False):
         if len(pkg) >= 0x20:
             magic, ver, n_entries, table_off = struct.unpack_from(">4I", pkg, len(pkg) - 0x20)
             if magic != 0x544D504B or ver != 2:
-                errors.append(f"rel24: build/TrainingMode.rel trailer invalid (magic=0x{magic:08x}, ver={ver})")
+                errors.append(f"rel24: {build_dir}/TrainingMode.rel trailer invalid (magic=0x{magic:08x}, ver={ver})")
                 return
             mem2_kinds = {
                 0x58545241: "XTRA",
@@ -924,9 +924,16 @@ def check_slot2_ifdef_exhaustiveness(errors):
 
 
 def check_get_sum_speed_mask(errors, src_root=None):
-    """Fail if any call passes an empty 0 / ATTRIBUTE_MASK_NONE mask to getSumSpeed()."""
+    """Fail if any call passes an empty 0 / ATTRIBUTE_MASK_NONE mask to getSumSpeed()/getSumSpeed3f()."""
     root_dir = src_root if src_root is not None else os.path.join(ROOT, "src")
-    re_bad = re.compile(r"\bgetSumSpeed\s*\(\s*(?:0[uUlL]*|(?:\w+::)*ATTRIBUTE_MASK_NONE)\s*\)")
+    re_bad = re.compile(
+        r"\bgetSumSpeed(?:3f)?\s*\(\s*(?:"
+        r"(?:[A-Za-z0-9_]+::)*AttributeFlag\s*\(\s*(?:0(?:[xX]0+)?[uUlL]*|(?:[A-Za-z0-9_]+::)*ATTRIBUTE_MASK_NONE)?\s*\)|"
+        r"0(?:[xX]0+)?[uUlL]*|"
+        r"(?:[A-Za-z0-9_]+::)*ATTRIBUTE_MASK_NONE"
+        r")\s*\)"
+    )
+    re_block_comment = re.compile(r"/\*.*?\*/", re.S)
     for dirpath, _, filenames in os.walk(root_dir):
         for fn in sorted(filenames):
             if not fn.endswith((".h", ".hpp", ".cpp", ".inl")):
@@ -935,7 +942,9 @@ def check_get_sum_speed_mask(errors, src_root=None):
             rel = os.path.relpath(full, ROOT if src_root is None else root_dir).replace("\\", "/")
             with open(full, encoding="utf-8", errors="ignore") as f:
                 text = f.read()
-            stripped = re.sub(r"//[^\n]*", "", text)
+            # Preserve line numbers when stripping block and line comments.
+            stripped = re_block_comment.sub(lambda m: "\n" * m.group(0).count("\n"), text)
+            stripped = re.sub(r"//[^\n]*", "", stripped)
             for m in re_bad.finditer(stripped):
                 lineno = stripped[:m.start()].count("\n") + 1
                 errors.append(f"speed-mask: {rel}:{lineno} passes empty mask to getSumSpeed()")

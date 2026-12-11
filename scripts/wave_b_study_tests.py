@@ -60,13 +60,18 @@ def find_module_base(emu, tag):
     return int(hits[-1], 16)
 
 
-def find_magic_near(emu, base, magic, scan_len=0x58000):
+def find_magic_near(emu, base, magic, scan_len=0x50000):
     chunk = 0x8000
     for off in range(0, scan_len, chunk):
         data = emu.read(base + off, min(chunk, scan_len - off))
-        idx = data.find(magic)
-        if idx >= 0 and (idx % 4) == 0:
-            return base + off + idx
+        pos = 0
+        while True:
+            idx = data.find(magic, pos)
+            if idx < 0:
+                break
+            if (idx % 4) == 0:
+                return base + off + idx
+            pos = idx + 1
     raise WaveBStudyError(f"{magic!r} block not found near 0x{base:08x}")
 
 
@@ -127,7 +132,7 @@ def tap(emu, btn, frames=3, after=6):
     emu.press(0, [btn], frames=frames, after=after)
 
 
-def open_rail_category(emu, cat_idx):
+def open_rail_category(emu, cat_idx, reset_row=True):
     tap(emu, "START", frames=3, after=12)
     hits = re.findall(r"lab: menu opened .*? main row (\d+), rail (\d+)", emu.log_text())
     cur = int(hits[-1][0]) if hits else 0
@@ -135,11 +140,18 @@ def open_rail_category(emu, cat_idx):
     if not in_rail:
         tap(emu, "B", frames=3, after=8)
     delta = cat_idx - cur
-    btn = "DDOWN" if delta > 0 else "DUP"
-    for _ in range(abs(delta)):
-        tap(emu, btn, frames=2, after=5)
+    if delta == 0 and reset_row:
+        # Step away and back on the rail so the category page always starts at row 0.
+        step_away = "DDOWN" if cat_idx == 0 else "DUP"
+        step_back = "DUP" if cat_idx == 0 else "DDOWN"
+        tap(emu, step_away, frames=2, after=5)
+        tap(emu, step_back, frames=2, after=5)
+    else:
+        btn = "DDOWN" if delta > 0 else "DUP"
+        for _ in range(abs(delta)):
+            tap(emu, btn, frames=2, after=5)
     tap(emu, "A", frames=3, after=8)
-    return delta != 0
+    return True
 
 
 def close_lab_menu(emu):
@@ -240,8 +252,14 @@ def sc_study_tools_modals(t):
         "study-attack-editor-live-patch",
         f"modal={sm2b['openModal']} dirty={sm2a['dirtyCount']}->{sm2b['dirtyCount']}",
     )
-    # Undo live patch cleanly via DLEFT so downstream combat tests keep stock Fox moves.
+    # Undo live patch cleanly via DLEFT and verify dirtyCount returns to 0.
     tap(e, "DLEFT", frames=3, after=8)
+    sm2c = read_tmsm(e, ptrs["tmsm"])
+    t.check(
+        sm2c["openModal"] == 2 and sm2c["dirtyCount"] == 0,
+        "study-attack-editor-undo",
+        f"modal={sm2c['openModal']} dirty={sm2b['dirtyCount']}->{sm2c['dirtyCount']}",
+    )
     tap(e, "B", frames=3, after=10)
     tap(e, "B", frames=3, after=8)  # Debug & Collision -> Display
     tap(e, "B", frames=3, after=8)  # Display -> Left Rail
@@ -268,14 +286,9 @@ def sc_tech_guide_warmup_fade(t):
     ptrs = t.ensure_general_lab()
 
     # Lab (rail 0) -> row 11 = Tech Guide (modal 4).
-    switched = open_rail_category(e, 0)
-    if switched:
-        for _ in range(11):
-            tap(e, "DDOWN", frames=2, after=4)
-    else:
-        # Cursor was left on row 9 (Share Setup Code) if preceded by study-tools-modals.
-        for _ in range(2):
-            tap(e, "DDOWN", frames=2, after=4)
+    open_rail_category(e, 0)
+    for _ in range(11):
+        tap(e, "DDOWN", frames=2, after=4)
     tap(e, "A", frames=3, after=14)
     sm4 = read_tmsm(e, ptrs["tmsm"])
     t.check(sm4["openModal"] == 4, "wave-b-tech-guide-modal", f"modal={sm4['openModal']}")
@@ -283,9 +296,9 @@ def sc_tech_guide_warmup_fade(t):
     tap(e, "B", frames=3, after=10)
     close_lab_menu(e)
 
-    # OSDs (rail 4) -> row 11 = Fade Aids on Streak: On.
+    # OSDs (rail 4) -> visible row 10 (Save to Custom hidden when Preset == Off) = Fade Aids on Streak: On.
     open_rail_category(e, 4)
-    for _ in range(11):
+    for _ in range(10):
         tap(e, "DDOWN", frames=2, after=4)
     tap(e, "DRIGHT", frames=2, after=6)
     close_lab_menu(e)
@@ -363,9 +376,9 @@ def sc_threat_range_proximity(t):
     e.advance(6)
     wb_tr = read_tmwb(e, ptrs["tmwb"])
     t.check(
-        wb_tr["threatRangeMode"] == 3,
+        wb_tr["threatRangeMode"] == 3 and wb_tr["bubbleDrawCount"] > 0,
         "wave-b-threat-range-both",
-        f"threatRangeMode={wb_tr['threatRangeMode']}",
+        f"threatRangeMode={wb_tr['threatRangeMode']} draws={wb_tr['bubbleDrawCount']}",
     )
 
     # CPU (rail 1) -> Proximity Trigger (row 16) -> Approach Poke (1).

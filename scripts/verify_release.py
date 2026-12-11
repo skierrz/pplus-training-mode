@@ -193,7 +193,7 @@ def check_builds(make_cmd, env, args):
                 os.remove(rel_abs)
             except OSError:
                 pass
-        cmd = [make_cmd, "--no-print-directory", f"-j{args.jobs}"] + extra_vars + ["all"]
+        cmd = [make_cmd, "--no-print-directory", f"-j{args.jobs}", "SLOT2=all"] + extra_vars + ["all"]
         rc, out = run_cmd(cmd, env)
         warnings = find_warnings(out)
         sizes = parse_pack_sizes(out)

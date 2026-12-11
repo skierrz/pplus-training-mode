@@ -1270,11 +1270,21 @@ class TestRealBuildSmoke(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             bad_spd = os.path.join(td, "bad_spd.cpp")
             with open(bad_spd, "w", encoding="utf-8") as f:
-                f.write("Vec2f v = k->getSumSpeed(0);\nVec2f w = k->getSumSpeed(soKineticEnergy::ATTRIBUTE_MASK_ALL);\n")
+                f.write(
+                    "Vec2f a = k->getSumSpeed(0);\n"
+                    "Vec2f b = k->getSumSpeed(soKineticEnergy::AttributeFlag());\n"
+                    "Vec2f c = k->getSumSpeed(soKineticEnergy::AttributeFlag(0x0));\n"
+                    "Vec3f d = k->getSumSpeed3f(soKineticEnergy::ATTRIBUTE_MASK_NONE);\n"
+                    "/* k->getSumSpeed(0); */\n"
+                    "Vec2f w = k->getSumSpeed(soKineticEnergy::ATTRIBUTE_MASK_ALL);\n"
+                )
             spd_errs = []
             CG.check_get_sum_speed_mask(spd_errs, src_root=td)
-            self.assertEqual(len(spd_errs), 1)
+            self.assertEqual(len(spd_errs), 4, spd_errs)
             self.assertIn("bad_spd.cpp:1", spd_errs[0])
+            self.assertIn("bad_spd.cpp:2", spd_errs[1])
+            self.assertIn("bad_spd.cpp:3", spd_errs[2])
+            self.assertIn("bad_spd.cpp:4", spd_errs[3])
 
         # Dead FILE_RULES matcher must be flagged as a problem by text_rules.apply_rules.
         src = TS.scan("extra/fake.cpp", 'void bar() { draw("Hello"); }\n')
