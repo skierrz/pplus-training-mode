@@ -325,7 +325,7 @@ namespace extra {
                 else if (mode == main::kOlimarDpadPresets) lit = sumStr(22);
                 else if (olimarEffectivePullMask(fm) != main::kOlimarPullPoolAll || olimarWhistleColor(fm) != 0u
                          || fm.olimarMaturity != 0 || (fm.olimarColorMatAndMode & 0x03FFu) != 0u
-                         || (fm.olimarStartLineup & 0x0FFFu) != 0u)
+                         || (fm.olimarStartLineup & 0x0FFFu) != 0u || s.fighterKits.olimarShuffleOnReset != 0)
                 {
                     lit = sumStr(1);
                 }
