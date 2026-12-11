@@ -414,8 +414,9 @@ namespace extra {
                         fm->m_workManageModule->setInt(savedGrabs[k], kLaLedgeGrabs);
                     }
                 }
-                if (game::isRam(fm->m_groundModule))
+                if (game::isRam(fm->m_groundModule) && !fm->m_groundModule->isNull())
                 {
+                    fm->m_groundModule->selectCliffHangData(0, 0);
                     fm->m_groundModule->setCorrect(soGroundShapeImpl::Correct_Air, 0);
                     fm->m_groundModule->setCliffCheck(soGroundShapeImpl::Cliff_Check_Always, 0);
                 }
