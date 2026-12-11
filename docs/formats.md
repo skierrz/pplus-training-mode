@@ -11,7 +11,7 @@
 | Format | Magic | Version(s) | Header Size | Integrity Check | Canonical C++ Codec | Python CLI (`tools/tm_cli.py`) |
 |---|---|---|---|---|---|---|
 | **Packed Plugin (`.rel`)** | `TMPK` (`0x544D504B`) | `2` | `32 B` trailer + `32 B/entry` | Chained FNV-1a 32-bit per module | `src/stub/packed_file.*`, `src/stub/loader.cpp` | `scripts/pack-rel.py` |
-| **Settings (`settings-a/b.bin`)** | `TMSF` (`0x544D5346`) | Format `1`, Layout `2` | `32 B` + `8 B` head + `19 x 8 B` areas | FNV-1a 32-bit over `[0x10, size)` | `src/main/storage/format.h`, `areas.cpp`, `settings_file.cpp` | `tm sd` / `tm share` |
+| **Settings (`settings-a/b.bin`)** | `TMSF` (`0x544D5346`) | Format `1`, Layout `2` | `32 B` + `8 B` head + `20 x 8 B` areas | FNV-1a 32-bit over `[0x10, size)` | `src/main/storage/format.h`, `areas.cpp`, `settings_file.cpp` | `tm sd` / `tm share` |
 | **Personal Bests (`bests-a/b.bin`)** | `TMBF` (`0x544D4246`) | `1` (legacy), `2` (per-char matrix) | `32 B` + `8 B` head | FNV-1a 32-bit over `[0x10, size)` | `src/menu/bests_file.cpp`, `src/shared/per_char_bests.h` | `tm sd` |
 | **Recordings (`*.tmr`)** | `TMRF` (`0x544D5246`) | `1` (raw 6-slot), `2` (RLE + 12-slot) | `32 B` + `64 B` info + `8 B` head | FNV-1a 32-bit over `[0x10, size)` | `src/main/storage/format.h`, `recording_file.cpp` | `tm tmr` |
 | **Persistent Savestates (`*.tms`)** | `TMSV` (`0x544D5356`) | `1` | `128 B` (`0x80`, 32 B DMA aligned) | IEEE CRC-32 (`headerCrc` + `payloadCrc`) | `src/main/savestate/tms_format.h`, `src/extra/tms_streamer.cpp` | `tm tms` |
@@ -28,8 +28,8 @@ Layout on SD (`sd:/Project+/pf/plugins/TrainingMode.rel`):
 [Stub REL][0-pad to 32 B][Module 0 REL, 0-pad to 32 B]...[Entry Table (count * 32 B)][Trailer (32 B)]
 ```
 
-- **Trailer (`32 B`, at `fileSize - 32`):** `magic = 0x544D504B`, `format = 2`, `count (1..4)`, `tableOffset`, `reserved[4] = 0`.
-- **Entry (`32 B` each):** `id`, `kind` (`MTCH=0x4D544348`, `MENU=0x4D454E55`, `XTRA=0x58545241`, `XTR2=0x58545232`), `offset` (32-aligned), `size` (32-aligned), `checksum` (FNV-1a over `[offset, offset + size)`), `reserved[3] = 0`.
+- **Trailer (`32 B`, at `fileSize - 32`):** `magic = 0x544D504B`, `format = 2`, `count (1..8)`, `tableOffset`, `reserved[4] = 0`.
+- **Entry (`32 B` each):** `id`, `kind` (`MTCH=0x4D544348`, `MENU=0x4D454E55`, `XTRA=0x58545241`, `RPLY=0x52504C59`, `XLAB=0x584C4142`, `XSCN=0x5853434E`, `XDRL=0x5844524C`, `XCHR=0x58434852`), `offset` (32-aligned), `size` (32-aligned), `checksum` (FNV-1a over `[offset, offset + size)`), `reserved[3] = 0`.
 - **Mandatory Loader Safety Invariants (`src/stub/packed_file.cpp`, `scripts/pack-rel.py`):**
   1. `size >= sizeof(OSModuleHeader)` (`0x4C`), `info.version == 3`, `info.id == expectedId`.
   2. `sizeof(OSModuleHeader) <= fixSize <= size` (enforced so split-stream `block = align32(fixSize) + align32(bssSize)` always covers the entire REL header).
@@ -41,7 +41,7 @@ Layout on SD (`sd:/Project+/pf/plugins/TrainingMode.rel`):
 ## 3. Settings (`TMSF` v1 / Layout v2) & Share Codes
 
 - **Alternating Dual-Slot Atomicity:** Writes alternate between `settings-a.bin` and `settings-b.bin` with monotonic `sequence` (`1..0xFFFFFFFF`, wrapping to `1`; `0` = invalid). Serial comparison uses signed delta `(s32)(a - b) > 0`.
-- **19 Stored Feature Areas (`storage::kAreaCount = 19`, cap `1024 B`):**
+- **20 Stored Feature Areas (`storage::kAreaCount = 20`, cap `1024 B`):**
   - Additive-only rule: new fields MUST be carved from the front of each area's `reserved[]` array so old saves decode cleanly (`min(file.used, current.used)`).
   - Semantic breaks increment `generation`, cleanly resetting only that area on load.
 - **Share Codes (`src/main/storage/share_code.h`):**
