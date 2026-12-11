@@ -4,7 +4,7 @@
 
 # Project+ Training Mode Mod (P+TMM)
 
-A free, open-source training lab plugin for **Project+ v3.2.1** that expands Brawl's Training mode with savestates, multi-slot input recording, native Replay Vault takeover, programmable CPUs, 18 curated practice modes and drills, frame data, and visualizers.
+A free, open-source training lab plugin for **Project+ v3.2.1** that expands Brawl's Training mode with savestates, multi-slot input recording, native Replay Vault takeover, programmable CPUs, 19 curated practice modes (including 18 character-specific drills), study tools, frame data, and visualizers.
 
 [![Download Releases](https://img.shields.io/badge/Releases-Download-16A34A?style=for-the-badge&logo=github&logoColor=white)](https://github.com/skierrz/pplus-training-mode/releases)
 [![Discord](https://img.shields.io/badge/Discord-Join%20Server-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/WHNtJd2KAJ)
@@ -107,16 +107,16 @@ GameCube, Classic Controller, Wii Remote + Nunchuk, and Sideways Wii Remote are 
 
 **Training Lab** starts clean out of the box with no unrequested visual clutter:
 
-- **Home Lab OSDs** default to **Off**, and every optional visualizer, particle cue, and character-specific guide (Frame Meter, Hitboxes, DI Display, Input Viewer, Combo Counter, Movement FX, Wolf Flash Guide, and all fighter RNG/resource overrides) defaults to **Off** or **Default**.
+- **Home Lab OSDs** default to **Off**, and every optional visualizer, particle cue, study aid, and character-specific guide (Frame Meter, Hitboxes, DI Display, Input Viewer, Combo Counter, Movement FX, Threat Range, Fighter-Specific Tech guides, and all fighter RNG/kit overrides) defaults to **Off** or **Default**.
 - **Dedicated drills and scenarios** auto-enable only the OSDs relevant to that drill via **Drill Auto OSDs** (`On` by default), without modifying your Home Lab OSD toggles. Any OSD tweaks made inside a drill or scenario save independently per mode.
 
-### Practice Modes, Drills, and Replays (18 Curated Modes)
+### Practice Modes, Drills, and Replays (19 Curated Modes)
 
-Launch **Training Lab** for an open sandbox, jump straight into **Replays** (`Vault -> Replays` with SD `.bin`/`.brep` takeover), or pick any of the **18 curated modes and drills** from the 3-tab Boot Menu (**`All Modes`** scrolls cleanly over all entries, while `L` / `R` jumps to focused category tabs):
+Launch **Training Lab** for an open sandbox, jump straight into **Replays** (`Vault -> Replays` with SD `.bin`/`.brep` takeover), or pick any of the **19 curated modes and drills** from the 3-tab Boot Menu (**`All Modes`** scrolls cleanly over all 24 entries, while `L` / `R` jumps to focused category tabs):
 
-- **Training Lab & Replays:** Open sandbox plus direct access to Brawl's enhanced **Vault -> Replays** browser.
-- **Scenarios (10 modes):** Unified Project+ setups running directly on the lab engine (**Combo Lab**, **Techchase**, **Edgeguard** with Offense and Recovery Practice Defense roles, **Shield Pressure** with Offense and Defense roles, **Shield Drop**, **Ledgetech**, **Slide-Off** with `Random` attack mixups, **Grab Defense**, **SDI Training**, and **Crouch Cancel**). Scenario overrides are temporary and never overwrite your saved SD config.
-- **Tech & Arcade (8 modes):** Guided movement, item, and defense drills tracking live hit rate, streaks, and timing/angle/GALINT readouts (**L-Cancel** with 1P Solo CSS and optional stationary Practice Dummy, **Wavedash**, **Ledgedash**, **Powershield**, **Float & DJC** across Peach, Mewtwo, Ness, Lucas, Yoshi, and Ganondorf, **Footstool**, and **Item Training** across 5 focuses and 8 strict-Wii verified items) plus **Break the Targets!** (`Timed 30s`, `Timed 60s`, `Infinite`).
+- **Training Lab & Replays:** Open sandbox (with **Warm-Up Playlist**, **Tech Guide**, **Move & Kill % Lab**, **Attack Stat Editor**, and **Share Setup Code**) plus direct access to Brawl's enhanced **Vault -> Replays** browser.
+- **Scenarios (10 modes):** Unified Project+ setups running directly on the lab engine (**Combo Lab**, **Techchase** with Offense and Defense roles, **Edgeguard** with Offense and Recovery Practice Defense roles, **Shield Pressure** with Offense and Defense roles, **Shield Drop**, **Ledgetech**, **Slide-Off** with `Random` attack mixups, **Grab Defense**, **SDI Training**, and **Crouch Cancel**). Scenario overrides are temporary and never overwrite your saved SD config.
+- **Tech & Arcade (9 modes):** Guided movement, item, defense, and character-specific drills tracking live hit rate, streaks, and timing/angle/GALINT readouts (**L-Cancel** with 1P Solo CSS and optional stationary Practice Dummy, **Wavedash**, **Ledgedash**, **Powershield**, **Float & DJC** across Peach, Mewtwo, Ness, Lucas, Yoshi, and Ganondorf, **Footstool**, **Item Training** across 5 focuses and 8 strict-Wii verified items, and **Character Training** covering 21 fighters across 18 character-specific drills) plus **Break the Targets!** (`Timed 30s`, `Timed 60s`, `Infinite`).
 - **Per-Character Personal Bests:** Overall and per-character bests save automatically to SD (`bests-a.bin` / `bests-b.bin`, v2) across the Project+ cast and display live in both the Boot Menu cards and Training's CSS best-score pill.
 
 <p align="center">
@@ -131,16 +131,16 @@ Launch **Training Lab** for an open sandbox, jump straight into **Replays** (`Va
 ### Programmable CPU and Combo Trainer
 
 - **44-Fighter P+ AI Recovery:** Pure C++ offstage recovery covering all Project+ recovery families.
-- **Counter Mixups & Reversals:** Trigger counters on hit, on shield, in the air, or on ledge (`Cliff_Wait`) with custom delays, **Custom Mix**, 10-hit **Per-Hit Counters** tables, **SHFFL / FFL** pressure, and **Adaptive CPU** habit tracking.
+- **Counter Mixups, Reversals & Proximity Trigger:** Trigger counters on hit, on shield, in the air, or on ledge (`Cliff_Wait`) with custom delays, **Custom Mix**, 10-hit **Per-Hit Counters** tables, **SHFFL / FFL** pressure, **Adaptive CPU** habit tracking, and spacing-reactive **Proximity Trigger** presets under **CPU > Proximity Trigger** (`Approach Poke`, `Burst Dash`, `Anti-Air Jump`, `Ledge Trap`).
 - **DI, Techs & Combo Trainer:** 10 P+ DI modes (including live 2D **Custom** stick aiming, **Survival**, **Combo**, and **Down & Away**), SDI, **Dual-Stick SDI**, ASDI, weighted tech/getup mixups, invisible techs, bury/stun mashing, and hitstun-drop **Combo Lab** auto-resets with selectable **Combo Reset** (`Both Fighters`, `CPU Only`, or `Load State`) and floating **Fighter Bars** (`Display > Overlays & Bars > Fighter Bars`: `Stun & Hitlag`, `Actionable (IASA)`, `Invincibility`, and `DI Stick Ring`).
 
 ### Frame Data, Visualizers, and OSDs
 
 - **Unified Frame Meter (`Display > Frame Meter`):** Dual-row SF6-style live timeline displaying startup, active strikes, active grabs/tethers, vulnerable lag/recovery/landing, stun/hitlag, intangibility/GALINT, signed frame advantage, and optional **Move Frame Data** (`Off` / `Frame Adv` / `Always`), color-synced with the Ledgedash HUD and Fighter Bars.
 - **Hitboxes, DI Display & Debug Collision:** Native P+ hitboxes/hurtboxes (with **Classic**, **Sweetspots**, and **Priority** hitbox color modes) and real-time **DI Display** (`Off`, `Live DI`, `Survival Guide`, `Surv + Combo`, `All (+ No DI)`). **Display > Debug & Collision** groups **Launch-Angle Arrows** (`Off` / `Frame Adv` / `Always`), **Hitbox Heatmap** with reach bounds, 3D **Grab / Tether Boxes**, **Ledge-Grab Box**, and **Stage Collision**.
-- **HUD Overlays & Inspection:** Native top-left **Combo Counter** (`Display > Combo Counter`: `Off` / `True` / `String (45f)`), multi-controller **Input Viewer**, **P1 / CPU Action Overlays** (including the **Movement** preset under **Display > Overlays & Bars**), 34-field **Info Display** (up to 8 rows per fighter under **Display > Debug & Collision**), and a read-only **Move Script (PSA)** 11-thread & FSM inspector under **Display > Debug & Collision**.
-- **21 On-Screen Displays:** Neutral monochrome cards (**OSD Style**: `Bare Text` / `Smoked` / `Solid`, with `Pinned` or `Rolling` stacking and `4.0s` calm persistence), a 3px bottom lifetime bar, smooth glide and monotonic fade-out, non-destructive **Drill Auto OSDs**, **Show CPU OSDs** / **Timing OSDs: Misses Only** filters, built-in presets (**Off**, **Essentials**, **Movement**, **Defense**, **Custom**), and per-mode OSD overrides.
-- **Input Timing Bar, Movement FX & Themes:** Optional single-focus **Input Timing Bar** (`Off` / `L-Cancel` / `Wavedash`) and **Movement FX** cues (`Off` by default under **Display > Overlays & Bars**) with 5 native particle styles (**Flash**, **Starlight**, **Blossom (Small)**, **Blossom**, **Warp Star**), plus **Menu Accent** themes under **Controls** (including **SD Custom** via `/Project+/tm/themes/custom.ini`).
+- **HUD Overlays, Study Tools & Inspection:** Native top-left **Combo Counter** (`Display > Combo Counter`: `Off` / `True` / `String (45f)`), multi-controller **Input Viewer**, **P1 / CPU Action Overlays**, **Threat Range** spacing bubbles (`Display > Overlays & Bars > Threat Range`), 34-field **Info Display** (up to 8 rows per fighter under **Display > Debug & Collision**), read-only **Move Script (PSA)** 11-thread & FSM inspector, **Move & Kill % Lab**, and **Attack Stat Editor** (live MEM2 move editing with instant undo and `[ATKDIFF]` export) under **Display > Debug & Collision**, plus **Share Setup Code**, **Warm-Up Playlist**, and **Tech Guide** under **Lab**.
+- **21 On-Screen Displays:** Neutral monochrome cards (**OSD Style**: `Bare Text` / `Smoked` / `Solid`, with `Pinned` or `Rolling` stacking and `4.0s` calm persistence), a 3px bottom lifetime bar, smooth glide and monotonic fade-out, non-destructive **Drill Auto OSDs**, **Fade Aids on Streak** (`OSDs > Fade Aids on Streak`), **Show CPU OSDs** / **Timing OSDs: Misses Only** filters, built-in presets (**Off**, **Essentials**, **Movement**, **Defense**, **Custom**), and per-mode OSD overrides.
+- **Input Timing Bar, Movement FX, Snapback Filter & Themes:** Optional single-focus **Input Timing Bar** (`Off` / `L-Cancel` / `Wavedash`) and **Movement FX** cues (`Off` by default under **Display > Overlays & Bars**) with 5 native particle styles (**Flash**, **Starlight**, **Blossom (Small)**, **Blossom**, **Warp Star**), optional OEM GameCube **Snapback Filter** (**Controls > Snapback Filter**), and **Menu Accent** themes under **Controls** (including **SD Custom** via `/Project+/tm/themes/custom.ini`).
 - **Colorblind Mode:** Built-in **Display > Colorblind Mode** (`Off`, `Deuteran`, `Protan`, `Tritan`) across OSDs, Frame Meter, Ledgedash HUD, Drill HUDs, Fighter Bars, DI Display, Input Timing Bar, and Action Overlays.
 
 <details>
@@ -173,14 +173,14 @@ Launch **Training Lab** for an open sandbox, jump straight into **Replays** (`Va
 ### Stage, Cast, and Character Tools
 
 - **Mid-Match Swaps & Stage Control:** Switch fighters and costumes on the 8x6 Mini-CSS grid (with `X`/`Y` costume cycling and BrawlEx custom slot support) without leaving the match, toggle stage hazards, and control moving platforms (including Fountain of Dreams left/right heights).
-- **Wolf Flash 3D Guide:** Optional 3D Side-B visual guide (`Off` by default; `Side-B` or `Always` under **Stage & Cast** when Wolf is active) showing all 3 P+ angles, shorten ticks, a live sweetspot overlap ring, and a post-flash result ghost.
-- **Olimar Lab Kit & 19-Fighter Cast Tools:** Live `B+D-Pad Pluck`, 8 `Lineup Presets`, 5-color Pull Pool toggles, Whistle / Lead targeting, global Maturity lock, 4-slot Starting Lineup, and dedicated RNG/charge/resource/float controls across **19 fighters**. Rows filter automatically to the active stage and matchup.
+- **45-Fighter Tech Visual Guides & OSD:** Optional **Display > Overlays & Bars > Fighter-Specific Tech** (`Off` by default) renders character-specific 3D rays, reach arcs, blast rings, armor/window cues, and resource gauges across all 45 playable Project+ v3.2.1 fighters (including the 3D Wolf Flash Guide, Spacie shorten ticks, PKT2/teleport vectors, and bomb/C4/Din's blast radii), paired with the character-aware **Fighter Tech** OSD.
+- **Olimar Lab Kit, Start Holding Item & 25-Fighter Cast Tools:** Live `B+D-Pad Pluck`, 8 `Lineup Presets`, 5-color Pull Pool toggles, Whistle / Lead targeting, global Maturity lock, 4-slot Starting Lineup, **Shuffle on Reset**, **Start Holding Item** (Link Bomb, Peach Turnip, Diddy Banana, Snake Grenade), and dedicated RNG/charge/resource/float/glide/kit controls across **25 fighters** (plus Wario-Man). Rows filter automatically to the active stage and matchup.
 - **4-Player & Offline VS Displays:** Full 4-player Training support plus opt-in read-only displays in local Offline VS (**Controls > Offline VS Displays**, rendering OSDs, Frame Meter, Info Display, and Move Script (PSA) with `extra` loaded into `PokemonResource` when Poke Balls are off, or `AssistFigureResource` when Poke Balls are on and Assist Trophies are off).
 
 <details>
-<summary>Supported character RNG, visual guide, and mechanics controls (19 fighters)</summary>
+<summary>Supported character RNG, resource, and kit controls under Stage &amp; Cast</summary>
 
-Peach (Turnip, F-Smash, Float), Luigi (Misfire), Mr. Game & Watch (Judge, Oil Panic), Samus (Charge, Beam, Air Bombs), Mewtwo (Shadow Ball, Hover), Lucario (Aura, Sphere), Wario (Waft), Donkey Kong (Giant Punch), Ivysaur (Solarbeam), R.O.B. (Air Boosts, Gyro Charge, Beam), Lucas (Offense Up), Squirtle (Water Gun), Sheik (Needles), King Dedede (Waddle), Snake (Tranq Ammo, Cypher), Ganondorf (Float), Ice Climbers (Nana Throw), Wolf (3D Wolf Flash Guide), and Olimar (full Pikmin kit).
+Peach (Turnip, F-Smash, Float, Start Holding Item), Luigi (Misfire, Misfire Power, Cyclone), Mr. Game & Watch (Judge, Oil Panic, Bucket Power), Samus (Charge, Beam, Air Bombs), Mewtwo (Shadow Ball, Hover), Lucario (Aura, Sphere), Wario (Waft) and Wario-Man (Waft), Donkey Kong (Giant Punch), Ivysaur (Solarbeam), R.O.B. (Air Boosts, Gyro Charge, Beam), Lucas (Offense Up), Squirtle (Water Gun), Sheik (Needles), King Dedede (Waddle), Snake (Tranq Ammo, Cypher, Start Holding Item), Ganondorf (Float), Ice Climbers (Nana Throw, Nana State, Nana Start Offset, Nana AI), Bowser (Fire Breath), Zero Suit Samus (Flip Jump), Ike (Quick Draw), Knuckles (Glide), Meta Knight (Glide), Pit (Glide), Charizard (Glide), Link & Diddy Kong (Start Holding Item), and Olimar (full Pikmin kit + Shuffle on Reset).
 
 </details>
 
@@ -193,7 +193,7 @@ Settings, per-character personal bests, and exported recordings save automatical
 | Guide | Covers |
 |---|---|
 | [docs/install.md](docs/install.md) | Brawlback, Dolphin, `sd.raw`, and Wii installation |
-| [docs/files.md](docs/files.md) | SD card `/Project+/tm/` layout, layout v2 settings (19 areas), v2 per-character bests, and `.tmr` recordings |
+| [docs/files.md](docs/files.md) | SD card `/Project+/tm/` layout, layout v2 settings (20 areas), v2 per-character bests, and `.tmr` recordings |
 | [docs/formats.md](docs/formats.md) | Binary container specifications (`TMPK` packed RELs, `TMSF`/`TMBF`/`TMRF` files, share codes, `.brep`/`.bin` replays) |
 | [docs/limitations.md](docs/limitations.md) | Current limitations, offline-only scope, and hardware testing status |
 | [docs/building.md](docs/building.md) | Compiling from source (`Normal`, `PERF=1`, `TELEMETRY=0`), module budgets, and `make verify-release` |
@@ -227,7 +227,7 @@ make verify-release      # run full 3-config build, headroom, generator, and hos
 
 P+TMM is developed with AI coding assistance under continuous human direction, code review, and controller playtesting. AI tools help accelerate implementation and test coverage, while the architecture, game mechanics, and UI follow standard engineering and Project+ modding practices.
 
-The plugin splits across five Wii `.rel` modules (`stub`, `match`, `menu`, `extra`, `extra2`) to fit cleanly within Brawl's MEM1 and MEM2 heaps, keeps SD save formats backwards-compatible, and compiles with zero warnings across all build configurations (`Normal`, `PERF=1`, `TELEMETRY=0`). Changes are gated by host unit tests, automated Dolphin gameplay suites, a 14-category torture suite, and strict Wii-compatibility checks (`MMU`, `DSP LLE`, non-JIT CPU, and 4-player heap fragmentation).
+The plugin splits across nine Wii `.rel` modules (`stub`, `match`, `menu`, `extra`, plus five mutually exclusive Slot-2 modules: `extra_replay`, `extra_lab`, `extra_scen`, `extra_drills`, `extra_char`) to fit cleanly within Brawl's MEM1 and MEM2 heaps, keeps SD save formats backwards-compatible, and compiles with zero warnings across all build configurations (`Normal`, `PERF=1`, `TELEMETRY=0`). Changes are gated by host unit tests, automated Dolphin gameplay suites, a 14-category torture suite, and strict Wii-compatibility checks (`MMU`, `DSP LLE`, non-JIT CPU, and 4-player heap fragmentation).
 
 Frame windows, fighter states, memory addresses, and physics rules are verified against Project+ 3.2.1 source, Brawl disassembly, and live Dolphin runtime behavior rather than assumed from Melee. Menus and overlays are built natively on Wii GX hardware for 480i CRTs and high-IR Dolphin in both `16:9` and `4:3`, using standard Smash and Project+ terminology, a unified action-state color system with colorblind modes, and controller-tested navigation across GameCube and Wii controllers.
 

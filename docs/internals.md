@@ -165,7 +165,7 @@ The snapshot bank lives in `Fighter4Resource` and `Fighter4Resource2` (free in 2
 - **Gameplay heaps:** pool header, every allocated block, and free-block headers.
 - **Active fighter instance heaps:** entire range (including free space) for byte-exact post-load determinism.
 - **Resource heaps:** non-archive blocks only (loaded `"ARC\0"` files are checksummed as an archive signature instead of copied).
-- **REL `.data`/`.bss`:** every loaded REL module except `P+TMM`'s own modules (`extra`'s pool is excluded via `setOwnExclusionAt(1, ...)` and `extra2`'s pool via `setOwnExclusionAt(2, ...)`).
+- **REL `.data`/`.bss`:** every loaded REL module except `P+TMM`'s own modules (`extra`'s pool is excluded via `setOwnExclusionAt(1, ...)` and the active Slot-2 module's pool via `setOwnExclusionAt(2, ...)`).
 - **Fixed DOL and Project+ ranges:** RNG state, task IDs, slow manager, camera, collision heads, effect system, and P+ scratch areas.
 
 Explicitly excluded from fixed ranges (never copied): GX FIFO tail (`0x80611F40`, `0x20`), thread stack bottom (`0x805B7660`, `0x20`), `nw4r::ef` draw strategies (`0x804A3E90`, `0x578`), framebuffer bookkeeping (`0x805B5034`, `0x20`), Project+ SD stream / `FPC_PATH` / RSBE soundbank state (`0x805A7450`, `0x900`), and Project+'s SDHC/SDXC/SDUC extension flag (`0x805A9350`, `0x4`). Sound, pads, threads, OS, file IO, GPU FIFO, framebuffers, `P+TMM` modules, and the slot buffers themselves are never copied.
