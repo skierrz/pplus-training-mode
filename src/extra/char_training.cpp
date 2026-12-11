@@ -141,6 +141,7 @@ namespace extra {
             char panelVal0[24]; // +0x30
             char panelVal1[24]; // +0x48
         };
+        TM_STATIC_ASSERT(sizeof(CharTrainingDebugBlock) == 0x60, tm_char_train_debug_block_size);
 #endif
 
         // Compact per-rep state for the 4 drills backed by existing P+ cores

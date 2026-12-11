@@ -368,11 +368,12 @@ namespace extra {
                 return;
             }
             CliffHangBox box = {-4.0f, 9.0f, 10.0f, 10.0f};
-            if (game::isRam(ms[0]->m_groundModule))
+            if (game::isRam(ms[0]->m_groundModule) && !ms[0]->m_groundModule->isNull())
             {
                 ms[0]->m_groundModule->selectCliffHangData(0, 0);
                 grCollStatus* cs = ms[0]->m_groundModule->getCollStatus(0);
-                if (game::isRam(cs))
+                if (game::isRam(cs)
+                    && game::isRamSpan(reinterpret_cast<u32>(cs) + kCollCliffBoxOffset, 16u))
                 {
                     const float* f = reinterpret_cast<const float*>(reinterpret_cast<u32>(cs) + kCollCliffBoxOffset);
                     box.offsetX = f[0];
@@ -416,7 +417,6 @@ namespace extra {
                 }
                 if (game::isRam(fm->m_groundModule) && !fm->m_groundModule->isNull())
                 {
-                    fm->m_groundModule->selectCliffHangData(0, 0);
                     fm->m_groundModule->setCorrect(soGroundShapeImpl::Correct_Air, 0);
                     fm->m_groundModule->setCliffCheck(soGroundShapeImpl::Cliff_Check_Always, 0);
                 }

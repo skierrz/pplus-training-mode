@@ -255,8 +255,10 @@ namespace storage {
         static const AreaGenUsed kSilentGrow[] = {
             {kAreaGeneral, 1, static_cast<u8>(offsetof(main::GeneralSettings, comboCounter))},
             {kAreaControls, 1, static_cast<u8>(offsetof(main::ControlSettings, drillSuccessSound))},
+            {kAreaControls, 1, static_cast<u8>(offsetof(main::ControlSettings, hideShortReplays))},
             {kAreaOsd, 1, static_cast<u8>(offsetof(main::OsdSettings, colorblindMode))},
             {kAreaOsd, 1, static_cast<u8>(offsetof(main::OsdSettings, suggestedOsds))},
+            {kAreaRecording, 1, static_cast<u8>(offsetof(main::RecordingSettings, respawnAutoDrop))},
             {kAreaOsdPresets, 1, static_cast<u8>(offsetof(main::OsdPresetsSettings, movementFxStyle))},
             {kAreaOsdPresets, 1, static_cast<u8>(offsetof(main::OsdPresetsSettings, rarOsd))},
             {kAreaOsdPresets, 1, static_cast<u8>(offsetof(main::OsdPresetsSettings, flags))},
@@ -264,6 +266,7 @@ namespace storage {
             {kAreaStageOptions, 1, static_cast<u8>(offsetof(main::StageOptionsSettings, ledgeGrabBox))},
             {kAreaInputViewer, 1, static_cast<u8>(offsetof(main::InputViewerSettings, moveFrameData))},
             {kAreaInputViewer, 1, static_cast<u8>(offsetof(main::InputViewerSettings, fighterTechOverlay))},
+            {kAreaInputViewer, 1, static_cast<u8>(offsetof(main::InputViewerSettings, threatRange))},
             {kAreaComboTrainer, 3, static_cast<u8>(offsetof(main::ComboTrainerSettings, meterNumbers))},
         };
         u32 mask = 0u;
