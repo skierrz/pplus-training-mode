@@ -132,7 +132,7 @@ Most suites accept a per-target `*_ARGS` variable (shown in parentheses below) s
 | `make test-code-menu` | Project+ Code Menu shortcut blocking by default and live toggling (`CODE_MENU_ARGS`) |
 | `make test-replay-takeover` | External bridge + Netplay gate (`ext-bridge`) and opt-in local Vault `sqReplay` rolling keyframe capture, Start modal, live takeover, and Return-to-Watch restore (`vault-sqreplay`) (`REPLAY_TAKEOVER_ARGS`) |
 
-### Visuals, Inspection, Drills, and Stage Suites
+### Visuals, Inspection, Drills, and Feature Suites
 
 | Command | Effect |
 |---------|--------|

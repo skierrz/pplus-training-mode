@@ -1346,7 +1346,7 @@ def run_cat4(rel):
             # Hop all 3 Boot tabs -> wrap around.
             for tab in ("Scenarios", "Tech & Arcade", "All Modes"):
                 DT.go_to_page(emu, tab, "R")
-            # Credits modal (All Modes row 22 + A: open, scroll down & up, close).
+            # Credits modal (All Modes row 23 + A: open, scroll down & up, close).
             cpos = len(emu.log_text())
             DT.open_all_modes_row(emu, DT.ALL_MODES_CREDITS)
             ST.wait_line(emu, f"{aspect_tag} Boot Credits open", r"drills: credits opened", cpos, 180)

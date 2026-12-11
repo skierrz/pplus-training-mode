@@ -1,6 +1,6 @@
-// Property-based tests turning historical tracker, SF6 Action Log, Tech
-// Sparkle, Hitbox Property, Stage 4A drill (Ledgedash/Wavedash/Float/Practice),
-// and Stage 4C challenge bugs (B29-B38) into randomized & exhaustive invariants.
+// Property-based tests turning historical tracker, Frame Meter, Movement FX,
+// Hitbox Property, skill drill (Ledgedash/Wavedash/Float/Practice),
+// and Reaction Techchase / Snake C4 bugs (B29-B38) into randomized invariants.
 #include <math.h>
 #include <string.h>
 
@@ -121,8 +121,8 @@ TEST(prop_trackers, sf6_action_log_exhaustive_status_and_ring_wrap)
 
 // B34, B35, B37, B38: Tech Sparkle 1..3f SH wavedash suppression & rewind,
 // Hitbox m_setOffKind bit-23 decoding & precedence, P+ Tech Tracker partner filter,
-// and Stage 4C Floorhug taunt mask / MK restore / Reaction Lab stats invariants.
-TEST(prop_trackers, tech_sparkle_hitbox_props_and_stage4c_guards)
+// and Reaction Techchase stats invariants.
+TEST(prop_trackers, tech_sparkle_hitbox_props_and_reaction_guards)
 {
     Rng rng(0x59A4B002u);
 
