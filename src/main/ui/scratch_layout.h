@@ -42,7 +42,8 @@ namespace ui {
         kCtrlRewindScratchOffset = 137,          // [137]     Controls: Frame Rewind Button UI order (Off/L/R/Z/X/Y)
         kRecTakeoverScratchOffset = 138,      // [138]     Recording: Cancel on Input UI order (Off/Player/CPU)
         kCharTrainScratchOffset = 139,        // [139..146] Character Training active drill knobs (8 B)
-        kScratchBytes = 148
+        kTechchaseDefScratchOffset = 148,     // [148..151] Techchase Defense Role / Chaser knobs (4 B)
+        kScratchBytes = 152
     };
 
     TM_STATIC_ASSERT(kFighterSwapScratchOffsetBase >= kFrameEditCopyScratchOffset + 24,
@@ -69,5 +70,9 @@ namespace ui {
                      tm_scratch_replay_slots_fit);
     TM_STATIC_ASSERT(kCharTrainScratchOffset + 8 <= kScratchBytes,
                      tm_scratch_char_train_slots_fit);
+    TM_STATIC_ASSERT(kTechchaseDefScratchOffset >= kCharTrainScratchOffset + 8,
+                     tm_scratch_tcd_after_char_train);
+    TM_STATIC_ASSERT(kTechchaseDefScratchOffset + 4 <= kScratchBytes,
+                     tm_scratch_tcd_slots_fit);
 }
 }

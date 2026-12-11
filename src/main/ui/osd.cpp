@@ -50,6 +50,7 @@ namespace osd {
 
     static int s_position = kPositionSides;
     static u32 s_seq = 0;
+    static bool s_autoFadeSuppress = false;
 #ifdef __MWERKS__
     static u32 s_occFrame = 0xFFFFFFFFu;
 #endif
@@ -109,6 +110,7 @@ namespace osd {
     void reset()
     {
         s_seq = 0;
+        s_autoFadeSuppress = false;
 #ifdef __MWERKS__
         s_occFrame = 0xFFFFFFFFu;
 #endif
@@ -264,9 +266,24 @@ namespace osd {
         }
     }
 
+#ifdef TM_MODULE_MAIN
+#pragma force_active on
+#endif
+    void setAutoFadeSuppress(bool suppress)
+    {
+        s_autoFadeSuppress = suppress;
+    }
+#ifdef TM_MODULE_MAIN
+#pragma force_active reset
+#endif
+
     Message* post(int player, int id, gfx::Rgba color, const char* format, ...)
     {
         if (s_messages == NULL || player < 0 || player >= kPlayers)
+        {
+            return NULL;
+        }
+        if (s_autoFadeSuppress && id != kIdAutoFade && id != kIdSavestate)
         {
             return NULL;
         }

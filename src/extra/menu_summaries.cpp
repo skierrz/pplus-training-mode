@@ -154,6 +154,7 @@ namespace extra {
             if ((s.comboTrainer.enabledMeters & main::kMeterAll) != 0) n++;
             if (s.general.ledgeHud != 0) n++;
             if (s.inputViewerOpts.fighterTechOverlay != 0) n++;
+            if (s.inputViewerOpts.threatRange != 0) n++;
             return activeOrOff(buf, cap, n, sumStr(5));
         }
 

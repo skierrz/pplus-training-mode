@@ -75,6 +75,8 @@ namespace extra {
         live.general.comboCounter = 0;
         live.general.diDisplay = 0;
         live.comboTrainer.enabledMeters = 0;
+        live.inputViewerOpts.threatRange = 0;
+        live.inputViewerOpts.threatTrigger = 0;
         memset(live.info, 0, sizeof(live.info));
         memset(&live.overlay[main::kSideCpu], 0, sizeof(live.overlay[main::kSideCpu]));
         memset(&live.stageOptions, 0, sizeof(live.stageOptions));
@@ -110,6 +112,7 @@ namespace extra {
             }
             memset(&live.techInvis, 0, sizeof(live.techInvis));
             memset(&live.cpuTables, 0, sizeof(live.cpuTables));
+            live.inputViewerOpts.threatTrigger = 0;
         }
         if ((allowFlags & kCuratedAllowComboTrainer) == 0u)
         {
@@ -243,7 +246,11 @@ namespace extra {
         dst.hmnOverlay = src.overlay[main::kSideHuman];
         dst.osdPresets = src.osdPresets;
         dst.drillOsds = src.drillOsds;
+        u8 homeThreatRange = dst.inputViewerOpts.threatRange;
+        u8 homeThreatTrigger = dst.inputViewerOpts.threatTrigger;
         dst.inputViewerOpts = src.inputViewerOpts;
+        dst.inputViewerOpts.threatRange = homeThreatRange;
+        dst.inputViewerOpts.threatTrigger = homeThreatTrigger;
     }
 
     inline void curatedIsolationApplyGlobalPrefs(main::Settings& dst, const CuratedGlobalPrefs& src)
@@ -283,7 +290,11 @@ namespace extra {
         dst.overlay[main::kSideHuman] = src.hmnOverlay;
         dst.osdPresets = src.osdPresets;
         dst.drillOsds = src.drillOsds;
+        u8 homeThreatRange = dst.inputViewerOpts.threatRange;
+        u8 homeThreatTrigger = dst.inputViewerOpts.threatTrigger;
         dst.inputViewerOpts = src.inputViewerOpts;
+        dst.inputViewerOpts.threatRange = homeThreatRange;
+        dst.inputViewerOpts.threatTrigger = homeThreatTrigger;
     }
 
     // Projects `out` (initially a copy of `live` inside storage::savedView) back

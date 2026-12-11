@@ -234,7 +234,9 @@ namespace pages {
         TM_CHOICE_P("OSD Style", osd.bgAlpha, kOsdStyles, main::kOsdStyleCount, main::kDefaultOsdAlpha, NULL),
         TM_INT("Max OSDs", osd.maxMessages, 1, osd::kPerPlayer, 3, "%d", NULL),
         TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagBit, TM_FIELD(osdPresets.flags), main::kOsdFlagFadeOverFighters, 1,
-               0, "Fade Over Fighters", NULL, NULL, NULL)
+               0, "Fade Over Fighters", NULL, NULL, NULL),
+        TM_ROW(::tm::ui::kKindToggle, 0, TM_FIELD(inputViewerOpts.antiCrutch), 0, 1, 0,
+               "Fade Aids on Streak", NULL, NULL, main::extraLoaded)
     };
 
     static Option kIndivRows[] = {

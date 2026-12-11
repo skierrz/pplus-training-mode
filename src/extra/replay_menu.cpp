@@ -344,9 +344,10 @@ namespace extra {
         {
             if (pageId == ui::pages::P_OSD_MENU)
             {
-                // Drill Auto OSDs is Training-only; hide in Replay.
+                // Drill Auto OSDs and Auto-Fade Aids are Training-only; hide in Replay.
                 return (o.flags & ui::kFlagScratch) == 0
-                       && o.offset == static_cast<u16>(offsetof(main::Settings, osd.suggestedOsds));
+                       && (o.offset == static_cast<u16>(offsetof(main::Settings, osd.suggestedOsds))
+                           || o.offset == static_cast<u16>(offsetof(main::Settings, inputViewerOpts.antiCrutch)));
             }
             if (pageId == ui::pages::P_OSD_INDIVIDUAL)
             {
@@ -366,7 +367,8 @@ namespace extra {
                     u16 off = o.offset;
                     if (off == static_cast<u16>(offsetof(main::Settings, osd.timingMeter))
                         || off == static_cast<u16>(offsetof(main::Settings, osd.movementFx))
-                        || off == static_cast<u16>(offsetof(main::Settings, osdPresets.movementFxStyle)))
+                        || off == static_cast<u16>(offsetof(main::Settings, osdPresets.movementFxStyle))
+                        || off == static_cast<u16>(offsetof(main::Settings, inputViewerOpts.threatRange)))
                     {
                         return true;
                     }

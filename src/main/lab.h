@@ -72,6 +72,8 @@ namespace lab {
     void openMoveKbModal();
     void openAttackEditorModal();
     void openShareCodeModal();
+    void openTechGuideModal();
+    void openWarmupModal();
     bool studyModalAvailable();
 
     // Savestates: true while the lab is in a transition a save or load must not

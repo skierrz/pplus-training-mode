@@ -44,7 +44,8 @@ namespace pages {
     };
     enum {
         kCategoryCount = 7,
-        kHudOverlaysFighterTechRow = 8
+        kHudOverlaysFighterTechRow = 8,
+        kHudOverlaysThreatRangeRow = 9
     };
     TM_STATIC_ASSERT(P_COUNT <= 32, tm_pages_fit_32bit_mask);
     TM_STATIC_ASSERT(P_COUNT <= kMaxPages, tm_pages_fit_menu_state);

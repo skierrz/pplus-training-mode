@@ -187,13 +187,17 @@ namespace lab {
         }
         LabNet& net = *netPtr;
         MatchPadState& st = net.st;
-        if (main::extraCredits(main::kCreditsStep,
-                               (static_cast<u32>(st.owner) < kPorts && st.sys[st.owner].connected)
-                                   ? &st.sys[st.owner]
-                                   : NULL)
-            != 0u)
+        u32 modalRes = main::extraCredits(main::kCreditsStep,
+                                          (static_cast<u32>(st.owner) < kPorts && st.sys[st.owner].connected)
+                                              ? &st.sys[st.owner]
+                                              : NULL);
+        if (modalRes != 0u)
         {
             clearCatHold(st);
+            if ((modalRes & 2u) != 0u)
+            {
+                closeMenu();
+            }
             return;
         }
         if (st.openStart && detail::firstPadPort(st.sys, 0) >= 0)

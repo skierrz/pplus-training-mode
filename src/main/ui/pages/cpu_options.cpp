@@ -24,12 +24,14 @@ namespace pages {
 
 #ifdef __MWERKS__
 #pragma force_active on
+#pragma dont_inline on
 #endif
     bool cpuLabControl()
     {
         return main::settings().cpu.options.control == cpu::kControlLab;
     }
 #ifdef __MWERKS__
+#pragma dont_inline reset
 #pragma force_active reset
 #endif
 
@@ -54,10 +56,14 @@ namespace pages {
     TM_LABELS_BEGIN(kBehavior)
         TM_L("Stand") TM_L("Shield") TM_L("Crouch") TM_L("Jump") TM_L("Powershield")
     TM_LABELS_END
+    TM_LABELS_BEGIN(kThreatTriggers)
+        TM_L("Off") TM_L("Approach Poke") TM_L("Burst Dash") TM_L("Anti-Air Jump") TM_L("Ledge Trap")
+    TM_LABELS_END
     TM_LABELS_ASSERT(kControl, 2, tm_control_match);
     TM_LABELS_ASSERT(kSdiDirection, 8, tm_sdi_dir_match);
     TM_LABELS_ASSERT(kAsdi, 7, tm_asdi_match);
     TM_LABELS_ASSERT(kBehavior, 5, tm_behavior_match);
+    TM_LABELS_ASSERT(kThreatTriggers, main::kThreatTrigCount, tm_threat_triggers_match);
 
 #define TM_PLAY_SLOT_LABELS_P \
     TM_L("Slot 1") TM_L("Slot 2") TM_L("Slot 3") TM_L("Slot 4") TM_L("Slot 5") TM_L("Slot 6") TM_L("Random Slot")
@@ -314,6 +320,15 @@ namespace pages {
     {
         return main::extraLoaded() && counterLabels();
     }
+
+    static bool ctrModeIn(u8 mask, bool refreshLabels)
+    {
+        if (refreshLabels ? !counterLabels() : !cpuLabControl())
+        {
+            return false;
+        }
+        return ((1u << activeCounterMode()) & mask) != 0u;
+    }
 #pragma dont_inline reset
 
     static bool counterModeGate()
@@ -329,27 +344,22 @@ namespace pages {
 
     static bool counterSingleRows()
     {
-        if (!counterLabels())
-        {
-            return false;
-        }
-        u8 m = activeCounterMode();
-        return m == kCtrModeSingle || m == kCtrModeAdaptive;
+        return ctrModeIn(static_cast<u8>((1u << kCtrModeSingle) | (1u << kCtrModeAdaptive)), true);
     }
 
     static bool counterNonOff()
     {
-        return cpuLabControl() && activeCounterMode() != kCtrModeOff;
+        return ctrModeIn(static_cast<u8>(~1u), false);
     }
 
     static bool counterPoolRow()
     {
-        return cpuLabControl() && activeCounterMode() == kCtrModePool;
+        return ctrModeIn(static_cast<u8>(1u << kCtrModePool), false);
     }
 
     static bool counterPerHitRow()
     {
-        return cpuLabControl() && activeCounterMode() == kCtrModePerHit;
+        return ctrModeIn(static_cast<u8>(1u << kCtrModePerHit), false);
     }
 
     static bool counterAdaptiveRow()
@@ -473,6 +483,11 @@ namespace pages {
         return cpuLabControl() && main::settings().cpu.options.tdi == cpu::kTdiCustom;
     }
 
+    static bool cpuProximityTriggerGate()
+    {
+        return cpuLabControl() && lab::studyModalAvailable();
+    }
+
 #ifndef __MWERKS__
 #define TM_COUNTER_CHOICE(name, f, labels, count, def)                                              \
     TM_ROW(::tm::ui::kKindChoice, TM_HALF(f), TM_FIELD(f), TM_CHOICE_LO, (count) - 1, def, name, labels, NULL, \
@@ -507,6 +522,9 @@ namespace pages {
         TM_ROW_CHOICE_P(0, TM_FIELD(cpu.options.grabEscape), 4, 0, "Mash Out", kGrabEscape, mashOutChanged,
                         cpuLabControl),
         TM_CPU_CHOICE_P("Grab Release", cpu.options.grabRelease, kGrabRelease, 2, 0),
+        TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(inputViewerOpts.threatTrigger),
+                        main::kThreatTrigCount, main::kThreatTrigOff, "Proximity Trigger", kThreatTriggers, NULL,
+                        cpuProximityTriggerGate),
         TM_CPU_TOGGLE("No Knockback", cpu.options.intangible, 0),
         TM_CPU_FUNC("Move CPU", cpu::moveCpuToggle, cpu::g_moveCpuLabel),
         TM_CPU_FUNC("Freeze CPU", cpu::freezeCpuToggle, cpu::g_freezeCpuLabel),

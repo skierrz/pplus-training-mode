@@ -769,11 +769,26 @@ namespace main {
         DrillOsdSlot slots[kDrillOsdSlotCount]; // 224 B (<= 255 B u8 AreaDef limit)
     };
 
-    // Input Viewer options (Area 19, appended with zero existing offset shifts).
+    // Input Viewer and Lab display/assist options (Area 19, zero existing offset shifts).
     enum InputViewerMode {
         kViewerModeActions = 0, // Post-remapping fighter actions on canonical GCC
         kViewerModeRawPad,      // Literal physical polled pad and native layout
         kViewerModeCount
+    };
+
+    enum AntiCrutchMode {
+        kAntiCrutchOff = 0,
+        kAntiCrutchAutoFade,
+        kAntiCrutchCount
+    };
+
+    enum ThreatTriggerMode {
+        kThreatTrigOff = 0,
+        kThreatTrigApproachPoke,
+        kThreatTrigBurstDash,
+        kThreatTrigAntiAirJump,
+        kThreatTrigLedgeTrap,
+        kThreatTrigCount
     };
 
     struct InputViewerSettings {
@@ -782,7 +797,9 @@ namespace main {
         u8 moveFrameData;      // StudyDisplayMode (0 Off, 1 Frame Adv, 2 Always) for Frame Meter Move Data
         u8 hitboxArrows;       // StudyDisplayMode (0 Off, 1 Frame Adv, 2 Always) for Hitbox Launch Arrows
         u8 fighterTechOverlay; // 0 Off (default), 1 On (Fighter-Specific Tech visual guides)
-        u8 reserved[3];
+        u8 threatRange;        // 0 Off, 1 P1, 2 CPU, 3 Both (2D Threat Range bubbles)
+        u8 antiCrutch;         // AntiCrutchMode (0 Off, 1 Auto-Fade)
+        u8 threatTrigger;      // ThreatTriggerMode (0 Off .. 4 Ledge Trap)
     };
 
     // Per-fighter sandbox kits and Start Holding Item (Area 20, zero offset shifts).
@@ -946,6 +963,9 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, drillOsds) == 480, tm_settings_drill_osds_at_480);
     TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts) == 704, tm_settings_input_viewer_opts_at_704);
     TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts.fighterTechOverlay) == 708, tm_settings_fighter_tech_overlay_at_708);
+    TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts.threatRange) == 709, tm_settings_threat_range_at_709);
+    TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts.antiCrutch) == 710, tm_settings_anti_crutch_at_710);
+    TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts.threatTrigger) == 711, tm_settings_threat_trigger_at_711);
     TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts.mode) == 704, tm_settings_input_viewer_mode_at_704);
     TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts.labels) == 705, tm_settings_input_viewer_labels_at_705);
     TM_STATIC_ASSERT(offsetof(Settings, fighterKits) == 712, tm_settings_fighter_kits_at_712);

@@ -48,7 +48,8 @@ namespace storage {
          sizeof(main::OsdPresetsSettings)},
         {kAreaDrillOsds, 1, offsetof(Settings, drillOsds), sizeof(main::DrillOsdSettings),
          sizeof(main::DrillOsdSettings)},
-        TM_AREA(kAreaInputViewer, inputViewerOpts, InputViewerSettings),
+        {kAreaInputViewer, 1, offsetof(Settings, inputViewerOpts), sizeof(main::InputViewerSettings),
+         sizeof(main::InputViewerSettings)},
         {kAreaFighterKits, 1, offsetof(Settings, fighterKits), sizeof(main::FighterKitsSettings),
          sizeof(main::FighterKitsSettings)},
     };
