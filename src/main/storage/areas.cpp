@@ -49,6 +49,8 @@ namespace storage {
         {kAreaDrillOsds, 1, offsetof(Settings, drillOsds), sizeof(main::DrillOsdSettings),
          sizeof(main::DrillOsdSettings)},
         TM_AREA(kAreaInputViewer, inputViewerOpts, InputViewerSettings),
+        {kAreaFighterKits, 1, offsetof(Settings, fighterKits), sizeof(main::FighterKitsSettings),
+         sizeof(main::FighterKitsSettings)},
     };
 #undef TM_AREA
     enum { kAreaCount = sizeof(kAreas) / sizeof(kAreas[0]) };
@@ -63,7 +65,7 @@ namespace storage {
                          && sizeof(main::CharacterRngSettings) <= 255 && sizeof(main::StageOptionsSettings) <= 255
                          && sizeof(main::ComboTrainerSettings) <= 255 && sizeof(main::FighterMechanicsSettings) <= 255
                          && sizeof(main::OsdPresetsSettings) <= 255 && sizeof(main::DrillOsdSettings) <= 255
-                         && sizeof(main::InputViewerSettings) <= 255,
+                         && sizeof(main::InputViewerSettings) <= 255 && sizeof(main::FighterKitsSettings) <= 255,
                      tm_area_sizes_fit_u8);
 
     // The largest settings file writeAreas() can make: the two headers, the
@@ -82,12 +84,12 @@ namespace storage {
                            TM_ROOM(main::CharacterRngSettings) + TM_ROOM(main::StageOptionsSettings) +
                            TM_ROOM(main::ComboTrainerSettings) + TM_ROOM(main::FighterMechanicsSettings) +
                            TM_ROOM(main::OsdPresetsSettings) + TM_ROOM(main::DrillOsdSettings) +
-                           TM_ROOM(main::InputViewerSettings),
+                           TM_ROOM(main::InputViewerSettings) + TM_ROOM(main::FighterKitsSettings),
         kSettingsFileWorst = sizeof(FileHeader) + sizeof(SettingsHead) + kAreaCount * sizeof(AreaEntry) +
                              kAreasWorstBytes
     };
 #undef TM_ROOM
-    TM_STATIC_ASSERT(kAreaCount == 19, tm_areas_worst_case_counts_19_rows);
+    TM_STATIC_ASSERT(kAreaCount == 20, tm_areas_worst_case_counts_20_rows);
     TM_STATIC_ASSERT(sizeof(main::GeneralSettings) == 16, tm_general_area_used_bytes);
     TM_STATIC_ASSERT(sizeof(main::ControlSettings) == 16, tm_controls_area_used_bytes);
     TM_STATIC_ASSERT(sizeof(main::FighterMechanicsSettings) == 32, tm_fighter_mechanics_area_used_bytes);
@@ -95,12 +97,9 @@ namespace storage {
 
     static const AreaDef* findArea(int id)
     {
-        for (int i = 0; i < kAreaCount; i++)
+        if (id >= 1 && id <= kAreaCount && kAreas[id - 1].id == id)
         {
-            if (kAreas[i].id == id)
-            {
-                return &kAreas[i];
-            }
+            return &kAreas[id - 1];
         }
         return NULL;
     }
