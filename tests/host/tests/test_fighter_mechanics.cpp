@@ -71,15 +71,18 @@ TEST(fighter_mechanics, ftkind_dispatch_and_mario_fox_disabled)
     CHECK(!extra::fighterHasMechanicsRow(extra::kFtMario));
     CHECK(!extra::fighterHasMechanicsRow(Fighter_Fox));
     CHECK(!extra::fighterHasMechanicsRow(extra::kFtRoy));
-    CHECK(!extra::fighterHasMechanicsRow(extra::kFtKnuckles));
+    CHECK(!extra::fighterHasMechanicsRow(extra::kFtLink));
+    CHECK(!extra::fighterHasMechanicsRow(extra::kFtDiddy));
 
-    // All 17 supported fighters (plus Ice Climbers Nana Throw gated via live partner).
+    // All 25 supported fighters (plus Ice Climbers via live partner and Link/Diddy via Start Holding Item).
     static const int kSupported[] = {
         extra::kFtPeach,     extra::kFtLuigi,    extra::kFtGameWatch, extra::kFtSamus,
         extra::kFtMewtwo,    extra::kFtLucario,  extra::kFtWario,     extra::kFtDonkeyKong,
         extra::kFtIvysaur,   extra::kFtRob,      extra::kFtLucas,     extra::kFtSquirtle,
         extra::kFtSheik,     extra::kFtDedede,   extra::kFtSnake,     extra::kFtGanondorf,
-        extra::kFtOlimar,
+        extra::kFtOlimar,    extra::kFtBowser,   extra::kFtWarioMan,  extra::kFtZss,
+        extra::kFtIke,       extra::kFtKnuckles, extra::kFtMetaKnight, extra::kFtPit,
+        extra::kFtCharizard,
     };
     CHECK(!extra::fighterHasMechanicsRow(extra::kFtWolf));
     for (u32 i = 0; i < sizeof(kSupported) / sizeof(kSupported[0]); i++)
@@ -330,14 +333,11 @@ TEST(fighter_mechanics, every_tier2_fighter_work_var_mappings)
     CHECK_EQ(0, findOp(plan, extra::kOpInt, extra::kVarSheikNeedles)->intValue);
     CHECK_EQ(0, findOp(plan, extra::kOpFlag, extra::kVarSheikNeedlesFull)->flagValue);
 
-    // Snake Tranq + Cypher
+    // Snake Tranq (Snake Cypher is owned by fighter_kits_core.h)
     memset(&s, 0, sizeof(s));
     s.snakeTranq = main::kMechAlways;
-    s.snakeCypher = main::kMechAlways;
     extra::buildFighterPlan(extra::kFtSnake, 0, false, s, plan);
     CHECK_EQ(0, findOp(plan, extra::kOpInt, extra::kVarSnakeTranq)->intValue);
-    CHECK_NEAR(0.0f, findOp(plan, extra::kOpFloat, extra::kVarSnakeCypherUses)->floatValue, 0.001f);
-    CHECK_EQ(0, findOp(plan, extra::kOpFlag, extra::kVarSnakeCypherUsed)->flagValue);
 
     // Ganondorf Float
     memset(&s, 0, sizeof(s));
@@ -568,7 +568,8 @@ TEST(fighter_mechanics, settings_offsets_and_storage_roundtrip)
     CHECK_EQ(455u, offsetof(main::Settings, fighterMechanics.olimarPikmin));
     CHECK_EQ(456u, offsetof(main::Settings, fighterMechanics.olimarMaturity));
     CHECK_EQ(32u, sizeof(main::FighterMechanicsSettings));
-    CHECK_EQ(712u, sizeof(main::Settings));
+    CHECK_EQ(712u, offsetof(main::Settings, fighterKits));
+    CHECK_EQ(728u, sizeof(main::Settings));
 
     CHECK_EQ(-1, extra::olimarMaturityTarget(main::kPikminMaturityDefault));
     CHECK_EQ(0, extra::olimarMaturityTarget(main::kPikminLeaf));

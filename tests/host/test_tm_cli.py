@@ -476,11 +476,11 @@ class TestCrossParityWithCppHeaders(unittest.TestCase):
         self.assertEqual(0xE40C292C, tm_cli.fnv1a_32(b"a"))
         self.assertEqual(0xBF9CF968, tm_cli.fnv1a_32(b"foobar"))
 
-    def test_all_19_areas_match_areas_cpp_and_settings_h(self):
+    def test_all_20_areas_match_areas_cpp_and_settings_h(self):
         settings_h = read_text(os.path.join(ROOT, "src", "main", "settings.h"))
         areas_cpp = read_text(os.path.join(ROOT, "src", "main", "storage", "areas.cpp"))
-        self.assertIn("kAreaCount == 19", areas_cpp)
-        self.assertEqual(19, len(tm_cli.AREA_DEFS))
+        self.assertIn("kAreaCount == 20", areas_cpp)
+        self.assertEqual(20, len(tm_cli.AREA_DEFS))
 
         expected_offsets = {
             1: ("general", 8, 16, 16, 1),
@@ -502,9 +502,11 @@ class TestCrossParityWithCppHeaders(unittest.TestCase):
             17: ("osd_presets", 464, 16, 16, 1),
             18: ("drill_osds", 480, 224, 224, 1),
             19: ("input_viewer", 704, 5, 8, 1),
+            20: ("fighter_kits", 712, 16, 16, 1),
         }
         self.assertIn("offsetof(Settings, inputViewerOpts) == 704", settings_h)
-        self.assertIn("sizeof(Settings) == 712", settings_h)
+        self.assertIn("offsetof(Settings, fighterKits) == 712", settings_h)
+        self.assertIn("sizeof(Settings) == 728", settings_h)
 
         for aid, (name, off, used, sz, gen) in expected_offsets.items():
             d = tm_cli.AREA_BY_ID[aid]
@@ -1079,7 +1081,7 @@ class TestSdSubcommand(unittest.TestCase):
             sdoc = json.loads(out)
             self.assertEqual("fat_image", sdoc["mode"])
             self.assertEqual("settings-a.bin", sdoc["selected"])
-            self.assertEqual(19, sdoc["data"]["areaCount"])
+            self.assertEqual(20, sdoc["data"]["areaCount"])
             self.assertEqual(9, sdoc["data"]["header"]["sequence"])
 
 

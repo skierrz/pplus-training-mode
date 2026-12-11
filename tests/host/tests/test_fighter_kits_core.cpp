@@ -83,7 +83,7 @@ TEST(fighter_kits_core, defaults_corrupt_values_and_out_of_play_emit_nothing)
 {
     static const s16 kAllKitFighters[] = {
         kKitFtBowser, kKitFtWarioMan, kKitFtZss, kKitFtIke, kKitFtKnuckles, kKitFtMetaKnight, kKitFtPit,
-        kKitFtOlimar, kKitFtPopo, kKitFtNana, kKitFtLuigi, kKitFtGameWatch, kKitFtSnake
+        kKitFtCharizard, kKitFtOlimar, kKitFtPopo, kKitFtNana, kKitFtLuigi, kKitFtGameWatch, kKitFtSnake
     };
     const int n = static_cast<int>(sizeof(kAllKitFighters) / sizeof(kAllKitFighters[0]));
 
@@ -149,7 +149,7 @@ TEST(fighter_kits_core, defaults_corrupt_values_and_out_of_play_emit_nothing)
     }
 }
 
-TEST(fighter_kits_core, seven_verified_one_liners)
+TEST(fighter_kits_core, eight_verified_single_knobs)
 {
     FighterKitState st;
     FighterKitPlan plan;
@@ -209,24 +209,30 @@ TEST(fighter_kits_core, seven_verified_one_liners)
         fighterKitStateReset(st);
         cfg.ikeQdCharge = kIkeQdHoldableFull;
 
-        // Outside 0x11A / 0x11B: zero writes (RA vars are status-scoped).
+        // Outside 0x113 / 0x11A / 0x11B: zero writes (RA vars are status-scoped).
         static const s16 kOutside[] = {
-            game::kStatusWait, game::kStatusFall, game::kStatusSpecialS, 0x119, 0x11C
+            game::kStatusWait, game::kStatusFall, 0x119, 0x11C
         };
-        for (int i = 0; i < 5; i++)
+        for (int i = 0; i < 4; i++)
         {
             fighterKitPlanStep(cfg, mkIn(kKitFtIke, kOutside[i]), st, plan);
             CHECK_EQ(0u, plan.writeCount);
         }
 
-        // Holdable Full on 0x11A: RA-Basic[11]=148, RA-Basic[2]=40, NO RA-Bit[34].
-        fighterKitPlanStep(cfg, mkIn(kKitFtIke, 0x11A), st, plan);
-        CHECK_EQ(2u, plan.writeCount);
-        REQUIRE((w = findWrite(plan, kVarRaBasic, 0x2000000Bu)) != NULL);
-        CHECK_EQ(148, w->intVal);
-        REQUIRE((w = findWrite(plan, kVarRaBasic, 0x20000002u)) != NULL);
-        CHECK_EQ(40, w->intVal);
-        CHECK(findWriteById(plan, 0x22000022u) == NULL);
+        // Holdable Full on 0x113 (SpecialSStart) & 0x11A (Hold): RA-Basic[11]=148, RA-Basic[2]=40, RA-Bit[34]=false
+        // (explicitly clearing RA-Bit[34] prevents a 0x113 release-and-rehold from auto-launching on 0x11A frame 0).
+        static const s16 kHoldStatuses[] = { game::kStatusSpecialS, 0x11A };
+        for (int i = 0; i < 2; i++)
+        {
+            fighterKitPlanStep(cfg, mkIn(kKitFtIke, kHoldStatuses[i]), st, plan);
+            CHECK_EQ(3u, plan.writeCount);
+            REQUIRE((w = findWrite(plan, kVarRaBasic, 0x2000000Bu)) != NULL);
+            CHECK_EQ(148, w->intVal);
+            REQUIRE((w = findWrite(plan, kVarRaBasic, 0x20000002u)) != NULL);
+            CHECK_EQ(40, w->intVal);
+            REQUIRE((w = findWrite(plan, kVarRaBit, 0x22000022u)) != NULL);
+            CHECK_EQ(0u, w->boolVal);
+        }
 
         // Holdable Full on 0x11B: RA-Basic[11]=150, RA-Basic[2]=40, RA-Bit[34]=true.
         fighterKitPlanStep(cfg, mkIn(kKitFtIke, 0x11B), st, plan);
@@ -238,11 +244,12 @@ TEST(fighter_kits_core, seven_verified_one_liners)
         REQUIRE((w = findWrite(plan, kVarRaBit, 0x22000022u)) != NULL);
         CHECK_EQ(1u, w->boolVal);
 
-        // Instant Full on 0x11A AND 0x11B: RA-Basic[11]=150, RA-Basic[2]=40, RA-Bit[34]=true.
+        // Instant Full on 0x113, 0x11A, AND 0x11B: RA-Basic[11]=150, RA-Basic[2]=40, RA-Bit[34]=true.
         cfg.ikeQdCharge = kIkeQdInstantFull;
-        for (s16 s = 0x11A; s <= 0x11B; s++)
+        static const s16 kInstStatuses[] = { game::kStatusSpecialS, 0x11A, 0x11B };
+        for (int i = 0; i < 3; i++)
         {
-            fighterKitPlanStep(cfg, mkIn(kKitFtIke, s), st, plan);
+            fighterKitPlanStep(cfg, mkIn(kKitFtIke, kInstStatuses[i]), st, plan);
             CHECK_EQ(3u, plan.writeCount);
             REQUIRE((w = findWrite(plan, kVarRaBasic, 0x2000000Bu)) != NULL);
             CHECK_EQ(150, w->intVal);
@@ -251,7 +258,7 @@ TEST(fighter_kits_core, seven_verified_one_liners)
             REQUIRE((w = findWrite(plan, kVarRaBit, 0x22000022u)) != NULL);
             CHECK_EQ(1u, w->boolVal);
         }
-        fighterKitPlanStep(cfg, mkIn(kKitFtIke, game::kStatusSpecialS), st, plan);
+        fighterKitPlanStep(cfg, mkIn(kKitFtIke, game::kStatusWait), st, plan);
         CHECK_EQ(0u, plan.writeCount);
     }
 
@@ -268,26 +275,43 @@ TEST(fighter_kits_core, seven_verified_one_liners)
         CHECK_EQ(0u, w->boolVal);
     }
 
-    // 6. Meta Knight (0x16): LA-Bit[115]=false.
+    // 6. Meta Knight (0x16): LA-Bit[22] (Flag_No_Glide)=false AND LA-Bit[115]=false.
     {
         FighterKitsConfig cfg = defaultCfg();
         fighterKitStateReset(st);
         cfg.mkGlide = kKitToggleOn;
         fighterKitPlanStep(cfg, mkIn(kKitFtMetaKnight), st, plan);
-        CHECK_EQ(1u, plan.writeCount);
+        CHECK_EQ(2u, plan.writeCount);
+        REQUIRE((w = findWrite(plan, kVarLaBit, 0x12000016u)) != NULL);
+        CHECK_EQ(0u, w->boolVal);
         REQUIRE((w = findWrite(plan, kVarLaBit, 0x12000073u)) != NULL);
         CHECK_EQ(0u, w->boolVal);
     }
 
-    // 7. Pit (0x17): LA-Float[53]=75.0f AND LA-Bit[113]=false.
+    // 7. Pit (0x17): LA-Float[53]=75.0f, LA-Bit[22] (Flag_No_Glide)=false, AND LA-Bit[113]=false.
     {
         FighterKitsConfig cfg = defaultCfg();
         fighterKitStateReset(st);
         cfg.pitGlide = kKitToggleOn;
         fighterKitPlanStep(cfg, mkIn(kKitFtPit), st, plan);
-        CHECK_EQ(2u, plan.writeCount);
+        CHECK_EQ(3u, plan.writeCount);
         REQUIRE((w = findWrite(plan, kVarLaFloat, 0x11000035u)) != NULL);
         CHECK(w->floatVal == 75.0f);
+        REQUIRE((w = findWrite(plan, kVarLaBit, 0x12000016u)) != NULL);
+        CHECK_EQ(0u, w->boolVal);
+        REQUIRE((w = findWrite(plan, kVarLaBit, 0x12000071u)) != NULL);
+        CHECK_EQ(0u, w->boolVal);
+    }
+
+    // 8. Charizard (0x1D): LA-Bit[22] (Flag_No_Glide)=false AND LA-Bit[113]=false.
+    {
+        FighterKitsConfig cfg = defaultCfg();
+        fighterKitStateReset(st);
+        cfg.charizardGlide = kKitToggleOn;
+        fighterKitPlanStep(cfg, mkIn(kKitFtCharizard), st, plan);
+        CHECK_EQ(2u, plan.writeCount);
+        REQUIRE((w = findWrite(plan, kVarLaBit, 0x12000016u)) != NULL);
+        CHECK_EQ(0u, w->boolVal);
         REQUIRE((w = findWrite(plan, kVarLaBit, 0x12000071u)) != NULL);
         CHECK_EQ(0u, w->boolVal);
     }
@@ -534,16 +558,19 @@ TEST(fighter_kits_core, ice_climbers_state_offset_clamping_and_hold_spot_yields)
         }
 
         // Must yield on Catch*/Throw (0x34..0x3C), Capture* (0x3D..0x42), Damage/Down (0x43..0x5F),
-        // Dead (0xBD), Rebirth (0xBE), Standby (0x10B), Entry (0x10E), SpecialHi (0x114),
-        // and co-op specials (0x117..0x11C).
+        // Slip (0x89..0x91), Dead (0xBD), Rebirth (0xBE), command grabs (0xCC..0xFF),
+        // Standby (0x10B), Entry (0x10E), Squall Hammer (0x113), Belay (0x114),
+        // and co-op specials (0x117..0x11F).
         static const s16 kYieldStatuses[] = {
             0x34, 0x35, 0x39, 0x3B, 0x3C, // Catch* / Throw
             0x3D, 0x3E, 0x40, 0x42,       // Capture*
             0x43, 0x45, 0x4A, 0x55, 0x5F, // Damage / Down / Bind
+            0x89, 0x8C, 0x91,             // Slip / SlipWait / SlipStandB
             0xBD, 0xBE,                   // Dead (0xBD!), Rebirth (0xBE)
+            0xCC, 0xD4, 0xE2, 0xFF,       // command grabs / swallow / cargo
             0x10B, 0x10E,                 // Standby, Entry
-            0x114,                        // Belay start (SpecialHi)
-            0x117, 0x118, 0x119, 0x11A, 0x11B, 0x11C // co-op specials
+            0x113, 0x114,                 // Squall Hammer, Belay start
+            0x117, 0x118, 0x119, 0x11A, 0x11B, 0x11C, 0x11D, 0x11E, 0x11F // co-op specials
         };
         for (int i = 0; i < static_cast<int>(sizeof(kYieldStatuses) / sizeof(kYieldStatuses[0])); i++)
         {
@@ -631,6 +658,8 @@ TEST(fighter_kits_core, luigi_misfire_modes_power_and_cyclone)
     for (u32 i = 0; i < 120u; i++)
     {
         fighterKitPlanStep(cfg, mkIn(kKitFtLuigi, game::kStatusWait, 1, 100u + i), st, plan);
+        REQUIRE((w = findWrite(plan, kVarLaBasic, 0x10000035u)) != NULL);
+        CHECK_EQ(1, w->intVal);
         REQUIRE((w = findWrite(plan, kVarLaBasic, 0x1000005Bu)) != NULL);
         CHECK(w->intVal >= 4 && w->intVal <= 7);
         CHECK_EQ(static_cast<u8>(w->intVal), plan.luigiRolledCount);

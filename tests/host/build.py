@@ -51,6 +51,7 @@ OUT = os.path.join(ROOT, "build", "host")
 MOD_SOURCES = [
     "extra/attack_editor.cpp",
     "extra/curated_menu.cpp",
+    "extra/fighter_kits.cpp",
     "extra/fighter_mechanics.cpp",
     "extra/lab_tools.cpp",
     "extra/menu_descriptions.cpp",

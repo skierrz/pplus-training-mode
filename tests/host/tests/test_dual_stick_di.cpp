@@ -407,7 +407,7 @@ TEST(dual_stick_di, settings_layout_menu_row_and_storage_round_trip)
 {
     CHECK_EQ(61u, sizeof(cpu::CpuOptions));
     CHECK_EQ(64u, sizeof(main::CpuSettings));
-    CHECK_EQ(712u, sizeof(main::Settings));
+    CHECK_EQ(728u, sizeof(main::Settings));
 
     // Dual-Stick SDI lives inline on P_CPU (row 9); counters live on P_CPU_COUNTERS;
     // Tech Sparkle lives on P_OSD_MENU (row 7); Fighter Tech lives on P_OSD_INDIVIDUAL (row 19).

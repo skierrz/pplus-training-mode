@@ -473,7 +473,7 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
 {
     CHECK_EQ(2, static_cast<int>(main::kSettingsVersion));
     CHECK_EQ(32u, sizeof(main::OsdSettings));
-    CHECK_EQ(712u, sizeof(Settings));
+    CHECK_EQ(728u, sizeof(Settings));
     CHECK_EQ(110u, offsetof(Settings, osd.bgColor));
     CHECK_EQ(111u, offsetof(Settings, osd.bgAlpha));
     CHECK_EQ(112u, offsetof(Settings, osd.menuAccent));
@@ -521,7 +521,7 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     CHECK_EQ(32u, osdArea->used);
 
     bootStorage();
-    CHECK_LOG("19 areas, 0 with new fields, 0 at defaults, 0 unknown");
+    CHECK_LOG("20 areas, 0 with new fields, 0 at defaults, 0 unknown");
     CHECK_EQ(1, static_cast<int>(main::settings().osd.wavedash));
     CHECK_EQ(2, static_cast<int>(main::settings().osd.maxMessages));
     CHECK_EQ(static_cast<int>(main::kOsdBgCrimson), static_cast<int>(main::settings().osd.bgColor));
@@ -566,7 +566,7 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     resealFile(kFileA);
 
     bootStorage();
-    CHECK_LOG("19 areas, 1 with new fields, 0 at defaults, 0 unknown");
+    CHECK_LOG("20 areas, 1 with new fields, 0 at defaults, 0 unknown");
     CHECK_EQ(static_cast<int>(main::kOsdBgCrimson), static_cast<int>(main::settings().osd.bgColor));
     CHECK_EQ(static_cast<int>(main::kOsdStyleSolid), static_cast<int>(main::settings().osd.bgAlpha));
     CHECK_EQ(static_cast<int>(main::kMenuAccentTeal), static_cast<int>(main::settings().osd.menuAccent));
@@ -584,7 +584,7 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     resealFile(kFileA);
 
     bootStorage();
-    CHECK_LOG("19 areas, 1 with new fields, 0 at defaults, 0 unknown");
+    CHECK_LOG("20 areas, 1 with new fields, 0 at defaults, 0 unknown");
     CHECK_LOG("storage: notice: Lab settings from an older version: new ones at defaults");
     CHECK_EQ(1, static_cast<int>(main::settings().osd.wavedash));
     CHECK_EQ(2, static_cast<int>(main::settings().osd.maxMessages));
@@ -743,12 +743,14 @@ TEST(drill_osds, block_layout_settings_abi_and_area18_bounds)
     CHECK_EQ(224u, static_cast<u32>(sizeof(main::DrillOsdSettings)));
     CHECK_EQ(480u, static_cast<u32>(offsetof(Settings, drillOsds)));
     CHECK_EQ(704u, static_cast<u32>(offsetof(Settings, inputViewerOpts)));
-    CHECK_EQ(712u, static_cast<u32>(sizeof(Settings)));
+    CHECK_EQ(712u, static_cast<u32>(offsetof(Settings, fighterKits)));
+    CHECK_EQ(728u, static_cast<u32>(sizeof(Settings)));
 
     CHECK_EQ(18, static_cast<int>(storage::kAreaDrillOsds));
     CHECK_EQ(19, static_cast<int>(storage::kAreaInputViewer));
-    CHECK_EQ(19, static_cast<int>(storage::kAreaLast));
-    CHECK_EQ(0xFFFFEu, storage::kAllAreas);
+    CHECK_EQ(20, static_cast<int>(storage::kAreaFighterKits));
+    CHECK_EQ(20, static_cast<int>(storage::kAreaLast));
+    CHECK_EQ(0x1FFFFEu, storage::kAllAreas);
 
     u16 off = 0;
     u16 sz = 0;
@@ -1029,7 +1031,7 @@ TEST(drill_osds, storage_round_trip_sanitization_and_partial_reset)
     // Cold reboot reloads Area 18 cleanly without notice.
     bootStorage();
     CHECK(!storage::noticeActive());
-    CHECK_LOG("19 areas, 0 with new fields, 0 at defaults, 0 unknown");
+    CHECK_LOG("20 areas, 0 with new fields, 0 at defaults, 0 unknown");
     CHECK_EQ(1, static_cast<int>(main::settings().osd.lCancel));
     CHECK_EQ(ui::kSugSdi,
              ui::effectiveOsdMask(main::settings(), drills::kDrillWavedash, ui::pages::kPresetOff));
@@ -1074,7 +1076,7 @@ TEST(drill_osds, storage_round_trip_sanitization_and_partial_reset)
 
     bootStorage();
     CHECK(storage::noticeActive());
-    CHECK_LOG("18 areas, 0 with new fields, 1 at defaults, 0 unknown");
+    CHECK_LOG("19 areas, 0 with new fields, 1 at defaults, 0 unknown");
     for (int i = 0; i < main::kDrillOsdSlotCount; i++)
     {
         CHECK_EQ(0u, main::settings().drillOsds.slots[i].addedMask);

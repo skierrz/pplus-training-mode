@@ -300,12 +300,25 @@ namespace {
         s.inputViewerOpts.moveFrameData = main::kStudyFrameAdv;
         s.inputViewerOpts.hitboxArrows = main::kStudyFrameAdv;
         s.comboTrainer.meterNumbers = main::kStudyFrameAdv;
+
+        // Area 20: Fighter Kits
+        s.fighterKits.bowserFireball = main::kBowserFireAlwaysReady;
+        s.fighterKits.ikeQdCharge = main::kIkeQdHoldableFull;
+        s.fighterKits.charizardGlide = main::kMechAlways;
+        s.fighterKits.olimarShuffleOnReset = 1;
+        s.fighterKits.icNanaState = main::kIcNanaAutoRevive;
+        s.fighterKits.icNanaOffset = main::kIcOffsetMid;
+        s.fighterKits.icNanaAi = main::kIcAiHoldSpot;
+        s.fighterKits.luigiMisfirePower = main::kLuigiPower21;
+        s.fighterKits.luigiCyclone = main::kMechAlways;
+        s.fighterKits.gnwBucketPower = main::kGnwPowerMax60;
+        s.fighterKits.startHoldingItem = 1;
     }
 }
 
-TEST(settings_reset, area_bounds_cover_all_19_areas_with_no_gaps_or_overlaps)
+TEST(settings_reset, area_bounds_cover_all_20_areas_with_no_gaps_or_overlaps)
 {
-    CHECK_EQ(712u, static_cast<u32>(sizeof(Settings)));
+    CHECK_EQ(728u, static_cast<u32>(sizeof(Settings)));
 
     u16 off = 0xBEEFu;
     u16 sz = 0xCAFEu;
@@ -431,7 +444,7 @@ TEST(settings_reset, invalid_area_ids_and_empty_mask_do_nothing)
     CHECK(!main::resetSettingsArea(33));
     CHECK_EQ(0u, main::resetSettingsAreas(0));
     CHECK_EQ(0u, main::resetSettingsAreas(1u << 0));
-    CHECK_EQ(0u, main::resetSettingsAreas(0xFFF00000u));
+    CHECK_EQ(0u, main::resetSettingsAreas(0xFFE00000u));
 
     CHECK_BYTES("invalid area reset must not mutate", &before, &main::settings(), sizeof(Settings));
 }
@@ -475,7 +488,8 @@ TEST(settings_reset, reset_settings_page_resets_only_target_page)
     expected.comboTrainer.meterNumbers = defaults.comboTrainer.meterNumbers;
     CHECK_BYTES("P_COMBO_METERS", &expected, &main::settings(), sizeof(Settings));
 
-    // P_STAGE_CAST: resets stageOptions (minus retired wolfFlashGuide compat byte now owned by P_HUD_OVERLAYS), characterRng, and fighterMechanics without touching other pages or scratch.
+    // P_STAGE_CAST: resets stageOptions (minus retired wolfFlashGuide compat byte now owned by P_HUD_OVERLAYS),
+    // characterRng, fighterMechanics, and fighterKits (minus olimarShuffleOnReset owned by P_OLIMAR) without touching other pages or scratch.
     main::settings() = dirty;
     u8 stageScratchBefore[ui::kScratchBytes];
     populateValidScratch(stageScratchBefore);
@@ -485,6 +499,8 @@ TEST(settings_reset, reset_settings_page_resets_only_target_page)
     expected.stageOptions.wolfFlashGuide = dirty.stageOptions.wolfFlashGuide;
     expected.characterRng = defaults.characterRng;
     expected.fighterMechanics = defaults.fighterMechanics;
+    expected.fighterKits = defaults.fighterKits;
+    expected.fighterKits.olimarShuffleOnReset = dirty.fighterKits.olimarShuffleOnReset;
     CHECK_BYTES("P_STAGE_CAST", &expected, &main::settings(), sizeof(Settings));
     CHECK(memcmp(stageScratchBefore, ui::menuScratch(), sizeof(stageScratchBefore)) == 0);
 
@@ -819,6 +835,9 @@ TEST(settings_reset, sensible_defaults_contract)
     memset(&expectedMech, 0, sizeof(expectedMech));
     expectedMech.olimarPullAndWhistle = main::kOlimarPullPoolAll; // All 5 Pikmin colors enabled = vanilla P+ pool.
     CHECK_BYTES("fighterMechanics defaults", &expectedMech, &s.fighterMechanics, sizeof(expectedMech));
+    main::FighterKitsSettings expectedKits;
+    memset(&expectedKits, 0, sizeof(expectedKits));
+    CHECK_BYTES("fighterKits defaults", &expectedKits, &s.fighterKits, sizeof(expectedKits));
 
     // 4. Competitive CPU Lab defaults & specialty modes strictly Off / None.
     CHECK_EQ(static_cast<int>(cpu::kControlLab), static_cast<int>(s.cpu.options.control));

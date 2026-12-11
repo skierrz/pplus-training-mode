@@ -752,13 +752,14 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(scen.options[58].name, "Exit Drill") == 0);
 
     const ui::Page& sc = ui::pages::kStageCast;
-    REQUIRE(sc.count == 33);
+    REQUIRE(sc.count == 48);
     CHECK(strcmp(sc.options[0].name, "Fighter Swap") == 0);
     CHECK_EQ(ui::pages::P_FIGHTER_SWAP, sc.options[0].max);
     CHECK(strcmp(sc.options[1].name, "Hazards") == 0);
-    CHECK(strcmp(sc.options[31].name, "Nana Throw") == 0);
-    CHECK(strcmp(sc.options[32].name, "Olimar") == 0);
-    CHECK_EQ(ui::pages::P_OLIMAR, sc.options[32].max);
+    CHECK(strcmp(sc.options[5].name, "Start Holding Item") == 0);
+    CHECK(strcmp(sc.options[36].name, "Nana Throw") == 0);
+    CHECK(strcmp(sc.options[47].name, "Olimar") == 0);
+    CHECK_EQ(ui::pages::P_OLIMAR, sc.options[47].max);
     storage::detach();
 }
 
@@ -1258,8 +1259,8 @@ TEST(lab_menu, rail_and_tabs_navigation_and_stage_cast_compaction)
     CHECK_EQ(5, static_cast<int>(st.committedCategory));
 
     // Smashville Peach vs Fox with inactive rows compacted: exactly 5 active rows!
-    // (0 Fighter Swap, 2 Platforms, 5 Peach Turnip, 6 Peach F-Smash, 7 Peach Float)
-    const int kExpectedRows[5] = {0, 2, 5, 6, 7};
+    // (0 Fighter Swap, 2 Platforms, 6 Peach Turnip, 7 Peach F-Smash, 8 Peach Float)
+    const int kExpectedRows[5] = {0, 2, 6, 7, 8};
     CHECK_EQ(0, static_cast<int>(st.cursor[ui::pages::P_STAGE_CAST]));
     for (int k = 1; k < 5; k++)
     {
@@ -1267,7 +1268,7 @@ TEST(lab_menu, rail_and_tabs_navigation_and_stage_cast_compaction)
         CHECK_EQ(kExpectedRows[k], static_cast<int>(st.cursor[ui::pages::P_STAGE_CAST]));
     }
     ui::menuStep(menu, st, inDown);
-    CHECK_EQ(7, static_cast<int>(st.cursor[ui::pages::P_STAGE_CAST])); // bottom of compacted list
+    CHECK_EQ(8, static_cast<int>(st.cursor[ui::pages::P_STAGE_CAST])); // bottom of compacted list
     CHECK_EQ(0, static_cast<int>(st.scroll[ui::pages::P_STAGE_CAST]));
 
     // L / R category switching is strictly disabled in Sidebar mode (active in Top Tabs only).
@@ -1698,8 +1699,8 @@ TEST(menu, compressed_option_descriptions_decode_all_pages_and_bounds)
                  "Encode or import compact Lab Setup Share Codes via SD or keypad.") == 0);
     CHECK(strcmp(extra::optionDesc(ui::pages::P_GENERAL, 10),
                  "Switch directly to Brawl's built-in Training pause menu.") == 0);
-    CHECK(strcmp(extra::optionDesc(ui::pages::P_STAGE_CAST, 32),
-                 "Configure Olimar pull pool, maturity, lineup, whistle, and presets.") == 0);
+    CHECK(strcmp(extra::optionDesc(ui::pages::P_STAGE_CAST, 47),
+                 "Configure Olimar Pull colors, maturity, lineup, shuffle, and presets.") == 0);
     CHECK(strcmp(extra::optionDesc(ui::pages::P_HUD_OVERLAYS, 8),
                  "Show fighter-specific visual guides for your active character.") == 0);
     CHECK(strcmp(extra::optionDesc(ui::pages::P_COUNT, 9),
