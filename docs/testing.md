@@ -3,7 +3,7 @@
 Project+ Training Mode Mod (`P+TMM`) has three verification layers organized into four execution tiers so day-to-day commits stay fast while deep fuzzing and release gates catch subtle bugs:
 
 1. **Release readiness gate (`make verify-release`):** builds all three configurations (`Normal`, `PERF=1`, `TELEMETRY=0`) enforcing zero warnings, every memory budget (including `PERF=1` `main` headroom `>= 512 B` and `TEMP_BUDGET=65536`), and PowerPC stack ceilings (`analyze_ppc_stack.py --check`) on every build; runs `check_guardrails.py --require-elfs` on `build`, `build/perf`, and `build/release`; scrubs all nine compiled `TELEMETRY=0` ELFs (`.symtab` mangled symbols + `.text` PPC `lis`/`addi`/`ori` immediates + `.rodata`/`.data`/`.sdata`/`.sdata2`) and `build/release/TrainingMode.rel`; runs `make check-host HOST_ARGS="--require-compiler"`; and verifies all five generated tables (`scripts/gen_*.py --check`, same freshness check as `make check-gen`).
-2. **Host tests & fuzzers (`make check-host`, `make fuzz-host`, `make fuzz-deep`, `make fuzz-godmode`):** compiles pure logic, UI, storage, layout, and text-fit modules natively as 32-bit C++ using Visual Studio (`cl`, Windows) or `g++ -m32` / `clang++ -m32` (Linux, with `--asan`, `--ubsan`, and `--asan-ubsan` sanitizer modes) and incremental dependency caching, executing in ~2 s with no emulator. `make fuzz-host` runs all 78 property, shrinking, Wii-hardware, and adversarial fuzz tests (`--fuzz`, across 23 groups) under ASan and MSVC `/RTCsu` (ASan only on Linux, where `/RTCsu` is MSVC-only) plus hostile CLI codec fuzzing (`test_tm_cli_fuzz.py`), codec parity (`verify_codecs.py`), and PPC stack/profile analyzer checks. GitHub Actions (`.github/workflows/ci.yml`) runs both Windows MSVC (ASan + `/RTCsu`) and Linux 32-bit GCC (ASan + UBSan) on pushes to `main`, `dev`, `wii-hardening`, `feat/**`, and `fix/**` and on pull requests to `main` and `dev`.
+2. **Host tests & fuzzers (`make check-host`, `make fuzz-host`, `make fuzz-deep`, `make fuzz-godmode`):** compiles pure logic, UI, storage, layout, and text-fit modules natively as 32-bit C++ using Visual Studio (`cl`, Windows) or `g++ -m32` / `clang++ -m32` (Linux, with `--asan`, `--ubsan`, and `--asan-ubsan` sanitizer modes) and incremental dependency caching, executing in ~2 s with no emulator. `make fuzz-host` runs all 77 property, shrinking, Wii-hardware, and adversarial fuzz tests (`--fuzz`, across 23 groups) under ASan and MSVC `/RTCsu` (ASan only on Linux, where `/RTCsu` is MSVC-only) plus hostile CLI codec fuzzing (`test_tm_cli_fuzz.py`), codec parity (`verify_codecs.py`), and PPC stack/profile analyzer checks. GitHub Actions (`.github/workflows/ci.yml`) runs both Windows MSVC (ASan + `/RTCsu`) and Linux 32-bit GCC (ASan + UBSan) on pushes to `main`, `dev`, `wii-hardening`, `feat/**`, and `fix/**` and on pull requests to `main` and `dev`.
 3. **Dolphin integration tests (`make test-*`):** runs Project+ v3.2.1 in Brawl Online's Dolphin build via its automation harness, driving menus and matches with scripted inputs and checking RAM, OSReport logs, and screenshots.
 
 All Dolphin tests run inside an isolated project-only Dolphin user directory protected by OS file locks (`scripts/emu.py`) so your normal Dolphin settings, saves, and SD cards are never touched. Global headless concurrency is bounded by `EMU_MAX_CONCURRENT` (default `3`), and sibling sandboxes can share CSS boot savestates safely via `EMU_CSS_CACHE_DIR`.
@@ -13,7 +13,7 @@ All Dolphin tests run inside an isolated project-only Dolphin user directory pro
 | Tier | When to Run | Commands | Target Time |
 |------|-------------|----------|-------------|
 | **Tier 0: Fast Commit Loop** | Every local commit or code edit | `make -j4 && make check-host` (or `SLOT2=<mod> make -j4` when iterating on one Slot-2 family) | ~3-5 s |
-| **Tier 1: PR / Feature CI** | Push to feature branch / PR (automated in `.github/workflows/ci.yml`) | Full host suite + 78 `--fuzz` tests under ASan / `/RTCsu` (Windows) and ASan+UBSan (Linux) + `test_tm_cli_fuzz.py` + `make check-gen` + `tm_doctor.py --host-only` + `emu.py self-check` (locally: `make check-host && make fuzz-host`) | ~30-90 s |
+| **Tier 1: PR / Feature CI** | Push to feature branch / PR (automated in `.github/workflows/ci.yml`) | Full host suite + 77 `--fuzz` tests under ASan / `/RTCsu` (Windows) and ASan+UBSan (Linux) + `test_tm_cli_fuzz.py` + `make check-gen` + `tm_doctor.py --host-only` + `emu.py self-check` (locally: `make check-host && make fuzz-host`) | ~30-90 s |
 | **Tier 2: Pre-Merge Deep Verification** | Before merging feature work into `dev` | `make fuzz-deep` (2 seeds x 10,000 iterations ASan+RTC + 2,000-iter CLI fuzz) + affected Dolphin suites + `make test-wii-strict` + `make test-noninterference` | ~5-15 min |
 | **Tier 3: Release / Stress Gate** | Before cutting a release or after core engine / savestate / allocator changes | `make verify-release VERIFY_RELEASE_ARGS="--clean"`, `make fuzz-godmode` (3 seeds x 50,000 iterations), `make test-wii-torture`, `make test-torture`, `make test-chaos-matrix`, `make test-replay-takeover`, `make test-storage`, `make test-savestate`, `make PERF=1 test-perf`, `make test-release-smoke RELEASE_SMOKE_ARGS="--strict-wii"`, `make TELEMETRY=0 test-card CARD=<path>` | ~30-60 min |
 
@@ -123,8 +123,7 @@ Most suites accept a per-target `*_ARGS` variable (shown in parentheses below) s
 | `make test-charges` | Verify fighter charge and resource preservation across savestates (`CHARGES_ARGS`) |
 | `make test-record` | Recording, playback, slot weights, mirrored playback, Alter Inputs, and Frame Rewind (`RECORD_ARGS`) |
 | `make test-rng` | Peach turnip/forward smash, Mr. Game & Watch Judge, and Luigi Misfire (`RNG_ARGS`) |
-| `make test-fighter-mechanics` | Per-fighter charge, resource, float, Waddle Toss, Olimar Lab, and Wolf Flash overrides (`FIGHTER_MECH_ARGS`) |
-| `make test-olimar-lab` | Olimar Pikmin pull pool, whistle lead, maturity locks, starting lineup, and D-pad presets (`OLIMAR_LAB_ARGS`) |
+| `make test-fighter-mechanics` | Per-fighter charge, resource, float, Waddle Toss, Olimar Lab Kit (`FIGHTER_MECH_ARGS="--only olimar-lab"`), and Wolf Flash overrides (`FIGHTER_MECH_ARGS`) |
 | `make test-stage-options` | Live hazards, platform freeze/presets, and Fountain of Dreams heights (`STAGE_OPTIONS_ARGS`) |
 | `make test-recovery-combo` | 44-fighter PPlusAI recovery and Combo Trainer resets and floating meters (`RECOVERY_COMBO_ARGS`) |
 | `make test-scenarios` | Unified Scenario Presets, auto-resets, left/right side spawns, and SD snapshot isolation (`SCENARIOS_ARGS`) |
@@ -141,18 +140,15 @@ Most suites accept a per-target `*_ARGS` variable (shown in parentheses below) s
 | `make test-grab-visualizer` | 3D grab, search/tether, and item-pickup collision overlays (`GRAB_VIZ_ARGS`) |
 | `make test-psa-inspector` | Live PSA AnimCmd 11-thread & FSM Inspector in 16:9 and 4:3 (`PSA_ARGS`) |
 | `make test-hud-theme-meter` | Theme v2 (Menu Accent + Info Background/Opacity) SD persistence, Input Timing Bar (`TMTM`), and 16:9 / 4:3 multi-HUD stress layouts (`HUD_THEME_METER_ARGS`) |
-| `make test-char-training` | Character Training (`XCHR`): filtered CSS rebuild, Wave 1 & Wave 2 drills via `TMCX`, `Start -> Z` retry, `D-Pad Left` reset, mid-match Fighter Swap rebind, dual-drill switching (G&W, Ice Climbers), and clean LIFO unload (`CHAR_TRAINING_ARGS`) |
-| `make test-wave-b-study` | Study Tools (`TMSM`: Move & Kill % Lab, Attack Stat Editor live MEM2 patch + undo, Share Setup Code), Wave B Lab (`TMWB`/`TMAF`: Tech Guide, Warm-Up Playlist, Fade Aids on Streak, Threat Range, Proximity Trigger), and Techchase Defense (`TMSC`) (`WAVE_B_STUDY_ARGS`) |
-| `make test-stage3d` | Start On Input, CC hitstun, and Hitbox Heatmap (`STAGE3D_ARGS`) |
-| `make test-stage3f` | On-Ledge options, clatter escape, and Adaptive CPU (`STAGE3F_ARGS`) |
-| `make test-stage5d` | Ledge 5-grab, wall info rows, and Nana Throw (`STAGE5D_ARGS`) |
-| `make test-stage4a-core` | Core movement skill drill engines (`STAGE4A_CORE_ARGS`) |
-| `make test-stage4a-hover-ps` | Float/Hover/DJC and Powershield drill engines (`STAGE4A_HOVER_PS_ARGS`) |
-| `make test-stage4a-pplus-tech` | P+ tech tracker backend engines such as RAR and DACUS (`STAGE4A_PPLUS_TECH_ARGS`) |
-| `make test-drill-engines` | Combined skill drill backend engine verification (`DRILL_ENGINES_ARGS`) |
+| `make test-char-training` | Character Training (`XCHR`): filtered CSS rebuild, 21-fighter / 18-drill suite via `TMCX`, `Start -> Z` retry, `D-Pad Left` reset, mid-match Fighter Swap rebind, dual-drill switching (G&W, Ice Climbers), and clean LIFO unload (`CHAR_TRAINING_ARGS`) |
+| `make test-study-tools` | Study Tools (`TMSM`: Move & Kill % Lab, Attack Stat Editor live MEM2 patch + undo, Share Setup Code), Lab Aids (`TMWB`/`TMAF`: Tech Guide, Warm-Up Playlist, Fade Aids on Streak, Threat Range, Proximity Trigger), and Techchase Defense (`TMSC`) (`STUDY_TOOLS_ARGS`) |
+| `make test-heatmap-cc` | Start On Input, CC hitstun, and Hitbox Heatmap (`HEATMAP_CC_ARGS`) |
+| `make test-cpu-ledge-adaptive` | On-Ledge options, clatter escape, Adaptive CPU, and 45-fighter Tech Tracker (`CPU_LEDGE_ADAPTIVE_ARGS`) |
+| `make test-ledge-wall-ics` | Ledge 5-grab limit, walljump/cling info rows, and Ice Climbers Nana Throw (`LEDGE_WALL_ICS_ARGS`) |
+| `make test-drill-engines` | Skill drill backend engine verification across `core`, `hover-ps`, and `pplus-tech` groups (`DRILL_ENGINES_ARGS`, e.g. `--group core`) |
 | `make test-skill-drills-ui` | Boot Menu and Drill HUD visual/UI flows (`SKILL_DRILLS_UI_ARGS`) |
-| `make test-rush-log` | Combo-Break Rush and Live Action Log verification (`RUSH_LOG_ARGS`) |
-| `make test-break-targets` | Break the Targets! stage targets, scoring, and aspect verification (`BREAK_TARGETS_ARGS`) |
+| `make test-frame-meter` | Live Frame Meter / Action Log P1/CPU tracking and multi-HUD stress layouts (`FRAME_METER_ARGS`) |
+| `make test-break-targets` | Break the Targets! (FD Timed 30s + Free Practice, Battlefield targets, scoring, solo standby, shield refill, and aspect checks) (`BREAK_TARGETS_ARGS`) |
 | `make audit-visuals` | Capture dual-aspect (`16:9` and `4:3`) UI/HUD screenshot audit matrix (`VISUAL_AUDIT_ARGS`) |
 
 ### Strict Wii Compatibility, Performance, and Torture Suites

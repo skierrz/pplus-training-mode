@@ -3078,7 +3078,7 @@ def cmd_test_torture(rest):
             passed.append((name, time.monotonic() - tc))
         except (TortureError, Timeout, nav.NavError, HarnessError, LT.LabError,
                 CT.CpuError, ST.StorageError, FSW.SwapError, SD.SkillDrillsUiError,
-                S3D.Stage3DError, S3F.TestError, S4C.ChallengeDrillsError, GV.GrabVizError,
+                S3D.PplusFeaturesError, S3F.TestError, S4C.ChallengeDrillsError, GV.GrabVizError,
                 HTM.HudThemeMeterError, RC.TestError, WS.StrictError, AssertionError) as exc:
             elapsed = time.monotonic() - tc
             print(f"FAIL [{name}] ({elapsed:.1f}s): {exc}")

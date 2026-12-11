@@ -1,27 +1,26 @@
-"""Unified Dolphin test suite for Break the Targets! and Action Log
+"""Unified Dolphin test suite for Break the Targets! and Frame Meter / Action Log
 (run through emu.py):
 
-  test-challenge-drills REL [--group break-targets|rush-log|all]
+  test-challenge-drills REL [--group break-targets|frame-meter|all]
                             [--only NAME ...] [--aspect 16:9|4:3|both]
                             [--evidence-dir DIR] [--list] [--keep-going]
 
 Aliases in emu.py / Makefile:
-  test-break-targets    --group break-targets  (5 scenarios, D3D)
-  test-rush-log         --group rush-log       (4 scenarios, D3D)
+  test-break-targets    --group break-targets  (6 scenarios, D3D)
+  test-frame-meter      --group frame-meter    (2 scenarios, D3D)
 
 Groups:
   break-targets:
     break-targets        Break the Targets! CMPR bullseye, chain, standby, toggle
+    break-targets-fd     Timed 30s + Free Practice Break the Targets! on FD
     wavedash-zone-shield Wavedash target zone + solo CPU standby + P1 shield refill
     lcancel-shield       L-Cancel solo P1 shield refill + normal lab drain on exit
     ledgedash-standby    Ledgedash solo CPU standby
     fod-5x-leak          5x Ice Climbers vs Olimar on FoD (+0 B heap leak)
 
-  rush-log:
-    combo-break-fd       Timed 30s + Free Practice Break the Targets! on FD
-    combo-break-bf       Battlefield platform-aware Break the Targets! + HUD shot
-    action-log-p1-cpu    Action Log P1/CPU/Off transitions and TMAL ring buffer
-    action-log-multihud  Action Log + Info Display + Input Viewer + DI + PSA HUD
+  frame-meter:
+    action-log-p1-cpu    Frame Meter / Action Log P1/CPU/Off transitions and TMAL ring buffer
+    action-log-multihud  Frame Meter + Info Display + Input Viewer + DI + PSA HUD
 """
 import argparse
 import os
@@ -78,10 +77,6 @@ S_INFO_HMN_ROWS = TC.SET_HMN_INFO_ROWS
 
 class ChallengeDrillsError(RuntimeError):
     pass
-
-
-Stream3Error = ChallengeDrillsError
-ToolsTestError = ChallengeDrillsError
 
 
 # ---- shared block readers ----------------------------------------------------
@@ -164,7 +159,7 @@ class BreakTargetsRunner:
             self.failures.append(f"{name}: {detail}")
             print(f"  FAIL {name}: {detail}")
             if not self.keep_going:
-                raise Stream3Error(f"{name}: {detail}")
+                raise ChallengeDrillsError(f"{name}: {detail}")
 
     def rush_cmd(self, val):
         TC.write_u8(self.e, self.tmbr + TMBR_CMD_OFF, val)
@@ -234,7 +229,7 @@ class BreakTargetsRunner:
         p1_ref = TC.fighter_by_player(e, 0)
         cpu_ref = TC.fighter_by_player(e, 1)
         if p1_ref is None or cpu_ref is None:
-            raise Stream3Error("fighters not found after match start")
+            raise ChallengeDrillsError("fighters not found after match start")
         return p1_ref, cpu_ref
 
     def toggle_wd_target_zone_via_menu(self):
@@ -646,107 +641,12 @@ def run_fod_5x_leak(t):
 
 
 # ==============================================================================
-# Group 3: Combo-Break Rush and Action Log
+# Break the Targets! Timed 30s / Free Practice on FD + Frame Meter / Action Log
 # ==============================================================================
 
-class RushLogRunner:
-    def __init__(self, emu, aspect=None, keep_going=False):
-        self.e = emu
-        self.aspect = aspect
-        self.suffix = "-4x3" if aspect == "4:3" else "-16x9"
-        self.keep_going = keep_going
-        self.results = []
-        self.failures = []
-        self.shots = []
-        self.step_name = "boot"
-        self.settings = None
-        self.tmbr = None
-        self.tmal = None
-        self.stage = None
-
-    def check(self, ok, name, detail):
-        if ok:
-            self.results.append((name, detail))
-        else:
-            self.failures.append(f"{name}: {detail}")
-            if not self.keep_going:
-                raise ToolsTestError(f"{name}: {detail}")
-
-    def set_u8(self, offset, val):
-        TC.write_u8(self.e, self.settings + offset, val)
-
-    def set_u16(self, offset, val):
-        TC.write_u16(self.e, self.settings + offset, val)
-
-    def rush_cmd(self, val):
-        TC.write_u8(self.e, self.tmbr + TMBR_CMD_OFF, val)
-
-    def activate_rush(self, mode, max_frames=60):
-        want_active = 1 if mode != 0 else 0
-        self.rush_cmd(mode)
-        for _ in range(max_frames):
-            TC.step(self.e, 1)
-            st = read_tmbr(self.e, self.tmbr)
-            if st["active"] == want_active and st["mode"] == mode:
-                TC.step(self.e, 4)
-                return read_tmbr(self.e, self.tmbr)
-        return read_tmbr(self.e, self.tmbr)
-
-    def snap(self, name):
-        self.set_u8(S_FRAME_ADVANCE, 1)
-        TC.step(self.e, 1)
-        self.e.h.call("resume")
-        self.e.advance(2)
-        self.shots.append(self.e.screenshot(name + self.suffix))
-        self.e.h.call("pause")
-        self.set_u8(S_FRAME_ADVANCE, 0)
-        TC.step(self.e, 1)
-
-    def start_match(self, stage="final_destination"):
-        e = self.e
-        e.neutral(0)
-        if nav.scene(e)[0] == "scMelee":
-            e.h.call("resume")
-            nav.finish_training(e)
-        if nav.scene(e)[0] != "scSelctCharacter":
-            nav.boot_to_training_css(e)
-        if self.aspect:
-            LT.set_aspect(e, self.aspect, lambda _msg: None)
-        pos = len(e.log_text())
-        e.mark(f"tools: mario vs fox on {stage}")
-        nav.start_quick_match(e, stage=stage, seed_rng=True, drill=0xFF)
-        e.neutral(0)
-        self.settings = TC.find_settings(e)
-        self.set_u8(S_ACTION_LOG, 0)
-        self.set_u8(S_INPUT_VIEWER, 0)
-        self.set_u8(S_PSA_INSPECTOR, 0)
-        self.set_u8(S_DI_DISPLAY, 0)
-        self.set_u8(S_FRAME_ADVANCE, 0)
-        for off, val in DO.CPU_STILL.items():
-            self.set_u8(off, val)
-        self.set_u16(LT.SET_CPU_PERCENT, 0)
-        self.set_u8(LT.SET_LOCK_CPU, 1)
-        e.h.call("pause")
-        TC.step(e, 20)
-        self.tmbr = TC.find_debug_block(e, RUSH_BLOCK_RE, "combo_break_rush", since_pos=pos, synced=False)
-        self.tmal = TC.find_debug_block(e, LOG_BLOCK_RE, "action_log", since_pos=pos, synced=False)
-        self.stage = stage
-
-    def hit_snapped_capsule(self):
-        e = self.e
-        e.neutral(0)
-        TC.step(e, 6)
-        self.rush_cmd(0xFE)
-        TC.step(e, 2)
-        e.hold(0, buttons=["A"], stick=TC.NEUTRAL)
-        TC.step(e, 3)
-        e.neutral(0)
-        TC.step(e, 24)
-
-
-def sc_combo_break_fd(t):
+def run_break_targets_fd(t):
     e = t.e
-    t.start_match("final_destination")
+    t.start_quick(stage="final_destination", aspect="16:9")
     s0 = read_tmbr(e, t.tmbr)
     t.check(s0["magic"] == TMBR_MAGIC and s0["active"] == 0, "fd-idle", f"magic={s0['magic']:#x} act={s0['active']}")
 
@@ -766,9 +666,19 @@ def sc_combo_break_fd(t):
         f"d3d={s1['draw3dCalls']} d2d={s1['draw2dCalls']}",
     )
 
-    t.hit_snapped_capsule()
+    def hit_snapped():
+        e.neutral(0)
+        TC.step(e, 6)
+        t.rush_cmd(0xFE)
+        TC.step(e, 2)
+        e.hold(0, buttons=["A"], stick=TC.NEUTRAL)
+        TC.step(e, 3)
+        e.neutral(0)
+        TC.step(e, 24)
+
+    hit_snapped()
     s2 = read_tmbr(e, t.tmbr)
-    t.hit_snapped_capsule()
+    hit_snapped()
     s3 = read_tmbr(e, t.tmbr)
     t.check(
         s2["breaks"] >= 1
@@ -807,28 +717,77 @@ def sc_combo_break_fd(t):
     t.check(so["active"] == 0 and so["mode"] == 0, "fd-deactivate", f"active={so['active']} mode={so['mode']}")
 
 
-def sc_combo_break_bf(t):
-    e = t.e
-    t.start_match("battlefield")
-    s1 = t.activate_rush(1)
-    t.check(
-        s1["active"] == 1 and s1["stagePlatforms"] >= 3 and s1["activeTargets"] == 2,
-        "bf-platform-aware-spawns",
-        f"plats={s1['stagePlatforms']} targets={s1['activeTargets']} y={s1['targetY'][:2]}",
-    )
+class FrameMeterRunner:
+    def __init__(self, emu, aspect=None, keep_going=False):
+        self.e = emu
+        self.aspect = aspect
+        self.suffix = "-4x3" if aspect == "4:3" else "-16x9"
+        self.keep_going = keep_going
+        self.results = []
+        self.failures = []
+        self.shots = []
+        self.step_name = "boot"
+        self.settings = None
+        self.tmbr = None
+        self.tmal = None
+        self.stage = None
 
-    t.hit_snapped_capsule()
-    t.hit_snapped_capsule()
-    TC.step(e, 16)
-    s2 = read_tmbr(e, t.tmbr)
-    t.check(
-        s2["breaks"] >= 2 and s2["multiplier"] >= 2 and s2["draw3dCalls"] > 0 and s2["draw2dCalls"] > 0,
-        "bf-live-rush-hud",
-        f"breaks={s2['breaks']} score={s2['score']} mult=x{s2['multiplier']} d3d={s2['draw3dCalls']}",
-    )
-    t.snap("combo-break-rush")
-    t.rush_cmd(0)
-    TC.step(e, 2)
+    def check(self, ok, name, detail):
+        if ok:
+            self.results.append((name, detail))
+        else:
+            self.failures.append(f"{name}: {detail}")
+            if not self.keep_going:
+                raise ChallengeDrillsError(f"{name}: {detail}")
+
+    def set_u8(self, offset, val):
+        TC.write_u8(self.e, self.settings + offset, val)
+
+    def set_u16(self, offset, val):
+        TC.write_u16(self.e, self.settings + offset, val)
+
+    def rush_cmd(self, val):
+        TC.write_u8(self.e, self.tmbr + TMBR_CMD_OFF, val)
+
+    def snap(self, name):
+        self.set_u8(S_FRAME_ADVANCE, 1)
+        TC.step(self.e, 1)
+        self.e.h.call("resume")
+        self.e.advance(2)
+        self.shots.append(self.e.screenshot(name + self.suffix))
+        self.e.h.call("pause")
+        self.set_u8(S_FRAME_ADVANCE, 0)
+        TC.step(self.e, 1)
+
+    def start_match(self, stage="final_destination"):
+        e = self.e
+        e.neutral(0)
+        if nav.scene(e)[0] == "scMelee":
+            e.h.call("resume")
+            nav.finish_training(e)
+        if nav.scene(e)[0] != "scSelctCharacter":
+            nav.boot_to_training_css(e)
+        if self.aspect:
+            LT.set_aspect(e, self.aspect, lambda _msg: None)
+        pos = len(e.log_text())
+        e.mark(f"frame-meter: mario vs fox on {stage}")
+        nav.start_quick_match(e, stage=stage, seed_rng=True, drill=0xFF)
+        e.neutral(0)
+        self.settings = TC.find_settings(e)
+        self.set_u8(S_ACTION_LOG, 0)
+        self.set_u8(S_INPUT_VIEWER, 0)
+        self.set_u8(S_PSA_INSPECTOR, 0)
+        self.set_u8(S_DI_DISPLAY, 0)
+        self.set_u8(S_FRAME_ADVANCE, 0)
+        for off, val in DO.CPU_STILL.items():
+            self.set_u8(off, val)
+        self.set_u16(LT.SET_CPU_PERCENT, 0)
+        self.set_u8(LT.SET_LOCK_CPU, 1)
+        e.h.call("pause")
+        TC.step(e, 20)
+        self.tmbr = TC.find_debug_block(e, RUSH_BLOCK_RE, "break_targets", since_pos=pos, synced=False)
+        self.tmal = TC.find_debug_block(e, LOG_BLOCK_RE, "action_log", since_pos=pos, synced=False)
+        self.stage = stage
 
 
 def sc_action_log_p1_cpu(t):
@@ -931,30 +890,29 @@ def sc_action_log_multihud(t):
 
 BREAK_TARGETS_SCENARIOS = [
     "break-targets",
+    "break-targets-fd",
     "wavedash-zone-shield",
     "lcancel-shield",
     "ledgedash-standby",
     "fod-5x-leak",
 ]
 
-RUSH_LOG_DISPATCH = {
-    "combo-break-fd": sc_combo_break_fd,
-    "combo-break-bf": sc_combo_break_bf,
+FRAME_METER_DISPATCH = {
     "action-log-p1-cpu": sc_action_log_p1_cpu,
     "action-log-multihud": sc_action_log_multihud,
 }
 
-RUSH_LOG_SCENARIOS = list(RUSH_LOG_DISPATCH.keys())
+FRAME_METER_SCENARIOS = list(FRAME_METER_DISPATCH.keys())
 
 GROUPS = {
     "break-targets": list(BREAK_TARGETS_SCENARIOS),
-    "rush-log": list(RUSH_LOG_SCENARIOS),
-    "all": list(BREAK_TARGETS_SCENARIOS) + list(RUSH_LOG_SCENARIOS),
+    "frame-meter": list(FRAME_METER_SCENARIOS),
+    "all": list(BREAK_TARGETS_SCENARIOS) + list(FRAME_METER_SCENARIOS),
 }
 
 GROUP_LABELS = {
     "break-targets": "test-break-targets",
-    "rush-log": "test-rush-log",
+    "frame-meter": "test-frame-meter",
     "all": "test-challenge-drills",
 }
 
@@ -966,6 +924,8 @@ def _run_break_targets_group(emu, selected, aspects, evidence_dir, keep_going):
         if "break-targets" in selected:
             for asp in aspects:
                 run_break_targets(t, asp)
+        if "break-targets-fd" in selected:
+            run_break_targets_fd(t)
         if "wavedash-zone-shield" in selected:
             for asp in aspects:
                 run_wavedash_zone_and_shield(t, asp)
@@ -989,13 +949,13 @@ def _run_break_targets_group(emu, selected, aspects, evidence_dir, keep_going):
     return t, why
 
 
-def _run_rush_log_group(emu, selected, aspect, keep_going):
-    t = RushLogRunner(emu, aspect=aspect, keep_going=keep_going)
+def _run_frame_meter_group(emu, selected, aspect, keep_going):
+    t = FrameMeterRunner(emu, aspect=aspect, keep_going=keep_going)
     why = ""
     try:
         for name in selected:
             t.step_name = name
-            RUSH_LOG_DISPATCH[name](t)
+            FRAME_METER_DISPATCH[name](t)
     except (Timeout, nav.NavError, HarnessError, ChallengeDrillsError, TC.TestError,
             DO.DisplayError, LT.LabError, struct.error, KeyError, TypeError,
             IndexError, ValueError) as exc:
@@ -1037,7 +997,7 @@ def cmd_test_challenge_drills(rest):
     label = GROUP_LABELS[opts.group]
     backend = E.env("VIDEO_BACKEND", required=False) or "D3D"
     bt_aspects = ["16:9", "4:3"] if opts.aspect in (None, "both") else [opts.aspect]
-    rl_aspects = ["16:9", "4:3"] if opts.aspect == "both" else [opts.aspect]
+    fm_aspects = ["16:9", "4:3"] if opts.aspect == "both" else [opts.aspect]
 
     gfx_ini = os.path.join(E.env("DOLPHIN_USER"), "Config", "GFX.ini")
     old_gfx = open(gfx_ini, "r", encoding="utf-8").read() if os.path.exists(gfx_ini) else None
@@ -1048,7 +1008,7 @@ def cmd_test_challenge_drills(rest):
     why, log_path = "", ""
     notes, results, failures, shots = [], [], [], []
     want_bt = [n for n in selected if n in BREAK_TARGETS_SCENARIOS]
-    want_rl = [n for n in selected if n in RUSH_LOG_DISPATCH]
+    want_fm = [n for n in selected if n in FRAME_METER_DISPATCH]
 
     try:
         with E.harness_run(backend, E.DETERMINISTIC_ARGS, allow_null=True) as (_proc, emu):
@@ -1061,14 +1021,14 @@ def cmd_test_challenge_drills(rest):
                 if bt_why and not why:
                     why = bt_why
 
-            if want_rl and (not why or opts.keep_going):
-                for asp in rl_aspects:
-                    rl, rl_why = _run_rush_log_group(emu, want_rl, asp, opts.keep_going)
-                    results.extend(rl.results)
-                    failures.extend(rl.failures)
-                    shots.extend(rl.shots)
-                    if rl_why and not why:
-                        why = rl_why
+            if want_fm and (not why or opts.keep_going):
+                for asp in fm_aspects:
+                    fm, fm_why = _run_frame_meter_group(emu, want_fm, asp, opts.keep_going)
+                    results.extend(fm.results)
+                    failures.extend(fm.failures)
+                    shots.extend(fm.shots)
+                    if fm_why and not why:
+                        why = fm_why
                         if not opts.keep_going:
                             break
     except (OSError, HarnessError, Timeout, nav.NavError, ValueError) as exc:

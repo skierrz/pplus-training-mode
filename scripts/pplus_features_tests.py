@@ -1,29 +1,29 @@
 """Unified Dolphin test suite for Project+ features (run through emu.py):
 
-  test-pplus-features REL [--group stage3d|stage3f|stage5d|all]
+  test-pplus-features REL [--group heatmap-cc|cpu-ledge-adaptive|ledge-wall-ics|all]
                           [--only NAME ...] [--list] [--keep-going]
 
 Aliases in emu.py / Makefile:
-  test-stage3d   --group stage3d  (3 scenarios, D3D backend)
-  test-stage3f   --group stage3f  (5 scenarios, headless Null backend)
-  test-stage5d   --group stage5d  (3 scenarios, headless Null backend)
+  test-heatmap-cc          --group heatmap-cc          (3 scenarios, D3D backend)
+  test-cpu-ledge-adaptive  --group cpu-ledge-adaptive  (4 scenarios, headless Null backend)
+  test-ledge-wall-ics      --group ledge-wall-ics      (3 scenarios, headless Null backend)
 
 Groups:
-  stage3d (D3D):
+  heatmap-cc (D3D):
     start-on-input  SF6-style Start On First Input standalone & co-playback
     cc-hitstun      Crouch-Cancel counter timing on jab, dtilt, fireball
     heatmap         Hitbox heatmap, live reach bounds, idle & savestate reset
 
-  stage3f (Null):
+  cpu-ledge-adaptive (Null):
     ledge-options   On-Ledge Neutral/Roll/Attack/Jump/Drop + counterDelay
     clatter-escape  Donkey Kong Bury Clatter Escape Max vs None
     adaptive-cpu    Live TMAC habit detection, bias triggers, savestate reset
     tech-tracker    Live 45-fighter TMTT tracking (Fox JC Shine), OSD & reset
 
-  stage5d (Null):
+  ledge-wall-ics (Null):
     ledge-5-grab    P+ 5-ledge-grab limit OSD/HUD + Damage_Fly (0x45) check
     wall-info       Can Walljump & Wall Cling Info Display across 5 fighters
-    nana-throw      P+ Nana Throw (Default + F/B/U/D + Sopo menu gating)
+    nana-throw      P+ Nana Throw (Default + F/B/U/D + ICs Stage & Cast rows)
 """
 import argparse
 import re
@@ -50,13 +50,11 @@ class PplusFeaturesError(TC.TestError):
     pass
 
 
-Stage3DError = PplusFeaturesError
-Stage5dError = PplusFeaturesError
 TestError = TC.TestError
 
 
 # ==============================================================================
-# Stage 3D: Start On Input, CC Hitstun, Hitbox Heatmap (D3D backend)
+# Start On Input, CC Hitstun, Hitbox Heatmap (D3D backend)
 # ==============================================================================
 
 S_HEATMAP = 47
@@ -141,7 +139,7 @@ def _walk_close(emu, game, gap=9.0, max_frames=300):
     TC.step(emu, 14)
 
 
-class Stage3DRunner:
+class HeatmapCcRunner:
     def __init__(self, emu, keep_going=False):
         self.e = emu
         self.keep_going = keep_going
@@ -149,7 +147,7 @@ class Stage3DRunner:
         self.failures = []
         self.shots = []
         self.step_name = "boot"
-        self.base_state = TC.state_path("base", prefix="stage3d")
+        self.base_state = TC.state_path("base", prefix="heatmap-cc")
         self.lab = LT.Lab(emu, [])
         self.g = CPU.Game(emu)
         self.rec = R.Rec(emu)
@@ -162,7 +160,7 @@ class Stage3DRunner:
         else:
             self.failures.append(f"{name}: {detail}")
             if not self.keep_going:
-                raise Stage3DError(f"{name}: {detail}")
+                raise PplusFeaturesError(f"{name}: {detail}")
 
     def set_u8(self, offset, val):
         TC.write_u8(self.e, self.lab.settings + offset, val)
@@ -178,7 +176,7 @@ class Stage3DRunner:
             b = read_rec_block(self.e, self.rec.addr)
             if b["res"] != before and (b["flags"] & R.FLAG_SAVE_PENDING) == 0:
                 return b
-        raise Stage3DError(f"recording request {req_name!r} timed out")
+        raise PplusFeaturesError(f"recording request {req_name!r} timed out")
 
     def wait_restore(self, prev_restores, max_steps=60):
         for _ in range(max_steps):
@@ -186,7 +184,7 @@ class Stage3DRunner:
             b = read_rec_block(self.e, self.rec.addr)
             if b["restores"] > prev_restores:
                 return b
-        raise Stage3DError("recording restore timed out")
+        raise PplusFeaturesError("recording restore timed out")
 
     def load_base(self):
         TC.clear_pad(self.e)
@@ -196,7 +194,7 @@ class Stage3DRunner:
         TC.step(self.e, 2)
 
 
-def make_stage3d_base(t):
+def make_heatmap_cc_base(t):
     e = t.e
     if nav.scene(e)[0] == "scMelee":
         e.h.call("resume")
@@ -209,7 +207,7 @@ def make_stage3d_base(t):
     t.rec.find()
     hm = HEATMAP_BLOCK_RE.findall(e.log_text())
     if not hm:
-        raise Stage3DError("no heatmap debug block line in log")
+        raise PplusFeaturesError("no heatmap debug block line in log")
     t.hm_addr = int(hm[-1], 16)
     ss = SS_BLOCK_RE.findall(e.log_text())
     t.ss_addr = int(ss[-1], 16) if ss else None
@@ -453,7 +451,7 @@ def sc_heatmap(t):
             TC.step(e, 1)
             e.h.call("resume")
             e.advance(2)
-            t.shots.append(e.screenshot("stage3d-heatmap"))
+            t.shots.append(e.screenshot("heatmap-cc-heatmap"))
             e.h.call("pause")
             t.set_u8(DO.S_FRAME_ADVANCE, 0)
             TC.step(e, 1)
@@ -512,7 +510,7 @@ def sc_heatmap(t):
 
 
 # ==============================================================================
-# Stage 3F: Ledge Options, Clatter Escape, Adaptive CPU, Multi-Reversal, Tech Tracker
+# On-Ledge Options, Clatter Escape, Adaptive CPU, Tech Tracker (Null backend)
 # ==============================================================================
 
 LEDGE_DEFAULT = 0
@@ -665,7 +663,7 @@ def scenario_ledge_options(r):
     if not grabbed:
         return res
 
-    r.states.save(r.emu, "stage3f-cliff")
+    r.states.save(r.emu, "cpu-ledge-cliff")
     cases = [
         ("Neutral", LEDGE_NEUTRAL, {TC.ST_CLIFF_CLIMB}, CPU.RECOVERY["Game"], 0),
         ("Roll", LEDGE_ROLL, {TC.ST_CLIFF_ESCAPE}, CPU.RECOVERY["Game"], 0),
@@ -676,7 +674,7 @@ def scenario_ledge_options(r):
     ]
 
     for label, opt_val, expected_statuses, rec_mode, delay in cases:
-        r.states.load(r.emu, "stage3f-cliff")
+        r.states.load(r.emu, "cpu-ledge-cliff")
         r.g.mods.clear()
         r.opt.set(**CPU.on(recovery=rec_mode, ledgeOption=opt_val, counterDelay=delay))
         r.emu.h.call("resume")
@@ -726,10 +724,10 @@ def scenario_clatter_escape(r):
         r.emu.advance(1)
     r.emu.neutral(0)
     r.emu.advance(4)
-    r.states.save(r.emu, "stage3f-dk-near")
+    r.states.save(r.emu, "cpu-ledge-dk-near")
 
     def measure_bury(mash_mode):
-        r.states.load(r.emu, "stage3f-dk-near")
+        r.states.load(r.emu, "cpu-ledge-dk-near")
         r.g.mods.clear()
         r.opt.set(**CPU.on(recovery=CPU.RECOVERY["Off"], clatterEscape=mash_mode))
         r.opt.cpu_percent(80, True)
@@ -910,7 +908,7 @@ def scenario_tech_tracker(r, tt):
 
 
 # ==============================================================================
-# Stage 5D: Ledge 5-Grab Limit, Wall Info Display, Nana Throw
+# Ledge 5-Grab Limit, Wall Info Display, Nana Throw (Null backend)
 # ==============================================================================
 
 MOT_THROW_B = 0x72
@@ -953,12 +951,12 @@ def find_nana_fighter(emu, entry_id):
     return None
 
 
-def _start_stage5d_match(emu, p1_name, cpu_name="fox"):
+def _start_ledge_wall_match(emu, p1_name, cpu_name="fox"):
     settings, p1, cpu = TC.start_match(
         emu,
         p1_name,
         cpu_name,
-        mark=f"stage5d: {p1_name} vs {cpu_name}",
+        mark=f"ledge-wall-ics: {p1_name} vs {cpu_name}",
         clear_fm=True,
         clear_info_rows=True,
         wait_frames=24,
@@ -968,7 +966,7 @@ def _start_stage5d_match(emu, p1_name, cpu_name="fox"):
 
 def sc_ledge_5_grab(emu, notes, shots, has_d3d):
     fails = []
-    _lab, settings, p1, cpu = _start_stage5d_match(emu, "mario", "fox")
+    _lab, settings, p1, cpu = _start_ledge_wall_match(emu, "mario", "fox")
     TC.write_u8(emu, settings + S_OSD_LEDGEDASH, 1)
     # Keep Ledgedash HUD off while verifying the text OSDs (lab_osd suppresses
     # redundant Ledgedash text cards whenever the dedicated Ledgedash HUD is on).
@@ -1071,7 +1069,7 @@ def sc_ledge_5_grab(emu, notes, shots, has_d3d):
     if has_d3d:
         TC.write_u8(emu, settings + S_LEDGE_HUD, 1)
         emu.h.call("resume")
-        shots.append(emu.screenshot("stage5d-ledge-limit-hud"))
+        shots.append(emu.screenshot("ledge-wall-ledge-limit-hud"))
         emu.h.call("pause")
         TC.write_u8(emu, settings + S_LEDGE_HUD, 0)
 
@@ -1180,7 +1178,7 @@ def sc_wall_info(emu, notes, shots, has_d3d):
         return out
 
     # 1. Mario: Can Walljump Yes -> CD Nf -> Yes; Wall Cling No.
-    _lab, settings, p1, _ = _start_stage5d_match(emu, "mario")
+    _lab, settings, p1, _ = _start_ledge_wall_match(emu, "mario")
     trace_addr = TC.find_debug_block(emu, TRACE_BYTE_RE, "tracker trace byte")
     set_wall_rows(settings)
     emu.h.call("pause")
@@ -1255,7 +1253,7 @@ def sc_wall_info(emu, notes, shots, has_d3d):
     emu.h.call("resume")
 
     # 2. Sheik: Can Walljump Yes, Wall Cling Yes -> cling -> Used -> Yes.
-    _lab, settings, p1, _ = _start_stage5d_match(emu, "sheik")
+    _lab, settings, p1, _ = _start_ledge_wall_match(emu, "sheik")
     trace_addr = TC.find_debug_block(emu, TRACE_BYTE_RE, "tracker trace byte")
     set_wall_rows(settings)
     emu.h.call("pause")
@@ -1334,7 +1332,7 @@ def sc_wall_info(emu, notes, shots, has_d3d):
         ("knuckles", "Yes", "Climb"),
     ]
     for cname, want_wj, want_wc in checks:
-        _lab, settings, p1, _ = _start_stage5d_match(emu, cname)
+        _lab, settings, p1, _ = _start_ledge_wall_match(emu, cname)
         trace_addr = TC.find_debug_block(emu, TRACE_BYTE_RE, "tracker trace byte")
         set_wall_rows(settings)
         emu.h.call("pause")
@@ -1348,7 +1346,7 @@ def sc_wall_info(emu, notes, shots, has_d3d):
         if cname == "knuckles" and has_d3d:
             TC.write_u8(emu, trace_addr, 0)
             emu.h.call("resume")
-            shots.append(emu.screenshot("stage5d-knuckles-wall-info"))
+            shots.append(emu.screenshot("ledge-wall-knuckles-wall-info"))
             continue
         TC.write_u8(emu, trace_addr, 0)
         emu.h.call("resume")
@@ -1358,7 +1356,7 @@ def sc_wall_info(emu, notes, shots, has_d3d):
 
 def sc_nana_throw(emu, notes, shots, has_d3d):
     fails = []
-    lab, settings, p1, cpu = _start_stage5d_match(emu, "ice_climbers", "fox")
+    lab, settings, p1, cpu = _start_ledge_wall_match(emu, "ice_climbers", "fox")
     popo_ptr = p1["fighter"]
     nana_ptr = find_nana_fighter(emu, p1["entry"])
     cpu_ptr = cpu["fighter"]
@@ -1408,7 +1406,7 @@ def sc_nana_throw(emu, notes, shots, has_d3d):
     notes.append(f"ics grab setup (window={found_window}): popo=({ps['x']:.1f},{ps['lr']:+.0f},st={ps['status']:#x}) "
                  f"nana=({ns['x']:.1f},{ns['lr']:+.0f},st={ns['status']:#x}) fox=({fs['x']:.1f})")
 
-    grab_sav = TC.state_path("nana-grab", prefix="stage5d")
+    grab_sav = TC.state_path("nana-grab", prefix="ledge-wall-ics")
     emu.h.call("save_state", path=grab_sav)
 
     mode_specs = [
@@ -1517,57 +1515,57 @@ def sc_nana_throw(emu, notes, shots, has_d3d):
 
 # ---- group tables and unified CLI entrypoint ---------------------------------
 
-STAGE3D_DISPATCH = {
+HEATMAP_CC_DISPATCH = {
     "start-on-input": sc_start_on_input,
     "cc-hitstun": sc_cc_hitstun,
     "heatmap": sc_heatmap,
 }
 
-STAGE3F_SCENARIOS = [
+CPU_LEDGE_SCENARIOS = [
     "ledge-options",
     "clatter-escape",
     "adaptive-cpu",
     "tech-tracker",
 ]
 
-STAGE5D_SCENARIOS = [
+LEDGE_WALL_SCENARIOS = [
     ("ledge-5-grab", sc_ledge_5_grab),
     ("wall-info", sc_wall_info),
     ("nana-throw", sc_nana_throw),
 ]
 
 GROUPS = {
-    "stage3d": list(STAGE3D_DISPATCH.keys()),
-    "stage3f": list(STAGE3F_SCENARIOS),
-    "stage5d": [n for n, _ in STAGE5D_SCENARIOS],
-    "all": list(STAGE3D_DISPATCH.keys()) + list(STAGE3F_SCENARIOS) + [n for n, _ in STAGE5D_SCENARIOS],
+    "heatmap-cc": list(HEATMAP_CC_DISPATCH.keys()),
+    "cpu-ledge-adaptive": list(CPU_LEDGE_SCENARIOS),
+    "ledge-wall-ics": [n for n, _ in LEDGE_WALL_SCENARIOS],
+    "all": list(HEATMAP_CC_DISPATCH.keys()) + list(CPU_LEDGE_SCENARIOS) + [n for n, _ in LEDGE_WALL_SCENARIOS],
 }
 
 GROUP_LABELS = {
-    "stage3d": "test-stage3d",
-    "stage3f": "test-stage3f",
-    "stage5d": "test-stage5d",
+    "heatmap-cc": "test-heatmap-cc",
+    "cpu-ledge-adaptive": "test-cpu-ledge-adaptive",
+    "ledge-wall-ics": "test-ledge-wall-ics",
     "all": "test-pplus-features",
 }
 
 
 def _backend_for_group(group):
-    # CRITICAL: stage3d (and all) require D3D for heatmap screenshot verification;
-    # stage3f and stage5d run headless Null by default.
-    if group in ("stage3d", "all"):
+    # heatmap-cc (and all) require D3D for heatmap screenshot verification;
+    # cpu-ledge-adaptive and ledge-wall-ics run headless Null by default.
+    if group in ("heatmap-cc", "all"):
         return E.env("VIDEO_BACKEND", required=False) or "D3D"
     return E.headless_backend()
 
 
-def _run_stage3d(emu, selected, keep_going):
-    t = Stage3DRunner(emu, keep_going=keep_going)
+def _run_heatmap_cc(emu, selected, keep_going):
+    t = HeatmapCcRunner(emu, keep_going=keep_going)
     why = ""
     try:
         t.step_name = "base"
-        make_stage3d_base(t)
+        make_heatmap_cc_base(t)
         for name in selected:
             t.step_name = name
-            STAGE3D_DISPATCH[name](t)
+            HEATMAP_CC_DISPATCH[name](t)
     except (Timeout, nav.NavError, HarnessError, PplusFeaturesError, DO.DisplayError, LT.LabError,
             R.RecError, struct.error, KeyError, TypeError, IndexError, ValueError) as exc:
         why = f"{t.step_name}: {type(exc).__name__}: {exc}"
@@ -1580,7 +1578,7 @@ def _run_stage3d(emu, selected, keep_going):
     return t, why
 
 
-def _run_stage3f(emu, selected):
+def _run_cpu_ledge(emu, selected):
     r = CPU.Runner(emu)
     ab = AdaptiveBlock(emu)
     tt = TechTrackerBlock(emu)
@@ -1671,8 +1669,8 @@ def cmd_test_pplus_features(rest):
     if not opts.rel:
         E.die(f"emu.py {GROUP_LABELS[opts.group]} requires REL unless --list is given")
 
-    # Pure stage5d runs cleanly via TC.run_scenario_suite (headless Null).
-    if opts.group == "stage5d":
+    # Pure ledge-wall-ics runs cleanly via TC.run_scenario_suite (headless Null).
+    if opts.group == "ledge-wall-ics":
         fwd = [opts.rel]
         if opts.only:
             fwd += ["--only"] + list(opts.only)
@@ -1680,48 +1678,48 @@ def cmd_test_pplus_features(rest):
             fwd.append("--keep-going")
         return TC.run_scenario_suite(
             fwd,
-            prog="emu.py test-stage5d",
-            label="test-stage5d",
-            scenarios=STAGE5D_SCENARIOS,
+            prog="emu.py test-ledge-wall-ics",
+            label="test-ledge-wall-ics",
+            scenarios=LEDGE_WALL_SCENARIOS,
             backend=E.headless_backend(),
             exc_types=(CHG.ChargeError, LT.LabError, PI.InputError, PplusFeaturesError),
-            notes_header="stage5d measurements",
+            notes_header="ledge-wall-ics measurements",
             shots_arg=True,
         )
 
     label = GROUP_LABELS[opts.group]
     backend = _backend_for_group(opts.group)
     has_d3d = backend.lower() != "null"
-    want_3d = [n for n in selected if n in STAGE3D_DISPATCH]
-    want_3f = [n for n in selected if n in STAGE3F_SCENARIOS]
-    stage5d_map = dict(STAGE5D_SCENARIOS)
-    want_5d = [n for n in selected if n in stage5d_map]
+    want_hm = [n for n in selected if n in HEATMAP_CC_DISPATCH]
+    want_cpu = [n for n in selected if n in CPU_LEDGE_SCENARIOS]
+    lw_map = dict(LEDGE_WALL_SCENARIOS)
+    want_lw = [n for n in selected if n in lw_map]
 
     t0 = time.monotonic()
     why, log_path = "", ""
-    t3d = None
-    f3_results, f3_times = [], []
-    notes_5d, shots_all, failed_5d = [], [], []
+    t_hm = None
+    cpu_results, cpu_times = [], []
+    notes_lw, shots_all, failed_lw = [], [], []
 
     try:
         with E.harness_run(backend, E.DETERMINISTIC_ARGS, allow_null=True) as (_proc, emu):
             log_path = emu.log_path
-            if want_3d:
-                t3d, why_3d = _run_stage3d(emu, want_3d, opts.keep_going)
-                shots_all.extend(t3d.shots)
-                if why_3d and not why:
-                    why = why_3d
+            if want_hm:
+                t_hm, why_hm = _run_heatmap_cc(emu, want_hm, opts.keep_going)
+                shots_all.extend(t_hm.shots)
+                if why_hm and not why:
+                    why = why_hm
 
-            if want_3f and (not why or opts.keep_going):
-                f3_results, f3_times, why_3f = _run_stage3f(emu, want_3f)
-                if why_3f and not why:
-                    why = why_3f
+            if want_cpu and (not why or opts.keep_going):
+                cpu_results, cpu_times, why_cpu = _run_cpu_ledge(emu, want_cpu)
+                if why_cpu and not why:
+                    why = why_cpu
 
-            if want_5d and (not why or opts.keep_going):
-                for name in want_5d:
+            if want_lw and (not why or opts.keep_going):
+                for name in want_lw:
                     s0 = time.monotonic()
                     try:
-                        sfails = stage5d_map[name](emu, notes_5d, shots_all, has_d3d)
+                        sfails = lw_map[name](emu, notes_lw, shots_all, has_d3d)
                     except (Timeout, nav.NavError, HarnessError, CHG.ChargeError, LT.LabError,
                             PI.InputError, PplusFeaturesError, TC.TestError, ValueError) as exc:
                         sfails = [f"{type(exc).__name__}: {exc}"]
@@ -1733,7 +1731,7 @@ def cmd_test_pplus_features(rest):
                             pass
                     dt = time.monotonic() - s0
                     if sfails:
-                        failed_5d.append((name, sfails))
+                        failed_lw.append((name, sfails))
                         print(f"FAIL {name} ({dt:.1f}s): {'; '.join(sfails)}")
                         if not opts.keep_going:
                             why = why or f"{name}: {sfails[0]}"
@@ -1745,7 +1743,7 @@ def cmd_test_pplus_features(rest):
                 try:
                     emu.h.call("resume")
                     nav.finish_training(emu)
-                    if want_3f:
+                    if want_cpu:
                         emu.advance(40)
                 except (Timeout, nav.NavError, HarnessError):
                     pass
@@ -1753,33 +1751,33 @@ def cmd_test_pplus_features(rest):
         why = why or f"boot: {type(exc).__name__}: {exc}"
 
     log = E.read_log(log_path) if log_path else ""
-    if t3d:
+    if t_hm:
         print()
-        for name, detail in t3d.results:
+        for name, detail in t_hm.results:
             print(f"ok  {name}: {detail}")
-        for line in t3d.failures:
+        for line in t_hm.failures:
             print(f"FAIL {line}")
-        if not why and t3d.failures:
-            why = f"{len(t3d.failures)} stage3d check(s) failed"
-    if f3_results:
+        if not why and t_hm.failures:
+            why = f"{len(t_hm.failures)} heatmap-cc check(s) failed"
+    if cpu_results:
         print()
         print(f"{'scenario':<26} {'check':<42} {'expected':<24} observed")
-        for res in f3_results:
+        for res in cpu_results:
             for name, what, exp, obs, ok in res.table:
                 print(f"{'' if ok else '!'}{name:<25} {what[:42]:<42} {exp[:24]:<24} {obs}")
-        if f3_times:
-            print("seconds per scenario: " + ", ".join(f"{name} {dt:.0f}" for name, dt in f3_times))
+        if cpu_times:
+            print("seconds per scenario: " + ", ".join(f"{name} {dt:.0f}" for name, dt in cpu_times))
         if not why:
             why = CPU.cpu_report(log)
-        if not why and not all(res.ok for res in f3_results):
-            print("failed --only: " + " ".join(res.key for res in f3_results if not res.ok))
-            why = "a scenario failed: " + ", ".join(res.name for res in f3_results if not res.ok)
-    if notes_5d:
-        print("\n--- stage5d measurements ---")
-        for line in notes_5d:
+        if not why and not all(res.ok for res in cpu_results):
+            print("failed --only: " + " ".join(res.key for res in cpu_results if not res.ok))
+            why = "a scenario failed: " + ", ".join(res.name for res in cpu_results if not res.ok)
+    if notes_lw:
+        print("\n--- ledge-wall-ics measurements ---")
+        for line in notes_lw:
             print(" ", line)
-    if failed_5d and not why:
-        why = f"{len(failed_5d)} stage5d scenario(s) failed: {', '.join(n for n, _ in failed_5d)}"
+    if failed_lw and not why:
+        why = f"{len(failed_lw)} ledge-wall-ics scenario(s) failed: {', '.join(n for n, _ in failed_lw)}"
     for path, w, h in shots_all:
         print(f"screenshot: {path} ({w}x{h})")
     bad = TC.problems(log) if log_path else []

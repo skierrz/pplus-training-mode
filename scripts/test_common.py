@@ -123,7 +123,7 @@ SET_LOCK_CPU = 122
 SET_CPU_OPTIONS = 123
 SET_FM = 432
 
-# Break the Targets / Combo-Break Rush RAM debug block ("TMBR").
+# Break the Targets! RAM debug block ("TMBR").
 TMBR_MAGIC = 0x544D4252
 TMBR_SIZE = 0x5C
 TMBR_CMD_OFF = 0x09

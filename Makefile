@@ -747,7 +747,7 @@ STANDARD_EMU_TESTS := \
 	test-select:SELECT_ARGS \
 	test-cpu:CPU_ARGS \
 	test-recovery-combo:RECOVERY_COMBO_ARGS \
-	test-stage3f:STAGE3F_ARGS \
+	test-cpu-ledge-adaptive:CPU_LEDGE_ADAPTIVE_ARGS \
 	test-scenarios:SCENARIOS_ARGS \
 	test-savestate:SAVESTATE_ARGS \
 	test-charges:CHARGES_ARGS \
@@ -762,20 +762,16 @@ STANDARD_EMU_TESTS := \
 	test-sounds: \
 	test-rng:RNG_ARGS \
 	test-fighter-mechanics:FIGHTER_MECH_ARGS \
-	test-olimar-lab:OLIMAR_LAB_ARGS \
 	test-stage-options:STAGE_OPTIONS_ARGS \
-	test-stage3d:STAGE3D_ARGS \
-	test-stage5d:STAGE5D_ARGS \
-	test-stage4a-core:STAGE4A_CORE_ARGS \
-	test-stage4a-hover-ps:STAGE4A_HOVER_PS_ARGS \
-	test-stage4a-pplus-tech:STAGE4A_PPLUS_TECH_ARGS \
+	test-heatmap-cc:HEATMAP_CC_ARGS \
+	test-ledge-wall-ics:LEDGE_WALL_ICS_ARGS \
 	test-drill-engines:DRILL_ENGINES_ARGS \
 	test-skill-drills-ui:SKILL_DRILLS_UI_ARGS \
 	test-char-training:CHAR_TRAINING_ARGS \
-	test-wave-b-study:WAVE_B_STUDY_ARGS \
+	test-study-tools:STUDY_TOOLS_ARGS \
 	test-grab-visualizer:GRAB_VIZ_ARGS \
 	test-psa-inspector:PSA_ARGS \
-	test-rush-log:RUSH_LOG_ARGS \
+	test-frame-meter:FRAME_METER_ARGS \
 	test-break-targets:BREAK_TARGETS_ARGS \
 	test-hud-theme-meter:HUD_THEME_METER_ARGS \
 	test-match-hud:MATCH_HUD_ARGS \
