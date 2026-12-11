@@ -4589,5 +4589,52 @@ TEST(settings_file, pre_wave1a_v2_silent_enum_migration)
         CHECK_EQ(1, static_cast<int>(main::settings().inputViewerOpts.fighterTechOverlay));
         CHECK_EQ(static_cast<int>(main::kWolfFlashOff), static_cast<int>(main::settings().stageOptions.wolfFlashGuide));
         storage::detach();
+
+        // Pre-Wave-B v2 save (Controls used=14, Recording used=40, InputViewer used=5) upgrades silently.
+        chosen.stageOptions.wolfFlashGuide = main::kWolfFlashOff;
+        chosen.controls.hideShortReplays = 0;
+        chosen.controls.snapbackFilter = 1;
+        chosen.recording.respawnAutoDrop = 1;
+        chosen.inputViewerOpts.threatRange = 3;
+        memset(raw, 0, sizeof(raw));
+        count = 0;
+        body = storage::writeAreas(raw + tableOff, sizeof(raw) - tableOff, tableOff,
+                                   reinterpret_cast<const u8*>(&chosen), storage::kAllAreas, count);
+        REQUIRE(body > 0 && count == 20);
+        for (u16 i = 0; i < count; i++)
+        {
+            if (ent[i].id == storage::kAreaControls)
+            {
+                ent[i].used = offsetof(main::ControlSettings, hideShortReplays); // 14
+            }
+            else if (ent[i].id == storage::kAreaRecording)
+            {
+                ent[i].used = offsetof(main::RecordingSettings, respawnAutoDrop); // 40
+            }
+            else if (ent[i].id == storage::kAreaInputViewer)
+            {
+                ent[i].used = offsetof(main::InputViewerSettings, threatRange); // 5
+            }
+        }
+        sh->areaCount = count;
+        sh->layout = main::kSettingsVersion;
+        fh->magic = storage::kSettingsMagic;
+        fh->format = storage::kSettingsFormat;
+        fh->headerSize = sizeof(storage::FileHeader);
+        fh->size = tableOff + body;
+        fh->sequence = 17;
+        fh->checksum = storage::checksum(raw + storage::kChecksumFrom, fh->size - storage::kChecksumFrom);
+        host::card::reset();
+        host::card::put(kFileA, raw, fh->size);
+        storage::noticeClear();
+        u8* blkE = boot();
+        CHECK(!storage::settingsUpgradePending());
+        CHECK(!storage::noticeActive());
+        CHECK_EQ(1, static_cast<int>(storage::blockState(blkE)->force));
+        CHECK_EQ(1, static_cast<int>(main::settings().controls.hideShortReplays));
+        CHECK_EQ(0, static_cast<int>(main::settings().controls.snapbackFilter));
+        CHECK_EQ(0, static_cast<int>(main::settings().recording.respawnAutoDrop));
+        CHECK_EQ(0, static_cast<int>(main::settings().inputViewerOpts.threatRange));
+        storage::detach();
     }
 }
