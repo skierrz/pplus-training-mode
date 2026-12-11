@@ -514,4 +514,50 @@ TEST(wolf_flash, overlays_row_absorbs_wolf_guide_and_covers_all_45_fighters)
     in.status = game::kStatusAttackAir;
     extra::stepFighterTechOverlay(slot, in, fr);
     CHECK(fr.pulse.active);
+
+    // P+ 3.2.1b binary-verified constants: IC Belay 70u radius, ZSS Side-B/Up-B boxes, Ivysaur X[-10..+50].
+    extra::fighterTechOverlayResetSlot(slot);
+    memset(&in, 0, sizeof(in));
+    in.valid = true;
+    in.overlayOn = true;
+    in.ftKind = extra::kFtEvalPopo;
+    in.offstage = true;
+    in.airborne = true;
+    in.hasPartner = true;
+    in.x = 100.0f;
+    in.partnerX = 165.0f; // 65u <= 70u Belay range -> Good
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK_EQ(static_cast<u8>(extra::kFtoColGood), fr.reach.linkColKind);
+    in.partnerX = 175.0f; // 75u > 70u -> Bad
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK_EQ(static_cast<u8>(extra::kFtoColBad), fr.reach.linkColKind);
+
+    extra::fighterTechOverlayResetSlot(slot);
+    memset(&in, 0, sizeof(in));
+    in.valid = true;
+    in.overlayOn = true;
+    in.ftKind = extra::kFtEvalZss;
+    in.lrSign = 1.0f;
+    in.status = game::kStatusSpecialS;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK_EQ(static_cast<u8>(extra::kFtoReachBox), fr.reach.kind);
+    CHECK(nearF(fr.reach.r1, 0.0f) && nearF(fr.reach.r2, 57.0f));
+    CHECK(nearF(fr.reach.angStartDeg, -10.0f) && nearF(fr.reach.angSpanDeg, 38.0f));
+    in.status = game::kStatusSpecialHi;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK_EQ(static_cast<u8>(extra::kFtoReachBox), fr.reach.kind);
+    CHECK(nearF(fr.reach.r1, -15.0f) && nearF(fr.reach.r2, 37.0f));
+    CHECK(nearF(fr.reach.angStartDeg, 10.0f) && nearF(fr.reach.angSpanDeg, 67.0f));
+
+    extra::fighterTechOverlayResetSlot(slot);
+    memset(&in, 0, sizeof(in));
+    in.valid = true;
+    in.overlayOn = true;
+    in.ftKind = extra::kFtEvalIvysaur;
+    in.lrSign = 1.0f;
+    in.status = game::kStatusSpecialHi;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK_EQ(static_cast<u8>(extra::kFtoReachBox), fr.reach.kind);
+    CHECK(nearF(fr.reach.r1, -10.0f) && nearF(fr.reach.r2, 50.0f));
+    CHECK(nearF(fr.reach.angStartDeg, -15.0f) && nearF(fr.reach.angSpanDeg, 50.0f));
 }
