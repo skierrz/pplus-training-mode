@@ -26,7 +26,7 @@ namespace storage {
         kShareHeaderBytes = 6u,     // magic(1) + verFlags(1) + areaMask(4 BE)
         kShareTrailerBytes = 2u,    // CRC-16/CCITT-FALSE (2 BE)
         kShareAreaHeaderBytes = 3u, // id(1) + gen(1) + len(1)
-        kShareMaxRaw = 800u,        // 19 areas * 3 + 712 Settings <= 769
+        kShareMaxRaw = 800u,        // 20 areas * 3 + 728 Settings <= 788
         kShareMaxWire = 832u,       // header + max payload + trailer
         kShareMaxCodeChars = 1700u  // worst-case Base32 + hyphens + NUL
     };
@@ -35,7 +35,8 @@ namespace storage {
     static const u32 kShareMaskCpu = (1u << kAreaCpu) | (1u << kAreaCpuTables);
     static const u32 kShareMaskCombo = (1u << kAreaComboTrainer);
     static const u32 kShareMaskLab = kShareMaskCpu | kShareMaskCombo | (1u << kAreaStageOptions)
-                                     | (1u << kAreaCharacterRng) | (1u << kAreaFighterMechanics);
+                                     | (1u << kAreaCharacterRng) | (1u << kAreaFighterMechanics)
+                                     | (1u << kAreaFighterKits);
     static const u32 kShareMaskVisuals = (1u << kAreaDisplay) | (1u << kAreaInfoHmn) | (1u << kAreaInfoCpu)
                                          | (1u << kAreaOsd) | (1u << kAreaOverlayHmn) | (1u << kAreaOverlayCpu)
                                          | (1u << kAreaTechInvis) | (1u << kAreaOsdPresets) | (1u << kAreaDrillOsds)
@@ -661,11 +662,29 @@ namespace storage {
         fm.sheikNeedles = shareClampU8(fm.sheikNeedles, 0u, main::kSheikNeedlesCount - 1u);
         fm.dededeWaddle = shareClampU8(fm.dededeWaddle, 0u, main::kDededeWaddleCount - 1u);
         fm.snakeTranq = shareClampU8(fm.snakeTranq, 0u, main::kMechToggleCount - 1u);
-        fm.snakeCypher = shareClampU8(fm.snakeCypher, 0u, main::kMechToggleCount - 1u);
+        fm.snakeCypher = shareClampU8(fm.snakeCypher, 0u, main::kSnakeCypherCount - 1u);
         fm.ganonFloat = shareClampU8(fm.ganonFloat, 0u, main::kMechToggleCount - 1u);
         fm.nanaThrow = shareClampU8(fm.nanaThrow, 0u, main::kNanaThrowCount - 1u);
         fm.olimarPikmin = shareClampU8(fm.olimarPikmin, 0u, main::kOlimarPikminCount - 1u);
         fm.olimarMaturity = shareClampU8(fm.olimarMaturity, 0u, main::kOlimarMaturityCount - 1u);
+
+        main::FighterKitsSettings& fk = s.fighterKits;
+        fk.bowserFireball = shareClampU8(fk.bowserFireball, 0u, main::kBowserFireCount - 1u);
+        fk.warioManWaft = shareClampU8(fk.warioManWaft, 0u, main::kWarioManWaftCount - 1u);
+        fk.zssFlipJump = shareClampU8(fk.zssFlipJump, 0u, main::kMechToggleCount - 1u);
+        fk.ikeQdCharge = shareClampU8(fk.ikeQdCharge, 0u, main::kIkeQdCount - 1u);
+        fk.knucklesGlide = shareClampU8(fk.knucklesGlide, 0u, main::kMechToggleCount - 1u);
+        fk.mkGlide = shareClampU8(fk.mkGlide, 0u, main::kMechToggleCount - 1u);
+        fk.pitGlide = shareClampU8(fk.pitGlide, 0u, main::kMechToggleCount - 1u);
+        fk.charizardGlide = shareClampU8(fk.charizardGlide, 0u, main::kMechToggleCount - 1u);
+        fk.olimarShuffleOnReset = shareClampU8(fk.olimarShuffleOnReset, 0u, 1u);
+        fk.icNanaState = shareClampU8(fk.icNanaState, 0u, main::kIcNanaStateCount - 1u);
+        fk.icNanaOffset = shareClampU8(fk.icNanaOffset, 0u, main::kIcOffsetCount - 1u);
+        fk.icNanaAi = shareClampU8(fk.icNanaAi, 0u, main::kIcAiCount - 1u);
+        fk.luigiMisfirePower = shareClampU8(fk.luigiMisfirePower, 0u, main::kLuigiPowerCount - 1u);
+        fk.luigiCyclone = shareClampU8(fk.luigiCyclone, 0u, main::kMechToggleCount - 1u);
+        fk.gnwBucketPower = shareClampU8(fk.gnwBucketPower, 0u, main::kGnwPowerCount - 1u);
+        fk.startHoldingItem = shareClampU8(fk.startHoldingItem, 0u, 1u);
 
         for (int h = 0; h < cpu::kAdvancedHits; h++)
         {

@@ -311,7 +311,8 @@ namespace storage {
         }
         u8 missingNew = static_cast<u8>(((mask & areaBit(kAreaOsdPresets)) != 0u ? 0 : 1)
                                         + ((mask & areaBit(kAreaDrillOsds)) != 0u ? 0 : 1)
-                                        + ((mask & areaBit(kAreaInputViewer)) != 0u ? 0 : 1));
+                                        + ((mask & areaBit(kAreaInputViewer)) != 0u ? 0 : 1)
+                                        + ((mask & areaBit(kAreaFighterKits)) != 0u ? 0 : 1));
         return stats.reset == missingNew && (stats.reset > 0 || stats.grown > 0);
     }
 #ifdef __MWERKS__

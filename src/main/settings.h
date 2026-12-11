@@ -511,12 +511,25 @@ namespace main {
         kSmashTennisRacket,
         kPeachSmashCount
     };
-    enum { kHammerDefault = 0, kGnwHammerCount = 10 };
-    enum LuigiMisfire { kMisfireDefault = 0, kMisfireAlways, kMisfireNever, kLuigiMisfireCount };
+    enum GnwHammer {
+        kHammerDefault = 0,
+        kHammerRandomOdd = 10,
+        kHammerRandomEven = 11,
+        kHammerRandomFresh = 12,
+        kGnwHammerCount = 13
+    };
+    enum LuigiMisfire {
+        kMisfireDefault = 0,
+        kMisfireAlways,
+        kMisfireNever,
+        kMisfireStoredReady,
+        kMisfireRandom4To7,
+        kLuigiMisfireCount
+    };
     struct CharacterRngSettings {
-        u8 peachTurnip; // PeachTurnip
-        u8 peachSmash;  // PeachSmash
-        u8 gnwHammer;   // 0 Default, else the Judge number (1-9)
+        u8 peachTurnip;  // PeachTurnip
+        u8 peachSmash;   // PeachSmash
+        u8 gnwHammer;    // 0 Default, 1-9 Judge, 10..12 Random Odd/Even/Fresh
         u8 luigiMisfire; // LuigiMisfire
     };
 
@@ -653,6 +666,17 @@ namespace main {
     enum LucasOffense { kOffenseDefault = 0, kOffenseOff, kOffenseCharged, kLucasOffenseCount };
     enum SheikNeedles { kNeedlesDefault = 0, kNeedles0, kNeedles6, kSheikNeedlesCount };
     enum DededeWaddle { kWaddleDefault = 0, kWaddleDee, kWaddleDoo, kWaddleGordo, kDededeWaddleCount };
+    enum SnakeCypher {
+        kSnakeCypherDefault = 0,
+        kSnakeCypherUnlimited = 1,
+        kSnakeCypherDecay1 = 2,
+        kSnakeCypherDecay2 = 3,
+        kSnakeCypherDecay3 = 4,
+        kSnakeCypherDecay4 = 5,
+        kSnakeCypherDecay5 = 6,
+        kSnakeCypherDecay6 = 7,
+        kSnakeCypherCount = 8
+    };
     enum NanaThrow {
         kNanaThrowDefault = 0,
         kNanaThrowForward,
@@ -719,7 +743,7 @@ namespace main {
         u8 sheikNeedles;     // SheikNeedles (Default / 0 / 6)
         u8 dededeWaddle;     // DededeWaddle (Default / Waddle Dee / Waddle Doo / Gordo)
         u8 snakeTranq;       // MechToggle (Default / Unlimited)
-        u8 snakeCypher;      // MechToggle (Default / Unlimited)
+        u8 snakeCypher;      // SnakeCypher (Default / Unlimited / Decay 1..6)
         u8 ganonFloat;       // MechToggle (Default / Unlimited)
         u8 nanaThrow;        // NanaThrow (Default / F-Throw / B-Throw / U-Throw / D-Throw)
         u8 olimarPikmin;           // legacy single-color override (0..5)
@@ -761,6 +785,50 @@ namespace main {
         u8 reserved[3];
     };
 
+    // Per-fighter sandbox kits and Start Holding Item (Area 20, zero offset shifts).
+    enum BowserFireball { kBowserFireDefault = 0, kBowserFireEmpty, kBowserFireAlwaysReady, kBowserFireCount };
+    enum WarioManWaft { kWarioManWaftDefault = 0, kWarioManWaftEmpty, kWarioManWaftHalf, kWarioManWaftFull, kWarioManWaftCount };
+    enum IkeQdCharge { kIkeQdDefault = 0, kIkeQdHoldableFull, kIkeQdInstantFull, kIkeQdCount };
+    enum IcNanaState { kIcNanaDefault = 0, kIcNanaAutoRevive, kIcNanaSoloPopo, kIcNanaStateCount };
+    enum IcNanaOffset { kIcOffsetDefault = 0, kIcOffsetClose, kIcOffsetMid, kIcOffsetEdge, kIcOffsetCount };
+    enum IcNanaAi { kIcAiMatch = 0, kIcAiHoldSpot, kIcAiCount };
+    enum LuigiMisfirePower {
+        kLuigiPowerDefault = 0,
+        kLuigiPower27,
+        kLuigiPower24,
+        kLuigiPower21,
+        kLuigiPower18,
+        kLuigiPower15,
+        kLuigiPowerCount
+    };
+    enum GnwBucketPower {
+        kGnwPowerDefault = 0,
+        kGnwPowerLow12,
+        kGnwPowerMid24,
+        kGnwPowerHeavy36,
+        kGnwPowerMax60,
+        kGnwPowerCount
+    };
+
+    struct FighterKitsSettings {
+        u8 bowserFireball;       // BowserFireball
+        u8 warioManWaft;         // WarioManWaft
+        u8 zssFlipJump;          // MechToggle
+        u8 ikeQdCharge;          // IkeQdCharge
+        u8 knucklesGlide;        // MechToggle
+        u8 mkGlide;              // MechToggle
+        u8 pitGlide;             // MechToggle
+        u8 charizardGlide;       // MechToggle
+        u8 olimarShuffleOnReset; // 0 Off, 1 On
+        u8 icNanaState;          // IcNanaState
+        u8 icNanaOffset;         // IcNanaOffset
+        u8 icNanaAi;             // IcNanaAi
+        u8 luigiMisfirePower;    // LuigiMisfirePower
+        u8 luigiCyclone;         // MechToggle
+        u8 gnwBucketPower;       // GnwBucketPower
+        u8 startHoldingItem;     // 0 Off, 1 On
+    };
+
     struct Settings {
         u32 magic;   // kSettingsMagic
         u16 version; // kSettingsVersion
@@ -782,6 +850,7 @@ namespace main {
         OsdPresetsSettings osdPresets;
         DrillOsdSettings drillOsds;
         InputViewerSettings inputViewerOpts;
+        FighterKitsSettings fighterKits;
     };
     TM_STATIC_ASSERT(sizeof(CharacterRngSettings) == 4, tm_character_rng_settings_size);
     TM_STATIC_ASSERT(sizeof(StageOptionsSettings) == 16, tm_stage_options_settings_size);
@@ -791,6 +860,7 @@ namespace main {
     TM_STATIC_ASSERT(sizeof(DrillOsdSlot) == 8, tm_drill_osd_slot_size);
     TM_STATIC_ASSERT(sizeof(DrillOsdSettings) == 224, tm_drill_osd_settings_size);
     TM_STATIC_ASSERT(sizeof(InputViewerSettings) == 8, tm_input_viewer_settings_size);
+    TM_STATIC_ASSERT(sizeof(FighterKitsSettings) == 16, tm_fighter_kits_settings_size);
 
     TM_STATIC_ASSERT(sizeof(GeneralSettings) == 16, tm_general_settings_size);
     TM_STATIC_ASSERT(sizeof(ControlSettings) == 16, tm_control_settings_size);
@@ -878,7 +948,8 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts.fighterTechOverlay) == 708, tm_settings_fighter_tech_overlay_at_708);
     TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts.mode) == 704, tm_settings_input_viewer_mode_at_704);
     TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts.labels) == 705, tm_settings_input_viewer_labels_at_705);
-    TM_STATIC_ASSERT(sizeof(Settings) == 712, tm_settings_size_unchanged);
+    TM_STATIC_ASSERT(offsetof(Settings, fighterKits) == 712, tm_settings_fighter_kits_at_712);
+    TM_STATIC_ASSERT(sizeof(Settings) == 728, tm_settings_size_unchanged);
 
     // Lab Menu Button's default: Start in the match opens the menu (0 keeps it
     // inside Training's pause, where Z opens it).

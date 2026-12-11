@@ -930,15 +930,41 @@ AREA_DEFS = [
             ("fighterTechOverlay", 4, "B", 1),
         ],
     },
+    {
+        "id": 20,
+        "name": "fighter_kits",
+        "gen": 1,
+        "offset": 712,
+        "used": 16,
+        "size": 16,
+        "fields": [
+            ("bowserFireball", 0, "B", 1),
+            ("warioManWaft", 1, "B", 1),
+            ("zssFlipJump", 2, "B", 1),
+            ("ikeQdCharge", 3, "B", 1),
+            ("knucklesGlide", 4, "B", 1),
+            ("mkGlide", 5, "B", 1),
+            ("pitGlide", 6, "B", 1),
+            ("charizardGlide", 7, "B", 1),
+            ("olimarShuffleOnReset", 8, "B", 1),
+            ("icNanaState", 9, "B", 1),
+            ("icNanaOffset", 10, "B", 1),
+            ("icNanaAi", 11, "B", 1),
+            ("luigiMisfirePower", 12, "B", 1),
+            ("luigiCyclone", 13, "B", 1),
+            ("gnwBucketPower", 14, "B", 1),
+            ("startHoldingItem", 15, "B", 1),
+        ],
+    },
 ]
 
 AREA_BY_ID = {a["id"]: a for a in AREA_DEFS}
 AREA_BY_NAME = {a["name"]: a for a in AREA_DEFS}
 
-ALL_AREAS_MASK = 0xFFFFE
+ALL_AREAS_MASK = 0x1FFFFE
 SHARE_PRESET_MASKS = {
     "all": ALL_AREAS_MASK,
-    "lab": (1 << 7) | (1 << 12) | (1 << 15) | (1 << 14) | (1 << 13) | (1 << 16),
+    "lab": (1 << 7) | (1 << 12) | (1 << 15) | (1 << 14) | (1 << 13) | (1 << 16) | (1 << 20),
     "visuals": (
         (1 << 3) | (1 << 4) | (1 << 5) | (1 << 6) | (1 << 9)
         | (1 << 10) | (1 << 11) | (1 << 17) | (1 << 18) | (1 << 19)

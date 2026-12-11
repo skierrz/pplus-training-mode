@@ -145,7 +145,7 @@ def main():
     py_dec_by_id = {a["id"]: a["fields"] for a in sc_py_dec["areas"]}
 
     checks = [
-        ("all_19_area_defs_exact_parity", res["areaDefs"] == py_areas),
+        ("all_20_area_defs_exact_parity", res["areaDefs"] == py_areas),
         ("all_stage_names_exact_parity", res["stageNames"] == py_stages),
         ("all_character_names_exact_parity", res["charNames"] == py_chars),
         ("share_single_code_bit_exact", res["enc1Code"] == sc_py_1["code"] and res["enc1Crc"] == sc_py_1["crc16"]),

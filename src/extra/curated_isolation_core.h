@@ -125,6 +125,7 @@ namespace extra {
             memset(&live.characterRng, 0, sizeof(live.characterRng));
             memset(&live.fighterMechanics, 0, sizeof(live.fighterMechanics));
             live.fighterMechanics.olimarPullAndWhistle = main::kOlimarPullPoolAll;
+            memset(&live.fighterKits, 0, sizeof(live.fighterKits));
         }
         if ((allowFlags & kCuratedAllowStageOptions) == 0u)
         {

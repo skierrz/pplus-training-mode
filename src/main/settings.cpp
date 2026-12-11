@@ -116,7 +116,6 @@ namespace main {
         // Group kGroupJumps is marked unavailable in the menu, so clampAll skips it.
         for (int side = 0; side < kSideCount; side++)
         {
-            s.overlay[side].preset = clampU8(s.overlay[side].preset, 4);
             for (int g = 0; g < kOverlayGroups; g++)
             {
                 s.overlay[side].groups[g] = clampU8(s.overlay[side].groups[g], game::kOverlayChoiceCount - 1);
@@ -173,114 +172,156 @@ namespace main {
             }
         }
 
-        struct U8Clamp {
+        for (int i = 0; i < 4; i++)
+        {
+            s.cpu.options.revSlot2Weight[i] = clampU8(s.cpu.options.revSlot2Weight[i], 100);
+        }
+
+        // Packed 16-bit clamps for zero-based u8 fields with hi <= 63:
+        // bits 6..15 = offset in Settings (< 1024), bits 0..5 = max value (<= 63).
+        TM_STATIC_ASSERT(sizeof(Settings) <= 1024, tm_zero_clamps_offset_fits_10_bits);
+#define TM_CL0(f, hi)                                                                                          \
+    static_cast<u16>((offsetof(Settings, f) << 6)                                                              \
+                     | (static_cast<u32>(hi) + 0u * static_cast<u32>(sizeof(char[(hi) <= 63 ? 1 : -1]))))
+        static const u16 kZeroClamps[] = {
+            TM_CL0(general.ledgeGalint, 1),
+            TM_CL0(general.diDisplay, 1),
+            TM_CL0(general.actionLog, kActionLogP1),
+            TM_CL0(general.comboCounter, kComboCounterModeCount - 1),
+            TM_CL0(controls.dpadDown, kDownCount - 1),
+            TM_CL0(controls.menuStyle, kMenuStyleCount - 1),
+            TM_CL0(display.hud, kMatchHudModeCount - 1),
+            TM_CL0(display.heatmap, 3),
+            TM_CL0(display.heatmapBounds, 1),
+            TM_CL0(display.grabVisualizer, 3),
+            TM_CL0(display.hitboxColorMode, kHitboxColorModeCount - 1),
+            TM_CL0(display.diVectorMode, kDiGuideModeCount - 1),
+            TM_CL0(controls.advanceButton, kAdvanceButtonCount - 1),
+            TM_CL0(controls.rewindButton, kRewindButtonCount - 1),
+            TM_CL0(controls.skipReadyGo, 1),
+            TM_CL0(controls.replayTakeover, 1),
+            TM_CL0(controls.drillSuccessSound, game::kDrillSfxSuccessCount - 1),
+            TM_CL0(controls.drillMissSound, game::kDrillSfxMissCount - 1),
+            TM_CL0(controls.hideShortReplays, 1),
+            TM_CL0(controls.snapbackFilter, 1),
+            TM_CL0(recording.takeover, 2),
+            TM_CL0(display.psaInspector, kPsaTargetCount - 1),
+            TM_CL0(info[0].size, kInfoSizeCount - 1),
+            TM_CL0(info[1].size, kInfoSizeCount - 1),
+            TM_CL0(recording.hmnSlot, 12),
+            TM_CL0(recording.cpuSlot, 12),
+            TM_CL0(recording.loop, 1),
+            TM_CL0(recording.autoRestore, 2),
+            TM_CL0(recording.startOnFirstInput, 1),
+            TM_CL0(recording.respawnAutoDrop, 1),
+            TM_CL0(recording.savestateRng, kSavestateRngCount - 1),
+            TM_CL0(stageOptions.hazards, kStageHazardCount - 1),
+            TM_CL0(stageOptions.platformMode, kStagePlatMaxChoices - 1),
+            TM_CL0(stageOptions.fodLeft, kFodHeightCount - 1),
+            TM_CL0(stageOptions.fodRight, kFodHeightCount - 1),
+            TM_CL0(stageOptions.wolfFlashGuide, kWolfFlashCount - 1),
+            TM_CL0(stageOptions.ledgeGrabBox, 3),
+            TM_CL0(osd.comboCounter, 1),
+            TM_CL0(osd.advantageTolerance, 5),
+            TM_CL0(osd.bgColor, kOsdBgColorCount - 1),
+            TM_CL0(osd.infoBgColor, kInfoBgColorCount - 1),
+            TM_CL0(osd.infoBgAlpha, kInfoAlphaCount - 1),
+            TM_CL0(osd.menuAccent, kMenuAccentCount - 1),
+            TM_CL0(osd.timingMeter, kTimingMeterCount - 1),
+            TM_CL0(osd.movementFx, kMovementFxCount - 1),
+            TM_CL0(osdPresets.movementFxStyle, kMovementFxStyleCount - 1),
+            TM_CL0(osdPresets.rarOsd, 1),
+            TM_CL0(osdPresets.bReverseOsd, 1),
+            TM_CL0(osd.colorblindMode, kColorblindCount - 1),
+            TM_CL0(osd.suggestedOsds, 1),
+            TM_CL0(cpu.options.tdi, cpu::kTdiCount - 1),
+            TM_CL0(cpu.options.tech, cpu::kTechCount - 1),
+            TM_CL0(cpu.options.getup, cpu::kGetupCount - 1),
+            TM_CL0(cpu.options.shieldHealth, cpu::kShieldFull),
+            TM_CL0(cpu.options.controlledBy, 4),
+            TM_CL0(cpu.options.clatterEscape, 3),
+            TM_CL0(cpu.options.techLockout, 1),
+            TM_CL0(cpu.options.shieldTiming, cpu::kShieldTimingCount - 1),
+            TM_CL0(cpu.options.autoLCancel, 1),
+            TM_CL0(cpu.options.multiReversal, 1),
+            TM_CL0(cpu.options.revSlot2Delay[0], 30),
+            TM_CL0(cpu.options.revSlot2Delay[1], 30),
+            TM_CL0(cpu.options.revSlot2Delay[2], 30),
+            TM_CL0(cpu.options.revSlot2Delay[3], 30),
+            TM_CL0(overlay[0].preset, 4),
+            TM_CL0(overlay[1].preset, 4),
+            TM_CL0(comboTrainer.enabled, 1),
+            TM_CL0(comboTrainer.fixPosition, 1),
+            TM_CL0(comboTrainer.randOnGround, 1),
+            TM_CL0(comboTrainer.resetTarget, kComboResetTargetCount - 1),
+            TM_CL0(comboTrainer.fixedDamageMode, kComboDmgModeCount - 1),
+            TM_CL0(comboTrainer.resetDelay, kComboDelayCount - 1),
+            TM_CL0(comboTrainer.postHitstunEscape, kComboEscapeCount - 1),
+            TM_CL0(comboTrainer.recoveryTrainer, 1),
+            TM_CL0(comboTrainer.recoveryMixup, kRecMixupCount - 1),
+            TM_CL0(comboTrainer.meterNumbers, kStudyModeCount - 1),
+            TM_CL0(techInvis.mode, kTechInvisCount - 1),
+            TM_CL0(techInvis.preTechDrift, kPreTechDriftCount - 1),
+            TM_CL0(inputViewerOpts.mode, kViewerModeCount - 1),
+            TM_CL0(inputViewerOpts.labels, 1),
+            TM_CL0(inputViewerOpts.moveFrameData, kStudyModeCount - 1),
+            TM_CL0(inputViewerOpts.hitboxArrows, kStudyModeCount - 1),
+            TM_CL0(inputViewerOpts.fighterTechOverlay, 1),
+            TM_CL0(characterRng.gnwHammer, kGnwHammerCount - 1),
+            TM_CL0(characterRng.luigiMisfire, kLuigiMisfireCount - 1),
+            TM_CL0(fighterMechanics.snakeCypher, kSnakeCypherCount - 1),
+            TM_CL0(fighterKits.bowserFireball, kBowserFireCount - 1),
+            TM_CL0(fighterKits.warioManWaft, kWarioManWaftCount - 1),
+            TM_CL0(fighterKits.zssFlipJump, kMechToggleCount - 1),
+            TM_CL0(fighterKits.ikeQdCharge, kIkeQdCount - 1),
+            TM_CL0(fighterKits.knucklesGlide, kMechToggleCount - 1),
+            TM_CL0(fighterKits.mkGlide, kMechToggleCount - 1),
+            TM_CL0(fighterKits.pitGlide, kMechToggleCount - 1),
+            TM_CL0(fighterKits.charizardGlide, kMechToggleCount - 1),
+            TM_CL0(fighterKits.olimarShuffleOnReset, 1),
+            TM_CL0(fighterKits.icNanaState, kIcNanaStateCount - 1),
+            TM_CL0(fighterKits.icNanaOffset, kIcOffsetCount - 1),
+            TM_CL0(fighterKits.icNanaAi, kIcAiCount - 1),
+            TM_CL0(fighterKits.luigiMisfirePower, kLuigiPowerCount - 1),
+            TM_CL0(fighterKits.luigiCyclone, kMechToggleCount - 1),
+            TM_CL0(fighterKits.gnwBucketPower, kGnwPowerCount - 1),
+            TM_CL0(fighterKits.startHoldingItem, 1),
+        };
+#undef TM_CL0
+        u8* raw = reinterpret_cast<u8*>(&s);
+        for (u32 i = 0; i < sizeof(kZeroClamps) / sizeof(kZeroClamps[0]); i++)
+        {
+            u16 e = kZeroClamps[i];
+            u8& v = raw[e >> 6];
+            u8 hi = static_cast<u8>(e & 0x3Fu);
+            if (v > hi)
+            {
+                v = hi;
+            }
+        }
+        struct U8RangeClamp {
             u16 offset;
             u8 lo;
             u8 hi;
         };
 #define TM_CLAMP(f, lo, hi) {offsetof(Settings, f), lo, hi}
-        static const U8Clamp kClamps[] = {
+        static const U8RangeClamp kRangeClamps[] = {
             TM_CLAMP(general.ledgeMaxFrames, 30, 64),
-            TM_CLAMP(general.ledgeGalint, 0, 1),
-            TM_CLAMP(general.diDisplay, 0, 1),
-            TM_CLAMP(general.actionLog, 0, kActionLogP1),
-            TM_CLAMP(general.comboCounter, 0, kComboCounterModeCount - 1),
             TM_CLAMP(controls.advanceDelay, 5, 60),
-            TM_CLAMP(controls.dpadDown, 0, kDownCount - 1),
-            TM_CLAMP(controls.menuStyle, 0, kMenuStyleCount - 1),
-            TM_CLAMP(display.hud, 0, kMatchHudModeCount - 1),
-            TM_CLAMP(display.heatmap, 0, 3),
-            TM_CLAMP(display.heatmapBounds, 0, 1),
             TM_CLAMP(display.heatmapOpacity, 20, 100),
             TM_CLAMP(display.heatmapColorFrames, 1, 30),
-            TM_CLAMP(display.grabVisualizer, 0, 3),
-            TM_CLAMP(display.hitboxColorMode, 0, kHitboxColorModeCount - 1),
-            TM_CLAMP(display.diVectorMode, 0, kDiGuideModeCount - 1),
-            TM_CLAMP(controls.advanceButton, 0, kAdvanceButtonCount - 1),
-            TM_CLAMP(controls.rewindButton, 0, kRewindButtonCount - 1),
-            TM_CLAMP(controls.skipReadyGo, 0, 1),
-            TM_CLAMP(controls.replayTakeover, 0, 1),
-            TM_CLAMP(controls.drillSuccessSound, 0, game::kDrillSfxSuccessCount - 1),
-            TM_CLAMP(controls.drillMissSound, 0, game::kDrillSfxMissCount - 1),
-            TM_CLAMP(controls.hideShortReplays, 0, 1),
-            TM_CLAMP(controls.snapbackFilter, 0, 1),
-            TM_CLAMP(recording.takeover, 0, 2),
-            TM_CLAMP(display.psaInspector, 0, kPsaTargetCount - 1),
-            TM_CLAMP(info[0].size, 0, kInfoSizeCount - 1),
-            TM_CLAMP(info[1].size, 0, kInfoSizeCount - 1),
-            TM_CLAMP(recording.hmnSlot, 0, 12),
-            TM_CLAMP(recording.cpuSlot, 0, 12),
-            TM_CLAMP(recording.loop, 0, 1),
-            TM_CLAMP(recording.autoRestore, 0, 2),
-            TM_CLAMP(recording.startOnFirstInput, 0, 1),
-            TM_CLAMP(recording.respawnAutoDrop, 0, 1),
-            TM_CLAMP(recording.savestateRng, 0, kSavestateRngCount - 1),
-            TM_CLAMP(stageOptions.hazards, 0, kStageHazardCount - 1),
-            TM_CLAMP(stageOptions.platformMode, 0, kStagePlatMaxChoices - 1),
-            TM_CLAMP(stageOptions.fodLeft, 0, kFodHeightCount - 1),
-            TM_CLAMP(stageOptions.fodRight, 0, kFodHeightCount - 1),
-            TM_CLAMP(stageOptions.wolfFlashGuide, 0, kWolfFlashCount - 1),
-            TM_CLAMP(stageOptions.ledgeGrabBox, 0, 3),
-            TM_CLAMP(osd.comboCounter, 0, 1),
-            TM_CLAMP(osd.bgColor, 0, kOsdBgColorCount - 1),
-            TM_CLAMP(osd.infoBgColor, 0, kInfoBgColorCount - 1),
-            TM_CLAMP(osd.infoBgAlpha, 0, kInfoAlphaCount - 1),
-            TM_CLAMP(osd.menuAccent, 0, kMenuAccentCount - 1),
-            TM_CLAMP(osd.timingMeter, 0, kTimingMeterCount - 1),
-            TM_CLAMP(osd.movementFx, 0, kMovementFxCount - 1),
-            TM_CLAMP(osdPresets.movementFxStyle, 0, kMovementFxStyleCount - 1),
-            TM_CLAMP(osdPresets.rarOsd, 0, 1),
-            TM_CLAMP(osdPresets.bReverseOsd, 0, 1),
-            TM_CLAMP(osd.colorblindMode, 0, kColorblindCount - 1),
-            TM_CLAMP(osd.suggestedOsds, 0, 1),
-            TM_CLAMP(cpu.options.tdi, 0, cpu::kTdiCount - 1),
-            TM_CLAMP(cpu.options.tech, 0, cpu::kTechCount - 1),
-            TM_CLAMP(cpu.options.getup, 0, cpu::kGetupCount - 1),
-            TM_CLAMP(cpu.options.shieldHealth, 0, cpu::kShieldFull),
-            TM_CLAMP(cpu.options.controlledBy, 0, 4),
-            TM_CLAMP(cpu.options.clatterEscape, 0, 3),
-            TM_CLAMP(cpu.options.techLockout, 0, 1),
-            TM_CLAMP(cpu.options.shieldTiming, 0, cpu::kShieldTimingCount - 1),
-            TM_CLAMP(cpu.options.autoLCancel, 0, 1),
-            TM_CLAMP(cpu.options.multiReversal, 0, 1),
-            TM_CLAMP(cpu.options.revSlot2Delay[0], 0, 30),
-            TM_CLAMP(cpu.options.revSlot2Delay[1], 0, 30),
-            TM_CLAMP(cpu.options.revSlot2Delay[2], 0, 30),
-            TM_CLAMP(cpu.options.revSlot2Delay[3], 0, 30),
-            TM_CLAMP(cpu.options.revSlot2Weight[0], 0, 100),
-            TM_CLAMP(cpu.options.revSlot2Weight[1], 0, 100),
-            TM_CLAMP(cpu.options.revSlot2Weight[2], 0, 100),
-            TM_CLAMP(cpu.options.revSlot2Weight[3], 0, 100),
-            TM_CLAMP(comboTrainer.enabled, 0, 1),
-            TM_CLAMP(comboTrainer.fixPosition, 0, 1),
-            TM_CLAMP(comboTrainer.randOnGround, 0, 1),
-            TM_CLAMP(comboTrainer.resetTarget, 0, kComboResetTargetCount - 1),
-            TM_CLAMP(comboTrainer.fixedDamageMode, 0, kComboDmgModeCount - 1),
-            TM_CLAMP(comboTrainer.resetDelay, 0, kComboDelayCount - 1),
-            TM_CLAMP(comboTrainer.postHitstunEscape, 0, kComboEscapeCount - 1),
-            TM_CLAMP(comboTrainer.recoveryTrainer, 0, 1),
-            TM_CLAMP(comboTrainer.recoveryMixup, 0, kRecMixupCount - 1),
-            TM_CLAMP(comboTrainer.meterNumbers, 0, kStudyModeCount - 1),
-            TM_CLAMP(techInvis.mode, 0, kTechInvisCount - 1),
-            TM_CLAMP(techInvis.preTechDrift, 0, kPreTechDriftCount - 1),
-            TM_CLAMP(inputViewerOpts.mode, 0, kViewerModeCount - 1),
-            TM_CLAMP(inputViewerOpts.labels, 0, 1),
-            TM_CLAMP(inputViewerOpts.moveFrameData, 0, kStudyModeCount - 1),
-            TM_CLAMP(inputViewerOpts.hitboxArrows, 0, kStudyModeCount - 1),
-            TM_CLAMP(inputViewerOpts.fighterTechOverlay, 0, 1),
         };
 #undef TM_CLAMP
-        u8* raw = reinterpret_cast<u8*>(&s);
-        for (u32 i = 0; i < sizeof(kClamps) / sizeof(kClamps[0]); i++)
+        for (u32 i = 0; i < sizeof(kRangeClamps) / sizeof(kRangeClamps[0]); i++)
         {
-            u8& v = raw[kClamps[i].offset];
-            if (v < kClamps[i].lo)
+            u8& v = raw[kRangeClamps[i].offset];
+            if (v < kRangeClamps[i].lo)
             {
-                v = kClamps[i].lo;
+                v = kRangeClamps[i].lo;
             }
-            else if (v > kClamps[i].hi)
+            else if (v > kRangeClamps[i].hi)
             {
-                v = kClamps[i].hi;
+                v = kRangeClamps[i].hi;
             }
         }
 
@@ -290,7 +331,6 @@ namespace main {
         {
             s.controls.rewindButton = kRewindNone;
         }
-        s.osd.advantageTolerance = clampU8(s.osd.advantageTolerance, 5);
         for (int i = 0; i < kDrillOsdSlotCount; i++)
         {
             s.drillOsds.slots[i].addedMask &= 0x3FFFFFu;

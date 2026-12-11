@@ -26,13 +26,13 @@ After the 32-byte common header:
 
 | Offset | Size | Field |
 |--------|------|-------|
-| `0x20` | 2 | Area count (`19` for full saves; `1` to `5` for Boot Menu Quick Setup partial saves) |
+| `0x20` | 2 | Area count (`20` for full saves; `1` to `5` for Boot Menu Quick Setup partial saves) |
 | `0x22` | 2 | Settings layout version of the writer (`main::kSettingsVersion`, currently `2`) |
 | `0x24` | 4 | Zero |
 | `0x28` | 8 each | Area table (up to `storage::kMaxAreas = 31` entries): `id` (1), `generation` (1), `used` bytes (2), file `offset` (4) |
 | `...` | variable | Raw bytes of each stored area, each padded to a 4-byte boundary |
 
-The maximum settings file buffer size is `storage::kSettingsFileCap = 1024` bytes (`areas.cpp` verifies at compile time that all 19 areas with their reserved tails fit within 1024 bytes).
+The maximum settings file buffer size is `storage::kSettingsFileCap = 1024` bytes (`areas.cpp` verifies at compile time that all 20 areas with their reserved tails fit within 1024 bytes).
 
 ### Stored Feature Areas (Layout v2)
 
@@ -57,12 +57,13 @@ Each area represents one feature struct inside `main::Settings`, written without
 17. **OSD Presets** (16 bytes, gen 1): Three 32-bit saved OSD toggle masks (`Custom 1`, `Custom 2`, `Custom 3`), Movement FX Effect Style (`movementFxStyle`), RAR OSD, B-Reverse / Wavebounce OSD, and OSD flags (`Show CPU OSDs`, `Timing OSDs: Misses Only`, `OSD Stacking: Rolling`, `Fade Over Fighters`).
 18. **Drill OSDs** (224 bytes, gen 1): Per-mode OSD override masks (`28` slots x `8` bytes: `addedMask` and `mutedMask`, covering drills `1..19` and scenarios `1..10`) so tuning OSDs inside a dedicated drill or scenario never overwrites your Home Lab OSD toggles.
 19. **Input Viewer** (5 used bytes, 3 reserved, gen 1): `InputViewerSettings` (`mode`: Show Action vs. Show Button; `labels`: button letters Off/On; `moveFrameData`: Frame Meter Move Frame Data `Off`/`Frame Adv`/`Always`; `hitboxArrows`: Hitbox Launch-Angle Arrows `Off`/`Frame Adv`/`Always`; `fighterTechOverlay`: Fighter-Specific Tech visual guides `Off`/`On`).
+20. **Fighter Kits** (16 bytes, gen 1): `FighterKitsSettings` (Bowser Fire Breath, Wario-Man Waft, ZSS Flip Jump, Ike Quick Draw, Knuckles/Meta Knight/Pit/Charizard Glide, Olimar Shuffle on Reset, Ice Climbers Nana State/Start Offset/AI, Luigi Misfire Power and Cyclone Charge, Game & Watch Bucket Power, and Start Holding Item).
 
 ### Compatibility and Upgrades
 
 - **Additive field rule:** New settings are always appended to the end of their area (taken from its `reserved` tail) so existing bytes keep their meaning. Reading copies `min(file.used, current.used)` bytes; newly added trailing fields keep their defaults; areas missing from the file or carrying a different `generation` reset to defaults; unknown areas are skipped. Every loaded value is then clamped to its row's valid range, sanitized, and checked against retired choice labels.
 - **Upgrading from v1 (`layout < 2`):** When a valid layout v1 save is detected on the first Training match of a session, `P+TMM` holds the file intact and opens an interactive **Update Saved Settings** modal offering three choices: **Reset All to New Defaults (Recommended)**, **Reset Updated Options Only**, or **Keep Existing Settings**. If the match ends before a choice is confirmed, the prompt appears again on the next match.
-- **Silent v2 upgrades:** Layout v2 files from earlier builds upgrade silently without a warning banner and queue a full v2 save automatically. This covers 16-, 17-, and 18-area v2 files (before `OsdPresets`, `DrillOsds`, and `InputViewer`), Boot Menu Quick Setup partial saves (1 to 5 areas: `General`, `Display`, `Osd`, and optionally `Cpu` and/or `OsdPresets`), and additive area growths on Area 1 (`General`: `15 -> 16`), Area 2 (`Controls`: `12 -> 14`), Area 6 (`Osd`: `30/31 -> 32`), Area 14 (`StageOptions`: `4/5 -> 6`), Area 15 (`ComboTrainer` gen 3: `15 -> 16`), Area 17 (`OsdPresets`: `12/13/15 -> 16`), and Area 19 (`InputViewer`: `2/4 -> 5`). Earlier layout v2 enum layouts for `Input Timing Bar`, `Hitbox Colors` arrows, `DI Display`, and `Fighter Bars` numbers migrate automatically on load.
+- **Silent v2 upgrades:** Layout v2 files from earlier builds upgrade silently without a warning banner and queue a full v2 save automatically. This covers 16-, 17-, 18-, and 19-area v2 files (before `OsdPresets`, `DrillOsds`, `InputViewer`, and `FighterKits`), Boot Menu Quick Setup partial saves (1 to 5 areas: `General`, `Display`, `Osd`, and optionally `Cpu` and/or `OsdPresets`), and additive area growths on Area 1 (`General`: `15 -> 16`), Area 2 (`Controls`: `12 -> 14`), Area 6 (`Osd`: `30/31 -> 32`), Area 14 (`StageOptions`: `4/5 -> 6`), Area 15 (`ComboTrainer` gen 3: `15 -> 16`), Area 17 (`OsdPresets`: `12/13/15 -> 16`), and Area 19 (`InputViewer`: `2/4 -> 5`). Earlier layout v2 enum layouts for `Input Timing Bar`, `Hitbox Colors` arrows, `DI Display`, and `Fighter Bars` numbers migrate automatically on load.
 - **Newer-version protection:** If the newest file on the card has `format > 1` or `layout > 2`, it is marked newer and ignored for the session, and `P+TMM` refuses to write either settings slot so the newer save stays untouched on SD. Even if a future version writes a file larger than `kSettingsFileCap` (1024 bytes), the reader verifies the actual on-card file size covers the header's `size` before treating it as newer rather than damaged.
 
 ### Session-Only Fields
@@ -130,7 +131,7 @@ Following `RecordingInfo`:
 ## Streaming Savestate Format (`.tms`, `TMSV` v1) & Share Codes
 
 - **`.tms` (`src/main/savestate/tms_format.h`):** 128-byte big-endian DMA-aligned `TMSV` v1 header with compatibility hashes (`layoutHash`, `archivesHash`, `sndArcsHash`, `codesetSig`, `setup[14]`), header IEEE CRC-32, and chunked payload CRC-32 (up to `16 MiB` safety cap).
-- **Share Codes (`src/main/storage/share_code.h`):** Composable Crockford Base32 (`XXXX-XXXX-...`) subset encoder over any non-empty mask of the 19 settings areas with optional zero-run RLE and CRC-16/CCITT-FALSE verification.
+- **Share Codes (`src/main/storage/share_code.h`):** Composable Crockford Base32 (`XXXX-XXXX-...`) subset encoder over any non-empty mask of the 20 settings areas with optional zero-run RLE and CRC-16/CCITT-FALSE verification.
 - `.tmr` v1/v2, `.tms` v1, `settings-*.bin`, `bests-*.bin`, and Share Codes are supported offline by `tools/tm_cli.py` and `tools/lab_studio/index.html` with full cross-parity host tests.
 
 ## Custom SD Themes & SD Replays
