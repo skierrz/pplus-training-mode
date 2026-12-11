@@ -262,7 +262,7 @@ namespace extra {
         static const char kFmt[] =
             "--\0None\0%+df\0%d\0Frame %d/7\0%d clean";
         static const u8 kRule[drills::kDrillIdCount] = {
-            0, 0x82, 3, 0x84, 0x85, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3
+            0, 0x82, 3, 0x84, 0x85, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 0
         };
         u8 r = d < drills::kDrillIdCount ? kRule[d] : 0u;
         int fi = r & 0x7Fu;

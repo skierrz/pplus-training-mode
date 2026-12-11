@@ -10,21 +10,26 @@
 namespace tm {
 namespace drills {
     enum {
+        kIconLink = 0x02,
         kIconYoshi = 0x05,
         kIconFox = 0x07,
+        kIconLuigi = 0x09,
         kIconNess = 0x0B,
         kIconPeach = 0x0D,
         kIconSheik = 0x0F,
+        kIconIceClimbers = 0x10,
         kIconMarth = 0x11,
         kIconFalco = 0x13,
         kIconGanondorf = 0x14,
+        kIconOlimar = 0x18,
         kIconLucas = 0x19,
         kIconLucario = 0x20,
+        kIconToonLink = 0x24,
         kIconWolf = 0x25,
         kIconSnake = 0x26,
         kIconMewtwo = 0x2E, // P+ clone slot at 0x80585DE0 (CloneEngine.asm:216)
         kIconEnd = 0xFF,    // ends a set; a set that starts with it allows anyone
-        kSetSize = 8        // up to 7 icons plus kIconEnd terminator
+        kSetSize = 24       // up to 23 icons plus kIconEnd terminator
     };
 
     struct SelectRule {
@@ -47,6 +52,12 @@ namespace drills {
             {kDrillFloatDjc,
              1,
              {kIconPeach, kIconMewtwo, kIconGanondorf, kIconYoshi, kIconNess, kIconLucas, kIconEnd},
+             {kIconEnd}},
+            // Character Training: 2P CSS trimming P1 strictly to fighters with bespoke drills.
+            {kDrillCharTraining,
+             0,
+             {kIconSnake, kIconOlimar, kIconWolf, kIconLucario, kIconLuigi, kIconIceClimbers,
+              kIconLink, kIconToonLink, kIconNess, kIconLucas, kIconYoshi, kIconEnd},
              {kIconEnd}}
         };
         for (u32 i = 0; i < sizeof(kRules) / sizeof(kRules[0]); i++)
@@ -123,26 +134,36 @@ namespace drills {
     {
         switch (icon)
         {
+        case kIconLink:
+            return 2;
         case kIconYoshi:
             return 5;
         case kIconFox:
             return 7;
+        case kIconLuigi:
+            return 9;
         case kIconNess:
             return 11;
         case kIconPeach:
             return 13;
         case kIconSheik:
             return 15;
+        case kIconIceClimbers:
+            return 16;
         case kIconMarth:
             return 19;
         case kIconFalco:
             return 21;
         case kIconGanondorf:
             return 22;
+        case kIconOlimar:
+            return 26;
         case kIconLucas:
             return 27;
         case kIconLucario:
             return 36;
+        case kIconToonLink:
+            return 40;
         case kIconWolf:
             return 41;
         case kIconSnake:

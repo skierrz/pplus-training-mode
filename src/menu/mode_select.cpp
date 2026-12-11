@@ -95,6 +95,7 @@ namespace modeSelect {
         kIdxBreakTargets,
         kIdxFootstool,
         kIdxItemTraining,
+        kIdxCharTraining,
         kIdxQuickSetup,
         kIdxSavedSetups,
         kIdxCredits
@@ -201,6 +202,11 @@ namespace modeSelect {
                 "platform Z-drops, Z-catches,",
                 "and item juggling with any fighter.",
                 "1P / Dummy", "5 Focuses", "L + D-Pad Up: Focus - D-Pad Right: Give Item"),
+        TM_LROW(CharTraining, "Character Training", kRowSkillDrill, drills::kDrillCharTraining,
+                "Practice fighter-specific tech",
+                "like PKT2, Bomb Recovery, Handoffs,",
+                "Yoshi Armor, and Misfire Stores.",
+                "11 Fighters", "9 Drills", "D-Pad Left: Reset  -  Start: Drill Setup"),
         TM_LROW(QuickSetup, "Quick Setup", kRowQuickSetup, 0,
                 "Toggle common OSDs, layouts,",
                 "and default lab settings before",
@@ -219,13 +225,13 @@ namespace modeSelect {
     };
 #undef TM_LROW
 
-    // 3 clean Boot Menu tabs: All Modes (23) | Scenarios (10) | Tech & Arcade (8).
+    // 3 clean Boot Menu tabs: All Modes (24) | Scenarios (10) | Tech & Arcade (9).
     static const u8 kAllModesIndices[] = {
         kIdxLab,         kIdxReplays,        kIdxComboLab,    kIdxTechchase,     kIdxEdgeguard,
         kIdxShieldPressure, kIdxLCancel,     kIdxWavedash,    kIdxLedgedash,     kIdxPowershield,
         kIdxBreakTargets, kIdxShieldDrop,  kIdxLedgetech,   kIdxSlideOff,      kIdxGrabDefense,
         kIdxMultiHitSdi, kIdxCrouchCancel,       kIdxFloatDjc,  kIdxFootstool,  kIdxItemTraining,
-        kIdxQuickSetup,  kIdxSavedSetups,    kIdxCredits
+        kIdxCharTraining, kIdxQuickSetup,  kIdxSavedSetups,    kIdxCredits
     };
     static const u8 kScenariosIndices[] = {
         kIdxComboLab,  kIdxTechchase,   kIdxEdgeguard, kIdxShieldPressure, kIdxShieldDrop,
@@ -233,7 +239,7 @@ namespace modeSelect {
     };
     static const u8 kTechArcadeIndices[] = {
         kIdxLCancel, kIdxWavedash, kIdxLedgedash, kIdxPowershield, kIdxFloatDjc, kIdxFootstool,
-        kIdxItemTraining, kIdxBreakTargets
+        kIdxItemTraining, kIdxCharTraining, kIdxBreakTargets
     };
 
 #ifdef __MWERKS__
@@ -1225,7 +1231,9 @@ namespace modeSelect {
         float textSum = wA + wB;
         float ratioM = textSum > availMeta && textSum > 0.0f ? availMeta / textSum : 1.0f;
         float msx = chipScale * ratioM;
-        bool highlightChipA = (row.kind == kRowSkillDrill && row.targetId == drills::kDrillFloatDjc);
+        bool highlightChipA = (row.kind == kRowSkillDrill
+                               && (row.targetId == drills::kDrillFloatDjc
+                                   || row.targetId == drills::kDrillCharTraining));
         float metaY = textYForCap(252.0f, chipScale);
         gfx::text(contentX, metaY, chipA, highlightChipA ? kLabFocusGold : kCardBody, msx, chipScale);
         float sepX = contentX + wA * ratioM + metaGap * 0.5f - w(1.0f);
@@ -1425,7 +1433,7 @@ namespace modeSelect {
             static const char* const kDrillTags[drills::kDrillIdCount] = {
                 "TRAINING LAB", "LEDGEDASH", "WAVEDASH", "L-CANCEL", "FLOAT & DJC", "POWERSHIELD",
                 "", "", "", "", "", "", "", "", "", "", "",
-                "BREAK THE TARGETS!", "FOOTSTOOL", "ITEM TRAINING"
+                "BREAK THE TARGETS!", "FOOTSTOOL", "ITEM TRAINING", "CHARACTER TRAINING"
             };
             return kDrillTags[dr];
 #endif

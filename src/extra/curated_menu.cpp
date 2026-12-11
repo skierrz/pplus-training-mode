@@ -192,7 +192,8 @@ namespace extra {
             "Item Training\0"            // 57
             "Restart Drill\0"            // 58
             "Reset Item Settings\0"      // 59
-            "Stage & Rules";             // 60
+            "Stage & Rules\0"            // 60
+            "Character";                 // 61
 #endif
 
         const char* curDesc(int idx)
@@ -764,7 +765,17 @@ namespace extra {
                  | kCmHasSub | kCmSanitizeCpuInit,
              226, 0,
              kCurModeItemTraining, kCurVisSandbox, 7, 6,
-             57, 57, 25, 59, 9, 54, 22, 24, 9, 0}
+             57, 57, 25, 59, 9, 54, 22, 24, 9, 0},
+
+            // 19: Character Training (extra_char XCHR; Tab-0 supplied dynamically by active fighter drill)
+            {kOsdMaskCharTraining2p, kOsdMaskCharTrainingSolo,
+             kDrillAllowBase | kCuratedAllowGameSpeed, 0u,
+             kHideLo2p,
+             kCmDynamicSolo | kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
+                 | kCmHasSub | kCmSanitizeCpuInit,
+             0, 0,
+             kCurModeCharTraining, kCurVisFocused, 0, 6,
+             61, 61, 25, 7, 8, 54, 22, 24, 32, 0}
         };
 
         // Dynamic runtime page/option buffers hosted in Heaps::Network on Wii
@@ -863,6 +874,10 @@ namespace extra {
                 if (s_activeMode == kCurModeItemTraining)
                 {
                     return ui::pages::itemMenuState()->dummyMode == 0u;
+                }
+                if (s_activeMode == kCurModeCharTraining && s_curCb != NULL && s_curCb->customIsSolo != NULL)
+                {
+                    return s_curCb->customIsSolo();
                 }
             }
             return false;
@@ -1369,38 +1384,60 @@ namespace extra {
         {
             const bool gateSpeed = (d.flags & kCmGateSpeedByMode) != 0u;
             // 1. Tab 0 Main page
-            int mCnt = d.mainCount <= kCurMaxMain ? d.mainCount : kCurMaxMain;
-            for (int i = 0; i < mCnt; i++)
+            net.tabLabels[0] = NULL;
+            if (s_activeMode == kCurModeCharTraining && s_curCb != NULL && s_curCb->populateCustomMain != NULL)
             {
-                RowRef rr = kRowPool[d.mainStart + i];
-                ui::Option o = resolveRowRef(base, rr, d);
-                if (gateSpeed && rr.page == ui::pages::P_GENERAL && (rr.row == 5 || rr.row == 4))
+                const char* customTab = NULL;
+                const char* customTitle = NULL;
+                u8 customCnt = s_curCb->populateCustomMain(net.mainOpts, static_cast<u8>(kCurMaxMain - 3),
+                                                           &customTab, &customTitle);
+                if (customCnt > static_cast<u8>(kCurMaxMain - 3))
                 {
-                    o.flags &= static_cast<u8>(~ui::kFlagHideWhenDisabled);
-                    o.enabled = isFreeOrInfiniteMode;
+                    customCnt = static_cast<u8>(kCurMaxMain - 3);
                 }
-                if (s_activeMode == kCurModePowershield && rr.page == ui::pages::P_SCENARIOS && rr.row == 47)
-                {
-                    o.enabled = psShotHeightEnabled;
-                }
-                if (s_activeMode == kCurModeEdgeguard && rr.page == ui::pages::P_SCENARIOS)
-                {
-                    if (rr.row == 22)
-                    {
-                        o.flags |= ui::kFlagHideWhenDisabled;
-                        o.enabled = edgeguardOffenseSpawnEnabled;
-                    }
-                    else if (rr.row == 23)
-                    {
-                        o.flags |= ui::kFlagHideWhenDisabled;
-                        o.enabled = edgeguardOffenseEnabled;
-                    }
-                }
-                net.mainOpts[i] = o;
+                net.mainOpts[customCnt++] = buildSynthOption(kSynthSubMenu, d);
+                net.mainOpts[customCnt++] = buildSynthOption(kSynthRestart, d);
+                net.mainOpts[customCnt++] = base[ui::pages::P_STAGE_CAST]->options[0]; // Fighter Swap >
+                net.tabLabels[0] = customTab;
+                net.mainPage.title = customTitle != NULL ? customTitle : curStr(d.titleStrIdx);
+                net.mainPage.options = net.mainOpts;
+                net.mainPage.count = customCnt;
             }
-            net.mainPage.title = curStr(d.titleStrIdx);
-            net.mainPage.options = net.mainOpts;
-            net.mainPage.count = static_cast<u8>(mCnt);
+            else
+            {
+                int mCnt = d.mainCount <= kCurMaxMain ? d.mainCount : kCurMaxMain;
+                for (int i = 0; i < mCnt; i++)
+                {
+                    RowRef rr = kRowPool[d.mainStart + i];
+                    ui::Option o = resolveRowRef(base, rr, d);
+                    if (gateSpeed && rr.page == ui::pages::P_GENERAL && (rr.row == 5 || rr.row == 4))
+                    {
+                        o.flags &= static_cast<u8>(~ui::kFlagHideWhenDisabled);
+                        o.enabled = isFreeOrInfiniteMode;
+                    }
+                    if (s_activeMode == kCurModePowershield && rr.page == ui::pages::P_SCENARIOS && rr.row == 47)
+                    {
+                        o.enabled = psShotHeightEnabled;
+                    }
+                    if (s_activeMode == kCurModeEdgeguard && rr.page == ui::pages::P_SCENARIOS)
+                    {
+                        if (rr.row == 22)
+                        {
+                            o.flags |= ui::kFlagHideWhenDisabled;
+                            o.enabled = edgeguardOffenseSpawnEnabled;
+                        }
+                        else if (rr.row == 23)
+                        {
+                            o.flags |= ui::kFlagHideWhenDisabled;
+                            o.enabled = edgeguardOffenseEnabled;
+                        }
+                    }
+                    net.mainOpts[i] = o;
+                }
+                net.mainPage.title = curStr(d.titleStrIdx);
+                net.mainPage.options = net.mainOpts;
+                net.mainPage.count = static_cast<u8>(mCnt);
+            }
 
             // 2. Overflow / Subpage Subpage (all drills and scenarios)
             int sCnt = d.subCount <= kCurMaxSub ? d.subCount : kCurMaxSub;
@@ -1632,7 +1669,8 @@ namespace extra {
             }
             if (pageId == kCurPageVisuals)
             {
-                if (s_activeMode == kCurModeItemTraining && solo && (o.flags & ui::kFlagScratch) != 0
+                if ((s_activeMode == kCurModeItemTraining || s_activeMode == kCurModeCharTraining)
+                    && solo && (o.flags & ui::kFlagScratch) != 0
                     && o.offset == ui::kDiDisplayScratchOffset)
                 {
                     return true;
@@ -1745,7 +1783,7 @@ namespace extra {
                     }
                     if (s_activeMode == kCurModeBtt || s_activeMode == kCurModeWavedash
                         || s_activeMode == kCurModeLCancel || s_activeMode == kCurModeFloatDjc
-                        || s_activeMode == kCurModeItemTraining)
+                        || s_activeMode == kCurModeItemTraining || s_activeMode == kCurModeCharTraining)
                     {
                         return curDesc(51);
                     }
@@ -1776,7 +1814,15 @@ namespace extra {
             const CuratedModeDesc& d = activeDesc();
             if (pageId == 0xFFu)
             {
-                if (row == 0) return curDesc(d.mainDescIdx);
+                if (row == 0)
+                {
+                    if (s_activeMode == kCurModeCharTraining && s_curCb != NULL && s_curCb->customMainDesc != NULL)
+                    {
+                        const char* custom = s_curCb->customMainDesc(0xFFu);
+                        if (custom != NULL) return custom;
+                    }
+                    return curDesc(d.mainDescIdx);
+                }
                 if (row == 1) return curDesc((s_scope.soloP1Values || d.visualsKind == kCurVisNoDi) ? 1 : 11);
                 if (row == 2) return curDesc(s_activeMode == kCurModeBtt ? 2 : 12);
                 if (row == 3) return curDesc(s_activeMode == kCurModeBtt ? 3 : 13);
@@ -1789,7 +1835,32 @@ namespace extra {
             }
             if (pageId == ui::pages::P_FIGHTER_SWAP) return curDesc(d.swapWarnDescIdx);
             if (s_net == NULL) return NULL;
-            if (pageId == kCurPageMain && row < s_net->mainPage.count) return descForRowRef(kRowPool[d.mainStart + row], d);
+            if (pageId == kCurPageMain && row < s_net->mainPage.count)
+            {
+                if (s_activeMode == kCurModeCharTraining)
+                {
+                    if (s_curCb != NULL && s_curCb->customMainDesc != NULL)
+                    {
+                        const char* custom = s_curCb->customMainDesc(row);
+                        if (custom != NULL) return custom;
+                    }
+                    if (row + 3u == s_net->mainPage.count)
+                    {
+                        return curDesc(51); // Stage & Speed >
+                    }
+                    if (row + 2u == s_net->mainPage.count)
+                    {
+                        return curDesc(25); // Reset Rep
+                    }
+                    if (row + 1u == s_net->mainPage.count)
+                    {
+                        RowRef swapRef = {ui::pages::P_STAGE_CAST, 0};
+                        return descForRowRef(swapRef, d); // Fighter Swap >
+                    }
+                    return NULL;
+                }
+                return descForRowRef(kRowPool[d.mainStart + row], d);
+            }
             if (pageId == kCurPageSub && row < s_net->subPage.count) return descForRowRef(kRowPool[d.subStart + row], d);
             if (pageId == kCurPageVisuals && row < s_net->visCount) return descForRowRef(s_net->visSrcActive[row], d);
             if (pageId == kCurPagePrefs && row < s_net->prefCount) return descForRowRef(s_net->prefSrcActive[row], d);
@@ -1825,6 +1896,7 @@ namespace extra {
         if (drillId == drills::kDrillBreakTargets) return static_cast<u8>(kCurModeBtt);
         if (drillId == drills::kDrillFootstool) return static_cast<u8>(kCurModeFootstool);
         if (drillId == drills::kDrillItemTraining) return static_cast<u8>(kCurModeItemTraining);
+        if (drillId == drills::kDrillCharTraining) return static_cast<u8>(kCurModeCharTraining);
         return static_cast<u8>(kCurModeNone);
     }
 
@@ -1868,7 +1940,10 @@ namespace extra {
         }
         populateComposedPages(*net, net->pages, d);
 
-        net->tabLabels[0] = curStr(d.tab0StrIdx);
+        if (net->tabLabels[0] == NULL)
+        {
+            net->tabLabels[0] = curStr(d.tab0StrIdx);
+        }
         net->tabLabels[1] = curStr(27);
         net->tabLabels[2] = curStr(28);
         net->tabLabels[3] = curStr(29);

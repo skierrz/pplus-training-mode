@@ -707,7 +707,7 @@ namespace extra {
         case kAscGradeEarly:
             if ((r.flags & kAscFlagHeldBTrap) != 0u)
             {
-                snprintf(out, static_cast<size_t>(outSize), "Early (Held B)");
+                snprintf(out, static_cast<size_t>(outSize), "Held B");
             }
             else
             {
@@ -718,11 +718,11 @@ namespace extra {
         case kAscGradeDropped:
             if ((r.flags & kAscFlagFullSphere) != 0u)
             {
-                snprintf(out, static_cast<size_t>(outSize), "Dropped (Full)");
+                snprintf(out, static_cast<size_t>(outSize), "Full Sphere");
             }
             else if ((r.flags & kAscFlagDoubleBShoot) != 0u)
             {
-                snprintf(out, static_cast<size_t>(outSize), "Dropped (Shoot)");
+                snprintf(out, static_cast<size_t>(outSize), "Shot Sphere");
             }
             else
             {

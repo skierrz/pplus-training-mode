@@ -130,6 +130,10 @@ namespace policy {
         const drills::Session* s = drills::sessionIn(const_cast<u8*>(b));
         if (s != NULL)
         {
+            if (s->drill == drills::kDrillCharTraining)
+            {
+                return iface::kKindExtraChar;
+            }
             if (s->drill != drills::kDrillNone)
             {
                 return iface::kKindExtraDrills;

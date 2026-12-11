@@ -181,13 +181,13 @@ namespace extra {
         static const CharDrillMeta kTable[kCharDrillCount] = {
             {kCharDrillNone,         kCharArchNone, 0u, 0u, kCdFtNone,    kCdFtNone,     {0u, 0u}, ""},
             {kCharDrillSnakeC4,      kCharArchE1,   0u, 1u, kCdFtSnake,   kCdFtNone,     {0u, 0u}, "Snake C4 Recovery"},
-            {kCharDrillOlimarPikmin, kCharArchE4,   1u, 1u, kCdFtOlimar,  kCdFtNone,     {0u, 0u}, "Pikmin Adaptation Lab"},
-            {kCharDrillWolfFlash,    kCharArchE2,   1u, 1u, kCdFtWolf,    kCdFtNone,     {0u, 0u}, "Wolf Flash Target & Shorten"},
-            {kCharDrillLucarioAsc,   kCharArchE4,   1u, 1u, kCdFtLucario, kCdFtNone,     {0u, 0u}, "Aura Sphere Cancel Lab"},
-            {kCharDrillLuigiMisfire, kCharArchE4,   0u, 1u, kCdFtLuigi,   kCdFtNone,     {0u, 0u}, "Misfire Store Reaction"},
-            {kCharDrillIcHandoff,    kCharArchE4,   1u, 1u, kCdFtPopo,    kCdFtNana,     {0u, 0u}, "Handoff Zone Loop"},
-            {kCharDrillBombRecovery, kCharArchE1,   0u, 1u, kCdFtLink,    kCdFtToonLink, {0u, 0u}, "Bomb Self-Hit Recovery"},
-            {kCharDrillPkt2Recovery, kCharArchE1,   0u, 1u, kCdFtNess,    kCdFtLucas,    {0u, 0u}, "PKT2 & Wall-Bonk Recovery"},
+            {kCharDrillOlimarPikmin, kCharArchE4,   1u, 1u, kCdFtOlimar,  kCdFtNone,     {0u, 0u}, "Pikmin Lab"},
+            {kCharDrillWolfFlash,    kCharArchE2,   1u, 1u, kCdFtWolf,    kCdFtNone,     {0u, 0u}, "Wolf Flash"},
+            {kCharDrillLucarioAsc,   kCharArchE4,   1u, 1u, kCdFtLucario, kCdFtNone,     {0u, 0u}, "Aura Sphere Lab"},
+            {kCharDrillLuigiMisfire, kCharArchE4,   0u, 1u, kCdFtLuigi,   kCdFtNone,     {0u, 0u}, "Misfire Store"},
+            {kCharDrillIcHandoff,    kCharArchE4,   1u, 1u, kCdFtPopo,    kCdFtNana,     {0u, 0u}, "Handoff Loop"},
+            {kCharDrillBombRecovery, kCharArchE1,   0u, 1u, kCdFtLink,    kCdFtToonLink, {0u, 0u}, "Bomb Recovery"},
+            {kCharDrillPkt2Recovery, kCharArchE1,   0u, 1u, kCdFtNess,    kCdFtLucas,    {0u, 0u}, "PKT2 Recovery"},
             {kCharDrillYoshiArmor,   kCharArchE3,   1u, 1u, kCdFtYoshi,   kCdFtNone,     {0u, 0u}, "DJ Armor Counter"}
         };
         int idx = static_cast<int>(id);

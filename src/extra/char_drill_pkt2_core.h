@@ -258,11 +258,11 @@ namespace extra {
         switch (st.lastOutcome)
         {
         case kPktOutWallBonk2nd:
-            snprintf(val0, sizeof(val0), "Wall Bonk 2nd!");
+            snprintf(val0, sizeof(val0), "Wall Bonk!");
             g0 = kCharGradeEmerald;
             break;
         case kPktOutLedgeSweetspot:
-            snprintf(val0, sizeof(val0), "Ledge Sweetspot!");
+            snprintf(val0, sizeof(val0), "Sweetspot!");
             g0 = kCharGradeEmerald;
             break;
         case kPktOutStageRecover:
@@ -285,23 +285,23 @@ namespace extra {
             const int degI = math::clampFloatToS32(rounded, -180, 180);
             if (st.lastInReach == 0u)
             {
-                snprintf(val1, sizeof(val1), "%+d deg (Short)", degI);
+                snprintf(val1, sizeof(val1), "%+d Short", degI);
                 g1 = (st.lastOutcome == kPktOutSd) ? static_cast<u8>(kCharGradeRed)
                                                    : static_cast<u8>(kCharGradeGold);
             }
             else if (st.lastAligned != 0u)
             {
-                snprintf(val1, sizeof(val1), "%+d deg (Clean)", degI);
+                snprintf(val1, sizeof(val1), "%+d Clean", degI);
                 g1 = kCharGradeEmerald;
             }
             else if (degI > 0)
             {
-                snprintf(val1, sizeof(val1), "%+d deg (High)", degI);
+                snprintf(val1, sizeof(val1), "%+d High", degI);
                 g1 = kCharGradeGold;
             }
             else
             {
-                snprintf(val1, sizeof(val1), "%+d deg (Low)", degI);
+                snprintf(val1, sizeof(val1), "%+d Low", degI);
                 g1 = kCharGradeGold;
             }
         }
@@ -321,7 +321,7 @@ namespace extra {
         charDrillFormatStreak(st.streak, st.bestStreak, val2, static_cast<int>(sizeof(val2)));
 
         charDrillPanelSetRow(st.panelB, 0, "PKT2", val0, g0);
-        charDrillPanelSetRow(st.panelB, 1, "Aim Delta", val1, g1);
+        charDrillPanelSetRow(st.panelB, 1, "Aim", val1, g1);
         charDrillPanelSetRow(st.panelB, 2, "Streak", val2, g2);
         charDrillPanelCommit(st.panelB);
     }

@@ -439,11 +439,13 @@ namespace extra {
         bool canSwapNow()
         {
             game::MatchState m = game::matchState();
+            const drills::Session* ds = drills::sessionIn(main::services().settings());
+            const bool charDrill = (ds != NULL && ds->drill == drills::kDrillCharTraining);
             return s_net != NULL && m.running && m.training
 #ifdef __MWERKS__
-                   && (!drillActive() || extra2BreakTargetsActive() || extra2DrillHudActiveId() != 0)
+                   && (!drillActive() || charDrill || extra2BreakTargetsActive() || extra2DrillHudActiveId() != 0)
 #else
-                   && (!drillActive() || breakTargetsActive() || drillHudActiveId() != 0)
+                   && (!drillActive() || charDrill || breakTargetsActive() || drillHudActiveId() != 0)
 #endif
                    && !s_net->swapInProgress && !savestate::loadingFiles();
         }
@@ -976,10 +978,12 @@ namespace extra {
                                      u8 targetIcons[game::kMaxFighters], bool active[game::kMaxFighters],
                                      bool wantChange[game::kMaxFighters], int& p1Slot, int& cpuSlot)
         {
+            const drills::Session* ds = drills::sessionIn(main::services().settings());
+            const bool charDrill = (ds != NULL && ds->drill == drills::kDrillCharTraining);
 #ifdef __MWERKS__
-            if (drillActive() && !extra2BreakTargetsActive() && extra2DrillHudActiveId() == 0)
+            if (drillActive() && !charDrill && !extra2BreakTargetsActive() && extra2DrillHudActiveId() == 0)
 #else
-            if (drillActive() && !breakTargetsActive() && drillHudActiveId() == 0)
+            if (drillActive() && !charDrill && !breakTargetsActive() && drillHudActiveId() == 0)
 #endif
             {
                 recordRefusal(kRefuseDrill, "drill active");

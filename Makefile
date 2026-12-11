@@ -111,6 +111,7 @@ EXTRA_REPLAY_ID := 21585
 EXTRA_LAB_ID    := 21586
 EXTRA_SCEN_ID   := 21587
 EXTRA_DRILLS_ID := 21588
+EXTRA_CHAR_ID   := 21589
 BUILD   := build
 # PERF=1: the time measurements of src/shared/perf.h (into build/perf);
 # make PERF=1 test-perf runs them (scripts/perf_tests.py).
@@ -157,6 +158,7 @@ EXTRA_REPLAY_BUDGET ?= 73728
 EXTRA_LAB_BUDGET    ?= 294912
 EXTRA_SCEN_BUDGET   ?= 311296
 EXTRA_DRILLS_BUDGET ?= 262144
+EXTRA_CHAR_BUDGET   ?= 262144
 # Peak split-stream relocation tail buffer during OSLinkFixed (current peak is
 # ~35 KiB across Normal/PERF=1/TELEMETRY=0; 64 KiB cap catches any split-stream
 # regression well below MenuInstance's 0x79A60 = 498,272 B free ceiling).
@@ -218,8 +220,10 @@ EXTRA2_LAB_CORE_SRCS    := src/extra/attack_editor.cpp src/extra/hud_draw_lab.cp
 EXTRA2_SCEN_CORE_SRCS   := src/extra/scenario_presets.cpp
 EXTRA2_DRILLS_CORE_SRCS := src/extra/break_targets.cpp src/extra/drill_hud.cpp \
                            src/extra/drill_practice_driver.cpp src/extra/item_training.cpp
+EXTRA2_CHAR_CORE_SRCS   := src/extra/char_training.cpp src/extra/olimar_lab.cpp
 EXTRA2_CORE_SRCS := $(EXTRA2_SHARED_CORE_SRCS) $(EXTRA2_CHAR_LAB_SRCS) $(EXTRA2_CURATED_SRCS) \
-                    $(EXTRA2_LAB_CORE_SRCS) $(EXTRA2_SCEN_CORE_SRCS) $(EXTRA2_DRILLS_CORE_SRCS)
+                    $(EXTRA2_LAB_CORE_SRCS) $(EXTRA2_SCEN_CORE_SRCS) $(EXTRA2_DRILLS_CORE_SRCS) \
+                    $(EXTRA2_CHAR_CORE_SRCS)
 EXTRA2_BOILERPLATE := src/extra2/module.cpp src/extra2/rel.cpp \
                       src/extra/save_rest_gpr_fpr.cpp src/shared/global_chain.cpp
 # Core extra module (HUD/DI/VS/core drill engines, minus Replay & Training-only Slot-2).
@@ -235,6 +239,8 @@ EXTRA_SCEN_SRCS   := $(EXTRA2_SHARED_CORE_SRCS) $(EXTRA2_CHAR_LAB_SRCS) $(EXTRA2
                      $(EXTRA2_SCEN_CORE_SRCS) $(EXTRA2_SHARED_MAIN_SRCS) $(EXTRA2_BOILERPLATE)
 EXTRA_DRILLS_SRCS := $(EXTRA2_SHARED_CORE_SRCS) $(EXTRA2_CURATED_SRCS) $(EXTRA2_DRILLS_CORE_SRCS) \
                      $(EXTRA2_SHARED_MAIN_SRCS) $(EXTRA2_BOILERPLATE)
+EXTRA_CHAR_SRCS   := $(EXTRA2_SHARED_CORE_SRCS) $(EXTRA2_CURATED_SRCS) $(EXTRA2_CHAR_CORE_SRCS) \
+                     $(EXTRA2_SHARED_MAIN_SRCS) $(EXTRA2_BOILERPLATE)
 # Each module compiles its sources into $(BUILD)/<mod>/ with its own TM_MODULE_*.
 STUB_OBJS         := $(patsubst src/%.cpp,$(BUILD)/stub/%.o,$(STUB_SRCS))
 MAIN_OBJS         := $(patsubst src/%.cpp,$(BUILD)/main/%.o,$(MAIN_SRCS))
@@ -244,6 +250,7 @@ EXTRA_REPLAY_OBJS := $(patsubst src/%.cpp,$(BUILD)/extra_replay/%.o,$(EXTRA_REPL
 EXTRA_LAB_OBJS    := $(patsubst src/%.cpp,$(BUILD)/extra_lab/%.o,$(EXTRA_LAB_SRCS))
 EXTRA_SCEN_OBJS   := $(patsubst src/%.cpp,$(BUILD)/extra_scen/%.o,$(EXTRA_SCEN_SRCS))
 EXTRA_DRILLS_OBJS := $(patsubst src/%.cpp,$(BUILD)/extra_drills/%.o,$(EXTRA_DRILLS_SRCS))
+EXTRA_CHAR_OBJS   := $(patsubst src/%.cpp,$(BUILD)/extra_char/%.o,$(EXTRA_CHAR_SRCS))
 
 BUILT_REL        := $(BUILD)/$(TARGET).rel
 REL              ?= $(BUILT_REL)
@@ -255,6 +262,7 @@ EXTRA_REPLAY_REL := $(BUILD)/extra_replay/$(TARGET)ExtraReplay.rel
 EXTRA_LAB_REL    := $(BUILD)/extra_lab/$(TARGET)ExtraLab.rel
 EXTRA_SCEN_REL   := $(BUILD)/extra_scen/$(TARGET)ExtraScen.rel
 EXTRA_DRILLS_REL := $(BUILD)/extra_drills/$(TARGET)ExtraDrills.rel
+EXTRA_CHAR_REL   := $(BUILD)/extra_char/$(TARGET)ExtraChar.rel
 # Export tables for inter-module REL linking (main -> extra -> extra2).
 MAIN_EXPORTS := $(BUILD)/main/exports.lst
 EXTRA_EXPORTS := $(BUILD)/extra/exports.lst
@@ -375,15 +383,16 @@ $(GEN_DIR)/.menu_strings.stamp: scripts/gen_menu_strings.py scripts/gen_codec.py
 $(GEN_DIR)/menu_strings_offs.h $(GEN_DIR)/menu_strings_data.inc: $(GEN_DIR)/.menu_strings.stamp
 	@test -f $@ || $(PYTHON) scripts/gen_menu_strings.py
 
-SLOT2_RELS := $(EXTRA_REPLAY_REL) $(EXTRA_LAB_REL) $(EXTRA_SCEN_REL) $(EXTRA_DRILLS_REL)
+SLOT2_RELS := $(EXTRA_REPLAY_REL) $(EXTRA_LAB_REL) $(EXTRA_SCEN_REL) $(EXTRA_DRILLS_REL) $(EXTRA_CHAR_REL)
 MODULES := --module match:$(MAIN_ID):$(MAIN_REL) --module menu:$(MENU_ID):$(MENU_REL) \
            --module extra:$(EXTRA_ID):$(EXTRA_REL) \
            --module extra_replay:$(EXTRA_REPLAY_ID):$(EXTRA_REPLAY_REL) \
            --module extra_lab:$(EXTRA_LAB_ID):$(EXTRA_LAB_REL) \
            --module extra_scen:$(EXTRA_SCEN_ID):$(EXTRA_SCEN_REL) \
-           --module extra_drills:$(EXTRA_DRILLS_ID):$(EXTRA_DRILLS_REL)
+           --module extra_drills:$(EXTRA_DRILLS_ID):$(EXTRA_DRILLS_REL) \
+           --module extra_char:$(EXTRA_CHAR_ID):$(EXTRA_CHAR_REL)
 PACK_FAR_CALLS := --far-calls extra --far-calls extra_replay --far-calls extra_lab \
-                  --far-calls extra_scen --far-calls extra_drills
+                  --far-calls extra_scen --far-calls extra_drills --far-calls extra_char
 
 $(BUILT_REL): $(STUB_REL) $(MAIN_REL) $(MENU_REL) $(EXTRA_REL) $(SLOT2_RELS) $(PACK)
 	@echo "pack    $@"
@@ -391,7 +400,8 @@ $(BUILT_REL): $(STUB_REL) $(MAIN_REL) $(MENU_REL) $(EXTRA_REL) $(SLOT2_RELS) $(P
 	    --temp-budget $(TEMP_BUDGET) \
 	    --budget match=$(MAIN_BUDGET) --budget menu=$(MENU_BUDGET) --budget extra=$(EXTRA_BUDGET) \
 	    --budget extra_replay=$(EXTRA_REPLAY_BUDGET) --budget extra_lab=$(EXTRA_LAB_BUDGET) \
-	    --budget extra_scen=$(EXTRA_SCEN_BUDGET) --budget extra_drills=$(EXTRA_DRILLS_BUDGET) -o $@
+	    --budget extra_scen=$(EXTRA_SCEN_BUDGET) --budget extra_drills=$(EXTRA_DRILLS_BUDGET) \
+	    --budget extra_char=$(EXTRA_CHAR_BUDGET) -o $@
 
 negative: $(STUB_REL) $(MAIN_REL) $(MENU_REL) $(EXTRA_REL) $(SLOT2_RELS) $(PACK)
 	@mkdir -p $(NEGATIVE)
@@ -407,7 +417,8 @@ REL_ID = $(if $(findstring /stub/,$@),$(STUB_ID),$(if $(findstring /menu/,$@),$(
          $(findstring /extra_lab/,$@),$(EXTRA_LAB_ID),$(if \
          $(findstring /extra_scen/,$@),$(EXTRA_SCEN_ID),$(if \
          $(findstring /extra_drills/,$@),$(EXTRA_DRILLS_ID),$(if \
-         $(findstring /extra/,$@),$(EXTRA_ID),$(MAIN_ID))))))))
+         $(findstring /extra_char/,$@),$(EXTRA_CHAR_ID),$(if \
+         $(findstring /extra/,$@),$(EXTRA_ID),$(MAIN_ID)))))))))
 # $(1): the symbol files. elf2rel takes the first definition of a name, so
 # the game's symbols win over the main module's exports.
 ELF2REL_RUN = out=$$($(ELF2REL) -i $< -o $@ -s $(1) --rel-id $(REL_ID) 2>&1); \
@@ -438,6 +449,10 @@ $(EXTRA_SCEN_REL): $(BUILD)/extra_scen/$(TARGET)ExtraScen.elf $(SYMBOLS) $(MAIN_
 	$(Q)$(call ELF2REL_RUN,$(SYMBOLS) $(MAIN_EXPORTS) $(EXTRA_EXPORTS))
 
 $(EXTRA_DRILLS_REL): $(BUILD)/extra_drills/$(TARGET)ExtraDrills.elf $(SYMBOLS) $(MAIN_EXPORTS) $(EXTRA_EXPORTS) | $(ELF2REL)
+	@echo "rel     $@"
+	$(Q)$(call ELF2REL_RUN,$(SYMBOLS) $(MAIN_EXPORTS) $(EXTRA_EXPORTS))
+
+$(EXTRA_CHAR_REL): $(BUILD)/extra_char/$(TARGET)ExtraChar.elf $(SYMBOLS) $(MAIN_EXPORTS) $(EXTRA_EXPORTS) | $(ELF2REL)
 	@echo "rel     $@"
 	$(Q)$(call ELF2REL_RUN,$(SYMBOLS) $(MAIN_EXPORTS) $(EXTRA_EXPORTS))
 
@@ -478,6 +493,10 @@ $(BUILD)/extra_scen/$(TARGET)ExtraScen.elf: $(EXTRA_SCEN_OBJS) $(LCF) | $(MWLD)
 $(BUILD)/extra_drills/$(TARGET)ExtraDrills.elf: $(EXTRA_DRILLS_OBJS) $(LCF) | $(MWLD)
 	@echo "link    $@"
 	$(Q)$(MWLD) $(EXTRA_DRILLS_OBJS) $(LDFLAGS) -map $(@:.elf=.map) -o $@
+
+$(BUILD)/extra_char/$(TARGET)ExtraChar.elf: $(EXTRA_CHAR_OBJS) $(LCF) | $(MWLD)
+	@echo "link    $@"
+	$(Q)$(MWLD) $(EXTRA_CHAR_OBJS) $(LDFLAGS) -map $(@:.elf=.map) -o $@
 
 $(BUILD)/stub/shared/global_chain.o: src/shared/global_chain.cpp Makefile | $(MWCC)
 	@echo "c++     $< (stub)"
@@ -596,6 +615,7 @@ $(eval $(call SLOT2_RULES,extra_replay,-DTM_MODULE_EXTRA=1 -DTM_MODULE_EXTRA_REP
 $(eval $(call SLOT2_RULES,extra_lab,-DTM_MODULE_EXTRA=1 -DTM_MODULE_EXTRA2=1 -DTM_MODULE_EXTRA_LAB=1,extra2))
 $(eval $(call SLOT2_RULES,extra_scen,-DTM_MODULE_EXTRA=1 -DTM_MODULE_EXTRA2=1 -DTM_MODULE_EXTRA_SCEN=1,extra2))
 $(eval $(call SLOT2_RULES,extra_drills,-DTM_MODULE_EXTRA=1 -DTM_MODULE_EXTRA2=1 -DTM_MODULE_EXTRA_DRILLS=1,extra2))
+$(eval $(call SLOT2_RULES,extra_char,-DTM_MODULE_EXTRA=1 -DTM_MODULE_EXTRA2=1 -DTM_MODULE_EXTRA_CHAR=1,extra2))
 
 $(BH)/RSBE01.lst:
 	@echo "error: $@ is missing; run: git submodule update --init --recursive" >&2
@@ -806,4 +826,5 @@ match-compare: test-match match-baseline
 	$(Q)$(EMU) compare-shots "$(SHOTS_DIR)/match-plugin.png" "$(SHOTS_DIR)/match-noplugin.png"
 
 -include $(STUB_OBJS:.o=.dep) $(MAIN_OBJS:.o=.dep) $(MENU_OBJS:.o=.dep) $(EXTRA_OBJS:.o=.dep) \
-         $(EXTRA_REPLAY_OBJS:.o=.dep) $(EXTRA_LAB_OBJS:.o=.dep) $(EXTRA_SCEN_OBJS:.o=.dep) $(EXTRA_DRILLS_OBJS:.o=.dep)
+         $(EXTRA_REPLAY_OBJS:.o=.dep) $(EXTRA_LAB_OBJS:.o=.dep) $(EXTRA_SCEN_OBJS:.o=.dep) \
+         $(EXTRA_DRILLS_OBJS:.o=.dep) $(EXTRA_CHAR_OBJS:.o=.dep)

@@ -297,7 +297,7 @@ namespace extra {
         switch (st.lastOutcome)
         {
         case kYoshiOutArmorCounter:
-            snprintf(val0, sizeof(val0), "Tanked! (DJC)");
+            snprintf(val0, sizeof(val0), "DJC Counter");
             snprintf(val1, sizeof(val1), "%s F%d Hit!", yoshiAerialLabel(st.counterMotion),
                      static_cast<int>(st.counterFrame));
             g0 = kCharGradeEmerald;
@@ -308,7 +308,7 @@ namespace extra {
             snprintf(val0, sizeof(val0), "Tanked!");
             if (st.counterStarted != 0u)
             {
-                snprintf(val1, sizeof(val1), "%s F%d (Miss)", yoshiAerialLabel(st.counterMotion),
+                snprintf(val1, sizeof(val1), "%s F%d Miss", yoshiAerialLabel(st.counterMotion),
                          static_cast<int>(st.counterFrame));
             }
             else
@@ -319,7 +319,7 @@ namespace extra {
             g1 = kCharGradeGold;
             break;
         case kYoshiOutArmorBroken:
-            snprintf(val0, sizeof(val0), "Broken (>120 KB)");
+            snprintf(val0, sizeof(val0), "Broken!");
             snprintf(val1, sizeof(val1), "Hitstun");
             g0 = kCharGradeRed;
             g1 = kCharGradeRed;
@@ -429,7 +429,8 @@ namespace extra {
         st.phaseTimer = static_cast<u8>(kCharSetupSettleFrames);
     }
 
-    static inline void yoshiStepCpuCadence(YoshiArmorState& st, const YoshiArmorInput& in, YoshiCpuCmd& cmd)
+    static inline void yoshiStepCpuCadence(YoshiArmorState& st, const CharDrillStageBounds& b,
+                                           const YoshiArmorInput& in, YoshiCpuCmd& cmd)
     {
         memset(&cmd, 0, sizeof(cmd));
         cmd.active = 1u;
@@ -445,12 +446,15 @@ namespace extra {
             return;
         }
 
-        const float dx = charDrillSanitize(in.hmnX, 0.0f) - charDrillSanitize(in.cpuX, 0.0f);
+        const float cpuX = charDrillSanitize(in.cpuX, 0.0f);
+        const float dx = charDrillSanitize(in.hmnX, 0.0f) - cpuX;
         const float dirToYoshi = (dx >= 0.0f) ? 1.0f : -1.0f;
         const float distX = math::absf(dx);
         const float strikeRange = (st.resolvedAttack == kYoshiAtkSmash || st.resolvedAttack == kYoshiAtkAerial)
                                       ? 22.0f
                                       : 17.0f;
+        const bool atStageEdge = (dirToYoshi > 0.0f && cpuX >= b.rightX - 5.0f)
+                                 || (dirToYoshi < 0.0f && cpuX <= b.leftX + 5.0f);
 
         if (st.cpuSwingPhase == kYoshiCpuWait)
         {
@@ -460,7 +464,7 @@ namespace extra {
                 cmd.delayLeft = st.cpuDelayLeft;
                 return;
             }
-            if (distX > strikeRange)
+            if (distX > strikeRange && !atStageEdge)
             {
                 st.cpuSwingPhase = kYoshiCpuApproach;
                 st.cpuStepTimer = 0u;
@@ -479,6 +483,16 @@ namespace extra {
 
         if (st.cpuSwingPhase == kYoshiCpuApproach)
         {
+            if (atStageEdge)
+            {
+                cmd.stickX = 0.0f;
+                st.cpuSwingPhase = (st.resolvedAttack == kYoshiAtkAerial)
+                                       ? static_cast<u8>(kYoshiCpuJump)
+                                       : static_cast<u8>(kYoshiCpuSwing);
+                st.cpuStepTimer = 0u;
+                cmd.swingPhase = st.cpuSwingPhase;
+                return;
+            }
             cmd.stickX = dirToYoshi * 0.85f;
             st.cpuStepTimer++;
             if (distX <= strikeRange || st.cpuStepTimer >= kYoshiApproachCap)
@@ -498,7 +512,7 @@ namespace extra {
             {
                 cmd.buttons = kCdBtnJump;
             }
-            cmd.stickX = dirToYoshi * 0.55f;
+            cmd.stickX = atStageEdge ? 0.0f : (dirToYoshi * 0.55f);
             st.cpuStepTimer++;
             if (st.cpuStepTimer >= 5u || in.cpuAirborne != 0u)
             {
@@ -663,7 +677,9 @@ namespace extra {
             return true;
         }
 
-        yoshiStepCpuCadence(st, in, act.cpuCmd);
+        CharDrillStageBounds b;
+        charDrillStageBounds(geom, b);
+        yoshiStepCpuCadence(st, b, in, act.cpuCmd);
 
         const float curHmnDmg = charDrillSanitize(in.hmnDamage, st.prevHmnDamage);
         const float curCpuDmg = charDrillSanitize(in.cpuDamage, st.prevCpuDamage);

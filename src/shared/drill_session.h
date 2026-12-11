@@ -39,7 +39,8 @@ namespace drills {
         kDrillBreakTargets = 17,
         kDrillFootstool = 18,
         kDrillItemTraining = 19,
-        kDrillIdCount = 20
+        kDrillCharTraining = 20,
+        kDrillIdCount = 21
     };
 
     // Additional stable slots in Session::best[32] / PerCharBests::val[32][56]
@@ -58,7 +59,8 @@ namespace drills {
         kBestSlotFootstool = 26,
         kBestSlotItemTraining = 27,
         kBestSlotRecovery = 28, // Edgeguard > Role: Defense (Recovery Practice)
-        kBestSlotUsedCount = 29
+        kBestSlotCharTraining = 29,
+        kBestSlotUsedCount = 30
     };
 
     // Maps a DrillId to its persistent best slot (slots 18 & 19 are Max Combo
@@ -72,6 +74,10 @@ namespace drills {
         if (drill == kDrillItemTraining)
         {
             return static_cast<int>(kBestSlotItemTraining);
+        }
+        if (drill == kDrillCharTraining)
+        {
+            return static_cast<int>(kBestSlotCharTraining);
         }
         return drill;
     }
