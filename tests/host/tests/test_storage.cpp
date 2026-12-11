@@ -4460,4 +4460,85 @@ TEST(settings_file, pre_wave1a_v2_silent_enum_migration)
         CHECK_EQ(static_cast<int>(main::kTimingMeterLCancel), static_cast<int>(main::settings().osd.timingMeter));
         storage::detach();
     }
+
+    // Post-Wave-1A Area 19 (used == 4 -> 5 for fighterTechOverlay) upgrades silently
+    // without popping an upgrade notice or re-running Wave-1A enum migration.
+    {
+        Settings defaults, chosen;
+        saveChosen(defaults, chosen);
+        storage::detach();
+        chosen.osd.timingMeter = main::kTimingMeterLCancel; // 1 (must NOT remap to 0!)
+        chosen.inputViewerOpts.moveFrameData = main::kStudyFrameAdv;
+        chosen.inputViewerOpts.hitboxArrows = main::kStudyAlways;
+        chosen.inputViewerOpts.fighterTechOverlay = 1;
+        chosen.stageOptions.wolfFlashGuide = main::kWolfFlashOff;
+        u8 raw[storage::kSettingsFileCap];
+        memset(raw, 0, sizeof(raw));
+        u32 tableOff = sizeof(storage::FileHeader) + sizeof(storage::SettingsHead);
+        u16 count = 0;
+        u32 body = storage::writeAreas(raw + tableOff, sizeof(raw) - tableOff, tableOff,
+                                       reinterpret_cast<const u8*>(&chosen), storage::kAllAreas, count);
+        REQUIRE(body > 0 && count == 19);
+        storage::AreaEntry* ent = reinterpret_cast<storage::AreaEntry*>(raw + tableOff);
+        for (u16 i = 0; i < count; i++)
+        {
+            if (ent[i].id == storage::kAreaInputViewer)
+            {
+                ent[i].used = offsetof(main::InputViewerSettings, fighterTechOverlay); // 4
+            }
+        }
+        storage::FileHeader* fh = reinterpret_cast<storage::FileHeader*>(raw);
+        storage::SettingsHead* sh = reinterpret_cast<storage::SettingsHead*>(raw + sizeof(storage::FileHeader));
+        sh->areaCount = count;
+        sh->layout = main::kSettingsVersion;
+        fh->magic = storage::kSettingsMagic;
+        fh->format = storage::kSettingsFormat;
+        fh->headerSize = sizeof(storage::FileHeader);
+        fh->size = tableOff + body;
+        fh->sequence = 15;
+        fh->checksum = storage::checksum(raw + storage::kChecksumFrom, fh->size - storage::kChecksumFrom);
+        host::card::reset();
+        host::card::put(kFileA, raw, fh->size);
+        storage::noticeClear();
+        u8* blkD = boot();
+        CHECK(!storage::settingsUpgradePending());
+        CHECK(!storage::noticeActive());
+        CHECK_EQ(1, static_cast<int>(storage::blockState(blkD)->force));
+        CHECK_EQ(static_cast<int>(main::kTimingMeterLCancel), static_cast<int>(main::settings().osd.timingMeter));
+        CHECK_EQ(static_cast<int>(main::kStudyFrameAdv), static_cast<int>(main::settings().inputViewerOpts.moveFrameData));
+        CHECK_EQ(static_cast<int>(main::kStudyAlways), static_cast<int>(main::settings().inputViewerOpts.hitboxArrows));
+        CHECK_EQ(0, static_cast<int>(main::settings().inputViewerOpts.fighterTechOverlay));
+        storage::detach();
+
+        // Pre-Pillar-2 SD save with legacy wolfFlashGuide != 0 migrates cleanly into fighterTechOverlay = 1
+        // and clears legacy byte 404 so menu UI, summary, and live rendering stay truthful.
+        chosen.stageOptions.wolfFlashGuide = main::kWolfFlashAlways;
+        memset(raw, 0, sizeof(raw));
+        count = 0;
+        body = storage::writeAreas(raw + tableOff, sizeof(raw) - tableOff, tableOff,
+                                   reinterpret_cast<const u8*>(&chosen), storage::kAllAreas, count);
+        REQUIRE(body > 0 && count == 19);
+        for (u16 i = 0; i < count; i++)
+        {
+            if (ent[i].id == storage::kAreaInputViewer)
+            {
+                ent[i].used = offsetof(main::InputViewerSettings, fighterTechOverlay); // 4
+            }
+        }
+        sh->areaCount = count;
+        sh->layout = main::kSettingsVersion;
+        fh->magic = storage::kSettingsMagic;
+        fh->format = storage::kSettingsFormat;
+        fh->headerSize = sizeof(storage::FileHeader);
+        fh->size = tableOff + body;
+        fh->sequence = 16;
+        fh->checksum = storage::checksum(raw + storage::kChecksumFrom, fh->size - storage::kChecksumFrom);
+        host::card::reset();
+        host::card::put(kFileA, raw, fh->size);
+        storage::noticeClear();
+        boot();
+        CHECK_EQ(1, static_cast<int>(main::settings().inputViewerOpts.fighterTechOverlay));
+        CHECK_EQ(static_cast<int>(main::kWolfFlashOff), static_cast<int>(main::settings().stageOptions.wolfFlashGuide));
+        storage::detach();
+    }
 }

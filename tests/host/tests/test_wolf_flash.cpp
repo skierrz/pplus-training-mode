@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "extra/fighter_mechanics_logic.h"
+#include "extra/fighter_tech_overlay_core.h"
 #include "extra/wolf_flash_core.h"
 #include "host/test.h"
 #include "main/settings.h"
@@ -131,24 +132,386 @@ TEST(wolf_flash, state_machine_captures_miss_delta_sweetspot_hit_and_ghost_fade)
     CHECK(!slot.ghost.hasOppDelta);
 }
 
-TEST(wolf_flash, stage_cast_row_and_fighter_presence_gate)
+TEST(wolf_flash, overlays_row_absorbs_wolf_guide_and_covers_all_45_fighters)
 {
-    CHECK(extra::fighterHasMechanicsRow(extra::kFtWolf));
     CHECK_EQ(404u, offsetof(main::Settings, stageOptions.wolfFlashGuide));
+    CHECK_EQ(708u, offsetof(main::Settings, inputViewerOpts.fighterTechOverlay));
 
+    // Legacy Stage & Cast one-off "Wolf Flash Guide" row is retired cleanly.
     const ui::Page& cast = ui::pages::kStageCast;
-    bool found = false;
     for (int i = 0; i < cast.count; i++)
     {
-        if (strcmp(cast.options[i].name, "Wolf Flash Guide") == 0)
+        CHECK(strcmp(cast.options[i].name, "Wolf Flash Guide") != 0);
+    }
+
+    // Exact owner-locked row lives at Display > Overlays & Bars Row 8 (Off / On, default Off).
+    const ui::Page& ov = ui::pages::kHudOverlays;
+    REQUIRE(ov.count >= 9);
+    CHECK(strcmp(ov.options[8].name, "Fighter-Specific Tech") == 0);
+    CHECK_EQ(static_cast<u16>(offsetof(main::Settings, inputViewerOpts.fighterTechOverlay)), ov.options[8].offset);
+    CHECK_EQ(0, static_cast<int>(ov.options[8].def));
+    CHECK_EQ(1, static_cast<int>(ov.options[8].max));
+
+    // All 44 distinct playable ftKinds (+ Nana + Sopo = 45 playable CSS entries) have unique descriptions.
+    int playableCount = 0;
+    for (int k = 0; k <= 0x31; k++)
+    {
+        if (!extra::fighterHasUniqueTech(k))
         {
-            found = true;
-            CHECK_EQ(static_cast<u16>(offsetof(main::Settings, stageOptions.wolfFlashGuide)), cast.options[i].offset);
-            CHECK_EQ(static_cast<int>(main::kWolfFlashOff), static_cast<int>(cast.options[i].def));
-            CHECK_EQ(static_cast<int>(main::kWolfFlashCount - 1), static_cast<int>(cast.options[i].max));
-            CHECK((cast.options[i].flags & ui::kFlagHideWhenDisabled) != 0);
-            break;
+            continue;
+        }
+        if (k != extra::kFtEvalNana)
+        {
+            playableCount++;
+        }
+        const char* d = extra::fighterTechOverlayDesc(k, false);
+        REQUIRE(d != NULL);
+        CHECK(d[0] != '\0');
+        CHECK(strcmp(d, extra::fighterTechOverlayDesc(-1, false)) != 0);
+    }
+    CHECK_EQ(44, playableCount);
+    CHECK(strstr(extra::fighterTechOverlayDesc(extra::kFtEvalPopo, true), "Solo Popo") != NULL);
+
+    // P1..P5 primitives, neutral zero-clutter invariant, and Sopo 0-pixel no-op.
+    extra::FighterTechOverlaySlot slot;
+    extra::FighterTechOverlayFrame fr;
+    extra::FighterTechOverlayInput in;
+
+    // 1. Neutral idle frame for Fox draws 0 pixels; Side-B draws exact P+ 3.2.1b shorten ray.
+    extra::fighterTechOverlayResetSlot(slot);
+    memset(&in, 0, sizeof(in));
+    in.valid = true;
+    in.overlayOn = true;
+    in.ftKind = extra::kFtEvalFox;
+    in.status = game::kStatusWait;
+    in.lrSign = 1.0f;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK(!fr.ray.active && fr.reach.kind == extra::kFtoReachNone && !fr.ring.active
+          && fr.crown.kind == extra::kFtoCrownNone && !fr.pulse.active);
+
+    in.status = game::kStatusSpecialS;
+    in.airborne = true;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK(fr.ray.active);
+    CHECK_EQ(3u, static_cast<unsigned>(fr.ray.tickCount));
+    CHECK(nearF(fr.ray.ex - fr.ray.ox, extra::kFtoFoxSideBAir));
+
+    // 2. Ice Climbers: Sopo is a strict 0-pixel no-op; Duo offstage draws link line + 30u floor ticks.
+    extra::fighterTechOverlayResetSlot(slot);
+    memset(&in, 0, sizeof(in));
+    in.valid = true;
+    in.overlayOn = true;
+    in.ftKind = extra::kFtEvalPopo;
+    in.isSopo = true;
+    in.hasPartner = true;
+    in.partnerX = 24.0f;
+    in.offstage = true;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK(fr.reach.kind == extra::kFtoReachNone && fr.reach.hasLink == 0u);
+
+    in.isSopo = false;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK(fr.reach.kind == extra::kFtoReachFloorTicks);
+    CHECK(fr.reach.hasLink != 0u);
+    CHECK_EQ(static_cast<u8>(extra::kFtoColGood), fr.reach.linkColKind);
+
+    // 3. Snake C4: 14.0u blast ring armed outside plant lock + Crimson selfDanger inside 14.0u + 6-pip Cypher.
+    extra::fighterTechOverlayResetSlot(slot);
+    memset(&in, 0, sizeof(in));
+    in.valid = true;
+    in.overlayOn = true;
+    in.ftKind = extra::kFtEvalSnake;
+    in.status = game::kStatusWait;
+    in.offstage = true;
+    in.hasArticle = true;
+    in.artX = 4.0f;
+    in.artY = 6.5f;
+    in.workFloat0 = 2.0f; // 2 used -> 4 remaining
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK(fr.ring.active);
+    CHECK(nearF(fr.ring.radius, 14.0f));
+    CHECK_EQ(static_cast<u8>(extra::kFtoColBad), fr.ring.colKind);
+    CHECK_EQ(1u, static_cast<unsigned>(fr.ring.selfDanger));
+    CHECK_EQ(static_cast<u8>(extra::kFtoCrownPips), fr.crown.kind);
+    CHECK_EQ(6u, static_cast<unsigned>(fr.crown.pipTotal));
+    CHECK_EQ(4u, static_cast<unsigned>(fr.crown.pipFilled));
+    // Snake outside 14.0u blast zone: Emerald safe ring, selfDanger == 0.
+    in.artX = 25.0f;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK_EQ(static_cast<u8>(extra::kFtoColGood), fr.ring.colKind);
+    CHECK_EQ(0u, static_cast<unsigned>(fr.ring.selfDanger));
+
+    // 4. Olimar 4-slot Pikmin petals & Samus SWD f41-42 snap seam bar.
+    extra::fighterTechOverlayResetSlot(slot);
+    memset(&in, 0, sizeof(in));
+    in.valid = true;
+    in.overlayOn = true;
+    in.ftKind = extra::kFtEvalOlimar;
+    in.oliCount = 4u;
+    in.oliColor[0] = 4u;
+    in.oliMaturity[0] = 2u;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK_EQ(static_cast<u8>(extra::kFtoCrownOlimar), fr.crown.kind);
+    CHECK_EQ(4u, static_cast<unsigned>(fr.crown.pipTotal));
+    CHECK_EQ(4u, static_cast<unsigned>(fr.crown.oliColor[0]));
+    CHECK_EQ(2u, static_cast<unsigned>(fr.crown.oliMaturity[0]));
+
+    // Samus grounded Morph Ball SWD sequence (0x11D start -> 0x11E hop -> 0x11D land) draws f28..46 bar;
+    // pure midair 0x11E bomb without grounded 0x11D entry stays quiet.
+    extra::fighterTechOverlayResetSlot(slot);
+    memset(&in, 0, sizeof(in));
+    in.valid = true;
+    in.overlayOn = true;
+    in.ftKind = extra::kFtEvalSamus;
+    in.status = extra::kFteStSamusBombAir;
+    for (int f = 1; f <= 36; f++)
+    {
+        extra::stepFighterTechOverlay(slot, in, fr);
+    }
+    CHECK_EQ(static_cast<u8>(extra::kFtoCrownNone), fr.crown.kind);
+    extra::fighterTechOverlayResetSlot(slot);
+    for (int f = 1; f <= 41; f++)
+    {
+        in.status = (f >= 2 && f <= 33) ? static_cast<s16>(extra::kFteStSamusBombAir)
+                                        : static_cast<s16>(extra::kFteStSamusBombGround);
+        extra::stepFighterTechOverlay(slot, in, fr);
+        if (f == 36)
+        {
+            CHECK_EQ(static_cast<u8>(extra::kFtoCrownDrain), fr.crown.kind);
+            CHECK_EQ(static_cast<u8>(extra::kFtoColBeam), fr.crown.colKind);
+            CHECK(fr.crown.seamHi > fr.crown.seamLo);
         }
     }
-    CHECK(found);
+    CHECK_EQ(static_cast<u8>(extra::kFtoCrownDrain), fr.crown.kind);
+    CHECK_EQ(static_cast<u8>(extra::kFtoColGood), fr.crown.colKind);
+    CHECK(fr.crown.seamHi > fr.crown.seamLo);
+
+    // 5. Hardening regression checks across P+ 3.2.1b binary-verified fighters:
+    // Mewtwo 60f Hover bar (RA-Int[2], no dead LA-Bit[97] gate).
+    extra::fighterTechOverlayResetSlot(slot);
+    memset(&in, 0, sizeof(in));
+    in.valid = true;
+    in.overlayOn = true;
+    in.ftKind = extra::kFtEvalMewtwo;
+    in.status = extra::kFteStMewtwoHover;
+    in.workInt0 = 45;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK_EQ(static_cast<u8>(extra::kFtoCrownDrain), fr.crown.kind);
+    CHECK(nearF(fr.crown.ratio, 0.75f));
+
+    // Falcon Gentleman bar fills upward and turns Good only at >= 23.
+    extra::fighterTechOverlayResetSlot(slot);
+    memset(&in, 0, sizeof(in));
+    in.valid = true;
+    in.overlayOn = true;
+    in.ftKind = extra::kFtEvalFalcon;
+    in.status = game::kStatusAttack;
+    in.workInt0 = 10;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK_EQ(static_cast<u8>(extra::kFtoCrownDrain), fr.crown.kind);
+    CHECK_EQ(static_cast<u8>(extra::kFtoColBeam), fr.crown.colKind);
+    CHECK(nearF(fr.crown.ratio, 10.0f / 23.0f));
+    in.workInt0 = 23;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK_EQ(static_cast<u8>(extra::kFtoColGood), fr.crown.colKind);
+    CHECK(nearF(fr.crown.ratio, 1.0f));
+
+    // Yoshi f19 Egg Toss (0x114) fires cue; Yoshi Bomb land (0x11F) does not; DJ Armor uses hasArmor only.
+    extra::fighterTechOverlayResetSlot(slot);
+    memset(&in, 0, sizeof(in));
+    in.valid = true;
+    in.overlayOn = true;
+    in.ftKind = extra::kFtEvalYoshi;
+    in.status = extra::kFteStYoshiEggLand;
+    in.animFrame = 19.0f;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK(!fr.pulse.active);
+    in.status = game::kStatusSpecialHi;
+    in.animFrame = 19.0f;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK(fr.pulse.active);
+    CHECK_EQ(static_cast<u8>(extra::kFtoColGood), fr.pulse.colKind);
+    extra::fighterTechOverlayResetSlot(slot);
+    memset(&in, 0, sizeof(in));
+    in.valid = true;
+    in.overlayOn = true;
+    in.ftKind = extra::kFtEvalYoshi;
+    in.status = game::kStatusJumpAerial;
+    in.workBit1 = 1u;
+    in.hasArmor = false;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK(!fr.pulse.active);
+    in.hasArmor = true;
+    in.hasBodyCenter = true;
+    in.bodyCx = 12.5f;
+    in.bodyCy = 22.0f;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK(fr.pulse.active);
+    CHECK(nearF(fr.pulse.cx, 12.5f));
+    CHECK(nearF(fr.pulse.cy, 22.0f));
+
+    // Meta Knight: Drill Rush (0x119) draws NO ray; Cape (0x115) draws ray and f6 IDC pulses.
+    extra::fighterTechOverlayResetSlot(slot);
+    memset(&in, 0, sizeof(in));
+    in.valid = true;
+    in.overlayOn = true;
+    in.ftKind = extra::kFtEvalMetaKnight;
+    in.status = 0x119;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK(!fr.ray.active);
+    in.status = game::kStatusSpecialLw;
+    in.workInt0 = 6;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK(fr.ray.active);
+    CHECK(fr.pulse.active);
+    CHECK_EQ(static_cast<u8>(extra::kFtoColGood), fr.pulse.colKind);
+
+    // Charizard: 2 midair jump pips + Glide -> GlideEnd / Fly cancel pulse.
+    extra::fighterTechOverlayResetSlot(slot);
+    memset(&in, 0, sizeof(in));
+    in.valid = true;
+    in.overlayOn = true;
+    in.ftKind = extra::kFtEvalCharizard;
+    in.offstage = true;
+    in.airborne = true;
+    in.status = game::kStatusFall;
+    in.workInt0 = 1; // 2 midair jumps left
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK_EQ(static_cast<u8>(extra::kFtoCrownPips), fr.crown.kind);
+    CHECK_EQ(2u, static_cast<unsigned>(fr.crown.pipTotal));
+    CHECK_EQ(2u, static_cast<unsigned>(fr.crown.pipFilled));
+    in.status = game::kStatusGlide;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    in.status = game::kStatusGlideEnd;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK(fr.pulse.active);
+
+    // Marth sword contact ring uses fteSwordSweetspotThreshold (no false ring on Jab, true tipper on Fair 11%).
+    extra::fighterTechOverlayResetSlot(slot);
+    memset(&in, 0, sizeof(in));
+    in.valid = true;
+    in.overlayOn = true;
+    in.ftKind = extra::kFtEvalMarth;
+    in.status = game::kStatusAttack;
+    in.motionKind = 0x22;
+    in.hitDealt = true;
+    in.hitDamage = 6.0f;
+    in.hasOpp = true;
+    in.oppX = 20.0f;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK(!fr.ring.active);
+    in.status = game::kStatusAttackAir;
+    in.motionKind = extra::kFtTechMotAirF;
+    in.hitDamage = 12.5f;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK(fr.ring.active);
+    CHECK_EQ(static_cast<u8>(extra::kFtoColGood), fr.ring.colKind);
+
+    // Ganondorf 80f Dead Man's Float bar + Zelda multi-mine (up to 3 Din's Mines) + ICs floor clamp.
+    extra::fighterTechOverlayResetSlot(slot);
+    memset(&in, 0, sizeof(in));
+    in.valid = true;
+    in.overlayOn = true;
+    in.ftKind = extra::kFtEvalGanondorf;
+    in.status = game::kStatusSpecialN;
+    in.airborne = true;
+    in.workInt0 = 40;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK_EQ(static_cast<u8>(extra::kFtoCrownDrain), fr.crown.kind);
+    CHECK(nearF(fr.crown.ratio, 0.5f));
+    CHECK_EQ(static_cast<u8>(extra::kFtoColOkay), fr.crown.colKind);
+
+    extra::fighterTechOverlayResetSlot(slot);
+    memset(&in, 0, sizeof(in));
+    in.valid = true;
+    in.overlayOn = true;
+    in.ftKind = extra::kFtEvalZelda;
+    in.hasArticle = true;
+    in.artX = 10.0f;
+    in.artY = 5.0f;
+    in.extraArtCount = 2u;
+    in.extraArtX[0] = -15.0f;
+    in.extraArtY[0] = 8.0f;
+    in.extraArtX[1] = 30.0f;
+    in.extraArtY[1] = 12.0f;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK(fr.ring.active);
+    CHECK(nearF(fr.ring.radius, extra::kFtoZeldaMineRadius));
+    CHECK_EQ(2u, static_cast<unsigned>(fr.ring.extraCount));
+    CHECK(nearF(fr.ring.extraX[1], 30.0f));
+
+    // ICs floor sync rails clamp inside stage floor [floorLeftX, floorRightX].
+    extra::fighterTechOverlayResetSlot(slot);
+    memset(&in, 0, sizeof(in));
+    in.valid = true;
+    in.overlayOn = true;
+    in.ftKind = extra::kFtEvalPopo;
+    in.x = -70.0f;
+    in.hasFloor = true;
+    in.floorLeftX = -85.0f;
+    in.floorRightX = 85.0f;
+    in.hasPartner = true;
+    in.partnerX = -52.0f;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK_EQ(static_cast<u8>(extra::kFtoReachFloorTicks), fr.reach.kind);
+    CHECK(nearF(fr.reach.r1, -85.0f));
+    CHECK(nearF(fr.reach.r2, -40.0f));
+
+    // ICs on an offstage moving platform do not clamp against main stage floor (never inverted).
+    in.x = -110.0f;
+    in.partnerX = -92.0f;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK_EQ(static_cast<u8>(extra::kFtoReachFloorTicks), fr.reach.kind);
+    CHECK(fr.reach.r1 < fr.reach.r2);
+    CHECK(nearF(fr.reach.r1, -140.0f));
+    CHECK(nearF(fr.reach.r2, -80.0f));
+
+    // Roy DED: Flare Blade (0x117..0x119) and SpecialNCrit (0x11A mk=0x1B) never fire;
+    // real DED1 (0x113 f6), DED2 (0x11A mk=0x1D7 f15), and DED3 (0x11B f15) fire cleanly.
+    extra::fighterTechOverlayResetSlot(slot);
+    memset(&in, 0, sizeof(in));
+    in.valid = true;
+    in.overlayOn = true;
+    in.ftKind = extra::kFtEvalRoy;
+    in.animFrame = 8.0f;
+    for (s16 fb = 0x117; fb <= 0x119; fb++)
+    {
+        in.status = fb;
+        extra::stepFighterTechOverlay(slot, in, fr);
+        CHECK(!fr.pulse.active);
+    }
+    in.status = 0x11A;
+    in.motionKind = 0x1B;
+    in.animFrame = 15.0f;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK(!fr.pulse.active);
+    in.status = game::kStatusSpecialS;
+    in.motionKind = 0x1D6;
+    in.animFrame = 6.0f;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK(fr.pulse.active);
+    extra::fighterTechOverlayResetSlot(slot);
+    in.status = 0x11A;
+    in.motionKind = 0x1D7;
+    in.animFrame = 15.0f;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK(fr.pulse.active);
+    extra::fighterTechOverlayResetSlot(slot);
+    in.status = 0x11B;
+    in.motionKind = 0x1D9;
+    in.animFrame = 15.0f;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK(fr.pulse.active);
+
+    // Pit direct Glide -> AttackAir cancel fires pulse cleanly.
+    extra::fighterTechOverlayResetSlot(slot);
+    memset(&in, 0, sizeof(in));
+    in.valid = true;
+    in.overlayOn = true;
+    in.ftKind = extra::kFtEvalPit;
+    in.status = game::kStatusGlide;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    in.status = game::kStatusAttackAir;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK(fr.pulse.active);
 }

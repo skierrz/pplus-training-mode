@@ -445,7 +445,7 @@ TEST(settings_reset, reset_settings_page_resets_only_target_page)
     Settings dirty = defaults;
     populateAllAreasNonDefault(dirty);
 
-    // P_HUD_OVERLAYS (Overlays & Bars): resets Input Timing Bar, Movement FX + Effect Style, and Ledgedash HUD without touching other pages.
+    // P_HUD_OVERLAYS (Overlays & Bars): resets Input Timing Bar, Movement FX + Effect Style, Ledgedash HUD, and Fighter-Specific Tech (plus legacy Wolf compat byte).
     main::settings() = dirty;
     CHECK(main::resetSettingsPage(ui::pages::P_HUD_OVERLAYS));
     Settings expected = dirty;
@@ -454,7 +454,17 @@ TEST(settings_reset, reset_settings_page_resets_only_target_page)
     expected.osdPresets.movementFxStyle = defaults.osdPresets.movementFxStyle;
     expected.general.ledgeHud = defaults.general.ledgeHud;
     expected.general.ledgePanel = defaults.general.ledgePanel;
+    expected.inputViewerOpts.fighterTechOverlay = defaults.inputViewerOpts.fighterTechOverlay;
+    expected.stageOptions.wolfFlashGuide = defaults.stageOptions.wolfFlashGuide;
     CHECK_BYTES("P_HUD_OVERLAYS", &expected, &main::settings(), sizeof(Settings));
+
+    // Single-row reset on Fighter-Specific Tech (Row 8) must also clear legacy wolfFlashGuide byte 404.
+    main::settings() = dirty;
+    CHECK(main::resetSettingsOption(ui::pages::P_HUD_OVERLAYS, ui::pages::kHudOverlaysFighterTechRow));
+    expected = dirty;
+    expected.inputViewerOpts.fighterTechOverlay = defaults.inputViewerOpts.fighterTechOverlay;
+    expected.stageOptions.wolfFlashGuide = defaults.stageOptions.wolfFlashGuide;
+    CHECK_BYTES("P_HUD_OVERLAYS_ROW8", &expected, &main::settings(), sizeof(Settings));
 
     // P_COMBO_METERS (Fighter Bars): resets 4 unified meter bits and meterNumbers without touching other pages.
     main::settings() = dirty;
@@ -465,13 +475,14 @@ TEST(settings_reset, reset_settings_page_resets_only_target_page)
     expected.comboTrainer.meterNumbers = defaults.comboTrainer.meterNumbers;
     CHECK_BYTES("P_COMBO_METERS", &expected, &main::settings(), sizeof(Settings));
 
-    // P_STAGE_CAST: resets stageOptions, characterRng, and fighterMechanics without touching other pages or scratch.
+    // P_STAGE_CAST: resets stageOptions (minus retired wolfFlashGuide compat byte now owned by P_HUD_OVERLAYS), characterRng, and fighterMechanics without touching other pages or scratch.
     main::settings() = dirty;
     u8 stageScratchBefore[ui::kScratchBytes];
     populateValidScratch(stageScratchBefore);
     CHECK(main::resetSettingsPage(ui::pages::P_STAGE_CAST));
     expected = dirty;
     expected.stageOptions = defaults.stageOptions;
+    expected.stageOptions.wolfFlashGuide = dirty.stageOptions.wolfFlashGuide;
     expected.characterRng = defaults.characterRng;
     expected.fighterMechanics = defaults.fighterMechanics;
     CHECK_BYTES("P_STAGE_CAST", &expected, &main::settings(), sizeof(Settings));
