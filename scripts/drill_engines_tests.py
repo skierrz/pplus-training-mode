@@ -3,10 +3,10 @@
   test-drill-engines REL [--group core|hover-ps|pplus-tech|all]
                          [--only NAME ...] [--list] [--keep-going]
 
-Aliases:
-  test-stage4a-core        (--group core)       Ledgedash, Wavedash/Waveland, L-Cancel ("TM4C")
-  test-stage4a-hover-ps    (--group hover-ps)   Peach FC, Mewtwo HC, Lucas DJC, Powershield ("TM4P")
-  test-stage4a-pplus-tech  (--group pplus-tech) RAR, DACUS/Gatling, B-Reverse, Floorhug/CC ("TM4T")
+Groups:
+  core        Ledgedash, Wavedash/Waveland, L-Cancel ("TM4C")
+  hover-ps    Peach FC, Mewtwo HC, Lucas DJC, Powershield ("TM4P")
+  pplus-tech  RAR, DACUS/Gatling, B-Reverse, Floorhug/CC ("TM4T")
 
 Headless Null backend by default (set VIDEO_BACKEND=D3D for captures).
 """
@@ -28,12 +28,6 @@ RIGHT, LEFT, UP, DOWN, NEUTRAL = TC.RIGHT, TC.LEFT, TC.UP, TC.DOWN, TC.NEUTRAL
 
 class DrillEnginesError(TC.TestError):
     pass
-
-
-# Backward-compatible error aliases.
-Stage4aCoreError = DrillEnginesError
-HoverPsError = DrillEnginesError
-TechTestError = DrillEnginesError
 
 
 # ==============================================================================
@@ -126,7 +120,7 @@ def _tm4c_p1_slot(blk):
 
 def _start_core(emu, p1_name, cpu_name="fox", stage="final_destination"):
     settings, p1, cpu = TC.start_match(
-        emu, p1_name, cpu_name, stage=stage, mark=f"stage4a-core: {p1_name} vs {cpu_name} on {stage}", wait_frames=20
+        emu, p1_name, cpu_name, stage=stage, mark=f"drill-core: {p1_name} vs {cpu_name} on {stage}", wait_frames=20
     )
     dbg = TC.find_debug_block(emu, TM4C_RE, "TM4C")
     return settings, p1, cpu, dbg
@@ -692,7 +686,7 @@ class HoverPsDebugBlock:
 def _start_hover_ps(emu, p1_name, cpu_name="fox"):
     settings, p1, cpu = TC.start_match(
         emu, p1_name, cpu_name,
-        mark=f"stage4a-hover-ps: {p1_name} vs {cpu_name}",
+        mark=f"drill-hover-ps: {p1_name} vs {cpu_name}",
         clear_fm=True,
         wait_frames=24,
     )
@@ -1305,7 +1299,7 @@ def read_tm4t(emu, addr, slot=0):
 
 def _start_pplus_tech(emu, p1_name, cpu_name="fox"):
     settings, p1, cpu = TC.start_match(
-        emu, p1_name, cpu_name, mark=f"stage4a-pplus-tech: {p1_name} vs {cpu_name}", wait_frames=28
+        emu, p1_name, cpu_name, mark=f"drill-pplus-tech: {p1_name} vs {cpu_name}", wait_frames=28
     )
     tm4t = find_tm4t(emu)
     return settings, p1["fighter"], cpu["fighter"], tm4t
@@ -1411,7 +1405,7 @@ def sc_dacus_gatling(emu, notes):
     _, p1_ptr, cpu_ptr, tm4t = _start_pplus_tech(emu, "sonic", "fox")
     cpu_x = TC.read_fighter_full(emu, cpu_ptr)["x"]
     TC.walk_p1_to(emu, p1_ptr, cpu_x - 10.0, face_dir=1.0)
-    sonic_sav = TC.state_path("sonic-gatling", prefix="stage4a-pt")
+    sonic_sav = TC.state_path("sonic-gatling", prefix="drill-pt")
     emu.h.call("pause")
     emu.h.call("save_state", path=sonic_sav)
 
@@ -1474,7 +1468,7 @@ def sc_breverse_wavebounce(emu, notes):
     emu.hold(0, stick=RIGHT)
     TC.step(emu, 5)
     emu.neutral(0)
-    air_sav = TC.state_path("fox-brev-air", prefix="stage4a-pt")
+    air_sav = TC.state_path("fox-brev-air", prefix="drill-pt")
     emu.h.call("save_state", path=air_sav)
 
     def run_variant(mode):
@@ -1540,7 +1534,7 @@ def sc_floorhug_cc(emu, notes):
     settings, p1_ptr, cpu_ptr, tm4t = _start_pplus_tech(emu, "mario", "fox")
     cpu_x = TC.read_fighter_full(emu, cpu_ptr)["x"]
     TC.walk_p1_to(emu, p1_ptr, cpu_x - 10.5, face_dir=1.0)
-    fh_sav = TC.state_path("mario-floorhug", prefix="stage4a-pt")
+    fh_sav = TC.state_path("mario-floorhug", prefix="drill-pt")
     emu.h.call("pause")
     emu.h.call("save_state", path=fh_sav)
     inp = PI.PluginInput(emu)
@@ -1695,9 +1689,9 @@ GROUPS = {
 }
 
 GROUP_LABELS = {
-    "core": "test-stage4a-core",
-    "hover-ps": "test-stage4a-hover-ps",
-    "pplus-tech": "test-stage4a-pplus-tech",
+    "core": "test-drill-engines (core)",
+    "hover-ps": "test-drill-engines (hover-ps)",
+    "pplus-tech": "test-drill-engines (pplus-tech)",
     "all": "test-drill-engines",
 }
 

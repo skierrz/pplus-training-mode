@@ -1,6 +1,6 @@
-"""Permanent Dolphin regression suite for Study Tools and Wave B systems:
+"""Permanent Dolphin regression suite for Study Tools, Lab Aids, and Techchase Defense:
 
-  test-wave-b-study REL [--only NAME ...] [--list] [--keep-going]
+  test-study-tools REL [--only NAME ...] [--list] [--keep-going]
 
 Covers extra_lab (XLAB) Study Tools modals (Move & Kill % Lab, Attack Stat Editor
 with live MEM2 PSA patching, Share Setup Code), Tech Guide modal, Warm-Up Playlist
@@ -49,14 +49,14 @@ SCENARIOS = [
 ]
 
 
-class WaveBStudyError(RuntimeError):
+class StudyToolsError(RuntimeError):
     pass
 
 
 def find_module_base(emu, tag):
     hits = re.findall(rf"module {tag}: loaded .*? at ([0-9a-fA-F]{{8}})", emu.log_text())
     if not hits:
-        raise WaveBStudyError(f"module {tag} load line not found in Dolphin log")
+        raise StudyToolsError(f"module {tag} load line not found in Dolphin log")
     return int(hits[-1], 16)
 
 
@@ -72,7 +72,7 @@ def find_magic_near(emu, base, magic, scan_len=0x50000):
             if (idx % 4) == 0:
                 return base + off + idx
             pos = idx + 1
-    raise WaveBStudyError(f"{magic!r} block not found near 0x{base:08x}")
+    raise StudyToolsError(f"{magic!r} block not found near 0x{base:08x}")
 
 
 def find_tmsm(emu, since_pos=0):
@@ -80,7 +80,7 @@ def find_tmsm(emu, since_pos=0):
     if not hits:
         hits = re.findall(r"study_tools: debug block at ([0-9a-fA-F]{8})", emu.log_text())
     if not hits:
-        raise WaveBStudyError("study_tools TMSM debug block address not found in log")
+        raise StudyToolsError("study_tools TMSM debug block address not found in log")
     return int(hits[-1], 16)
 
 
@@ -173,7 +173,7 @@ class Runner:
         else:
             self.failures.append(f"{name}: {detail}")
             if not self.keep_going:
-                raise WaveBStudyError(f"{name}: {detail}")
+                raise StudyToolsError(f"{name}: {detail}")
 
     def ensure_general_lab(self):
         if self.lab_ptrs is not None and nav.scene(self.e)[0] == "scMelee":
@@ -195,7 +195,7 @@ class Runner:
         tap(e, "A", frames=3, after=10)
         e.wait_for("drill list closed", lambda: nav.drill_list_state(e) == "closed", 180, every=2)
         mpos = len(e.log_text())
-        e.mark("wave-b-study: General Lab Fox vs Marth on Battlefield")
+        e.mark("study-tools: General Lab Fox vs Marth on Battlefield")
         nav.start_training_match(e, "fox", "marth", stage="battlefield", seed_rng=True)
         e.advance(20)
         xlab = find_module_base(e, "XLAB")
@@ -433,7 +433,7 @@ def sc_techchase_defense(t):
     DT.go_to_row(e, 1)  # Techchase
     tap(e, "A", frames=3, after=10)
     e.wait_for("drill list closed", lambda: nav.drill_list_state(e) == "closed", 180, every=2)
-    e.mark("wave-b-study: Techchase Defense Fox vs Falcon on Battlefield")
+    e.mark("study-tools: Techchase Defense Fox vs Falcon on Battlefield")
     nav.start_training_match(e, "fox", "captain_falcon", stage="battlefield", seed_rng=True)
     e.advance(20)
 
@@ -509,8 +509,8 @@ DISPATCH = {
 }
 
 
-def cmd_test_wave_b_study(rest):
-    ap = argparse.ArgumentParser(prog="emu.py test-wave-b-study")
+def cmd_test_study_tools(rest):
+    ap = argparse.ArgumentParser(prog="emu.py test-study-tools")
     ap.add_argument("rel", nargs="?", default=None)
     ap.add_argument("--only", nargs="*", default=None)
     ap.add_argument("--list", action="store_true")
@@ -521,13 +521,13 @@ def cmd_test_wave_b_study(rest):
             print(name)
         return 0
     if not opts.rel:
-        E.die("emu.py test-wave-b-study requires REL unless --list is given")
+        E.die("emu.py test-study-tools requires REL unless --list is given")
     selected = opts.only if opts.only else list(SCENARIOS)
     unknown = [n for n in selected if n not in DISPATCH]
     if unknown:
         E.die(f"unknown scenario(s) {unknown}; available: {SCENARIOS}")
 
-    label = "test-wave-b-study"
+    label = "test-study-tools"
     backend = E.headless_backend()
     t0 = time.monotonic()
     why, log_path = "", ""
@@ -540,7 +540,7 @@ def cmd_test_wave_b_study(rest):
                 for name in selected:
                     t.step_name = name
                     DISPATCH[name](t)
-            except (Timeout, nav.NavError, HarnessError, WaveBStudyError,
+            except (Timeout, nav.NavError, HarnessError, StudyToolsError,
                     struct.error, KeyError, TypeError, IndexError, ValueError) as exc:
                 why = f"{t.step_name}: {type(exc).__name__}: {exc}"
             finally:
@@ -572,4 +572,4 @@ def cmd_test_wave_b_study(rest):
 
 
 if __name__ == "__main__":
-    sys.exit(cmd_test_wave_b_study(sys.argv[1:]))
+    sys.exit(cmd_test_study_tools(sys.argv[1:]))

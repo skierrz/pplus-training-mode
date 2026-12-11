@@ -2,7 +2,6 @@
 (src/extra/fighter_mechanics.cpp, run through emu.py).
 
   test-fighter-mechanics REL [--only NAME ...] [--list] [--keep-going]
-  test-olimar-lab        REL [--list] [--keep-going]
 
 One boot on Final Destination, switching fighters via nav.start_quick_match.
 Verifies live P+ 3.2.1 behavior and work-variable state across all supported
