@@ -4,12 +4,15 @@
 #include <ft/fighter.h>
 #include <ft/ft_entry.h>
 #include <gf/gf_pad_status.h>
+#include <gf/gf_task.h>
 #include <it/it_archive.h>
 #include <it/it_manager.h>
 #include <it/item.h>
 #include <mt/mt_vector.h>
 #include <so/controller/so_controller_module_impl.h>
 #include <so/damage/so_damage_module_impl.h>
+#include <so/ground/so_ground_module_impl.h>
+#include <so/ground/so_ground_shape_impl.h>
 #include <so/item/so_item_manage_module_impl.h>
 #include <so/kinetic/so_kinetic_module_impl.h>
 #include <so/motion/so_motion_module_impl.h>
@@ -17,24 +20,35 @@
 #include <so/so_module_accesser.h>
 #include <so/stageobject.h>
 #include <so/status/so_status_module_impl.h>
+#include <so/stop/so_stop_module_impl.h>
+#include <so/team/so_team_module_impl.h>
 #include <so/work/so_work_manage_module_impl.h>
 #include <string.h>
 
 #include "extra/challenge_snake_recovery_core.h"
 #include "extra/char_drill_bomb_recovery_core.h"
+#include "extra/char_drill_bowser_armor_core.h"
 #include "extra/char_drill_common_core.h"
+#include "extra/char_drill_ganon_reflect_core.h"
+#include "extra/char_drill_gnw_core.h"
+#include "extra/char_drill_ic_belay_core.h"
 #include "extra/char_drill_ic_handoff_core.h"
 #include "extra/char_drill_luigi_misfire_core.h"
 #include "extra/char_drill_pkt2_core.h"
+#include "extra/char_drill_spacie_shorten_core.h"
+#include "extra/char_drill_tether_survival_core.h"
+#include "extra/char_drill_wall_recovery_core.h"
 #include "extra/char_drill_yoshi_armor_core.h"
 #include "extra/curated_isolation.h"
 #include "extra/curated_menu.h"
 #include "extra/drill_lucario_asc_core.h"
+#include "extra/drill_practice_core.h"
 #include "extra/fighter_swap.h"
 #include "extra/hud_draw.h"
 #include "extra/net_alloc.h"
 #include "extra/olimar_lab.h"
 #include "extra/olimar_pikmin_logic.h"
+#include "extra/pplus_collision.h"
 #include "extra/stage_geom.h"
 #include "extra/wolf_flash_core.h"
 #include "main/cpu/fighter_input.h"
@@ -45,6 +59,7 @@
 #include "main/game/tracker.h"
 #include "main/gfx/draw.h"
 #include "main/lab.h"
+#include "main/savestate/savestate.h"
 #include "main/services.h"
 #include "main/settings.h"
 #include "main/storage/notice.h"
@@ -77,10 +92,18 @@ namespace extra {
 #endif
             // Verified P+ 3.2.1b work variable IDs:
             kVarShieldHp = 0x11000003,          // LA-Float[3]: Brawl/P+ shield HP (cpu::kShieldFloat)
+            kVarHitstun = 0x10000038,           // LA-Basic[56]: hitstun frames
+            kVarLedgeGrabs = 0x1000004F,        // LA-Basic[79]: P+ 5-grab counter
+            kVarDisableCliffCatch = 0x12000022, // LA-Bit[34]: cliff-catch disable flag
+            kRaCliffFallTimer = 0x20000000,     // RA-Basic[0]: Cliff_Wait auto-fall timer
+            kRaCliffAutoFallBit = 0x22000012,   // RA-Bit[18]: Cliff_Wait auto-fall trigger
             kVarLuigiWaitGuard = 0x10000035,    // LA-Basic[53]: prevents Wait reroll of LA-Basic[91]
             kVarSnakeCypherStacks = 0x11000034, // LA-Float[52]: 0..6 diminishing Cypher height
             kVarSnakeCypherLock = 0x1200003D,   // LA-Bit[61]: Cypher lockout cleared on self-hit
             kVarPikminMaturity = 0x10000008,    // wnPikminPikmin LA-Basic[8] (0 Leaf, 1 Bud, 2 Flower)
+            kKineticDamageOff = 0x7C,          // soKineticModule +0x7C ptr, +0x80 id == 4 (di_display.cpp)
+            kEnergySpeedOff = 0x08,
+            kCollCliffBoxOffset = 0x3C,
             kBombNoInstanceId = -1,
             kPktArticleId = 2,
             kOliCpuStand = 0,
@@ -196,12 +219,21 @@ namespace extra {
             CharDrillPanelB panelB;
         };
 
+        struct CharCpuPadCmd {
+            u8 active;
+            u8 pad[3];
+            u32 buttons; // CharDrillBtnMask
+            float stickX;
+            float stickY;
+        };
+
         struct CharTrainingNet {
 #if TM_TEST_TELEMETRY
             CharTrainingDebugBlock debug;
 #endif
             u8 active;
             u8 drillId;
+            u8 drillVariant;
             u8 menuInstalled;
             u8 soloStandby;
             u8 savedOverlay;
@@ -212,10 +244,11 @@ namespace extra {
             u8 prevType[kPorts];
             u8 hudFade;
             u8 nanaRepairPending;
-            u8 pad0[2];
+            u8 hasPrevProjX;
             u16 shortcutHintTimer;
             s32 lastHmnFtKind;
             s32 spawnedBombId;
+            float prevProjX;
             u32 prevHeld[kPorts];
             u32 suppressMask[kPorts];
             u32 warpCount;
@@ -271,10 +304,55 @@ namespace extra {
                     LucarioDrillState st;
                     AscFrameInput in;
                 } lucario;
+                struct {
+                    SpacieShortenState st;
+                    SpacieShortenInput in;
+                    SpacieShortenAction act;
+                } spacie;
+                struct {
+                    TetherSurvivalState st;
+                    TetherSurvivalInput in;
+                    TetherSurvivalAction act;
+                } tether;
+                struct {
+                    BowserArmorState st;
+                    BowserArmorInput in;
+                    BowserArmorAction act;
+                } bowser;
+                struct {
+                    GanonReflectState st;
+                    GanonReflectInput in;
+                    GanonReflectAction act;
+                } ganon;
+                struct {
+                    GnwBucketState st;
+                    GnwBucketInput in;
+                    GnwBucketAction act;
+                } gnwBucket;
+                struct {
+                    GnwJudgeState st;
+                    GnwJudgeInput in;
+                    GnwJudgeAction act;
+                } gnwJudge;
+                struct {
+                    MarioWallJumpState st;
+                    MarioWallJumpInput in;
+                    MarioWallJumpAction act;
+                } mario;
+                struct {
+                    KnucklesClimbState st;
+                    KnucklesClimbInput in;
+                    KnucklesClimbAction act;
+                } knux;
+                struct {
+                    IcBelayState st;
+                    IcBelayInput in;
+                    IcBelayAction act;
+                } icBelay;
             } u;
 
             // Active CPU command snapshot consumed by charTrainingCpuStep().
-            YoshiCpuCmd activeYoshiCpu;
+            CharCpuPadCmd activeCpuCmd;
             u8 cpuHoldShield;
             u8 cpuIcMashMode;
             u8 pad1[2];
@@ -315,6 +393,24 @@ namespace extra {
         static const char* const kWolfPctLabels[3] = {"40%", "75%", "110%"};
         static const char* const kLucTargetLabels[3] = {"On Hit", "On Shield", "Random"};
         static const char* const kLucSphereLabels[3] = {"Empty", "Mid Charge", "Near Full"};
+        static const char* const kGnwDrillLabels[2] = {"Bucket Brake", "Judge Parity"};
+        static const char* const kIcDrillLabels[2] = {"Handoff Loop", "Belay Recovery"};
+        static const char* const kSpacieTargetLabels[5] = {"Short", "Mid", "Long", "Random", "Ledge Snap"};
+        static const char* const kSpaciePosLabels[3] = {"Offstage", "Grounded", "Airborne"};
+        static const char* const kTetherHogLabels[3] = {"Always Hog", "Mixup", "Off"};
+        static const char* const kTetherDepthLabels[3] = {"Mid", "Low", "Random"};
+        static const char* const kBowserPctLabels[4] = {"0%", "50%", "90%", "Near Break"};
+        static const char* const kBowserResetLabels[3] = {"On Armor Tank", "After Punish", "Manual"};
+        static const char* const kGanonTimingLabels[3] = {"Steady", "Varied", "Random"};
+        static const char* const kGanonDistLabels[4] = {"Close", "Mid", "Far", "Random"};
+        static const char* const kGanonModeLabels[3] = {"Any Reflect", "Float Only", "Return Hit"};
+        static const char* const kGnwLaunchLabels[4] = {"Mid", "Heavy", "Lethal", "Random"};
+        static const char* const kGnwFillLabels[4] = {"Empty (0/3)", "Two (2/3)", "Full (3/3)", "Random"};
+        static const char* const kGnwJudgeModeLabels[4] = {"All Rolls", "High (7-9)", "Nine Hunt", "Parity Read"};
+        static const char* const kGnwJudgeBiasLabels[4] = {"Random", "High Bias", "Force #9", "Odd-Even Mix"};
+        static const char* const kMarioDepthLabels[3] = {"Mid", "Deep", "Random"};
+        static const char* const kKnuxSpawnLabels[3] = {"Glide to Wall", "Deep Wall", "Random"};
+        static const char* const kBelaySplitLabels[4] = {"Near (45u)", "Edge (65u)", "Far (85u)", "Random"};
 
         static inline u8* charScratch()
         {
@@ -456,6 +552,94 @@ namespace extra {
                 sc[5] = cfg.autoReset;
                 break;
             }
+            case kCharDrillSpacieShorten: {
+                SpacieShortenConfig cfg;
+                spacieShortenDefaults(cfg);
+                sc[0] = cfg.targetMode;
+                sc[1] = cfg.position;
+                sc[2] = cfg.side;
+                sc[3] = cfg.doubleJump;
+                sc[4] = cfg.autoReset;
+                break;
+            }
+            case kCharDrillTetherSurvival: {
+                TetherSurvivalConfig cfg;
+                tetherSurvivalDefaults(cfg);
+                sc[0] = cfg.hogMode;
+                sc[1] = cfg.depth;
+                sc[2] = cfg.doubleJump;
+                sc[3] = cfg.side;
+                sc[4] = cfg.autoReset;
+                break;
+            }
+            case kCharDrillBowserArmor: {
+                BowserArmorConfig cfg;
+                bowserArmorDefaults(cfg);
+                sc[0] = cfg.cpuAttack;
+                sc[1] = cfg.attackDelay;
+                sc[2] = cfg.bowserPct;
+                sc[3] = cfg.side;
+                sc[4] = cfg.autoReset;
+                break;
+            }
+            case kCharDrillGanonReflect: {
+                GanonReflectConfig cfg;
+                ganonReflectDefaults(cfg);
+                sc[0] = cfg.cpuTiming;
+                sc[1] = cfg.distance;
+                sc[2] = cfg.mode;
+                sc[3] = cfg.side;
+                sc[4] = cfg.autoReset;
+                break;
+            }
+            case kCharDrillGnwBucketBrake: {
+                GnwBucketConfig cfg;
+                gnwBucketDefaults(cfg);
+                sc[0] = cfg.launchPower;
+                sc[1] = cfg.bucketFill;
+                sc[2] = cfg.side;
+                sc[3] = cfg.autoReset;
+                sc[7] = 0u;
+                break;
+            }
+            case kCharDrillGnwJudge: {
+                GnwJudgeConfig cfg;
+                gnwJudgeDefaults(cfg);
+                sc[0] = cfg.mode;
+                sc[1] = cfg.rollBias;
+                sc[2] = cfg.side;
+                sc[3] = cfg.autoReset;
+                sc[7] = 1u;
+                break;
+            }
+            case kCharDrillMarioWallJump: {
+                MarioWallJumpConfig cfg;
+                marioWallJumpDefaults(cfg);
+                sc[0] = cfg.depth;
+                sc[1] = cfg.doubleJump;
+                sc[2] = cfg.side;
+                sc[3] = cfg.autoReset;
+                break;
+            }
+            case kCharDrillKnucklesClimb: {
+                KnucklesClimbConfig cfg;
+                knucklesClimbDefaults(cfg);
+                sc[0] = cfg.spawnMode;
+                sc[1] = cfg.doubleJump;
+                sc[2] = cfg.side;
+                sc[3] = cfg.autoReset;
+                break;
+            }
+            case kCharDrillIcBelay: {
+                IcBelayConfig cfg;
+                icBelayDefaults(cfg);
+                sc[0] = cfg.splitMode;
+                sc[1] = cfg.doubleJump;
+                sc[2] = cfg.side;
+                sc[3] = cfg.autoReset;
+                sc[7] = 1u;
+                break;
+            }
             default:
                 break;
             }
@@ -469,17 +653,27 @@ namespace extra {
             }
             switch (gmKind)
             {
+            case 0x00: // Mario
             case 0x02: // Link
+            case 0x04: // Zero Suit Samus
             case 0x05: // Yoshi
+            case 0x07: // Fox
             case 0x09: // Luigi
             case 0x0B: // Ness
+            case 0x0C: // Bowser
             case 0x10: // Ice Climbers
+            case 0x14: // Mr. Game & Watch
+            case 0x15: // Falco
+            case 0x16: // Ganondorf
             case 0x1A: // Olimar
             case 0x1B: // Lucas
+            case 0x22: // Ivysaur
             case 0x24: // Lucario
             case 0x28: // Toon Link
             case 0x29: // Wolf
             case 0x2A: // Snake
+            case 0x2C: // Giga Bowser
+            case 0x35: // Knuckles
                 return true;
             default:
                 return false;
@@ -521,7 +715,9 @@ namespace extra {
             net.cpuHoldShield = 0u;
             net.cpuIcMashMode = 0u;
             net.nanaRepairPending = 0u;
-            memset(&net.activeYoshiCpu, 0, sizeof(net.activeYoshiCpu));
+            net.hasPrevProjX = 0u;
+            net.prevProjX = 0.0f;
+            memset(&net.activeCpuCmd, 0, sizeof(net.activeCpuCmd));
             sanitizeDrillCpuAndMech(net.drillId);
 #ifdef __MWERKS__
             cleanupTrackedBomb(net);
@@ -576,6 +772,33 @@ namespace extra {
             case kCharDrillYoshiArmor:
                 yoshiArmorReset(net.u.yoshi.st, seed ^ 0x594F5348u);
                 break;
+            case kCharDrillSpacieShorten:
+                spacieShortenReset(net.u.spacie.st, seed ^ 0x53504143u);
+                break;
+            case kCharDrillTetherSurvival:
+                tetherSurvivalReset(net.u.tether.st, seed ^ 0x54455448u);
+                break;
+            case kCharDrillBowserArmor:
+                bowserArmorReset(net.u.bowser.st, seed ^ 0x424F5753u);
+                break;
+            case kCharDrillGanonReflect:
+                ganonReflectReset(net.u.ganon.st, seed ^ 0x47414E4Fu);
+                break;
+            case kCharDrillGnwBucketBrake:
+                gnwBucketReset(net.u.gnwBucket.st, seed ^ 0x474E5742u);
+                break;
+            case kCharDrillGnwJudge:
+                gnwJudgeReset(net.u.gnwJudge.st, seed ^ 0x474E574Au);
+                break;
+            case kCharDrillMarioWallJump:
+                marioWallJumpReset(net.u.mario.st, seed ^ 0x4D415257u);
+                break;
+            case kCharDrillKnucklesClimb:
+                knucklesClimbReset(net.u.knux.st, seed ^ 0x4B4E5558u);
+                break;
+            case kCharDrillIcBelay:
+                icBelayReset(net.u.icBelay.st, seed ^ 0x49434245u);
+                break;
             default:
                 break;
             }
@@ -596,6 +819,8 @@ namespace extra {
                 s_net->manualResetPending = 1u;
             }
         }
+
+        static void onDrillVariantChanged();
 
         static void onMenuRestartRun()
         {
@@ -619,7 +844,7 @@ namespace extra {
         }
 
         static void setChoiceOpt(ui::Option* out, u8& n, u8 maxOpts, u8 idx, const char* name, s8 defVal, s16 maxVal,
-                                 const char* const* labels)
+                                 const char* const* labels, void (*onChg)() = onKnobChanged)
         {
             if (n >= maxOpts)
             {
@@ -635,7 +860,7 @@ namespace extra {
             o.max = maxVal;
             o.name = name;
             o.data = labels;
-            o.onChange = onKnobChanged;
+            o.onChange = onChg;
         }
 
 #ifdef __MWERKS__
@@ -699,6 +924,7 @@ namespace extra {
             case kCharDrillIcHandoff:
                 tab = "Handoffs";
                 title = "Handoff Loop";
+                setChoiceOpt(out, n, maxOpts, 7, "Drill", 0, 1, kIcDrillLabels, onDrillVariantChanged);
                 setChoiceOpt(out, n, maxOpts, 0, "Stage Zone", kIcZoneEdge, 2, kIcZoneLabels);
                 setChoiceOpt(out, n, maxOpts, 1, "Nana Throw", kIcNanaNatural, 4, kIcNanaLabels);
                 setChoiceOpt(out, n, maxOpts, 2, "CPU Mash & DI", kIcMashOff, 2, kIcMashLabels);
@@ -735,6 +961,85 @@ namespace extra {
                 setChoiceOpt(out, n, maxOpts, 4, "Side", kCharSideRandom, 2, kSideLabels);
                 setChoiceOpt(out, n, maxOpts, 5, "Auto-Reset", kYoshiResetAfterCounter, 2, kYoshiResetLabels);
                 break;
+            case kCharDrillSpacieShorten:
+                tab = "Shorten";
+                title = "Side-B Shorten";
+                setChoiceOpt(out, n, maxOpts, 0, "Target Length", kSpacieTargetRandom, 4, kSpacieTargetLabels);
+                setChoiceOpt(out, n, maxOpts, 1, "Position", kSpaciePosOffstage, 2, kSpaciePosLabels);
+                setChoiceOpt(out, n, maxOpts, 2, "Side", kCharSideRandom, 2, kSideLabels);
+                setChoiceOpt(out, n, maxOpts, 3, "Double Jump", kCharDjNo, 2, kDjLabels);
+                setChoiceOpt(out, n, maxOpts, 4, "Auto-Reset", 1, 1, kAutoResetLabels);
+                break;
+            case kCharDrillTetherSurvival:
+                tab = "Tether";
+                title = "Tether Survival";
+                setChoiceOpt(out, n, maxOpts, 0, "CPU Ledge Hog", kTetherHogMix, 2, kTetherHogLabels);
+                setChoiceOpt(out, n, maxOpts, 1, "Spawn Depth", kTetherDepthMid, 2, kTetherDepthLabels);
+                setChoiceOpt(out, n, maxOpts, 2, "Double Jump", kCharDjNo, 2, kDjLabels);
+                setChoiceOpt(out, n, maxOpts, 3, "Side", kCharSideRandom, 2, kSideLabels);
+                setChoiceOpt(out, n, maxOpts, 4, "Auto-Reset", 1, 1, kAutoResetLabels);
+                break;
+            case kCharDrillBowserArmor:
+                tab = "Armor";
+                title = "Heavy Armor";
+                setChoiceOpt(out, n, maxOpts, 0, "CPU Attack", kBowserAtkVaried, 4, kYoshiAtkLabels);
+                setChoiceOpt(out, n, maxOpts, 1, "Attack Delay", kBowserDelayVaried, 2, kYoshiDelayLabels);
+                setChoiceOpt(out, n, maxOpts, 2, "Bowser %", kBowserPctNearTol, 3, kBowserPctLabels);
+                setChoiceOpt(out, n, maxOpts, 3, "Side", kCharSideRandom, 2, kSideLabels);
+                setChoiceOpt(out, n, maxOpts, 4, "Auto-Reset", kBowserResetAfterPunish, 2, kBowserResetLabels);
+                break;
+            case kCharDrillGanonReflect:
+                tab = "Reflect";
+                title = "Volley Reflect";
+                setChoiceOpt(out, n, maxOpts, 0, "Fire Timing", kGanonTimingVaried, 2, kGanonTimingLabels);
+                setChoiceOpt(out, n, maxOpts, 1, "Spacing", kGanonDistMid, 3, kGanonDistLabels);
+                setChoiceOpt(out, n, maxOpts, 2, "Goal", kGanonModeAny, 2, kGanonModeLabels);
+                setChoiceOpt(out, n, maxOpts, 3, "Side", kCharSideRandom, 2, kSideLabels);
+                setChoiceOpt(out, n, maxOpts, 4, "Auto-Reset", 1, 1, kAutoResetLabels);
+                break;
+            case kCharDrillGnwBucketBrake:
+                tab = "Bucket";
+                title = "Bucket Brake";
+                setChoiceOpt(out, n, maxOpts, 7, "Drill", 0, 1, kGnwDrillLabels, onDrillVariantChanged);
+                setChoiceOpt(out, n, maxOpts, 0, "Launch Power", kGnwLaunchHeavy, 3, kGnwLaunchLabels);
+                setChoiceOpt(out, n, maxOpts, 1, "Bucket Fill", kGnwFillEmpty, 3, kGnwFillLabels);
+                setChoiceOpt(out, n, maxOpts, 2, "Side", kCharSideRandom, 2, kSideLabels);
+                setChoiceOpt(out, n, maxOpts, 3, "Auto-Reset", 1, 1, kAutoResetLabels);
+                break;
+            case kCharDrillGnwJudge:
+                tab = "Judge";
+                title = "Judge Parity";
+                setChoiceOpt(out, n, maxOpts, 7, "Drill", 1, 1, kGnwDrillLabels, onDrillVariantChanged);
+                setChoiceOpt(out, n, maxOpts, 0, "Goal", kGnwJudgeModeParityRead, 3, kGnwJudgeModeLabels);
+                setChoiceOpt(out, n, maxOpts, 1, "Next Roll", kGnwBiasParityMix, 3, kGnwJudgeBiasLabels);
+                setChoiceOpt(out, n, maxOpts, 2, "Side", kCharSideRight, 2, kSideLabels);
+                setChoiceOpt(out, n, maxOpts, 3, "Auto-Reset", 1, 1, kAutoResetLabels);
+                break;
+            case kCharDrillMarioWallJump:
+                tab = "Wall Jump";
+                title = "Up-B Wall Jump";
+                setChoiceOpt(out, n, maxOpts, 0, "Spawn Depth", kMarioDepthMid, 2, kMarioDepthLabels);
+                setChoiceOpt(out, n, maxOpts, 1, "Double Jump", kCharDjNo, 2, kDjLabels);
+                setChoiceOpt(out, n, maxOpts, 2, "Side", kCharSideRandom, 2, kSideLabels);
+                setChoiceOpt(out, n, maxOpts, 3, "Auto-Reset", 1, 1, kAutoResetLabels);
+                break;
+            case kCharDrillKnucklesClimb:
+                tab = "Wall Climb";
+                title = "Wall Climb";
+                setChoiceOpt(out, n, maxOpts, 0, "Start Position", kKnuxSpawnGlideWall, 2, kKnuxSpawnLabels);
+                setChoiceOpt(out, n, maxOpts, 1, "Double Jump", kCharDjNo, 2, kDjLabels);
+                setChoiceOpt(out, n, maxOpts, 2, "Side", kCharSideRandom, 2, kSideLabels);
+                setChoiceOpt(out, n, maxOpts, 3, "Auto-Reset", 1, 1, kAutoResetLabels);
+                break;
+            case kCharDrillIcBelay:
+                tab = "Belay";
+                title = "Belay Recovery";
+                setChoiceOpt(out, n, maxOpts, 7, "Drill", 1, 1, kIcDrillLabels, onDrillVariantChanged);
+                setChoiceOpt(out, n, maxOpts, 0, "Nana Split", kBelaySplitEdge, 3, kBelaySplitLabels);
+                setChoiceOpt(out, n, maxOpts, 1, "Double Jump", kCharDjNo, 2, kDjLabels);
+                setChoiceOpt(out, n, maxOpts, 2, "Side", kCharSideRandom, 2, kSideLabels);
+                setChoiceOpt(out, n, maxOpts, 3, "Auto-Reset", 1, 1, kAutoResetLabels);
+                break;
             default:
                 break;
             }
@@ -759,6 +1064,15 @@ namespace extra {
                 case kCharDrillBombRecovery: return "Self-hit bomb Up-B refreshes and AGT chains from offstage";
                 case kCharDrillPkt2Recovery: return "Aim PKT2 ledge sweetspots and under-stage wall-bonk retries";
                 case kCharDrillYoshiArmor: return "Tank hits with Yoshi double-jump armor and DJC counter";
+                case kCharDrillSpacieShorten: return "Hit Fox Illusion and Falco Phantasm shorten lengths on cue";
+                case kCharDrillTetherSurvival: return "Recover through tether ledge-hog pops and mixups";
+                case kCharDrillBowserArmor: return "Tank incoming swings with Bowser heavy armor and punish";
+                case kCharDrillGanonReflect: return "Reflect projectiles cleanly with Dead Man's Volley frames 3-20";
+                case kCharDrillGnwBucketBrake: return "Stall fall speed and cut air drift with airborne Bucket Brake";
+                case kCharDrillGnwJudge: return "Read frame-16 Judge parity dots and react to rolls";
+                case kCharDrillMarioWallJump: return "Time Mario Up-B wall jumps strictly inside frames 16-20";
+                case kCharDrillKnucklesClimb: return "Chain Glide into Wall Climb and manage the 180f stamina cap";
+                case kCharDrillIcBelay: return "Drift within 70 units of Nana before frame 4 to link Belay";
                 default: return "Character-specific drills driven by your active fighter";
                 }
             }
@@ -801,12 +1115,13 @@ namespace extra {
                 if (row == 5) return "Re-roll misfire odds and reset after each missile";
                 break;
             case kCharDrillIcHandoff:
-                if (row == 0) return "Practice inside the 30-unit edge zone or across its border";
-                if (row == 1) return "Let Nana throw naturally or lock one throw direction";
-                if (row == 2) return "CPU grab mash and throw DI resistance during handoffs";
-                if (row == 3) return "CPU starting percent at the start of each rep";
-                if (row == 4) return "Which ledge side the handoff rep starts near";
-                if (row == 5) return "Reset Popo, Nana, and CPU cleanly after drop or KO";
+                if (row == 0) return "Switch between Ice Climbers Handoff Loop and Belay Recovery";
+                if (row == 1) return "Practice inside the 30-unit edge zone or across its border";
+                if (row == 2) return "Let Nana throw naturally or lock one throw direction";
+                if (row == 3) return "CPU grab mash and throw DI resistance during handoffs";
+                if (row == 4) return "CPU starting percent at the start of each rep";
+                if (row == 5) return "Which ledge side the handoff rep starts near";
+                if (row == 6) return "Reset Popo, Nana, and CPU cleanly after drop or KO";
                 break;
             case kCharDrillBombRecovery:
                 if (row == 0) return "How far offstage Link or Toon Link starts each rep";
@@ -831,6 +1146,67 @@ namespace extra {
                 if (row == 4) return "Which side the CPU approaches Yoshi from";
                 if (row == 5) return "When to warp back for the next armor counter rep";
                 break;
+            case kCharDrillSpacieShorten:
+                if (row == 0) return "Shorten tier to hit (or Ledge Snap for offstage sweetspots)";
+                if (row == 1) return "Practice offstage recovery, grounded, or aerial shortens";
+                if (row == 2) return "Which side of the stage each shorten rep starts on";
+                if (row == 3) return "Whether double jump is available for offstage reps";
+                if (row == 4) return "Warp to a fresh setup after each shorten attempt";
+                break;
+            case kCharDrillTetherSurvival:
+                if (row == 0) return "Whether the CPU hogs the ledge, mixes up rolls, or stays off";
+                if (row == 1) return "How deep offstage ZSS or Ivysaur spawns each rep";
+                if (row == 2) return "Whether double jump is available before tethering";
+                if (row == 3) return "Which ledge side each tether recovery starts near";
+                if (row == 4) return "Warp back offstage after recovering or SD";
+                break;
+            case kCharDrillBowserArmor:
+                if (row == 0) return "Which attack tier the CPU swings into Bowser armor";
+                if (row == 1) return "Random wait before the CPU swings to train armor timing";
+                if (row == 2) return "Starting percent (Near Break tunes near armor tolerance)";
+                if (row == 3) return "Which side the CPU approaches Bowser from";
+                if (row == 4) return "When to warp back for the next armor punish rep";
+                break;
+            case kCharDrillGanonReflect:
+                if (row == 0) return "Cadence of CPU projectile shots for reflect timing";
+                if (row == 1) return "Distance between Ganondorf and the projectile shooter";
+                if (row == 2) return "Accept any reflect, require Float into cape, or land return hit";
+                if (row == 3) return "Which side Ganondorf defends from";
+                if (row == 4) return "Reset spacing after each volley attempt";
+                break;
+            case kCharDrillGnwBucketBrake:
+                if (row == 0) return "Switch between Bucket Brake Survival and Judge Parity";
+                if (row == 1) return "Horizontal knockback strength toward the blastzone";
+                if (row == 2) return "Bucket fill level (3/3 locks out airborne Bucket Brake)";
+                if (row == 3) return "Which side blastzone Game & Watch gets launched toward";
+                if (row == 4) return "Re-launch cleanly after braking or KO";
+                break;
+            case kCharDrillGnwJudge:
+                if (row == 0) return "Switch between Bucket Brake Survival and Judge Parity";
+                if (row == 1) return "Practice all rolls, high confirms, #9 hunting, or parity reads";
+                if (row == 2) return "Bias the hidden NEXT Judge roll or mix 1-dot and 2-dot odds";
+                if (row == 3) return "Which side Game & Watch faces the CPU on reset";
+                if (row == 4) return "Re-roll hidden Judge state and reset after each swing";
+                break;
+            case kCharDrillMarioWallJump:
+                if (row == 0) return "How deep beside a vertical stage wall Mario spawns";
+                if (row == 1) return "Whether Mario keeps a double jump at rep start";
+                if (row == 2) return "Which side wall Mario spawns beside";
+                if (row == 3) return "Warp back beside the wall after recovering or SD";
+                break;
+            case kCharDrillKnucklesClimb:
+                if (row == 0) return "Start far to Glide into Wall Climb or deep beside the wall";
+                if (row == 1) return "Whether Knuckles keeps a double jump at rep start";
+                if (row == 2) return "Which side wall Knuckles spawns beside";
+                if (row == 3) return "Warp back offstage after recovering or stamina drop";
+                break;
+            case kCharDrillIcBelay:
+                if (row == 0) return "Switch between Ice Climbers Handoff Loop and Belay Recovery";
+                if (row == 1) return "Nana separation distance relative to the 70-unit Belay link";
+                if (row == 2) return "Whether Popo keeps a double jump at rep start";
+                if (row == 3) return "Which side offstage Popo and Nana spawn on";
+                if (row == 4) return "Warp Popo and Nana back to a fresh Belay split";
+                break;
             default:
                 break;
             }
@@ -854,6 +1230,28 @@ namespace extra {
             customCharDesc,
             customCharIsSolo
         };
+
+        static void onDrillVariantChanged()
+        {
+            if (s_net == NULL || s_net->active == 0u || s_net->lastHmnFtKind < 0)
+            {
+                return;
+            }
+            u8 v = charScratch()[7] & 1u;
+            CharDrillId next = charDrillForFighterVariant(s_net->lastHmnFtKind, v);
+            if (next == kCharDrillNone || static_cast<u8>(next) == s_net->drillId)
+            {
+                return;
+            }
+            s_net->drillVariant = v;
+            s_net->drillId = static_cast<u8>(next);
+            loadDefaultScratchForDrill(s_net->drillId);
+            charScratch()[7] = v;
+            resetActiveEngine(*s_net, false);
+            s_net->manualResetPending = 1u;
+            curatedMenuInstall(kCurModeCharTraining, &kCharMenuCb);
+            curatedMenuSyncDynamic();
+        }
 
         static const game::Tracked* findTrackedByFighter(Fighter* f)
         {
@@ -937,6 +1335,24 @@ namespace extra {
             return static_cast<s16>(m->m_motionModule->getKind());
         }
 
+        static float readMotionFrame(const soModuleEnumeration* m)
+        {
+            if (m == NULL || !game::isRam(m->m_motionModule))
+            {
+                return 0.0f;
+            }
+            float f = m->m_motionModule->getFrame();
+            return math::isFinitef(f) ? f : 0.0f;
+        }
+
+        static void setCpuCmd(CharTrainingNet& net, u8 active, u32 buttons, float sx, float sy)
+        {
+            net.activeCpuCmd.active = active;
+            net.activeCpuCmd.buttons = buttons;
+            net.activeCpuCmd.stickX = sx;
+            net.activeCpuCmd.stickY = sy;
+        }
+
         static void readSumSpeed(const soModuleEnumeration* m, float& outVx, float& outVy)
         {
             outVx = 0.0f;
@@ -945,7 +1361,8 @@ namespace extra {
             {
                 return;
             }
-            Vec2f spd = m->m_kineticModule->getSumSpeed(0);
+            Vec2f spd = m->m_kineticModule->getSumSpeed(
+                soKineticEnergy::AttributeFlag(soKineticEnergy::ATTRIBUTE_MASK_ALL));
             if (math::isFinitef(spd.m_x)) outVx = spd.m_x;
             if (math::isFinitef(spd.m_y)) outVy = spd.m_y;
         }
@@ -1212,6 +1629,266 @@ namespace extra {
             pRef.partner = nana;
             warpPartnerStanding(pRef, x, y, lr);
             return true;
+        }
+
+        static void readBowserArmor(const soModuleEnumeration* m, u8& outActive, u8& outMode, float& outTol)
+        {
+            outActive = 0u;
+            outMode = 0u;
+            outTol = 0.0f;
+            if (m == NULL || !game::isRam(m->m_damageModule) || m->m_damageModule->isNull())
+            {
+                return;
+            }
+            soDamageModule* dm = m->m_damageModule;
+            if (dm->isNoReactionModePerfect())
+            {
+                outActive = 1u;
+                outMode = 1u;
+                outTol = 999.0f;
+                return;
+            }
+            const soDamageModuleImpl* impl = static_cast<const soDamageModuleImpl*>(dm);
+            const u8* nr = reinterpret_cast<const u8*>(&impl->m_noReactionModule);
+            if (!game::isRamSpan(reinterpret_cast<u32>(nr), static_cast<u32>(sizeof(soDamageNoReactionModule)))
+                || nr[0x1C] != 0)
+            {
+                return;
+            }
+            const u32 superOn = game::wordAt(nr, 0x00);
+            const u32 mode = game::wordAt(nr, 0x04);
+            const float tol = *reinterpret_cast<const float*>(nr + 0x08);
+            if (superOn != 0u)
+            {
+                outActive = 1u;
+                outMode = 1u;
+                outTol = 999.0f;
+            }
+            else if (mode != 0u)
+            {
+                outActive = 1u;
+                outMode = static_cast<u8>(mode);
+                outTol = math::isFinitef(tol) ? tol : 0.0f;
+            }
+        }
+
+        static void applySyntheticLaunch(const game::FighterRef& ref, float vx, float vy, s16 hitstun)
+        {
+            const soModuleEnumeration* m = game::fighterModules(ref.fighter);
+            if (m == NULL || !game::isRam(m->m_statusModule) || !game::isRam(m->m_workManageModule)
+                || !game::isRam(ref.fighter->m_moduleAccesser))
+            {
+                return;
+            }
+            if (game::isRam(m->m_damageModule) && !m->m_damageModule->isNull())
+            {
+                soDamageLog* log = m->m_damageModule->getDamageLog();
+                if (game::isRamSpan(reinterpret_cast<u32>(log), static_cast<u32>(sizeof(*log))))
+                {
+                    memset(log, 0, sizeof(*log));
+                    log->m_height = 1;
+                    log->m_isDamageAir = true;
+                    // Keep m_reaction * 0.4 == hitstun so initStatus matches m_frame cleanly.
+                    log->m_reaction = i2f(hitstun) * 2.5f;
+                    log->m_level = soDamage::Level_Fly;
+                    log->m_speed.m_x = vx;
+                    log->m_speed.m_y = vy;
+                    log->m_angle = 36.0f;
+                    log->m_lr = vx >= 0.0f ? -1.0f : 1.0f;
+                    log->m_frame = i2f(hitstun);
+                    log->m_hitStopFrame = 0u;
+                }
+            }
+            m->m_workManageModule->setInt(hitstun, kVarHitstun);
+            m->m_statusModule->changeStatusForce(game::kStatusDamageFly, ref.fighter->m_moduleAccesser);
+            // Re-stamp hitstun after changeStatusForce in case DamageFly::initStatus overwrote it.
+            m->m_workManageModule->setInt(hitstun, kVarHitstun);
+            if (game::isRamWord(m->m_kineticModule, kKineticDamageOff + 4u)
+                && game::wordAt(m->m_kineticModule, kKineticDamageOff + 4u) == 4u)
+            {
+                u32 energy = game::wordAt(m->m_kineticModule, kKineticDamageOff);
+                if (game::isRamSpan(energy + kEnergySpeedOff, 8u))
+                {
+                    float* spd = reinterpret_cast<float*>(energy + kEnergySpeedOff);
+                    spd[0] = vx;
+                    spd[1] = vy;
+                }
+            }
+        }
+
+        static void warpCpuToLedge(const game::FighterRef& ref, const StageGeometry& geom, u8 side)
+        {
+            const LedgeInfo& ledge = (side == 0u) ? geom.leftLedge : geom.rightLedge;
+            const soModuleEnumeration* m = game::fighterModules(ref.fighter);
+            CliffHangBox box = {-4.0f, 9.0f, 10.0f, 10.0f};
+            if (m != NULL && game::isRam(m->m_groundModule) && !m->m_groundModule->isNull())
+            {
+                m->m_groundModule->selectCliffHangData(0, 0);
+                grCollStatus* cs = m->m_groundModule->getCollStatus(0);
+                if (game::isRamSpan(reinterpret_cast<u32>(cs) + kCollCliffBoxOffset, 16u))
+                {
+                    const float* f = reinterpret_cast<const float*>(reinterpret_cast<u32>(cs) + kCollCliffBoxOffset);
+                    box.offsetX = f[0];
+                    box.offsetY = f[1];
+                    box.width = f[2];
+                    box.height = f[3];
+                }
+            }
+            float sx = ledge.x, sy = ledge.y;
+            computeCliffSnapSpawn(ledge.x, ledge.y, ledge.dir, box, sx, sy);
+            placeFalling(ref, sx, sy, 0.0f, ledge.dir, true, false);
+            if (m != NULL)
+            {
+                if (game::isRam(m->m_workManageModule))
+                {
+                    m->m_workManageModule->offFlag(kVarDisableCliffCatch);
+                    m->m_workManageModule->setInt(0, kVarLedgeGrabs);
+                }
+                if (game::isRam(m->m_groundModule) && !m->m_groundModule->isNull())
+                {
+                    m->m_groundModule->selectCliffHangData(0, 0);
+                    m->m_groundModule->setCorrect(soGroundShapeImpl::Correct_Air, 0);
+                    m->m_groundModule->setCliffCheck(soGroundShapeImpl::Cliff_Check_Always, 0);
+                }
+            }
+        }
+
+        struct GanonProjScanCtx {
+            float hmnX;
+            float hmnY;
+            s32 hmnTaskId;
+            s32 hmnTeamNo;
+            s32 cpuTeamNo;
+            bool found;
+            bool ownedByHmn;
+            float bestD2;
+            float px;
+            float py;
+            float vx;
+        };
+
+        static void visitGanonWeapon(const soModuleEnumeration* m, int ownerSlot, void* user)
+        {
+            if (m == NULL || !game::isRam(m->m_postureModule))
+            {
+                return;
+            }
+            GanonProjScanCtx* ctx = static_cast<GanonProjScanCtx*>(user);
+            Vec3f pos = m->m_postureModule->getPos();
+            if (!math::isFinitef(pos.m_x) || !math::isFinitef(pos.m_y))
+            {
+                return;
+            }
+            float dx = pos.m_x - ctx->hmnX;
+            float dy = pos.m_y - ctx->hmnY;
+            float d2 = dx * dx + dy * dy;
+            if (ctx->found && d2 >= ctx->bestD2)
+            {
+                return;
+            }
+            float vx = 0.0f;
+            if (game::isRam(m->m_kineticModule))
+            {
+                Vec2f spd = m->m_kineticModule->getSumSpeed(
+                    soKineticEnergy::AttributeFlag(soKineticEnergy::ATTRIBUTE_MASK_ALL));
+                if (math::isFinitef(spd.m_x))
+                {
+                    vx = spd.m_x;
+                }
+            }
+            // Weapon::reflectSettingTeam() updates m_teamModule (not m_founderTaskId), so
+            // inspect m_teamModule directly to catch live team-flips on reflection.
+            bool owned = (ownerSlot == 0);
+            if (game::isRam(m->m_teamModule) && !m->m_teamModule->isNull())
+            {
+                s32 ownerId = m->m_teamModule->getTeamOwnerId();
+                if (ctx->hmnTaskId >= 0 && ownerId == ctx->hmnTaskId)
+                {
+                    owned = true;
+                }
+                else
+                {
+                    soTeam* tmPtr = m->m_teamModule->getTeam();
+                    if (game::isRam(tmPtr) && !tmPtr->isNull())
+                    {
+                        s32 tNo = tmPtr->getNo();
+                        if (ctx->hmnTeamNo >= 0 && tNo == ctx->hmnTeamNo && tNo != ctx->cpuTeamNo)
+                        {
+                            owned = true;
+                        }
+                        else if (ctx->cpuTeamNo >= 0 && tNo == ctx->cpuTeamNo && tNo != ctx->hmnTeamNo)
+                        {
+                            owned = false;
+                        }
+                    }
+                }
+            }
+            ctx->found = true;
+            ctx->ownedByHmn = owned;
+            ctx->bestD2 = d2;
+            ctx->px = pos.m_x;
+            ctx->py = pos.m_y;
+            ctx->vx = vx;
+        }
+
+        static void readGanonProjectile(CharTrainingNet& net, const game::FighterRef& hmnRef,
+                                        const game::FighterRef& cpuRef, bool haveCpu, GanonReflectInput& in)
+        {
+            CollFighterSlot slots[2];
+            memset(slots, 0, sizeof(slots));
+            collFillFighterSlot(slots[0], hmnRef, true);
+            if (haveCpu)
+            {
+                collFillFighterSlot(slots[1], cpuRef, true);
+            }
+            GanonProjScanCtx ctx;
+            memset(&ctx, 0, sizeof(ctx));
+            ctx.hmnX = net.hmnState.x;
+            ctx.hmnY = net.hmnState.y;
+            ctx.hmnTaskId = game::isRam(hmnRef.fighter) ? static_cast<s32>(hmnRef.fighter->m_taskId) : -1;
+            ctx.hmnTeamNo = -1;
+            ctx.cpuTeamNo = -1;
+            const soModuleEnumeration* hm = game::fighterModules(hmnRef.fighter);
+            if (hm != NULL && game::isRam(hm->m_teamModule) && !hm->m_teamModule->isNull())
+            {
+                soTeam* t = hm->m_teamModule->getTeam();
+                if (game::isRam(t) && !t->isNull()) ctx.hmnTeamNo = t->getNo();
+            }
+            if (haveCpu)
+            {
+                const soModuleEnumeration* cm = game::fighterModules(cpuRef.fighter);
+                if (cm != NULL && game::isRam(cm->m_teamModule) && !cm->m_teamModule->isNull())
+                {
+                    soTeam* t = cm->m_teamModule->getTeam();
+                    if (game::isRam(t) && !t->isNull()) ctx.cpuTeamNo = t->getNo();
+                }
+            }
+            collWalkCategoryTasks(gfTask::Category_Weapon, StageObject_Weapon, false, true, slots, 2,
+                                  visitGanonWeapon, &ctx);
+            if (!ctx.found)
+            {
+                collWalkCategoryTasks(gfTask::Category_Item, StageObject_Item, false, true, slots, 2,
+                                      visitGanonWeapon, &ctx);
+            }
+            if (ctx.found)
+            {
+                in.projActive = 1u;
+                in.projOwnedByHmn = ctx.ownedByHmn ? 1u : 0u;
+                in.projX = ctx.px;
+                in.projY = ctx.py;
+                float vx = ctx.vx;
+                if (math::absf(vx) < 0.01f && net.hasPrevProjX != 0u)
+                {
+                    vx = ctx.px - net.prevProjX;
+                }
+                in.projVx = vx;
+                net.prevProjX = ctx.px;
+                net.hasPrevProjX = 1u;
+            }
+            else
+            {
+                net.hasPrevProjX = 0u;
+            }
         }
 #pragma dont_inline reset
 #endif
@@ -1500,7 +2177,8 @@ namespace extra {
             {
                 recordBestStreak(net.u.yoshi.st.bestStreak);
             }
-            net.activeYoshiCpu = net.u.yoshi.act.cpuCmd;
+            setCpuCmd(net, net.u.yoshi.act.cpuCmd.active, net.u.yoshi.act.cpuCmd.buttons,
+                      net.u.yoshi.act.cpuCmd.stickX, net.u.yoshi.act.cpuCmd.stickY);
             if (net.u.yoshi.act.requestWarp != 0u)
             {
                 float pct = net.u.yoshi.act.applyHmnPercent != 0u ? net.u.yoshi.act.hmnTargetPct : -1.0f;
@@ -2581,6 +3259,652 @@ namespace extra {
             }
         }
 
+        // =========================================================================
+        // Drill 10: Fox & Falco Side-B Shorten (E2, Solo)
+        // =========================================================================
+        static void stepSpacieShortenDrill(CharTrainingNet& net, const game::FighterRef& hmnRef,
+                                           const soModuleEnumeration* hm, const game::Tracked* hmnTr, int ftKind,
+                                           s32 frame)
+        {
+            const u8* sc = charScratch();
+            SpacieShortenConfig cfg;
+            cfg.targetMode = sc[0];
+            cfg.position = sc[1];
+            cfg.side = sc[2];
+            cfg.doubleJump = sc[3];
+            cfg.autoReset = sc[4];
+            cfg.pad = 0u;
+
+            SpacieShortenInput& in = net.u.spacie.in;
+            memset(&in, 0, sizeof(in));
+            in.frame = frame;
+            in.ftKind = ftKind;
+            in.status = static_cast<s16>(net.hmnState.status);
+            in.motionKind = readMotionKind(hm);
+            in.hitstun = static_cast<s16>(net.hmnState.hitstun);
+            in.airborne = net.hmnAir;
+            in.outOfPlay = net.hmnOop;
+            in.manualReset = net.manualResetPending;
+            in.x = net.hmnState.x;
+            in.y = net.hmnState.y;
+            readSumSpeed(hm, in.vx, in.vy);
+            if (hm != NULL && game::isRam(hm->m_workManageModule))
+            {
+                in.raBasic0 = hm->m_workManageModule->getInt(kSpacieVarPhase);
+                in.raBit17 = hm->m_workManageModule->isFlag(kSpacieVarShortenBit) ? 1u : 0u;
+            }
+            copyTrackerEvents(hmnTr, in.events, in.eventCount);
+
+            if (spacieShortenStep(net.u.spacie.st, cfg, net.geom, in, net.u.spacie.act))
+            {
+                recordBestStreak(net.u.spacie.st.bestStreak);
+            }
+            if (net.u.spacie.act.requestWarp != 0u)
+            {
+                if (net.u.spacie.act.warpAirborne != 0u)
+                {
+                    warpAirClean(hmnRef, net.u.spacie.act.warpX, net.u.spacie.act.warpY, 0.0f, net.u.spacie.act.warpLr,
+                                 true, net.u.spacie.act.spendDoubleJump != 0u);
+                }
+                else
+                {
+                    warpGroundClean(hmnRef, net.u.spacie.act.warpX, net.u.spacie.act.warpY, 0.0f,
+                                    net.u.spacie.act.warpLr);
+                }
+                net.warpCount++;
+            }
+            latchWarpButtonSuppress(net, net.u.spacie.act.requestSuppressMask);
+            playDrillAudio(net.u.spacie.act.sfxCue);
+        }
+
+        // =========================================================================
+        // Drill 11: ZSS & Ivysaur Tether & Ledge-Hog Survival (E1, 2P)
+        // =========================================================================
+        static void stepTetherSurvivalDrill(CharTrainingNet& net, const game::FighterRef& hmnRef,
+                                            const game::FighterRef& cpuRef, bool haveCpu, const soModuleEnumeration* hm,
+                                            const game::Tracked* hmnTr, int ftKind, s32 frame)
+        {
+            const u8* sc = charScratch();
+            TetherSurvivalConfig cfg;
+            cfg.hogMode = sc[0];
+            cfg.depth = sc[1];
+            cfg.doubleJump = sc[2];
+            cfg.side = sc[3];
+            cfg.autoReset = sc[4];
+            cfg.pad = 0u;
+
+            TetherSurvivalInput& in = net.u.tether.in;
+            memset(&in, 0, sizeof(in));
+            in.frame = frame;
+            in.ftKind = ftKind;
+            in.hmnStatus = static_cast<s16>(net.hmnState.status);
+            in.hmnMotionKind = readMotionKind(hm);
+            in.hmnHitstun = static_cast<s16>(net.hmnState.hitstun);
+            in.hmnAirborne = net.hmnAir;
+            in.hmnOutOfPlay = net.hmnOop;
+            in.hmnX = net.hmnState.x;
+            in.hmnY = net.hmnState.y;
+            if (hm != NULL && game::isRam(hm->m_workManageModule))
+            {
+                in.laBasic62 = hm->m_workManageModule->getInt(kTetherVarCount);
+                in.laFloat0 = hm->m_workManageModule->getFloat(kTetherVarLandLag);
+                in.laFloat7 = hm->m_workManageModule->getFloat(kTetherVarHogFlag);
+            }
+            copyTrackerEvents(hmnTr, in.hmnEvents, in.hmnEventCount);
+            if (haveCpu)
+            {
+                in.cpuStatus = static_cast<s16>(net.cpuState.status);
+                in.cpuOutOfPlay = net.cpuOop;
+                in.cpuX = net.cpuState.x;
+                in.cpuY = net.cpuState.y;
+            }
+            in.manualReset = net.manualResetPending;
+
+            if (tetherSurvivalStep(net.u.tether.st, cfg, net.geom, in, net.u.tether.act))
+            {
+                recordBestStreak(net.u.tether.st.bestStreak);
+            }
+            setCpuCmd(net, net.u.tether.act.cpuCmd.active, net.u.tether.act.cpuCmd.buttons,
+                      net.u.tether.act.cpuCmd.stickX, net.u.tether.act.cpuCmd.stickY);
+            if (net.u.tether.act.requestWarp != 0u)
+            {
+                warpAirClean(hmnRef, net.u.tether.act.hmnWarpX, net.u.tether.act.hmnWarpY, 0.0f,
+                             net.u.tether.act.hmnWarpLr, true, net.u.tether.act.spendDoubleJump != 0u);
+                if (net.u.tether.act.resetTetherVar != 0u && hm != NULL && game::isRam(hm->m_workManageModule))
+                {
+                    hm->m_workManageModule->setInt(0, kTetherVarCount);
+                }
+                if (haveCpu)
+                {
+                    if (net.u.tether.act.cpuWarpToLedge != 0u)
+                    {
+#ifdef __MWERKS__
+                        warpCpuToLedge(cpuRef, net.geom, net.u.tether.st.activeSide);
+#endif
+                    }
+                    else
+                    {
+                        warpGroundClean(cpuRef, net.u.tether.act.cpuWarpX, net.u.tether.act.cpuWarpY, 0.0f,
+                                        net.u.tether.act.cpuWarpLr);
+                    }
+                }
+                net.warpCount++;
+            }
+            else if (haveCpu && net.u.tether.act.cpuWarpToLedge != 0u)
+            {
+#ifdef __MWERKS__
+                warpCpuToLedge(cpuRef, net.geom, net.u.tether.st.activeSide);
+#endif
+            }
+            if (haveCpu && net.cpuState.status == game::kStatusCliffWait
+                && net.u.tether.st.cpuHoldPhase == kTetherCpuHoldLedge)
+            {
+                const soModuleEnumeration* cm = game::fighterModules(cpuRef.fighter);
+                if (cm != NULL && game::isRam(cm->m_workManageModule))
+                {
+                    if (cm->m_workManageModule->getInt(kRaCliffFallTimer) < 120)
+                    {
+                        cm->m_workManageModule->setInt(180, kRaCliffFallTimer);
+                    }
+                    cm->m_workManageModule->offFlag(kRaCliffAutoFallBit);
+                }
+            }
+            latchWarpButtonSuppress(net, net.u.tether.act.requestSuppressMask);
+            playDrillAudio(net.u.tether.act.sfxCue);
+        }
+
+        // =========================================================================
+        // Drill 12: Bowser & Giga Bowser Heavy Armor Punish (E3, 2P)
+        // =========================================================================
+        static void stepBowserArmorDrill(CharTrainingNet& net, const game::FighterRef& hmnRef,
+                                         const game::FighterRef& cpuRef, bool haveCpu, const soModuleEnumeration* hm,
+                                         const game::Tracked* hmnTr, int ftKind, s32 frame)
+        {
+            const u8* sc = charScratch();
+            BowserArmorConfig cfg;
+            cfg.cpuAttack = sc[0];
+            cfg.attackDelay = sc[1];
+            cfg.bowserPct = sc[2];
+            cfg.side = sc[3];
+            cfg.autoReset = sc[4];
+            cfg.pad = 0u;
+
+            BowserArmorInput& in = net.u.bowser.in;
+            memset(&in, 0, sizeof(in));
+            in.frame = frame;
+            in.ftKind = ftKind;
+            in.hmnStatus = static_cast<s16>(net.hmnState.status);
+            in.hmnMotionKind = readMotionKind(hm);
+            in.hmnHitstun = static_cast<s16>(net.hmnState.hitstun);
+            in.hmnAirborne = net.hmnAir;
+            in.hmnOutOfPlay = net.hmnOop;
+            in.hmnHitDealt = (hmnTr != NULL && hmnTr->lastDealt.frame == frame) ? 1u : 0u;
+            in.hmnX = net.hmnState.x;
+            in.hmnY = net.hmnState.y;
+            in.hmnDamage = net.hmnState.damage;
+#ifdef __MWERKS__
+            readBowserArmor(hm, in.noReactionActive, in.noReactionMode, in.noReactionTol);
+#endif
+            if (hm != NULL && game::isRam(hm->m_workManageModule))
+            {
+                in.laBasic91 = hm->m_workManageModule->getInt(kBowserVarSmashCharge);
+            }
+            copyTrackerEvents(hmnTr, in.hmnEvents, in.hmnEventCount);
+            if (haveCpu)
+            {
+                in.cpuStatus = static_cast<s16>(net.cpuState.status);
+                in.cpuHitstun = static_cast<s16>(net.cpuState.hitstun);
+                in.cpuAirborne = net.cpuAir;
+                in.cpuOutOfPlay = net.cpuOop;
+                in.cpuX = net.cpuState.x;
+                in.cpuY = net.cpuState.y;
+                in.cpuDamage = net.cpuState.damage;
+            }
+            in.manualReset = net.manualResetPending;
+
+            if (bowserArmorStep(net.u.bowser.st, cfg, net.geom, in, net.u.bowser.act))
+            {
+                recordBestStreak(net.u.bowser.st.bestStreak);
+            }
+            setCpuCmd(net, net.u.bowser.act.cpuCmd.active, net.u.bowser.act.cpuCmd.buttons,
+                      net.u.bowser.act.cpuCmd.stickX, net.u.bowser.act.cpuCmd.stickY);
+            if (net.u.bowser.act.requestWarp != 0u)
+            {
+                float pct = net.u.bowser.act.applyHmnPercent != 0u ? net.u.bowser.act.hmnTargetPct : -1.0f;
+                warpGroundClean(hmnRef, net.u.bowser.act.hmnWarpX, net.u.bowser.act.hmnWarpY, pct,
+                                net.u.bowser.act.hmnWarpLr);
+                if (haveCpu)
+                {
+                    warpGroundClean(cpuRef, net.u.bowser.act.cpuWarpX, net.u.bowser.act.cpuWarpY, 0.0f,
+                                    net.u.bowser.act.cpuWarpLr);
+                }
+                net.warpCount++;
+            }
+            latchWarpButtonSuppress(net, net.u.bowser.act.requestSuppressMask);
+            playDrillAudio(net.u.bowser.act.sfxCue);
+        }
+
+        // =========================================================================
+        // Drill 13: Ganondorf Dead Man's Volley Reflect (E3, 2P)
+        // =========================================================================
+        static void stepGanonReflectDrill(CharTrainingNet& net, const game::FighterRef& hmnRef,
+                                          const game::FighterRef& cpuRef, bool haveCpu, const soModuleEnumeration* hm,
+                                          const game::Tracked* hmnTr, int ftKind, s32 frame)
+        {
+            const u8* sc = charScratch();
+            GanonReflectConfig cfg;
+            cfg.cpuTiming = sc[0];
+            cfg.distance = sc[1];
+            cfg.mode = sc[2];
+            cfg.side = sc[3];
+            cfg.autoReset = sc[4];
+            cfg.pad = 0u;
+
+            GanonReflectInput& in = net.u.ganon.in;
+            memset(&in, 0, sizeof(in));
+            in.frame = frame;
+            in.ftKind = ftKind;
+            in.hmnStatus = static_cast<s16>(net.hmnState.status);
+            in.hmnMotionKind = readMotionKind(hm);
+            in.hmnHitstun = static_cast<s16>(net.hmnState.hitstun);
+            in.hmnAirborne = net.hmnAir;
+            in.hmnOutOfPlay = net.hmnOop;
+            in.hmnX = net.hmnState.x;
+            in.hmnY = net.hmnState.y;
+            in.hmnDamage = net.hmnState.damage;
+            copyTrackerEvents(hmnTr, in.hmnEvents, in.hmnEventCount);
+            if (haveCpu)
+            {
+                in.cpuStatus = static_cast<s16>(net.cpuState.status);
+                in.cpuHitstun = static_cast<s16>(net.cpuState.hitstun);
+                in.cpuOutOfPlay = net.cpuOop;
+                in.cpuX = net.cpuState.x;
+                in.cpuY = net.cpuState.y;
+                in.cpuDamage = net.cpuState.damage;
+            }
+#ifdef __MWERKS__
+            readGanonProjectile(net, hmnRef, cpuRef, haveCpu, in);
+#endif
+            in.manualReset = net.manualResetPending;
+
+            if (ganonReflectStep(net.u.ganon.st, cfg, net.geom, in, net.u.ganon.act))
+            {
+                recordBestStreak(net.u.ganon.st.bestStreak);
+            }
+            setCpuCmd(net, net.u.ganon.act.cpuCmd.active, net.u.ganon.act.cpuCmd.buttons,
+                      net.u.ganon.act.cpuCmd.stickX, net.u.ganon.act.cpuCmd.stickY);
+            if (net.u.ganon.act.requestWarp != 0u)
+            {
+                net.hasPrevProjX = 0u;
+                warpGroundClean(hmnRef, net.u.ganon.act.hmnWarpX, net.u.ganon.act.hmnWarpY, 0.0f,
+                                net.u.ganon.act.hmnWarpLr);
+                if (haveCpu)
+                {
+                    warpGroundClean(cpuRef, net.u.ganon.act.cpuWarpX, net.u.ganon.act.cpuWarpY, 0.0f,
+                                    net.u.ganon.act.cpuWarpLr);
+                }
+                net.warpCount++;
+            }
+            latchWarpButtonSuppress(net, net.u.ganon.act.requestSuppressMask);
+            playDrillAudio(net.u.ganon.act.sfxCue);
+        }
+
+        // =========================================================================
+        // Drill 14: Mr. Game & Watch Bucket Brake Survival (E3, Solo standby)
+        // =========================================================================
+        static void stepGnwBucketDrill(CharTrainingNet& net, const game::FighterRef& hmnRef,
+                                       const soModuleEnumeration* hm, const game::Tracked* hmnTr, int ftKind, s32 frame)
+        {
+            const u8* sc = charScratch();
+            GnwBucketConfig cfg;
+            cfg.launchPower = sc[0];
+            cfg.bucketFill = sc[1];
+            cfg.side = sc[2];
+            cfg.autoReset = sc[3];
+
+            GnwBucketInput& in = net.u.gnwBucket.in;
+            memset(&in, 0, sizeof(in));
+            in.frame = frame;
+            in.ftKind = ftKind;
+            in.status = static_cast<s16>(net.hmnState.status);
+            in.motionKind = readMotionKind(hm);
+            in.hitstun = static_cast<s16>(net.hmnState.hitstun);
+            in.airborne = net.hmnAir;
+            in.outOfPlay = net.hmnOop;
+            in.manualReset = net.manualResetPending;
+            in.x = net.hmnState.x;
+            in.y = net.hmnState.y;
+            readSumSpeed(hm, in.vx, in.vy);
+            if (hm != NULL && game::isRam(hm->m_workManageModule))
+            {
+                in.laFloat19 = hm->m_workManageModule->getFloat(kGnwVarBucketFill);
+                in.laBit114 = hm->m_workManageModule->isFlag(kGnwVarVertFloatLock) ? 1u : 0u;
+            }
+            copyTrackerEvents(hmnTr, in.events, in.eventCount);
+
+            if (gnwBucketStep(net.u.gnwBucket.st, cfg, net.geom, in, net.u.gnwBucket.act))
+            {
+                recordBestStreak(net.u.gnwBucket.st.bestStreak);
+            }
+            if (net.u.gnwBucket.act.requestWarp != 0u)
+            {
+                warpAirClean(hmnRef, net.u.gnwBucket.act.warpX, net.u.gnwBucket.act.warpY, 85.0f,
+                             net.u.gnwBucket.act.warpLr, true, false);
+                if (net.u.gnwBucket.act.applyLaunchVel != 0u)
+                {
+#ifdef __MWERKS__
+                    applySyntheticLaunch(hmnRef, net.u.gnwBucket.act.launchVx, net.u.gnwBucket.act.launchVy,
+                                         net.u.gnwBucket.act.launchHitstun);
+#endif
+                }
+                net.warpCount++;
+            }
+            if (net.u.gnwBucket.act.writeWorkVars != 0u && hm != NULL && game::isRam(hm->m_workManageModule))
+            {
+                hm->m_workManageModule->setFloat(net.u.gnwBucket.act.setLaFloat19, kGnwVarBucketFill);
+                if (net.u.gnwBucket.act.setLaBit114 != 0u)
+                {
+                    hm->m_workManageModule->onFlag(kGnwVarVertFloatLock);
+                }
+                else
+                {
+                    hm->m_workManageModule->offFlag(kGnwVarVertFloatLock);
+                }
+            }
+            latchWarpButtonSuppress(net, net.u.gnwBucket.act.requestSuppressMask);
+            playDrillAudio(net.u.gnwBucket.act.sfxCue);
+        }
+
+        // =========================================================================
+        // Drill 15: Mr. Game & Watch Judge Parity Reaction (E4, 2P)
+        // =========================================================================
+        static void stepGnwJudgeDrill(CharTrainingNet& net, const game::FighterRef& hmnRef,
+                                      const game::FighterRef& cpuRef, bool haveCpu, const soModuleEnumeration* hm,
+                                      const game::Tracked* hmnTr, int ftKind, s32 frame)
+        {
+            const u8* sc = charScratch();
+            GnwJudgeConfig cfg;
+            cfg.mode = sc[0];
+            cfg.rollBias = sc[1];
+            cfg.side = sc[2];
+            cfg.autoReset = sc[3];
+
+            GnwJudgeInput& in = net.u.gnwJudge.in;
+            memset(&in, 0, sizeof(in));
+            in.frame = frame;
+            in.ftKind = ftKind;
+            in.hmnStatus = static_cast<s16>(net.hmnState.status);
+            in.hmnHitstun = static_cast<s16>(net.hmnState.hitstun);
+            in.hmnOutOfPlay = net.hmnOop;
+            in.hmnHitDealt = (hmnTr != NULL && hmnTr->lastDealt.frame == frame) ? 1u : 0u;
+            in.manualReset = net.manualResetPending;
+            in.buttons = readControllerButtons(hm);
+            in.triggerButtons = readControllerTrigger(hm);
+            in.hmnX = net.hmnState.x;
+            in.hmnY = net.hmnState.y;
+            if (hm != NULL && game::isRam(hm->m_workManageModule))
+            {
+                in.laBasic67 = hm->m_workManageModule->getInt(kGnwVarJudgeNext);
+                in.laBasic68 = hm->m_workManageModule->getInt(kGnwVarJudgeCur);
+                in.raBit19 = hm->m_workManageModule->isFlag(kGnwVarJudgeSignBit) ? 1u : 0u;
+                in.raBit33 = hm->m_workManageModule->isFlag(kGnwVarJudgeDotsBit) ? 1u : 0u;
+            }
+            copyTrackerEvents(hmnTr, in.hmnEvents, in.hmnEventCount);
+            if (haveCpu)
+            {
+                in.cpuStatus = static_cast<s16>(net.cpuState.status);
+                in.cpuHitstun = static_cast<s16>(net.cpuState.hitstun);
+                in.cpuOutOfPlay = net.cpuOop;
+                in.cpuX = net.cpuState.x;
+                in.cpuY = net.cpuState.y;
+                in.cpuDamage = net.cpuState.damage;
+            }
+
+            if (gnwJudgeStep(net.u.gnwJudge.st, cfg, net.geom, in, net.u.gnwJudge.act))
+            {
+                recordBestStreak(net.u.gnwJudge.st.bestStreak);
+            }
+            if (net.u.gnwJudge.act.requestWarp != 0u)
+            {
+                warpGroundClean(hmnRef, net.u.gnwJudge.act.hmnWarpX, net.u.gnwJudge.act.hmnWarpY, 0.0f,
+                                net.u.gnwJudge.act.hmnWarpLr);
+                if (haveCpu)
+                {
+                    warpGroundClean(cpuRef, net.u.gnwJudge.act.cpuWarpX, net.u.gnwJudge.act.cpuWarpY, 30.0f,
+                                    net.u.gnwJudge.act.cpuWarpLr);
+                }
+                net.warpCount++;
+            }
+            if (net.u.gnwJudge.act.writeWorkVars != 0u && hm != NULL && game::isRam(hm->m_workManageModule))
+            {
+                hm->m_workManageModule->setInt(net.u.gnwJudge.act.setLaBasic67, kGnwVarJudgeNext);
+                hm->m_workManageModule->setInt(net.u.gnwJudge.act.setLaBasic68, kGnwVarJudgeCur);
+            }
+            else if (net.u.gnwJudge.act.writeNextOnly != 0u && hm != NULL && game::isRam(hm->m_workManageModule))
+            {
+                hm->m_workManageModule->setInt(net.u.gnwJudge.act.setLaBasic67, kGnwVarJudgeNext);
+            }
+            latchWarpButtonSuppress(net, net.u.gnwJudge.act.requestSuppressMask);
+            playDrillAudio(net.u.gnwJudge.act.sfxCue);
+        }
+
+        // =========================================================================
+        // Drill 16: Mario Up-B Wall Jump Recovery (E1, Solo)
+        // =========================================================================
+        static void stepMarioWallJumpDrill(CharTrainingNet& net, const game::FighterRef& hmnRef,
+                                           const soModuleEnumeration* hm, const game::Tracked* hmnTr, int ftKind,
+                                           s32 frame)
+        {
+            const u8* sc = charScratch();
+            MarioWallJumpConfig cfg;
+            cfg.depth = sc[0];
+            cfg.doubleJump = sc[1];
+            cfg.side = sc[2];
+            cfg.autoReset = sc[3];
+
+            MarioWallJumpInput& in = net.u.mario.in;
+            memset(&in, 0, sizeof(in));
+            in.frame = frame;
+            in.ftKind = ftKind;
+            in.status = static_cast<s16>(net.hmnState.status);
+            in.motionKind = readMotionKind(hm);
+            in.hitstun = static_cast<s16>(net.hmnState.hitstun);
+            in.airborne = net.hmnAir;
+            in.outOfPlay = net.hmnOop;
+            in.manualReset = net.manualResetPending;
+            in.x = net.hmnState.x;
+            in.y = net.hmnState.y;
+            in.animFrame = readMotionFrame(hm);
+            if (hm != NULL && game::isRam(hm->m_workManageModule))
+            {
+                in.laBit113 = hm->m_workManageModule->isFlag(kMarioVarAirSpentBit) ? 1u : 0u;
+                in.laBit117 = hm->m_workManageModule->isFlag(kMarioVarWallArmBit) ? 1u : 0u;
+            }
+            copyTrackerEvents(hmnTr, in.events, in.eventCount);
+
+            if (marioWallJumpStep(net.u.mario.st, cfg, net.geom, in, net.u.mario.act))
+            {
+                recordBestStreak(net.u.mario.st.bestStreak);
+            }
+            if (net.u.mario.act.requestWarp != 0u)
+            {
+                warpAirClean(hmnRef, net.u.mario.act.warpX, net.u.mario.act.warpY, 0.0f, net.u.mario.act.warpLr, true,
+                             net.u.mario.act.spendDoubleJump != 0u);
+                if (net.u.mario.act.clearLaBit113 != 0u && hm != NULL && game::isRam(hm->m_workManageModule))
+                {
+                    hm->m_workManageModule->offFlag(kMarioVarAirSpentBit);
+                }
+                net.warpCount++;
+            }
+            latchWarpButtonSuppress(net, net.u.mario.act.requestSuppressMask);
+            playDrillAudio(net.u.mario.act.sfxCue);
+        }
+
+        // =========================================================================
+        // Drill 17: Knuckles Wall Climb Recovery (E1, Solo)
+        // =========================================================================
+        static void stepKnucklesClimbDrill(CharTrainingNet& net, const game::FighterRef& hmnRef,
+                                           const soModuleEnumeration* hm, const game::Tracked* hmnTr, int ftKind,
+                                           s32 frame)
+        {
+            const u8* sc = charScratch();
+            KnucklesClimbConfig cfg;
+            cfg.spawnMode = sc[0];
+            cfg.doubleJump = sc[1];
+            cfg.side = sc[2];
+            cfg.autoReset = sc[3];
+
+            KnucklesClimbInput& in = net.u.knux.in;
+            memset(&in, 0, sizeof(in));
+            in.frame = frame;
+            in.ftKind = ftKind;
+            in.status = static_cast<s16>(net.hmnState.status);
+            in.hitstun = static_cast<s16>(net.hmnState.hitstun);
+            in.airborne = net.hmnAir;
+            in.outOfPlay = net.hmnOop;
+            in.manualReset = net.manualResetPending;
+            in.x = net.hmnState.x;
+            in.y = net.hmnState.y;
+            if (hm != NULL && game::isRam(hm->m_workManageModule))
+            {
+                in.laBit70 = hm->m_workManageModule->isFlag(kKnuxVarClingLatch) ? 1u : 0u;
+                in.laBasic89 = hm->m_workManageModule->getInt(kKnuxVarGlideLatch);
+                in.raBasic2 = hm->m_workManageModule->getInt(kKnuxVarSubState);
+                in.raBasic3 = hm->m_workManageModule->getInt(kKnuxVarGlideFuel);
+                in.raBasic5 = hm->m_workManageModule->getInt(kKnuxVarStamina);
+            }
+            copyTrackerEvents(hmnTr, in.events, in.eventCount);
+
+            if (knucklesClimbStep(net.u.knux.st, cfg, net.geom, in, net.u.knux.act))
+            {
+                recordBestStreak(net.u.knux.st.bestStreak);
+            }
+            if (net.u.knux.act.requestWarp != 0u)
+            {
+                warpAirClean(hmnRef, net.u.knux.act.warpX, net.u.knux.act.warpY, 0.0f, net.u.knux.act.warpLr, true,
+                             net.u.knux.act.spendDoubleJump != 0u);
+                if (net.u.knux.act.clearLatches != 0u && hm != NULL && game::isRam(hm->m_workManageModule))
+                {
+                    hm->m_workManageModule->setInt(0, kKnuxVarGlideLatch);
+                    hm->m_workManageModule->offFlag(kKnuxVarClingLatch);
+                }
+                net.warpCount++;
+            }
+            latchWarpButtonSuppress(net, net.u.knux.act.requestSuppressMask);
+            playDrillAudio(net.u.knux.act.sfxCue);
+        }
+
+        // =========================================================================
+        // Drill 18: Ice Climbers Split-Nana Belay Recovery (E1, Solo)
+        // =========================================================================
+        static void stepIcBelayDrill(CharTrainingNet& net, const game::FighterRef& hmnRef,
+                                     const soModuleEnumeration* hm, const game::Tracked* hmnTr, int ftKind, s32 frame)
+        {
+            const u8* sc = charScratch();
+            IcBelayConfig cfg;
+            cfg.splitMode = sc[0];
+            cfg.doubleJump = sc[1];
+            cfg.side = sc[2];
+            cfg.autoReset = sc[3];
+
+            IcBelayInput& in = net.u.icBelay.in;
+            memset(&in, 0, sizeof(in));
+            in.frame = frame;
+            in.ftKind = ftKind;
+            in.popoStatus = static_cast<s16>(net.hmnState.status);
+            in.popoHitstun = static_cast<s16>(net.hmnState.hitstun);
+            in.popoAirborne = net.hmnAir;
+            in.popoOutOfPlay = net.hmnOop;
+            in.popoX = net.hmnState.x;
+            in.popoY = net.hmnState.y;
+            if (hm != NULL && game::isRam(hm->m_workManageModule))
+            {
+                in.raBit16 = hm->m_workManageModule->isFlag(kBelayVarLinkBit) ? 1u : 0u;
+            }
+            copyTrackerEvents(hmnTr, in.popoEvents, in.popoEventCount);
+
+            Fighter* nana = NULL;
+#ifdef __MWERKS__
+            nana = resolveIcPartner(hmnRef);
+#endif
+            in.partnerMissingForever = (nana == NULL) ? 1u : 0u;
+            if (nana != NULL)
+            {
+                const soModuleEnumeration* pm = game::fighterModules(nana);
+                if (pm != NULL && game::isRam(pm->m_statusModule))
+                {
+                    int pSt = game::fighterStatus(pm);
+                    in.nanaStatus = static_cast<s16>(pSt);
+                    in.nanaOutOfPlay = game::outOfPlay(pSt) ? 1u : 0u;
+                    in.hasPartner = (nana->isActive() && in.nanaOutOfPlay == 0u) ? 1u : 0u;
+                    const game::Tracked* nanaTr = findTrackedByFighter(nana);
+                    if (nanaTr != NULL)
+                    {
+                        in.nanaHitstun = nanaTr->cur.hitstun;
+                        copyTrackerEvents(nanaTr, in.nanaEvents, in.nanaEventCount);
+                    }
+                    if (game::isRam(pm->m_postureModule))
+                    {
+                        Vec3f np = pm->m_postureModule->getPos();
+                        if (math::isFinitef(np.m_x) && math::isFinitef(np.m_y))
+                        {
+                            in.nanaX = np.m_x;
+                            in.nanaY = np.m_y;
+                        }
+                    }
+                }
+            }
+            in.manualReset = net.manualResetPending;
+
+            if (icBelayStep(net.u.icBelay.st, cfg, net.geom, in, net.u.icBelay.act))
+            {
+                recordBestStreak(net.u.icBelay.st.bestStreak);
+            }
+            if (net.u.icBelay.act.requestNanaRepair != 0u)
+            {
+                net.nanaRepairPending = 1u;
+            }
+            if (net.u.icBelay.act.requestWarp != 0u)
+            {
+                game::FighterRef popoOnly = hmnRef;
+                popoOnly.partner = NULL;
+                warpAirClean(popoOnly, net.u.icBelay.act.popoWarpX, net.u.icBelay.act.popoWarpY, 0.0f,
+                             net.u.icBelay.act.popoWarpLr, true, net.u.icBelay.act.spendDoubleJump != 0u);
+#ifdef __MWERKS__
+                if (nana != NULL)
+                {
+                    if (reviveAndWarpNana(hmnRef, nana, net.u.icBelay.act.nanaWarpX, net.u.icBelay.act.nanaWarpY,
+                                          net.u.icBelay.act.nanaWarpLr))
+                    {
+                        net.nanaRepairPending = 0u;
+                    }
+                    else
+                    {
+                        net.nanaRepairPending = 1u;
+                    }
+                }
+#endif
+                net.warpCount++;
+            }
+            else if (net.nanaRepairPending != 0u && nana != NULL && net.hmnOop == 0u)
+            {
+#ifdef __MWERKS__
+                CharDrillStageBounds b;
+                charDrillStageBounds(net.geom, b);
+                const bool rightSide = (net.u.icBelay.st.activeSide == kCharSideRight);
+                const float ledgeX = rightSide ? b.rightX : b.leftX;
+                const float outward = rightSide ? 1.0f : -1.0f;
+                const float nx = math::clampf(ledgeX - outward * 6.0f, b.leftX + 6.0f, b.rightX - 6.0f);
+                if (reviveAndWarpNana(hmnRef, nana, nx, b.floorY, outward))
+                {
+                    net.nanaRepairPending = 0u;
+                }
+#endif
+            }
+            latchWarpButtonSuppress(net, net.u.icBelay.act.requestSuppressMask);
+            playDrillAudio(net.u.icBelay.act.sfxCue);
+        }
+
         static CharDrillPanelB* activePanelB(CharTrainingNet& net)
         {
             switch (net.drillId)
@@ -2594,6 +3918,15 @@ namespace extra {
             case kCharDrillBombRecovery: return &net.u.bomb.st.panelB;
             case kCharDrillPkt2Recovery: return &net.u.pkt.st.panelB;
             case kCharDrillYoshiArmor: return &net.u.yoshi.st.panelB;
+            case kCharDrillSpacieShorten: return &net.u.spacie.st.panelB;
+            case kCharDrillTetherSurvival: return &net.u.tether.st.panelB;
+            case kCharDrillBowserArmor: return &net.u.bowser.st.panelB;
+            case kCharDrillGanonReflect: return &net.u.ganon.st.panelB;
+            case kCharDrillGnwBucketBrake: return &net.u.gnwBucket.st.panelB;
+            case kCharDrillGnwJudge: return &net.u.gnwJudge.st.panelB;
+            case kCharDrillMarioWallJump: return &net.u.mario.st.panelB;
+            case kCharDrillKnucklesClimb: return &net.u.knux.st.panelB;
+            case kCharDrillIcBelay: return &net.u.icBelay.st.panelB;
             default: return NULL;
             }
         }
@@ -2658,6 +3991,43 @@ namespace extra {
                 d.repPhase = net.u.lucario.st.phase; d.lastOutcome = net.u.lucario.st.core.last.grade;
                 d.streak = net.u.lucario.st.streak; d.bestStreak = net.u.lucario.st.bestStreak; d.attempts = static_cast<u16>(net.u.lucario.st.attempts);
                 break;
+            case kCharDrillSpacieShorten:
+                d.repPhase = net.u.spacie.st.phase; d.lastOutcome = net.u.spacie.st.lastOutcome;
+                d.streak = net.u.spacie.st.streak; d.bestStreak = net.u.spacie.st.bestStreak; d.attempts = static_cast<u16>(net.u.spacie.st.attempts);
+                break;
+            case kCharDrillTetherSurvival:
+                d.repPhase = net.u.tether.st.phase; d.lastOutcome = net.u.tether.st.lastOutcome;
+                d.streak = net.u.tether.st.streak; d.bestStreak = net.u.tether.st.bestStreak; d.attempts = static_cast<u16>(net.u.tether.st.attempts);
+                break;
+            case kCharDrillBowserArmor:
+                d.repPhase = net.u.bowser.st.phase; d.lastOutcome = net.u.bowser.st.lastOutcome;
+                d.streak = net.u.bowser.st.streak; d.bestStreak = net.u.bowser.st.bestStreak; d.attempts = static_cast<u16>(net.u.bowser.st.attempts);
+                break;
+            case kCharDrillGanonReflect:
+                d.repPhase = net.u.ganon.st.phase; d.lastOutcome = net.u.ganon.st.lastOutcome;
+                d.streak = net.u.ganon.st.streak; d.bestStreak = net.u.ganon.st.bestStreak; d.attempts = static_cast<u16>(net.u.ganon.st.attempts);
+                break;
+            case kCharDrillGnwBucketBrake:
+                d.repPhase = net.u.gnwBucket.st.phase; d.lastOutcome = net.u.gnwBucket.st.lastOutcome;
+                d.streak = net.u.gnwBucket.st.streak; d.bestStreak = net.u.gnwBucket.st.bestStreak; d.attempts = static_cast<u16>(net.u.gnwBucket.st.attempts);
+                break;
+            case kCharDrillGnwJudge:
+                d.repPhase = net.u.gnwJudge.st.phase; d.lastOutcome = net.u.gnwJudge.st.lastOutcome;
+                d.streak = net.u.gnwJudge.st.streak; d.bestStreak = net.u.gnwJudge.st.bestStreak; d.attempts = static_cast<u16>(net.u.gnwJudge.st.attempts);
+                break;
+            case kCharDrillMarioWallJump:
+                d.repPhase = net.u.mario.st.phase; d.lastOutcome = net.u.mario.st.lastOutcome;
+                d.streak = net.u.mario.st.streak; d.bestStreak = net.u.mario.st.bestStreak; d.attempts = static_cast<u16>(net.u.mario.st.attempts);
+                break;
+            case kCharDrillKnucklesClimb:
+                d.repPhase = net.u.knux.st.phase; d.lastOutcome = net.u.knux.st.lastOutcome;
+                d.streak = net.u.knux.st.streak; d.bestStreak = net.u.knux.st.bestStreak; d.attempts = static_cast<u16>(net.u.knux.st.attempts);
+                break;
+            case kCharDrillIcBelay:
+                d.repPhase = net.u.icBelay.st.phase; d.lastOutcome = net.u.icBelay.st.lastOutcome;
+                d.streak = net.u.icBelay.st.streak; d.bestStreak = net.u.icBelay.st.bestStreak; d.attempts = static_cast<u16>(net.u.icBelay.st.attempts);
+                d.nanaPresent = net.u.icBelay.in.hasPartner;
+                break;
             default:
                 d.repPhase = kRepIdle;
                 break;
@@ -2683,7 +4053,11 @@ namespace extra {
 
         static void bindDrillForFighter(CharTrainingNet& net, int ftKind, bool forceReinstall)
         {
-            CharDrillId nextDrill = charDrillDefaultForFighter(ftKind);
+            if (net.lastHmnFtKind != ftKind)
+            {
+                net.drillVariant = 0u;
+            }
+            CharDrillId nextDrill = charDrillForFighterVariant(ftKind, net.drillVariant);
             if (!forceReinstall && net.lastHmnFtKind == ftKind && net.menuInstalled != 0u)
             {
                 return;
@@ -2719,6 +4093,7 @@ namespace extra {
 
         s_net->active = 1u;
         s_net->savedOverlay = main::settings().inputViewerOpts.fighterTechOverlay;
+        savestate::setModeBlocked(true);
         fighterSwapSetCastFilter(charTrainingCastFilter);
         curatedIsolationEnterRuntime(curatedMenuIsolationAllow(kCurModeCharTraining, false));
         // Auto-enable Pillar 2 Fighter-Specific Tech visual overlay non-destructively.
@@ -2742,6 +4117,7 @@ namespace extra {
 #ifdef __MWERKS__
             cleanupTrackedBomb(*s_net);
 #endif
+            savestate::setModeBlocked(false);
             fighterSwapSetCastFilter(NULL);
             if (s_net->overlayForced != 0u)
             {
@@ -2794,7 +4170,7 @@ namespace extra {
 
     bool charTrainingCpuInStandby()
     {
-        return s_net != NULL && s_net->active != 0u && s_net->soloStandby != 0u;
+        return s_net != NULL && s_net->active != 0u && isSoloDrill(s_net->drillId);
     }
 
     bool charTrainingActive()
@@ -2943,6 +4319,33 @@ namespace extra {
         case kCharDrillLucarioAsc:
             stepLucarioDrill(net, hmnRef, cpuRef, haveCpu && !wantStandby, hm, hmnTr, cpuTr, ftKind, frame);
             break;
+        case kCharDrillSpacieShorten:
+            stepSpacieShortenDrill(net, hmnRef, hm, hmnTr, ftKind, frame);
+            break;
+        case kCharDrillTetherSurvival:
+            stepTetherSurvivalDrill(net, hmnRef, cpuRef, haveCpu && !wantStandby, hm, hmnTr, ftKind, frame);
+            break;
+        case kCharDrillBowserArmor:
+            stepBowserArmorDrill(net, hmnRef, cpuRef, haveCpu && !wantStandby, hm, hmnTr, ftKind, frame);
+            break;
+        case kCharDrillGanonReflect:
+            stepGanonReflectDrill(net, hmnRef, cpuRef, haveCpu && !wantStandby, hm, hmnTr, ftKind, frame);
+            break;
+        case kCharDrillGnwBucketBrake:
+            stepGnwBucketDrill(net, hmnRef, hm, hmnTr, ftKind, frame);
+            break;
+        case kCharDrillGnwJudge:
+            stepGnwJudgeDrill(net, hmnRef, cpuRef, haveCpu && !wantStandby, hm, hmnTr, ftKind, frame);
+            break;
+        case kCharDrillMarioWallJump:
+            stepMarioWallJumpDrill(net, hmnRef, hm, hmnTr, ftKind, frame);
+            break;
+        case kCharDrillKnucklesClimb:
+            stepKnucklesClimbDrill(net, hmnRef, hm, hmnTr, ftKind, frame);
+            break;
+        case kCharDrillIcBelay:
+            stepIcBelayDrill(net, hmnRef, hm, hmnTr, ftKind, frame);
+            break;
         default:
             break;
         }
@@ -2968,7 +4371,9 @@ namespace extra {
             // Save/Load onboard banner and the native Training timer above
             // D-Left: Reset).
             u32 bits = 1u;
-            if (net.drillId == kCharDrillYoshiArmor || net.cpuHoldShield != 0u || net.cpuIcMashMode != 0u)
+            if (net.drillId == kCharDrillYoshiArmor || net.drillId == kCharDrillBowserArmor
+                || net.drillId == kCharDrillGanonReflect || net.drillId == kCharDrillTetherSurvival
+                || net.cpuHoldShield != 0u || net.cpuIcMashMode != 0u)
             {
                 bits |= 128u; // preempt default CPU AI cleanly
             }
@@ -3036,17 +4441,17 @@ namespace extra {
         {
             return false;
         }
-        if (net.drillId == kCharDrillYoshiArmor && net.activeYoshiCpu.active != 0u)
+        if (net.activeCpuCmd.active != 0u)
         {
             memset(&out, 0, sizeof(out));
             u32 b = 0u;
-            if ((net.activeYoshiCpu.buttons & kCdBtnAttack) != 0u) b |= cpu::button::kAttack;
-            if ((net.activeYoshiCpu.buttons & kCdBtnSpecial) != 0u) b |= cpu::button::kSpecial;
-            if ((net.activeYoshiCpu.buttons & kCdBtnJump) != 0u) b |= cpu::button::kJump;
-            if ((net.activeYoshiCpu.buttons & kCdBtnGuard) != 0u) b |= cpu::button::kGuard;
+            if ((net.activeCpuCmd.buttons & kCdBtnAttack) != 0u) b |= cpu::button::kAttack;
+            if ((net.activeCpuCmd.buttons & kCdBtnSpecial) != 0u) b |= cpu::button::kSpecial;
+            if ((net.activeCpuCmd.buttons & kCdBtnJump) != 0u) b |= cpu::button::kJump;
+            if ((net.activeCpuCmd.buttons & kCdBtnGuard) != 0u) b |= cpu::button::kGuard;
             out.buttons = b;
-            out.x = net.activeYoshiCpu.stickX;
-            out.y = net.activeYoshiCpu.stickY;
+            out.x = net.activeCpuCmd.stickX;
+            out.y = net.activeCpuCmd.stickY;
             return true;
         }
         if (net.cpuHoldShield != 0u)
@@ -3128,7 +4533,7 @@ namespace extra {
             rows[0].value = "Swap Fighter";
             rows[0].valueColor = ui::gradeColor(ui::kGradeOkay, cbMode);
             rows[1].label = "Supported";
-            rows[1].value = "11 Fighters";
+            rows[1].value = "21 Fighters";
             rows[1].valueColor = kHudTextValue;
             drawStatPlate(rows, 2, hudViewerColumnBottom(wide), wide, hudAlpha);
         }
@@ -3161,6 +4566,15 @@ namespace extra {
             case kCharDrillBombRecovery: shortTitle = "Bomb Jump"; break;
             case kCharDrillPkt2Recovery: shortTitle = "PKT2"; break;
             case kCharDrillYoshiArmor: shortTitle = "DJ Armor"; break;
+            case kCharDrillSpacieShorten: shortTitle = "Shorten"; break;
+            case kCharDrillTetherSurvival: shortTitle = "Tether"; break;
+            case kCharDrillBowserArmor: shortTitle = "Heavy Armor"; break;
+            case kCharDrillGanonReflect: shortTitle = "Reflect"; break;
+            case kCharDrillGnwBucketBrake: shortTitle = "Bucket"; break;
+            case kCharDrillGnwJudge: shortTitle = "Judge"; break;
+            case kCharDrillMarioWallJump: shortTitle = "Wall Jump"; break;
+            case kCharDrillKnucklesClimb: shortTitle = "Wall Climb"; break;
+            case kCharDrillIcBelay: shortTitle = "Belay"; break;
             default: break;
             }
             rows[0].label = "Drill";

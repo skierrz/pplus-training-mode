@@ -81,6 +81,8 @@ namespace extra {
         u8 manualReset;
         u8 popoEventCount;
         u8 nanaEventCount;
+        u8 partnerMissingForever; // 1 on Hold-L Sopo (no Nana instance exists)
+        u8 padIn[3];
         float popoX;
         float popoY;
         float nanaX;
@@ -119,7 +121,7 @@ namespace extra {
         u8 sawCliffPull;      // Nana 0x11E -> Popo 0x11F
         u8 sawSoloFail;       // Popo entered 0x118
         u8 lastOutcome;       // IcBelayOutcome
-        u8 pad;
+        u8 nanaWaitFrames;    // setup frames spent waiting for Nana KO -> Standby revival
         u16 streak;
         u16 bestStreak;
         u32 attempts;
@@ -229,22 +231,15 @@ namespace extra {
 
         if (st.lastOutcome == kBelayOutNanaLost)
         {
-            snprintf(val1, sizeof(val1), "No Nana");
-            g1 = kCharGradeRed;
+            snprintf(val1, sizeof(val1), "--");
+            g1 = kCharGradeNeutral;
         }
         else if (st.sawUpBStart != 0u)
         {
             const float d = charDrillSanitize(st.distAtLinkCheck, st.initialSplitDist);
             const int di = math::clampFloatToS32(d + 0.5f, 0, 999);
             const bool inRange = icBelayInLinkRange(d);
-            if (di >= 100)
-            {
-                snprintf(val1, sizeof(val1), "%du >70u", di);
-            }
-            else
-            {
-                snprintf(val1, sizeof(val1), "%du (%s)", di, inRange ? "<70u" : ">70u");
-            }
+            snprintf(val1, sizeof(val1), "%du (%s)", di, inRange ? "In" : "Far");
             g1 = (inRange && st.sawSoloFail == 0u) ? static_cast<u8>(kCharGradeEmerald)
                                                    : static_cast<u8>(kCharGradeRed);
         }
@@ -285,6 +280,7 @@ namespace extra {
         st.sawPartnered = 0u;
         st.sawCliffPull = 0u;
         st.sawSoloFail = 0u;
+        st.nanaWaitFrames = 0u;
         st.distAtLinkCheck = 0.0f;
 
         const bool rightSide = (st.activeSide == kCharSideRight);
@@ -403,6 +399,19 @@ namespace extra {
             return false;
         }
 
+        // Hold-L Sopo (no Nana instance): stay calm with neutral status instead of looping fail warps.
+        if (in.partnerMissingForever != 0u)
+        {
+            st.phase = kRepIdle;
+            char streakVal[kCharPanelValueBuf];
+            charDrillFormatStreak(st.streak, st.bestStreak, streakVal, static_cast<int>(sizeof(streakVal)));
+            charDrillPanelSetRow(st.panelB, 0, "Belay", "Need Nana", kCharGradeGold);
+            charDrillPanelSetRow(st.panelB, 1, "Link", "--", kCharGradeNeutral);
+            charDrillPanelSetRow(st.panelB, 2, "Streak", streakVal, kCharGradeNeutral);
+            charDrillPanelCommit(st.panelB);
+            return false;
+        }
+
         const bool nanaMissing = (in.hasPartner == 0u)
                                  || charDrillIsDeadOrOut(in.nanaStatus, in.nanaOutOfPlay);
 
@@ -424,6 +433,12 @@ namespace extra {
             if (nanaMissing)
             {
                 act.requestNanaRepair = 1u;
+                // Wait for Brawl's Nana KO -> Standby cleanup before entering kRepActive.
+                if (st.nanaWaitFrames < 90u)
+                {
+                    st.nanaWaitFrames++;
+                    return false;
+                }
             }
             if (st.phaseTimer > 0u)
             {

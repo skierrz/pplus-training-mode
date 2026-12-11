@@ -278,8 +278,20 @@ namespace extra {
         {
         case kBowserArmorSuper:       return "Super";
         case kBowserArmorHeavy:       return "Heavy";
-        case kBowserArmorSubtractive: return "Subtr";
+        case kBowserArmorSubtractive: return "Light";
         default:                      return "None";
+        }
+    }
+
+    static inline const char* bowserCpuAttackLabel(u8 atk)
+    {
+        switch (atk)
+        {
+        case kBowserAtkJab:    return "Jab";
+        case kBowserAtkTilt:   return "Tilt";
+        case kBowserAtkAerial: return "Aerial";
+        case kBowserAtkSmash:  return "Smash";
+        default:               return "Swing";
         }
     }
 
@@ -397,11 +409,13 @@ namespace extra {
         u8 g1 = kCharGradeNeutral;
         u8 g2 = st.streak > 0u ? static_cast<u8>(kCharGradeEmerald) : static_cast<u8>(kCharGradeNeutral);
 
+        const char* row1Label = "Guard";
         switch (st.lastOutcome)
         {
         case kBowserOutArmorPunish:
+            row1Label = "Counter";
             snprintf(val0, sizeof(val0), "Punish!");
-            snprintf(val1, sizeof(val1), "%s F%d",
+            snprintf(val1, sizeof(val1), "%s f%d",
                      bowserMoveShortName(st.tankStatus, st.tankMotion),
                      math::clampi(static_cast<int>(st.punishFrame), 0, 99));
             g0 = kCharGradeEmerald;
@@ -410,6 +424,7 @@ namespace extra {
                      : static_cast<u8>(kCharGradeGold);
             break;
         case kBowserOutArmorTank:
+            row1Label = "Guard";
             snprintf(val0, sizeof(val0), "Tanked!");
             if (st.tankArmorMode == kBowserArmorSuper)
             {
@@ -418,30 +433,32 @@ namespace extra {
             else
             {
                 const int tolI = math::clampFloatToS32(st.tankArmorTol + 0.5f, 0, 999);
-                snprintf(val1, sizeof(val1), "%s T%d", bowserArmorModeLabel(st.tankArmorMode), tolI);
+                snprintf(val1, sizeof(val1), "%s %d", bowserArmorModeLabel(st.tankArmorMode), tolI);
             }
             g0 = kCharGradeGold;
             g1 = kCharGradeEmerald;
             break;
         case kBowserOutArmorBroken:
+            row1Label = "Limit";
             snprintf(val0, sizeof(val0), "Broken");
             if (st.tankArmorTol > 0.5f)
             {
                 const int tolI = math::clampFloatToS32(st.tankArmorTol + 0.5f, 1, 999);
-                snprintf(val1, sizeof(val1), "Tol %d Brk", tolI);
+                snprintf(val1, sizeof(val1), "Over %d KB", tolI);
             }
             else
             {
-                snprintf(val1, sizeof(val1), "Armor Brk");
+                snprintf(val1, sizeof(val1), "Exceeded");
             }
             g0 = kCharGradeRed;
             g1 = kCharGradeRed;
             break;
         case kBowserOutNoArmor:
+            row1Label = "Incoming";
             snprintf(val0, sizeof(val0), "No Armor");
-            snprintf(val1, sizeof(val1), "Unarmored");
+            snprintf(val1, sizeof(val1), "vs %s", bowserCpuAttackLabel(st.resolvedAttack));
             g0 = kCharGradeRed;
-            g1 = kCharGradeRed;
+            g1 = kCharGradeNeutral;
             break;
         case kBowserOutWhiff:
             snprintf(val0, sizeof(val0), "Whiffed");
@@ -466,7 +483,7 @@ namespace extra {
         charDrillFormatStreak(st.streak, st.bestStreak, val2, static_cast<int>(sizeof(val2)));
 
         charDrillPanelSetRow(st.panelB, 0, "Armor", val0, g0);
-        charDrillPanelSetRow(st.panelB, 1, "Detail", val1, g1);
+        charDrillPanelSetRow(st.panelB, 1, row1Label, val1, g1);
         charDrillPanelSetRow(st.panelB, 2, "Streak", val2, g2);
         charDrillPanelCommit(st.panelB);
     }

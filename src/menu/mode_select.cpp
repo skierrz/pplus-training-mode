@@ -206,7 +206,7 @@ namespace modeSelect {
                 "Practice fighter-specific tech",
                 "like PKT2, Bomb Recovery, Handoffs,",
                 "Yoshi Armor, and Misfire Stores.",
-                "11 Fighters", "9 Drills", "D-Pad Left: Reset  -  Start: Drill Setup"),
+                "21 Fighters", "18 Drills", "D-Pad Left: Reset  -  Start: Drill Setup"),
         TM_LROW(QuickSetup, "Quick Setup", kRowQuickSetup, 0,
                 "Toggle common OSDs, layouts,",
                 "and default lab settings before",

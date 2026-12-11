@@ -434,6 +434,35 @@ namespace extra {
         act.activeTargetTier = st.activeTargetTier;
         act.requestSuppressMask = kCdBtnAllAction;
 
+        // Surface the active randomized target cue on Panel B immediately when a rep starts.
+        char cueVal[kCharPanelValueBuf];
+        char lastVal[kCharPanelValueBuf];
+        char streakVal[kCharPanelValueBuf];
+        if (cfg.targetMode == kSpacieTargetLedgeSweetspot)
+        {
+            snprintf(cueVal, sizeof(cueVal), "Ledge Snap");
+        }
+        else
+        {
+            snprintf(cueVal, sizeof(cueVal), "%s", spacieTierName(st.activeTargetTier));
+        }
+        if (st.panelB.valid != 0u && st.lastTier != kSpacieTierNone)
+        {
+            charDrillCopyStr(lastVal, static_cast<int>(sizeof(lastVal)), st.panelB.value[1]);
+        }
+        else
+        {
+            snprintf(lastVal, sizeof(lastVal), "Ready");
+        }
+        charDrillFormatStreak(st.streak, st.bestStreak, streakVal, static_cast<int>(sizeof(streakVal)));
+        charDrillPanelSetRow(st.panelB, 0, "Target", cueVal, kCharGradeGold);
+        charDrillPanelSetRow(st.panelB, 1, (st.lastTier != kSpacieTierNone) ? "Last" : "Status",
+                             lastVal, kCharGradeNeutral);
+        charDrillPanelSetRow(st.panelB, 2, "Streak", streakVal,
+                             st.streak > 0u ? static_cast<u8>(kCharGradeEmerald)
+                                            : static_cast<u8>(kCharGradeNeutral));
+        charDrillPanelCommit(st.panelB);
+
         st.phase = kRepSetup;
         st.phaseTimer = static_cast<u8>(kCharSetupSettleFrames);
     }

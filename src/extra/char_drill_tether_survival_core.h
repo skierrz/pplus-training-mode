@@ -153,6 +153,9 @@ namespace extra {
         u8 sawTetherFail;    // 0x83
         u8 sawHogPop;        // 0x7A (Cliff_Jump2 / Sub 0xE0) after tether
         u8 sawHeavyLand;     // 0x19 after hog pop
+        u8 sawCpuOnLedge;    // 1 once CPU actually grabbed cliff in this rep
+        u8 cpuSnapWatchdog;  // frames until retry warpCpuToLedge if CPU missed grab
+        u8 cpuSnapRetries;   // retry counter (capped at 3)
         u8 peakTetherCount;  // max LA-Basic[62] observed
         u8 lastLagFrames;    // latched LA-Float[0] (30f on hog pop)
         u8 lastOutcome;      // TetherSurvivalOutcome
@@ -242,7 +245,7 @@ namespace extra {
         switch (st.lastOutcome)
         {
         case kTetherOutHogSurvived:
-            snprintf(val0, sizeof(val0), "Hog Survive");
+            snprintf(val0, sizeof(val0), "Pop Saved");
             g0 = kCharGradeEmerald;
             break;
         case kTetherOutLedgeSweetspot:
@@ -254,7 +257,7 @@ namespace extra {
             g0 = kCharGradeGold;
             break;
         case kTetherOutTetherFail:
-            snprintf(val0, sizeof(val0), "Lasso Fail");
+            snprintf(val0, sizeof(val0), "Tether Fail");
             g0 = kCharGradeRed;
             break;
         case kTetherOutSd:
@@ -277,7 +280,7 @@ namespace extra {
         }
         else if (st.sawTetherFail != 0u)
         {
-            snprintf(val1, sizeof(val1), "0x83 Fail");
+            snprintf(val1, sizeof(val1), "Too Far");
             g1 = kCharGradeRed;
         }
         else if (st.sawTetherAttach != 0u)
@@ -299,7 +302,7 @@ namespace extra {
         charDrillFormatStreak(st.streak, st.bestStreak, val2, static_cast<int>(sizeof(val2)));
 
         charDrillPanelSetRow(st.panelB, 0, "Tether", val0, g0);
-        charDrillPanelSetRow(st.panelB, 1, "Detail", val1, g1);
+        charDrillPanelSetRow(st.panelB, 1, "Ledge", val1, g1);
         charDrillPanelSetRow(st.panelB, 2, "Streak", val2, g2);
         charDrillPanelCommit(st.panelB);
     }
@@ -336,6 +339,9 @@ namespace extra {
         st.sawTetherFail = 0u;
         st.sawHogPop = 0u;
         st.sawHeavyLand = 0u;
+        st.sawCpuOnLedge = 0u;
+        st.cpuSnapWatchdog = (cfg.hogMode != kTetherHogOff) ? 6u : 0u;
+        st.cpuSnapRetries = 0u;
         st.peakTetherCount = 0u;
         st.lastLagFrames = 0u;
 
@@ -417,26 +423,41 @@ namespace extra {
             return;
         }
 
-        // Mix-yield rep: start holding ledge, then roll onto stage once tether begins.
+        // Mix-yield rep: wait until CPU is actionable on CliffWait (0x75) before rolling off
+        // so early tethers during 7f CliffCatch (0x73/0x74) never waste the Guard press.
+        const bool cpuOnLedge = charDrillIsLedgeStatus(in.cpuStatus);
+        const bool cpuCliffWait = (in.cpuStatus == game::kStatusCliffWait);
+        if (cpuOnLedge)
+        {
+            st.sawCpuOnLedge = 1u;
+            st.cpuSnapWatchdog = 0u;
+        }
         if (st.cpuHoldPhase == kTetherCpuHoldLedge)
         {
-            if (hmnStartedTether || !charDrillIsLedgeStatus(in.cpuStatus))
+            if (cpuCliffWait && hmnStartedTether)
             {
                 st.cpuHoldPhase = kTetherCpuYieldRoll;
                 st.cpuStepTimer = 0u;
+            }
+            else if (st.sawCpuOnLedge != 0u && !cpuOnLedge)
+            {
+                st.cpuHoldPhase = kTetherCpuDone;
             }
         }
         if (st.cpuHoldPhase == kTetherCpuYieldRoll)
         {
             cmd.yieldTriggered = 1u;
-            if (st.cpuStepTimer < 4u)
-            {
-                cmd.buttons = kCdBtnGuard; // ledge roll onto stage, vacating cliff
-            }
-            st.cpuStepTimer++;
-            if (st.cpuStepTimer >= 8u)
+            if (!cpuOnLedge || st.cpuStepTimer >= 24u)
             {
                 st.cpuHoldPhase = kTetherCpuDone;
+            }
+            else
+            {
+                if (cpuCliffWait && ((st.cpuStepTimer & 1u) == 0u || st.cpuStepTimer < 4u))
+                {
+                    cmd.buttons = kCdBtnGuard; // ledge roll onto stage, vacating cliff
+                }
+                st.cpuStepTimer++;
             }
         }
         cmd.holdPhase = st.cpuHoldPhase;
@@ -505,6 +526,18 @@ namespace extra {
         if (st.phase == kRepSetup)
         {
             act.requestSuppressMask = kCdBtnAllAction;
+            if (cfg.hogMode != kTetherHogOff)
+            {
+                if (charDrillIsLedgeStatus(in.cpuStatus))
+                {
+                    st.sawCpuOnLedge = 1u;
+                    st.cpuSnapWatchdog = 0u;
+                }
+                else if (st.cpuSnapWatchdog > 0u)
+                {
+                    st.cpuSnapWatchdog--;
+                }
+            }
             if (st.phaseTimer > 0u)
             {
                 st.phaseTimer--;
@@ -599,6 +632,27 @@ namespace extra {
                                  || charDrillHasEvent(in.hmnEvents, in.hmnEventCount, kTetherStHeavyLand);
 
         tetherStepCpuScript(st, cfg, in, inTetherStart || inTetherAttach, act.cpuCmd);
+        if (cfg.hogMode != kTetherHogOff && st.sawCpuOnLedge == 0u && st.cpuHoldPhase == kTetherCpuHoldLedge)
+        {
+            if (charDrillIsLedgeStatus(in.cpuStatus))
+            {
+                st.sawCpuOnLedge = 1u;
+                st.cpuSnapWatchdog = 0u;
+            }
+            else if (st.cpuSnapRetries < 3u && in.cpuStatus != 0xBD && in.cpuStatus != 0x10B)
+            {
+                if (st.cpuSnapWatchdog > 0u)
+                {
+                    st.cpuSnapWatchdog--;
+                }
+                if (st.cpuSnapWatchdog == 0u)
+                {
+                    st.cpuSnapRetries++;
+                    st.cpuSnapWatchdog = 8u;
+                    act.cpuWarpToLedge = 1u;
+                }
+            }
+        }
 
         if (in.laBasic62 > 0)
         {

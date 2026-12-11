@@ -10,15 +10,19 @@
 namespace tm {
 namespace drills {
     enum {
+        kIconMario = 0x00,
         kIconLink = 0x02,
+        kIconZss = 0x04,
         kIconYoshi = 0x05,
         kIconFox = 0x07,
         kIconLuigi = 0x09,
         kIconNess = 0x0B,
+        kIconBowser = 0x0C,
         kIconPeach = 0x0D,
         kIconSheik = 0x0F,
         kIconIceClimbers = 0x10,
         kIconMarth = 0x11,
+        kIconGnw = 0x12,
         kIconFalco = 0x13,
         kIconGanondorf = 0x14,
         kIconOlimar = 0x18,
@@ -27,7 +31,9 @@ namespace drills {
         kIconToonLink = 0x24,
         kIconWolf = 0x25,
         kIconSnake = 0x26,
+        kIconIvysaur = 0x2C,
         kIconMewtwo = 0x2E, // P+ clone slot at 0x80585DE0 (CloneEngine.asm:216)
+        kIconKnuckles = 0x30,
         kIconEnd = 0xFF,    // ends a set; a set that starts with it allows anyone
         kSetSize = 24       // up to 23 icons plus kIconEnd terminator
     };
@@ -53,11 +59,14 @@ namespace drills {
              1,
              {kIconPeach, kIconMewtwo, kIconGanondorf, kIconYoshi, kIconNess, kIconLucas, kIconEnd},
              {kIconEnd}},
-            // Character Training: 2P CSS trimming P1 strictly to fighters with bespoke drills.
+            // Character Training: 2P CSS trimming P1 strictly to the 20 CSS icons
+            // (21 fighters including Hold-L Giga Bowser on Bowser's slot) with bespoke drills.
             {kDrillCharTraining,
              0,
-             {kIconSnake, kIconOlimar, kIconWolf, kIconLucario, kIconLuigi, kIconIceClimbers,
-              kIconLink, kIconToonLink, kIconNess, kIconLucas, kIconYoshi, kIconEnd},
+             {kIconMario, kIconLink, kIconZss, kIconYoshi, kIconFox, kIconLuigi,
+              kIconNess, kIconBowser, kIconIceClimbers, kIconGnw, kIconFalco, kIconGanondorf,
+              kIconOlimar, kIconLucas, kIconLucario, kIconToonLink, kIconWolf, kIconSnake,
+              kIconIvysaur, kIconKnuckles, kIconEnd},
              {kIconEnd}}
         };
         for (u32 i = 0; i < sizeof(kRules) / sizeof(kRules[0]); i++)
@@ -134,8 +143,12 @@ namespace drills {
     {
         switch (icon)
         {
+        case kIconMario:
+            return 0;
         case kIconLink:
             return 2;
+        case kIconZss:
+            return 4;
         case kIconYoshi:
             return 5;
         case kIconFox:
@@ -144,6 +157,8 @@ namespace drills {
             return 9;
         case kIconNess:
             return 11;
+        case kIconBowser:
+            return 12;
         case kIconPeach:
             return 13;
         case kIconSheik:
@@ -152,6 +167,8 @@ namespace drills {
             return 16;
         case kIconMarth:
             return 19;
+        case kIconGnw:
+            return 20;
         case kIconFalco:
             return 21;
         case kIconGanondorf:
@@ -168,8 +185,12 @@ namespace drills {
             return 41;
         case kIconSnake:
             return 42;
+        case kIconIvysaur:
+            return 34;
         case kIconMewtwo:
             return 51;
+        case kIconKnuckles:
+            return 53;
         default:
             return -1;
         }
