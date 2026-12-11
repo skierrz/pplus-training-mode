@@ -234,8 +234,9 @@ def _capture_aspect_pass(emu, aspect, out_dir, records):
     emu.press(0, ["START"], frames=3, after=12)
     emu.press(0, ["DDOWN"], frames=2, after=5)  # CPU
     emu.press(0, ["DDOWN"], frames=2, after=5)  # Recording
-    emu.press(0, ["A"], frames=3, after=8)      # enter Recording page
-    emu.press(0, ["DRIGHT"], frames=3, after=10)  # Player Action -> Record (Zero-Lockout auto-save)
+    emu.press(0, ["A"], frames=3, after=8)      # enter Recording page (row 0 = Save Positions)
+    emu.press(0, ["DDOWN"], frames=2, after=5)  # row 1 = P1 Mode
+    emu.press(0, ["DRIGHT"], frames=3, after=10)  # P1 Mode -> Record (Zero-Lockout auto-save)
     emu.press(0, ["START"], frames=3, after=14)
     emu.press(0, ["DLEFT"], frames=3, after=16)  # Smart D-Left -> ARMED HUD
     _snap_and_record(emu, out_dir, f"08-recording-armed-{tag}", aspect, "final_destination", "Recording ARMED HUD", records)

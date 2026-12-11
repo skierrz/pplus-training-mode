@@ -192,9 +192,6 @@ AIR_ACTIONS = {"None": 0, "Airdodge": 1, "Jump Neutral": 4, "Tumble Fastfall": 1
 SHIELD_ACTIONS = {"None": 0, "Grab": 1, "Side B Away": 8, "Side B Toward": 9, "Neutral B": 11,
                   "SHFFL Nair": 41, "SHFFL Fair": 42, "SHFFL Bair": 43, "SHFFL Uair": 44, "SHFFL Dair": 45}
 LAB, TRAINING = 1, 0  # CPU Control
-# CPU Options rows (src/main/ui/pages/cpu_options.cpp) and Tech & Getup rows.
-CPU_CONTROL_ROW, CPU_BEHAVIOR_ROW, CPU_COUNTERS_ROW, CPU_TECH_ROW = 3, 4, 6, 7
-TECH_INVIS_ROW, TECH_DELAY_ROW, TECH_SOUND_ROW, TECH_IN_PLACE_ROW = 2, 3, 4, 7
 SET_TECH_INVIS, SET_TECH_DELAY = 288, 289
 # P+'s first distinguishable tech frame per character (src/main/game/tech_frames.cpp).
 TECH_DIST = {"fox": 4, "mario": 8, "zelda": 3, "sheik": 4}

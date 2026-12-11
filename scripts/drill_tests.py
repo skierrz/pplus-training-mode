@@ -238,7 +238,7 @@ def check_list_screens(emu, taken, notes):
     if not hi9 or hi8:
         raise nav.NavError(f"the highlight is not on Scenarios row 9 alone (row 8 {c8}, row 9 {c9})")
 
-    # Switch to Tech & Arcade (Page 2, 8 zero-scroll rows: L-Cancel .. Break the Targets!), then wrap to All Modes.
+    # Switch to Tech & Arcade (Page 2, 9 zero-scroll rows: L-Cancel .. Break the Targets!), then wrap to All Modes.
     go_to_page(emu, "Tech & Arcade", "R")
     emu.advance(10)
     path = shot(emu, taken, "drills-list-tech-arcade")
@@ -250,8 +250,8 @@ def check_list_screens(emu, taken, notes):
     emu.advance(90)
     emu.neutral(0)
     emu.advance(10)
-    if last_row(emu) != 7:
-        raise nav.NavError(f"Down repeat did not reach bottom Tech & Arcade row 7, at {last_row(emu)}")
+    if last_row(emu) != 8:
+        raise nav.NavError(f"Down repeat did not reach bottom Tech & Arcade row 8, at {last_row(emu)}")
     go_to_page(emu, "All Modes", "R")
     emu.advance(10)
 

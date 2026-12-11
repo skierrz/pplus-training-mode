@@ -1355,17 +1355,17 @@ def run_cat4(rel):
             for _ in range(4):
                 emu.press(0, ["DUP"], frames=3, after=5)
             emu.press(0, ["B"], frames=4, after=10)
-            # Quick Setup (All Modes row 20 + A: open, toggle row, enter All OSDs, back, close).
+            # Quick Setup (All Modes row 21 + A: open, toggle row, enter All OSDs, back, close).
             qpos = len(emu.log_text())
             DT.open_all_modes_row(emu, DT.ALL_MODES_QUICK_SETUP)
             ST.wait_line(emu, f"{aspect_tag} Quick Setup open", r"osdquick: opened", qpos, 180)
             emu.press(0, ["DRIGHT"], frames=3, after=6)
-            for _ in range(8):
+            for _ in range(6):
                 emu.press(0, ["DDOWN"], frames=2, after=4)
-            emu.press(0, ["A"], frames=3, after=6)  # All OSDs sub-view (row 8)
+            emu.press(0, ["A"], frames=3, after=6)  # All OSDs sub-view (row 6)
             emu.press(0, ["B"], frames=3, after=6)  # back to Quick Setup root
             emu.press(0, ["B"], frames=4, after=10) # close Quick Setup
-            # Saved Lab Setups Browser (All Modes row 21 + A: open, close).
+            # Saved Lab Setups Browser (All Modes row 22 + A: open, close).
             ST.open_browser(emu)
             emu.press(0, ["B"], frames=4, after=10)
             DT.go_to_row(emu, 0)
@@ -1430,7 +1430,7 @@ def run_cat4(rel):
         sd_runner = SD.Runner(emu)
         drill_hops = [
             ("Tech & Arcade", 1, 2, "fox", "mario"),           # Wavedash
-            ("Tech & Arcade", 7, 17, "mario", "fox"),          # Break the Targets!
+            ("Tech & Arcade", 8, 17, "mario", "fox"),          # Break the Targets!
             ("Tech & Arcade", 4, 4, "peach", "fox"),           # Float / Hover & DJC
         ]
         for page_name, row_idx, drill_id, p1n, cpun in drill_hops:
@@ -2468,9 +2468,9 @@ def run_cat11(rel):
             if not any(p and p["checksum_ok"] and p["layout"] == 2 and p["sequence"] > 3 for p in ps):
                 raise TortureError(f"11a choice {choice} did not persist upgraded v2 file: {ps}")
 
-        # ---- 11b. 16-area v2 silent Area 17/18/19 migration (zero repeat boot toast) ----
-        print("  [11b] 16-area v2 silent Area 17/18/19 migration -> zero boot toast + cold reboot verify")
-        # Take the freshly saved 19-area settings file and strip Areas 17..19 to construct an authentic 16-area v2 file!
+        # ---- 11b. 16-area v2 silent Area 17..20 migration (zero repeat boot toast) ----
+        print("  [11b] 16-area v2 silent Area 17..20 migration -> zero boot toast + cold reboot verify")
+        # Take the freshly saved settings file and strip Areas > 16 to construct an authentic 16-area v2 file.
         fs_prev = ST.tm_files(img)
         newest_p = max(
             (p for p in (ST.parse_settings(fs_prev.get(n)) for n in ST.SETTINGS_FILES) if p and p["checksum_ok"]),
@@ -2478,11 +2478,11 @@ def run_cat11(rel):
         )
         areas_16 = [(aid, gen, raw_b) for aid, (gen, raw_b) in sorted(newest_p["areas"].items()) if aid <= 16]
         if len(areas_16) != 16:
-            raise TortureError(f"11b expected 16 areas after stripping Areas 17..19, got {len(areas_16)}")
+            raise TortureError(f"11b expected 16 areas after stripping Areas > 16, got {len(areas_16)}")
         v2_16_bytes = ST.build_settings(areas_16, 10, fmt=1, layout=2)
         sd_put(img, {"settings-a.bin": v2_16_bytes}, clear=True)
 
-        # Boot 1: load 16-area v2 -> ZERO "older version" toast -> close menu (force save writes 18 areas!).
+        # Boot 1: load 16-area v2 -> ZERO "older version" toast -> close menu (force save writes all areas).
         with E.harness_run(E.headless_backend(), E.DETERMINISTIC_ARGS, allow_null=True,
                            writable_image=img, locked=False) as (_proc, emu):
             pos0 = len(emu.log_text())
@@ -2491,7 +2491,7 @@ def run_cat11(rel):
             emu.advance(25)
             log1 = emu.log_text()[pos0:]
             if "older version" in log1:
-                raise TortureError(f"11b unexpected older-version toast on silent Area 17/18 migration!")
+                raise TortureError("11b unexpected older-version toast on silent Area 17..20 migration!")
             lab = LT.Lab(emu, [])
             lab.find_settings()
             lab.open_menu()

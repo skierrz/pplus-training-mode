@@ -392,18 +392,17 @@ def run_break_targets(t, aspect):
         snap_menu("stream3-06-btt-menu-fighterswap-16x9", "06-btt-menu-fighterswap-16x9.png")
         lab.tap(["B"])          # Back to Tab 0
         lab.tap(["B"])          # Back to Sidebar
-        lab.tap(stick=LT.DOWN)  # Visuals (8 rows, zero scroll, Display Preset + Scene Visibility)
+        lab.tap(stick=LT.DOWN)  # Visuals (Hitboxes, Scene Visibility, etc.)
         snap_menu("stream3-04-btt-menu-visuals-16x9", "04-btt-menu-visuals-16x9.png")
-        lab.tap(["A"])          # Enter Visuals (cursor 0 = Display Preset)
-        lab.tap(stick=LT.RIGHT) # Default -> Hitboxes (Scene Visibility shows "2 Hidden")
+        lab.tap(["A"])          # Enter Visuals (cursor 0 = Hitboxes)
+        lab.tap(stick=LT.RIGHT) # Off -> P1
         snap_menu("stream3-04b-btt-menu-visuals-hitboxes-16x9", "04b-btt-menu-visuals-hitboxes-16x9.png")
-        lab.tap(stick=LT.LEFT)  # Back to Default
+        lab.tap(stick=LT.LEFT)  # Back to Off
         lab.tap(["B"])          # Back to Sidebar
-        lab.tap(stick=LT.DOWN)  # OSDs (Home Lab parity: Position, Max, Timing Bar, Tech Sparkle, Individual OSDs)
+        lab.tap(stick=LT.DOWN)  # OSDs (Home Lab parity: Position, Max, Timing Bar, Movement FX, Individual OSDs)
         snap_menu("stream3-05-btt-menu-osds-16x9", "05-btt-menu-osds-16x9.png")
         lab.tap(stick=LT.DOWN)  # Preferences
-        lab.tap(["A"])          # Enter Preferences
-        lab.tap(stick=LT.DOWN)  # Menu Style
+        lab.tap(["A"])          # Enter Preferences (cursor 0 = Menu Style)
         lab.tap(stick=LT.RIGHT) # Sidebar -> 4-tab Top Tabs (Targets | Visuals | OSDs | Prefs)
         snap_menu("stream3-07-btt-menu-toptabs-16x9", "07-btt-menu-toptabs-16x9.png")
         lab.tap(stick=LT.LEFT)  # Restore Sidebar

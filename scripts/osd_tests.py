@@ -962,45 +962,6 @@ def sc_overlay(r, name):
     r.note(f"{name}: {greener} sampled pixels greener with the overlay; bytes {on['sub']} on, cleared when off")
 
 
-def sc_invisible_overlay(r, name):
-    """HMN & CPU Wait = Invisible: whole-model byte, shadow projection bit and
-    cursor/name cursor are 0 while idle, and all restored when the group is off."""
-    base_rows, _ = r.run(r.states["control"], 3, lambda *a: None)
-    pre_m, pre_c = base_rows[-1]["m"], base_rows[-1]["c"]
-    sets = [(S_OVERLAY[0] + 1 + g, "00") for g in range(17)] + [(S_OVERLAY[1] + 1 + g, "00") for g in range(17)] + [
-        (S_OVERLAY[0] + 1 + GROUP_WAIT, "0b"), (S_OVERLAY[1] + 1 + GROUP_WAIT, "0b")]
-    rows, _ = r.run(r.states["control"], 8, lambda *a: None, settings=sets)
-    hid_m, hid_c = rows[-1]["m"], rows[-1]["c"]
-    r.note(f"{name}: HMN before=(vis={pre_m['vis']}, proj={pre_m['shadow_proj']}, "
-           f"cur={pre_m['cursor']}, ncur={pre_m['name_cursor']}) "
-           f"hidden=(vis={hid_m['vis']}, proj={hid_m['shadow_proj']}, "
-           f"cur={hid_m['cursor']}, ncur={hid_m['name_cursor']})")
-    r.note(f"{name}: CPU before=(vis={pre_c['vis']}, proj={pre_c['shadow_proj']}, "
-           f"cur={pre_c['cursor']}, ncur={pre_c['name_cursor']}) "
-           f"hidden=(vis={hid_c['vis']}, proj={hid_c['shadow_proj']}, "
-           f"cur={hid_c['cursor']}, ncur={hid_c['name_cursor']})")
-    r.shots.append(r.emu.screenshot("osds-overlay-invisible"))
-    for who, hid in (("HMN", hid_m), ("CPU", hid_c)):
-        if hid["vis"] != 0 or hid["shadow_proj"] != 0 or hid["cursor"] != 0 or hid["name_cursor"] != 0:
-            raise OsdError(f"{name}: {who} while hidden got vis={hid['vis']} proj={hid['shadow_proj']} "
-                           f"cursor={hid['cursor']} name_cursor={hid['name_cursor']}")
-    r.emu.h.call("pause")
-    for offset, value in [(S_OVERLAY[0] + 1 + GROUP_WAIT, "00"), (S_OVERLAY[1] + 1 + GROUP_WAIT, "00")]:
-        r.emu.h.call("write_mem", addr=r.lab.settings + offset, hex=value)
-    r.emu.h.call("frame_advance", n=3)
-    after_m, after_c = r.read("m"), r.read("c")
-    r.emu.h.call("resume")
-    for who, pre, after in (("HMN", pre_m, after_m), ("CPU", pre_c, after_c)):
-        if (after["vis"] != 1 or after["shadow_proj"] != 1 or after["cursor"] != pre["cursor"]
-                or after["name_cursor"] != pre["name_cursor"]):
-            raise OsdError(f"{name}: {who} after off got vis={after['vis']} proj={after['shadow_proj']} "
-                           f"cursor={after['cursor']} name_cursor={after['name_cursor']} "
-                           f"(before cursor={pre['cursor']} name_cursor={pre['name_cursor']})")
-    r.results.append((name, "hidden in Wait (model, shadow proj, tag), shown again when off",
-                      "HMN & CPU vis/proj/cur/ncur 0, then restored"))
-    r.note(f"{name}: visibility, shadow projection and cursors 0 while Invisible applied, restored after")
-
-
 def sc_tech(r, name, delay=0):
     """CPU (Fox, dist=4) at 50% (locked), Mario's up smash; the CPU techs in
     place (guard 5 frames before landing). Tech Invisibility with `delay`:

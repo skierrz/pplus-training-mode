@@ -684,7 +684,7 @@ def sc_stress_swaps(emu):
         p1_now, cpu_now = player_init(emu, 0), player_init(emu, 1)
         ok_p1 = ("p1" not in st) or (p1_now["kind"] == ROSTER_INFO[st["p1"]][0])
         ok_cpu = ("cpu" not in st) or (cpu_now["kind"] == ROSTER_INFO[st["cpu"]][0])
-        ok_step = (f1 > f0 + 10) and (poke is not None and poke[2] == 1) and (of4 is not None and of4[2] == 0) and ok_p1 and ok_cpu
+        ok_step = (f1 > f0 + 10) and (poke is not None and poke[2] == 2) and (of4 is not None and of4[2] == 0) and ok_p1 and ok_cpu
         if not ok_step:
             all_ok = False
             res.note(f"step {i + 1} {st} failed: frames {f0}->{f1} pokemon={poke} of4={of4} p1={p1_now} cpu={cpu_now}")
@@ -694,10 +694,10 @@ def sc_stress_swaps(emu):
     heaps_after = L.heap_table(emu)
     poke_after = heaps_after.get("PokemonResource")
     of4_after = heaps_after.get("OverlayFighter4")
-    # Confirm PokemonResource holds only extra and OverlayFighter4 stays empty after 12 swaps.
-    res.row("PokemonResource holds only extra and OverlayFighter4 empty", "pokemon=1, of4=0",
+    # Confirm PokemonResource holds extra + extra_lab (2 blocks) and OverlayFighter4 stays empty after 12 swaps.
+    res.row("PokemonResource holds extra + extra_lab and OverlayFighter4 empty", "pokemon=2, of4=0",
             f"pokemon={poke_after} of4={of4_after}",
-            poke_after is not None and poke_after[2] == 1 and of4_after is not None and of4_after[2] == 0)
+            poke_after is not None and poke_after[2] == 2 and of4_after is not None and of4_after[2] == 0)
 
     for hname in ("OverlayFighter1", "OverlayFighter2", "Fighter1Resoruce", "Fighter2Resoruce",
                   "Fighter1Instance", "Fighter2Instance", "IteamResource", "Effect"):

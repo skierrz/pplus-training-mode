@@ -337,9 +337,9 @@ def sc_boot_menu(t):
     t.ensure_skill_drills_open()
     e.advance(10)
 
-    # Walk all 7 Tech & Arcade rows (0..6) and back to 0 (L-Cancel).
-    DT.go_to_row(e, 6)
-    t.check(DT.last_row(e) == 6, "boot-tech-arcade-7-rows", f"reached row {DT.last_row(e)} on Tech & Arcade")
+    # Walk all 9 Tech & Arcade rows (0..8) and back to 0 (L-Cancel).
+    DT.go_to_row(e, 8)
+    t.check(DT.last_row(e) == 8, "boot-tech-arcade-9-rows", f"reached row {DT.last_row(e)} on Tech & Arcade")
     DT.go_to_row(e, 0)
     e.advance(10)
     t.snap("boot-skill-drills-16x9")
@@ -748,11 +748,11 @@ def sc_challenges_hud(t):
         e.h.call("resume")
         nav.finish_training(e)
 
-    # 1. Boot Menu Tech & Arcade (7 rows) & Scenarios row 9 (Crouch Cancelling) in 16:9.
+    # 1. Boot Menu Tech & Arcade (9 rows) & Scenarios row 9 (Crouch Cancelling) in 16:9.
     LT.set_aspect(e, "16:9", lambda _m: None)
     t.ensure_page_open("Tech & Arcade")
-    DT.go_to_row(e, 6)
-    t.check(DT.last_row(e) == 6, "boot-tech-arcade-7-rows", f"reached row {DT.last_row(e)} on Tech & Arcade")
+    DT.go_to_row(e, 8)
+    t.check(DT.last_row(e) == 8, "boot-tech-arcade-9-rows", f"reached row {DT.last_row(e)} on Tech & Arcade")
     e.advance(8)
     t.snap("boot-minigames-tech-16x9")
 
@@ -770,7 +770,7 @@ def sc_challenges_hud(t):
     LT.set_aspect(e, "4:3", lambda _m: None)
     run_hover_float("4:3")
     t.ensure_page_open("Tech & Arcade")
-    DT.go_to_row(e, 6)
+    DT.go_to_row(e, 8)
     e.advance(8)
     t.snap("boot-minigames-tech-4x3")
     t.ensure_page_open("Scenarios")
