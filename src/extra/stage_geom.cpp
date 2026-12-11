@@ -654,6 +654,10 @@ namespace extra {
                 Vec2f p2(x, y);
                 gm->relocate(&p2, 0);
                 gm->setShapeSafePos(&p2, 0);
+                if (!gm->isNull())
+                {
+                    gm->selectCliffHangData(0, 0);
+                }
             }
         }
         if (!effFalling)
