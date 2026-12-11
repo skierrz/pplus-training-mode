@@ -34,6 +34,8 @@ namespace extra {
     int attackEditorResetMove(u16 subId);
     int attackEditorResetAll();
     u16 attackEditorDirtyCount();
+    u16 attackEditorMoveDirtyCount(u16 subId);
+    bool attackEditorFieldDirty(const HitboxRef& ref, AtkField field);
 
     // Headless [ATKDIFF] formatter and OSReport logger.
     int attackEditorFormatDiff(const char* fighterName, char* out, int outSize);

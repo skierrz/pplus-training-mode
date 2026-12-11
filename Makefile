@@ -154,7 +154,7 @@ MENU_BUDGET ?= 143360
 # are on. Mode-family Slot-2 modules co-locate after extra and unload strictly LIFO.
 EXTRA_BUDGET        ?= 335872
 EXTRA_REPLAY_BUDGET ?= 73728
-EXTRA_LAB_BUDGET    ?= 229376
+EXTRA_LAB_BUDGET    ?= 294912
 EXTRA_SCEN_BUDGET   ?= 311296
 EXTRA_DRILLS_BUDGET ?= 262144
 # Peak split-stream relocation tail buffer during OSLinkFixed (current peak is
@@ -209,7 +209,9 @@ EXTRA2_SHARED_CORE_SRCS := src/extra/combo_trainer.cpp src/extra/credits_modal.c
 EXTRA2_CHAR_LAB_SRCS    := src/extra/character_rng.cpp src/extra/fighter_mechanics.cpp \
                            src/extra/olimar_lab.cpp src/extra/wolf_flash.cpp
 EXTRA2_CURATED_SRCS     := src/extra/curated_isolation.cpp src/extra/curated_menu.cpp
-EXTRA2_LAB_CORE_SRCS    := src/extra/lab_tools.cpp src/extra/tms_streamer.cpp
+EXTRA2_LAB_CORE_SRCS    := src/extra/attack_editor.cpp src/extra/lab_tools.cpp \
+                           src/extra/move_framedata.cpp src/extra/study_tools.cpp \
+                           src/extra/tms_streamer.cpp
 EXTRA2_SCEN_CORE_SRCS   := src/extra/scenario_presets.cpp
 EXTRA2_DRILLS_CORE_SRCS := src/extra/break_targets.cpp src/extra/drill_hud.cpp \
                            src/extra/drill_practice_driver.cpp src/extra/item_training.cpp

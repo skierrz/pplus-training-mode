@@ -347,6 +347,9 @@ namespace storage {
         buf = NULL;
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     u8* allocWriteBuffer(u32 bytes)
     {
         u32 need = padded(bytes);
@@ -360,6 +363,9 @@ namespace storage {
         return static_cast<u8*>(game::allocNetworkReserve(need, game::kCostumeReserve, true));
 #endif
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     void freeWriteBuffer(u8*& buf, int result)
     {

@@ -262,7 +262,7 @@ namespace extra {
 
     // Stale-move queue multiplier from 9-bit queue occupancy mask.
     // Bit i (0..8) indicates move presence in slot i+1 (0 = most recent).
-    inline float kbStaleQueueMult(u16 queueMask)
+    static inline float kbStaleQueueMult(u16 queueMask)
     {
         static const float kPenalties[kKbStaleSlots] = {
             0.09f, 0.08f, 0.07f, 0.06f, 0.05f, 0.04f, 0.03f, 0.02f, 0.01f
@@ -898,7 +898,7 @@ namespace extra {
         return sc;
     }
 
-    inline void kbSolveDiExtremeFromLaunchOut(const KbLaunchResult& launch, const KbHitboxParams& hit,
+    static inline void kbSolveDiExtremeFromLaunchOut(const KbLaunchResult& launch, const KbHitboxParams& hit,
                                               const KbDefenderParams& def, const KbBlastZones& bz,
                                               bool maximize, int sdiPulses, KbDiSolveResult& res)
     {

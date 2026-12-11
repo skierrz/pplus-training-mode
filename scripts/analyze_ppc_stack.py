@@ -250,7 +250,7 @@ KNOWN_DISPATCH_EDGES = (
         ("main", "extraFighterTechName__Q22tm4mainFv",
          m, "techTrackerHumanFighterLabel__Q22tm5extraFv", "trainHooks.fighterTechName"),
         ("main", "extraCredits__Q22tm4mainFUlPCQ32tm4main7MenuPad",
-         m, "creditsModalHook__Q22tm5extraFUlPCQ32tm4main7MenuPad", "trainHooks.creditsHook"),
+         m, "onCreditsModal__Q22tm6extra2FUlPCQ32tm4main7MenuPad", "trainHooks.creditsHook"),
         ("main", "extraLabMenuStep__Q22tm4mainFib",
          m, "stepMenuHook__Q32tm3lab6detailFib", "trainHooks.labMenuStep"),
     )],
