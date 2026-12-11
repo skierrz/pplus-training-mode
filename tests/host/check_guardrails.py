@@ -140,6 +140,7 @@ def check_elf_stacks(errors, build_dir="build", require_elfs=False):
         ("extra_lab", f"{build_dir}/extra_lab/TrainingModeExtraLab.elf", 1024),
         ("extra_scen", f"{build_dir}/extra_scen/TrainingModeExtraScen.elf", 1024),
         ("extra_drills", f"{build_dir}/extra_drills/TrainingModeExtraDrills.elf", 1024),
+        ("extra_char", f"{build_dir}/extra_char/TrainingModeExtraChar.elf", 1024),
     ]
     checked = 0
     for mod, rel_elf, limit in specs:
@@ -459,6 +460,7 @@ def check_elf_weak_locals(errors, build_dir="build", require_elfs=False):
         ("extra_lab", f"{build_dir}/extra_lab/TrainingModeExtraLab.elf"),
         ("extra_scen", f"{build_dir}/extra_scen/TrainingModeExtraScen.elf"),
         ("extra_drills", f"{build_dir}/extra_drills/TrainingModeExtraDrills.elf"),
+        ("extra_char", f"{build_dir}/extra_char/TrainingModeExtraChar.elf"),
     )
     for mod, rel_elf in specs:
         path = os.path.join(ROOT, rel_elf)
@@ -526,6 +528,7 @@ def check_ppc_broadway_elf_hygiene(errors, build_dir="build", require_elfs=False
         ("extra_lab", f"{build_dir}/extra_lab/TrainingModeExtraLab.elf", 16),
         ("extra_scen", f"{build_dir}/extra_scen/TrainingModeExtraScen.elf", 16),
         ("extra_drills", f"{build_dir}/extra_drills/TrainingModeExtraDrills.elf", 16),
+        ("extra_char", f"{build_dir}/extra_char/TrainingModeExtraChar.elf", 16),
     )
     allowed_relocs = {1, 4, 5, 6, 10}
     kept_reloc_secs = {".init", ".text", ".ctors", ".dtors", ".rodata", ".data"}

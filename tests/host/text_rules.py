@@ -102,7 +102,6 @@ NOT_DRAWN_FILES = [
     (r"extra/fighter_tech_overlay\.cpp$", "telemetry log line only; 0 live HUD text drawn"),
     (r"extra/attack_editor(_core\.h|\.cpp)$", "headless [ATKDIFF] formatter and backend"),
     (r"extra/brep_player\.cpp$", "brep chunk tags, FA mode strings, and log lines"),
-    (r"extra/drill_lucario_asc_core\.h$", "pure backend ASC grade formatter"),
     (r"main/module\.cpp$", "logging format wrapper"),
     (r"main/extra\.cpp$", "log strings and fallback refusal reasons"),
 ]
@@ -153,6 +152,29 @@ NUMBERS = {
     ("psa_inspector_core.h", "w%.1f"): ["99.9"],
     ("psa_inspector_core.h", "a%.1f"): ["99.9"],
     ("psa_inspector_core.h", "%02X:%02X"): ["FF", "FF"],
+    ("char_drill_common_core.h", "%u (Best %u)"): ["99", "99"],
+    ("char_drill_pkt2_core.h", "%+d Short"): ["+180"],
+    ("char_drill_pkt2_core.h", "%+d Clean"): ["+14"],
+    ("char_drill_pkt2_core.h", "%+d High"): ["+180"],
+    ("char_drill_pkt2_core.h", "%+d Low"): ["-180"],
+    ("char_drill_bomb_recovery_core.h", "%d%% (x%u)"): ["90", "16"],
+    ("char_drill_ic_handoff_core.h", "Edge (%du)"): ["30"],
+    ("char_drill_ic_handoff_core.h", "Center (%du)"): ["120"],
+    ("char_drill_ic_handoff_core.h", "%u (%uf KO!)"): ["99", "48"],
+    ("char_drill_ic_handoff_core.h", "%u (%uf Gap)"): ["99", "48"],
+    ("char_drill_ic_handoff_core.h", "%u Regrabs"): ["99"],
+    ("char_drill_yoshi_armor_core.h", "%s F%d Hit!"): ["Bair", "42"],
+    ("char_drill_yoshi_armor_core.h", "%s F%d Miss"): ["Bair", "42"],
+    ("char_drill_luigi_misfire_core.h", "%df (%u%%)"): ["99", "27"],
+    ("char_drill_luigi_misfire_core.h", "Decoy (%u/7)"): ["6"],
+    ("char_drill_luigi_misfire_core.h", "Missed (%u%%)"): ["27"],
+    ("char_training.cpp", "x%u (%u/6)"): ["9", "6"],
+    ("char_training.cpp", "Decay %u/6"): ["6"],
+    ("char_training.cpp", "%u Hit +%d%%"): ["20", "180"],
+    ("char_training.cpp", "%s (Full)"): ["Down"],
+    ("char_training.cpp", "%s (%u%%)"): ["Down", "99"],
+    ("char_training.cpp", "%+df Adv"): ["+30"],
+    ("char_training.cpp", "Hold %df"): ["15"],
     ("drill_hud_core.h", "%+df"): ["+31"],
     ("drill_hud_core.h", "%d / %u"): ["20", "20"],
     ("drill_hud_core.h", "Frame %d/7"): ["7"],
@@ -272,6 +294,8 @@ NUMBERS = {
     ("scenario_presets_core.inl", "-%df Hitstun"): ["99"],
     ("scenario_presets_core.inl", "+%uf Late"): ["99"],
     ("scenario_presets.cpp", "Edge Dist: %du"): ["14"],
+    ("drill_lucario_asc_core.h", "Late (+%df)"): ["15"],
+    ("drill_lucario_asc_core.h", "Early (-%df)"): ["15"],
 }
 
 
@@ -741,6 +765,50 @@ FILE_RULES = {
              emit=lambda c, l: [
                  c.item("squeeze", l, part, scale_for_cap(8.0), 0, 500.0, 0.0)
                  for part in l.text.split("\0") if part.strip()]),
+    ],
+    "extra/char_drill_common_core.h": [
+        _take_rule(lambda l: l.text == ""),
+        _squeeze_rule(lambda l: l.name == "snprintf" and l.arg == 2, 12.0, 102.0, buf=32.0, expand=2),
+        Rule(lambda l: l.var == "kTable",
+             emit=lambda c, l: c.item("squeeze", l, l.text, scale_for_cap(14.0), 1, 210.0, 0.0)),
+    ],
+    "extra/char_drill_pkt2_core.h": [
+        _squeeze_rule(lambda l: l.name == "snprintf" and l.arg == 2, 12.0, 102.0, buf=32.0, expand=2),
+        _squeeze_rule(lambda l: l.name == "charDrillPanelSetRow", 8.5, 102.0, buf=20.0),
+    ],
+    "extra/char_drill_bomb_recovery_core.h": [
+        _squeeze_rule(lambda l: l.name == "snprintf" and l.arg == 2, 12.0, 102.0, buf=32.0, expand=2),
+        _squeeze_rule(lambda l: l.name == "charDrillPanelSetRow", 8.5, 102.0, buf=20.0),
+    ],
+    "extra/char_drill_ic_handoff_core.h": [
+        _squeeze_rule(lambda l: l.name == "snprintf" and l.arg == 2, 12.0, 102.0, buf=32.0, expand=2),
+        _squeeze_rule(lambda l: l.name == "charDrillPanelSetRow", 8.5, 102.0, buf=20.0),
+    ],
+    "extra/char_drill_yoshi_armor_core.h": [
+        _take_rule(lambda l: l.func == "yoshiAerialLabel"),
+        _squeeze_rule(lambda l: l.name == "snprintf" and l.arg == 2, 12.0, 102.0, buf=32.0, expand=2),
+        _squeeze_rule(lambda l: l.name == "charDrillPanelSetRow", 8.5, 102.0, buf=20.0),
+    ],
+    "extra/drill_lucario_asc_core.h": [
+        _squeeze_rule(lambda l: l.name == "snprintf" and l.arg == 2, 12.0, 102.0, buf=24.0, expand=2),
+    ],
+    "extra/char_drill_luigi_misfire_core.h": [
+        _squeeze_rule(lambda l: l.name == "snprintf" and l.arg == 2, 12.0, 102.0, buf=32.0, expand=2),
+        _squeeze_rule(lambda l: l.name == "charDrillPanelSetRow", 8.5, 102.0, buf=20.0),
+    ],
+    "extra/char_training.cpp": [
+        Rule(lambda l: l.func == "customCharDesc",
+             emit=lambda c, l: c.item("squeeze", l, l.text, scale_for_cap(8.5), 0, 536.0, 0.0)),
+        Rule(lambda l: l.var and l.var.startswith("k") and l.var.endswith("Labels"), kind="menu-value"),
+        Rule(lambda l: l.name == "setChoiceOpt", kind="menu-row"),
+        Rule(lambda l: l.func == "populateCharMenu" and l.stmt.endswith("tab ="),
+             emit=lambda c, l: c.item("squeeze", l, l.text, scale_for_cap(11.0), 1, 104.0, 0.0)),
+        Rule(lambda l: l.func == "populateCharMenu",
+             emit=lambda c, l: c.item("squeeze", l, l.text, scale_for_cap(14.0), 1, 210.0, 0.0)),
+        _take_rule(lambda l: l.var == "kAng"),
+        _squeeze_rule(lambda l: l.name == "snprintf" and l.arg == 2, 12.0, 102.0, buf=32.0, expand=2),
+        _squeeze_rule(lambda l: l.name == "charDrillPanelSetRow", 8.5, 102.0, buf=20.0),
+        _squeeze_rule(lambda l: l.name != "storage::notice", 12.0, 102.0),
     ],
     "extra/slideoff_grab_eval.h": [
         Rule(lambda l: True, kind="osd", buf=24.0),

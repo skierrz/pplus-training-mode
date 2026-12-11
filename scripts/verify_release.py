@@ -37,7 +37,7 @@ RE_STUB = re.compile(
     re.M,
 )
 RE_MOD = re.compile(
-    r"^size\s+(match|menu|extra_replay|extra_lab|extra_scen|extra_drills|extra)\s+module\s+\d+\s+bytes,\s+fixSize\s+0x[0-9a-fA-F]+\s+\+\s+\.bss\s+0x[0-9a-fA-F]+:\s+"
+    r"^size\s+(match|menu|extra_replay|extra_lab|extra_scen|extra_drills|extra_char|extra)\s+module\s+\d+\s+bytes,\s+fixSize\s+0x[0-9a-fA-F]+\s+\+\s+\.bss\s+0x[0-9a-fA-F]+:\s+"
     r"(\d+)\s+bytes loaded(?:,\s+budget\s+(\d+))?",
     re.M,
 )
@@ -61,6 +61,7 @@ RELEASE_PROBE_MAGICS = {
     0x544D4344: "TMCD",
     0x544D4354: "TMCT",
     0x544D4355: "TMCU",
+    0x544D4358: "TMCX",
     0x544D4448: "TMDH",
     0x544D4450: "TMDP",
     0x544D4653: "TMFS",
@@ -200,7 +201,7 @@ def check_builds(make_cmd, env, args):
             errors.append(f"make exit {rc}")
         if warnings:
             errors.append(f"{len(warnings)} warning(s)")
-        for mod in ("stub", "match", "menu", "extra", "extra_replay", "extra_lab", "extra_scen", "extra_drills", "temp"):
+        for mod in ("stub", "match", "menu", "extra", "extra_replay", "extra_lab", "extra_scen", "extra_drills", "extra_char", "temp"):
             if mod not in sizes:
                 errors.append(f"missing {mod} size")
                 continue
@@ -391,6 +392,7 @@ def check_telemetry_scrub_selftest():
         ("extra_lab", os.path.join(REPO_ROOT, "build", "extra_lab", "TrainingModeExtraLab.elf")),
         ("extra_scen", os.path.join(REPO_ROOT, "build", "extra_scen", "TrainingModeExtraScen.elf")),
         ("extra_drills", os.path.join(REPO_ROOT, "build", "extra_drills", "TrainingModeExtraDrills.elf")),
+        ("extra_char", os.path.join(REPO_ROOT, "build", "extra_char", "TrainingModeExtraChar.elf")),
     )
     counts = {}
     missing = []
@@ -421,7 +423,7 @@ def check_release_binary():
             hits.append(f"{label} ({m.group(0).decode('ascii', errors='replace')[:48]})")
     elf_globs = [
         os.path.join(REPO_ROOT, "build", "release", sub, "*.elf")
-        for sub in ("stub", "main", "menu", "extra", "extra_replay", "extra_lab", "extra_scen", "extra_drills")
+        for sub in ("stub", "main", "menu", "extra", "extra_replay", "extra_lab", "extra_scen", "extra_drills", "extra_char")
     ]
     scanned_elfs = 0
     for g in elf_globs:
@@ -429,8 +431,8 @@ def check_release_binary():
             scanned_elfs += 1
             hits.extend(_scan_elf_telemetry_leaks(elf_p))
     info = (rel_relpath, len(raw), sha256_file(rel_abs))
-    if scanned_elfs != 8:
-        return False, ("release binary scrub", "FAIL", f"expected 8 release ELFs, scanned {scanned_elfs}"), info
+    if scanned_elfs != 9:
+        return False, ("release binary scrub", "FAIL", f"expected 9 release ELFs, scanned {scanned_elfs}"), info
     if hits:
         return False, ("release binary scrub", "FAIL", f"{len(hits)} leak(s): " + "; ".join(hits[:4])), info
     return (

@@ -277,7 +277,7 @@ TEST(lucario_asc, ra_bit_35_held_b_trap_blocks_cancel_and_recovers)
     CHECK((st.last.flags & kAscFlagHeldBTrap) != 0u);
     char gbuf[32];
     ascFormatGrade(st.last, gbuf, sizeof(gbuf));
-    CHECK_STR("Early (Held B)", gbuf);
+    CHECK_STR("Held B", gbuf);
 
     // Recovery: releasing and re-pressing B before window expires still grades Perfect 1f!
     in = makeAscIn(f++, game::kStatusAttack, 0x048);
@@ -315,7 +315,7 @@ TEST(lucario_asc, full_sphere_double_b_shoot_and_overcharge_dropped)
     CHECK_EQ(kAscGradeDropped, st.last.grade);
     CHECK((st.last.flags & kAscFlagFullSphere) != 0u);
     ascFormatGrade(st.last, gbuf, sizeof(gbuf));
-    CHECK_STR("Dropped (Full)", gbuf);
+    CHECK_STR("Full Sphere", gbuf);
 
     // 2. Non-full sphere with fresh B press during 0x112 -> 0x119 -> Dropped (Shoot).
     in = makeAscIn(f++, game::kStatusAttackS4, 0x058);
@@ -334,7 +334,7 @@ TEST(lucario_asc, full_sphere_double_b_shoot_and_overcharge_dropped)
     CHECK_EQ(kAscGradeDropped, st.last.grade);
     CHECK((st.last.flags & kAscFlagDoubleBShoot) != 0u);
     ascFormatGrade(st.last, gbuf, sizeof(gbuf));
-    CHECK_STR("Dropped (Shoot)", gbuf);
+    CHECK_STR("Shot Sphere", gbuf);
 
     // 3. Overcharge >= 15f in 0x117 -> Dropped + kAscFlagOvercharged.
     in = makeAscIn(f++, game::kStatusAttackAir, 0x062);
