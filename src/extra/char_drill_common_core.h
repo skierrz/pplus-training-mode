@@ -16,18 +16,28 @@ namespace tm {
 namespace extra {
     // Verified Project+ 3.2.1b fighter kind IDs (ft/ft_entry.h, CloneEngine.asm).
     enum CharDrillFtKind {
+        kCdFtMario = 0x00,
         kCdFtLink = 0x02,
         kCdFtYoshi = 0x04,
+        kCdFtFox = 0x06,
         kCdFtLuigi = 0x08,
         kCdFtNess = 0x0A,
+        kCdFtBowser = 0x0B,
         kCdFtPopo = 0x0F,
         kCdFtNana = 0x10,
+        kCdFtGnw = 0x12,
+        kCdFtFalco = 0x13,
+        kCdFtGanondorf = 0x14,
+        kCdFtZss = 0x18,
         kCdFtOlimar = 0x19,
         kCdFtLucas = 0x1A,
+        kCdFtIvysaur = 0x1F,
         kCdFtLucario = 0x21,
         kCdFtToonLink = 0x29,
         kCdFtWolf = 0x2C,
+        kCdFtKnuckles = 0x2D,
         kCdFtSnake = 0x2E,
+        kCdFtGigaBowser = 0x30,
         kCdFtNone = 0xFF
     };
 
@@ -40,19 +50,28 @@ namespace extra {
         kCharArchE4 = 4  // Stateful Resource, Hidden-RNG & Companion
     };
 
-    // All 9 Wave 1 Character Training drills across 11 eligible fighters.
+    // All 18 Wave 1 + Wave 2 Character Training drills across 21 eligible fighters.
     enum CharDrillId {
         kCharDrillNone = 0,
-        kCharDrillSnakeC4 = 1,      // Snake (0x2E), E1
-        kCharDrillOlimarPikmin = 2, // Olimar (0x19), E4
-        kCharDrillWolfFlash = 3,    // Wolf (0x2C), E2
-        kCharDrillLucarioAsc = 4,   // Lucario (0x21), E4
-        kCharDrillLuigiMisfire = 5, // Luigi (0x08), E4
-        kCharDrillIcHandoff = 6,    // Ice Climbers (0x0F / 0x10), E4
-        kCharDrillBombRecovery = 7, // Link (0x02) & Toon Link (0x29), E1
-        kCharDrillPkt2Recovery = 8, // Ness (0x0A) & Lucas (0x1A), E1
-        kCharDrillYoshiArmor = 9,   // Yoshi (0x04), E3
-        kCharDrillCount = 10
+        kCharDrillSnakeC4 = 1,          // Snake (0x2E), E1
+        kCharDrillOlimarPikmin = 2,     // Olimar (0x19), E4
+        kCharDrillWolfFlash = 3,        // Wolf (0x2C), E2
+        kCharDrillLucarioAsc = 4,       // Lucario (0x21), E4
+        kCharDrillLuigiMisfire = 5,     // Luigi (0x08), E4
+        kCharDrillIcHandoff = 6,        // Ice Climbers (0x0F / 0x10), E4
+        kCharDrillBombRecovery = 7,     // Link (0x02) & Toon Link (0x29), E1
+        kCharDrillPkt2Recovery = 8,     // Ness (0x0A) & Lucas (0x1A), E1
+        kCharDrillYoshiArmor = 9,       // Yoshi (0x04), E3
+        kCharDrillSpacieShorten = 10,   // Fox (0x06) & Falco (0x13), E2
+        kCharDrillTetherSurvival = 11,  // ZSS (0x18) & Ivysaur (0x1F), E1
+        kCharDrillBowserArmor = 12,     // Bowser (0x0B) & Giga Bowser (0x30), E3
+        kCharDrillGanonReflect = 13,    // Ganondorf (0x14), E3
+        kCharDrillGnwBucketBrake = 14,  // Mr. Game & Watch (0x12), E3
+        kCharDrillGnwJudge = 15,        // Mr. Game & Watch (0x12), E4
+        kCharDrillMarioWallJump = 16,   // Mario (0x00), E1
+        kCharDrillKnucklesClimb = 17,   // Knuckles (0x2D), E1
+        kCharDrillIcBelay = 18,         // Ice Climbers (0x0F / 0x10), E1
+        kCharDrillCount = 19
     };
 
     // Explicit finite rep state machine shared by all Character Training cores.
@@ -145,6 +164,8 @@ namespace extra {
     {
         switch (ftKind)
         {
+        case kCdFtMario:
+            return kCharDrillMarioWallJump;
         case kCdFtSnake:
             return kCharDrillSnakeC4;
         case kCdFtOlimar:
@@ -166,9 +187,71 @@ namespace extra {
             return kCharDrillPkt2Recovery;
         case kCdFtYoshi:
             return kCharDrillYoshiArmor;
+        case kCdFtFox:
+        case kCdFtFalco:
+            return kCharDrillSpacieShorten;
+        case kCdFtZss:
+        case kCdFtIvysaur:
+            return kCharDrillTetherSurvival;
+        case kCdFtBowser:
+        case kCdFtGigaBowser:
+            return kCharDrillBowserArmor;
+        case kCdFtGanondorf:
+            return kCharDrillGanonReflect;
+        case kCdFtGnw:
+            return kCharDrillGnwBucketBrake;
+        case kCdFtKnuckles:
+            return kCharDrillKnucklesClimb;
         default:
             return kCharDrillNone;
         }
+    }
+
+    static inline CharDrillId charDrillForFighter(int ftKind)
+    {
+        return charDrillDefaultForFighter(ftKind);
+    }
+
+    static inline u8 charDrillCountForFighter(int ftKind)
+    {
+        if (ftKind == kCdFtGnw || ftKind == kCdFtPopo || ftKind == kCdFtNana)
+        {
+            return 2u;
+        }
+        return charDrillDefaultForFighter(ftKind) != kCharDrillNone ? 1u : 0u;
+    }
+
+    static inline CharDrillId charDrillForFighterVariant(int ftKind, u8 variant)
+    {
+        if (variant == 1u)
+        {
+            if (ftKind == kCdFtGnw)
+            {
+                return kCharDrillGnwJudge;
+            }
+            if (ftKind == kCdFtPopo || ftKind == kCdFtNana)
+            {
+                return kCharDrillIcBelay;
+            }
+        }
+        return charDrillDefaultForFighter(ftKind);
+    }
+
+    static inline CharDrillId charDrillAlternateForFighter(int ftKind, u8 currentDrill)
+    {
+        if (ftKind == kCdFtGnw)
+        {
+            return currentDrill == static_cast<u8>(kCharDrillGnwBucketBrake)
+                       ? kCharDrillGnwJudge
+                       : kCharDrillGnwBucketBrake;
+        }
+        if (ftKind == kCdFtPopo || ftKind == kCdFtNana)
+        {
+            return currentDrill == static_cast<u8>(kCharDrillIcHandoff)
+                       ? kCharDrillIcBelay
+                       : kCharDrillIcHandoff;
+        }
+        return charDrillDefaultForFighter(ftKind);
     }
 
     static inline bool charDrillEligibleFtKind(int ftKind)
@@ -179,16 +262,25 @@ namespace extra {
     static inline const CharDrillMeta& charDrillMeta(CharDrillId id)
     {
         static const CharDrillMeta kTable[kCharDrillCount] = {
-            {kCharDrillNone,         kCharArchNone, 0u, 0u, kCdFtNone,    kCdFtNone,     {0u, 0u}, ""},
-            {kCharDrillSnakeC4,      kCharArchE1,   0u, 1u, kCdFtSnake,   kCdFtNone,     {0u, 0u}, "Snake C4 Recovery"},
-            {kCharDrillOlimarPikmin, kCharArchE4,   1u, 1u, kCdFtOlimar,  kCdFtNone,     {0u, 0u}, "Pikmin Lab"},
-            {kCharDrillWolfFlash,    kCharArchE2,   1u, 1u, kCdFtWolf,    kCdFtNone,     {0u, 0u}, "Wolf Flash"},
-            {kCharDrillLucarioAsc,   kCharArchE4,   1u, 1u, kCdFtLucario, kCdFtNone,     {0u, 0u}, "Aura Sphere Lab"},
-            {kCharDrillLuigiMisfire, kCharArchE4,   0u, 1u, kCdFtLuigi,   kCdFtNone,     {0u, 0u}, "Misfire Store"},
-            {kCharDrillIcHandoff,    kCharArchE4,   1u, 1u, kCdFtPopo,    kCdFtNana,     {0u, 0u}, "Handoff Loop"},
-            {kCharDrillBombRecovery, kCharArchE1,   0u, 1u, kCdFtLink,    kCdFtToonLink, {0u, 0u}, "Bomb Recovery"},
-            {kCharDrillPkt2Recovery, kCharArchE1,   0u, 1u, kCdFtNess,    kCdFtLucas,    {0u, 0u}, "PKT2 Recovery"},
-            {kCharDrillYoshiArmor,   kCharArchE3,   1u, 1u, kCdFtYoshi,   kCdFtNone,     {0u, 0u}, "DJ Armor Counter"}
+            {kCharDrillNone,           kCharArchNone, 0u, 0u, kCdFtNone,      kCdFtNone,       {0u, 0u}, ""},
+            {kCharDrillSnakeC4,        kCharArchE1,   0u, 1u, kCdFtSnake,     kCdFtNone,       {0u, 0u}, "Snake C4 Recovery"},
+            {kCharDrillOlimarPikmin,   kCharArchE4,   1u, 1u, kCdFtOlimar,    kCdFtNone,       {0u, 0u}, "Pikmin Lab"},
+            {kCharDrillWolfFlash,      kCharArchE2,   1u, 1u, kCdFtWolf,      kCdFtNone,       {0u, 0u}, "Wolf Flash"},
+            {kCharDrillLucarioAsc,     kCharArchE4,   1u, 1u, kCdFtLucario,   kCdFtNone,       {0u, 0u}, "Aura Sphere Lab"},
+            {kCharDrillLuigiMisfire,   kCharArchE4,   0u, 1u, kCdFtLuigi,     kCdFtNone,       {0u, 0u}, "Misfire Store"},
+            {kCharDrillIcHandoff,      kCharArchE4,   1u, 1u, kCdFtPopo,      kCdFtNana,       {0u, 0u}, "Handoff Loop"},
+            {kCharDrillBombRecovery,   kCharArchE1,   0u, 1u, kCdFtLink,      kCdFtToonLink,   {0u, 0u}, "Bomb Recovery"},
+            {kCharDrillPkt2Recovery,   kCharArchE1,   0u, 1u, kCdFtNess,      kCdFtLucas,      {0u, 0u}, "PKT2 Recovery"},
+            {kCharDrillYoshiArmor,     kCharArchE3,   1u, 1u, kCdFtYoshi,     kCdFtNone,       {0u, 0u}, "DJ Armor Counter"},
+            {kCharDrillSpacieShorten,  kCharArchE2,   0u, 1u, kCdFtFox,       kCdFtFalco,      {0u, 0u}, "Side-B Shorten"},
+            {kCharDrillTetherSurvival, kCharArchE1,   1u, 1u, kCdFtZss,       kCdFtIvysaur,    {0u, 0u}, "Tether Survival"},
+            {kCharDrillBowserArmor,    kCharArchE3,   1u, 1u, kCdFtBowser,    kCdFtGigaBowser, {0u, 0u}, "Heavy Armor"},
+            {kCharDrillGanonReflect,   kCharArchE3,   1u, 1u, kCdFtGanondorf, kCdFtNone,       {0u, 0u}, "Volley Reflect"},
+            {kCharDrillGnwBucketBrake, kCharArchE3,   1u, 1u, kCdFtGnw,       kCdFtNone,       {0u, 0u}, "Bucket Brake"},
+            {kCharDrillGnwJudge,       kCharArchE4,   1u, 1u, kCdFtGnw,       kCdFtNone,       {0u, 0u}, "Judge Parity"},
+            {kCharDrillMarioWallJump,  kCharArchE1,   0u, 1u, kCdFtMario,     kCdFtNone,       {0u, 0u}, "Up-B Wall Jump"},
+            {kCharDrillKnucklesClimb,  kCharArchE1,   0u, 1u, kCdFtKnuckles,  kCdFtNone,       {0u, 0u}, "Wall Climb"},
+            {kCharDrillIcBelay,        kCharArchE1,   0u, 1u, kCdFtPopo,      kCdFtNana,       {0u, 0u}, "Belay Recovery"}
         };
         int idx = static_cast<int>(id);
         if (idx < 0 || idx >= kCharDrillCount)
