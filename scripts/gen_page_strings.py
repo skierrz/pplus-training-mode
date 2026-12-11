@@ -1029,17 +1029,17 @@ def _emit_stage_cast(
     rows = arrays["kRows"]
     total = len(rows)
 
-    # Split into head (non-cast), cast choice rows, and tail (e.g. Olimar menu).
+    # Split into head (non-cast), cast choice/toggle rows, and tail (e.g. Olimar menu).
     cast_start = 0
     while cast_start < total and not (
-        rows[cast_start].kind == "kKindChoice"
+        rows[cast_start].kind in ("kKindChoice", "kKindToggle")
         and rows[cast_start].flags == "kFlagHideWhenDisabled"
         and rows[cast_start].on_change in ("main::extraStageOptionsChanged", "main::extraCharacterRng")
     ):
         cast_start += 1
     cast_end = cast_start
     while cast_end < total and (
-        rows[cast_end].kind == "kKindChoice"
+        rows[cast_end].kind in ("kKindChoice", "kKindToggle")
         and rows[cast_end].flags == "kFlagHideWhenDisabled"
         and rows[cast_end].on_change in ("main::extraStageOptionsChanged", "main::extraCharacterRng")
         and rows[cast_end].default == "0"
@@ -1063,18 +1063,21 @@ def _emit_stage_cast(
     cast_gates: list[str] = []
     cast_specs: list[tuple[str, str, int, int, int]] = []
     for r in cast_rows:
+        if r.enabled not in cast_gates:
+            cast_gates.append(r.enabled)
+        is_stage = 1 if r.on_change == "main::extraStageOptionsChanged" else 0
+        if r.kind == "kKindToggle":
+            cast_specs.append((r.offset, "2", 0xFF, cast_gates.index(r.enabled), is_stage))
+            continue
         tbl = local_labels.get(r.data)
         if tbl is None:
             raise ValueError(f"stage_cast.cpp: unknown label table {r.data!r} on row {r.name!r}")
         ps = f"kPs_{tbl.ps_sym}"
         if ps not in cast_lbls:
             cast_lbls.append(ps)
-        if r.enabled not in cast_gates:
-            cast_gates.append(r.enabled)
         # r.hi is "COUNT - 1"
         m_cnt = re.match(r"^(.+?)\s*-\s*1$", r.hi)
         count_expr = m_cnt.group(1).strip() if m_cnt else f"({r.hi}) + 1"
-        is_stage = 1 if r.on_change == "main::extraStageOptionsChanged" else 0
         cast_specs.append((r.offset, count_expr, cast_lbls.index(ps), cast_gates.index(r.enabled), is_stage))
 
     lines = [
@@ -1119,14 +1122,15 @@ def _emit_stage_cast(
         "        {",
         "            const CastRowSpec& sp = kCastSpecs[i];",
         f"            Option& o = buf[{len(head_rows)} + i];",
-        "            o.kind = kKindChoice;",
+        "            const bool isToggle = (sp.labelIdx == 0xFFu);",
+        "            o.kind = isToggle ? kKindToggle : kKindChoice;",
         "            o.flags = kFlagHideWhenDisabled;",
         "            o.offset = sp.offset;",
-        "            o.min = TM_CHOICE_LO;",
+        "            o.min = isToggle ? 0 : TM_CHOICE_LO;",
         "            o.def = 0;",
-        "            o.max = static_cast<s16>(sp.count - 1);",
+        "            o.max = isToggle ? 1 : static_cast<s16>(sp.count - 1);",
         "            o.name = nm;",
-        "            o.data = pageStr(kCastLblOffs[sp.labelIdx]);",
+        "            o.data = isToggle ? NULL : pageStr(kCastLblOffs[sp.labelIdx]);",
         "            o.onChange = sp.isStage ? main::extraStageOptionsChanged : main::extraCharacterRng;",
         "            o.enabled = kCastGates[sp.gateIdx];",
         "            if (pageStringsReady()) { while (*nm++ != '\\0') {} }",
