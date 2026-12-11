@@ -1262,6 +1262,29 @@ class TestRealBuildSmoke(unittest.TestCase):
             self.assertIn("bad_get.cpp:1", joined)
             self.assertNotIn("good.cpp", joined)
 
+    def test_speed_mask_and_dead_text_rule_guards(self):
+        import check_guardrails as CG
+        import text_rules as TR
+        import text_scan as TS
+
+        with tempfile.TemporaryDirectory() as td:
+            bad_spd = os.path.join(td, "bad_spd.cpp")
+            with open(bad_spd, "w", encoding="utf-8") as f:
+                f.write("Vec2f v = k->getSumSpeed(0);\nVec2f w = k->getSumSpeed(soKineticEnergy::ATTRIBUTE_MASK_ALL);\n")
+            spd_errs = []
+            CG.check_get_sum_speed_mask(spd_errs, src_root=td)
+            self.assertEqual(len(spd_errs), 1)
+            self.assertIn("bad_spd.cpp:1", spd_errs[0])
+
+        # Dead FILE_RULES matcher must be flagged as a problem by text_rules.apply_rules.
+        src = TS.scan("extra/fake.cpp", 'void bar() { draw("Hello"); }\n')
+        c = TR.Collector({"extra/fake.cpp": src})
+        TR.apply_rules(c, src, [
+            TR._fit_rule(lambda l: l.func == "renamedFunc", 10.0, 100.0),
+            TR._fit_rule(lambda l: l.func == "bar", 10.0, 100.0),
+        ])
+        self.assertTrue(any("matched 0 literals" in p[1] for p in c.problems), c.problems)
+
     def test_cycle_frame_limit_catches_heavy_recursion(self):
         # Mutual recursion A(256) <-> B(320) = 576 B/iter must FAIL default 512 B/iter limit
         # and PASS when cycle_frame_limit >= 576 B.
