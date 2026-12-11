@@ -16,7 +16,7 @@ Two live Dolphin hyperproperties on deterministic single-core execution:
 
   2. lab-isolation (Curated Mode Enter -> Mutate -> Exit General Lab Invariance):
      Mutates General Lab Layer-2 settings (percents, CPU TDI/options, OSDs,
-     Action Log, Info Display, Combo Trainer, Stage Options), captures all 712 B
+     Action Log, Info Display, Combo Trainer, Stage Options), captures all 728 B
      of live main::Settings, exits to CSS, enters multiple Curated Modes
      (Ledgedash, Combo Lab, Shield Drop, Break the Targets!), plays live frames,
      exits back to General Lab, and asserts strict byte-for-byte preservation of
@@ -41,7 +41,7 @@ import torture_tests as TT  # noqa: E402
 from harness import HarnessError, Timeout  # noqa: E402
 
 RNG_SEED_ADDR = 0x805A00BC
-SETTINGS_SIZE = 712  # sizeof(main::Settings)
+SETTINGS_SIZE = 728  # sizeof(main::Settings)
 SCENARIOS = ["vs-bit-exact", "lab-isolation"]
 
 # Layer-2/3 Home Lab areas that curated modes MUST restore byte-for-byte on
@@ -66,6 +66,7 @@ LAYER2_LAB_RANGES = [
     ("stage_options",   400,   6),
     ("combo_trainer_l2",416,  15),  # excludes meterNumbers at 431 (Layer-1)
     ("fighter_mech",    432,  32),
+    ("fighter_kits",    712,  16),
 ]
 
 
@@ -283,6 +284,8 @@ def run_lab_isolation():
             (479, "01"),                      # osdPresets.flags (Layer-1)
             (706, "02"),                      # inputViewerOpts.moveFrameData (Layer-1)
             (707, "02"),                      # inputViewerOpts.hitboxArrows (Layer-1)
+            (712, "02"),                      # fighterKits.bowserFireball (Layer-3)
+            (723, "01"),                      # fighterKits.icNanaAi (Layer-3)
         ]
         for off, hx in mutations:
             emu.h.call("write_mem", addr=cfg + off, hex=hx)

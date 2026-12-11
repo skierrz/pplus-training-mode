@@ -52,6 +52,9 @@ namespace {
         s.fighterMechanics.peachFloat = 1;
         s.fighterMechanics.robAirBoosts = 1;
         s.fighterMechanics.olimarColorMatAndMode = (main::kOlimarDpadPresets << 10);
+        s.fighterKits.bowserFireball = main::kBowserFireAlwaysReady;
+        s.fighterKits.icNanaState = main::kIcNanaSoloPopo;
+        s.fighterKits.startHoldingItem = 1;
         s.stageOptions.hazards = 2;
         s.stageOptions.platformMode = 1;
         s.stageOptions.fodLeft = 4;
@@ -107,6 +110,9 @@ TEST(curated_isolation, enter_neutralizes_lab_cheats_and_exit_restores_home_lab)
     CHECK_EQ(0, static_cast<int>(live.fighterMechanics.robAirBoosts));
     CHECK_EQ(0, static_cast<int>(live.fighterMechanics.olimarColorMatAndMode));
     CHECK_EQ(main::kOlimarPullPoolAll, static_cast<int>(live.fighterMechanics.olimarPullAndWhistle));
+    CHECK_EQ(0, static_cast<int>(live.fighterKits.bowserFireball));
+    CHECK_EQ(0, static_cast<int>(live.fighterKits.icNanaState));
+    CHECK_EQ(0, static_cast<int>(live.fighterKits.startHoldingItem));
     CHECK_EQ(0, static_cast<int>(live.stageOptions.hazards));
     CHECK_EQ(0, static_cast<int>(live.stageOptions.platformMode));
     CHECK_EQ(1, static_cast<int>(live.stageOptions.wolfFlashGuide));

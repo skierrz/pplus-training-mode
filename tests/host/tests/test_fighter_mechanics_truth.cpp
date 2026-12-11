@@ -53,9 +53,9 @@ namespace {
     // Canonical 45-fighter P+ 3.2.1 truth table (alphabetical, verified against
     // mem1.bin @ 0x80AD8258 gmKind->ftKind and @ 0x80585B00 CSS icon table).
     static const FighterTruthRow kTruth[45] = {
-        {"Bowser",           "Bowser",           0x0C, 0x0B, 0x0C, 0x0C, 0, kTfHeavyJab},
+        {"Bowser",           "Bowser",           0x0C, 0x0B, 0x0C, 0x0C, 0, kTfHeavyJab | kTfMechRow},
         {"Captain Falcon",   "Captain Falcon",   0x0A, 0x09, 0x0A, 0x0A, 0, kTfNone},
-        {"Charizard",        "Charizard",        0x1E, 0x1D, 0x2A, 0x1E, 0, kTfHeavyJab},
+        {"Charizard",        "Charizard",        0x1E, 0x1D, 0x2A, 0x1E, 0, kTfHeavyJab | kTfMechRow},
         {"Dedede",           "Dedede",           0x23, 0x20, 0x1F, 0x23, 0, kTfHeavyJab | kTfMechRow},
         {"Diddy Kong",       "Diddy Kong",       0x1C, 0x1B, 0x1A, 0x1C, 0, kTfNeutralBProj},
         {"Donkey Kong",      "Donkey Kong",      0x01, 0x01, 0x01, 0x01, 0, kTfHeavyJab | kTfMechRow},
@@ -64,25 +64,25 @@ namespace {
         {"Ganondorf",        "Ganondorf",        0x16, 0x14, 0x14, 0x16, 0, kTfFloat | kTfHeavyJab | kTfMechRow},
         {"Giga Bowser",      "Giga Bowser",      0x2C, 0x30, 0x0C, 0x0C, 1, kTfHeavyJab},
         {"Ice Climbers",     "Ice Climbers",     0x10, 0x0F, 0x10, 0x10, 0, kTfNeutralBProj},
-        {"Ike",              "Ike",              0x25, 0x22, 0x21, 0x25, 0, kTfHeavyJab},
+        {"Ike",              "Ike",              0x25, 0x22, 0x21, 0x25, 0, kTfHeavyJab | kTfMechRow},
         {"Ivysaur",          "Ivysaur",          0x22, 0x1F, 0x2C, 0x22, 0, kTfMechRow},
         {"Jigglypuff",       "Jigglypuff",       0x27, 0x25, 0x23, 0x27, 0, kTfNone},
         {"Kirby",            "Kirby",            0x06, 0x05, 0x06, 0x06, 0, kTfNone},
-        {"Knuckles",         "Knuckles",         0x35, 0x2D, 0x30, 0x35, 0, kTfNone},
+        {"Knuckles",         "Knuckles",         0x35, 0x2D, 0x30, 0x35, 0, kTfMechRow},
         {"Link",             "Link",             0x02, 0x02, 0x02, 0x02, 0, kTfNeutralBProj},
         {"Lucario",          "Lucario",          0x24, 0x21, 0x20, 0x24, 0, kTfNeutralBProj | kTfMechRow | kTfCancelSprint},
         {"Lucas",            "Lucas",            0x1B, 0x1A, 0x19, 0x1B, 0, kTfDjc | kTfCpuDjc | kTfMechRow | kTfCancelSprint},
         {"Luigi",            "Luigi",            0x09, 0x08, 0x09, 0x09, 0, kTfNeutralBProj | kTfMechRow},
         {"Mario",            "Mario",            0x00, 0x00, 0x00, 0x00, 0, kTfNeutralBProj},
         {"Marth",            "Marth",            0x13, 0x11, 0x11, 0x13, 0, kTfNone},
-        {"Meta Knight",      "Meta Knight",      0x18, 0x16, 0x16, 0x18, 0, kTfNone},
+        {"Meta Knight",      "Meta Knight",      0x18, 0x16, 0x16, 0x18, 0, kTfMechRow},
         {"Mewtwo",           "Mewtwo",           0x33, 0x26, 0x2E, 0x33, 0, kTfFloat | kTfDjc | kTfCpuDjc | kTfNeutralBProj | kTfMechRow | kTfCancelSprint},
         {"Mr. Game & Watch", "Mr. Game & Watch", 0x14, 0x12, 0x12, 0x14, 0, kTfNeutralBProj | kTfMechRow},
         {"Ness",             "Ness",             0x0B, 0x0A, 0x0B, 0x0B, 0, kTfDjc | kTfCpuDjc | kTfCancelSprint},
         {"Olimar",           "Olimar",           0x1A, 0x19, 0x18, 0x1A, 0, kTfMechRow},
         {"Peach",            "Peach",            0x0D, 0x0C, 0x0D, 0x0D, 0, kTfFloat | kTfDjc | kTfMechRow},
         {"Pikachu",          "Pikachu",          0x08, 0x07, 0x08, 0x08, 0, kTfNeutralBProj},
-        {"Pit",              "Pit",              0x19, 0x17, 0x17, 0x19, 0, kTfNeutralBProj},
+        {"Pit",              "Pit",              0x19, 0x17, 0x17, 0x19, 0, kTfNeutralBProj | kTfMechRow},
         {"R.O.B.",           "R.O.B.",           0x26, 0x23, 0x22, 0x26, 0, kTfHeavyJab | kTfNeutralBProj | kTfMechRow},
         {"Roy",              "Roy",              0x32, 0x27, 0x2D, 0x32, 0, kTfNone},
         {"Samus",            "Samus",            0x03, 0x03, 0x03, 0x03, 0, kTfNeutralBProj | kTfMechRow},
@@ -93,11 +93,11 @@ namespace {
         {"Squirtle",         "Squirtle",         0x20, 0x1E, 0x2B, 0x20, 0, kTfMechRow},
         {"Toon Link",        "Toon Link",        0x28, 0x29, 0x24, 0x28, 0, kTfNeutralBProj},
         {"Wario",            "Wario",            0x17, 0x15, 0x15, 0x17, 0, kTfMechRow},
-        {"Wario-Man",        "Wario-Man",        0x2D, 0x31, 0x15, 0x17, 1, kTfNone},
+        {"Wario-Man",        "Wario-Man",        0x2D, 0x31, 0x15, 0x17, 1, kTfMechRow},
         {"Wolf",             "Wolf",             0x29, 0x2C, 0x25, 0x29, 0, kTfNeutralBProj | kTfCancelSprint},
         {"Yoshi",            "Yoshi",            0x05, 0x04, 0x05, 0x05, 0, kTfDjc},
         {"Zelda",            "Zelda",            0x0E, 0x0D, 0x0E, 0x0E, 0, kTfNone},
-        {"Zero Suit Samus",  "Zero Suit Samus",  0x04, 0x18, 0x04, 0x03, 0, kTfNeutralBProj}
+        {"Zero Suit Samus",  "Zero Suit Samus",  0x04, 0x18, 0x04, 0x03, 0, kTfNeutralBProj | kTfMechRow}
     };
 
     static const FighterTruthRow* truthByFt(u8 ftKind)
@@ -317,7 +317,7 @@ TEST(fighter_truth, fighter_mechanics_work_vars_and_cross_subsystem_constants)
             mechCount++;
         }
     }
-    CHECK_EQ(17, mechCount);
+    CHECK_EQ(25, mechCount);
 
     // Cross-subsystem work variable & status constants lock.
     CHECK_EQ(0x1200003Eu, static_cast<u32>(kVarPeachFloatUsed));

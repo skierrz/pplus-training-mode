@@ -102,7 +102,7 @@ namespace {
 
 TEST(olimar_lab, settings_abi_and_bitpack_roundtrip)
 {
-    CHECK_EQ(712u, static_cast<u32>(sizeof(main::Settings)));
+    CHECK_EQ(728u, static_cast<u32>(sizeof(main::Settings)));
     CHECK_EQ(32u, static_cast<u32>(sizeof(main::FighterMechanicsSettings)));
     CHECK_EQ(455u, offsetof(main::Settings, fighterMechanics.olimarPikmin));
     CHECK_EQ(456u, offsetof(main::Settings, fighterMechanics.olimarMaturity));
@@ -465,18 +465,19 @@ TEST(olimar_lab, menu_submenu_visibility_scratch_sync_and_storage_roundtrip)
     const u8 oliPath[2] = {ui::pages::P_STAGE_CAST, ui::pages::P_OLIMAR};
     CHECK(!ui::menuJump(menu, st, oliPath, 2));
 
-    // With Olimar in match, P_OLIMAR opens cleanly and syncs scratch defaults (16 rows after pruning).
+    // With Olimar in match, P_OLIMAR opens cleanly and syncs scratch defaults (17 rows incl. Shuffle on Reset).
     s_fakeOlimarInMatch = true;
     REQUIRE(ui::menuJump(menu, st, oliPath, 2));
     CHECK_EQ(static_cast<int>(ui::pages::P_OLIMAR), ui::currentPage(st));
-    CHECK_EQ(16, static_cast<int>(menu.pages[ui::pages::P_OLIMAR]->count));
+    CHECK_EQ(17, static_cast<int>(menu.pages[ui::pages::P_OLIMAR]->count));
 
     // Edit D-Pad Mode (row 0) -> B+D-Pad Pluck (1), toggle Pull: Red Off (row 1),
     // set Whistle Lead (row 6) -> Purple (5), set Pikmin Maturity (row 7) -> Flower (3),
-    // set Start Slot 1 (row 8) -> Purple (5), set Preset D-Up (row 12) -> 2P + 2W (7) and 1 Yellow (15).
+    // set Start Slot 1 (row 8) -> Purple (5), Shuffle on Reset (row 12), set Preset D-Up (row 13) -> 2P + 2W (7) and 1 Yellow (15).
     const ui::Page& oli = *menu.pages[ui::pages::P_OLIMAR];
     CHECK_STR("Whistle Lead", oli.options[6].name);
-    const char* const* presetLabels = static_cast<const char* const*>(oli.options[12].data);
+    CHECK_STR("Shuffle on Reset", oli.options[12].name);
+    const char* const* presetLabels = static_cast<const char* const*>(oli.options[13].data);
     for (int p = 0; p < main::kOlimarPresetCount; p++)
     {
         const char* lbl = ui::pages::packedLabelAt(presetLabels, p);
@@ -513,15 +514,15 @@ TEST(olimar_lab, menu_submenu_visibility_scratch_sync_and_storage_roundtrip)
     CHECK_EQ(static_cast<int>(main::kStartSlotPurple),
              static_cast<int>(extra::olimarStartSlot(main::settings().fighterMechanics, 0)));
 
-    // Preset D-Up..Right (rows 12..15) stay hidden while D-Pad Mode != Lineup Presets (2).
-    CHECK((oli.options[12].flags & ui::kFlagHideWhenDisabled) != 0);
-    CHECK(oli.options[12].enabled != NULL && !oli.options[12].enabled());
+    // Preset D-Up..Right (rows 13..16) stay hidden while D-Pad Mode != Lineup Presets (2).
+    CHECK((oli.options[13].flags & ui::kFlagHideWhenDisabled) != 0);
+    CHECK(oli.options[13].enabled != NULL && !oli.options[13].enabled());
     st.cursor[ui::pages::P_OLIMAR] = 0; // Switch D-Pad Mode 1 -> 2 (Lineup Presets)
     ui::menuStep(menu, st, inRight);
     CHECK_EQ(static_cast<int>(main::kOlimarDpadPresets),
              static_cast<int>(extra::olimarDpadMode(main::settings().fighterMechanics)));
-    CHECK(oli.options[12].enabled());
-    st.cursor[ui::pages::P_OLIMAR] = 12; // Preset D-Up -> all 16 presets reachable (step through 7 "2P + 2W" to 15 "1 Yellow", back to 6)
+    CHECK(oli.options[13].enabled());
+    st.cursor[ui::pages::P_OLIMAR] = 13; // Preset D-Up -> all 16 presets reachable (step through 7 "2P + 2W" to 15 "1 Yellow", back to 6)
     for (int k = 0; k < 7; k++) ui::menuStep(menu, st, inRight);
     CHECK_EQ(7, static_cast<int>(extra::olimarDpadPreset(main::settings().fighterMechanics, extra::kOliDirUp)));
     for (int k = 7; k < 15; k++) ui::menuStep(menu, st, inRight);
@@ -530,7 +531,7 @@ TEST(olimar_lab, menu_submenu_visibility_scratch_sync_and_storage_roundtrip)
     CHECK_EQ(6, static_cast<int>(extra::olimarDpadPreset(main::settings().fighterMechanics, extra::kOliDirUp)));
     st.cursor[ui::pages::P_OLIMAR] = 0; // Switch back to B+D-Pad Pluck (1); preset values persist
     ui::menuStep(menu, st, inLeft);
-    CHECK(!oli.options[12].enabled());
+    CHECK(!oli.options[13].enabled());
 
     // Persist to SD card and reload from scratch on a clean boot.
     storage::settingsMenuClosed();
@@ -551,7 +552,7 @@ TEST(olimar_lab, menu_submenu_visibility_scratch_sync_and_storage_roundtrip)
     CHECK_EQ(2, extra::olimarResolvedMaturityTarget(loaded, extra::kOliColorRed));
     CHECK_EQ(static_cast<int>(main::kStartSlotPurple), static_cast<int>(extra::olimarStartSlot(loaded, 0)));
     CHECK_EQ(6, static_cast<int>(extra::olimarDpadPreset(loaded, extra::kOliDirUp)));
-    CHECK_EQ(static_cast<int>(oli.count), 16);
+    CHECK_EQ(static_cast<int>(oli.count), 17);
 
     // Re-entering P_OLIMAR re-syncs scratch mirrors from persisted bit-packed Settings.
     REQUIRE(ui::menuJump(menu, st, oliPath, 2));
