@@ -166,7 +166,7 @@ namespace extra {
         switch (st.lastOutcome)
         {
         case kMarioOutUpbWjRecover:
-            snprintf(val0, sizeof(val0), "WJ Recover!");
+            snprintf(val0, sizeof(val0), "Wall Jump!");
             g0 = kCharGradeEmerald;
             break;
         case kMarioOutNormalRecover:
@@ -182,7 +182,7 @@ namespace extra {
             g0 = kCharGradeRed;
             break;
         case kMarioOutMissedWindow:
-            snprintf(val0, sizeof(val0), "Miss Win");
+            snprintf(val0, sizeof(val0), "Missed");
             g0 = kCharGradeRed;
             break;
         case kMarioOutSd:
@@ -197,22 +197,22 @@ namespace extra {
         if (st.sawUpbWallJump != 0u)
         {
             const int wf = math::clampi(static_cast<int>(st.lastWjFrame), kMarioWjWinStartF, kMarioWjWinEndF);
-            snprintf(val1, sizeof(val1), "F%d (16-20)", wf);
+            snprintf(val1, sizeof(val1), "f%d (16-20)", wf);
             g1 = kCharGradeEmerald;
         }
         else if (st.sawSpentLockout != 0u)
         {
-            snprintf(val1, sizeof(val1), "Bit113 Set");
+            snprintf(val1, sizeof(val1), "Used Once");
             g1 = kCharGradeRed;
         }
         else if (st.sawUpB != 0u && st.sawWindowArmed == 0u)
         {
-            snprintf(val1, sizeof(val1), "No Bit117");
+            snprintf(val1, sizeof(val1), "Need Wall");
             g1 = kCharGradeRed;
         }
         else if (st.sawUpB != 0u)
         {
-            snprintf(val1, sizeof(val1), "Miss 16-20");
+            snprintf(val1, sizeof(val1), "Need f16-20");
             g1 = kCharGradeRed;
         }
         else
@@ -225,7 +225,7 @@ namespace extra {
         val1[sizeof(val1) - 1] = '\0';
         charDrillFormatStreak(st.streak, st.bestStreak, val2, static_cast<int>(sizeof(val2)));
 
-        charDrillPanelSetRow(st.panelB, 0, "Up-B WJ", val0, g0);
+        charDrillPanelSetRow(st.panelB, 0, "Wall Jump", val0, g0);
         charDrillPanelSetRow(st.panelB, 1, "Window", val1, g1);
         charDrillPanelSetRow(st.panelB, 2, "Streak", val2, g2);
         charDrillPanelCommit(st.panelB);
@@ -666,7 +666,7 @@ namespace extra {
         switch (st.lastOutcome)
         {
         case kKnuxOutGlideClimbRecover:
-            snprintf(val0, sizeof(val0), "Glide+Clmb!");
+            snprintf(val0, sizeof(val0), "Glide Climb");
             g0 = kCharGradeEmerald;
             break;
         case kKnuxOutClimbRecover:
@@ -678,7 +678,7 @@ namespace extra {
             g0 = kCharGradeGold;
             break;
         case kKnuxOutStaminaDrop:
-            snprintf(val0, sizeof(val0), "Stam Drop!");
+            snprintf(val0, sizeof(val0), "Ran Out!");
             g0 = kCharGradeRed;
             break;
         case kKnuxOutSd:

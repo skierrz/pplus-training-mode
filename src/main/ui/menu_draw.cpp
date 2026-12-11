@@ -382,7 +382,7 @@ namespace ui {
         else if (pageId == pages::P_FIGHTER_SWAP && !state.railFocus
                  && pages::fighterSwapMenuState()->gridOpen != 0)
         {
-            desc = "Pick any fighter and costume; confirm on Apply Swap to reload.";
+            desc = "Pick a fighter and costume; confirm on Apply Swap to reload.";
         }
         else if (isRailStyle(def) && state.railFocus)
         {

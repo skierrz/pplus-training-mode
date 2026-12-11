@@ -718,8 +718,8 @@ namespace extra {
             AR(0x26, kAirRuleBit, 117, 0), AR(0x26, kAirRuleBit, 118, 0),
             AR(0x26, kAirRuleInt, 98, 0),
             AR(0x27, kAirRuleBit, 115, 1),
-            AR(0x2D, kAirRuleBit, 61, 0), AR(0x2D, kAirRuleBit, 113, 0), AR(0x2D, kAirRuleBit, 122, 0),
-            AR(0x2D, kAirRuleInt, 91, 0), AR(0x2D, kAirRuleInt, 92, 0), AR(0x2D, kAirRuleInt, 93, 0),
+            AR(0x2D, kAirRuleBit, 61, 0), AR(0x2D, kAirRuleBit, 70, 0), AR(0x2D, kAirRuleBit, 113, 0), AR(0x2D, kAirRuleBit, 122, 0),
+            AR(0x2D, kAirRuleInt, 89, 0), AR(0x2D, kAirRuleInt, 91, 0), AR(0x2D, kAirRuleInt, 92, 0), AR(0x2D, kAirRuleInt, 93, 0),
             AR(0x2E, kAirRuleBit, 61, 0), AR(0x2E, kAirRuleBit, 113, 0), AR(0x2E, kAirRuleFloatZero, 52, 0),
             AR(0x2F, kAirRuleBit, 61, 0), AR(0x2F, kAirRuleBit, 112, 0), AR(0x2F, kAirRuleBit, 113, 0),
             AR(0x2F, kAirRuleBit, 114, 0), AR(0x2F, kAirRuleInt, 91, 0)

@@ -12,13 +12,14 @@
 //
 // Verified Project+ 3.2.1b FitGameWatch.pac & ft_gamewatch.rel facts:
 //  - ftKind = 0x12 (Mr. Game & Watch, weight 75).
-//  - Bucket Brake:
+//  - Bucket Brake (verified in FitGameWatch.pac + live P+ 3.2.1b Dolphin RAM):
 //      0x115 (SpecialLw) dispatches to 0x119 (SpecialAirLw, Sub 0x1EA) when
 //      LA-Float[19] < 3.0f, or 0x11B (SpecialLwShoot, NO Bucket Brake) when
 //      LA-Float[19] >= 3.0f.
-//      Frame 1 of airborne 0x119 unconditionally cuts horizontal velocity to
-//      0.60x (* 1/1.6667, NO lockout) and locks out vertical float (+0.055/f,
-//      -1.2 fall clamp) once per airtime via LA-Bit[114] (0x12000072), cleared
+//      Frame 1 of airborne 0x119 cuts Control (id2) horizontal velocity to
+//      0.60x (* 1/1.6667, NO lockout; Damage id4 knockback stays intact in P+ 3.2.1b),
+//      clears Gravity (id1) fall speed, and applies +0.055/f vertical lift with a
+//      -1.2 fall clamp once per airtime via LA-Bit[114] (0x12000072), cleared
 //      only in Wait1 / CaptureCut.
 //  - Judge Parity:
 //      Status 0x113 (SpecialS).
@@ -148,6 +149,7 @@ namespace extra {
         u8 vertFloatLocked;
         u8 prevLaBit114;
         u8 brakeCount;
+        u8 bucketAirFrames;
         u8 lastCutPct;      // rounded |postVx|/|preVx| * 100 (~60)
         u8 lastOutcome;     // GnwBucketOutcome
         u16 streak;
@@ -157,6 +159,7 @@ namespace extra {
         u32 totalBrakes;
         u32 totalFullLockouts;
         float prevVx;
+        float preBrakeVx;
         float peakLaunchVx;
         float minBlastMargin;
         u32 rng;
@@ -251,7 +254,7 @@ namespace extra {
 
         if (st.sawFullLockout != 0u)
         {
-            snprintf(val1, sizeof(val1), "3/3 0x11B");
+            snprintf(val1, sizeof(val1), "3/3 Full!");
             g1 = kCharGradeRed;
         }
         else if (st.verifiedVxCut != 0u)
@@ -259,18 +262,28 @@ namespace extra {
             const unsigned pct = st.lastCutPct > 100u ? 100u : static_cast<unsigned>(st.lastCutPct);
             if (st.vertFloatLocked != 0u)
             {
-                snprintf(val1, sizeof(val1), "%u%% NoFlt", pct);
+                snprintf(val1, sizeof(val1), "%u%% Cut", pct);
                 g1 = kCharGradeGold;
             }
             else
             {
-                snprintf(val1, sizeof(val1), "%u%% VxCut", pct);
+                snprintf(val1, sizeof(val1), "%u%% Brake", pct);
                 g1 = kCharGradeEmerald;
             }
         }
+        else if (st.usedVertFloat != 0u && st.vertFloatLocked == 0u)
+        {
+            snprintf(val1, sizeof(val1), "Float OK");
+            g1 = kCharGradeEmerald;
+        }
+        else if (st.sawBucketAir != 0u && st.vertFloatLocked != 0u)
+        {
+            snprintf(val1, sizeof(val1), "Float Lock");
+            g1 = kCharGradeGold;
+        }
         else if (st.sawBucketAir != 0u)
         {
-            snprintf(val1, sizeof(val1), "0x119 Air");
+            snprintf(val1, sizeof(val1), "Air Brake");
             g1 = kCharGradeGold;
         }
         else
@@ -284,7 +297,7 @@ namespace extra {
         charDrillFormatStreak(st.streak, st.bestStreak, val2, static_cast<int>(sizeof(val2)));
 
         charDrillPanelSetRow(st.panelB, 0, "Bucket", val0, g0);
-        charDrillPanelSetRow(st.panelB, 1, "Speed", val1, g1);
+        charDrillPanelSetRow(st.panelB, 1, "Brake", val1, g1);
         charDrillPanelSetRow(st.panelB, 2, "Streak", val2, g2);
         charDrillPanelCommit(st.panelB);
     }
@@ -305,17 +318,19 @@ namespace extra {
         st.vertFloatLocked = 0u;
         st.prevLaBit114 = 0u;
         st.brakeCount = 0u;
+        st.bucketAirFrames = 0u;
         st.lastCutPct = 0u;
         st.prevVx = 0.0f;
+        st.preBrakeVx = 0.0f;
         st.peakLaunchVx = 0.0f;
         st.minBlastMargin = 999.0f;
 
         const u8 pwr = (cfg.launchPower == kGnwLaunchRandom)
                            ? static_cast<u8>(charDrillRandU32(st.rng, 3u))
                            : cfg.launchPower;
-        static const float kVxMag[3] = {3.6f, 4.5f, 5.4f};
-        static const float kVyMag[3] = {1.1f, 1.3f, 1.5f};
-        static const s16 kHitstun[3] = {18, 22, 26};
+        static const float kVxMag[3] = {2.4f, 3.0f, 3.6f};
+        static const float kVyMag[3] = {1.3f, 1.5f, 1.7f};
+        static const s16 kHitstun[3] = {16, 20, 24};
         const u8 pIdx = pwr < 3u ? pwr : 1u;
 
         float fill = 0.0f;
@@ -529,13 +544,14 @@ namespace extra {
             {
                 st.inBucketAir = 1u;
                 st.sawBucketAir = 1u;
+                st.bucketAirFrames = 1u;
                 if (st.brakeCount < 255u)
                 {
                     st.brakeCount++;
                 }
                 st.totalBrakes++;
 
-                // Frame 1 airborne 0x119: check 0.60x horizontal velocity cut & LA-Bit[114] vertical float lockout.
+                // Frame 1 airborne 0x119: latch pre-brake vx & check LA-Bit[114] vertical float lockout.
                 if (st.prevLaBit114 != 0u)
                 {
                     st.vertFloatLocked = 1u;
@@ -544,19 +560,27 @@ namespace extra {
                 {
                     st.usedVertFloat = 1u;
                 }
+                st.preBrakeVx = math::absf(st.prevVx) >= 0.4f ? st.prevVx : st.peakLaunchVx;
+            }
+            else if (st.bucketAirFrames < 255u)
+            {
+                st.bucketAirFrames++;
+            }
 
-                const float refPre = math::absf(st.prevVx) >= 0.4f ? st.prevVx : st.peakLaunchVx;
-                if (gnwBucketVerifyCut(refPre, curVx))
-                {
-                    st.verifiedVxCut = 1u;
-                    const float ratio = math::absf(curVx) / math::maxf(math::absf(refPre), 0.01f);
-                    st.lastCutPct = static_cast<u8>(math::clampFloatToS32(ratio * 100.0f + 0.5f, 0, 100));
-                }
+            // Sub 0x1EA applies the 0.60x Set/Add Momentum cut on frame 1 of 0x119, which
+            // updates kinetic energy either same-frame or on the immediately following frame.
+            if (st.verifiedVxCut == 0u && st.bucketAirFrames <= 4u
+                && gnwBucketVerifyCut(st.preBrakeVx, curVx))
+            {
+                st.verifiedVxCut = 1u;
+                const float ratio = math::absf(curVx) / math::maxf(math::absf(st.preBrakeVx), 0.01f);
+                st.lastCutPct = static_cast<u8>(math::clampFloatToS32(ratio * 100.0f + 0.5f, 0, 100));
             }
         }
         else
         {
             st.inBucketAir = 0u;
+            st.bucketAirFrames = 0u;
         }
 
         st.prevVx = curVx;
@@ -569,7 +593,7 @@ namespace extra {
         if (grabbed || landedSafe)
         {
             u8 outcome = kGnwBucketOutSurvivedNoBrake;
-            if (st.verifiedVxCut != 0u)
+            if (st.verifiedVxCut != 0u || st.usedVertFloat != 0u)
             {
                 outcome = kGnwBucketOutSaved;
             }
@@ -653,8 +677,8 @@ namespace extra {
     struct GnwJudgeAction {
         u8 requestWarp;
         u8 writeWorkVars;
-        u8 sfxCue; // CharDrillSfxCue
-        u8 pad;
+        u8 writeNextOnly; // 1 = write LA-Basic[67] ONLY during 0x113 f1..14 after 0x11AE0 shift
+        u8 sfxCue;        // CharDrillSfxCue
         u32 requestSuppressMask;
         float hmnWarpX;
         float hmnWarpY;
@@ -825,12 +849,14 @@ namespace extra {
             break;
         }
 
+        const char* row1Label = "Next";
         if (st.latchedDots == 1u || st.latchedDots == 2u)
         {
             if (st.lastReactFrames > 0)
             {
+                row1Label = "React";
                 const int rf = math::clampi(static_cast<int>(st.lastReactFrames), 1, 99);
-                snprintf(val1, sizeof(val1), "%uDot %df", static_cast<unsigned>(st.latchedDots), rf);
+                snprintf(val1, sizeof(val1), "%df (%u Dot)", rf, static_cast<unsigned>(st.latchedDots));
                 g1 = (rf <= kGnwJudgeReactWindow
                       && (st.lastOutcome == kGnwJudgeOutParityRead
                           || st.lastOutcome == kGnwJudgeOutHighConfirm
@@ -841,9 +867,9 @@ namespace extra {
             }
             else
             {
-                snprintf(val1, sizeof(val1), "%uDot %s",
+                snprintf(val1, sizeof(val1), "%u Dot (%s)",
                          static_cast<unsigned>(st.latchedDots),
-                         st.latchedDots == 1u ? "Odd" : "Evn");
+                         st.latchedDots == 1u ? "Odd" : "Even");
                 g1 = (st.lastOutcome == kGnwJudgeOutNineHit)
                          ? static_cast<u8>(kCharGradeEmerald)
                          : static_cast<u8>(kCharGradeNeutral);
@@ -860,7 +886,7 @@ namespace extra {
         charDrillFormatStreak(st.streak, st.bestStreak, val2, static_cast<int>(sizeof(val2)));
 
         charDrillPanelSetRow(st.panelB, 0, "Judge", val0, g0);
-        charDrillPanelSetRow(st.panelB, 1, "Next", val1, g1);
+        charDrillPanelSetRow(st.panelB, 1, row1Label, val1, g1);
         charDrillPanelSetRow(st.panelB, 2, "Streak", val2, g2);
         charDrillPanelCommit(st.panelB);
     }
@@ -897,8 +923,13 @@ namespace extra {
         act.cpuWarpLr = -dir;
         act.requestWarp = 1u;
         act.writeWorkVars = 1u;
-        act.setLaBasic67 = st.setupNext;
-        act.setLaBasic68 = st.setupCur;
+        // Verified P+ 3.2.1b ft_gamewatch.rel 0x11AE0 shift semantics:
+        // On 0x113 entry, prior LA-Basic[67] becomes the active swing (copied to [68]),
+        // and a fresh NEXT is written to [67]. Write setupCur into [67] and a distinct
+        // value into [68] so swing #1 plays setupCur cleanly; setupNext is then written
+        // to [67] ONLY during 0x113 frames 1..14 so frame-16 parity dots match bias.
+        act.setLaBasic67 = st.setupCur;
+        act.setLaBasic68 = (st.setupCur + 1) % 9;
         act.requestSuppressMask = kCdBtnAllAction;
 
         st.phase = kRepSetup;
@@ -1100,6 +1131,16 @@ namespace extra {
                 reenteredJudge = false;
             }
 
+            // During 0x113 frames 1..14 (after 0x11AE0 shifts old [67] -> [68]), enforce
+            // configured NEXT parity/9-hunt bias in LA-Basic[67] without touching [68].
+            if (st.cueLatched == 0u && st.judgeFrame < kGnwJudgeCueFrame
+                && (cfg.mode == kGnwJudgeModeNineHunt || cfg.rollBias == kGnwBiasNine
+                    || cfg.rollBias == kGnwBiasParityMix))
+            {
+                act.writeNextOnly = 1u;
+                act.setLaBasic67 = st.setupNext;
+            }
+
             // Frame 16 (t=15): panel sign (RA-Bit[19]), parity dots (RA-Bit[33]), and hitbox activate.
             if (st.cueLatched == 0u
                 && (st.judgeFrame >= kGnwJudgeCueFrame || in.raBit19 != 0u || in.raBit33 != 0u))
@@ -1133,8 +1174,9 @@ namespace extra {
             const s32 elapsed = in.frame - st.cueFrame;
             const s16 reactF = static_cast<s16>(math::clampi(elapsed, 1, 999));
 
-            const bool offBtn = (rising & (kCdBtnAttack | kCdBtnSpecial | kCdBtnCatch)) != 0u;
-            const bool defBtn = (rising & (kCdBtnGuard | kCdBtnJump)) != 0u;
+            const bool grabPress = (rising & (kCdBtnAttack | kCdBtnGuard)) == (kCdBtnAttack | kCdBtnGuard);
+            const bool offBtn = grabPress || ((rising & (kCdBtnAttack | kCdBtnSpecial | kCdBtnCatch)) != 0u);
+            const bool defBtn = !grabPress && ((rising & (kCdBtnGuard | kCdBtnJump)) != 0u);
             const bool offAction = reenteredJudge || (!inJudgeNow && gnwJudgeIsOffenseStatus(in.hmnStatus)) || offBtn;
             const bool defAction = (!inJudgeNow && gnwJudgeIsDefenseStatus(in.hmnStatus)) || defBtn;
 

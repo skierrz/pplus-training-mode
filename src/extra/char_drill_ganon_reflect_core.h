@@ -244,7 +244,7 @@ namespace extra {
         switch (st.lastOutcome)
         {
         case kGanonOutFloatReflect:
-            snprintf(val0, sizeof(val0), "Float Refl!");
+            snprintf(val0, sizeof(val0), "Air Reflect");
             g0 = kCharGradeEmerald;
             break;
         case kGanonOutReturnHit:
@@ -290,20 +290,20 @@ namespace extra {
             || st.lastOutcome == kGanonOutNoFloat)
         {
             const int rf = math::clampi(static_cast<int>(st.lastReflectFrame), kGanonReflectStartF, kGanonReflectEndF);
-            snprintf(val1, sizeof(val1), "F%d (3-20)", rf);
+            snprintf(val1, sizeof(val1), "f%d (3-20)", rf);
             g1 = (rf <= 16 && st.lastOutcome != kGanonOutNoFloat)
                      ? static_cast<u8>(kCharGradeEmerald)
                      : static_cast<u8>(kCharGradeGold);
         }
         else if (st.lastOutcome == kGanonOutTooEarly)
         {
-            snprintf(val1, sizeof(val1), "Past F20");
+            snprintf(val1, sizeof(val1), "Past f20");
             g1 = kCharGradeRed;
         }
         else if (st.lastOutcome == kGanonOutTooLate)
         {
             const int rf = math::clampi(static_cast<int>(st.lastReflectFrame), 1, 2);
-            snprintf(val1, sizeof(val1), "F%d (<F3)", rf);
+            snprintf(val1, sizeof(val1), "f%d (3-20)", rf);
             g1 = kCharGradeRed;
         }
         else

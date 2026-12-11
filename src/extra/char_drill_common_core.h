@@ -276,7 +276,7 @@ namespace extra {
             {kCharDrillTetherSurvival, kCharArchE1,   1u, 1u, kCdFtZss,       kCdFtIvysaur,    {0u, 0u}, "Tether Survival"},
             {kCharDrillBowserArmor,    kCharArchE3,   1u, 1u, kCdFtBowser,    kCdFtGigaBowser, {0u, 0u}, "Heavy Armor"},
             {kCharDrillGanonReflect,   kCharArchE3,   1u, 1u, kCdFtGanondorf, kCdFtNone,       {0u, 0u}, "Volley Reflect"},
-            {kCharDrillGnwBucketBrake, kCharArchE3,   1u, 1u, kCdFtGnw,       kCdFtNone,       {0u, 0u}, "Bucket Brake"},
+            {kCharDrillGnwBucketBrake, kCharArchE3,   0u, 1u, kCdFtGnw,       kCdFtNone,       {0u, 0u}, "Bucket Brake"},
             {kCharDrillGnwJudge,       kCharArchE4,   1u, 1u, kCdFtGnw,       kCdFtNone,       {0u, 0u}, "Judge Parity"},
             {kCharDrillMarioWallJump,  kCharArchE1,   0u, 1u, kCdFtMario,     kCdFtNone,       {0u, 0u}, "Up-B Wall Jump"},
             {kCharDrillKnucklesClimb,  kCharArchE1,   0u, 1u, kCdFtKnuckles,  kCdFtNone,       {0u, 0u}, "Wall Climb"},

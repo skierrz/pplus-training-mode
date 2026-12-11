@@ -158,7 +158,7 @@ EXTRA_REPLAY_BUDGET ?= 73728
 EXTRA_LAB_BUDGET    ?= 294912
 EXTRA_SCEN_BUDGET   ?= 311296
 EXTRA_DRILLS_BUDGET ?= 262144
-EXTRA_CHAR_BUDGET   ?= 262144
+EXTRA_CHAR_BUDGET   ?= 327680
 # Peak split-stream relocation tail buffer during OSLinkFixed (current peak is
 # ~35 KiB across Normal/PERF=1/TELEMETRY=0; 64 KiB cap catches any split-stream
 # regression well below MenuInstance's 0x79A60 = 498,272 B free ceiling).
