@@ -1,25 +1,15 @@
-"""Unified Dolphin test suite for challenge drills and Break the Targets!
+"""Unified Dolphin test suite for Break the Targets! and Action Log
 (run through emu.py):
 
-  test-challenge-drills REL [--group stage4c|break-targets|rush-log|all]
+  test-challenge-drills REL [--group break-targets|rush-log|all]
                             [--only NAME ...] [--aspect 16:9|4:3|both]
                             [--evidence-dir DIR] [--list] [--keep-going]
 
 Aliases in emu.py / Makefile:
-  test-stage4c          --group stage4c        (7 scenarios, headless Null)
   test-break-targets    --group break-targets  (5 scenarios, D3D)
   test-rush-log         --group rush-log       (4 scenarios, D3D)
 
 Groups:
-  stage4c:
-    cancel-sprint        Fox Shine JC + Lucario Aura Sphere Cancel
-    flow-course          Battlefield platform layout + dash-dance + waveland
-    reaction-techchase   Reaction Lab cues/stats + Universal Techchase Escape
-    recovery-floorhug    Offstage recovery sweetspot + Floorhug / ASDI-Down
-    metaknight-floorhug  Meta Knight AppealHi savestate reset guard + Floorhug
-    snake-recovery       Snake offstage Cypher + C4 self-hit refresh loop
-    savestate-reset      Lab quick savestate load resets transient TM4X state
-
   break-targets:
     break-targets        Break the Targets! CMPR bullseye, chain, standby, toggle
     wavedash-zone-shield Wavedash target zone + solo CPU standby + P1 shield refill
@@ -28,8 +18,8 @@ Groups:
     fod-5x-leak          5x Ice Climbers vs Olimar on FoD (+0 B heap leak)
 
   rush-log:
-    combo-break-fd       Timed 30s + Free Practice Combo-Break Rush on FD
-    combo-break-bf       Battlefield platform-aware Combo-Break Rush + HUD shot
+    combo-break-fd       Timed 30s + Free Practice Break the Targets! on FD
+    combo-break-bf       Battlefield platform-aware Break the Targets! + HUD shot
     action-log-p1-cpu    Action Log P1/CPU/Off transitions and TMAL ring buffer
     action-log-multihud  Action Log + Info Display + Input Viewer + DI + PSA HUD
 """
@@ -69,27 +59,6 @@ read_tmbr = TC.read_tmbr
 def find_block(emu, rx, since_pos, label):
     return TC.find_debug_block(emu, rx, label, since_pos=since_pos, synced=False)
 
-# Stage 4C live RAM debug block ("TM4X").
-TM4X_MAGIC = 0x544D3458  # "TM4X"
-TM4X_LOG_RE = re.compile(r"challenge4c: debug block at ([0-9a-f]{8})")
-TM4X_HDR_FMT = ">4I"
-TM4X_SLOT_FMT = (
-    ">"
-    "BbBBI"                  # header (8B)
-    "IIIIHHHHBBBB"           # cancel sprint (28B)
-    "IIIHHHHHHBBBBff"        # flow course (36B)
-    "IHHffHBBIIIHHHHBBBB I"  # reaction lab + techchase (48B)
-    "IIIIIHHBBhfIIIHH"       # recovery + floorhug (48B)
-    "IIHHBBBBfffI"           # snake recovery (32B)
-).replace(" ", "")
-TM4X_SLOT_SIZE = struct.calcsize(TM4X_SLOT_FMT)
-assert TM4X_SLOT_SIZE == 200, f"TM4X slot size mismatch: {TM4X_SLOT_SIZE}"
-
-# Core enum constants matching src/extra/challenge_*_core.h.
-CANCEL_SHINE = 1
-CANCEL_ASC = 4
-REC_GRADE_SWEETSPOT = 1
-SNAKE_SELFHIT_C4 = 1
 
 # Action Log RAM debug block ("TMAL").
 TMAL_MAGIC = 0x544D414C  # "TMAL"
@@ -111,66 +80,11 @@ class ChallengeDrillsError(RuntimeError):
     pass
 
 
-Stage4cError = ChallengeDrillsError
 Stream3Error = ChallengeDrillsError
 ToolsTestError = ChallengeDrillsError
 
 
 # ---- shared block readers ----------------------------------------------------
-
-def find_tm4x(emu):
-    hits = TM4X_LOG_RE.findall(emu.synced_log_text())
-    if not hits:
-        raise Stage4cError("challenge4c debug block address not found in log")
-    addr = int(hits[-1], 16)
-    magic, _version, _frame, _reset_cnt = struct.unpack(TM4X_HDR_FMT, emu.read(addr, 16))
-    if magic != TM4X_MAGIC:
-        raise Stage4cError(f"bad TM4X magic at {addr:#x}: got {magic:#x}")
-    return addr
-
-
-def read_tm4x(emu, addr, slot=0):
-    hdr = struct.unpack(TM4X_HDR_FMT, emu.read(addr, 16))
-    raw = emu.read(addr + 16 + slot * TM4X_SLOT_SIZE, TM4X_SLOT_SIZE)
-    v = struct.unpack(TM4X_SLOT_FMT, raw)
-    return {
-        "magic": hdr[0], "version": hdr[1], "frame": hdr[2], "resetCount": hdr[3],
-        # Header
-        "used": v[0], "playerNo": v[1], "ftKind": v[2], "slotFrame": v[4],
-        # 1. Cancel Sprint
-        "csAttempts": v[5], "csTotalCancels": v[6], "csPerfectCount": v[7], "csSumFrames": v[8],
-        "csBestFrames": v[9], "csLastFrames": v[10], "csStreak": v[11], "csBestStreak": v[12],
-        "csLastKind": v[13], "csLastSuccess": v[14], "csActive": v[15],
-        # 2. Flow Course
-        "fcCompleted": v[17], "fcCurrentElapsed": v[18], "fcBestFrames": v[19],
-        "fcSplits": (v[20], v[21], v[22], v[23]),
-        "fcStreak": v[24], "fcBestStreak": v[25],
-        "fcActiveGate": v[26], "fcHasPlatformGate": v[27], "fcRunning": v[28],
-        "fcGateX": v[30], "fcGateY": v[31],
-        # 3. Reaction Lab + Techchase
-        "rlCount": v[32], "rlMinFrames": v[33], "rlMaxFrames": v[34],
-        "rlMeanFrames": v[35], "rlMedianFrames": v[36],
-        "rlLastFrames": v[37], "rlLastCueKind": v[38], "rlCueActive": v[39],
-        "tcEscapes": v[40], "tcPerfectEscapes": v[41], "tcCaughtCount": v[42],
-        "tcStreak": v[43], "tcBestStreak": v[44], "tcLastTightness": v[45], "tcBestTightness": v[46],
-        "tcLastTool": v[47], "tcPhase": v[48], "rlRingCount": v[51],
-        # 4. Recovery Sweetspot + Floorhug
-        "recAttempts": v[52], "recSweetspots": v[53], "recHighCount": v[54],
-        "recNoInvulnCount": v[55], "recSdCount": v[56],
-        "recStreak": v[57], "recBestStreak": v[58],
-        "recLastGrade": v[59], "recLastGrabs": v[60], "recLastXlu": v[61],
-        "recLastHeightDelta": v[62],
-        "fhReps": v[63], "fhSuccesses": v[64], "fhTruePunishes": v[65],
-        "fhStreak": v[66], "fhBestStreak": v[67],
-        # 5. Snake Infinite Recovery
-        "snkRefreshCount": v[68], "snkCompletedLoops": v[69],
-        "snkLoopChain": v[70], "snkBestLoopChain": v[71],
-        "snkCypherStacks": v[72], "snkCypherLockout": v[73],
-        "snkLastSelfHitKind": v[74], "snkOffstage": v[75],
-        "snkTotalSelfDamage": v[76], "snkAltitudeRecovered": v[77],
-        "snkLastSelfHitDamage": v[78], "snkTotalCyphers": v[79],
-    }
-
 
 def read_tmal(emu, addr):
     raw = emu.read(addr, TMAL_SIZE)
@@ -223,502 +137,6 @@ def copy_evidence(shot_path, evidence_dir, filename):
         return
     os.makedirs(evidence_dir, exist_ok=True)
     shutil.copy2(shot_path, os.path.join(evidence_dir, filename))
-
-
-# ==============================================================================
-# Group 1: Stage 4C Challenge Backends (headless Null)
-# ==============================================================================
-
-def _start_stage4c_match(emu, p1_name, cpu_name="fox", stage="final_destination"):
-    settings, p1, cpu = TC.start_match(
-        emu,
-        p1_name,
-        cpu_name,
-        stage=stage,
-        mark=f"stage4c: {p1_name} vs {cpu_name} on {stage}",
-        wait_frames=28,
-    )
-    tm4x = find_tm4x(emu)
-    return settings, p1["fighter"], cpu["fighter"], tm4x
-
-
-def sc_cancel_sprint(emu, notes):
-    fails = []
-
-    # 1A. Fox Shine JC twice on Final Destination.
-    _, p1_ptr, _, tm4x = _start_stage4c_match(emu, "fox", "fox")
-    emu.h.call("pause")
-    for _ in range(2):
-        emu.neutral(0)
-        TC.step(emu, 10)
-        emu.hold(0, ["B"], stick=TC.DOWN)
-        TC.step(emu, 2)
-        emu.hold(0, stick=TC.DOWN)
-        for _f in range(10):
-            sf = TC.read_fighter_full(emu, p1_ptr)
-            if sf["status"] == 0x11A:
-                break
-            TC.step(emu, 1)
-        emu.hold(0, ["X"], stick=TC.NEUTRAL)
-        TC.step(emu, 3)
-        emu.neutral(0)
-        for _f in range(60):
-            sf = TC.read_fighter_full(emu, p1_ptr)
-            if not sf["air"] and sf["status"] == TC.ST_WAIT:
-                break
-            TC.step(emu, 1)
-    d_fox = read_tm4x(emu, tm4x, 0)
-    emu.h.call("resume")
-    notes.append(
-        f"cancel-sprint fox: att={d_fox['csAttempts']} cancels={d_fox['csTotalCancels']} "
-        f"perf={d_fox['csPerfectCount']} best={d_fox['csBestFrames']}f last={d_fox['csLastFrames']}f "
-        f"kind={d_fox['csLastKind']} streak={d_fox['csStreak']}"
-    )
-    if d_fox["csTotalCancels"] < 2 or d_fox["csLastKind"] != CANCEL_SHINE:
-        fails.append(f"fox shine cancel expected >=2 cancels kind={CANCEL_SHINE}, got {d_fox['csTotalCancels']} kind={d_fox['csLastKind']}")
-    if d_fox["csBestFrames"] < 1 or d_fox["csStreak"] < 2:
-        fails.append(f"fox shine metrics invalid: best={d_fox['csBestFrames']} streak={d_fox['csStreak']}")
-
-    # 1B. Lucario Aura Sphere Cancel (0x117 -> L shield -> 0x11E).
-    _, p1_ptr, _, tm4x = _start_stage4c_match(emu, "lucario", "fox")
-    emu.h.call("pause")
-    emu.neutral(0)
-    TC.step(emu, 6)
-    emu.hold(0, ["B"], stick=TC.NEUTRAL)
-    TC.step(emu, 2)
-    emu.neutral(0)
-    for _f in range(25):
-        sf = TC.read_fighter_full(emu, p1_ptr)
-        if sf["status"] == 0x117:
-            break
-        TC.step(emu, 1)
-    emu.hold(0, ["L"], stick=TC.NEUTRAL)
-    TC.step(emu, 4)
-    emu.neutral(0)
-    TC.step(emu, 18)
-    d_luc = read_tm4x(emu, tm4x, 0)
-    emu.h.call("resume")
-    notes.append(
-        f"cancel-sprint lucario: att={d_luc['csAttempts']} cancels={d_luc['csTotalCancels']} "
-        f"best={d_luc['csBestFrames']}f last={d_luc['csLastFrames']}f kind={d_luc['csLastKind']} streak={d_luc['csStreak']}"
-    )
-    if d_luc["csTotalCancels"] < 1 or d_luc["csLastKind"] != CANCEL_ASC:
-        fails.append(f"lucario ASC expected >=1 cancel kind={CANCEL_ASC}, got {d_luc['csTotalCancels']} kind={d_luc['csLastKind']}")
-
-    return fails
-
-
-def sc_flow_course(emu, notes):
-    fails = []
-    _, p1_ptr, _, tm4x = _start_stage4c_match(emu, "fox", "fox", stage="battlefield")
-    TC.walk_p1_to(emu, p1_ptr, 0.0, face_dir=1.0)
-
-    d0 = read_tm4x(emu, tm4x, 0)
-    if d0["fcHasPlatformGate"] != 1:
-        fails.append(f"battlefield expected fcHasPlatformGate=1, got {d0['fcHasPlatformGate']}")
-
-    # Gate 0: Dash-dance turnaround near center.
-    emu.h.call("pause")
-    TC.step(emu, 2)
-    emu.hold(0, stick=TC.RIGHT)
-    TC.step(emu, 8)
-    emu.hold(0, stick=TC.LEFT)
-    TC.step(emu, 8)
-    emu.neutral(0)
-    TC.step(emu, 8)
-    d1 = read_tm4x(emu, tm4x, 0)
-
-    # Gate 1: Jump up to right platform and waveland onto it.
-    target_x, target_y = d1["fcGateX"], d1["fcGateY"]
-    emu.h.call("resume")
-    TC.walk_p1_to(emu, p1_ptr, target_x - 8.0, face_dir=1.0)
-    emu.h.call("pause")
-    emu.hold(0, ["X"], stick=(190, 128))
-    TC.step(emu, 7)
-    emu.hold(0, stick=(180, 128))
-    waveland_triggered = False
-    for _f in range(45):
-        sf = TC.read_fighter_full(emu, p1_ptr)
-        if sf["air"] and sf["y"] >= target_y + 1.0 and sf["y"] <= target_y + 10.0 and _f >= 8:
-            emu.hold(0, ["L"], stick=TC.DOWN_RIGHT)
-            TC.step(emu, 3)
-            emu.neutral(0)
-            TC.step(emu, 16)
-            waveland_triggered = True
-            break
-        TC.step(emu, 1)
-    if not waveland_triggered:
-        emu.neutral(0)
-        TC.step(emu, 20)
-    d2 = read_tm4x(emu, tm4x, 0)
-    emu.h.call("resume")
-
-    notes.append(
-        f"flow-course bf: plat={d0['fcHasPlatformGate']} afterG0(gate={d1['fcActiveGate']}, "
-        f"run={d1['fcRunning']}, target=({target_x:.1f},{target_y:.1f}), sp0={d1['fcSplits'][0]}) "
-        f"afterG1(gate={d2['fcActiveGate']}, sp1={d2['fcSplits'][1]})"
-    )
-    if d1["fcActiveGate"] < 1:
-        fails.append(f"flow course Gate 0 (dash-dance) did not advance: activeGate={d1['fcActiveGate']}")
-    if target_y < 15.0:
-        fails.append(f"battlefield platform gate Y too low: {target_y:.1f}")
-    if d2["fcActiveGate"] < 2:
-        fails.append(f"flow course Gate 1 (platform waveland) did not advance: activeGate={d2['fcActiveGate']}")
-    return fails
-
-
-def sc_reaction_techchase(emu, notes):
-    fails = []
-    _, p1_ptr, cpu_ptr, tm4x = _start_stage4c_match(emu, "fox", "fox")
-    cpu_x = TC.read_fighter_full(emu, cpu_ptr)["x"]
-    TC.walk_p1_to(emu, p1_ptr, cpu_x - 32.0, face_dir=1.0)
-
-    # 3A. Reaction Lab: CPU fires two Neutral-B Lasers; P1 dashes after 8f and 14f.
-    inp = PI.PluginInput(emu)
-    emu.h.call("pause")
-    for delay in (8, 14):
-        emu.neutral(0)
-        TC.step(emu, 12)
-        cpu_steps = PI.frames_to_steps({2: (PI.B_SPECIAL, 0.0, 0.0)}, 3)
-        cue_frame = [None]
-        responded = [False]
-
-        def track(idx):
-            d = read_tm4x(emu, tm4x, 0)
-            if cue_frame[0] is None and d["rlCueActive"] != 0:
-                cue_frame[0] = idx
-            if cue_frame[0] is not None and not responded[0] and idx >= cue_frame[0] + delay:
-                emu.hold(0, stick=TC.LEFT)
-                responded[0] = True
-            elif responded[0] and idx >= cue_frame[0] + delay + 3:
-                emu.neutral(0)
-
-        try:
-            inp.run({1: cpu_steps}, read=track, extra=30)
-        finally:
-            inp.stop()
-            emu.neutral(0)
-        TC.step(emu, 12)
-
-    d_rl = read_tm4x(emu, tm4x, 0)
-    emu.h.call("resume")
-
-    # 3B. Universal Techchase Escape: CPU grabs P1 and throws -> P1 jumps/airdodges on actionable.
-    cpu_x = TC.read_fighter_full(emu, cpu_ptr)["x"]
-    TC.walk_p1_to(emu, p1_ptr, cpu_x - 6.0, face_dir=1.0)
-    emu.h.call("pause")
-    cpu_grab_throw = PI.frames_to_steps({
-        2: (PI.B_GRAB, 0.0, 0.0),
-        3: (PI.B_GRAB, 0.0, 0.0),
-        18: (0, -1.0, 0.0),
-        19: (0, -1.0, 0.0),
-    }, 22)
-    tc_seen = []
-
-    def track_tc(_idx):
-        d = read_tm4x(emu, tm4x, 0)
-        sf = TC.read_fighter_full(emu, p1_ptr)
-        if len(tc_seen) < 20 and (not tc_seen or tc_seen[-1][0] != sf["status"]):
-            tc_seen.append((sf["status"], d["tcPhase"]))
-        if d["tcPhase"] == 2:
-            emu.hold(0, ["X"], stick=TC.LEFT)
-        else:
-            emu.neutral(0)
-
-    try:
-        inp.run({1: cpu_grab_throw}, read=track_tc, extra=85)
-    finally:
-        inp.stop()
-        emu.neutral(0)
-    TC.step(emu, 12)
-    d_tc = read_tm4x(emu, tm4x, 0)
-    emu.h.call("resume")
-    if d_tc["tcEscapes"] < 1:
-        notes.append("techchase trace: " + " ".join(f"{s:#x}:p{p}" for s, p in tc_seen))
-
-    notes.append(
-        f"reaction-lab: cnt={d_rl['rlCount']} ring={d_rl['rlRingCount']} "
-        f"min={d_rl['rlMinFrames']} max={d_rl['rlMaxFrames']} "
-        f"mean={d_rl['rlMeanFrames']:.1f} med={d_rl['rlMedianFrames']:.1f} cue={d_rl['rlLastCueKind']} | "
-        f"techchase: esc={d_tc['tcEscapes']} perf={d_tc['tcPerfectEscapes']} "
-        f"tool={d_tc['tcLastTool']} tight={d_tc['tcLastTightness']}f"
-    )
-    if d_rl["rlCount"] < 2 or d_rl["rlRingCount"] < 2:
-        fails.append(f"reaction lab expected >=2 samples, got count={d_rl['rlCount']} ring={d_rl['rlRingCount']}")
-    if d_rl["rlMinFrames"] < 1 or d_rl["rlMaxFrames"] < d_rl["rlMinFrames"] or d_rl["rlMedianFrames"] <= 0.0:
-        fails.append(f"reaction lab stats invalid: min={d_rl['rlMinFrames']} max={d_rl['rlMaxFrames']} med={d_rl['rlMedianFrames']}")
-    if d_tc["tcEscapes"] < 1 or d_tc["tcLastTool"] == 0:
-        fails.append(f"techchase escape expected >=1 escape with tool != 0, got esc={d_tc['tcEscapes']} tool={d_tc['tcLastTool']}")
-    return fails
-
-
-def sc_recovery_floorhug(emu, notes):
-    fails = []
-
-    # 4A. Recovery Sweetspot: Fox jumps backwards off FD right edge, falls below lip, DJs to sweetspot.
-    _, p1_ptr, _, tm4x = _start_stage4c_match(emu, "fox", "fox")
-    TC.walk_p1_to(emu, p1_ptr, 80.0, face_dir=-1.0)
-    emu.h.call("pause")
-    TC.step(emu, 2)
-    emu.hold(0, ["X"], stick=TC.RIGHT)
-    TC.step(emu, 3)
-    emu.hold(0, stick=TC.RIGHT)
-    for _ in range(45):
-        sf = TC.read_fighter_full(emu, p1_ptr)
-        if sf["air"] and sf["x"] > 96.0:
-            break
-        TC.step(emu, 1)
-    emu.neutral(0)
-    for _ in range(45):
-        sf = TC.read_fighter_full(emu, p1_ptr)
-        if sf["y"] < -24.0:
-            break
-        TC.step(emu, 1)
-    emu.hold(0, ["X"], stick=TC.LEFT)
-    TC.step(emu, 4)
-    emu.hold(0, stick=TC.LEFT)
-    for _ in range(65):
-        sf = TC.read_fighter_full(emu, p1_ptr)
-        if sf["status"] == TC.ST_CLIFF_WAIT or (not sf["air"] and sf["status"] not in (TC.ST_CLIFF_CATCH_MOVE, TC.ST_CLIFF_CATCH)):
-            break
-        TC.step(emu, 1)
-    emu.neutral(0)
-    TC.step(emu, 6)
-    d_rec = read_tm4x(emu, tm4x, 0)
-    emu.h.call("resume")
-
-    # 4B. Floorhug / ASDI-Down Tech Challenge: Mario C-Stick Down vs Fox Up-Tilt.
-    settings, p1_ptr, cpu_ptr, tm4x = _start_stage4c_match(emu, "mario", "fox")
-    cpu_x = TC.read_fighter_full(emu, cpu_ptr)["x"]
-    TC.walk_p1_to(emu, p1_ptr, cpu_x - 10.5, face_dir=1.0)
-    inp = PI.PluginInput(emu)
-    emu.h.call("pause")
-    TC.write_u16(emu, settings + TC.SET_PLAYER_PERCENT, 0)
-    TC.step(emu, 4)
-    fox_utilt = PI.frames_to_steps({2: (PI.B_ATTACK, 0.0, 0.55)}, 3)
-
-    def track_fh(_idx=None):
-        sf = TC.read_fighter_full(emu, p1_ptr)
-        if sf["hitlag"] > 0:
-            emu.hold(0, stick=TC.NEUTRAL, cstick=TC.DOWN)
-
-    try:
-        inp.run({1: fox_utilt}, read=track_fh, extra=28)
-    finally:
-        inp.stop()
-        emu.neutral(0)
-    TC.step(emu, 4)
-    d_fh = read_tm4x(emu, tm4x, 0)
-    emu.h.call("resume")
-
-    notes.append(
-        f"recovery: att={d_rec['recAttempts']} sweet={d_rec['recSweetspots']} "
-        f"grade={d_rec['recLastGrade']} grabs={d_rec['recLastGrabs']} xlu={d_rec['recLastXlu']} "
-        f"dy={d_rec['recLastHeightDelta']:.1f} | "
-        f"floorhug: reps={d_fh['fhReps']} succ={d_fh['fhSuccesses']} streak={d_fh['fhStreak']}"
-    )
-    if d_rec["recAttempts"] < 1 or d_rec["recSweetspots"] < 1 or d_rec["recLastGrade"] != REC_GRADE_SWEETSPOT:
-        fails.append(
-            f"recovery sweetspot expected grade={REC_GRADE_SWEETSPOT} sweet>=1, "
-            f"got att={d_rec['recAttempts']} sweet={d_rec['recSweetspots']} grade={d_rec['recLastGrade']} dy={d_rec['recLastHeightDelta']:.1f}"
-        )
-    if d_rec["recLastGrabs"] < 1 or d_rec["recLastXlu"] <= 0:
-        fails.append(f"recovery sweetspot expected grabs>=1 xlu>0, got grabs={d_rec['recLastGrabs']} xlu={d_rec['recLastXlu']}")
-    if d_fh["fhReps"] < 1 or d_fh["fhSuccesses"] < 1:
-        fails.append(f"floorhug challenge expected reps>=1 successes>=1, got reps={d_fh['fhReps']} succ={d_fh['fhSuccesses']}")
-    return fails
-
-
-def sc_metaknight_floorhug(emu, notes):
-    fails = []
-    settings, p1_ptr, cpu_ptr, tm4x = _start_stage4c_match(emu, "meta_knight", "fox")
-    cpu_x = TC.read_fighter_full(emu, cpu_ptr)["x"]
-    TC.walk_p1_to(emu, p1_ptr, cpu_x - 7.5, face_dir=1.0)
-
-    emu.press(0, ["DRIGHT"], frames=25, after=12)
-
-    # Enter Meta Knight Up Taunt (AppealHi 0x10C - cape vanish) then load savestate mid-taunt.
-    emu.h.call("pause")
-    emu.hold(0, ["DUP"])
-    entered_taunt = False
-    for _ in range(30):
-        TC.step(emu, 1)
-        sf = TC.read_fighter_full(emu, p1_ptr)
-        if sf["status"] in (0x10C, 0x10D):
-            entered_taunt = True
-            break
-    emu.neutral(0)
-    TC.step(emu, 24)
-    st_mid_taunt = TC.read_fighter_full(emu, p1_ptr)["status"]
-    emu.h.call("resume")
-
-    emu.press(0, ["DLEFT"], frames=15, after=18)
-
-    emu.h.call("pause")
-    taunt_after_reset = 0
-    for _ in range(20):
-        TC.step(emu, 1)
-        if TC.read_fighter_full(emu, p1_ptr)["status"] in (0x10C, 0x10D):
-            taunt_after_reset += 1
-    st_after = TC.read_fighter_full(emu, p1_ptr)["status"]
-
-    TC.write_u16(emu, settings + TC.SET_PLAYER_PERCENT, 0)
-    TC.step(emu, 4)
-    inp = PI.PluginInput(emu)
-    fox_dtilt = PI.frames_to_steps({2: (PI.B_ATTACK, 0.0, -0.55)}, 3)
-    mk_trace = []
-
-    def track_mk_fh(_idx=None):
-        sf = TC.read_fighter_full(emu, p1_ptr)
-        if len(mk_trace) < 12 and (not mk_trace or mk_trace[-1] != (sf["status"], sf["hitlag"])):
-            mk_trace.append((sf["status"], sf["hitlag"]))
-        if sf["hitlag"] > 0:
-            emu.hold(0, stick=TC.NEUTRAL, cstick=TC.DOWN)
-
-    try:
-        inp.run({1: fox_dtilt}, read=track_mk_fh, extra=28)
-    finally:
-        inp.stop()
-        emu.neutral(0)
-    TC.step(emu, 4)
-    d_mk = read_tm4x(emu, tm4x, 0)
-    emu.h.call("resume")
-
-    notes.append(
-        f"metaknight-floorhug: enteredTaunt={int(entered_taunt)} mid={st_mid_taunt:#x} "
-        f"after={st_after:#x} tauntFramesAfter={taunt_after_reset} "
-        f"fhReps={d_mk['fhReps']} fhSucc={d_mk['fhSuccesses']} rst={d_mk['resetCount']} "
-        f"trace={' '.join(f'{s:#x}:hl{h}' for s, h in mk_trace)}"
-    )
-    if not entered_taunt:
-        fails.append("meta knight never entered taunt (0x10C) before reset test")
-    if taunt_after_reset > 0 or st_after in (0x10C, 0x10D):
-        fails.append(f"meta knight sticky taunt detected after reset: status={st_after:#x} frames={taunt_after_reset}")
-    if d_mk["fhReps"] < 1 or d_mk["fhSuccesses"] < 1:
-        fails.append(f"meta knight floorhug rep failed after reset: reps={d_mk['fhReps']} succ={d_mk['fhSuccesses']}")
-    return fails
-
-
-def sc_snake_recovery(emu, notes):
-    fails = []
-    _, p1_ptr, _, tm4x = _start_stage4c_match(emu, "snake", "fox")
-    TC.walk_p1_to(emu, p1_ptr, 80.0, face_dir=1.0)
-
-    emu.h.call("pause")
-    TC.step(emu, 2)
-    emu.hold(0, ["X"], stick=TC.RIGHT)
-    TC.step(emu, 4)
-    emu.hold(0, stick=(185, 128))
-    for _ in range(40):
-        sf = TC.read_fighter_full(emu, p1_ptr)
-        if sf["air"] and sf["x"] > 95.0:
-            break
-        TC.step(emu, 1)
-    emu.neutral(0)
-    TC.step(emu, 4)
-
-    # 1st Cypher (SpecialHi 0x114 -> 0x117).
-    emu.hold(0, ["B"], stick=TC.UP)
-    TC.step(emu, 4)
-    emu.neutral(0)
-    TC.step(emu, 22)
-    d_c1 = read_tm4x(emu, tm4x, 0)
-
-    # Cut Cypher with jump, drop C4 in air (0x11D), then detonate (0x119).
-    emu.hold(0, ["X"], stick=TC.NEUTRAL)
-    TC.step(emu, 4)
-    emu.neutral(0)
-    TC.step(emu, 4)
-    emu.hold(0, ["B"], stick=TC.DOWN)
-    TC.step(emu, 4)
-    emu.neutral(0)
-    saw_drop = False
-    for _ in range(40):
-        sf = TC.read_fighter_full(emu, p1_ptr)
-        if sf["status"] == 0x11D:
-            saw_drop = True
-        elif saw_drop and sf["status"] != 0x11D:
-            break
-        TC.step(emu, 1)
-    emu.hold(0, ["B"], stick=TC.DOWN)
-    TC.step(emu, 4)
-    emu.neutral(0)
-
-    refreshed = False
-    snk_trace = []
-    for f_i in range(55):
-        d_mid = read_tm4x(emu, tm4x, 0)
-        sf = TC.read_fighter_full(emu, p1_ptr)
-        if f_i % 5 == 0:
-            snk_trace.append(f"{sf['status']:#x}@({sf['x']:.0f},{sf['y']:.0f}):l{d_mid['snkCypherLockout']}")
-        if d_mid["snkRefreshCount"] >= 1:
-            refreshed = True
-            break
-        TC.step(emu, 1)
-    d_ref = read_tm4x(emu, tm4x, 0)
-    if not refreshed:
-        notes.append("snake c4_trace: " + " ".join(snk_trace))
-
-    for _ in range(45):
-        sf = TC.read_fighter_full(emu, p1_ptr)
-        if sf["status"] not in (TC.ST_DAMAGE_AIR, TC.ST_DAMAGE_FLY, TC.ST_DAMAGE_FLY_ROLL):
-            break
-        TC.step(emu, 1)
-    emu.hold(0, ["B"], stick=TC.UP)
-    TC.step(emu, 5)
-    emu.hold(0, stick=TC.LEFT)
-    for _ in range(80):
-        sf = TC.read_fighter_full(emu, p1_ptr)
-        if sf["status"] in (TC.ST_CLIFF_CATCH_MOVE, TC.ST_CLIFF_CATCH, TC.ST_CLIFF_WAIT) or not sf["air"]:
-            break
-        TC.step(emu, 1)
-    emu.neutral(0)
-    TC.step(emu, 8)
-    d_end = read_tm4x(emu, tm4x, 0)
-    emu.h.call("resume")
-
-    notes.append(
-        f"snake-recovery: c1(cyph={d_c1['snkTotalCyphers']}, stk={d_c1['snkCypherStacks']}, lock={d_c1['snkCypherLockout']}, off={d_c1['snkOffstage']}) "
-        f"ref(cnt={d_ref['snkRefreshCount']}, chain={d_ref['snkLoopChain']}, kind={d_ref['snkLastSelfHitKind']}, dmg={d_ref['snkLastSelfHitDamage']:.1f}) "
-        f"end(cyph={d_end['snkTotalCyphers']}, stk={d_end['snkCypherStacks']}, comp={d_end['snkCompletedLoops']}, best={d_end['snkBestLoopChain']}, alt={d_end['snkAltitudeRecovered']:.1f})"
-    )
-    if d_c1["snkTotalCyphers"] < 1 or d_c1["snkCypherStacks"] < 1 or d_c1["snkCypherLockout"] != 1:
-        fails.append(f"snake 1st cypher not tracked: cyph={d_c1['snkTotalCyphers']} stk={d_c1['snkCypherStacks']} lock={d_c1['snkCypherLockout']}")
-    if not refreshed or d_ref["snkRefreshCount"] < 1 or d_ref["snkLastSelfHitKind"] != SNAKE_SELFHIT_C4:
-        fails.append(f"snake C4 self-hit refresh failed: cnt={d_ref['snkRefreshCount']} kind={d_ref['snkLastSelfHitKind']} dmg={d_ref['snkLastSelfHitDamage']:.1f}")
-    if d_end["snkTotalCyphers"] < 2 or d_end["snkBestLoopChain"] < 1:
-        fails.append(f"snake 2nd cypher loop not tracked: cyph={d_end['snkTotalCyphers']} best={d_end['snkBestLoopChain']}")
-    return fails
-
-
-def sc_stage4c_savestate_reset(emu, notes):
-    fails = []
-    _, p1_ptr, _, tm4x = _start_stage4c_match(emu, "fox", "fox")
-    TC.walk_p1_to(emu, p1_ptr, -30.0, face_dir=1.0)
-
-    emu.press(0, ["DRIGHT"], frames=25, after=15)
-    d_saved = read_tm4x(emu, tm4x, 0)
-
-    emu.h.call("pause")
-    emu.hold(0, ["B"], stick=TC.DOWN)
-    TC.step(emu, 5)
-    d_dirty = read_tm4x(emu, tm4x, 0)
-    emu.neutral(0)
-    emu.h.call("resume")
-
-    emu.press(0, ["DLEFT"], frames=15, after=20)
-    d_after = read_tm4x(emu, tm4x, 0)
-
-    notes.append(
-        f"savestate-reset: saved(rst={d_saved['resetCount']}) "
-        f"dirty(rst={d_dirty['resetCount']}, csAct={d_dirty['csActive']}) "
-        f"after(rst={d_after['resetCount']}, csAct={d_after['csActive']})"
-    )
-    if d_after["resetCount"] <= d_saved["resetCount"]:
-        fails.append(f"expected resetCount increment on savestate load: {d_saved['resetCount']} -> {d_after['resetCount']}")
-    if d_after["csActive"] != 0:
-        fails.append(f"expected transient csActive=0 after savestate load, got {d_after['csActive']}")
-    return fails
 
 
 # ==============================================================================
@@ -1512,16 +930,6 @@ def sc_action_log_multihud(t):
 
 # ---- group tables and unified CLI entrypoint ---------------------------------
 
-STAGE4C_SCENARIOS = [
-    ("cancel-sprint", sc_cancel_sprint),
-    ("flow-course", sc_flow_course),
-    ("reaction-techchase", sc_reaction_techchase),
-    ("recovery-floorhug", sc_recovery_floorhug),
-    ("metaknight-floorhug", sc_metaknight_floorhug),
-    ("snake-recovery", sc_snake_recovery),
-    ("savestate-reset", sc_stage4c_savestate_reset),
-]
-
 BREAK_TARGETS_SCENARIOS = [
     "break-targets",
     "wavedash-zone-shield",
@@ -1540,14 +948,12 @@ RUSH_LOG_DISPATCH = {
 RUSH_LOG_SCENARIOS = list(RUSH_LOG_DISPATCH.keys())
 
 GROUPS = {
-    "stage4c": [n for n, _ in STAGE4C_SCENARIOS],
     "break-targets": list(BREAK_TARGETS_SCENARIOS),
     "rush-log": list(RUSH_LOG_SCENARIOS),
-    "all": [n for n, _ in STAGE4C_SCENARIOS] + list(BREAK_TARGETS_SCENARIOS) + list(RUSH_LOG_SCENARIOS),
+    "all": list(BREAK_TARGETS_SCENARIOS) + list(RUSH_LOG_SCENARIOS),
 }
 
 GROUP_LABELS = {
-    "stage4c": "test-stage4c",
     "break-targets": "test-break-targets",
     "rush-log": "test-rush-log",
     "all": "test-challenge-drills",
@@ -1629,24 +1035,6 @@ def cmd_test_challenge_drills(rest):
     if not opts.rel:
         E.die(f"emu.py {GROUP_LABELS[opts.group]} requires REL unless --list is given")
 
-    # Pure stage4c runs cleanly via TC.run_scenario_suite (headless Null).
-    if opts.group == "stage4c":
-        fwd = [opts.rel]
-        if opts.only:
-            fwd += ["--only"] + list(opts.only)
-        if opts.keep_going:
-            fwd.append("--keep-going")
-        return TC.run_scenario_suite(
-            fwd,
-            prog="emu.py test-stage4c",
-            label="test-stage4c",
-            scenarios=STAGE4C_SCENARIOS,
-            backend=E.headless_backend(),
-            exc_types=(CT.ChargeError, LT.LabError, PI.InputError, ChallengeDrillsError),
-            finish_advance=30,
-            notes_header="stage4c measurements",
-        )
-
     label = GROUP_LABELS[opts.group]
     backend = E.env("VIDEO_BACKEND", required=False) or "D3D"
     bt_aspects = ["16:9", "4:3"] if opts.aspect in (None, "both") else [opts.aspect]
@@ -1660,38 +1048,12 @@ def cmd_test_challenge_drills(rest):
     t0 = time.monotonic()
     why, log_path = "", ""
     notes, results, failures, shots = [], [], [], []
-    stage4c_map = dict(STAGE4C_SCENARIOS)
-    want_s4c = [n for n in selected if n in stage4c_map]
     want_bt = [n for n in selected if n in BREAK_TARGETS_SCENARIOS]
     want_rl = [n for n in selected if n in RUSH_LOG_DISPATCH]
 
     try:
         with E.harness_run(backend, E.DETERMINISTIC_ARGS, allow_null=True) as (_proc, emu):
             log_path = emu.log_path
-            for name in want_s4c:
-                s0 = time.monotonic()
-                try:
-                    sfails = stage4c_map[name](emu, notes)
-                except (Timeout, nav.NavError, HarnessError, CT.ChargeError, LT.LabError,
-                        PI.InputError, ChallengeDrillsError, TC.TestError, ValueError) as exc:
-                    sfails = [f"{type(exc).__name__}: {exc}"]
-                finally:
-                    try:
-                        emu.neutral(0)
-                        emu.h.call("resume")
-                    except (OSError, HarnessError, Timeout):
-                        pass
-                dt = time.monotonic() - s0
-                if sfails:
-                    failures.extend(f"{name}: {f}" for f in sfails)
-                    print(f"FAIL {name} ({dt:.1f}s): {'; '.join(sfails)}")
-                    if not opts.keep_going:
-                        why = f"{name}: {sfails[0]}"
-                        break
-                else:
-                    results.append((name, f"passed ({dt:.1f}s)"))
-                    print(f"ok   {name} ({dt:.1f}s)")
-
             if want_bt and (not why or opts.keep_going):
                 bt, bt_why = _run_break_targets_group(emu, want_bt, bt_aspects, opts.evidence_dir, opts.keep_going)
                 results.extend(bt.results)

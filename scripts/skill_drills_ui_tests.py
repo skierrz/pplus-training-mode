@@ -498,15 +498,15 @@ def sc_wavedash_hud(t):
 
 def sc_lcancel_lab(t):
     e = t.e
-    # Row 0 on Tech Practice is L-Cancel (DrillId 3), default Stationary CPU target.
+    # Row 0 on Tech & Arcade is L-Cancel (DrillId 3), default Practice Dummy: Off (solo standby).
     p1, cpu, tmdh = t.arm_skill_drill_and_enter(0, 3, "mario", "fox", aspect="16:9")
     e.h.call("pause")
     e.h.call("frame_advance", n=2)
 
     p0 = read_tmpd(e, t.tmpd)
     t.check(
-        p0["activeDrill"] == 3 and p0["targetModeActive"] == 1 and p0["cpuInStandby"] == 0,
-        "lcancel-default-stationary-target",
+        p0["activeDrill"] == 3 and p0["targetModeActive"] == 0 and p0["cpuInStandby"] == 1,
+        "lcancel-default-solo-standby",
         f"drill={p0['activeDrill']} target={p0['targetModeActive']} standby={p0['cpuInStandby']}",
     )
 

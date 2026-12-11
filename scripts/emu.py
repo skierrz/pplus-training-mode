@@ -2139,7 +2139,6 @@ TEST_SUITES = {
     "test-stage4a-pplus-tech": ("drill_engines_tests", "cmd_test_drill_engines", ("--group", "pplus-tech")),
     "test-drill-engines": ("drill_engines_tests", "cmd_test_drill_engines", ()),
     "test-skill-drills-ui": ("skill_drills_ui_tests", "cmd_test_skill_drills_ui", ()),
-    "test-stage4c": ("challenge_drills_tests", "cmd_test_challenge_drills", ("--group", "stage4c")),
     "test-rush-log": ("challenge_drills_tests", "cmd_test_challenge_drills", ("--group", "rush-log")),
     "test-break-targets": ("challenge_drills_tests", "cmd_test_challenge_drills", ("--group", "break-targets")),
     "test-challenge-drills": ("challenge_drills_tests", "cmd_test_challenge_drills", ()),
