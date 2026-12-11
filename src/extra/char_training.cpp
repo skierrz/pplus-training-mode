@@ -4381,6 +4381,10 @@ namespace extra {
             // Save/Load onboard banner and the native Training timer above
             // D-Left: Reset).
             u32 bits = 1u;
+            if (charTrainingCpuInStandby())
+            {
+                bits |= 32u; // match main::extraCpuInStandby() (hide CPU rows/hitboxes/Place CPU)
+            }
             if (net.drillId == kCharDrillYoshiArmor || net.drillId == kCharDrillBowserArmor
                 || net.drillId == kCharDrillGanonReflect || net.drillId == kCharDrillTetherSurvival
                 || net.cpuHoldShield != 0u || net.cpuIcMashMode != 0u)
