@@ -280,7 +280,7 @@ def test_luigis_mansion(t):
     g = find_ground(e, 2)
     t.check(g is not None, "lm-ground", f"ModelData[2] Ground at {g:#x}" if g else "missing")
 
-    # Menu reachability through real controller input: Start -> L (Stage & Cast) -> down 2 -> Platforms (row 3).
+    # Menu reachability through real controller input: Start -> Stage & Cast -> Platforms (visible row 1).
     e.h.call("resume")
     e.advance(4)
     pos = len(e.log_text())

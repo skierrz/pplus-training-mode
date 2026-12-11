@@ -1,5 +1,5 @@
 // Regression tests for edge cases in Snake recovery stack clamping, timing
-// meter / flow course savestate frame rewinds, and PSA wait formatting.
+// meter savestate frame rewinds, and PSA wait formatting.
 #include <limits.h>
 #include <string.h>
 
@@ -12,7 +12,6 @@
 
 namespace fuzzer_edge {
 using namespace tm::extra;
-using host::fix::makeBfGeom;
 using host::fix::makeFdGeom;
 using host::prop::makeInf;
 using host::prop::makeNaN;
@@ -29,14 +28,6 @@ namespace {
         in.motionKind = -1;
         in.lr = 1.0f;
         return in;
-    }
-
-    void addChEv(ChallengeFrame& in, s16 prev, s16 st)
-    {
-        in.events[in.eventCount].prev = prev;
-        in.events[in.eventCount].status = st;
-        in.events[in.eventCount].motionKind = -1;
-        in.eventCount++;
     }
 
     TimingStepInput makeTmInput(s32 f, s16 st, s16 prevSt)

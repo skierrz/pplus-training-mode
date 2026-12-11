@@ -283,7 +283,7 @@ def run_break_targets(t, aspect):
             break
     t.check(not ko_seen, f"btt-no-ko-loop-{tag_name}", f"180f standby cpuY={cs['y']:.1f} st={cs['status']:#x}")
 
-    t.snap_paused(f"stream3-01-btt-active-{tag_name}", f"01-break-the-targets-active-{tag_name}.png")
+    t.snap_paused(f"btt-01-btt-active-{tag_name}", f"01-break-the-targets-active-{tag_name}.png")
 
     e.neutral(0)
     TC.step(e, 4)
@@ -304,7 +304,7 @@ def run_break_targets(t, aspect):
         if cur["breaks"] >= 2:
             e.neutral(0)
             TC.step(e, 3)
-            t.snap_paused(f"stream3-02-btt-shatter-{tag_name}", f"02-break-the-targets-shatter-{tag_name}.png")
+            t.snap_paused(f"btt-02-btt-shatter-{tag_name}", f"02-break-the-targets-shatter-{tag_name}.png")
             shatter_captured = True
             break
     e.neutral(0)
@@ -369,37 +369,37 @@ def run_break_targets(t, aspect):
 
         # Drive live 4-category BTT curated menu in 16:9:
         # Tab 0 (with Fighter Swap & greyed-out Timed discovery), Fighter Swap warning,
-        # Tab 1 Visuals (Display Preset + zero scroll + Scene Visibility), Tab 2 OSDs,
+        # Tab 1 Visuals (Hitboxes + zero scroll + Scene Visibility), Tab 2 OSDs,
         # Tab 3 Preferences (4-tab Top Tabs parity) + Start -> Z fast-restart!
         e.h.call("resume")
         e.neutral(0)
         lab = LT.Lab(e, [])
         lab.open_menu()
-        snap_menu("stream3-03-btt-menu-tab0-16x9", "03-btt-menu-tab0-16x9.png")
+        snap_menu("btt-03-btt-menu-tab0-16x9", "03-btt-menu-tab0-16x9.png")
         lab.tap(["A"])          # Enter Tab 0 (Mode)
         lab.tap(stick=LT.LEFT)  # Infinite -> Timed 60s: Game Speed & Frame Advance show greyed out
-        snap_menu("stream3-03b-btt-menu-timed-grey-16x9", "03b-btt-menu-timed-grey-16x9.png")
+        snap_menu("btt-03b-btt-menu-timed-grey-16x9", "03b-btt-menu-timed-grey-16x9.png")
         lab.tap(stick=LT.RIGHT) # Back to Infinite
         lab.tap(stick=LT.DOWN)  # Camera
         lab.tap(stick=LT.DOWN)  # Restart Run
         lab.tap(stick=LT.DOWN)  # Fighter Swap (directly on Tab 0!)
         lab.tap(["A"])          # Open Fighter Swap -> warm gold run-reset warning
-        snap_menu("stream3-06-btt-menu-fighterswap-16x9", "06-btt-menu-fighterswap-16x9.png")
+        snap_menu("btt-06-btt-menu-fighterswap-16x9", "06-btt-menu-fighterswap-16x9.png")
         lab.tap(["B"])          # Back to Tab 0
         lab.tap(["B"])          # Back to Sidebar
         lab.tap(stick=LT.DOWN)  # Visuals (Hitboxes, Scene Visibility, etc.)
-        snap_menu("stream3-04-btt-menu-visuals-16x9", "04-btt-menu-visuals-16x9.png")
+        snap_menu("btt-04-btt-menu-visuals-16x9", "04-btt-menu-visuals-16x9.png")
         lab.tap(["A"])          # Enter Visuals (cursor 0 = Hitboxes)
         lab.tap(stick=LT.RIGHT) # Off -> P1
-        snap_menu("stream3-04b-btt-menu-visuals-hitboxes-16x9", "04b-btt-menu-visuals-hitboxes-16x9.png")
+        snap_menu("btt-04b-btt-menu-visuals-hitboxes-16x9", "04b-btt-menu-visuals-hitboxes-16x9.png")
         lab.tap(stick=LT.LEFT)  # Back to Off
         lab.tap(["B"])          # Back to Sidebar
         lab.tap(stick=LT.DOWN)  # OSDs (Home Lab parity: Position, Max, Timing Bar, Movement FX, Individual OSDs)
-        snap_menu("stream3-05-btt-menu-osds-16x9", "05-btt-menu-osds-16x9.png")
+        snap_menu("btt-05-btt-menu-osds-16x9", "05-btt-menu-osds-16x9.png")
         lab.tap(stick=LT.DOWN)  # Preferences
         lab.tap(["A"])          # Enter Preferences (cursor 0 = Menu Style)
         lab.tap(stick=LT.RIGHT) # Sidebar -> 4-tab Top Tabs (Targets | Visuals | OSDs | Prefs)
-        snap_menu("stream3-07-btt-menu-toptabs-16x9", "07-btt-menu-toptabs-16x9.png")
+        snap_menu("btt-07-btt-menu-toptabs-16x9", "07-btt-menu-toptabs-16x9.png")
         lab.tap(stick=LT.LEFT)  # Restore Sidebar
         lab.tap(["B"])          # Back to Sidebar
         lab.tap(["Z"])          # Start -> Z must fast-restart BTT without Brawl Training!
@@ -435,7 +435,7 @@ def run_break_targets(t, aspect):
         e.neutral(0)
         lab = LT.Lab(e, [])
         lab.open_menu()
-        snap_menu("stream3-08-btt-menu-tab0-4x3", "08-btt-menu-tab0-4x3.png")
+        snap_menu("btt-08-btt-menu-tab0-4x3", "08-btt-menu-tab0-4x3.png")
         lab.tap(["Z"])
         e.advance(12)
         post_z = read_tmbr(e, t.tmbr)
@@ -482,7 +482,7 @@ def run_wavedash_zone_and_shield(t, aspect):
         f"wdZone={p0['wdZoneActive']} draws={p0['drawCalls']}",
     )
 
-    t.snap_paused(f"stream3-04-wd-zone-{tag_name}", f"04-wavedash-floor-zone-hidden-cpu-{tag_name}.png")
+    t.snap_paused(f"btt-04-wd-zone-{tag_name}", f"04-wavedash-floor-zone-hidden-cpu-{tag_name}.png")
 
     if aspect == "16:9":
         t.set_u8(20, 0)
@@ -579,7 +579,7 @@ def run_ledgedash_standby(t):
         "ledgedash-standby-active",
         f"drill={p0['activeDrill']} standby={p0['cpuInStandby']} cpuY={cpu_st['y']:.1f}",
     )
-    t.snap_paused("stream3-05-ledgedash-hidden-cpu-16x9", "05-ledgedash-hidden-cpu-16x9.png")
+    t.snap_paused("btt-05-ledgedash-hidden-cpu-16x9", "05-ledgedash-hidden-cpu-16x9.png")
 
 
 def run_fod_5x_leak(t):

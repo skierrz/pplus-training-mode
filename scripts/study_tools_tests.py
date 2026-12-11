@@ -217,7 +217,7 @@ def sc_study_tools_modals(t):
         sm0["magic"] == MAGIC_TMSM and sm0["openModal"] == 0
         and wb0["threatRangeMode"] == 0 and wb0["threatTriggerMode"] == 0
         and wb0["warmupPhase"] == 0 and af0["enabled"] == 0,
-        "wave-b-sensible-defaults",
+        "study-sensible-defaults",
         f"openModal={sm0['openModal']} tr={wb0['threatRangeMode']} tt={wb0['threatTriggerMode']} "
         f"wp={wb0['warmupPhase']} af={af0['enabled']}",
     )
@@ -291,7 +291,7 @@ def sc_tech_guide_warmup_fade(t):
         tap(e, "DDOWN", frames=2, after=4)
     tap(e, "A", frames=3, after=14)
     sm4 = read_tmsm(e, ptrs["tmsm"])
-    t.check(sm4["openModal"] == 4, "wave-b-tech-guide-modal", f"modal={sm4['openModal']}")
+    t.check(sm4["openModal"] == 4, "study-tech-guide-modal", f"modal={sm4['openModal']}")
     tap(e, "R", frames=3, after=6)
     tap(e, "B", frames=3, after=10)
     close_lab_menu(e)
@@ -304,7 +304,7 @@ def sc_tech_guide_warmup_fade(t):
     close_lab_menu(e)
     e.advance(6)
     af1 = read_tmaf(e, ptrs["tmaf"])
-    t.check(af1["enabled"] == 1, "wave-b-fade-aids-on", f"enabled={af1['enabled']} tier={af1['tier']}")
+    t.check(af1["enabled"] == 1, "study-fade-aids-on", f"enabled={af1['enabled']} tier={af1['tier']}")
 
     # Lab (rail 0) -> row 10 = Warm-Up Playlist (modal 5) -> Start Routine.
     open_rail_category(e, 0)
@@ -312,11 +312,11 @@ def sc_tech_guide_warmup_fade(t):
         tap(e, "DDOWN", frames=2, after=4)
     tap(e, "A", frames=3, after=14)
     sm5 = read_tmsm(e, ptrs["tmsm"])
-    t.check(sm5["openModal"] == 5, "wave-b-warmup-modal", f"modal={sm5['openModal']}")
+    t.check(sm5["openModal"] == 5, "study-warmup-modal", f"modal={sm5['openModal']}")
     tap(e, "DDOWN", frames=2, after=6)
     tap(e, "A", frames=3, after=18)  # Start Routine auto-closes menus
     wb1 = read_tmwb(e, ptrs["tmwb"])
-    t.check(wb1["warmupPhase"] == 1, "wave-b-warmup-running", f"phase={wb1['warmupPhase']}")
+    t.check(wb1["warmupPhase"] == 1, "study-warmup-running", f"phase={wb1['warmupPhase']}")
 
     # Perform real Fox wavedashes until Warm-Up reps climb and Fade Aids steps down to tier >= 1.
     got_reps = False
@@ -335,8 +335,8 @@ def sc_tech_guide_warmup_fade(t):
         if af_c["tier"] >= 1:
             got_fade_step = True
             break
-    t.check(got_reps, "wave-b-warmup-live-reps", f"TMWB={read_tmwb(e, ptrs['tmwb'])}")
-    t.check(got_fade_step, "wave-b-fade-aids-tier-step", f"TMAF={read_tmaf(e, ptrs['tmaf'])}")
+    t.check(got_reps, "study-warmup-live-reps", f"TMWB={read_tmwb(e, ptrs['tmwb'])}")
+    t.check(got_fade_step, "study-fade-aids-tier-step", f"TMAF={read_tmaf(e, ptrs['tmaf'])}")
 
     # Reopen Warm-Up modal (Lab remembers row 10) and skip all 4 stages -> Complete (phase 3).
     open_rail_category(e, 0)
@@ -349,7 +349,7 @@ def sc_tech_guide_warmup_fade(t):
     close_lab_menu(e)
     e.advance(8)
     wb_done = read_tmwb(e, ptrs["tmwb"])
-    t.check(wb_done["warmupPhase"] == 3, "wave-b-warmup-complete", f"phase={wb_done['warmupPhase']}")
+    t.check(wb_done["warmupPhase"] == 3, "study-warmup-complete", f"phase={wb_done['warmupPhase']}")
 
     # Turn Fade Aids back Off.
     open_rail_category(e, 4)
@@ -377,7 +377,7 @@ def sc_threat_range_proximity(t):
     wb_tr = read_tmwb(e, ptrs["tmwb"])
     t.check(
         wb_tr["threatRangeMode"] == 3 and wb_tr["bubbleDrawCount"] > 0,
-        "wave-b-threat-range-both",
+        "study-threat-range-both",
         f"threatRangeMode={wb_tr['threatRangeMode']} draws={wb_tr['bubbleDrawCount']}",
     )
 
@@ -391,7 +391,7 @@ def sc_threat_range_proximity(t):
     wb_pt0 = read_tmwb(e, ptrs["tmwb"])
     t.check(
         wb_pt0["threatTriggerMode"] == 1,
-        "wave-b-proximity-trigger-armed",
+        "study-proximity-trigger-armed",
         f"threatTriggerMode={wb_pt0['threatTriggerMode']}",
     )
 
@@ -411,7 +411,7 @@ def sc_threat_range_proximity(t):
     wb_pt1 = read_tmwb(e, ptrs["tmwb"])
     t.check(
         wb_pt1["triggerFireCount"] >= 1 and wb_pt1["lastFiredAction"] == 1,
-        "wave-b-proximity-trigger-fired",
+        "study-proximity-trigger-fired",
         f"fires={wb_pt1['triggerFireCount']} lastAction={wb_pt1['lastFiredAction']}",
     )
 

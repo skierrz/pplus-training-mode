@@ -2140,7 +2140,7 @@ TEST(fuzz_challenges, challenge_cores_and_drill_hud_state_machine)
         CHECK_EQ(0, memcmp(&fresh, &pred.finalSt, sizeof(extra::SnakeRecoveryState)));
     }
 
-    // 16. drill_hud_core.h state machine under mode switching, retries, timer ticks, and all 15 drills.
+    // 3. drill_hud_core.h state machine under mode switching, retries, timer ticks, and all 6 skill drills.
     {
         Rng hrng(0xD14D0001u);
         extra::LedgeCoreState lcLedge;
@@ -2261,5 +2261,5 @@ TEST(fuzz_challenges, challenge_cores_and_drill_hud_state_machine)
         }
     }
 
-    NOTE("%d frames across all 5 challenge cores + 15-drill HUD fuzz", totalFrames);
+    NOTE("%d frames across both challenge cores + 6-drill HUD fuzz", totalFrames);
 }
