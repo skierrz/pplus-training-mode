@@ -208,7 +208,7 @@ namespace extra {
         kFsBRev, kFsBananaAgt, kFsBelay, kFsBombAgt, kFsBoostAerial, kFsBucket, kFsCancel, kFsClean,
         kFsClimb, kFsCounter, kFsCrisp, kFsCritical, kFsCutterDash, kFsCypher, kFsCypherCancel, kFsDairBounce,
         kFsDivekick, kFsDjArmor, kFsDjcAerial, kFsDroppedThrow, kFsDunk, kFsEarlyNoRev, kFsEdgeCancel, kFsEggLedgeCancel,
-        kFsF, kFsFailed, kFsFair, kFsFarore, kFsFaroreCancel, kFsFastBounce, kFsFireDair, kFsFlameChoke,
+        kFsF, kFsFailed, kFsFair, kFsFalconKick, kFsFarore, kFsFaroreCancel, kFsFastBounce, kFsFireDair, kFsFlameChoke,
         kFsFlipJump, kFsFloatAerial, kFsFloatCancel, kFsFootstool, kFsFortressHog, kFsFullCharge, kFsGentleman, kFsGiantPunch,
         kFsGlideCancel, kFsGlideToss, kFsGlideTurn, kFsGood, kFsGrab, kFsGyroAgt, kFsHandSlap, kFsHelpless,
         kFsHighAngle, kFsHit, kFsHitSp, kFsHoming, kFsHoverCancel, kFsHydroplane, kFsIasa, kFsIcDesync,
@@ -235,7 +235,7 @@ namespace extra {
         "B-Rev\0Banana AGT\0Belay\0Bomb AGT\0Boost Aerial\0Bucket\0Cancel\0Clean\0"
         "Climb\0Counter\0Crisp\0Critical\0Cutter Dash\0Cypher\0Cypher Cancel\0Dair Bounce\0"
         "Divekick\0DJ Armor\0DJC Aerial\0Dropped Throw\0Dunk\0Early No Rev\0Edge Cancel\0Egg Ledge-Cancel\0"
-        "f\0Failed\0Fair\0Farore\0Farore Cancel\0Fast Bounce\0Fire Dair\0Flame Choke\0"
+        "f\0Failed\0Fair\0Falcon Kick\0Farore\0Farore Cancel\0Fast Bounce\0Fire Dair\0Flame Choke\0"
         "Flip Jump\0Float Aerial\0Float Cancel\0Footstool\0Fortress Hog\0Full Charge\0Gentleman\0Giant Punch\0"
         "Glide Cancel\0Glide Toss\0Glide Turn\0Good\0Grab\0Gyro AGT\0Hand Slap\0Helpless\0"
         "High Angle\0Hit\0Hit \0Homing\0Hover Cancel\0Hydroplane\0IASA\0IC Desync\0"
@@ -402,7 +402,7 @@ namespace extra {
         const bool isFalco = (in.ftKind == kFtEvalFalco);
         const bool inShine = (in.status == game::kStatusSpecialLw)
                              || (!isFalco && (in.status == kFteStSpacieShineLoop || in.status == kFteStSpacieShineHit))
-                             || (isFalco && in.status == kFteStFalcoShineHit);
+                             || (isFalco && st.phase != 0 && in.status == kFteStFalcoShineHit);
         if (inShine) {
             const bool windowOpen = (in.jumpGroupOpen != 0)
                                     || (!isFalco && in.status == kFteStSpacieShineLoop);
@@ -1255,7 +1255,8 @@ namespace extra {
     {
         if (in.hasPartner != 0) st.flags |= 4u; // remember true partner presence vs intentional Sopo
 
-        // Belay outcome: check actual 0x119 Linked vs 0x118 Solo (or SpecialHi range check); silent for intentional Sopo.
+        // Belay outcome: fire strictly once on the actual 0x119 Linked vs 0x118 Solo branch
+        // (never double-fire on 0x114 startup + resolution; silent for intentional Sopo / Solo Nana).
         if (in.status == kFteStIcBelayLinked && st.prevStatus != kFteStIcBelayLinked) {
             fteEmitI(ev, kFtTechGradeEmerald, kFsBelay, kFsLinked);
             return;
@@ -1263,16 +1264,6 @@ namespace extra {
         if (in.status == kFteStIcBelaySolo && st.prevStatus != kFteStIcBelaySolo) {
             if (in.isSopo == 0) {
                 fteEmitI(ev, kFtTechGradeRed, kFsBelay, in.hasPartner != 0 ? kFsOutOfRange : kFsSolo);
-            }
-            return;
-        }
-        if (in.status == game::kStatusSpecialHi && st.prevStatus != game::kStatusSpecialHi) {
-            if (in.hasPartner != 0) {
-                const float dx = in.partnerX - in.x, dy = in.partnerY - in.y;
-                const bool safe = (dx * dx + dy * dy) <= (45.0f * 45.0f);
-                fteEmitI(ev, safe ? kFtTechGradeEmerald : kFtTechGradeRed, kFsBelay, safe ? kFsLinked : kFsOutOfRange);
-            } else if (in.isSopo == 0) {
-                fteEmitI(ev, kFtTechGradeRed, kFsBelay, kFsSolo);
             }
             return;
         }
@@ -1334,11 +1325,13 @@ namespace extra {
                 return;
             }
             if (in.status != game::kStatusAttack) st.flags &= ~1u;
-            if (in.status == game::kStatusSpecialS || in.status == game::kStatusSpecialLw) {
+            if (in.status == game::kStatusSpecialS) {
                 st.phase = 1;
-            } else if (st.phase == 1) {
+            } else if (in.status == game::kStatusSpecialLw) {
+                st.phase = 2;
+            } else if (st.phase == 1 || st.phase == 2) {
                 if ((in.status == game::kStatusFall || fteHasEv(in, game::kStatusFall)) && in.airborne != 0) {
-                    fteEmitI(ev, kFtTechGradeEmerald, kFsRaptorBoost, kFsEdgeCancel);
+                    fteEmitI(ev, kFtTechGradeEmerald, st.phase == 1 ? kFsRaptorBoost : kFsFalconKick, kFsEdgeCancel);
                 }
                 st.phase = 0;
             }

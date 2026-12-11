@@ -31,6 +31,7 @@ namespace extra {
             FighterTechEvalState eval[game::kMaxTracked];
             PivotGrabEval pivotGrab[game::kMaxTracked];
             float prevDamage[game::kMaxTracked];
+            u8 prevDamageValid[game::kMaxTracked];
             u8 prevHadItem[game::kMaxTracked];
             s32 itemReleaseFrame[game::kMaxTracked];
 #if TM_TEST_TELEMETRY
@@ -61,6 +62,7 @@ namespace extra {
                 fighterTechEvalReset(net->eval[i]);
                 net->pivotGrab[i].reset();
                 net->prevDamage[i] = 0.0f;
+                net->prevDamageValid[i] = 0u;
                 net->prevHadItem[i] = 0u;
                 net->itemReleaseFrame[i] = game::kNoFrame;
             }
@@ -91,7 +93,7 @@ namespace extra {
             "ASC\0Quick Draw JC\0Glide Cancel\0Glide & Climb\0Farore & Kicks\0IC Desync\0"
             "Tipper\0Hilt Sweetspot\0Sweet Knee\0Rest & Sing\0Misfire\0Cypher & C4\0Judge & Brake\0Spinshot\0"
             "Pluck & Whistle\0Up-B Wall Jump\0Giant Punch\0Cutter Dash\0QAC\0Fortress Hog\0"
-            "Shoulder Bash\0Waddle Dash\0Needle Cancel\0Glide Turn\0Float & Volley";
+            "Shoulder Bash\0Waddle Dash\0Needle Cancel\0Glide Turn\0Float & Choke";
 #endif
 
         const char* uniqueFighterMenuLabel(int ftKind)
@@ -261,12 +263,13 @@ namespace extra {
             in.airborne = t->cur.airborne;
             in.actionable = t->cur.actionable;
             in.outOfPlay = ss.outOfPlay;
-            const bool dealt = (ss.hitDealt != 0) || (t->lastDealt.frame == f);
+            const bool dealt = (ss.hitDealt != 0);
             in.hitDealt = dealt ? 1 : 0;
             if (dealt)
             {
                 const s8 tgt = ss.hitDealtTarget >= 0 ? ss.hitDealtTarget : t->lastDealt.other;
-                if (tgt >= 0 && tgt < game::kMaxTracked && snap->slots[tgt].valid)
+                if (tgt >= 0 && tgt < game::kMaxTracked && snap->slots[tgt].valid
+                    && net->prevDamageValid[tgt] != 0u && !snap->slots[tgt].identityChanged)
                 {
                     const float dd = snap->slots[tgt].damage - net->prevDamage[tgt];
                     if (dd > 0.0f)
@@ -277,7 +280,7 @@ namespace extra {
             }
             in.guardDamage = (t->cur.status == game::kStatusGuardDamage) ? 1 : 0;
             in.jumpGroupOpen = ((t->cur.groups & ((1u << game::kGroupGroundJump) | (1u << game::kGroupAirJumpAerial))) != 0u) ? 1 : 0;
-            if (ss.damage > net->prevDamage[i])
+            if (net->prevDamageValid[i] != 0u && !ss.identityChanged && ss.damage > net->prevDamage[i])
             {
                 in.selfDamageDelta = ss.damage - net->prevDamage[i];
             }
@@ -291,7 +294,9 @@ namespace extra {
                 in.vy = ss.body.vy;
                 in.stickX = ss.body.stickX;
                 in.stickY = ss.body.stickY;
-                in.animFrame = static_cast<float>(ss.body.motionFrame + 1);
+                in.animFrame = (ss.body.motionKind >= 0 && ss.body.motionFrame >= 0)
+                                   ? static_cast<float>(ss.body.motionFrame + 1)
+                                   : 0.0f;
                 in.lCancel = ss.body.lCancel > 0 ? 1 : 0;
             }
             if (ss.work != NULL)
@@ -301,7 +306,6 @@ namespace extra {
                 //       4=LA-Bit->workBit2, 5=RA-Bit->workBit2, 6=LA-Basic->workInt2, 7=RA-Basic->workInt2
                 static const struct { u8 kind; u8 mode; u8 idx; } kWorkSpec[] = {
                     { kFtEvalMario,     0u, 117u },
-                    { kFtEvalMario,     4u, 113u },
                     { kFtEvalKirby,     0u, 119u },
                     { kFtEvalPikachu,   1u, 28u  },
                     { kFtEvalYoshi,     1u, 33u  },
@@ -384,7 +388,8 @@ namespace extra {
                 if (game::isRam(g_GameGlobal) && game::isRam(g_GameGlobal->m_modeMelee)
                     && t->playerNo >= 0 && t->playerNo < game::kMaxFighters)
                 {
-                    if (g_GameGlobal->m_modeMelee->m_playersInitData[t->playerNo].m_characterKind == 0x11)
+                    const u8 charKind = g_GameGlobal->m_modeMelee->m_playersInitData[t->playerNo].m_characterKind;
+                    if (charKind == 0x11 || charKind == 0x12)
                     {
                         in.isSopo = 1;
                     }
@@ -445,7 +450,16 @@ namespace extra {
         }
         for (int i = 0; i < game::kMaxTracked; i++)
         {
-            net->prevDamage[i] = snap->slots[i].valid ? snap->slots[i].damage : 0.0f;
+            if (snap->slots[i].valid)
+            {
+                net->prevDamage[i] = snap->slots[i].damage;
+                net->prevDamageValid[i] = 1u;
+            }
+            else
+            {
+                net->prevDamage[i] = 0.0f;
+                net->prevDamageValid[i] = 0u;
+            }
         }
     }
 

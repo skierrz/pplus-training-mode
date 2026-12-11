@@ -477,6 +477,19 @@ TEST(wave2d_fighter_tech, spacies_jc_shine_grades_and_multishine_chains)
     CHECK_EQ(static_cast<int>(kFtTechGradeRed), static_cast<int>(e3.grade));
     CHECK_STR("JC Shine", e3.title);
     CHECK_STR("f4 Late", e3.detail);
+
+    // Falco 0x118 (shared with Fire Bird End) must NOT start shine tracking when st.phase == 0.
+    fighterTechEvalReset(st);
+    CHECK(!fighterTechEvalStep(st, makeFtIn(1, kFtEvalFalco, kFteStFalcoShineHit)).fired);
+    CHECK(!fighterTechEvalStep(st, makeFtIn(4, kFtEvalFalco, kStatusJumpSquat)).fired);
+
+    // Falco 0x118 DOES continue an active shine entered from kStatusSpecialLw.
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalFalco, kStatusSpecialLw));
+    fighterTechEvalStep(st, makeFtIn(4, kFtEvalFalco, kFteStFalcoShineHit));
+    FighterTechEvent e4 = fighterTechEvalStep(st, makeFtIn(5, kFtEvalFalco, kStatusJumpSquat));
+    CHECK(e4.fired);
+    CHECK_STR("JC Shine", e4.title);
 }
 
 TEST(wave2d_fighter_tech, float_hover_and_mewtwo_teleport)
@@ -777,14 +790,19 @@ TEST(wave2d_fighter_tech, tether_solarbeam_agt_asc_ike_sonic_glide_zs_ics_classi
     CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(ho.grade));
     CHECK_STR("IC Handoff", ho.title);
 
-    FighterTechEvalInput bel = makeFtIn(30, kFtEvalPopo, kStatusSpecialHi, 0, 1);
+    // Belay fires strictly once on 0x119 Linked (not prematurely on 0x114 startup).
+    FighterTechEvalInput belStart = makeFtIn(30, kFtEvalPopo, kStatusSpecialHi, 0, 1);
+    belStart.hasPartner = 1; belStart.partnerX = 20.0f; belStart.partnerY = 10.0f;
+    CHECK(!fighterTechEvalStep(st, belStart).fired);
+    FighterTechEvalInput bel = makeFtIn(34, kFtEvalPopo, kFteStIcBelayLinked, 0, 1);
     bel.hasPartner = 1; bel.partnerX = 20.0f; bel.partnerY = 10.0f;
     FighterTechEvent belEv = fighterTechEvalStep(st, bel);
     CHECK(belEv.fired);
     CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(belEv.grade));
     CHECK_STR("Belay", belEv.title);
+    CHECK_STR("Linked", belEv.detail);
 
-    // Classic cast: Marth Tipper, Falcon Sweet Knee, Puff Rest, Luigi Misfire, Snake Cypher Cancel, G&W Judge 9
+    // Classic cast: Marth Tipper, Falcon Sweet Knee + Raptor Boost / Falcon Kick EC, Puff Rest, Luigi Misfire, Snake, G&W
     fighterTechEvalReset(st);
     FighterTechEvalInput mt = makeFtIn(1, kFtEvalMarth, kStatusAttackS4, 0x57);
     mt.hitDealt = 1; mt.hitDamage = 20.0f;
@@ -798,6 +816,18 @@ TEST(wave2d_fighter_tech, tether_solarbeam_agt_asc_ike_sonic_glide_zs_ics_classi
     FighterTechEvent fkEv = fighterTechEvalStep(st, fk);
     CHECK(fkEv.fired);
     CHECK_STR("Sweet Knee", fkEv.title);
+
+    fighterTechEvalStep(st, makeFtIn(10, kFtEvalFalcon, kStatusSpecialS, 0, 1));
+    FighterTechEvent rbEc = fighterTechEvalStep(st, makeFtIn(14, kFtEvalFalcon, kStatusFall, 0, 1));
+    CHECK(rbEc.fired);
+    CHECK_STR("Raptor Boost", rbEc.title);
+    CHECK_STR("Edge Cancel", rbEc.detail);
+
+    fighterTechEvalStep(st, makeFtIn(20, kFtEvalFalcon, kStatusSpecialLw, 0, 1));
+    FighterTechEvent fkEc = fighterTechEvalStep(st, makeFtIn(24, kFtEvalFalcon, kStatusFall, 0, 1));
+    CHECK(fkEc.fired);
+    CHECK_STR("Falcon Kick", fkEc.title);
+    CHECK_STR("Edge Cancel", fkEc.detail);
 
     FighterTechEvalInput pr = makeFtIn(3, kFtEvalJigglypuff, kStatusSpecialLw);
     pr.hitDealt = 1;
