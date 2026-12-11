@@ -135,22 +135,16 @@ WALKED_FILES = {
 
 NUMBERS = {
     ("lab_osd.cpp", "L-Cancel (%d%%)\nMissed"): ["100"],
-    ("lab_osd.cpp", "L-Cancel (%d%%)\nAuto (Rule On)"): ["100"],
     ("lab_osd.cpp", "L-Cancel (%d%%)\nFrame %d/7"): ["100", "7"],
     ("lab_osd.cpp", "DACUS\nFailed (+%df)"): ["11"],
     ("lab_osd.cpp", "%s\nRate: %d%%"): [None, "100"],
     ("lab_osd.cpp", "Wavedash f%d\nAngle %2.1f"): ["99", "90.0"],
-    ("lab_osd.cpp", "Grab Escape\n%d / %d f"): ["999", "99"],
-    ("lab_osd.cpp", "Grab Escape\nTimer: %d"): ["999"],
     ("lab.cpp", "CPU Damage: %d%%"): ["999"],
     ("wall_info_core.h", "Can Walljump: CD %df"): ["99"],
     ("psa_inspector_core.h", "PSA P%d"): ["4"],
     ("psa_inspector_core.h", "FSM x%.2f"): ["99.99"],
-    ("psa_inspector_core.h", "A:%03X S:%03X f%.1f 2x%.2f"): ["FFF", "FFF", "999.9", "99.99"],
     ("psa_inspector_core.h", "A:%03X S:%03X f%.1f"): ["FFF", "FFF", "999.9"],
     ("psa_inspector_core.h", "f%.1f"): ["999.9"],
-    ("psa_inspector_core.h", "w%.1f"): ["99.9"],
-    ("psa_inspector_core.h", "a%.1f"): ["99.9"],
     ("psa_inspector_core.h", "%02X:%02X"): ["FF", "FF"],
     ("char_drill_common_core.h", "%u (Best %u)"): ["99", "99"],
     ("char_drill_pkt2_core.h", "%+d Short"): ["+180"],
@@ -197,7 +191,6 @@ NUMBERS = {
     ("drill_hud_core.h", "%+df"): ["+31"],
     ("drill_hud_core.h", "%d / %u"): ["20", "20"],
     ("drill_hud_core.h", "Frame %d/7"): ["7"],
-    ("drill_hud_core.h", "Frame %d"): ["10"],
     ("drill_hud_core.h", "%d clean"): ["20"],
     ("drill_hud_core.h", "%d"): ["99"],
     ("drill_hud_core.h", "GALINT +%df INVULN"): ["31"],
@@ -218,26 +211,16 @@ NUMBERS = {
     ("drill_hud_core.h", "EARLY PS %df"): ["-10"],
     ("drill_hud_core.h", "LATE PS +%df"): ["10"],
     ("drill_hud_core.h", "PS-DROP f%d"): ["5"],
-    ("drill_hud_core.h", "RAR BAIR f%d"): ["10"],
-    ("drill_hud_core.h", "GATLING DACUS f%d"): ["7"],
-    ("drill_hud_core.h", "DACUS f%d"): ["3"],
     ("drill_hud.cpp", "%u (Best %u)"): ["99", "999"],
-    ("drill_hud.cpp", "%02us / %u"): ["60", "99"],
     ("drill_hud.cpp", "%u/%u (%u)"): ["20", "20", "20"],
     ("drill_hud.cpp", "%u%% (%u/%u)"): ["100", "99", "99"],
     ("drill_hud.cpp", "%df Late"): ["11"],
     ("drill_hud.cpp", "%.1f deg"): ["90.0"],
-    ("drill_hud.cpp", "%df / 7f"): ["7"],
     ("drill_hud.cpp", "Early -%df"): ["30"],
     ("drill_hud.cpp", "Late +%df"): ["10"],
     ("drill_hud.cpp", "+%df"): ["31"],
     ("drill_hud.cpp", "%df"): ["99"],
     ("drill_hud.cpp", "PS f%d"): ["3"],
-    ("drill_hud.cpp", "%s  -  %s"): ["Cancel Endurance", "60s"],
-    ("drill_hud.cpp", "%u/%u Reps"): ["20", "20"],
-    ("drill_hud.cpp", "Streak %u"): ["999"],
-    ("drill_hud.cpp", "%s%s"): ["Perfect ", "f10"],
-    ("drill_hud.cpp", "Gate %.3s"): ["4/4"],
     ("drill_hud.cpp", "%s"): ["HITLAG OK"],
     ("drill_hud.cpp", "%uf (+%u HL)"): ["20", "13"],
     ("drill_hud.cpp", "7f (+%u Early)"): ["13"],
@@ -256,31 +239,15 @@ NUMBERS = {
     ("action_log_core.h", "%s %uf"): [None, "999"],
     ("action_log.cpp", "+%df"): ["59"],
     ("action_log.cpp", "%df"): ["-59"],
-    ("combo_break_rush.cpp", "%u:%02u"): ["1", "00"],
-    ("combo_break_rush.cpp", "%u"): ["999900"],
-    ("combo_break_rush.cpp", "x%u"): ["8"],
-    ("combo_break_rush.cpp", "Best %u"): ["999900"],
-    ("combo_break_rush.cpp", "Breaks %u"): ["999"],
-    ("combo_break_rush.cpp", "Chain %u"): ["99"],
-    ("drill_hud.cpp", "STREAK %u  BEST --"): ["999"],
-    ("drill_hud.cpp", "%s PRACTICE"): ["FLOAT / HOVER"],
-    ("drill_hud.cpp", "%u-REP SET COMPLETE"): ["20"],
     ("drill_hud.cpp", "%u / %u  (%u%%)"): ["20", "20", "100"],
     ("drill_hud.cpp", "%u"): ["999"],
     ("recording_file.cpp", "%s-%d%s"): [None, "99", None],
-    ("status_names.cpp", "0x%X"): ["FFF"],
-    ("adaptive_cpu.cpp", "%u%%"): ["100"],
-    ("replay_hud.cpp", "TAKEOVER P%u"): ["4"],
-    ("replay_hud.cpp", "PRE-ROLL %u.%us"): ["9", "9"],
     ("replay_hud.cpp", "LEAD-IN %u.%us"): ["9", "9"],
     ("replay_hud.cpp", "Playback diverged at frame %u."): ["99999"],
     ("replay_hud.cpp", "%ux"): ["8"],
     ("replay_hud.cpp", "%u:%02u.%02u"): ["9", "59", "59"],
-    ("replay_hud.cpp", "%uf"): ["60"],
-    ("replay_hud.cpp", "%u saved"): ["99"],
     ("replay_menu.cpp", "%u saved"): ["99"],
     ("replay_menu.cpp", "P%d %s"): ["4", "Zero Suit Samus"],
-    ("scenario_presets_draw.inl", "Plat %u"): ["4"],
     ("scenario_presets_draw.inl", "%df React"): ["99"],
     ("scenario_presets_draw.inl", "%df Early"): ["99"],
     ("scenario_presets_draw.inl", "%df Late"): ["99"],
@@ -315,8 +282,6 @@ NUMBERS = {
     ("scenario_presets.cpp", "Edge Dist: %du"): ["14"],
     ("drill_lucario_asc_core.h", "Late (+%df)"): ["15"],
     ("drill_lucario_asc_core.h", "Early (-%df)"): ["15"],
-    ("scenario_presets_frame.inl", "%u (Best %u)"): ["99", "999"],
-    ("scenario_presets_frame.inl", "%u (Best 0)"): ["99"],
     ("techchase_defense_core.h", "%s +%uf"): ["Spotdodge", "12"],
     ("techchase_defense_core.h", "%u (Best %u)"): ["99", "999"],
     ("techchase_defense_core.h", "%u"): ["99"],
@@ -573,12 +538,14 @@ def _take_rule(match):
 
 
 def apply_rules(c, src, rules):
+    counts = [0] * len(rules)
     for lit in src.literals:
         if c.taken(lit):
             continue
-        for r in rules:
+        for idx, r in enumerate(rules):
             if not r.match(lit):
                 continue
+            counts[idx] += 1
             if r.emit is not None:
                 r.emit(c, lit)
             elif r.kind is not None:
@@ -596,6 +563,10 @@ def apply_rules(c, src, rules):
                         c.buffer(lit, t, r.buf)
             c.take(lit)
             break
+    for idx, cnt in enumerate(counts):
+        if cnt == 0:
+            c.problem(src.file, "FILE_RULES[%r][%d] matched 0 literals (stale function/variable name or obsolete rule)"
+                      % (src.file, idx))
 
 
 def _emit_cpu_pool(c, lit):
@@ -657,13 +628,6 @@ FILE_RULES = {
         _fit_rule(lambda l: l.func in ("adaptiveRpsLabel", "adaptiveBiasLabel"), 6.0, 127.0),
     ],
     "extra/adaptive_cpu.cpp": [
-        _fit_rule(lambda l: l.func == "adaptiveCpuDraw" and l.var == "kBarLabels", 8.5, 26.0),
-        _fit_rule(lambda l: l.func == "adaptiveCpuDraw" and l.name in ("drawHudText", "drawShadowText", "drawShadowCapText"),
-                  8.5, 64.0),
-        _fit_rule(lambda l: l.func == "adaptiveCpuDraw" and l.name == "strcpy" and l.text == "--", 8.5, 40.0, buf=16.0),
-        _squeeze_rule(lambda l: l.func == "adaptiveCpuDraw" and l.name == "strcpy", 8.5, 108.0, buf=28.0),
-        _fit_rule(lambda l: l.func == "adaptiveCpuDraw" and l.name == "snprintf" and l.arg == 2 and l.text == "%u%%",
-                  8.5, 34.0, buf=8.0, expand=2),
         _squeeze_rule(lambda l: l.func == "adaptiveCpuDraw" and l.name == "snprintf" and l.arg == 2,
                       8.5, 108.0, buf=28.0, expand=2),
     ],
@@ -675,7 +639,6 @@ FILE_RULES = {
         _fit_rule(lambda l: l.func in ("psaFormatFrame", "psaFormatWait") and l.name == "snprintf" and l.arg == 2,
                   6.0, 42.0, buf=12.0, expand=2),
         _fit_rule(lambda l: l.func == "psaFormatOpcode" and l.name == "snprintf" and l.arg == 2, 6.0, 36.0, buf=12.0, expand=2),
-        _take_rule(lambda l: l.func == "psaFormatFocusCommand"),
     ],
     "extra/psa_inspector.cpp": [
         _fit_rule(lambda l: l.name in ("drawShadowText", "drawShadowCapText"), 6.0, 170.0),
@@ -700,13 +663,6 @@ FILE_RULES = {
         _squeeze_rule(lambda l: l.func in ("formatScenarioStatPlate", "formatStreakRow", "formatLtFailTiming")
                       and l.name == "snprintf" and l.arg == 2,
                       13.0, 108.0, buf=24.0, expand=2),
-        Rule(lambda l: l.func in ("formatScenarioStatPlate", "formatStreakRow", "formatLtFailTiming")
-             and "\0" in l.text,
-             emit=lambda c, l: [c.item("squeeze", l, part, scale_for_cap(13.0), 0, 108.0, 24.0)
-                                for part in l.text.split("\0") if part]),
-        _squeeze_rule(lambda l: l.func in ("formatScenarioStatPlate", "formatStreakRow", "formatLtFailTiming")
-                      and (l.name == "scenarioSetRow" or l.var or not l.calls),
-                      13.0, 108.0, buf=24.0),
     ],
     "extra/scenario_presets_draw.inl": [
         Rule(lambda l: l.func in ("spStr", "scen_detail::spStr") and "\0" in l.text,
@@ -718,10 +674,6 @@ FILE_RULES = {
                       13.0, 108.0, buf=24.0, expand=2),
         _squeeze_rule(lambda l: l.func == "scenarioPresetsDraw" and (not l.calls or l.name == "drawTimingBar"),
                       13.0, 108.0),
-    ],
-    "extra/scenario_presets_frame.inl": [
-        _squeeze_rule(lambda l: l.func == "stepTechchaseDefenseLive" and l.name == "snprintf" and l.arg == 2,
-                      12.0, 108.0, buf=24.0, expand=2),
     ],
     "extra/techchase_defense_core.h": [
         _take_rule(lambda l: l.var == "kNames" and l.func in ("techchaseDefStyleName", "techchaseDefOptionName")),
@@ -761,7 +713,6 @@ FILE_RULES = {
     "extra/action_log_core.h": [
         _take_rule(lambda l: l.func == "actionLogShortLabel" and l.text == "AttackAir"),
         Rule(lambda l: l.name == "snprintf" and l.arg == 2, emit=_emit_action_log_fmt),
-        _fit_rule(lambda l: l.func == "formatMoveFrameCard", 8.0, 260.0),
         _fit_rule(lambda l: True, 7.5, 72.0),
     ],
     "extra/action_log.cpp": [
@@ -799,10 +750,6 @@ FILE_RULES = {
         Rule(lambda l: l.name == "TM_L", kind="menu-value"),
         Rule(lambda l: l.name in ("TM_ROW_CHOICE_P", "TM_FUNC", "TM_ROW") or l.var == "kRailUtils"
              or l.func == "buildSynthOption", kind="menu-row"),
-        Rule(lambda l: l.var in ("s_mainPage", "s_visualPage", "s_prefPage", "s_scenePage", "s_subPage"), kind="fit",
-             emit=lambda c, l: [c.item("fit", l, l.text, scale_for_cap(12.5), 0, 220.0, 0.0)] if l.text else []),
-        Rule(lambda l: l.var == "kTabLabels", kind="fit",
-             emit=lambda c, l: c.item("fit", l, l.text, scale_for_cap(11.0), 0, 88.0, 0.0)),
     ],
     "extra/break_targets.cpp": [
         _take_rule(lambda l: l.text.startswith("/stage/")),
@@ -843,7 +790,6 @@ FILE_RULES = {
              emit=lambda c, l: [
                  (c.item("osd", l, part), c.buffer(l, part, 24.0))
                  for part in l.text.split("\0") if part.strip()]),
-        Rule(lambda l: True, kind="osd", buf=24.0),
     ],
     "extra/fighter_tech_overlay_core.h": [
         Rule(lambda l: l.var == "kTechOverlayDescs" or "\0" in l.text,
@@ -935,7 +881,6 @@ FILE_RULES = {
     "extra/pplus_tech_tracker.cpp": [
         Rule(lambda l: l.var == "kTechMenuNames" or "\0" in l.text,
              emit=lambda c, l: [c.item("menu-name", l, part) for part in l.text.split("\0") if part]),
-        Rule(lambda l: l.func == "uniqueFighterMenuLabel", kind="menu-name"),
         _take_rule(lambda l: l.func == "techTrackerHumanFighterLabel" and l.text == ""),
     ],
     "main/record/record.cpp": [
@@ -951,9 +896,6 @@ FILE_RULES = {
              kind="menu-value", buf=16.0, expand=4),
         _take_rule(lambda l: l.func == "savePositions" and bool(re.search(r"why =$", l.stmt))),
     ],
-    "main/record/record_rewind.cpp": [
-        Rule(lambda l: l.name == "message", kind="bar-message"),
-    ],
     "main/savestate/savestate.cpp": [
         _take_rule(lambda l: l.name != "osd::post" and (l.name == "refusal" or l.func in ("blocked", "run"))),
         Rule(lambda l: l.func == "tmsResultMessage", kind="notice"),
@@ -963,13 +905,11 @@ FILE_RULES = {
         _take_rule(lambda l: l.func == "tmsSlotOp" and l.name == "snprintf"),
     ],
     "main/lab.cpp": [
-        _box_rule(lambda l: l.name == "gfx::textBox", 8.0, 520.0),
         Rule(lambda l: l.name == "strcpy" and "g_resetLabel" in l.first, kind="menu-value", buf=12.0),
         Rule(lambda l: (l.name == "strcpy" and "g_diPickLabel" in l.first) or "g_diPickLabel" in l.stmt,
              kind="menu-value", buf=16.0),
     ],
     "main/lab_menu_driver.cpp": [
-        Rule(lambda l: l.name == "strcpy" and "g_resetLabel" in l.first, kind="menu-value", buf=12.0),
         Rule(lambda l: (l.name == "strcpy" and "g_diPickLabel" in l.first) or "g_diPickLabel" in l.stmt or "lbl =" in l.stmt,
              kind="menu-value", buf=16.0),
     ],
@@ -1229,6 +1169,24 @@ CUSTOM_HANDLERS = {
 
 def collect(sources):
     c = Collector(sources)
+    for table_name, table_keys in (("WALKED_FILES", WALKED_FILES), ("FILE_RULES", FILE_RULES),
+                                   ("CUSTOM_HANDLERS", CUSTOM_HANDLERS)):
+        for path in sorted(table_keys):
+            if path not in sources:
+                c.problem("tests/host/text_rules.py", "%s references missing source file %r" % (table_name, path))
+    by_base = {}
+    for rel, src in sources.items():
+        base = os.path.basename(rel)
+        bucket = by_base.setdefault(base, set())
+        for lit in src.literals:
+            bucket.add(lit.text)
+            if "\0" in lit.text:
+                for part in lit.text.split("\0"):
+                    bucket.add(part)
+    for base, fmt in NUMBERS:
+        if base not in by_base or fmt not in by_base[base]:
+            c.problem("tests/host/text_rules.py",
+                      "NUMBERS[(%r, %r)] matches no literal in src/ (stale format entry)" % (base, fmt))
     for path in sorted(sources):
         src = sources[path]
         for lit in src.literals:

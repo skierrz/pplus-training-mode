@@ -229,13 +229,14 @@ def check_pragmas_and_rel24(errors, build_dir="build", require_elfs=False):
                 0x584C4142: "XLAB",
                 0x5853434E: "XSCN",
                 0x5844524C: "XDRL",
+                0x58434852: "XCHR",
             }
             found_slices = {}
             for i in range(n_entries):
                 _mid, kind, off, sz = struct.unpack_from(">4I", pkg, table_off + i * 32)
                 if kind in mem2_kinds:
                     found_slices[mem2_kinds[kind]] = pkg[off:off + sz]
-            for tag in ("XTRA", "RPLY", "XLAB", "XSCN", "XDRL"):
+            for tag in ("XTRA", "RPLY", "XLAB", "XSCN", "XDRL", "XCHR"):
                 mod_slice = found_slices.get(tag)
                 if mod_slice is None or len(mod_slice) < 0x4C:
                     errors.append(f"rel24: {build_dir}/TrainingMode.rel missing valid {tag} module")
@@ -716,6 +717,9 @@ GUARDRAIL_HINTS = {
     "elf-reloc": "Use only standard PPC REL relocation types {1, 4, 5, 6, 10} supported by elf2rel and OSLinkFixed.",
     "elf-ctors": "Avoid non-trivial global C++ constructors in REL modules; initialize lazily inside attach().",
     "wii-source": "Pair ICInvalidateRange with DCFlushRange, use unsigned (u32)(now - start) for OSGetTick(), and invalidate kCharWriterTexCache after GX_TEXMAP0 loads.",
+    "network-heap": "Route all Heaps::Network buffers through game::allocNetworkZero/allocNetworkReserve or extra::allocNet* so kCostumeReserve is preserved.",
+    "slot2-exhaust": "Handle all four Slot-2 module families (LAB, SCEN, DRILLS, CHAR) explicitly in src/extra2/module.cpp and drill_practice_driver.h.",
+    "speed-mask": "Pass a non-zero soKineticEnergy::AttributeMask bitmask (e.g. ATTRIBUTE_MASK_ALL or ATTRIBUTE_MASK_GROUND) to getSumSpeed(); 0 returns (0, 0).",
 }
 
 
@@ -864,6 +868,79 @@ def check_network_heap_guard(errors, src_root=None):
         errors.append("network-heap: src/extra/net_alloc.cpp must enforce kCostumeReserve")
 
 
+def check_slot2_ifdef_exhaustiveness(errors):
+    """Verify all four Slot-2 module families (LAB, SCEN, DRILLS, CHAR) are handled
+    in src/extra2/module.cpp dispatch chains and src/extra/drill_practice_driver.h."""
+    mod_cpp = read_text("src/extra2/module.cpp")
+    for macro in ("TM_MODULE_EXTRA_LAB", "TM_MODULE_EXTRA_SCEN", "TM_MODULE_EXTRA_DRILLS", "TM_MODULE_EXTRA_CHAR"):
+        if macro not in mod_cpp:
+            errors.append(f"slot2-exhaust: src/extra2/module.cpp missing {macro} configuration")
+    m_cur = re.search(r"#define\s+TM_E2_HAS_CURATED\s+([^\n]+)", mod_cpp)
+    if not m_cur or not all(tok in m_cur.group(1) for tok in ("TM_E2_HAS_SCEN", "TM_E2_HAS_DRILLS", "TM_E2_HAS_CHAR")):
+        errors.append("slot2-exhaust: TM_E2_HAS_CURATED in src/extra2/module.cpp must include SCEN, DRILLS, and CHAR")
+
+    # Multi-family dispatchers that must explicitly cover each active Slot-2 family.
+    required_dispatch = (
+        ("onPreRender", ("TM_E2_HAS_SCEN", "TM_E2_HAS_DRILLS", "TM_E2_HAS_CHAR")),
+        ("wantsRender2d", ("TM_E2_HAS_SCEN", "TM_E2_HAS_DRILLS", "TM_E2_HAS_CHAR", "TM_E2_HAS_LAB")),
+        ("onRender2d", ("TM_E2_HAS_SCEN", "TM_E2_HAS_DRILLS", "TM_E2_HAS_CHAR", "TM_E2_HAS_LAB")),
+        ("onFrame", ("TM_E2_HAS_SCEN", "TM_E2_HAS_DRILLS", "TM_E2_HAS_CHAR", "TM_E2_HAS_LAB")),
+        ("onComboReset", ("TM_E2_HAS_DRILLS", "TM_E2_HAS_CHAR", "TM_E2_HAS_LAB")),
+        ("onDrillHook", ("TM_E2_HAS_SCEN", "TM_E2_HAS_DRILLS", "TM_E2_HAS_CHAR")),
+        ("onCpuStep", ("TM_E2_HAS_LAB", "TM_E2_HAS_DRILLS", "TM_E2_HAS_CHAR", "scenarioPresetsCpuStep")),
+        ("onSwapOp", ("TM_E2_HAS_SCEN", "TM_E2_HAS_DRILLS", "TM_E2_HAS_CHAR", "TM_E2_HAS_LAB")),
+        ("onQuery", ("TM_E2_HAS_SCEN", "TM_E2_HAS_DRILLS", "TM_E2_HAS_CHAR")),
+        ("attach", ("TM_E2_HAS_SCEN", "TM_E2_HAS_DRILLS", "TM_E2_HAS_CHAR", "TM_E2_HAS_LAB")),
+        ("detach", ("TM_E2_HAS_SCEN", "TM_E2_HAS_DRILLS", "TM_E2_HAS_CHAR", "TM_E2_HAS_LAB")),
+    )
+    for fn_name, required_tokens in required_dispatch:
+        m_fn = re.search(rf"\b{fn_name}\s*\([^)]*\)\s*\{{", mod_cpp)
+        if not m_fn:
+            errors.append(f"slot2-exhaust: could not locate {fn_name}() in src/extra2/module.cpp")
+            continue
+        # Walk balanced braces to isolate function body.
+        depth = 0
+        pos = m_fn.end() - 1
+        end = pos
+        while pos < len(mod_cpp):
+            ch = mod_cpp[pos]
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    end = pos
+                    break
+            pos += 1
+        body = mod_cpp[m_fn.start():end + 1]
+        for flag in required_tokens:
+            if flag not in body:
+                errors.append(f"slot2-exhaust: src/extra2/module.cpp {fn_name}() does not handle {flag}")
+
+    dp_h = read_text("src/extra/drill_practice_driver.h")
+    m_standby = re.search(r"#if[^\n]*drillPracticeCpuInStandby|drillPracticeCpuInStandby\(\)", dp_h)
+    if not m_standby or "TM_MODULE_EXTRA_CHAR" not in dp_h:
+        errors.append("slot2-exhaust: src/extra/drill_practice_driver.h must explicitly handle TM_MODULE_EXTRA_CHAR")
+
+
+def check_get_sum_speed_mask(errors, src_root=None):
+    """Fail if any call passes an empty 0 / ATTRIBUTE_MASK_NONE mask to getSumSpeed()."""
+    root_dir = src_root if src_root is not None else os.path.join(ROOT, "src")
+    re_bad = re.compile(r"\bgetSumSpeed\s*\(\s*(?:0[uUlL]*|(?:\w+::)*ATTRIBUTE_MASK_NONE)\s*\)")
+    for dirpath, _, filenames in os.walk(root_dir):
+        for fn in sorted(filenames):
+            if not fn.endswith((".h", ".hpp", ".cpp", ".inl")):
+                continue
+            full = os.path.join(dirpath, fn)
+            rel = os.path.relpath(full, ROOT if src_root is None else root_dir).replace("\\", "/")
+            with open(full, encoding="utf-8", errors="ignore") as f:
+                text = f.read()
+            stripped = re.sub(r"//[^\n]*", "", text)
+            for m in re_bad.finditer(stripped):
+                lineno = stripped[:m.start()].count("\n") + 1
+                errors.append(f"speed-mask: {rel}:{lineno} passes empty mask to getSumSpeed()")
+
+
 def main():
     args = sys.argv[1:]
     report_addrs = "--report-addrs" in args
@@ -881,6 +958,8 @@ def main():
     check_elf_weak_locals(errors, build_dir=build_dir, require_elfs=require_elfs)
     check_mem2_ceiling_regressions(errors)
     check_network_heap_guard(errors)
+    check_slot2_ifdef_exhaustiveness(errors)
+    check_get_sum_speed_mask(errors)
     broadway_elfs = check_ppc_broadway_elf_hygiene(errors, build_dir=build_dir, require_elfs=require_elfs)
     check_wii_source_hygiene(errors)
     raw_addrs, dup_addrs = check_pplus_addrs_hygiene(errors)
@@ -898,7 +977,7 @@ def main():
     print(
         f"guardrails: PASS (ABI sync ok, {elfs} ELF(s) <= stack ceiling, {broadway_elfs} Broadway PPC ELF(s) clean, "
         f"pragmas balanced, 0 ext REL24, fighter parity ok, VS hooks read-only, 0 weak-locals, "
-        f"MEM2 ceiling ok, Wii source hygiene ok, 0 raw / 0 dup pplus_addrs)"
+        f"MEM2 ceiling ok, Slot-2 4-family ok, speed-mask ok, Wii source hygiene ok, 0 raw / 0 dup pplus_addrs)"
     )
     return 0
 
