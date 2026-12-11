@@ -64,6 +64,14 @@ namespace lab {
     {
         main::extraCredits(main::kCreditsOpen | (3u << 16));
     }
+    void openTechGuideModal()
+    {
+        main::extraCredits(main::kCreditsOpen | (4u << 16));
+    }
+    void openWarmupModal()
+    {
+        main::extraCredits(main::kCreditsOpen | (5u << 16));
+    }
     bool studyModalAvailable()
     {
         return main::extraCredits(main::kCreditsAvailable | (1u << 16)) != 0u;
