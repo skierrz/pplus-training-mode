@@ -78,13 +78,10 @@ OLIMAR_DETACH_RE = re.compile(
     r"fighter mech: detach Olimar Pikmin weights ([0-9a-f]{8}) \(put back 1\.0/1\.0/1\.0/1\.0/1\.0,"
 )
 
-OPEN_RE = re.compile(r"lab: menu opened .* on page (\d+) \(([^)]+)\)")
 MOVE_LEAD_RE = re.compile(r"olimar: moved lead color (\d+) to front \(List0 size (\d+)\)")
 SS_SAVED_RE = re.compile(r"savestate: saved")
 SS_LOADED_RE = re.compile(r"savestate: loaded")
 
-P_STAGE_CAST = 5
-P_FIGHTER_SWAP = 18
 P_OLIMAR = 21
 
 
@@ -226,10 +223,6 @@ def _tap_btn(emu, buttons, frames=3, wait=6):
     TC.wait_game_frames(emu, frames)
     emu.neutral(0)
     TC.wait_game_frames(emu, wait)
-
-
-def _menu_tap(emu, buttons, hold_polls=4, release_polls=6):
-    emu.press(0, buttons=list(buttons), frames=hold_polls, after=release_polls)
 
 
 def prepare(emu, char_name, cpu_name="fox"):
@@ -1086,21 +1079,21 @@ def sc_olimar_lab(emu, notes):
     nav.start_quick_match(emu, stage="final_destination", p1=CHARS["mario"], cpu=CHARS["fox"], seed_rng=True)
     emu.neutral(0)
     TC.wait_game_frames(emu, 35)
-    _menu_tap(emu, ["START"])
-    for _ in range(5):
-        _menu_tap(emu, ["DDOWN"])
-    _menu_tap(emu, ["A"])
-    _menu_tap(emu, ["DDOWN"])  # On FD without Olimar, Fighter Swap (row 0) is the only visible row.
-    _menu_tap(emu, ["A"])
-    pos = len(emu.log_text())
-    _menu_tap(emu, ["START"])
-    _menu_tap(emu, ["START"])
-    m_open = OPEN_RE.findall(emu.log_text()[pos:])
-    mario_page = int(m_open[-1][0]) if m_open else -1
-    _menu_tap(emu, ["START"])
-    if mario_page == P_OLIMAR or mario_page not in (P_STAGE_CAST, P_FIGHTER_SWAP):
-        fails.append(f"mario vs fox entered unexpected page {mario_page} (Olimar must stay hidden)")
-    notes.append(f"olimar-lab 1a mario_vs_fox_stage_cast_page={mario_page}")
+    lab = LT.Lab(emu, [])
+    lab.find_settings()
+    lab.open_menu()
+    lab.menu_nav_to("Stage & Cast")
+    olimar_hidden = False
+    try:
+        lab.menu_nav_to("Stage & Cast > Olimar")
+    except LT.LabError:
+        olimar_hidden = True
+    st = lab.read_menu_state()
+    mario_page = st["stack"][st["depth"]]
+    lab.close_menu()
+    if not olimar_hidden or mario_page == P_OLIMAR:
+        fails.append(f"mario vs fox reached Olimar on Stage & Cast (hidden={olimar_hidden}, page={mario_page})")
+    notes.append(f"olimar-lab 1a mario_vs_fox_stage_cast_page={mario_page} olimar_hidden={olimar_hidden}")
     nav.finish_training(emu)
 
     # 1b. Stage & Cast -> Olimar > visible & opens P_OLIMAR for Olimar.
@@ -1117,18 +1110,14 @@ def sc_olimar_lab(emu, notes):
     p1 = CT.FighterView(emu, 0)
     CT.wait_idle(emu, p1, 120)
 
-    _menu_tap(emu, ["START"])
-    for _ in range(5):
-        _menu_tap(emu, ["DDOWN"])
-    _menu_tap(emu, ["A"])
-    _menu_tap(emu, ["DDOWN"])  # Visible row 1 on FD with Olimar = Olimar >
-    _menu_tap(emu, ["A"])
-    pos = len(emu.log_text())
-    _menu_tap(emu, ["START"])
-    _menu_tap(emu, ["START"])
-    m_open = OPEN_RE.findall(emu.log_text()[pos:])
-    oli_page = int(m_open[-1][0]) if m_open else -1
-    _menu_tap(emu, ["START"])
+    lab = LT.Lab(emu, [])
+    lab.find_settings()
+    lab.open_menu()
+    lab.menu_nav_to("Stage & Cast > Olimar")
+    lab.tap(["A"])
+    st = lab.read_menu_state()
+    oli_page = st["stack"][st["depth"]]
+    lab.close_menu()
     if oli_page != P_OLIMAR:
         fails.append(f"olimar menu did not open P_OLIMAR ({P_OLIMAR}): got {oli_page}")
     notes.append(f"olimar-lab 1b olimar_submenu_page={oli_page}")

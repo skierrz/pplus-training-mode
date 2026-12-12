@@ -229,15 +229,14 @@ def _capture_aspect_pass(emu, aspect, out_dir, records):
     emu.press(0, ["START"], frames=3, after=10)
     emu.h.call("write_mem", addr=cfg + 33, hex="00")  # restore Left Rail
 
-    # Recording ARMED HUD via real controller path (Zero-Lockout Record + D-Left -> ARMED)
+    # Recording ARMED HUD via live MenuDef label lookup (Zero-Lockout Record + D-Left -> ARMED)
     emu.h.call("write_mem", addr=cfg + 211, hex="01")  # recording.startOnFirstInput = On
-    emu.press(0, ["START"], frames=3, after=12)
-    emu.press(0, ["DDOWN"], frames=2, after=5)  # CPU
-    emu.press(0, ["DDOWN"], frames=2, after=5)  # Recording
-    emu.press(0, ["A"], frames=3, after=8)      # enter Recording page (row 0 = Save Positions)
-    emu.press(0, ["DDOWN"], frames=2, after=5)  # row 1 = P1 Mode
-    emu.press(0, ["DRIGHT"], frames=3, after=10)  # P1 Mode -> Record (Zero-Lockout auto-save)
-    emu.press(0, ["START"], frames=3, after=14)
+    lab = LT.Lab(emu, [])
+    lab.find_settings()
+    lab.open_menu()
+    lab.menu_nav_to("Recording > P1 Mode")
+    lab.tap(stick=LT.RIGHT)  # P1 Mode -> Record (Zero-Lockout auto-save)
+    lab.close_menu()
     emu.press(0, ["DLEFT"], frames=3, after=16)  # Smart D-Left -> ARMED HUD
     _snap_and_record(emu, out_dir, f"08-recording-armed-{tag}", aspect, "final_destination", "Recording ARMED HUD", records)
     emu.press(0, ["DLEFT"], frames=3, after=14)  # Smart D-Left -> cancel ARMED cleanly
@@ -261,7 +260,7 @@ def _capture_aspect_pass(emu, aspect, out_dir, records):
         emu.wait_for("drill list open", lambda: nav.drill_list_state(emu) == "open", 180, every=2)
     emu.advance(6)
     DT.go_to_page(emu, "All Modes", "R")
-    DT.go_to_row(emu, 8)  # Ledgedash (kAllModesIndices; row 1 is Replays)
+    DT.go_to_row(emu, DT.ALL_MODES_LEDGEDASH)  # Ledgedash
     pos = len(emu.log_text())
     pre_att = emu.log_text().count("] menu: attached")
     emu.press(0, ["A"], frames=4, after=8)

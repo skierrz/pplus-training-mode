@@ -337,9 +337,10 @@ def sc_boot_menu(t):
     t.ensure_skill_drills_open()
     e.advance(10)
 
-    # Walk all 9 Tech & Arcade rows (0..8) and back to 0 (L-Cancel).
-    DT.go_to_row(e, 8)
-    t.check(DT.last_row(e) == 8, "boot-tech-arcade-9-rows", f"reached row {DT.last_row(e)} on Tech & Arcade")
+    # Walk all Tech & Arcade rows (0..TECH_ARCADE_LAST_ROW) and back to 0 (L-Cancel).
+    DT.go_to_row(e, DT.TECH_ARCADE_LAST_ROW)
+    t.check(DT.last_row(e) == DT.TECH_ARCADE_LAST_ROW, "boot-tech-arcade-9-rows",
+            f"reached row {DT.last_row(e)} on Tech & Arcade")
     DT.go_to_row(e, 0)
     e.advance(10)
     t.snap("boot-skill-drills-16x9")
@@ -347,8 +348,8 @@ def sc_boot_menu(t):
 
 def sc_ledgedash_hud(t):
     e = t.e
-    # ---- 16:9 Ledgedash HUD (Row 2, DrillId 1) + Active Auto-Snap + CPU Standby ----
-    p1, _cpu, tmdh = t.arm_skill_drill_and_enter(2, 1, "mario", "fox", aspect="16:9")
+    # ---- 16:9 Ledgedash HUD (DrillId 1) + Active Auto-Snap + CPU Standby ----
+    p1, _cpu, tmdh = t.arm_skill_drill_and_enter(DT.TECH_ARCADE_LEDGEDASH, 1, "mario", "fox", aspect="16:9")
     e.h.call("pause")
     e.h.call("frame_advance", n=2)
 
@@ -652,7 +653,7 @@ def sc_challenges_hud(t):
     def run_hover_float(aspect):
         tag = "16x9" if aspect == "16:9" else "4x3"
         p1, _cpu, tmdh = t.arm_skill_drill_and_enter(
-            4, 4, "peach", "fox", aspect=aspect, page_name="Tech & Arcade"
+            DT.TECH_ARCADE_FLOAT_DJC, 4, "peach", "fox", aspect=aspect, page_name="Tech & Arcade"
         )
         p1_ptr = p1["fighter"]
         e.h.call("pause")
@@ -693,7 +694,7 @@ def sc_challenges_hud(t):
     def run_floorhug_metaknight(aspect):
         tag = "16x9" if aspect == "16:9" else "4x3"
         t.ensure_page_open("Scenarios")
-        DT.go_to_row(e, 9)
+        DT.go_to_row(e, DT.SCENARIOS_LAST_ROW)
         e.advance(6)
         pos = len(e.log_text())
         e.press(0, ["A"], frames=4, after=8)
@@ -748,17 +749,19 @@ def sc_challenges_hud(t):
         e.h.call("resume")
         nav.finish_training(e)
 
-    # 1. Boot Menu Tech & Arcade (9 rows) & Scenarios row 9 (Crouch Cancelling) in 16:9.
+    # 1. Boot Menu Tech & Arcade & Scenarios bottom row (Crouch Cancel) in 16:9.
     LT.set_aspect(e, "16:9", lambda _m: None)
     t.ensure_page_open("Tech & Arcade")
-    DT.go_to_row(e, 8)
-    t.check(DT.last_row(e) == 8, "boot-tech-arcade-9-rows", f"reached row {DT.last_row(e)} on Tech & Arcade")
+    DT.go_to_row(e, DT.TECH_ARCADE_LAST_ROW)
+    t.check(DT.last_row(e) == DT.TECH_ARCADE_LAST_ROW, "boot-tech-arcade-9-rows",
+            f"reached row {DT.last_row(e)} on Tech & Arcade")
     e.advance(8)
     t.snap("boot-minigames-tech-16x9")
 
     t.ensure_page_open("Scenarios")
-    DT.go_to_row(e, 9)
-    t.check(DT.last_row(e) == 9, "boot-scenarios-cc-row9", f"reached row {DT.last_row(e)} on Scenarios")
+    DT.go_to_row(e, DT.SCENARIOS_LAST_ROW)
+    t.check(DT.last_row(e) == DT.SCENARIOS_LAST_ROW, "boot-scenarios-cc-row9",
+            f"reached row {DT.last_row(e)} on Scenarios")
     e.advance(8)
     t.snap("boot-scenarios-cc-16x9")
 
@@ -770,11 +773,11 @@ def sc_challenges_hud(t):
     LT.set_aspect(e, "4:3", lambda _m: None)
     run_hover_float("4:3")
     t.ensure_page_open("Tech & Arcade")
-    DT.go_to_row(e, 8)
+    DT.go_to_row(e, DT.TECH_ARCADE_LAST_ROW)
     e.advance(8)
     t.snap("boot-minigames-tech-4x3")
     t.ensure_page_open("Scenarios")
-    DT.go_to_row(e, 9)
+    DT.go_to_row(e, DT.SCENARIOS_LAST_ROW)
     e.advance(8)
     t.snap("boot-scenarios-cc-4x3")
 

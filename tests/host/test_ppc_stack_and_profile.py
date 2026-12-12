@@ -1295,6 +1295,67 @@ class TestRealBuildSmoke(unittest.TestCase):
         ])
         self.assertTrue(any("matched 0 literals" in p[1] for p in c.problems), c.problems)
 
+    def test_menu_test_sync_catches_row_drift(self):
+        import check_guardrails as CG
+
+        # Live workspace must pass cleanly.
+        live_errs = []
+        CG.check_menu_test_sync(live_errs)
+        self.assertEqual(live_errs, [])
+
+        # Synthetic drifted tree must flag Boot Menu, Quick Setup, General Lab, and OSD row drift.
+        with tempfile.TemporaryDirectory() as td:
+            def w(rel, body):
+                full = os.path.join(td, rel)
+                os.makedirs(os.path.dirname(full), exist_ok=True)
+                with open(full, "w", encoding="utf-8") as f:
+                    f.write(body)
+
+            w("src/menu/mode_select.cpp", (
+                "static const u8 kAllModesIndices[] = { kIdxLab, kIdxReplays, kIdxLedgedash, "
+                "kIdxCharTraining, kIdxQuickSetup, kIdxSavedSetups, kIdxCredits };\n"
+                "static const u8 kScenariosIndices[] = { kIdxComboLab, kIdxTechchase, kIdxCrouchCancel };\n"
+                "static const u8 kTechArcadeIndices[] = { kIdxLCancel, kIdxWavedash, kIdxLedgedash, "
+                "kIdxPowershield, kIdxFloatDjc, kIdxFootstool, kIdxItemTraining, kIdxCharTraining, kIdxBreakTargets };\n"
+            ))
+            w("src/menu/quick_setup.cpp", (
+                'static const QuickRow kMainRows[] = {\n'
+                '    TM_QROW("OSD Preset", 0, 0, 0, 0, 0, 0, NULL),\n'
+                '    TM_QROW("All OSDs", 0, 0, 0, 0, 0, 0, NULL)\n'
+                '};\n'
+            ))
+            w("src/main/ui/pages/general.cpp", (
+                'static const Option kRows[] = {\n'
+                '    TM_INT("P1 Damage", a, 0, 1, 0, "", NULL),\n'
+                '    TM_ROW(0, ::tm::ui::kFlagTabsOnly, 0, 0, 0, 0, "Credits", NULL, NULL, NULL)\n'
+                '};\n'
+            ))
+            w("src/main/ui/pages/osd_menu.cpp", (
+                'static Option kIndivRows[] = {\n'
+                '    TM_TOGGLE("Wavedash", a, 0, NULL),\n'
+                '    TM_INT("L-Cancel", b, 0, 1, 0, "%d", NULL),\n'
+                '    TM_TOGGLE("Act OoS", c, 0, NULL)\n'
+                '};\n'
+            ))
+            w("scripts/drill_tests.py", (
+                "ALL_MODES_REPLAYS = 1\nALL_MODES_LEDGEDASH = 2\nALL_MODES_CHAR_TRAINING = 3\n"
+                "ALL_MODES_QUICK_SETUP = 4\nALL_MODES_SAVED_SETUPS = 5\nALL_MODES_CREDITS = 99\n"
+                "ALL_MODES_LAST_ROW = 6\nSCENARIOS_TECHCHASE = 1\nSCENARIOS_LAST_ROW = 2\n"
+                "TECH_ARCADE_LCANCEL = 0\nTECH_ARCADE_WAVEDASH = 1\nTECH_ARCADE_LEDGEDASH = 2\n"
+                "TECH_ARCADE_POWERSHIELD = 3\nTECH_ARCADE_FLOAT_DJC = 4\nTECH_ARCADE_FOOTSTOOL = 5\n"
+                "TECH_ARCADE_ITEM_TRAINING = 6\nTECH_ARCADE_CHAR_TRAINING = 7\nTECH_ARCADE_BTT = 7\n"
+                "TECH_ARCADE_LAST_ROW = 8\nQUICK_SETUP_ALL_OSDS = 5\n"
+            ))
+            w("scripts/lab_tests.py", "GEN_RAIL_ROWS, GEN_TABS_ROWS = 9, 2\n")
+            w("scripts/storage_tests.py", "OSD_WAVEDASH, OSD_LCANCEL, OSD_ACT_OOS = 0, 1, 9\n")
+
+            drift_errs = []
+            CG.check_menu_test_sync(drift_errs, root_dir=td)
+            joined = " | ".join(drift_errs)
+            for needle in ("ALL_MODES_CREDITS", "TECH_ARCADE_BTT", "QUICK_SETUP_ALL_OSDS",
+                           "GEN_RAIL_ROWS", "OSD_ACT_OOS"):
+                self.assertIn(needle, joined, drift_errs)
+
     def test_cycle_frame_limit_catches_heavy_recursion(self):
         # Mutual recursion A(256) <-> B(320) = 576 B/iter must FAIL default 512 B/iter limit
         # and PASS when cycle_frame_limit >= 576 B.

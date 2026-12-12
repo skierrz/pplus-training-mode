@@ -280,22 +280,16 @@ def test_luigis_mansion(t):
     g = find_ground(e, 2)
     t.check(g is not None, "lm-ground", f"ModelData[2] Ground at {g:#x}" if g else "missing")
 
-    # Menu reachability through real controller input: Start -> Stage & Cast -> Platforms (visible row 1).
+    # Menu reachability through real controller input via live MenuDef label lookup.
     e.h.call("resume")
     e.advance(4)
-    pos = len(e.log_text())
-    e.press(0, ["START"])
-    e.wait_for("lab menu open", lambda: "lab: menu opened" in e.log_text()[pos:], 60)
-    # Rail starts on Lab (cat 0): Down x5 -> Stage & Cast (cat 5), A enters pane.
-    # On Luigi's Mansion (Mario/Fox), visible rows are 0 (Fighter Swap) and 1 (Platforms).
-    for _ in range(5):
-        e.press(0, [], stick=LT.DOWN, frames=2, after=4)
-    e.press(0, ["A"], frames=2, after=6)
-    e.press(0, [], stick=LT.DOWN, frames=2, after=4)
-    e.press(0, [], stick=LT.RIGHT, frames=2, after=4)  # Platforms: Cycle -> Freeze (1)
-    e.press(0, [], stick=LT.RIGHT, frames=2, after=4)  # Freeze -> Split (2)
-    e.press(0, ["START"], frames=2, after=6)
-    e.wait_for("lab menu close", lambda: "lab: menu closed" in e.log_text()[pos:], 60)
+    lab = LT.Lab(e, [])
+    lab.find_settings()
+    lab.open_menu()
+    lab.menu_nav_to("Stage & Cast > Platforms")
+    lab.tap(stick=LT.RIGHT)  # Platforms: Cycle -> Freeze (1)
+    lab.tap(stick=LT.RIGHT)  # Freeze -> Split (2)
+    lab.close_menu()
     e.h.call("pause")
     step_frames(e, 4)
     t.check(e.u8(r.lab.settings + S_STAGE_PLATFORM) == 2, "lm-menu-nav",
