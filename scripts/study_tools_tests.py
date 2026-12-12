@@ -32,6 +32,7 @@ sys.dont_write_bytecode = True
 import cpu_tests as CT  # noqa: E402
 import drill_tests as DT  # noqa: E402
 import emu as E  # noqa: E402
+import lab_tests as LT  # noqa: E402
 import loader_tests as L  # noqa: E402
 import nav  # noqa: E402
 from harness import HarnessError, Timeout  # noqa: E402
@@ -132,32 +133,6 @@ def tap(emu, btn, frames=3, after=6):
     emu.press(0, [btn], frames=frames, after=after)
 
 
-def open_rail_category(emu, cat_idx, reset_row=True):
-    tap(emu, "START", frames=3, after=12)
-    hits = re.findall(r"lab: menu opened .*? main row (\d+), rail (\d+)", emu.log_text())
-    cur = int(hits[-1][0]) if hits else 0
-    in_rail = (int(hits[-1][1]) == 1) if hits else True
-    if not in_rail:
-        tap(emu, "B", frames=3, after=8)
-    delta = cat_idx - cur
-    if delta == 0 and reset_row:
-        # Step away and back on the rail so the category page always starts at row 0.
-        step_away = "DDOWN" if cat_idx == 0 else "DUP"
-        step_back = "DUP" if cat_idx == 0 else "DDOWN"
-        tap(emu, step_away, frames=2, after=5)
-        tap(emu, step_back, frames=2, after=5)
-    else:
-        btn = "DDOWN" if delta > 0 else "DUP"
-        for _ in range(abs(delta)):
-            tap(emu, btn, frames=2, after=5)
-    tap(emu, "A", frames=3, after=8)
-    return True
-
-
-def close_lab_menu(emu):
-    tap(emu, "START", frames=3, after=12)
-
-
 class Runner:
     def __init__(self, emu, keep_going=False):
         self.e = emu
@@ -166,6 +141,7 @@ class Runner:
         self.failures = []
         self.step_name = "boot"
         self.lab_ptrs = None
+        self.lab = None
 
     def check(self, ok, name, detail):
         if ok:
@@ -199,6 +175,8 @@ class Runner:
         nav.start_training_match(e, "fox", "marth", stage="battlefield", seed_rng=True)
         e.advance(20)
         xlab = find_module_base(e, "XLAB")
+        self.lab = LT.Lab(e, [])
+        self.lab.find_settings()
         self.lab_ptrs = {
             "tmwb": find_magic_near(e, xlab, MAGIC_TMWB),
             "tmaf": find_magic_near(e, xlab, MAGIC_TMAF),
@@ -210,6 +188,7 @@ class Runner:
 def sc_study_tools_modals(t):
     e = t.e
     ptrs = t.ensure_general_lab()
+    lab = t.lab
     wb0 = read_tmwb(e, ptrs["tmwb"])
     af0 = read_tmaf(e, ptrs["tmaf"])
     sm0 = read_tmsm(e, ptrs["tmsm"])
@@ -222,13 +201,8 @@ def sc_study_tools_modals(t):
         f"wp={wb0['warmupPhase']} af={af0['enabled']}",
     )
 
-    # Display (rail 3) -> Debug & Collision (row 8) -> Move & Kill % Lab (row 11).
-    open_rail_category(e, 3)
-    for _ in range(8):
-        tap(e, "DDOWN", frames=2, after=4)
-    tap(e, "A", frames=3, after=8)  # Enter Debug & Collision
-    for _ in range(11):
-        tap(e, "DDOWN", frames=2, after=4)
+    lab.open_menu()
+    lab.menu_nav_to("Display > Debug & Collision > Move & Kill % Lab")
     tap(e, "A", frames=3, after=14)  # Open Move & Kill % Lab (modal 1)
     sm1 = read_tmsm(e, ptrs["tmsm"])
     t.check(
@@ -237,11 +211,10 @@ def sc_study_tools_modals(t):
         f"modal={sm1['openModal']} sub={sm1['subId']} startup={sm1['startup']} faf={sm1['faf']} "
         f"kill={sm1['killNoDi']}/{sm1['killSurvDi']}",
     )
-    tap(e, "B", frames=3, after=10)  # Back to Debug & Collision (cursor stays on row 11)
+    tap(e, "B", frames=3, after=10)  # Back to Debug & Collision
 
-    # Move down 1 -> row 12 = Attack Stat Editor (modal 2); edit Damage -> dirtyCount >= 1.
-    tap(e, "DDOWN", frames=2, after=5)
-    tap(e, "A", frames=3, after=14)
+    lab.menu_nav_to("Display > Debug & Collision > Attack Stat Editor")
+    tap(e, "A", frames=3, after=14)  # Open Attack Stat Editor (modal 2)
     sm2a = read_tmsm(e, ptrs["tmsm"])
     tap(e, "DDOWN", frames=2, after=5)  # Hitbox
     tap(e, "DDOWN", frames=2, after=5)  # Damage
@@ -260,16 +233,9 @@ def sc_study_tools_modals(t):
         "study-attack-editor-undo",
         f"modal={sm2c['openModal']} dirty={sm2b['dirtyCount']}->{sm2c['dirtyCount']}",
     )
-    tap(e, "B", frames=3, after=10)
-    tap(e, "B", frames=3, after=8)  # Debug & Collision -> Display
-    tap(e, "B", frames=3, after=8)  # Display -> Left Rail
+    tap(e, "B", frames=3, after=10)  # Close modal back to Debug & Collision
 
-    # Move up 3 on rail (Display -> Lab) -> row 9 = Share Setup Code (modal 3).
-    for _ in range(3):
-        tap(e, "DUP", frames=2, after=4)
-    tap(e, "A", frames=3, after=8)
-    for _ in range(9):
-        tap(e, "DDOWN", frames=2, after=4)
+    lab.menu_nav_to("Lab > Share Setup Code")
     tap(e, "A", frames=3, after=14)
     sm3 = read_tmsm(e, ptrs["tmsm"])
     t.check(
@@ -278,38 +244,31 @@ def sc_study_tools_modals(t):
         f"modal={sm3['openModal']} shareLen={sm3['shareLen']}",
     )
     tap(e, "B", frames=3, after=10)
-    close_lab_menu(e)
+    lab.close_menu()
 
 
 def sc_tech_guide_warmup_fade(t):
     e = t.e
     ptrs = t.ensure_general_lab()
+    lab = t.lab
 
-    # Lab (rail 0) -> row 11 = Tech Guide (modal 4).
-    open_rail_category(e, 0)
-    for _ in range(11):
-        tap(e, "DDOWN", frames=2, after=4)
+    lab.open_menu()
+    lab.menu_nav_to("Lab > Tech Guide")
     tap(e, "A", frames=3, after=14)
     sm4 = read_tmsm(e, ptrs["tmsm"])
     t.check(sm4["openModal"] == 4, "study-tech-guide-modal", f"modal={sm4['openModal']}")
     tap(e, "R", frames=3, after=6)
     tap(e, "B", frames=3, after=10)
-    close_lab_menu(e)
 
-    # OSDs (rail 4) -> visible row 10 (Save to Custom hidden when Preset == Off) = Fade Aids on Streak: On.
-    open_rail_category(e, 4)
-    for _ in range(10):
-        tap(e, "DDOWN", frames=2, after=4)
+    lab.menu_nav_to("OSDs > Fade Aids on Streak")
     tap(e, "DRIGHT", frames=2, after=6)
-    close_lab_menu(e)
+    lab.close_menu()
     e.advance(6)
     af1 = read_tmaf(e, ptrs["tmaf"])
     t.check(af1["enabled"] == 1, "study-fade-aids-on", f"enabled={af1['enabled']} tier={af1['tier']}")
 
-    # Lab (rail 0) -> row 10 = Warm-Up Playlist (modal 5) -> Start Routine.
-    open_rail_category(e, 0)
-    for _ in range(10):
-        tap(e, "DDOWN", frames=2, after=4)
+    lab.open_menu()
+    lab.menu_nav_to("Lab > Warm-Up Playlist")
     tap(e, "A", frames=3, after=14)
     sm5 = read_tmsm(e, ptrs["tmsm"])
     t.check(sm5["openModal"] == 5, "study-warmup-modal", f"modal={sm5['openModal']}")
@@ -338,41 +297,37 @@ def sc_tech_guide_warmup_fade(t):
     t.check(got_reps, "study-warmup-live-reps", f"TMWB={read_tmwb(e, ptrs['tmwb'])}")
     t.check(got_fade_step, "study-fade-aids-tier-step", f"TMAF={read_tmaf(e, ptrs['tmaf'])}")
 
-    # Reopen Warm-Up modal (Lab remembers row 10) and skip all 4 stages -> Complete (phase 3).
-    open_rail_category(e, 0)
+    # Reopen Warm-Up modal and skip all 4 stages -> Complete (phase 3).
+    lab.open_menu()
+    lab.menu_nav_to("Lab > Warm-Up Playlist")
     tap(e, "A", frames=3, after=14)
     tap(e, "DDOWN", frames=2, after=5)
     tap(e, "DDOWN", frames=2, after=5)  # Skip Stage
     for _ in range(4):
         tap(e, "A", frames=3, after=6)
     tap(e, "B", frames=3, after=10)
-    close_lab_menu(e)
+    lab.close_menu()
     e.advance(8)
     wb_done = read_tmwb(e, ptrs["tmwb"])
     t.check(wb_done["warmupPhase"] == 3, "study-warmup-complete", f"phase={wb_done['warmupPhase']}")
 
     # Turn Fade Aids back Off.
-    open_rail_category(e, 4)
-    for _ in range(11):
-        tap(e, "DDOWN", frames=2, after=3)
+    lab.open_menu()
+    lab.menu_nav_to("OSDs > Fade Aids on Streak")
     tap(e, "DLEFT", frames=2, after=6)
-    close_lab_menu(e)
+    lab.close_menu()
 
 
 def sc_threat_range_proximity(t):
     e = t.e
     ptrs = t.ensure_general_lab()
+    lab = t.lab
 
-    # Display (rail 3) -> Overlays & Bars (row 2) -> Threat Range (row 7) -> Both (3).
-    open_rail_category(e, 3)
-    tap(e, "DDOWN", frames=2, after=5)
-    tap(e, "DDOWN", frames=2, after=5)
-    tap(e, "A", frames=3, after=8)
-    for _ in range(7):
-        tap(e, "DDOWN", frames=2, after=4)
+    lab.open_menu()
+    lab.menu_nav_to("Display > Overlays & Bars > Threat Range")
     for _ in range(3):
         tap(e, "DRIGHT", frames=2, after=5)
-    close_lab_menu(e)
+    lab.close_menu()
     e.advance(6)
     wb_tr = read_tmwb(e, ptrs["tmwb"])
     t.check(
@@ -381,12 +336,10 @@ def sc_threat_range_proximity(t):
         f"threatRangeMode={wb_tr['threatRangeMode']} draws={wb_tr['bubbleDrawCount']}",
     )
 
-    # CPU (rail 1) -> Proximity Trigger (row 16) -> Approach Poke (1).
-    open_rail_category(e, 1)
-    for _ in range(16):
-        tap(e, "DDOWN", frames=2, after=3)
+    lab.open_menu()
+    lab.menu_nav_to("CPU > Proximity Trigger")
     tap(e, "DRIGHT", frames=2, after=6)
-    close_lab_menu(e)
+    lab.close_menu()
     e.advance(6)
     wb_pt0 = read_tmwb(e, ptrs["tmwb"])
     t.check(
@@ -430,7 +383,7 @@ def sc_techchase_defense(t):
         e.wait_for("drill list open", lambda: nav.drill_list_state(e) == "open", 180, every=2)
     e.advance(6)
     DT.go_to_page(e, "Scenarios", "R")
-    DT.go_to_row(e, 1)  # Techchase
+    DT.go_to_row(e, DT.SCENARIOS_TECHCHASE)  # Techchase
     tap(e, "A", frames=3, after=10)
     e.wait_for("drill list closed", lambda: nav.drill_list_state(e) == "closed", 180, every=2)
     e.mark("study-tools: Techchase Defense Fox vs Falcon on Battlefield")
@@ -442,11 +395,13 @@ def sc_techchase_defense(t):
     sc0 = read_tmsc(e, tmsc)
     t.check(sc0["preset"] == 2, "techchase-scen-init", f"preset={sc0['preset']}")
 
-    # Switch Role: Offense -> Defense on Tab 0 Row 0.
-    tap(e, "START", frames=3, after=12)
-    tap(e, "A", frames=3, after=8)
+    # Switch Techchase Role: Offense -> Defense via live MenuDef label lookup.
+    lab = LT.Lab(e, [])
+    lab.find_settings()
+    lab.open_menu()
+    lab.menu_nav_to("Techchase > Role")
     tap(e, "DRIGHT", frames=3, after=10)
-    close_lab_menu(e)
+    lab.close_menu()
     e.advance(10)
 
     # Rep 1: missed tech -> CPU Falcon pursues and lands real hit.

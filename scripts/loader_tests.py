@@ -826,39 +826,24 @@ def boot_offline_vs_readonly(backend):
         if emu.u8(settings_addr + 21) != 0:
             return f"general.offlineVersus was not 0 by default ({emu.u8(settings_addr + 21)})"
 
-        # Open Lab Menu via Start (opens directly on Left Rail), navigate to
-        # Controls (rail 6) > Offline VS Displays (row 14), and toggle ON.
-        pos_menu = len(log)
-        emu.press(0, ["START"], frames=3, after=8)
-        emu.wait_for("Lab Menu open in Training",
-                     lambda: "lab: menu opened by port 1 (Start)" in E.read_log(emu.log_path)[pos_menu:],
-                     180, every=2)
-        for _ in range(6):
-            emu.press(0, ["DDOWN"], frames=2, after=5)
-        emu.press(0, ["A"], frames=2, after=6)
-        for _ in range(14):
-            emu.press(0, ["DDOWN"], frames=2, after=5)
-        emu.press(0, ["DRIGHT"], frames=2, after=6)
+        # Navigate live Lab Menu by label (immune to row/rail index shifts).
+        import lab_tests as LT
+        lab = LT.Lab(emu, [])
+        lab.find_settings()
+        lab.open_menu()
+        lab.menu_nav_to("Controls > Offline VS Displays")
+        lab.tap(stick=LT.RIGHT)
         if emu.u8(settings_addr + 21) != 1:
             return f"Offline VS Displays toggle did not set byte +21 to 1 (got {emu.u8(settings_addr + 21)})"
 
-        # Enable OSDs (rail 4) > Individual OSDs (row 1) > Wavedash (row 0) through the real menu.
-        emu.press(0, ["B"], frames=2, after=6)  # Controls -> left rail (at Controls = 6)
-        emu.press(0, ["DUP"], frames=2, after=5)  # rail 6 -> 5 (Stage & Cast)
-        emu.press(0, ["DUP"], frames=2, after=5)  # rail 5 -> 4 (OSDs)
-        emu.press(0, ["A"], frames=2, after=6)
-        emu.press(0, ["DDOWN"], frames=2, after=5)  # row 0 -> 1 (Individual OSDs)
-        emu.press(0, ["A"], frames=2, after=6)  # open Individual OSDs (cursor at row 0 = Wavedash)
-        emu.press(0, ["DRIGHT"], frames=2, after=6)
+        lab.menu_nav_to("OSDs > Individual OSDs > Wavedash")
+        lab.tap(stick=LT.RIGHT)
         if emu.u8(settings_addr + 92) != 1:
             return f"Wavedash OSD toggle did not set byte +92 to 1 (got {emu.u8(settings_addr + 92)})"
 
-        # Exit Training cleanly via Lab Menu Sidebar > Return to Mode Select (rail 9).
-        emu.press(0, ["B"], frames=2, after=6)  # Individual OSDs -> OSDs
-        emu.press(0, ["B"], frames=2, after=6)  # OSDs -> Sidebar (at OSDs = 4)
-        for _ in range(5):
-            emu.press(0, ["DDOWN"], frames=2, after=5)
-        emu.press(0, ["A"], frames=2, after=6)
+        # Exit Training cleanly via Lab Menu Sidebar > Return to Mode Select.
+        lab.menu_nav_to("Return to Mode Select")
+        lab.tap(["A"])
         emu.wait_for("Training CSS after Return to CSS",
                      lambda: nav.scene(emu)[0] == "scSelctCharacter", 600, every=5)
         emu.advance(25)
@@ -982,27 +967,19 @@ def boot_offline_vs_4p(backend):
             return "could not read settings block address from Training attach log"
         settings_addr = int(m_set.group(1), 16)
 
-        # Open Lab Menu via Start (opens directly on Left Rail), enable
-        # Controls (rail 6) > Offline VS Displays (row 14).
-        pos_menu = len(log)
-        emu.press(0, ["START"], frames=3, after=8)
-        emu.wait_for("Lab Menu open in Training",
-                     lambda: "lab: menu opened by port 1 (Start)" in E.read_log(emu.log_path)[pos_menu:],
-                     180, every=2)
-        for _ in range(6):
-            emu.press(0, ["DDOWN"], frames=2, after=5)
-        emu.press(0, ["A"], frames=2, after=6)
-        for _ in range(14):
-            emu.press(0, ["DDOWN"], frames=2, after=5)
-        emu.press(0, ["DRIGHT"], frames=2, after=6)
+        # Navigate live Lab Menu by label (immune to row/rail index shifts).
+        import lab_tests as LT
+        lab = LT.Lab(emu, [])
+        lab.find_settings()
+        lab.open_menu()
+        lab.menu_nav_to("Controls > Offline VS Displays")
+        lab.tap(stick=LT.RIGHT)
         if emu.u8(settings_addr + 21) != 1:
             return f"Offline VS Displays toggle did not set byte +21 to 1 (got {emu.u8(settings_addr + 21)})"
 
         # Return to Training CSS -> Main Menu -> Versus -> Brawl (sqVsMelee).
-        emu.press(0, ["B"], frames=2, after=6)
-        for _ in range(3):  # rail 6 (Controls) -> rail 9 (Return to Mode Select)
-            emu.press(0, ["DDOWN"], frames=2, after=5)
-        emu.press(0, ["A"], frames=2, after=6)
+        lab.menu_nav_to("Return to Mode Select")
+        lab.tap(["A"])
         emu.wait_for("Training CSS after Return to CSS",
                      lambda: nav.scene(emu)[0] == "scSelctCharacter", 600, every=5)
         emu.advance(25)

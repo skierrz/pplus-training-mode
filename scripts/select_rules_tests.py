@@ -80,8 +80,8 @@ def _run_all(emu, results, failures):
     grid0 = nav.css_grid(emu)
     _check(len(grid0) == 43, results, failures, "boot-2p-grid", f"len={len(grid0)}")
 
-    # 2. Footstool (Tech & Arcade row 5, drill 18): stays 2P unrestricted, NO rebuild.
-    _arm_row(emu, "Tech & Arcade", 5, expect_rebuild=False)
+    # 2. Footstool (drill 18): stays 2P unrestricted, NO rebuild.
+    _arm_row(emu, "Tech & Arcade", DT.TECH_ARCADE_FOOTSTOOL, expect_rebuild=False)
     rule = nav.select_rule(emu)
     p1, cpu = nav.css_area(emu, 0), nav.css_area(emu, 1)
     _check(
@@ -96,8 +96,8 @@ def _run_all(emu, results, failures):
     DT.wait_count(emu, "L+R to reopen Boot Menu from Footstool CSS", r"\] drills: list opened \(L\+R\)", n_lr + 1, 120)
     emu.advance(8)
 
-    # 2b. L-Cancel (Tech & Arcade row 0, drill 3): 1P Solo CSS (rebuilds to 1 area, 43 icons).
-    _arm_row(emu, "Tech & Arcade", 0, expect_rebuild=True)
+    # 2b. L-Cancel (drill 3): 1P Solo CSS (rebuilds to 1 area, 43 icons).
+    _arm_row(emu, "Tech & Arcade", DT.TECH_ARCADE_LCANCEL, expect_rebuild=True)
     rule = nav.select_rule(emu)
     p1, cpu = nav.css_area(emu, 0), nav.css_area(emu, 1)
     _check(
@@ -111,10 +111,10 @@ def _run_all(emu, results, failures):
     DT.wait_count(emu, "L+R to reopen Boot Menu from L-Cancel CSS", r"\] drills: list opened \(L\+R\)", n_lr + 1, 120)
     emu.advance(8)
 
-    # 3. Float / Hover & DJC (Tech & Arcade row 4, drill 4):
+    # 3. Float / Hover & DJC (drill 4):
     #    1P solo, grid cut to 6 icons [Peach, Mewtwo, Ganondorf, Yoshi, Ness, Lucas],
     #    P1 preset Peach (0x0D), Ganondorf & Mewtwo selectable, Start spawns Target CPU.
-    _arm_row(emu, "Tech & Arcade", 4, expect_rebuild=True)
+    _arm_row(emu, "Tech & Arcade", DT.TECH_ARCADE_FLOAT_DJC, expect_rebuild=True)
     rule = nav.select_rule(emu)
     p1, cpu = nav.css_area(emu, 0), nav.css_area(emu, 1)
     grid = nav.css_grid(emu)
@@ -156,19 +156,19 @@ def _run_all(emu, results, failures):
                  lambda: nav.drill_list_state(emu) == "open", 300, every=5)
     emu.advance(15)
 
-    # 4. Tech & Arcade clamps cleanly at 9 rows (0..8: L-Cancel .. Break the Targets!).
+    # 4. Tech & Arcade clamps cleanly at bottom row (L-Cancel .. Break the Targets!).
     DT.go_to_page(emu, "Tech & Arcade", "R")
-    DT.go_to_row(emu, 8)
+    DT.go_to_row(emu, DT.TECH_ARCADE_LAST_ROW)
     emu.press(0, ["DDOWN"], frames=4, after=8)
     _check(
-        DT.last_row(emu) == 8,
+        DT.last_row(emu) == DT.TECH_ARCADE_LAST_ROW,
         results, failures, "tech-arcade-9-row-clamp",
         f"row={DT.last_row(emu)}",
     )
 
-    # 5. Strictly solo mode (Ledgedash, Tech & Arcade row 2, drill 1) ->
+    # 5. Strictly solo mode (Ledgedash, drill 1) ->
     #    1P solo with all 43 icons, then switch back to Training Lab (2P, 43 icons).
-    _arm_row(emu, "Tech & Arcade", 2, expect_rebuild=True)
+    _arm_row(emu, "Tech & Arcade", DT.TECH_ARCADE_LEDGEDASH, expect_rebuild=True)
     rule = nav.select_rule(emu)
     grid = nav.css_grid(emu)
     p1, cpu = nav.css_area(emu, 0), nav.css_area(emu, 1)
@@ -203,7 +203,7 @@ def _run_all(emu, results, failures):
     nav.finish_training(emu)
     emu.wait_for("Boot Menu after Mario alt 7 match", lambda: nav.drill_list_state(emu) == "open", 300, every=5)
     emu.advance(15)
-    _arm_row(emu, "Tech & Arcade", 4, expect_rebuild=True)
+    _arm_row(emu, "Tech & Arcade", DT.TECH_ARCADE_FLOAT_DJC, expect_rebuild=True)
     p1 = nav.css_area(emu, 0)
     _check(
         p1 is not None and p1["character"] == 0x0D and p1["costume"] == 0,

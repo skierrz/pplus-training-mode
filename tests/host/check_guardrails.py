@@ -1,8 +1,10 @@
 """Static CI guardrails run automatically on `make check-host`:
 
-  1. Python/C++ ABI sync: checks scripts/storage_tests.py AREA_AT,
-     scripts/test_common.py SET_* offsets, and scripts/record_tests.py
-     SLOT_SIZE against C++ headers (src/main/settings.h, areas.cpp, slots.h).
+  1. Python/C++ ABI & menu-test sync: checks scripts/storage_tests.py AREA_AT,
+     SET offsets, and OSD_* rows, scripts/test_common.py SET_* offsets,
+     scripts/drill_tests.py Boot Menu / Quick Setup row constants,
+     scripts/lab_tests.py GEN_*_ROWS, scripts/pplus_features_tests.py S_*
+     offsets, and scripts/record_tests.py SLOT_SIZE against C++ sources.
   2. PowerPC ELF stack-frame ceilings: scans stwu r1, -N(r1) across built
      stub/main/menu/extra ELFs (when present) and fails if any function
      exceeds its real-Wii main-thread stack ceiling.
@@ -127,6 +129,259 @@ def check_abi_sync(errors):
     if m_rec and "kMaxFrames = 3600" in slots_h:
         if int(m_rec.group(1)) != 34964:
             errors.append(f"abi-sync: record_tests.py SLOT_SIZE={m_rec.group(1)}, expected 34964")
+
+    # Check scripts/storage_tests.py SET dict against settings.h offsets.
+    m_set = re.search(r"^SET\s*=\s*(\{[^}]+\})", st_py, re.M | re.S)
+    if not m_set:
+        errors.append("abi-sync: could not find SET dict in scripts/storage_tests.py")
+    else:
+        st_set = ast.literal_eval(m_set.group(1))
+        st_expected = {
+            "playerPercent": ("general", 0),
+            "lockPlayerPercent": ("general", 2),
+            "frameAdvance": ("general", 3),
+            "ledgeHud": ("general", 4),
+            "cameraMode": ("general", 8),
+            "gameSpeed": ("general", 9),
+            "moveStaling": ("general", 10),
+            "diDisplay": ("general", 11),
+            "advanceButton": ("controls", 0),
+            "advanceDelay": ("controls", 1),
+            "decrementButton": ("controls.rewindButton", 0),
+            "hitboxes": ("display", 2),
+            "wavedash": ("osd", 4),
+            "lCancel": ("osd", 5),
+            "actOos": ("osd", 6),
+            "cpuPercent": ("cpu", 0),
+            "cpuLock": ("cpu", 2),
+            "cpuControl": ("cpu", 3),
+            "shieldHealth": ("cpu", 13),
+            "hmnMode": ("recording.hmnMode", 0),
+        }
+        for key, (field, delta) in st_expected.items():
+            if key not in st_set:
+                errors.append(f"abi-sync: storage_tests.py SET missing key {key!r}")
+            elif field in offset_map:
+                want = offset_map[field] + delta
+                if st_set[key] != want:
+                    errors.append(
+                        f"abi-sync: storage_tests.py SET[{key!r}]={st_set[key]}, expected {want} (Settings.{field}+{delta})"
+                    )
+
+    # Check scripts/pplus_features_tests.py settings offsets against settings.h & cpu_settings.h.
+    pf_py = read_text("scripts/pplus_features_tests.py")
+    pf_checks = [
+        ("S_HEATMAP", "display.heatmap", 0),
+        ("S_HEATMAP_BOUNDS", "display.heatmap", 1),
+        ("S_HEATMAP_OPACITY", "display.heatmap", 2),
+        ("S_HEATMAP_COLOR_FRAMES", "display.heatmapColorFrames", 0),
+        ("S_LEDGE_HUD", "general", 4),
+        ("S_LEDGE_GALINT", "general", 6),
+        ("S_LEDGE_PANEL", "general", 7),
+        ("S_OSD_LEDGEDASH", "osd", 12),
+        ("S_NANA_THROW", "fighterMechanics.nanaThrow", 0),
+    ]
+    for const_name, field, delta in pf_checks:
+        m = re.search(rf"^{const_name}\s*=\s*(\d+)", pf_py, re.M)
+        if not m:
+            errors.append(f"abi-sync: pplus_features_tests.py missing {const_name}")
+        elif field in offset_map:
+            got = int(m.group(1))
+            want = offset_map[field] + delta
+            if got != want:
+                errors.append(f"abi-sync: pplus_features_tests.py {const_name}={got}, expected {want}")
+    m_cpu_osd = re.search(r"^CPU_TECH_TRACKER_OSD_OFFSET\s*=\s*(\d+)", pf_py, re.M)
+    cpu_h = read_text("src/main/cpu/cpu_settings.h")
+    m_cpu_sz = re.search(r"sizeof\(CpuOptions\)\s*==\s*(\d+)", cpu_h)
+    if m_cpu_osd and m_cpu_sz:
+        # techTrackerOsd is the penultimate byte of CpuOptions (followed only by shieldTiming).
+        want_off = int(m_cpu_sz.group(1)) - 2
+        if int(m_cpu_osd.group(1)) != want_off:
+            errors.append(
+                f"abi-sync: pplus_features_tests.py CPU_TECH_TRACKER_OSD_OFFSET={m_cpu_osd.group(1)}, expected {want_off}"
+            )
+
+
+def _strip_cpp_comments(text):
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    return re.sub(r"//[^\n]*", "", text)
+
+
+def _extract_brace_body(text, decl_pattern):
+    m = re.search(decl_pattern, text)
+    if not m:
+        return None
+    start = text.find("{", m.end() - 1)
+    if start < 0:
+        return None
+    depth = 0
+    for i in range(start, len(text)):
+        c = text[i]
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0:
+                return text[start + 1:i]
+    return None
+
+
+def _extract_row_macro_labels(body):
+    """Return the first quoted label string for each top-level TM_* row macro call in an Option[] body."""
+    labels = []
+    pos = 0
+    for m in re.finditer(r"\bTM_(?:TOGGLE|INT|CHOICE_P|MENU|ROW)\s*\(", body):
+        if m.start() < pos:
+            continue
+        depth = 0
+        end = len(body)
+        for i in range(m.end() - 1, len(body)):
+            c = body[i]
+            if c == "(":
+                depth += 1
+            elif c == ")":
+                depth -= 1
+                if depth == 0:
+                    end = i + 1
+                    break
+        call_text = body[m.end():end - 1]
+        sm = re.search(r'"([^"]+)"', call_text)
+        labels.append(sm.group(1) if sm else "")
+        pos = end
+    return labels
+
+
+def _parse_py_ints(text):
+    """Parse top-level `NAME = INT` and `A, B = 1, 2` integer assignments from a Python script."""
+    out = {}
+    tree = ast.parse(text)
+    for node in tree.body:
+        if not isinstance(node, ast.Assign):
+            continue
+        if len(node.targets) != 1:
+            continue
+        tgt = node.targets[0]
+        if isinstance(tgt, ast.Name) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, int):
+            out[tgt.id] = node.value.value
+        elif isinstance(tgt, ast.Tuple) and isinstance(node.value, ast.Tuple) and len(tgt.elts) == len(node.value.elts):
+            for t_el, v_el in zip(tgt.elts, node.value.elts):
+                if isinstance(t_el, ast.Name) and isinstance(v_el, ast.Constant) and isinstance(v_el.value, int):
+                    out[t_el.id] = v_el.value
+    return out
+
+
+def check_menu_test_sync(errors, root_dir=None):
+    """Verify Python Dolphin test menu-row constants match live C++ menu tables."""
+    base = root_dir if root_dir is not None else ROOT
+
+    def rtxt(rel):
+        with open(os.path.join(base, rel), encoding="utf-8") as f:
+            return f.read()
+
+    # 1. Boot Menu tabs (src/menu/mode_select.cpp) vs scripts/drill_tests.py.
+    ms_cpp = _strip_cpp_comments(rtxt("src/menu/mode_select.cpp"))
+    dt_ints = _parse_py_ints(rtxt("scripts/drill_tests.py"))
+
+    def parse_idx_list(name):
+        body = _extract_brace_body(ms_cpp, rf"\b{name}\s*\[\s*\]\s*=\s*\{{")
+        return re.findall(r"\bkIdx[A-Za-z0-9_]+\b", body) if body is not None else None
+
+    all_modes = parse_idx_list("kAllModesIndices")
+    scenarios = parse_idx_list("kScenariosIndices")
+    tech_arcade = parse_idx_list("kTechArcadeIndices")
+    if not all_modes or not scenarios or not tech_arcade:
+        errors.append("menu-sync: could not parse Boot Menu index tables in src/menu/mode_select.cpp")
+    else:
+        boot_checks = [
+            ("ALL_MODES_REPLAYS", all_modes, "kIdxReplays"),
+            ("ALL_MODES_LEDGEDASH", all_modes, "kIdxLedgedash"),
+            ("ALL_MODES_CHAR_TRAINING", all_modes, "kIdxCharTraining"),
+            ("ALL_MODES_QUICK_SETUP", all_modes, "kIdxQuickSetup"),
+            ("ALL_MODES_SAVED_SETUPS", all_modes, "kIdxSavedSetups"),
+            ("ALL_MODES_CREDITS", all_modes, "kIdxCredits"),
+            ("SCENARIOS_TECHCHASE", scenarios, "kIdxTechchase"),
+            ("TECH_ARCADE_LCANCEL", tech_arcade, "kIdxLCancel"),
+            ("TECH_ARCADE_WAVEDASH", tech_arcade, "kIdxWavedash"),
+            ("TECH_ARCADE_LEDGEDASH", tech_arcade, "kIdxLedgedash"),
+            ("TECH_ARCADE_POWERSHIELD", tech_arcade, "kIdxPowershield"),
+            ("TECH_ARCADE_FLOAT_DJC", tech_arcade, "kIdxFloatDjc"),
+            ("TECH_ARCADE_FOOTSTOOL", tech_arcade, "kIdxFootstool"),
+            ("TECH_ARCADE_ITEM_TRAINING", tech_arcade, "kIdxItemTraining"),
+            ("TECH_ARCADE_CHAR_TRAINING", tech_arcade, "kIdxCharTraining"),
+            ("TECH_ARCADE_BTT", tech_arcade, "kIdxBreakTargets"),
+        ]
+        for const_name, table, sym in boot_checks:
+            if sym not in table:
+                errors.append(f"menu-sync: {sym} missing from mode_select.cpp for {const_name}")
+            elif const_name not in dt_ints:
+                errors.append(f"menu-sync: scripts/drill_tests.py missing {const_name}")
+            elif dt_ints[const_name] != table.index(sym):
+                errors.append(
+                    f"menu-sync: scripts/drill_tests.py {const_name}={dt_ints[const_name]}, "
+                    f"expected {table.index(sym)} ({sym} in mode_select.cpp)"
+                )
+        for const_name, want in (
+            ("ALL_MODES_LAST_ROW", len(all_modes) - 1),
+            ("SCENARIOS_LAST_ROW", len(scenarios) - 1),
+            ("TECH_ARCADE_LAST_ROW", len(tech_arcade) - 1),
+        ):
+            if dt_ints.get(const_name) != want:
+                errors.append(
+                    f"menu-sync: scripts/drill_tests.py {const_name}={dt_ints.get(const_name)}, expected {want}"
+                )
+
+    # 2. Quick Setup main view (src/menu/quick_setup.cpp) vs scripts/drill_tests.py.
+    qs_cpp = _strip_cpp_comments(rtxt("src/menu/quick_setup.cpp"))
+    qs_body = _extract_brace_body(qs_cpp, r"\bkMainRows\s*\[\s*\]\s*=\s*\{")
+    qs_labels = re.findall(r'TM_QROW\s*\(\s*"([^"]+)"', qs_body) if qs_body else []
+    if "All OSDs" not in qs_labels:
+        errors.append("menu-sync: could not find 'All OSDs' in src/menu/quick_setup.cpp kMainRows")
+    elif dt_ints.get("QUICK_SETUP_ALL_OSDS") != qs_labels.index("All OSDs"):
+        errors.append(
+            f"menu-sync: scripts/drill_tests.py QUICK_SETUP_ALL_OSDS={dt_ints.get('QUICK_SETUP_ALL_OSDS')}, "
+            f"expected {qs_labels.index('All OSDs')} (quick_setup.cpp kMainRows)"
+        )
+
+    # 3. General Lab page row counts (src/main/ui/pages/general.cpp) vs scripts/lab_tests.py.
+    gen_cpp = _strip_cpp_comments(rtxt("src/main/ui/pages/general.cpp"))
+    gen_body = _extract_brace_body(gen_cpp, r"\bstatic\s+const\s+Option\s+kRows\s*\[\s*\]\s*=\s*\{")
+    if gen_body is None:
+        errors.append("menu-sync: could not find kRows[] in src/main/ui/pages/general.cpp")
+    else:
+        gen_entries = re.findall(r"\bTM_(?:INT|TOGGLE|MENU|CHOICE_P|ROW)\s*\(", gen_body)
+        tabs_only = len(re.findall(r"\bkFlagTabsOnly\b", gen_body))
+        want_tabs = len(gen_entries)
+        want_rail = want_tabs - tabs_only
+        lt_ints = _parse_py_ints(rtxt("scripts/lab_tests.py"))
+        if lt_ints.get("GEN_RAIL_ROWS") != want_rail:
+            errors.append(
+                f"menu-sync: scripts/lab_tests.py GEN_RAIL_ROWS={lt_ints.get('GEN_RAIL_ROWS')}, expected {want_rail}"
+            )
+        if lt_ints.get("GEN_TABS_ROWS") != want_tabs:
+            errors.append(
+                f"menu-sync: scripts/lab_tests.py GEN_TABS_ROWS={lt_ints.get('GEN_TABS_ROWS')}, expected {want_tabs}"
+            )
+
+    # 4. Individual OSDs rows (src/main/ui/pages/osd_menu.cpp) vs scripts/storage_tests.py.
+    osd_cpp = _strip_cpp_comments(rtxt("src/main/ui/pages/osd_menu.cpp"))
+    indiv_body = _extract_brace_body(osd_cpp, r"\bstatic\s+Option\s+kIndivRows\s*\[\s*\]\s*=\s*\{")
+    if indiv_body is None:
+        errors.append("menu-sync: could not find kIndivRows[] in src/main/ui/pages/osd_menu.cpp")
+    else:
+        indiv_labels = _extract_row_macro_labels(indiv_body)
+        st_ints = _parse_py_ints(rtxt("scripts/storage_tests.py"))
+        for const_name, label in (
+            ("OSD_WAVEDASH", "Wavedash"),
+            ("OSD_LCANCEL", "L-Cancel"),
+            ("OSD_ACT_OOS", "Act OoS"),
+        ):
+            if label not in indiv_labels:
+                errors.append(f"menu-sync: {label!r} missing from osd_menu.cpp kIndivRows")
+            elif st_ints.get(const_name) != indiv_labels.index(label):
+                errors.append(
+                    f"menu-sync: scripts/storage_tests.py {const_name}={st_ints.get(const_name)}, "
+                    f"expected {indiv_labels.index(label)} ({label!r} in osd_menu.cpp)"
+                )
 
 
 def check_elf_stacks(errors, build_dir="build", require_elfs=False):
@@ -702,7 +957,8 @@ def check_wii_source_hygiene(errors):
 
 
 GUARDRAIL_HINTS = {
-    "abi-sync": "Update matching offsets/counts in scripts/storage_tests.py, scripts/test_common.py, or scripts/record_tests.py to match C++ headers.",
+    "abi-sync": "Update matching offsets/counts in scripts/storage_tests.py, scripts/test_common.py, scripts/pplus_features_tests.py, or scripts/record_tests.py to match C++ headers.",
+    "menu-sync": "Update matching Boot Menu / Quick Setup / Lab page row constants in scripts/drill_tests.py, scripts/lab_tests.py, or scripts/storage_tests.py to match live C++ menu tables.",
     "stack-ceiling": "Move large locals off the stack or mark cold helpers #pragma dont_inline on (see scripts/analyze_ppc_stack.py).",
     "ppc-stack": "Run `py -3.10 scripts/analyze_ppc_stack.py --top 15` to inspect the offending call chain and reduce stack usage.",
     "pragma-balance": "Pair every #pragma force_active on / #pragma dont_inline on with a matching reset in the same file.",
@@ -960,6 +1216,7 @@ def main():
             build_dir = args[i + 1]
     errors = []
     check_abi_sync(errors)
+    check_menu_test_sync(errors)
     elfs = check_elf_stacks(errors, build_dir=build_dir, require_elfs=require_elfs)
     check_pragmas_and_rel24(errors, build_dir=build_dir, require_elfs=require_elfs)
     check_fighter_table_parity(errors)
@@ -984,7 +1241,7 @@ def main():
                 print(f"  hint ({cat}): {GUARDRAIL_HINTS[cat]}")
         return 1
     print(
-        f"guardrails: PASS (ABI sync ok, {elfs} ELF(s) <= stack ceiling, {broadway_elfs} Broadway PPC ELF(s) clean, "
+        f"guardrails: PASS (ABI + menu-test sync ok, {elfs} ELF(s) <= stack ceiling, {broadway_elfs} Broadway PPC ELF(s) clean, "
         f"pragmas balanced, 0 ext REL24, fighter parity ok, VS hooks read-only, 0 weak-locals, "
         f"MEM2 ceiling ok, Slot-2 4-family ok, speed-mask ok, Wii source hygiene ok, 0 raw / 0 dup pplus_addrs)"
     )

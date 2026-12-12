@@ -1360,9 +1360,9 @@ def run_cat4(rel):
             DT.open_all_modes_row(emu, DT.ALL_MODES_QUICK_SETUP)
             ST.wait_line(emu, f"{aspect_tag} Quick Setup open", r"osdquick: opened", qpos, 180)
             emu.press(0, ["DRIGHT"], frames=3, after=6)
-            for _ in range(6):
+            for _ in range(DT.QUICK_SETUP_ALL_OSDS):
                 emu.press(0, ["DDOWN"], frames=2, after=4)
-            emu.press(0, ["A"], frames=3, after=6)  # All OSDs sub-view (row 6)
+            emu.press(0, ["A"], frames=3, after=6)  # All OSDs sub-view
             emu.press(0, ["B"], frames=3, after=6)  # back to Quick Setup root
             emu.press(0, ["B"], frames=4, after=10) # close Quick Setup
             # Saved Lab Setups Browser (All Modes row 22 + A: open, close).
@@ -1429,9 +1429,9 @@ def run_cat4(rel):
         # 2. Tech & Arcade (Wavedash) -> BTT -> Float/Hover & DJC -> Exit Drill!
         sd_runner = SD.Runner(emu)
         drill_hops = [
-            ("Tech & Arcade", 1, 2, "fox", "mario"),           # Wavedash
-            ("Tech & Arcade", 8, 17, "mario", "fox"),          # Break the Targets!
-            ("Tech & Arcade", 4, 4, "peach", "fox"),           # Float / Hover & DJC
+            ("Tech & Arcade", DT.TECH_ARCADE_WAVEDASH, 2, "fox", "mario"),   # Wavedash
+            ("Tech & Arcade", DT.TECH_ARCADE_BTT, 17, "mario", "fox"),       # Break the Targets!
+            ("Tech & Arcade", DT.TECH_ARCADE_FLOAT_DJC, 4, "peach", "fox"),  # Float / Hover & DJC
         ]
         for page_name, row_idx, drill_id, p1n, cpun in drill_hops:
             print(f"  [cat4] 16:9 drill hop: {page_name} row {row_idx} (id={drill_id}, {p1n})")

@@ -112,11 +112,27 @@ def go_to_row(emu, row):
 
 
 ALL_MODES_REPLAYS = 1
+ALL_MODES_LEDGEDASH = 8
 ALL_MODES_CHAR_TRAINING = 20
 ALL_MODES_QUICK_SETUP = 21
 ALL_MODES_SAVED_SETUPS = 22
 ALL_MODES_CREDITS = 23
 ALL_MODES_LAST_ROW = 23
+
+TECH_ARCADE_LCANCEL = 0
+TECH_ARCADE_WAVEDASH = 1
+TECH_ARCADE_LEDGEDASH = 2
+TECH_ARCADE_POWERSHIELD = 3
+TECH_ARCADE_FLOAT_DJC = 4
+TECH_ARCADE_FOOTSTOOL = 5
+TECH_ARCADE_ITEM_TRAINING = 6
+TECH_ARCADE_CHAR_TRAINING = 7
+TECH_ARCADE_BTT = 8
+TECH_ARCADE_LAST_ROW = 8
+
+SCENARIOS_TECHCHASE = 1
+SCENARIOS_LAST_ROW = 9
+QUICK_SETUP_ALL_OSDS = 6
 
 
 def open_all_modes_row(emu, row):
@@ -168,9 +184,8 @@ def shot(emu, taken, name):
 
 
 def check_list_screens(emu, taken, notes):
-    """3-tab boot menu (All Modes: 18 curated rows with scrolling, Scenarios: 10 rows,
-    Tech & Arcade: 7 rows), section switching,
-    Recordings browser (X), Quick Setup (Y), and the character select left
+    """3-tab boot menu (All Modes, Scenarios, Tech & Arcade), section switching,
+    Quick Setup, Saved Lab Setups browser, and the character select left
     alone under it."""
     emu.advance(40)
     path = shot(emu, taken, "drills-list-top")
@@ -224,21 +239,21 @@ def check_list_screens(emu, taken, notes):
     emu.advance(100)
     emu.neutral(0)
     emu.advance(10)
-    if last_row(emu) != 9:
-        raise nav.NavError(f"Down repeat did not reach bottom Scenarios row 9, at {last_row(emu)}")
+    if last_row(emu) != SCENARIOS_LAST_ROW:
+        raise nav.NavError(f"Down repeat did not reach bottom Scenarios row {SCENARIOS_LAST_ROW}, at {last_row(emu)}")
     emu.hold(0, stick=DOWN)
     emu.advance(20)
     emu.neutral(0)
     emu.advance(10)
-    if last_row(emu) != 9:
-        raise nav.NavError(f"Down at bottom Scenarios row moved off row 9 to {last_row(emu)}")
+    if last_row(emu) != SCENARIOS_LAST_ROW:
+        raise nav.NavError(f"Down at bottom Scenarios row moved off row {SCENARIOS_LAST_ROW} to {last_row(emu)}")
     path = shot(emu, taken, "drills-list-scenarios-bottom")
-    hi9, c9 = row_highlighted(path, 9)
-    hi8, c8 = row_highlighted(path, 8)
+    hi9, c9 = row_highlighted(path, SCENARIOS_LAST_ROW)
+    hi8, c8 = row_highlighted(path, SCENARIOS_LAST_ROW - 1)
     if not hi9 or hi8:
-        raise nav.NavError(f"the highlight is not on Scenarios row 9 alone (row 8 {c8}, row 9 {c9})")
+        raise nav.NavError(f"the highlight is not on Scenarios row {SCENARIOS_LAST_ROW} alone (row {SCENARIOS_LAST_ROW - 1} {c8}, row {SCENARIOS_LAST_ROW} {c9})")
 
-    # Switch to Tech & Arcade (Page 2, 9 zero-scroll rows: L-Cancel .. Break the Targets!), then wrap to All Modes.
+    # Switch to Tech & Arcade (Page 2), check top and bottom clamp, then wrap to All Modes.
     go_to_page(emu, "Tech & Arcade", "R")
     emu.advance(10)
     path = shot(emu, taken, "drills-list-tech-arcade")
@@ -250,8 +265,8 @@ def check_list_screens(emu, taken, notes):
     emu.advance(90)
     emu.neutral(0)
     emu.advance(10)
-    if last_row(emu) != 8:
-        raise nav.NavError(f"Down repeat did not reach bottom Tech & Arcade row 8, at {last_row(emu)}")
+    if last_row(emu) != TECH_ARCADE_LAST_ROW:
+        raise nav.NavError(f"Down repeat did not reach bottom Tech & Arcade row {TECH_ARCADE_LAST_ROW}, at {last_row(emu)}")
     go_to_page(emu, "All Modes", "R")
     emu.advance(10)
 
