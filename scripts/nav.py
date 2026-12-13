@@ -246,6 +246,10 @@ STEER_TIERS = ((4.0, 100.0), (1.2, 60.0), (0.0, 30.0))
 STEER_NEAR = 0.3      # closer than this counts as on the target point
 STEER_SETTLE = 12     # frames a cursor at rest is given to report its target
 DROP_NEAR = 0.6       # how close to an icon's centre a token is let go
+# How close to the target icon's centre the hand must be before picking up a
+# token: tight enough to stay clear of a token on a diagonally adjacent icon
+# (~4.15 apart, ~2.3 coin grab radius), while still covering STEER_PROBES (0.5).
+PICK_NEAR = 0.85
 # Where to try next when the target point itself is not on the item: small
 # steps around it.
 STEER_PROBES = ((0.0, 0.0), (0.5, 0.0), (-0.5, 0.0), (0.0, 0.5), (0.0, -0.5))
@@ -542,7 +546,7 @@ def _pick_up_token(emu, character, area):
     tx, ty = icon_pos(emu, character)
     steer(emu, f"P1's hand onto the token on {character}", lambda: _hand_xy(emu), tx, ty,
           lambda: (a := css_area(emu, 0)) is not None and a["target"] == 3
-                  and math.hypot(a["x"] - tx, a["y"] - ty) < 2.0)
+                  and math.hypot(a["x"] - tx, a["y"] - ty) < PICK_NEAR)
     emu.press(0, ["A"])
     try:
         emu.wait_for(f"the token on {character} to be picked up", lambda: css_area(emu, area)["held"], 30)
