@@ -216,6 +216,14 @@ def run_ext_bridge(shots_dir="", extra_args=None):
         print(f"  [3/6] Passive watch bookmark + port cycle + 2x speed chip verified (guestSeq={b_spd['guestSeq']})", flush=True)
         _capture_both_aspects(emu, shots_dir, "01-replay-watch-hud")
 
+        # In this mock VS watch phase, D-pad taps (DRIGHT/DDOWN/DUP) reach P1's
+        # game pad (external host playback preserves kPadsGame) and can start
+        # Mario's 180-frame AppealHi taunt (0x10C). Wait for any taunt to clear
+        # before opening Start so Takeover starts with P1 actionable.
+        g = CT.Game(emu)
+        emu.wait_for("P1 out of mock-watch taunt",
+                     lambda: g.fighter(g.entry(0))["status"] != 0x10C, 210, every=2)
+
         # 3. Open discoverable Start 3-Tab Replay Pause Menu and prove clean freeze (no Brawl pause leak).
         pos_mod = len(emu.log_text())
         emu.press(0, ["START"], frames=3, after=10)
@@ -244,15 +252,15 @@ def run_ext_bridge(shots_dir="", extra_args=None):
         if b_req["guestCmd"] != CMD_TAKEOVER or b_req["guestSeq"] <= pre_seq or b_req["targetPlayer"] != 0:
             raise ReplayTestError(f"3-Tab Menu Take Over P1 did not emit CMD_TAKEOVER: {b_req}")
 
-        # Emulate Brawl Online host filling sliceBufAddr with 120 frames of opponent Fox moving left + jumping.
+        # Emulate Brawl Online host filling sliceBufAddr with 180 frames of opponent Fox moving left + jumping.
         slice_frames = bytearray()
-        for fi in range(120):
+        for fi in range(180):
             btns = 0x0400 if (fi % 30 == 5) else 0x0000
             slice_frames.extend(struct.pack(">Ibbbb", btns, -80, 0, 0, 0))
         emu.h.call("write_mem", addr=b_req["sliceBufAddr"], hex=slice_frames.hex())
         b_ack = dict(b_req)
         b_ack["flags"] = flags | FLAG_TAKEOVER_ACTIVE
-        b_ack["sliceCount"] = 120
+        b_ack["sliceCount"] = 180
         b_ack["sliceOpponent"] = 1
         b_ack["hostCmd"] = ACK_TAKEOVER_READY
         b_ack["hostSeq"] = b_req["hostSeq"] + 1
@@ -266,15 +274,28 @@ def run_ext_bridge(shots_dir="", extra_args=None):
 
         # Verify live human P1 movement AND injected opponent P2 slice execution!
         g = CT.Game(emu)
-        x_before = g.fighter(g.entry(0))["x"]
+        gf0 = nav.game_frame(emu)
+        try:
+            emu.wait_for("P1 actionable for live takeover movement",
+                         lambda: g.fighter(g.entry(0))["status"] == 0, 90, every=1)
+        except Exception as exc:
+            raise ReplayTestError(
+                f"{exc}; gf={gf0}->{nav.game_frame(emu)} f0={g.fighter(g.entry(0))} f1={g.fighter(g.entry(1))}"
+            )
+        f0_before = g.fighter(g.entry(0))
+        x_before = f0_before["x"]
         p2_before = g.fighter(g.entry(1))["x"]
         emu.hold(0, stick=(28, 128))
         emu.advance(22)
         emu.neutral(0)
-        x_after = g.fighter(g.entry(0))["x"]
+        f0_after = g.fighter(g.entry(0))
+        x_after = f0_after["x"]
         p2_after = g.fighter(g.entry(1))["x"]
         if abs(x_after - x_before) < 6.0:
-            raise ReplayTestError(f"P1 did not move under live takeover control ({x_before:.2f} -> {x_after:.2f})")
+            raise ReplayTestError(
+                f"P1 did not move under live takeover control ({x_before:.2f} -> {x_after:.2f}, "
+                f"status={f0_before['status']}->{f0_after['status']})"
+            )
         if p2_after >= p2_before - 2.0:
             raise ReplayTestError(f"P2 opponent did not obey injected leftward slice ({p2_before:.2f} -> {p2_after:.2f})")
         if "cpu: release slot 1 after 1 frames" in emu.log_text()[pos_take:]:

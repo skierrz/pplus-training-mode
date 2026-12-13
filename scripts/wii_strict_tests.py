@@ -838,16 +838,20 @@ def run_strict_wiimote_4ctrl_mmu(rel, cpu_core=5):
     with E.harness_run(E.headless_backend(), args, allow_null=True,
                        wiimotes=(1, 1, 0, 0), css_cache=False) as (_proc, emu):
         match_pos = len(emu.log_text())
-        nav.boot_to_training_css(emu, drill_list="open")
+        nav.boot_to_training_css(emu, drill_list="keep")
         emu.advance(20)
 
         # Hot-plug Wii port 5 (emulated Wiimote 1) across ALL 3 Wii controller types on CSS:
         # Classic -> Nunchuk -> Sideways Wiimote, verifying live gfPadSystem recognition & '- + B' reopen.
         DT.wii_set_extension(emu, "classic", DT.PAD_TYPE_CLASSIC, port=4)
-        # Claim drill list with Classic B (first press transfers ownership), then close with B.
+        # Claim drill list with Classic B (first press transfers ownership), then close with B
+        # (rebuilding CSS with port 5 as driver).
         DT.wii_press(emu, {"classic": {"Buttons/B": 1}}, port=4)
         DT.wii_press(emu, {"classic": {"Buttons/B": 1}}, port=4)
-        emu.wait_for("drill list closed by Classic", lambda: nav.drill_list_state(emu) == "closed", 120, every=2)
+        emu.wait_for("drill list closed by Classic", lambda: nav.drill_list_state(emu) == "closed", 180, every=2)
+        emu.advance(25)
+        emu.wait_for("CSS ready after port 5 handoff",
+                     lambda: nav.drill_list_state(emu) == "closed" and nav._css_panels_ready(emu), 240, every=2)
         # Reopen with Classic L+R.
         DT.wii_press(emu, {"classic": {"Triggers/L": 1, "Triggers/R": 1}}, port=4)
         emu.wait_for("drill list reopened by Classic L+R", lambda: nav.drill_list_state(emu) == "open", 120, every=2)
@@ -867,8 +871,16 @@ def run_strict_wiimote_4ctrl_mmu(rel, cpu_core=5):
         emu.wait_for("drill list closed by Sideways 1", lambda: nav.drill_list_state(emu) == "closed", 120, every=2)
         print("  CSS Wiimote hot-plug (Classic -> Nunchuk -> Sideways) & reopen chords OK")
 
-        # Enter Training match and verify Slow-Mo (1/2) + Lab Menu + Savestate with mixed GC + Wii Classic active.
+        # Hand CSS ownership cleanly back to GC port 1 (L+R reopen -> B close rebuilds CSS for port 1)
+        # so nav.start_training_match drives CSS with GC port 1 while Wii port 5 stays active as Classic.
         DT.wii_set_extension(emu, "classic", DT.PAD_TYPE_CLASSIC, port=4)
+        emu.press(0, ["L", "R"], frames=4, after=12)
+        emu.wait_for("drill list reopened by GC port 1 L+R", lambda: nav.drill_list_state(emu) == "open", 120, every=2)
+        emu.press(0, ["B"], frames=4, after=12)
+        emu.advance(25)
+        emu.wait_for("CSS ready after GC port 1 handoff",
+                     lambda: nav.drill_list_state(emu) == "closed" and nav._css_panels_ready(emu), 240, every=2)
+        emu.advance(15)
         nav.start_training_match(emu, "mario", "fox", stage="final_destination", seed_rng=True)
         emu.advance(45)
 
