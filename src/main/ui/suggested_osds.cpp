@@ -272,17 +272,22 @@ namespace ui {
             {
                 for (int i = 0; i < main::kDrillOsdSlotCount; i++)
                 {
-                    u32 sug = i == 15
-                                  ? suggestedOsdMaskForDrill(drills::kDrillItemTraining)
-                                  : (i == 14
-                                         ? suggestedOsdMaskForDrill(drills::kDrillCharTraining)
-                                         : (i < main::kDrillOsdDrillCount
-                                                ? suggestedOsdMaskForDrill(static_cast<u8>(i + 1))
-                                                : (i < main::kDrillOsdDrillCount + main::kDrillOsdScenarioCount
-                                                       ? suggestedOsdMaskForScenario(static_cast<u8>(i - main::kDrillOsdDrillCount + 1))
-                                                       : (i == main::kDrillOsdDrillCount + main::kDrillOsdScenarioCount
-                                                              ? suggestedOsdMaskForDrill(drills::kDrillFootstool)
-                                                              : 0u))));
+                    u32 sug = 0u;
+                    if (i < main::kDrillOsdDrillCount)
+                    {
+                        u8 drillId = i == 15 ? static_cast<u8>(drills::kDrillItemTraining)
+                                             : (i == 14 ? static_cast<u8>(drills::kDrillCharTraining)
+                                                        : static_cast<u8>(i + 1));
+                        sug = suggestedOsdMaskForDrill(drillId);
+                    }
+                    else if (i < main::kDrillOsdDrillCount + main::kDrillOsdScenarioCount)
+                    {
+                        sug = suggestedOsdMaskForScenario(static_cast<u8>(i - main::kDrillOsdDrillCount + 1));
+                    }
+                    else if (i == main::kDrillOsdDrillCount + main::kDrillOsdScenarioCount)
+                    {
+                        sug = suggestedOsdMaskForDrill(drills::kDrillFootstool);
+                    }
                     if ((sug & b) == 0u)
                     {
                         s.drillOsds.slots[i].mutedMask &= ~b;

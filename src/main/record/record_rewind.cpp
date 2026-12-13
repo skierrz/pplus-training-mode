@@ -87,51 +87,19 @@ namespace record {
         }
         // Freeplay FA-anchor rewind: when no Recording positions are saved, rewind
         // back through stepped frames to the silent anchor captured on FA entry.
-        if (!positionsSaved() && s_faAnchor)
-        {
-            int whyFa = 0;
-            if (!savestate::recordingStateValid())
-            {
-                whyFa = 1;
-            }
-            else if (s_t == 0 || s_logged[kHmn] + 1 < s_t || s_logged[kCpu] + 1 < s_t)
-            {
-                whyFa = 3;
-            }
-            if (whyFa != 0)
-            {
-                if (press)
-                {
-#if TM_TEST_TELEMETRY
-                    s_test.refused++;
-#endif
-                    TM_LOG("record: freeplay frame decrement refused (%d)\n", whyFa);
-                }
-                return false;
-            }
-            s_rewind = kRewindLoad;
-            s_rewindTarget = s_t - 1;
-            s_restorePending = true;
-#if TM_TEST_TELEMETRY
-            s_rewindStart = OSGetTick();
-            s_test.rewinds++;
-            s_test.rewindTarget = s_rewindTarget;
-            s_test.rewindPasses = 0;
-#endif
-            return true;
-        }
+        const bool freeplay = !positionsSaved() && s_faAnchor;
         // Why it cannot: 1 no savestate start, 2 no playback, 3 nothing to
         // go back to in this run (its first frame, a loop, a gap in the log).
         int why = 0;
-        if (!s_exact || !positionsSaved() || !savestate::recordingStateValid())
+        if (!savestate::recordingStateValid() || (!freeplay && (!s_exact || !positionsSaved())))
         {
             why = 1;
         }
-        else if ((!playingMode(sideMode(kHmn)) && !playingMode(sideMode(kCpu))) || s_detached)
+        else if (!freeplay && ((!playingMode(sideMode(kHmn)) && !playingMode(sideMode(kCpu))) || s_detached))
         {
             why = 2;
         }
-        else if (s_t == 0 || s_looped || s_logged[kHmn] + 1 < s_t || s_logged[kCpu] + 1 < s_t)
+        else if (s_t == 0 || (!freeplay && s_looped) || s_logged[kHmn] + 1 < s_t || s_logged[kCpu] + 1 < s_t)
         {
             why = 3;
         }
@@ -142,7 +110,9 @@ namespace record {
 #if TM_TEST_TELEMETRY
                 s_test.refused++;
 #endif
-                TM_LOG("record: frame decrement refused (%d)\n", why);
+                TM_LOG(freeplay ? "record: freeplay frame decrement refused (%d)\n"
+                                : "record: frame decrement refused (%d)\n",
+                       why);
             }
             return false;
         }
@@ -154,7 +124,14 @@ namespace record {
         s_test.rewindTarget = s_rewindTarget;
         s_test.rewindPasses = 0;
 #endif
-        requestRestore("frame decrement");
+        if (freeplay)
+        {
+            s_restorePending = true;
+        }
+        else
+        {
+            requestRestore("frame decrement");
+        }
         return true;
     }
 

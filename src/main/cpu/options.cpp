@@ -39,6 +39,9 @@ namespace cpu {
 
     // xorshift32 stirred with the frame counter, so a replayed savestate does
     // not repeat its choices; the game's own generators are never touched.
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static u32 cpuRnd()
     {
         u32 x = s_rng ^ (game::frameCounter() * 0x9E3779B9u);
@@ -77,6 +80,9 @@ namespace cpu {
         }
         return 3;
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     // ---- Move CPU, Freeze CPU ---------------------------------------------------
 

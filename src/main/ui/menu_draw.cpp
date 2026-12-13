@@ -43,6 +43,23 @@ namespace ui {
         return s;
     }
 
+    static const char* formatRecSlotValue(char* buf, u32 size, int side, int idx)
+    {
+        u32 frames = record::slotFrameCount(side, idx);
+        if (frames == 0u)
+        {
+            snprintf(buf, size, "Slot %d (Empty)", idx + 1);
+        }
+        else
+        {
+            u32 tenths = (frames * 10u + 30u) / 60u;
+            if (tenths == 0u) tenths = 1u;
+            snprintf(buf, size, "Slot %d (%u.%us)", idx + 1, static_cast<unsigned>(tenths / 10u),
+                     static_cast<unsigned>(tenths % 10u));
+        }
+        return buf;
+    }
+
     // The value column's text, or NULL for none (then no box either).
     static const char* valueText(const MenuDef& def, const Option& o, char* buf, u32 size, bool& greyValue)
     {
@@ -87,38 +104,14 @@ namespace ui {
                         snprintf(buf, size, "Random Mix (%d)", cnt);
                         return buf;
                     }
-                    u32 frames = record::slotFrameCount(side, idx);
-                    if (frames == 0u)
-                    {
-                        snprintf(buf, size, "Slot %d (Empty)", idx + 1);
-                    }
-                    else
-                    {
-                        u32 tenths = (frames * 10u + 30u) / 60u;
-                        if (tenths == 0u) tenths = 1u;
-                        snprintf(buf, size, "Slot %d (%u.%us)", idx + 1, static_cast<unsigned>(tenths / 10u),
-                                 static_cast<unsigned>(tenths % 10u));
-                    }
-                    return buf;
+                    return formatRecSlotValue(buf, size, side, idx);
                 }
                 if ((o.flags & kFlagScratch) == 0
                     && (o.offset == static_cast<u16>(offsetof(main::Settings, recording.manageSlot))
                         || o.offset == static_cast<u16>(offsetof(main::Settings, recording.manageCopyTo))))
                 {
                     int side = main::settings().recording.manageSide != 0 ? record::kCpu : record::kHmn;
-                    u32 frames = record::slotFrameCount(side, idx);
-                    if (frames == 0u)
-                    {
-                        snprintf(buf, size, "Slot %d (Empty)", idx + 1);
-                    }
-                    else
-                    {
-                        u32 tenths = (frames * 10u + 30u) / 60u;
-                        if (tenths == 0u) tenths = 1u;
-                        snprintf(buf, size, "Slot %d (%u.%us)", idx + 1, static_cast<unsigned>(tenths / 10u),
-                                 static_cast<unsigned>(tenths % 10u));
-                    }
-                    return buf;
+                    return formatRecSlotValue(buf, size, side, idx);
                 }
             }
             const char* label = choiceLabel(o, idx);
