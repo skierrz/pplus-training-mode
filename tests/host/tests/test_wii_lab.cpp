@@ -1273,3 +1273,76 @@ TEST(wii_lab, snapback_filter_respawn_auto_drop_and_alc_miss_flash)
     CHECK_EQ(static_cast<int>(game::kLCancelHit), static_cast<int>(tech.flag));
     CHECK(game::techniqueIsCleanSuccess(tech));
 }
+
+TEST(wii_lab, quick_exit_chord_all_controllers_and_training_paths)
+{
+    // 1. Per-controller quickExitChordHeld & rising-edge quickExitChordTriggered.
+    const u32 gccChord = game::kPadL | game::kPadR | game::kPadA | game::kPadStart;
+    const u32 clsChord = game::kPadL | game::kPadR | game::kPadA | game::kPadClassicPlus;
+    const u32 nunChord = game::kPadNunchukC | game::kPadZ | game::kPadA | game::kPadStart;
+    const u32 wiiChord = game::kPadWiiB | game::kPadWii1 | game::kPadWii2 | game::kPadStart;
+
+    CHECK(game::quickExitChordHeld(gfPadType::GCC, gccChord));
+    CHECK(!game::quickExitChordHeld(gfPadType::GCC, game::kPadL | game::kPadR | game::kPadA));
+    CHECK(game::quickExitChordHeld(gfPadType::WII_CLASSIC, clsChord));
+    CHECK(game::quickExitChordHeld(gfPadType::WII_CLASSIC, gccChord));
+    CHECK(game::quickExitChordHeld(gfPadType::NUNCHUK, nunChord));
+    CHECK(!game::quickExitChordHeld(gfPadType::NUNCHUK, game::kPadNunchukC | game::kPadZ | game::kPadA));
+    CHECK(game::quickExitChordHeld(gfPadType::WIIMOTE, wiiChord));
+    CHECK(!game::quickExitChordHeld(gfPadType::WIIMOTE, game::kPadWiiB | game::kPadWii1 | game::kPadStart));
+
+    // Simultaneous, staggered completion, sustained hold (no refire), and frame-0 held (pressed=0 -> no fire).
+    CHECK(game::quickExitChordTriggered(gfPadType::GCC, gccChord, gccChord));
+    CHECK(game::quickExitChordTriggered(gfPadType::GCC, gccChord, game::kPadStart));
+    CHECK(game::quickExitChordTriggered(gfPadType::GCC, gccChord, game::kPadA));
+    CHECK(!game::quickExitChordTriggered(gfPadType::GCC, gccChord, 0u));
+    CHECK(!game::quickExitChordTriggered(gfPadType::GCC, gccChord | game::kPadB, game::kPadB));
+
+    // 2. Live Training play: L+R+A+Start triggers lab::exitMatch() cleanly on rising edge.
+    setupLab();
+    gfPadStatus pads[iface::kPadCount];
+    initLabPads(pads, 1u << 0, gfPadType::GCC);
+    host::fakes::setPlayerPort(0, 0);
+    // Frame 0 already holding chord must NOT fire on attach (fresh frame).
+    setPad(pads[0], gccChord);
+    stepBoth(pads);
+    CHECK(!host::log::contains("lab: quick exit chord"));
+    // Release Start then press Start while holding L+R+A -> triggers exit!
+    setPad(pads[0], game::kPadL | game::kPadR | game::kPadA);
+    stepBoth(pads);
+    host::log::clear();
+    setPad(pads[0], gccChord);
+    lab_uut::onPads(iface::kPadsSystem, pads);
+    CHECK(host::log::contains("lab: quick exit chord on port 1"));
+    CHECK(host::log::contains("lab: exit:"));
+    CHECK_EQ(0u, pads[0].m_buttonsCurrentFrame.bits); // hidden after exit
+    teardownLab();
+
+    // 3. With Pause Menu open (st.open == true): L+R+A+Start closes menu and exits match.
+    setupLab();
+    initLabPads(pads, 1u << 0, gfPadType::GCC);
+    stepBoth(pads);
+    setPad(pads[0], game::kPadStart);
+    stepBoth(pads);
+    CHECK(lab_uut::menuOpen());
+    setPad(pads[0], 0u);
+    stepBoth(pads);
+    host::log::clear();
+    setPad(pads[0], gccChord);
+    lab_uut::onPads(iface::kPadsSystem, pads);
+    CHECK(!lab_uut::menuOpen());
+    CHECK(host::log::contains("lab: quick exit chord on port 1"));
+    CHECK(host::log::contains("lab: exit:"));
+    teardownLab();
+
+    // 4. Offline Versus read-only mode ignores Training quick exit (leaves Brawl's own No-Contest untouched).
+    setupLab();
+    lab_uut::detail::s_net->vsReadOnly = true;
+    initLabPads(pads, 1u << 0, gfPadType::GCC);
+    stepBoth(pads);
+    host::log::clear();
+    setPad(pads[0], gccChord);
+    lab_uut::onPads(iface::kPadsSystem, pads);
+    CHECK(!host::log::contains("lab: quick exit chord"));
+    teardownLab();
+}

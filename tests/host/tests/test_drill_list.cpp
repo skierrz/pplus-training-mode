@@ -1084,13 +1084,22 @@ TEST(drill_list, scenarios_page_navigation_pending_handoff_and_section_cycling)
     CHECK(host::log::contains("drills: page All Modes"));
     setPadInput(pads[0], 0);
     stepFrame(pads);
+    // Per-tab RAM memory kept All Modes on row 22 (Saved Lab Setups); move back to row 0 (Training Lab).
+    for (int i = 0; i < 22; i++)
+    {
+        setPadInput(pads[0], game::kPadDUp);
+        stepFrame(pads);
+        setPadInput(pads[0], 0);
+        stepFrame(pads);
+    }
     setPadInput(pads[0], kButtonA);
     stepFrame(pads);
     CHECK_EQ(0, static_cast<int>(menu::session().pendingScenario));
     CHECK_EQ(static_cast<int>(drills::kDrillNone), static_cast<int>(menu::session().drill));
     CHECK(host::log::contains("drills: list closed (Training Lab)"));
 
-    // Re-arm a scenario (Scenarios row 0 = Combo Lab, presetId = 1), then detach with exit code 1 vs 0.
+    // Re-arm a scenario (Scenarios remembers row 9; move up to row 0 = Combo Lab, presetId = 1),
+    // then detach with exit code 1 vs 0.
     setPadInput(pads[0], 0);
     stepFrame(pads);
     setPadInput(pads[0], game::kPadL | game::kPadR);
@@ -1101,6 +1110,13 @@ TEST(drill_list, scenarios_page_navigation_pending_handoff_and_section_cycling)
     stepFrame(pads);
     setPadInput(pads[0], 0);
     stepFrame(pads);
+    for (int i = 0; i < 9; i++)
+    {
+        setPadInput(pads[0], game::kPadDUp);
+        stepFrame(pads);
+        setPadInput(pads[0], 0);
+        stepFrame(pads);
+    }
     setPadInput(pads[0], kButtonA);
     stepFrame(pads);
     CHECK_EQ(1, static_cast<int>(menu::session().pendingScenario));
@@ -2149,4 +2165,108 @@ TEST(drill_list, replays_row_launches_sq_replay_and_osd_quick_sfx)
     CHECK_EQ(0, mgr->unk1);
     CHECK_EQ(2, mgr->processStep);
     menu::modeSelect::detach();
+}
+
+TEST(drill_list, last_launched_mode_persists_to_sd_b_cancel_preserves_and_tabs_remember_rows)
+{
+    host::card::reset();
+    menu::bests::detach();
+    u8* block = host::fakes::block();
+    memset(block, 0, iface::kSettingsBlockSize);
+    drills::Session* s0 = menu::attachSession(block);
+    REQUIRE(s0 != NULL);
+
+    gfPadStatus pads[iface::kPadCount];
+    initPads(pads, 1u << 0);
+    host::fakes::setMenuPort(0);
+    host::fakes::setTrainingSelectRunning(true);
+    menu::modeSelect::attach();
+    stepFrame(pads);
+
+    // Flip to Page 1 (Scenarios), move to Row 2 (Edgeguard).
+    setPadInput(pads[0], game::kPadR);
+    stepFrame(pads);
+    setPadInput(pads[0], 0);
+    stepFrame(pads);
+    tapDown(pads, 0, 2);
+    CHECK(host::log::contains("drills: row 2 Edgeguard"));
+
+    // Flip to Page 2 (Tech & Arcade), move to Row 3 (Powershield), flip back L -> remembers Row 2 (Edgeguard)!
+    setPadInput(pads[0], game::kPadR);
+    stepFrame(pads);
+    setPadInput(pads[0], 0);
+    stepFrame(pads);
+    tapDown(pads, 0, 3);
+    CHECK(host::log::contains("drills: row 3 Powershield"));
+    setPadInput(pads[0], game::kPadL);
+    stepFrame(pads);
+    setPadInput(pads[0], 0);
+    stepFrame(pads);
+    // Flip right back to Page 2 -> still on Row 3 (Powershield) in RAM!
+    setPadInput(pads[0], game::kPadR);
+    stepFrame(pads);
+    setPadInput(pads[0], 0);
+    stepFrame(pads);
+    // Launch Powershield (Page 2, Row 3) -> persists to SD!
+    setPadInput(pads[0], kButtonA);
+    stepFrame(pads);
+    CHECK_EQ(2, static_cast<int>(menu::session().page));
+    CHECK_EQ(3, static_cast<int>(menu::session().row));
+    CHECK_EQ(drills::packLastMode(2u, 3u), menu::session().lastMode);
+    for (int i = 0; i < 4; i++) menu::bests::update();
+    REQUIRE(host::card::has("bests-a.bin"));
+    menu::modeSelect::detach();
+
+    // Simulate cold boot: Boot Menu opens directly on Page 2, Row 3 (Powershield)!
+    memset(block, 0, iface::kSettingsBlockSize);
+    drills::Session* s1 = menu::attachSession(block);
+    REQUIRE(s1 != NULL);
+    CHECK_EQ(2, static_cast<int>(s1->page));
+    CHECK_EQ(3, static_cast<int>(s1->row));
+    host::log::clear();
+    menu::modeSelect::attach();
+    CHECK(host::log::contains("row 3 Powershield"));
+    stepFrame(pads);
+
+    // Browse to Page 0, Row 0 (Training Lab) and cancel with B tap: MUST NOT overwrite SD or lastMode!
+    setPadInput(pads[0], game::kPadR);
+    stepFrame(pads);
+    setPadInput(pads[0], 0);
+    stepFrame(pads);
+    int writesBeforeB = host::card::writes();
+    setPadInput(pads[0], kButtonB);
+    stepFrame(pads);
+    setPadInput(pads[0], 0);
+    stepFrame(pads);
+    CHECK_EQ(writesBeforeB, host::card::writes());
+    CHECK_EQ(2, static_cast<int>(menu::session().page));
+    CHECK_EQ(3, static_cast<int>(menu::session().row));
+    CHECK_EQ(drills::packLastMode(2u, 3u), menu::session().lastMode);
+    menu::modeSelect::detach();
+
+    // Second cold boot after B-cancel still opens on Powershield (Page 2, Row 3)!
+    memset(block, 0, iface::kSettingsBlockSize);
+    drills::Session* s2 = menu::attachSession(block);
+    REQUIRE(s2 != NULL);
+    CHECK_EQ(2, static_cast<int>(s2->page));
+    CHECK_EQ(3, static_cast<int>(s2->row));
+
+    // Explicitly launching Training Lab (Page 0, Row 0) DOES update SD back to (0, 0).
+    menu::modeSelect::attach();
+    stepFrame(pads);
+    setPadInput(pads[0], game::kPadR);
+    stepFrame(pads);
+    setPadInput(pads[0], 0);
+    stepFrame(pads);
+    setPadInput(pads[0], kButtonA);
+    stepFrame(pads);
+    for (int i = 0; i < 4; i++) menu::bests::update();
+    menu::modeSelect::detach();
+
+    memset(block, 0, iface::kSettingsBlockSize);
+    drills::Session* s3 = menu::attachSession(block);
+    REQUIRE(s3 != NULL);
+    CHECK_EQ(0, static_cast<int>(s3->page));
+    CHECK_EQ(0, static_cast<int>(s3->row));
+    menu::bests::detach();
 }

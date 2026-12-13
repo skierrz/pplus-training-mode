@@ -13,6 +13,7 @@
 #include "main/gfx/text.h"
 #include "main/ui/hud_layout.h"
 #include "main/ui/style.h"
+#include "menu/bests_file.h"
 #include "menu/setup_browser.h"
 #include "menu/game/select.h"
 #include "menu/game/training.h"
@@ -402,6 +403,7 @@ namespace modeSelect {
     static int s_page = 0;
     static int s_row = 0;
     static int s_scroll = 0;
+    static int s_tabRow[kSectionCount];
     static Repeat s_repeat[2];
     static bool s_fresh = false; // no presses on the first capture after attach
 
@@ -550,6 +552,7 @@ namespace modeSelect {
         resetWaitRelease();
         s_page = session().page < kSectionCount ? session().page : 0;
         s_row = session().row < currentSection().count ? session().row : 0;
+        s_tabRow[s_page] = s_row;
         s_scroll = 0;
         keepRowVisible();
         s_repeat[0].held = s_repeat[1].held = 0;
@@ -572,7 +575,7 @@ namespace modeSelect {
         }
     }
 
-    static void close(const char* why)
+    static void close(const char* why, bool launched)
     {
         training::setControllingPort(s_owner);
         s_open = false;
@@ -581,7 +584,15 @@ namespace modeSelect {
         s_anim.closeTick = 5;
         s_anim.pillTick = 6;
         session().labChosen = 1;
-        remember();
+        if (launched)
+        {
+            remember();
+            if (s_page != 0 || s_row != 0 || session().cardLastMode != 0u)
+            {
+                session().lastMode = drills::packLastMode(static_cast<u8>(s_page), static_cast<u8>(s_row));
+                bests::save(session());
+            }
+        }
         holdBackHeld();
         TM_LOG("drills: list closed (%s)\n", why);
     }
@@ -596,7 +607,7 @@ namespace modeSelect {
         {
             session().pendingScenario = 0;
             session().drill = drills::kDrillNone;
-            close("Training Lab");
+            close("Training Lab", true);
             sound(game::kSoundConfirm);
             select::refreshPill();
             rebuildIfNeeded();
@@ -614,7 +625,7 @@ namespace modeSelect {
             session().pendingScenario = 0;
             session().drill = drills::kDrillNone;
             TM_LOG("drills: launching Vault Replays (port %d)\n", s_owner + 1);
-            close("Replays");
+            close("Replays", true);
             sound(game::kSoundConfirm);
             return;
         }
@@ -624,7 +635,7 @@ namespace modeSelect {
             session().pendingScenario = r.targetId;
             session().drill = drills::kDrillNone;
             TM_LOG("drills: scenario %u (%s) armed\n", r.targetId, nm);
-            close(nm);
+            close(nm, true);
             sound(game::kSoundConfirm);
             select::refreshPill();
             rebuildIfNeeded();
@@ -637,7 +648,7 @@ namespace modeSelect {
             session().pendingScenario = 0;
             session().drillRan = 0;
             TM_LOG("drills: tech practice %u (%s) armed\n", r.targetId, nm);
-            close(nm);
+            close(nm, true);
             sound(game::kSoundConfirm);
             select::refreshPill();
             rebuildIfNeeded();
@@ -670,9 +681,13 @@ namespace modeSelect {
 
     static void changePage(int delta)
     {
+        s_tabRow[s_page] = s_row;
         s_page = (s_page + delta + kSectionCount) % kSectionCount;
-        s_row = 0;
+        int saved = s_tabRow[s_page];
+        int count = currentSection().count;
+        s_row = (saved >= 0 && saved < count) ? saved : 0;
         s_scroll = 0;
+        keepRowVisible();
         s_repeat[0].held = s_repeat[1].held = 0;
         s_anim.slideX = delta > 0 ? 12.0f : -12.0f;
         s_anim.list.hasCursor = 0;
@@ -689,6 +704,7 @@ namespace modeSelect {
             return;
         }
         s_row = next;
+        s_tabRow[s_page] = s_row;
         keepRowVisible();
         TM_LOG("drills: row %d %s\n", s_row, rowName(current()));
         sound(game::kSoundMove);
@@ -834,7 +850,7 @@ namespace modeSelect {
                                    | (in.type == gfPadType::WIIMOTE
                                           ? game::kPadWii1
                                           : (in.type == gfPadType::NUNCHUK ? game::kPadWiiB : 0u));
-                    close(map.backName);
+                    close(map.backName, false);
                     s_releaseMask[s_owner] &= ~backMask;
                     sound(game::kSoundBack);
                     rebuildIfNeeded();
@@ -843,7 +859,7 @@ namespace modeSelect {
                 return;
             }
             // Tap B (< kBHoldFrames, released) on Boot Menu root: cleanly close to CSS.
-            close(map.backName);
+            close(map.backName, false);
             sound(game::kSoundBack);
             rebuildIfNeeded();
             return;
@@ -1567,6 +1583,7 @@ namespace modeSelect {
         s_rebuilding = false;
         s_bHold = 0;
         s_fresh = true;
+        memset(s_tabRow, 0, sizeof(s_tabRow));
         common::creditsModalReset(s_credits);
         memset(&s_anim, 0, sizeof(s_anim));
 #if TM_TEST_TELEMETRY
@@ -1632,6 +1649,7 @@ namespace modeSelect {
         }
         quickSetup::detach();
         setupBrowser::detach();
+        bests::detach();
         common::creditsModalReset(s_credits);
         TM_LOG("drills: detached, exit code %d\n", code);
         s_open = false;

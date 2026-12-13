@@ -91,10 +91,27 @@ namespace drills {
     enum {
         kSessionMagic = 0x544D444C, // "TMDL"
         kSessionVersion = 6,        // 2..5: drill/best/card; 6: perCharPtr + perCharCardSum + resetBestsPending
-        kSessionSize = 100,
+        kSessionSize = 104,
         kSessionOffset = block::kDrillSession,
-        kBestSlots = 32
+        kBestSlots = 32,
+        kLastModeValidBit = 0x8000u
     };
+
+    inline u16 packLastMode(u8 page, u8 row)
+    {
+        return static_cast<u16>(kLastModeValidBit | ((static_cast<u16>(page) & 0x0Fu) << 8) | row);
+    }
+
+    inline bool unpackLastMode(u16 packed, u8& outPage, u8& outRow)
+    {
+        if ((packed & kLastModeValidBit) == 0u)
+        {
+            return false;
+        }
+        outPage = static_cast<u8>((packed >> 8) & 0x0Fu);
+        outRow = static_cast<u8>(packed & 0xFFu);
+        return true;
+    }
 
     struct Session {
         u32 magic;      // kSessionMagic
@@ -120,6 +137,8 @@ namespace drills {
         u8 perCharLoadIncomplete; // 1: v2 card loaded while PerCharBests alloc failed; do not overwrite card
         u8 swapAllowMask;         // bit i: mid-match Fighter Swap authorized for player slot i during active drill
         u8 pendingSequence;       // PendingSequence: 1 = redirect sqTraining exit directly into sqReplay
+        u16 lastMode;             // packed last-launched Boot Menu (page, row); 0 = unset
+        u16 cardLastMode;         // lastMode as currently persisted on SD
     };
     TM_STATIC_ASSERT(sizeof(Session) == kSessionSize, tm_drill_session_size);
     TM_STATIC_ASSERT(offsetof(Session, cardNewer) == 13, tm_drill_session_card_newer_offset);
@@ -133,6 +152,8 @@ namespace drills {
     TM_STATIC_ASSERT(offsetof(Session, resetBestsPending) == 96, tm_drill_session_reset_bests_offset);
     TM_STATIC_ASSERT(offsetof(Session, swapAllowMask) == 98, tm_drill_session_swap_allow_offset);
     TM_STATIC_ASSERT(offsetof(Session, pendingSequence) == 99, tm_drill_session_pending_seq_offset);
+    TM_STATIC_ASSERT(offsetof(Session, lastMode) == 100, tm_drill_session_last_mode_offset);
+    TM_STATIC_ASSERT(offsetof(Session, cardLastMode) == 102, tm_drill_session_card_last_mode_offset);
     TM_STATIC_ASSERT(kSessionOffset + kSessionSize <= block::kDrillSessionEnd, tm_drill_session_in_its_range);
     TM_STATIC_ASSERT(kBestSlotUsedCount <= kBestSlots, tm_drill_bests_fit);
 

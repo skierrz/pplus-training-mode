@@ -121,6 +121,8 @@ namespace game {
         u8 pendingTakeoverPort;
         bool desyncWasOpen;
         u8 viewerControllerType;
+        u8 quickExitPrevMask;
+        bool quickExitReady;
         u32 desyncPrevBtns;
 #endif
     };
@@ -2094,6 +2096,48 @@ namespace game {
             }
             return;
         }
+        const gfPadStatus* brepLive = (core.sourceKind == kReplaySrcSdBrep) ? extra::brepPlayerLivePads() : NULL;
+        const gfPadStatus* viewerPads = brepLive != NULL ? brepLive : pads;
+        const bool brepSwapped = (brepLive != NULL);
+        if (viewerPads != NULL)
+        {
+            u8 curMask = 0u;
+            int exitPort = -1;
+            for (int p = 0; p < iface::kPadCount; p++)
+            {
+                if (!padConnectedInMatch(p, viewerPads[p]))
+                {
+                    continue;
+                }
+                if (quickExitChordHeld(viewerPads[p].m_controllerType, viewerPads[p].m_buttonsCurrentFrame.bits))
+                {
+                    u8 bit = static_cast<u8>(1u << p);
+                    curMask |= bit;
+                    if (s_net->quickExitReady && (s_net->quickExitPrevMask & bit) == 0u && exitPort < 0)
+                    {
+                        exitPort = p;
+                    }
+                }
+            }
+            s_net->quickExitPrevMask = curMask;
+            s_net->quickExitReady = true;
+            if (exitPort >= 0)
+            {
+                if (extra::replayMenuIsOpen())
+                {
+                    extra::replayMenuClose(false);
+                }
+                s_net->desyncWasOpen = false;
+                core.modal.ownerPort = static_cast<u8>(exitPort);
+                playMenuSound(kSoundBack);
+                replayExitToVault();
+                if (pads != NULL)
+                {
+                    swallowAllPads(pads);
+                }
+                return;
+            }
+        }
         if (core.modal.desyncOpen != 0u && pads != NULL)
         {
             setModalFreeze(true);
@@ -2172,9 +2216,6 @@ namespace game {
             core.armedPlayer = replayFirstOccupiedPort(occupiedMask, fighterCount);
         }
 
-        const gfPadStatus* brepLive = (core.sourceKind == kReplaySrcSdBrep) ? extra::brepPlayerLivePads() : NULL;
-        const gfPadStatus* viewerPads = brepLive != NULL ? brepLive : pads;
-        const bool brepSwapped = (brepLive != NULL);
         if (viewerPads != NULL)
         {
             if (core.phase == kReplayActive && core.livePort < iface::kPadCount

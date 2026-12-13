@@ -137,6 +137,32 @@ namespace game {
         return hasAnalogTriggers(controllerType) && (held & (kPadL | kPadR)) == (kPadL | kPadR);
     }
 
+    // Per-controller quick-exit chord (L+R+A+Start on GCC/Classic, C+Z+A++ on Nunchuk,
+    // B+1+2++ on Sideways Wiimote).
+    inline bool quickExitChordHeld(u32 controllerType, u32 held)
+    {
+        if (controllerType == kPadTypeNunchuk)
+        {
+            const u32 mask = kPadNunchukC | kPadZ | kPadA | kPadStart;
+            return (held & mask) == mask;
+        }
+        if (controllerType == kPadTypeWiimote)
+        {
+            const u32 mask = kPadWiiB | kPadWii1 | kPadWii2 | kPadStart;
+            return (held & mask) == mask;
+        }
+        const u32 base = kPadL | kPadR | kPadA;
+        u32 startBits = inMatchPad(controllerType).start;
+        return (held & base) == base && (held & startBits) != 0u;
+    }
+
+    // Rising edge of quickExitChordHeld: true only on the frame the chord completes.
+    inline bool quickExitChordTriggered(u32 controllerType, u32 held, u32 pressed)
+    {
+        return pressed != 0u && quickExitChordHeld(controllerType, held)
+               && !quickExitChordHeld(controllerType, held & ~pressed);
+    }
+
     // Button mask to strip for bound D-Pad directions; on Sideways Wiimote
     // fighter-pad paths also strips `-` while any bound D-Pad direction is held.
     inline u32 dpadHideMask(u32 controllerType, u32 curHeld, u32 dpadBits, bool allowMinus, bool fighterPad)

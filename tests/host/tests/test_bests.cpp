@@ -1103,4 +1103,44 @@ TEST(bests_per_char, btt_rev3_migration_and_separate_30s_60s_lossless_persistenc
                                                     drills::getPerCharBest(&s2, drills::kBestSlotBreakTargets30, 0x07)));
     menu::bests::detach();
 }
+
+TEST(bests_per_char, last_mode_sd_roundtrip_and_preserved_across_reset_bests)
+{
+    host::card::reset();
+    menu::bests::detach();
+    u8* block = host::fakes::block();
+    memset(block, 0, iface::kSettingsBlockSize);
+    drills::Session& s0 = *menu::attachSession(block);
+    CHECK_EQ(0u, static_cast<unsigned>(s0.lastMode));
+    CHECK_EQ(0u, static_cast<unsigned>(s0.page));
+    CHECK_EQ(0u, static_cast<unsigned>(s0.row));
+
+    // Save last launched mode (Page 2, Row 3) to SD without any PBs.
+    s0.lastMode = drills::packLastMode(2u, 3u);
+    menu::bests::save(s0);
+    for (int i = 0; i < 4; i++) menu::bests::update();
+    REQUIRE(host::card::has("bests-a.bin"));
+    menu::bests::detach();
+
+    // Cold boot: restores page 2, row 3 directly from bests-a.bin HeadV2::lastMode.
+    memset(block, 0, iface::kSettingsBlockSize);
+    drills::Session& s1 = *menu::attachSession(block);
+    CHECK_EQ(2u, static_cast<unsigned>(s1.page));
+    CHECK_EQ(3u, static_cast<unsigned>(s1.row));
+    CHECK_EQ(drills::packLastMode(2u, 3u), s1.lastMode);
+    CHECK_EQ(drills::packLastMode(2u, 3u), s1.cardLastMode);
+
+    // Reset Personal Bests keeps lastMode intact across reboot.
+    drills::recordPerCharBest(&s1, drills::kDrillWavedash, 0x07, 12u);
+    CHECK(menu::bests::resetAndSave(s1));
+    for (int i = 0; i < 4; i++) menu::bests::update();
+    menu::bests::detach();
+
+    memset(block, 0, iface::kSettingsBlockSize);
+    drills::Session& s2 = *menu::attachSession(block);
+    CHECK_EQ(0u, static_cast<unsigned>(s2.best[drills::kDrillWavedash]));
+    CHECK_EQ(2u, static_cast<unsigned>(s2.page));
+    CHECK_EQ(3u, static_cast<unsigned>(s2.row));
+    menu::bests::detach();
+}
 } // namespace bests_char_unit
