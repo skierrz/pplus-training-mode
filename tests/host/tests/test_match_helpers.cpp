@@ -765,6 +765,9 @@ TEST(stage5d, nana_throw_menu_row_and_storage_compat)
     main::loadSettings(block);
     storage::attach(block);
 
+    // FighterMechanics is session-only (never persists across cold boot), while
+    // Respawn Auto-Drop persists; truncated legacy 22-byte kAreaFighterMechanics still loads cleanly.
+    main::settings().recording.respawnAutoDrop = 1;
     main::settings().fighterMechanics.ganonFloat = main::kMechAlways;
     main::settings().fighterMechanics.nanaThrow = main::kNanaThrowDown;
     storage::settingsMenuClosed();
@@ -777,11 +780,12 @@ TEST(stage5d, nana_throw_menu_row_and_storage_compat)
     memset(block, 0, iface::kSettingsBlockSize);
     main::loadSettings(block);
     storage::attach(block);
-    CHECK_EQ(main::kMechAlways, main::settings().fighterMechanics.ganonFloat);
-    CHECK_EQ(main::kNanaThrowDown, main::settings().fighterMechanics.nanaThrow);
+    CHECK_EQ(1, static_cast<int>(main::settings().recording.respawnAutoDrop));
+    CHECK_EQ(main::kMechDefault, main::settings().fighterMechanics.ganonFloat);
+    CHECK_EQ(main::kNanaThrowDefault, main::settings().fighterMechanics.nanaThrow);
     storage::detach();
 
-    // Truncate kAreaFighterMechanics to 22 bytes (before nanaThrow): loads Default (0).
+    // Truncate kAreaFighterMechanics to 22 bytes (before nanaThrow): loads cleanly at defaults.
     storage::AreaEntry* area = areaEntry("settings-a.bin", storage::kAreaFighterMechanics);
     REQUIRE(area != NULL);
     CHECK_EQ(32u, area->used);
@@ -792,7 +796,7 @@ TEST(stage5d, nana_throw_menu_row_and_storage_compat)
     memset(block, 0, iface::kSettingsBlockSize);
     main::loadSettings(block);
     storage::attach(block);
-    CHECK_EQ(main::kMechAlways, main::settings().fighterMechanics.ganonFloat);
+    CHECK_EQ(main::kMechDefault, main::settings().fighterMechanics.ganonFloat);
     CHECK_EQ(main::kNanaThrowDefault, main::settings().fighterMechanics.nanaThrow);
     storage::detach();
 

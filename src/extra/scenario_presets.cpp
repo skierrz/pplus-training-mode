@@ -306,6 +306,7 @@ namespace extra {
         u8 cur = ui::pages::scenarioMenuState()->preset;
         main::Settings& s = main::settings();
         curatedIsolationResetLayer2(s);
+        curatedClearFighterMechOverrides(s);
         scenarioPresetsCall(main::kScenarioResetScenarioSettings);
         if (cur == kScenarioComboLab)
         {

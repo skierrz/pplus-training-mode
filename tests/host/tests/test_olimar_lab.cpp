@@ -533,7 +533,17 @@ TEST(olimar_lab, menu_submenu_visibility_scratch_sync_and_storage_roundtrip)
     ui::menuStep(menu, st, inLeft);
     CHECK(!oli.options[13].enabled());
 
-    // Persist to SD card and reload from scratch on a clean boot.
+    // Re-entering P_OLIMAR within the same session re-syncs scratch mirrors from live bit-packed Settings.
+    memset(ui::menuScratch(), 0, ui::kScratchBytes);
+    REQUIRE(ui::menuJump(menu, st, oliPath, 2));
+    const ui::pages::OlimarMenuState* oms = ui::pages::olimarMenuState();
+    CHECK_EQ(static_cast<int>(main::kOlimarDpadPluck), static_cast<int>(oms->dpadMode));
+    CHECK_EQ(static_cast<int>(main::kPikminPurple), static_cast<int>(oms->whistleColor));
+    CHECK_EQ(static_cast<int>(main::kPikminFlower), static_cast<int>(oms->allMaturity));
+    CHECK_EQ(static_cast<int>(main::kStartSlotPurple), static_cast<int>(oms->startSlot[0]));
+    CHECK_EQ(6, static_cast<int>(oms->dpadPreset[0]));
+
+    // Close menu and reboot: FighterMechanics is session-only so Olimar overrides reset cleanly to defaults.
     storage::settingsMenuClosed();
     for (int i = 0; i < 4; i++)
     {
@@ -546,22 +556,13 @@ TEST(olimar_lab, menu_submenu_visibility_scratch_sync_and_storage_roundtrip)
     main::loadSettings(block);
     storage::attach(block);
     const main::FighterMechanicsSettings& loaded = main::settings().fighterMechanics;
-    CHECK_EQ(static_cast<int>(main::kOlimarDpadPluck), static_cast<int>(extra::olimarDpadMode(loaded)));
-    CHECK_EQ(0x1Eu, static_cast<u32>(extra::olimarEffectivePullMask(loaded)));
-    CHECK_EQ(static_cast<int>(main::kPikminPurple), static_cast<int>(extra::olimarWhistleColor(loaded)));
-    CHECK_EQ(2, extra::olimarResolvedMaturityTarget(loaded, extra::kOliColorRed));
-    CHECK_EQ(static_cast<int>(main::kStartSlotPurple), static_cast<int>(extra::olimarStartSlot(loaded, 0)));
-    CHECK_EQ(6, static_cast<int>(extra::olimarDpadPreset(loaded, extra::kOliDirUp)));
+    CHECK_EQ(static_cast<int>(main::kOlimarDpadOff), static_cast<int>(extra::olimarDpadMode(loaded)));
+    CHECK_EQ(static_cast<u32>(main::kOlimarPullPoolAll), static_cast<u32>(extra::olimarEffectivePullMask(loaded)));
+    CHECK_EQ(static_cast<int>(main::kPikminDefault), static_cast<int>(extra::olimarWhistleColor(loaded)));
+    CHECK_EQ(-1, extra::olimarResolvedMaturityTarget(loaded, extra::kOliColorRed));
+    CHECK_EQ(static_cast<int>(main::kStartSlotDefault), static_cast<int>(extra::olimarStartSlot(loaded, 0)));
+    CHECK_EQ(0, static_cast<int>(extra::olimarDpadPreset(loaded, extra::kOliDirUp)));
     CHECK_EQ(static_cast<int>(oli.count), 17);
-
-    // Re-entering P_OLIMAR re-syncs scratch mirrors from persisted bit-packed Settings.
-    REQUIRE(ui::menuJump(menu, st, oliPath, 2));
-    const ui::pages::OlimarMenuState* oms = ui::pages::olimarMenuState();
-    CHECK_EQ(static_cast<int>(main::kOlimarDpadPluck), static_cast<int>(oms->dpadMode));
-    CHECK_EQ(static_cast<int>(main::kPikminPurple), static_cast<int>(oms->whistleColor));
-    CHECK_EQ(static_cast<int>(main::kPikminFlower), static_cast<int>(oms->allMaturity));
-    CHECK_EQ(static_cast<int>(main::kStartSlotPurple), static_cast<int>(oms->startSlot[0]));
-    CHECK_EQ(6, static_cast<int>(oms->dpadPreset[0]));
 
     storage::detach();
     main::setExtraHooks(NULL);

@@ -129,6 +129,8 @@ namespace {
         s.osd.advantageTolerance = 3;
         s.osd.movementFx = main::kMovementFxBoth;
         s.recording.randomPercent[1] = 25;
+        s.recording.respawnAutoDrop = 1;
+        s.recording.savestateRng = main::kSavestateRngFresh;
         s.overlay[1].groups[4] = 1;
         s.techInvis.mode = main::kTechInvisCpu;
         s.techInvis.delay = 4;
@@ -180,9 +182,12 @@ namespace {
         e.cpu.options.control = defaults.cpu.options.control;
         e.comboTrainer.enabled = defaults.comboTrainer.enabled;
         u32 from = offsetof(main::RecordingSettings, hmnMode);
-        u32 to = offsetof(main::RecordingSettings, reserved);
+        u32 to = offsetof(main::RecordingSettings, respawnAutoDrop);
         memcpy(reinterpret_cast<u8*>(&e.recording) + from, reinterpret_cast<const u8*>(&defaults.recording) + from,
                to - from);
+        e.characterRng = defaults.characterRng;
+        e.fighterMechanics = defaults.fighterMechanics;
+        e.fighterKits = defaults.fighterKits;
         return e;
     }
 
@@ -3245,6 +3250,8 @@ TEST(settings_file, quick_setup_partial_file_boots_silently_without_notice)
     main::settings().fighterKits.icNanaState = main::kIcNanaAutoRevive;
     main::settings().fighterKits.gnwBucketPower = main::kGnwPowerMax60;
     main::settings().fighterKits.startHoldingItem = 1;
+    main::settings().recording.respawnAutoDrop = 1;
+    main::settings().recording.savestateRng = main::kSavestateRngFresh;
     closeMenu();
     REQUIRE(host::card::has(kFileB));
     CHECK_EQ(20, static_cast<int>(reinterpret_cast<const storage::SettingsHead*>(
@@ -3252,11 +3259,15 @@ TEST(settings_file, quick_setup_partial_file_boots_silently_without_notice)
                                       ->areaCount));
     storage::detach();
     boot();
-    CHECK_EQ(static_cast<int>(main::kBowserFireAlwaysReady), static_cast<int>(main::settings().fighterKits.bowserFireball));
-    CHECK_EQ(static_cast<int>(main::kMechAlways), static_cast<int>(main::settings().fighterKits.charizardGlide));
-    CHECK_EQ(static_cast<int>(main::kIcNanaAutoRevive), static_cast<int>(main::settings().fighterKits.icNanaState));
-    CHECK_EQ(static_cast<int>(main::kGnwPowerMax60), static_cast<int>(main::settings().fighterKits.gnwBucketPower));
-    CHECK_EQ(1, static_cast<int>(main::settings().fighterKits.startHoldingItem));
+    // Fighter Kits are session-only (never persist across cold boot), while
+    // Respawn Auto-Drop and Savestate RNG persist cleanly to SD!
+    CHECK_EQ(static_cast<int>(main::kBowserFireDefault), static_cast<int>(main::settings().fighterKits.bowserFireball));
+    CHECK_EQ(static_cast<int>(main::kMechDefault), static_cast<int>(main::settings().fighterKits.charizardGlide));
+    CHECK_EQ(static_cast<int>(main::kIcNanaDefault), static_cast<int>(main::settings().fighterKits.icNanaState));
+    CHECK_EQ(static_cast<int>(main::kGnwPowerDefault), static_cast<int>(main::settings().fighterKits.gnwBucketPower));
+    CHECK_EQ(0, static_cast<int>(main::settings().fighterKits.startHoldingItem));
+    CHECK_EQ(1, static_cast<int>(main::settings().recording.respawnAutoDrop));
+    CHECK_EQ(static_cast<int>(main::kSavestateRngFresh), static_cast<int>(main::settings().recording.savestateRng));
     storage::detach();
 
     // Pre-Commit-3 Quick Setup partial save (kAreaOsd.used == 30) also loads silently.

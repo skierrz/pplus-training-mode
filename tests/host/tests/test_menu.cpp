@@ -217,7 +217,8 @@ TEST(lab_menu, every_rows_setting_survives_a_save_and_a_boot_unless_it_is_for_th
         "general.playerPercent", "general.lockPlayerPercent", "general.frameAdvance", "general.gameSpeed",
         "general.cameraMode",    "display.debugOverlay",      "display.hud",          "display.models",
         "display.stageModel",    "display.effects",           "cpu.percent",          "cpu.lockPercent",
-        "cpu.options.control",   "cpu.options.intangible",    "comboTrainer.enabled", "recording (from HMN Mode on)",
+        "cpu.options.control",   "cpu.options.intangible",    "comboTrainer.enabled", "recording (HMN Mode..ext)",
+        "characterRng",          "fighterMechanics",          "fighterKits",
     };
     struct Range {
         u32 from, to;
@@ -229,7 +230,8 @@ TEST(lab_menu, every_rows_setting_survives_a_save_and_a_boot_unless_it_is_for_th
         FIELD(display.hud),           FIELD(display.models),            FIELD(display.stageModel),
         FIELD(display.effects),       FIELD(cpu.percent),               FIELD(cpu.lockPercent),
         FIELD(cpu.options.control),   FIELD(cpu.options.intangible),    FIELD(comboTrainer.enabled),
-        {offsetof(Settings, recording.hmnMode), offsetof(Settings, recording.reserved)},
+        {offsetof(Settings, recording.hmnMode), offsetof(Settings, recording.respawnAutoDrop)},
+        FIELD(characterRng),          FIELD(fighterMechanics),          FIELD(fighterKits),
     };
 #undef FIELD
     CHECK_EQ(sizeof(kSessionOnly) / sizeof(kSessionOnly[0]), sizeof(kRanges) / sizeof(kRanges[0]));
