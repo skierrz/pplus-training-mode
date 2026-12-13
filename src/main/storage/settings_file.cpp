@@ -31,44 +31,47 @@ namespace storage {
     };
 
     // Fields kept for the session only: the card never restores them, so the
-    // next boot starts with their defaults. Each would surprise there: the
-    // game held by frame advance, a damage locked, a slowed game, the HUD,
-    // models or stage hidden, Training's own CPU replaced by the lab's,
-    // recording modes for inputs that are gone (recordings do not outlive a
-    // match; Export keeps them).
+    // next boot starts with their vanilla/quiet defaults (zero SD format bump).
+    // Personal rig prefs (Controls, OSDs, Input Viewer/Timing Bar, Movement FX,
+    // Overlays, DI Display, Frame Meter, Combo Counter, Fighter Tech, Study
+    // prefs, Respawn Auto-Drop, Savestate RNG, cpuTables) persist to SD.
     struct Range {
         u16 offset;
         u16 size;
     };
 #define TM_SESSION(f) {offsetof(Settings, f), sizeof(((Settings*)0)->f)}
+#define TM_SESSION_SPAN(from, endExcl)                                                                      \
+    {offsetof(Settings, from), offsetof(Settings, endExcl) - offsetof(Settings, from)}
     static const Range kSessionOnly[] = {
-        TM_SESSION(general.playerPercent),
-        TM_SESSION(general.lockPlayerPercent),
-        TM_SESSION(general.frameAdvance),
-        TM_SESSION(general.gameSpeed),
-        TM_SESSION(general.cameraMode),
-        TM_SESSION(display.debugOverlay),
-        TM_SESSION(display.hud),
-        TM_SESSION(display.models),
-        TM_SESSION(display.stageModel),
-        TM_SESSION(display.effects),
-        TM_SESSION(cpu.percent),
-        TM_SESSION(cpu.lockPercent),
-        TM_SESSION(cpu.options.control),
+        // general: playerPercent, lockPlayerPercent, frameAdvance, ledgeHud
+        TM_SESSION_SPAN(general.playerPercent, general.ledgeMaxFrames),
+        // general: cameraMode, gameSpeed, moveStaling
+        TM_SESSION_SPAN(general.cameraMode, general.diDisplay),
+        TM_SESSION(general.playerInfiniteShields),
+        // display: debugOverlay, hud, hitboxes, models, envCollision, stageModel,
+        // effects, heatmap, heatmapBounds, heatmapOpacity, heatmapColorFrames, grabVisualizer
+        TM_SESSION_SPAN(display.debugOverlay, display.inputViewer),
+        TM_SESSION(display.psaInspector),
+        TM_SESSION(info),
+        // cpu: percent, lockPercent, options.control
+        TM_SESSION_SPAN(cpu.percent, cpu.options.behavior),
         TM_SESSION(cpu.options.intangible),
         TM_SESSION(comboTrainer.enabled),
-        // Recording: everything from HMN Mode up to Respawn Auto-Drop
-        // (Random Percent, Respawn Auto-Drop, and Savestate RNG persist to SD).
-        {offsetof(Settings, recording.hmnMode),
-         offsetof(main::RecordingSettings, respawnAutoDrop) - offsetof(main::RecordingSettings, hmnMode)},
-        // Fighter sandbox overrides: session-only so RNG/mechanics/item locks never carry across boots.
+        // Recording: randomPercent[2] and all live modes/slots/chances up to Respawn Auto-Drop
+        // (Respawn Auto-Drop and Savestate RNG persist to SD).
+        TM_SESSION_SPAN(recording.randomPercent, recording.respawnAutoDrop),
+        TM_SESSION(techInvis),
         TM_SESSION(characterRng),
+        TM_SESSION(stageOptions),
         TM_SESSION(fighterMechanics),
+        TM_SESSION(inputViewerOpts.threatRange),
+        TM_SESSION(inputViewerOpts.threatTrigger),
         TM_SESSION(fighterKits),
     };
+#undef TM_SESSION_SPAN
 #undef TM_SESSION
     enum { kSessionCount = sizeof(kSessionOnly) / sizeof(kSessionOnly[0]) };
-    TM_STATIC_ASSERT(kSessionCount == 19, tm_v1_session_count_match);
+    TM_STATIC_ASSERT(kSessionCount == 17, tm_v1_session_count_match);
 
     // Single 32-byte aligned file buffer used for builds, writes, and holding
     // the newest loaded file, with 256-byte tail for v1 session preservation
@@ -128,19 +131,20 @@ namespace storage {
     static u32 s_v1FileSize = 0;
     enum {
         kV1SessionBytes =
-            sizeof(((Settings*)0)->general.playerPercent) + sizeof(((Settings*)0)->general.lockPlayerPercent)
-            + sizeof(((Settings*)0)->general.frameAdvance) + sizeof(((Settings*)0)->general.gameSpeed)
-            + sizeof(((Settings*)0)->general.cameraMode)
-            + sizeof(((Settings*)0)->display.debugOverlay) + sizeof(((Settings*)0)->display.hud)
-            + sizeof(((Settings*)0)->display.models) + sizeof(((Settings*)0)->display.stageModel)
-            + sizeof(((Settings*)0)->display.effects) + sizeof(((Settings*)0)->cpu.percent)
-            + sizeof(((Settings*)0)->cpu.lockPercent) + sizeof(((Settings*)0)->cpu.options.control)
-            + sizeof(((Settings*)0)->cpu.options.intangible)
-            + sizeof(((Settings*)0)->comboTrainer.enabled)
-            + (offsetof(main::RecordingSettings, respawnAutoDrop) - offsetof(main::RecordingSettings, hmnMode))
-            + sizeof(((Settings*)0)->characterRng) + sizeof(((Settings*)0)->fighterMechanics)
-            + sizeof(((Settings*)0)->fighterKits)
+            (offsetof(Settings, general.ledgeMaxFrames) - offsetof(Settings, general.playerPercent))
+            + (offsetof(Settings, general.diDisplay) - offsetof(Settings, general.cameraMode))
+            + sizeof(((Settings*)0)->general.playerInfiniteShields)
+            + (offsetof(Settings, display.inputViewer) - offsetof(Settings, display.debugOverlay))
+            + sizeof(((Settings*)0)->display.psaInspector) + sizeof(((Settings*)0)->info)
+            + (offsetof(Settings, cpu.options.behavior) - offsetof(Settings, cpu.percent))
+            + sizeof(((Settings*)0)->cpu.options.intangible) + sizeof(((Settings*)0)->comboTrainer.enabled)
+            + (offsetof(Settings, recording.respawnAutoDrop) - offsetof(Settings, recording.randomPercent))
+            + sizeof(((Settings*)0)->techInvis) + sizeof(((Settings*)0)->characterRng)
+            + sizeof(((Settings*)0)->stageOptions) + sizeof(((Settings*)0)->fighterMechanics)
+            + sizeof(((Settings*)0)->inputViewerOpts.threatRange)
+            + sizeof(((Settings*)0)->inputViewerOpts.threatTrigger) + sizeof(((Settings*)0)->fighterKits)
     };
+    TM_STATIC_ASSERT(kV1SessionBytes == 174, tm_v1_session_bytes_exact);
     TM_STATIC_ASSERT(kV1SessionBytes <= kV1SessionCap, tm_v1_session_buf_fits);
 
 #ifdef __MWERKS__

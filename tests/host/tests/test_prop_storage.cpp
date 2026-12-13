@@ -456,7 +456,7 @@ TEST(prop_storage, dual_slot_state_machine_and_detach_flush)
     storage::detach();
     host::card::setDelay(0);
     bootMatchFresh();
-    main::settings().general.ledgeHud = 1;
+    main::settings().general.ledgeMaxFrames = 44;
     storage::settingsMenuClosed();
     tickMatch(4);
     // While s_jobStale is active, no overlapping SD write may start (s_again queues it).
@@ -1296,7 +1296,7 @@ TEST(prop_storage, quick_setup_baseline_revert_and_post_reset_inflight_edit)
     drainAllDrivers();
 
     u8* block = bootMatchFresh();
-    main::settings().general.moveStaling = 0;
+    main::settings().general.diDisplay = 1;
     main::settings().display.inputViewer = 0;
     storage::settingsMenuClosed();
     tickMatch(6);
@@ -1326,7 +1326,7 @@ TEST(prop_storage, quick_setup_baseline_revert_and_post_reset_inflight_edit)
 
     bootMatchFresh();
     CHECK_EQ(0, static_cast<int>(main::settings().display.inputViewer));
-    CHECK_EQ(0, static_cast<int>(main::settings().general.moveStaling));
+    CHECK_EQ(1, static_cast<int>(main::settings().general.diDisplay));
     storage::detach();
 
     // ---- S2: Quick Setup Reset Lab Settings (in-flight async write) -> immediate Input Viewer edit -> detach ----

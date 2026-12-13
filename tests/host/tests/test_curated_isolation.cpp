@@ -259,20 +259,20 @@ TEST(curated_isolation, runtime_bridge_sd_round_trip_blocks_clobber_and_persists
     pumpStorage(6);
     REQUIRE(host::card::has("settings-b.bin"));
 
-    // Reboot from SD: Home Lab persisted visuals/stage are intact, Tier-1 prefs persisted,
-    // and session-only RNG/mechanics/kits return cleanly to defaults.
+    // Reboot from SD: Home Lab persisted visuals/prefs are intact, Tier-1 prefs persisted,
+    // and session-only overrides (hitboxes, stageOptions, techInvis, RNG/mechanics/kits) return to defaults.
     extra::curatedIsolationExitRuntime();
     CHECK(!extra::curatedIsolationIsActive());
     main::setExtraHooks(NULL);
     bootStorage();
     const main::Settings& reloaded = main::settings();
     CHECK_EQ(display::kWhoBoth, static_cast<int>(reloaded.display.inputViewer));
-    CHECK_EQ(display::kWhoBoth, static_cast<int>(reloaded.display.hitboxes));
+    CHECK_EQ(display::kWhoNone, static_cast<int>(reloaded.display.hitboxes));
     CHECK_EQ(main::kActionLogP1, static_cast<int>(reloaded.general.actionLog));
-    CHECK_EQ(2, static_cast<int>(reloaded.stageOptions.hazards));
+    CHECK_EQ(main::kStageHazardDefault, static_cast<int>(reloaded.stageOptions.hazards));
     CHECK_EQ(0, static_cast<int>(reloaded.fighterMechanics.peachFloat));
     CHECK_EQ(main::kTurnipDefault, static_cast<int>(reloaded.characterRng.peachTurnip));
-    CHECK_EQ(main::kTechInvisCpu, static_cast<int>(reloaded.techInvis.mode));
+    CHECK_EQ(main::kTechInvisOff, static_cast<int>(reloaded.techInvis.mode));
     CHECK_EQ(main::kMenuAccentCrimson, static_cast<int>(reloaded.osd.menuAccent));
     CHECK_EQ(main::kColorblindProtan, static_cast<int>(reloaded.osd.colorblindMode));
     CHECK_EQ(main::kMenuStyleRail, static_cast<int>(reloaded.controls.menuStyle));

@@ -80,22 +80,22 @@ def combo_best_at(base):
 
 # main::Settings offsets (src/main/settings.h).
 SET = {"playerPercent": 8, "lockPlayerPercent": 10, "frameAdvance": 11, "ledgeHud": 12,
-       "cameraMode": 16, "gameSpeed": 17, "moveStaling": 18, "diDisplay": 19,
+       "ledgePanel": 15, "cameraMode": 16, "gameSpeed": 17, "moveStaling": 18, "diDisplay": 19,
        "advanceButton": 24, "advanceDelay": 25, "decrementButton": 29, "hitboxes": 42,
        "wavedash": 92, "lCancel": 93, "actOos": 94, "cpuPercent": 120, "cpuLock": 122,
        "cpuControl": 123, "shieldHealth": 133, "hmnMode": 186}
 # What the first boot sets through the menu, and what the next boot must find.
 # Under v2 All Off Lab OSD defaults, save turns Wavedash & L-Cancel On (1)
 # and keeps Act OoS Off (0) to verify persisted On/Off states round-trip.
-PERSISTED = {"moveStaling": 0, "wavedash": 1, "lCancel": 1, "actOos": 0,
+PERSISTED = {"diDisplay": 1, "wavedash": 1, "lCancel": 1, "actOos": 0,
              "advanceButton": 2, "decrementButton": 1}
 SESSION_SET = {"frameAdvance": 1, "playerPercent": 5, "lockPlayerPercent": 1, "gameSpeed": 1,
-               "cameraMode": 1, "cpuControl": 1}
-# CPU Control starts on Lab (1); the file holds 0 for it, which a load must not take.
+               "cameraMode": 1, "moveStaling": 0, "cpuControl": 1}
+# CPU Control starts on Lab (1) and Move Staling on On (1); the file holds 0 for them, which a load must not take.
 SESSION_DEFAULTS = {"frameAdvance": 0, "playerPercent": 0, "lockPlayerPercent": 0, "gameSpeed": 0,
-                    "cameraMode": 0, "cpuControl": 1}
-DEFAULTS = {"moveStaling": 1, "wavedash": 0, "lCancel": 0,
-            "advanceButton": 0, "decrementButton": 0, "ledgeHud": 0}
+                    "cameraMode": 0, "moveStaling": 1, "cpuControl": 1}
+DEFAULTS = {"diDisplay": 0, "ledgePanel": 1, "wavedash": 0, "lCancel": 0,
+            "advanceButton": 0, "decrementButton": 0}
 HALF = {"playerPercent", "cpuPercent"}
 # Areas (src/main/storage/areas.h) and where they start in main::Settings.
 AREA_AT = {1: 8, 2: 24, 3: 40, 4: 56, 5: 72, 6: 88, 7: 120, 8: 184, 9: 248, 10: 268, 11: 288, 12: 296, 13: 292,
@@ -402,6 +402,8 @@ def menu_changes(emu, lab, base, res, ctx):
     tap_until(lab, "cameraMode", base, SESSION_SET["cameraMode"], LT.RIGHT)
     lab.menu_select_row("Move Staling")
     lab.toggle_off(SET["moveStaling"])
+    lab.menu_nav_to("Display > DI Display")
+    tap_until(lab, "diDisplay", base, PERSISTED["diDisplay"], LT.RIGHT)
     lab.menu_nav_to("OSDs > Individual OSDs > Wavedash")
     lab.toggle_on(SET["wavedash"])
     lab.menu_select_row("L-Cancel")
@@ -729,11 +731,12 @@ def prepare_migrate(ctx):
     a = parse_settings(ctx["settings_file"])
     areas = dict(a["areas"])
     # Older version: no OSD area; General with only its first 8 bytes (an
-    # older build had fewer fields) and LedgeHud on; Controls of another
-    # generation; an area this version does not know.
+    # older build had fewer fields) with persisted ledgePanel=0 and session-only
+    # ledgeHud=1 (must boot back to 0); Controls of another generation; an unknown area.
     gen, general = areas[AREA_GENERAL]
     general = bytearray(general[:8])
     general[SET["ledgeHud"] - AREA_AT[AREA_GENERAL]] = 1
+    general[SET["ledgePanel"] - AREA_AT[AREA_GENERAL]] = 0
     older = []
     for aid in sorted(areas):
         g, b = areas[aid]
@@ -860,8 +863,8 @@ def s_migrate(emu, ctx):
             bool(re.search(r"notice: Lab settings from an older version", log)))
     lab = LT.Lab(emu, [])
     base = lab.find_settings()
-    want = {"ledgeHud": 1, "cameraMode": SESSION_DEFAULTS["cameraMode"], "moveStaling": DEFAULTS["moveStaling"],
-            "wavedash": DEFAULTS["wavedash"], "lCancel": DEFAULTS["lCancel"],
+    want = {"ledgeHud": 0, "ledgePanel": 0, "cameraMode": SESSION_DEFAULTS["cameraMode"],
+            "diDisplay": DEFAULTS["diDisplay"], "wavedash": DEFAULTS["wavedash"], "lCancel": DEFAULTS["lCancel"],
             "advanceButton": DEFAULTS["advanceButton"], "decrementButton": DEFAULTS["decrementButton"]}
     got = read_settings(emu, base, want)
     res.row("fields: kept / new in General / OSD and Controls at defaults", want, got, got == want)

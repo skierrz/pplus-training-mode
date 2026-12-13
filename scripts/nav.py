@@ -357,35 +357,59 @@ def select_rule(emu):
     return {"drill": int(g[0]), "areas": int(g[1]), "p1": int(g[2]), "cpu": int(g[3]), "locked": int(g[4], 16)}
 
 
-def _drill_list_on_training_lab(emu):
-    """True when the open boot menu is on All Modes row 0 (Training Lab)."""
+def _drill_list_page_and_row(emu):
+    """Return (page_name, row_index) of the open boot menu from the log."""
     log = emu.log_text()
     attached = log.rfind("] menu: attached")
     if attached < 0:
-        return False
+        return None, None
     tail = log[attached:]
-    hits = list(re.finditer(r"\] drills: (list opened [^\r\n]+|page [^\r\n]+|row [^\r\n]+)", tail))
-    if not hits:
-        return False
-    last = hits[-1].group(1)
-    return last == "page All Modes" or last.endswith(", row 0 Training Lab") or last == "row 0 Training Lab"
+    page, row = "All Modes", 0
+    found = False
+    for m in re.finditer(r"\] drills: (list opened [^\r\n]+|page ([^\r\n]+)|row (\d+) [^\r\n]+)", tail):
+        found = True
+        full = m.group(1)
+        if full.startswith("list opened"):
+            pm = re.search(r"page ([^,\r\n]+)", full)
+            rm = re.search(r"row (\d+) ", full)
+            if pm:
+                page = pm.group(1)
+            if rm:
+                row = int(rm.group(1))
+        elif m.group(2):
+            page = m.group(2)
+            row = 0
+        elif m.group(3):
+            row = int(m.group(3))
+    return (page, row) if found else (None, None)
+
+
+def _drill_list_on_training_lab(emu):
+    """True when the open boot menu is on All Modes row 0 (Training Lab)."""
+    page, row = _drill_list_page_and_row(emu)
+    return page == "All Modes" and row == 0
 
 
 def close_drill_list(emu, timeout_frames=300, port=0):
-    """On Training's character select: enter Training Lab (Quick Start, row 0)
+    """On Training's character select: enter Training Lab (All Modes, row 0)
     with A on `port` to dismiss the boot menu to CSS if it is open.
     Returns True if it was open."""
     state = emu.wait_for("the drill list's state in the log", lambda: drill_list_state(emu), timeout_frames,
                          every=2)
     if state != "open":
         return False
-    # If the boot menu reopened on another section or row (e.g. after a
-    # Scenario or Tech Practice match), cycle R to Quick Start (which resets
-    # cursor to row 0 Training Lab) before confirming with A.
+    # If the boot menu reopened on another section or remembered a non-zero row
+    # (e.g. after a Scenario, Tech Practice, or Browser match), cycle R to All
+    # Modes, then step up to row 0 (Training Lab) before confirming with A.
     for _ in range(5):
-        if _drill_list_on_training_lab(emu):
+        page, _ = _drill_list_page_and_row(emu)
+        if page == "All Modes":
             break
         emu.press(port, ["R"], frames=3, after=8)
+    for _ in range(30):
+        if _drill_list_on_training_lab(emu):
+            break
+        emu.press(port, ["DUP"], frames=2, after=5)
     press_until(emu, "the drill list to close", ["A"], lambda: drill_list_state(emu) == "closed", 300,
                 every=20, port=port)
     emu.advance(5)

@@ -214,24 +214,35 @@ TEST(lab_menu, defaults_are_the_rows_defaults_and_clamping_keeps_them)
 TEST(lab_menu, every_rows_setting_survives_a_save_and_a_boot_unless_it_is_for_the_session_only)
 {
     static const char* const kSessionOnly[] = {
-        "general.playerPercent", "general.lockPlayerPercent", "general.frameAdvance", "general.gameSpeed",
-        "general.cameraMode",    "display.debugOverlay",      "display.hud",          "display.models",
-        "display.stageModel",    "display.effects",           "cpu.percent",          "cpu.lockPercent",
-        "cpu.options.control",   "cpu.options.intangible",    "comboTrainer.enabled", "recording (HMN Mode..ext)",
-        "characterRng",          "fighterMechanics",          "fighterKits",
+        "general.playerPercent..ledgeHud",  "general.cameraMode..moveStaling", "general.playerInfiniteShields",
+        "display.debugOverlay..grabViz",    "display.psaInspector",            "info[0..1]",
+        "cpu.percent..control",             "cpu.options.intangible",          "comboTrainer.enabled",
+        "recording (randomPercent..ext)",   "techInvis",                       "characterRng",
+        "stageOptions",                     "fighterMechanics",                "inputViewerOpts.threatRange",
+        "inputViewerOpts.threatTrigger",    "fighterKits",
     };
     struct Range {
         u32 from, to;
     };
 #define FIELD(f) {offsetof(Settings, f), offsetof(Settings, f) + sizeof(((Settings*)0)->f)}
     static const Range kRanges[] = {
-        FIELD(general.playerPercent), FIELD(general.lockPlayerPercent), FIELD(general.frameAdvance),
-        FIELD(general.gameSpeed),     FIELD(general.cameraMode),        FIELD(display.debugOverlay),
-        FIELD(display.hud),           FIELD(display.models),            FIELD(display.stageModel),
-        FIELD(display.effects),       FIELD(cpu.percent),               FIELD(cpu.lockPercent),
-        FIELD(cpu.options.control),   FIELD(cpu.options.intangible),    FIELD(comboTrainer.enabled),
-        {offsetof(Settings, recording.hmnMode), offsetof(Settings, recording.respawnAutoDrop)},
-        FIELD(characterRng),          FIELD(fighterMechanics),          FIELD(fighterKits),
+        {offsetof(Settings, general.playerPercent), offsetof(Settings, general.ledgeMaxFrames)},
+        {offsetof(Settings, general.cameraMode), offsetof(Settings, general.diDisplay)},
+        FIELD(general.playerInfiniteShields),
+        {offsetof(Settings, display.debugOverlay), offsetof(Settings, display.inputViewer)},
+        FIELD(display.psaInspector),
+        FIELD(info),
+        {offsetof(Settings, cpu.percent), offsetof(Settings, cpu.options.behavior)},
+        FIELD(cpu.options.intangible),
+        FIELD(comboTrainer.enabled),
+        {offsetof(Settings, recording.randomPercent), offsetof(Settings, recording.respawnAutoDrop)},
+        FIELD(techInvis),
+        FIELD(characterRng),
+        FIELD(stageOptions),
+        FIELD(fighterMechanics),
+        FIELD(inputViewerOpts.threatRange),
+        FIELD(inputViewerOpts.threatTrigger),
+        FIELD(fighterKits),
     };
 #undef FIELD
     CHECK_EQ(sizeof(kSessionOnly) / sizeof(kSessionOnly[0]), sizeof(kRanges) / sizeof(kRanges[0]));

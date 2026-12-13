@@ -846,7 +846,7 @@ TEST(wii_hw_fuzz, sdhc_512b_sector_tear_and_read_status_matrix)
                 memset(block, 0, iface::kSettingsBlockSize);
                 main::loadSettings(block);
                 main::Settings sValid = main::settings();
-                sValid.display.hitboxes = static_cast<u8>(1u + (si % 3u));
+                sValid.display.inputViewer = static_cast<u8>(1u + (si % 3u));
                 sValid.general.comboCounter = 1u;
                 sValid.osd.wavedash = 1u;
                 u32 sz = buildSettingsBytes(sValid, 7u, rawA, sizeof(rawA));
@@ -865,8 +865,8 @@ TEST(wii_hw_fuzz, sdhc_512b_sector_tear_and_read_status_matrix)
                 }
                 if (statuses[si] == 0)
                 {
-                    CHECK_EQ(static_cast<u32>(sValid.display.hitboxes),
-                             static_cast<u32>(main::settings().display.hitboxes));
+                    CHECK_EQ(static_cast<u32>(sValid.display.inputViewer),
+                             static_cast<u32>(main::settings().display.inputViewer));
                     CHECK_EQ(1u, static_cast<u32>(main::settings().general.comboCounter));
                     CHECK_EQ(1u, static_cast<u32>(main::settings().osd.wavedash));
                 }
@@ -904,9 +904,9 @@ TEST(wii_hw_fuzz, sdhc_512b_sector_tear_and_read_status_matrix)
         main::Settings sOld = main::settings();
         sOld.general.comboCounter = static_cast<u8>(rng.below(2u));
         sOld.osd.wavedash = 1u;
-        sOld.display.hitboxes = static_cast<u8>(1u + rng.below(3u));
+        sOld.display.inputViewer = static_cast<u8>(1u + rng.below(3u));
         main::Settings sNew = sOld;
-        sNew.display.hitboxes = static_cast<u8>((sOld.display.hitboxes + 1u) % 4u);
+        sNew.display.inputViewer = static_cast<u8>((sOld.display.inputViewer + 1u) % 4u);
         sNew.osd.wavedash = 0u;
 
         u32 seqOld = 10u + static_cast<u32>(it) * 2u;
@@ -956,14 +956,14 @@ TEST(wii_hw_fuzz, sdhc_512b_sector_tear_and_read_status_matrix)
         {
             CHECK_EQ(static_cast<u32>(sOld.general.comboCounter),
                      static_cast<u32>(main::settings().general.comboCounter));
-            CHECK_EQ(static_cast<u32>(sOld.display.hitboxes),
-                     static_cast<u32>(main::settings().display.hitboxes));
+            CHECK_EQ(static_cast<u32>(sOld.display.inputViewer),
+                     static_cast<u32>(main::settings().display.inputViewer));
             CHECK_EQ(1u, static_cast<u32>(main::settings().osd.wavedash));
             recoveredOlder++;
         }
         else
         {
-            CHECK(main::settings().display.hitboxes <= 3u);
+            CHECK(main::settings().display.inputViewer <= 3u);
             recoveredBothCorrupt++;
         }
         storage::detach();

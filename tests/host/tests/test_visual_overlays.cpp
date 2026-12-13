@@ -565,8 +565,8 @@ TEST(wave3_viz, sd_storage_migration_from_pre_wave3_display_area_and_round_trip)
     pumpStorage();
 
     bootStorage();
-    CHECK_EQ(3, main::settings().display.hitboxes);
-    CHECK_EQ(1, main::settings().display.grabVisualizer);
+    CHECK_EQ(0, main::settings().display.hitboxes);       // session-only
+    CHECK_EQ(0, main::settings().display.grabVisualizer); // session-only
     CHECK_EQ(3, main::settings().display.inputViewer);
     CHECK_EQ(static_cast<int>(main::kHitboxColorProperty), main::settings().display.hitboxColorMode);
     CHECK_EQ(static_cast<int>(main::kDiGuideSurvival), main::settings().display.diVectorMode);
@@ -592,11 +592,11 @@ TEST(wave3_viz, sd_storage_migration_from_pre_wave3_display_area_and_round_trip)
     dispEntry->used = 12;
     resealFile(name);
 
-    // Rebooting with the pre-Wave-3 kAreaDisplay (used == 12) must preserve the 12 old
-    // bytes and default the 3 new fields to (0, 0, 0).
+    // Rebooting with the pre-Wave-3 kAreaDisplay (used == 12) defaults the 3 new fields to (0, 0, 0)
+    // while keeping session-only hitboxes/grabVisualizer at 0.
     bootStorage();
-    CHECK_EQ(3, main::settings().display.hitboxes);
-    CHECK_EQ(1, main::settings().display.grabVisualizer);
+    CHECK_EQ(0, main::settings().display.hitboxes);
+    CHECK_EQ(0, main::settings().display.grabVisualizer);
     CHECK_EQ(0, main::settings().display.inputViewer);
     CHECK_EQ(0, main::settings().display.hitboxColorMode);
     CHECK_EQ(0, main::settings().display.diVectorMode);

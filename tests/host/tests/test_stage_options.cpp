@@ -283,13 +283,13 @@ TEST(stage_options, settings_storage_round_trip_and_sanitization)
         storage::settingsUpdate();
     }
 
-    // Reboot into a fresh settings block and verify kAreaStageOptions round-trips.
+    // Stage options are session-only: changing them alone writes nothing and reboots at defaults.
     bootStorage();
     const main::StageOptionsSettings& loaded = main::settings().stageOptions;
-    CHECK_EQ(main::kStageHazardOff, loaded.hazards);
-    CHECK_EQ(3, loaded.platformMode);
-    CHECK_EQ(main::kFodLowest, loaded.fodLeft);
-    CHECK_EQ(main::kFodHighest, loaded.fodRight);
+    CHECK_EQ(main::kStageHazardDefault, loaded.hazards);
+    CHECK_EQ(0, loaded.platformMode);
+    CHECK_EQ(main::kFodDefault, loaded.fodLeft);
+    CHECK_EQ(main::kFodDefault, loaded.fodRight);
 
     // Out-of-range values clamp cleanly in sanitizeSettings.
     main::Settings dirty = main::settings();
