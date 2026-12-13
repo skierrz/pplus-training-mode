@@ -393,7 +393,7 @@ TEST(tech_practice, ledgedash_cliff_box_snap_camera_and_driver)
     }
     CHECK_EQ(4, retries);
 
-    // With Auto-Reset Off, completing a rep does NOT auto-snap.
+    // With Auto-Reset Off, completing a rep does NOT auto-snap and does not consume ledgeSeq.
     cfg.ledgeAutoReset = 0;
     in.hmnStatus = 0x75;
     stepLedgeDriver(in, cfg, st, act);
@@ -404,6 +404,46 @@ TEST(tech_practice, ledgedash_cliff_box_snap_camera_and_driver)
         stepLedgeDriver(in, cfg, st, act);
         CHECK(!act.doSnap);
     }
+    CHECK_EQ(static_cast<u32>(1), st.lastSeenLedgeSeq);
+
+    // Re-enabling Auto-Reset (Off -> On) while onstage/idle snaps immediately back to ledge.
+    cfg.ledgeAutoReset = 1;
+    stepLedgeDriver(in, cfg, st, act);
+    CHECK(act.doSnap);
+    CHECK_EQ(static_cast<u32>(2), st.lastSeenLedgeSeq);
+
+    // Re-enabling Auto-Reset while already hanging on ledge does NOT snap prematurely.
+    in.hmnStatus = 0x75;
+    stepLedgeDriver(in, cfg, st, act);
+    cfg.ledgeAutoReset = 0;
+    in.hmnStatus = 0x00;
+    in.ledgeSeq = 3;
+    stepLedgeDriver(in, cfg, st, act);
+    CHECK(!act.doSnap);
+    in.hmnStatus = 0x75;
+    stepLedgeDriver(in, cfg, st, act);
+    cfg.ledgeAutoReset = 1;
+    stepLedgeDriver(in, cfg, st, act);
+    CHECK(!act.doSnap);
+    CHECK_EQ(static_cast<u32>(3), st.lastSeenLedgeSeq);
+
+    // Toggling Auto-Reset On -> Off mid-grace cancels the pending countdown cleanly.
+    in.hmnStatus = 0x00;
+    in.ledgeSeq = 4;
+    stepLedgeDriver(in, cfg, st, act);
+    CHECK(st.waitGrace > 0u);
+    cfg.ledgeAutoReset = 0;
+    for (int f = 0; f < 40; f++)
+    {
+        stepLedgeDriver(in, cfg, st, act);
+        CHECK(!act.doSnap);
+    }
+    CHECK_EQ(static_cast<u8>(0), st.waitGrace);
+
+    // Re-enabling Auto-Reset while onstage without any new ledgeSeq still snaps immediately.
+    cfg.ledgeAutoReset = 1;
+    stepLedgeDriver(in, cfg, st, act);
+    CHECK(act.doSnap);
 }
 
 TEST(tech_practice, lcancel_and_float_target_driver_modes)
