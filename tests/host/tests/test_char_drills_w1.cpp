@@ -357,7 +357,8 @@ TEST(char_drills, luigi_misfire_store_reaction_misfire_fired_and_false_shield)
     }
     CHECK_EQ(kRepActive, st.phase);
 
-    // StoreAndRelease: store on frame 24 (14f after prime frame 10), then launch 0x118 on frame 32.
+    // StoreAndRelease: store on frame 24 (14f after prime frame 10).
+    // Initial normal launch (0x1D2) must NOT pass yet; subsequent stored misfire release (0x1D3) passes!
     in.frame = 10;
     in.status = kLuigiStStart;
     in.laBasic91 = 7;
@@ -372,6 +373,16 @@ TEST(char_drills, luigi_misfire_store_reaction_misfire_fired_and_false_shield)
     in.frame = 32;
     in.status = kLuigiStLaunch;
     in.motionKind = kLuigiSubNormal;
+    CHECK(!luigiMisfireStep(st, cfg, g, in, act)); // normal store-launch must NOT pass yet
+    in.frame = 33;
+    CHECK(!luigiMisfireStep(st, cfg, g, in, act)); // second frame of normal store-launch still waits
+    in.frame = 40;
+    in.status = game::kStatusWait;
+    CHECK(!luigiMisfireStep(st, cfg, g, in, act));
+    in.frame = 50;
+    in.status = kLuigiStLaunch;
+    in.motionKind = kLuigiSubMisfire;
+    in.laBit113 = 0u;
     CHECK(luigiMisfireStep(st, cfg, g, in, act));
     CHECK_EQ(kLuigiOutStored, st.lastOutcome);
     CHECK_EQ(14, st.lastReactFrames);
@@ -381,6 +392,42 @@ TEST(char_drills, luigi_misfire_store_reaction_misfire_fired_and_false_shield)
     CHECK_STR("Stored!", st.panelB.value[0]);
     CHECK_STR("14f (18%)", st.panelB.value[1]);
     CHECK_STR("1 (Best 1)", st.panelB.value[2]);
+
+    // RecoveryStore: storing mid-air offstage waits for safe ledge/stage recovery (not mid-charge).
+    {
+        LuigiMisfireState rst;
+        LuigiMisfireConfig rcfg = cfg;
+        rcfg.mode = kLuigiModeRecoveryStore;
+        rcfg.position = kLuigiPosOffstage;
+        luigiMisfireReset(rst, 0x22223333u);
+        LuigiMisfireInput rin;
+        memset(&rin, 0, sizeof(rin));
+        rin.ftKind = kLuigiFtKind;
+        rin.airborne = 1u;
+        rin.x = g.leftLedge.x - 40.0f;
+        rin.y = -10.0f;
+        for (int f = 1; f <= 1 + kCharSetupSettleFrames; f++)
+        {
+            rin.frame = f;
+            luigiMisfireStep(rst, rcfg, g, rin, act);
+        }
+        rin.frame = 12;
+        rin.status = kLuigiStHold;
+        rin.laBasic91 = 7;
+        rin.laBasic92 = 21;
+        CHECK(!luigiMisfireStep(rst, rcfg, g, rin, act));
+        rin.frame = 20;
+        rin.laBit113 = 1u;
+        CHECK(!luigiMisfireStep(rst, rcfg, g, rin, act)); // still offstage -> wait for recovery
+        rin.frame = 25;
+        rin.status = kLuigiStLaunch;
+        rin.motionKind = kLuigiSubNormal;
+        CHECK(!luigiMisfireStep(rst, rcfg, g, rin, act)); // launching offstage -> still wait
+        rin.frame = 42;
+        rin.status = game::kStatusCliffCatch;
+        CHECK(luigiMisfireStep(rst, rcfg, g, rin, act));  // grabbed ledge -> PASS!
+        CHECK_EQ(kLuigiOutStored, rst.lastOutcome);
+    }
 
     // Wait out Result beat back into Active (manual mode).
     in.status = game::kStatusWait;
@@ -685,10 +732,11 @@ TEST(char_drills, bomb_recovery_spawns_link_and_toon_link_and_agt_decay)
     CHECK(leftCnt > 20 && rightCnt > 20);
     CHECK(djYes > 20 && djNo > 20);
 
-    // Toon Link pulls empty-handed (no Link 0x55 spawn).
+    // Toon Link spawns its own ItemEx 0x4B Toon Link Bomb (0x5B) cleanly.
     memset(&act, 0, sizeof(act));
     bombPrepareSetup(st, cfg, g, kBombFtToonLink, act);
-    CHECK_EQ(0u, act.requestBombSpawn);
+    CHECK_EQ(1u, act.requestBombSpawn);
+    CHECK_EQ(kBombItemToonLink, act.bombItemKind);
 
     // Exact P+ 3.2.1b AGT 0.9^N decay table.
     CHECK_EQ(100, bombAgtDecayPct(0));

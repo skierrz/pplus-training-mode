@@ -536,6 +536,16 @@ namespace extra {
                 {
                     st.phase = kRepActive;
                     st.sawOffstage = 0u;
+                    st.sawPkt1 = 0u;
+                    st.inRocket = 0u;
+                    st.pkt1Fizzled = 0u;
+                    st.sawWallBonk = 0u;
+                    st.wallBonkFallReady = 0u;
+                    st.wallBonkRetried = 0u;
+                    st.wallBonkSecondLaunch = 0u;
+                    st.launchCount = 0u;
+                    st.lastInReach = 0u;
+                    st.lastAligned = 0u;
                 }
             }
             return false;

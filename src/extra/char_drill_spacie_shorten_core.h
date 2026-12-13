@@ -203,13 +203,15 @@ namespace extra {
         const float dLong = spacieExpectedDistance(ftKind, airborne, kSpacieTierLong);
         const float dFull = spacieExpectedDistance(ftKind, airborne, kSpacieTierFull);
 
+        // Without RA-Bit[17], B was never pressed to shorten (e.g. early ledge grab on a full Side-B).
+        if (!sawShortenBit)
+        {
+            return kSpacieTierFull;
+        }
+
         // If displacement was blocked (e.g. wall stop or 0-step ground shorten), fall back to dashFrames.
         if (d <= 1.0f)
         {
-            if (!sawShortenBit && dashFrames >= 3u)
-            {
-                return kSpacieTierFull;
-            }
             if (airborne)
             {
                 if (dashFrames == 0u) return kSpacieTierShort;
@@ -219,11 +221,6 @@ namespace extra {
             }
             if (dashFrames <= 1u) return kSpacieTierShort;
             if (dashFrames == 2u) return kSpacieTierMid;
-            return kSpacieTierFull;
-        }
-
-        if (!sawShortenBit && d >= dFull - 6.0f)
-        {
             return kSpacieTierFull;
         }
 

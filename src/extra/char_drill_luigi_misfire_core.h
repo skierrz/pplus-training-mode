@@ -119,6 +119,7 @@ namespace extra {
         u8 sawCharge;
         u8 sawPrimeFlash;
         u8 sawStoreInCharge;
+        u8 sawStoreLaunch;
         u8 prevLaBit113;
         u8 lastOutcome;      // LuigiMisfireOutcome
         u8 lastPowerPct;     // 27 / 24 / 21 / 18 / 15
@@ -281,6 +282,7 @@ namespace extra {
         st.sawCharge = 0u;
         st.sawPrimeFlash = 0u;
         st.sawStoreInCharge = 0u;
+        st.sawStoreLaunch = 0u;
         st.primeFrame = kCharNoFrame;
         st.chargeStartFrame = kCharNoFrame;
         st.storeFrame = kCharNoFrame;
@@ -434,7 +436,9 @@ namespace extra {
                     st.sawCharge = 0u;
                     st.sawPrimeFlash = 0u;
                     st.sawStoreInCharge = 0u;
+                    st.sawStoreLaunch = 0u;
                     st.primeFrame = kCharNoFrame;
+                    st.chargeStartFrame = kCharNoFrame;
                     st.storeFrame = kCharNoFrame;
                 }
             }
@@ -510,7 +514,7 @@ namespace extra {
             {
                 st.sawStoreInCharge = 1u;
                 st.storeFrame = in.frame;
-                if (cfg.mode != kLuigiModeStoreAndRelease && !inLaunch)
+                if (cfg.mode == kLuigiModeStoreOnFlash && !inLaunch)
                 {
                     s32 baseF = st.primeFrame != kCharNoFrame ? st.primeFrame : st.chargeStartFrame;
                     s16 rf = static_cast<s16>(math::clampi(in.frame - baseF, 1, 999));
@@ -522,9 +526,71 @@ namespace extra {
             }
         }
 
+        // Recovery Store mode: after storing mid-air, wait for safe ledge grab or stage landing.
+        if (cfg.mode == kLuigiModeRecoveryStore && st.sawStoreInCharge != 0u)
+        {
+            const bool grabbed = charDrillIsLedgeStatus(in.status)
+                                 || charDrillHasEvent(in.events, in.eventCount, game::kStatusCliffCatchMove)
+                                 || charDrillHasEvent(in.events, in.eventCount, game::kStatusCliffCatch)
+                                 || charDrillHasEvent(in.events, in.eventCount, game::kStatusCliffWait);
+            const bool landedSafe = charDrillIsOnStageSafe(geom, in.x, in.y, in.airborne)
+                                    && !charDrillIsDamageStatus(in.status);
+            if (grabbed || landedSafe)
+            {
+                s32 baseF = st.primeFrame != kCharNoFrame ? st.primeFrame
+                            : (st.chargeStartFrame != kCharNoFrame ? st.chargeStartFrame : in.frame);
+                s32 endF = st.storeFrame != kCharNoFrame ? st.storeFrame : in.frame;
+                s16 rf = static_cast<s16>(math::clampi(endF - baseF, 1, 999));
+                luigiCommitOutcome(st, kLuigiOutStored, rf, powerPct, counterU8, act);
+                st.prevButtons = in.buttons;
+                st.prevLaBit113 = in.laBit113;
+                return true;
+            }
+        }
+
+        if (!inLaunch && st.sawStoreLaunch == 1u)
+        {
+            st.sawStoreLaunch = 2u;
+        }
+
         if (inLaunch)
         {
-            // Shield Store confirmed on launch (LA-Bit[113] == 1).
+            // Store & Release mode: let the entire initial normal store-launch finish
+            // (sawStoreLaunch 1 -> 2 after exiting 0x118), then pass on the stored misfire release.
+            if (cfg.mode == kLuigiModeStoreAndRelease)
+            {
+                if (st.sawStoreInCharge != 0u && st.sawStoreLaunch < 2u && in.motionKind != kLuigiSubMisfire)
+                {
+                    st.sawStoreLaunch = 1u;
+                    st.prevButtons = in.buttons;
+                    st.prevLaBit113 = in.laBit113;
+                    return false;
+                }
+                if (st.sawStoreInCharge != 0u && (in.motionKind == kLuigiSubMisfire || st.sawStoreLaunch == 2u))
+                {
+                    s32 baseF = st.primeFrame != kCharNoFrame ? st.primeFrame
+                                : (st.chargeStartFrame != kCharNoFrame ? st.chargeStartFrame : in.frame);
+                    s32 endF = st.storeFrame != kCharNoFrame ? st.storeFrame : in.frame;
+                    s16 rf = static_cast<s16>(math::clampi(endF - baseF, 1, 999));
+                    luigiCommitOutcome(st, kLuigiOutStored, rf, powerPct, counterU8, act);
+                    st.prevButtons = in.buttons;
+                    st.prevLaBit113 = in.laBit113;
+                    return true;
+                }
+            }
+            // Recovery Store mode: normal launch after storing keeps playing until recovery.
+            if (cfg.mode == kLuigiModeRecoveryStore && (in.laBit113 != 0u || st.sawStoreInCharge != 0u))
+            {
+                st.sawStoreInCharge = 1u;
+                if (st.storeFrame == kCharNoFrame)
+                {
+                    st.storeFrame = in.frame;
+                }
+                st.prevButtons = in.buttons;
+                st.prevLaBit113 = in.laBit113;
+                return false;
+            }
+            // Store on Flash mode: Shield Store confirmed on launch (LA-Bit[113] == 1).
             if (in.laBit113 != 0u || st.sawStoreInCharge != 0u)
             {
                 s32 baseF = st.primeFrame != kCharNoFrame ? st.primeFrame

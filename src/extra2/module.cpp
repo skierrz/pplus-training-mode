@@ -171,6 +171,9 @@ namespace extra2 {
 #if TM_E2_HAS_LAB
         drawCredits = drawCredits || studyToolsVisible() || waveBLabWants2dDraw(match) || (liveTrain && match.training);
 #endif
+#if TM_E2_HAS_CHAR
+        drawCredits = drawCredits || charTrainingPickerOpen();
+#endif
         return drawDrill || drawScen || drawRush || drawMeters || drawTiming || drawCredits;
     }
 
@@ -235,7 +238,14 @@ namespace extra2 {
         if (creditsModalVisible())
         {
             creditsModalDraw();
+            return;
         }
+#if TM_E2_HAS_CHAR
+        if (charTrainingPickerOpen())
+        {
+            charTrainingDrawPicker(match);
+        }
+#endif
     }
 
     static void onFrame()
@@ -306,6 +316,9 @@ namespace extra2 {
 #endif
 #if TM_E2_HAS_SCEN
         scenarioPresetsDraw3d(match);
+#endif
+#if TM_E2_HAS_CHAR
+        charTrainingDraw3d(match);
 #endif
     }
 

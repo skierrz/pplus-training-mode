@@ -738,8 +738,22 @@ namespace extra {
                     st.phase = kRepActive;
                     st.armorTanked = 0u;
                     st.cpuSwung = 0u;
+                    st.cpuStepTimer = 0u;
+                    st.prevArmorActive = 0u;
+                    st.prevArmorMode = kBowserArmorNone;
+                    st.prevArmorTol = 0.0f;
+                    st.tankArmorMode = kBowserArmorNone;
+                    st.tankArmorTol = 0.0f;
+                    st.tankStatus = 0;
+                    st.tankMotion = 0;
+                    st.punishFrame = 0;
+                    st.tankFrame = kCharNoFrame;
+                    st.cpuSwingFrame = kCharNoFrame;
                     st.cpuSwingPhase = kBowserCpuWait;
                     st.cpuDelayLeft = bowserRollDelay(cfg.attackDelay, st.rng);
+                    st.prevHmnDamage = charDrillSanitize(in.hmnDamage, st.prevHmnDamage);
+                    st.prevCpuDamage = charDrillSanitize(in.cpuDamage, st.prevCpuDamage);
+                    st.hasPrevDamage = 1u;
                 }
             }
             return false;

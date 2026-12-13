@@ -649,8 +649,17 @@ namespace extra {
                     st.counterStarted = 0u;
                     st.counterHitConfirmed = 0u;
                     st.cpuSwung = 0u;
+                    st.cpuStepTimer = 0u;
+                    st.prevInDj = 0u;
+                    st.counterFrame = 0;
+                    st.counterMotion = 0;
+                    st.tankFrame = kCharNoFrame;
+                    st.cpuSwingFrame = kCharNoFrame;
                     st.cpuSwingPhase = kYoshiCpuWait;
                     st.cpuDelayLeft = yoshiRollDelay(cfg.attackDelay, st.rng);
+                    st.prevHmnDamage = charDrillSanitize(in.hmnDamage, st.prevHmnDamage);
+                    st.prevCpuDamage = charDrillSanitize(in.cpuDamage, st.prevCpuDamage);
+                    st.hasPrevDamage = 1u;
                 }
             }
             return false;
