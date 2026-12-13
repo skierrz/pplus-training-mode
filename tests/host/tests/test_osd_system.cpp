@@ -639,12 +639,12 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     CHECK_EQ(0xF59824FFu, ui::stateColor(ui::kStateColorStun, main::kColorblindOff));
     CHECK_EQ(0xCC4CF5FFu, ui::stateColor(ui::kStateColorGrab, main::kColorblindOff));
     CHECK_EQ(0x6EF8F2FFu, ui::stateColor(ui::kStateColorGalint, main::kColorblindOff));
-    // Off remaps to exact identity; Deuteran remaps both new bold and legacy green/red to cyan/magenta.
+    // Off remaps to exact identity; Deuteran remaps both new bold and legacy green/red to sky/vermilion.
     CHECK_EQ(0x2CE872FFu, ui::remapGradeColor(0x2CE872FFu, main::kColorblindOff));
     CHECK_EQ(0x33C4FFFFu, ui::remapGradeColor(0x2CE872FFu, main::kColorblindDeuteran));
-    CHECK_EQ(0xE82A74FFu, ui::remapGradeColor(0xFF4250FFu, main::kColorblindDeuteran));
+    CHECK_EQ(0xA82C00FFu, ui::remapGradeColor(0xFF4250FFu, main::kColorblindDeuteran));
     CHECK_EQ(0x33C4FFFFu, ui::remapGradeColor(0x4ADE80FFu, main::kColorblindDeuteran));
-    CHECK_EQ(0xE82A74FFu, ui::remapGradeColor(0xFF948AFFu, main::kColorblindDeuteran));
+    CHECK_EQ(0xA82C00FFu, ui::remapGradeColor(0xFF948AFFu, main::kColorblindDeuteran));
 }
 
 TEST(osd_theme, suggested_osds_mask_non_destructive_across_drills_and_scenarios)
@@ -1187,6 +1187,34 @@ TEST(osd_theme, sd_custom_theme_ini_parser_and_palette_override)
     CHECK(!extra::themeIniParse("", 0u, bad));
     static const char kGarbage[] = "# comment only\nno_equals_here\naccent = #ZZZZZZ\n";
     CHECK(!extra::themeIniParse(kGarbage, static_cast<u32>(strlen(kGarbage)), bad));
+
+    // UTF-8 BOM stripping, non-ASCII/control name sanitization, and minimum alpha floors.
+    static const char kBomHostile[] =
+        "\xEF\xBB\xBF"
+        "name = \x01\x7F\xC3\xA9" "Clean\x07Name  \n"
+        "accent = #10203000\n"
+        "header_top = #11223300\n"
+        "base_top = #00000000\n"
+        "desc_text = #FFFFFF00\n"
+        "divider = #44556600\n";
+    extra::ThemeIniResult safe;
+    REQUIRE(extra::themeIniParse(kBomHostile, static_cast<u32>(strlen(kBomHostile)), safe));
+    CHECK(strcmp(safe.name, "CleanName") == 0);
+    CHECK((safe.palette.accentTop & 0xFFu) >= 0xE0u);
+    CHECK((safe.palette.accentBot & 0xFFu) >= 0xE0u);
+    CHECK((safe.palette.headerTop & 0xFFu) >= 0xC8u);
+    CHECK((safe.palette.baseTop & 0xFFu) >= 0xC8u);
+    CHECK((safe.palette.descText & 0xFFu) >= 0xD0u);
+    CHECK((safe.palette.divider & 0xFFu) >= 0x80u);
+
+    // Control-only name falls back to "SD Custom".
+    static const char kBadName[] = "name = \x01\x02\x80\xFF\naccent = #30C0F0\n";
+    extra::ThemeIniResult fallbackName;
+    REQUIRE(extra::themeIniParse(kBadName, static_cast<u32>(strlen(kBadName)), fallbackName));
+    CHECK(strcmp(fallbackName.name, "SD Custom") == 0);
+
+    // Float & DJC suggested OSDs mute Act OoAirborne so DJC timing is graded solely by the drill HUD.
+    CHECK_EQ(ui::kSugActOoLag, ui::suggestedOsdMaskForDrill(drills::kDrillFloatDjc));
 }
 
 TEST(theme_ini, loads_fallback_and_recovers_after_kbusy_detach_timeout)
@@ -1202,6 +1230,19 @@ TEST(theme_ini, loads_fallback_and_recovers_after_kbusy_detach_timeout)
     }
     CHECK_EQ(0x18D878FFu, ui::menuPalette(main::kMenuAccentCustom).accentTop);
     CHECK_EQ(0x103824F2u, ui::menuPalette(main::kMenuAccentCustom).headerTop);
+    extra::themeIniDetach();
+
+    // Invalid themes/custom.ini falls back cleanly to theme.ini.
+    host::card::reset();
+    static const char kBrokenPrimary[] = "# no valid color keys here\nname = Broken\n";
+    host::card::put("themes/custom.ini", kBrokenPrimary, static_cast<u32>(strlen(kBrokenPrimary)));
+    host::card::put("theme.ini", kFallbackTheme, static_cast<u32>(strlen(kFallbackTheme)));
+    extra::themeIniAttach();
+    for (int i = 0; i < 16; i++)
+    {
+        extra::themeIniStep();
+    }
+    CHECK_EQ(0x18D878FFu, ui::menuPalette(main::kMenuAccentCustom).accentTop);
     extra::themeIniDetach();
 
     // Primary path themes/custom.ini takes priority and recovers cleanly after a kBusy detach timeout.

@@ -1671,7 +1671,32 @@ TEST(timing_meter, wavedash_hold_snapshot_survives_next_jump_and_cleans_phases)
     CHECK_EQ(static_cast<int>(kTmPhaseHold), static_cast<int>(st.view.phase));
     CHECK_EQ(100, static_cast<int>(st.wdHoldSquatStartFrame));
     CHECK_EQ(4, static_cast<int>(st.wdHoldSquatLen));
+    CHECK_EQ(104, static_cast<int>(st.wdHoldAirStartFrame));
     CHECK_EQ(1, static_cast<int>(st.wdHoldPressCount));
+    CHECK_EQ(7, tmWavedashPointerCell(st, 0));
+
+    // Fox 3f JumpSquat reports motionFrameCount = 2 (mi.length - 1), yet actual jump starts at +3f.
+    // Anchoring to wdHoldAirStartFrame guarantees Wavedash f1 -> cell 7 and Wavedash +1f -> cell 8 (never +1 off).
+    TimingSlotState fox;
+    tmResetSlot(fox);
+    in = makeInput(200, game::kStatusJumpSquat, game::kStatusWait, kTmModeWavedash);
+    in.jumpSquatLen = 2; // motionFrameCount(3f) == 2
+    addEv(in, game::kStatusJumpSquat, game::kStatusWait);
+    tmStepSlot(fox, in);
+    // Airborne starts at frame 203; press guard on frame 204 (+1f late -> wdDelay == 2 -> cell 8).
+    in = makeInput(203, game::kStatusJump, game::kStatusJumpSquat, kTmModeWavedash);
+    addEv(in, game::kStatusJump, game::kStatusJumpSquat);
+    tmStepSlot(fox, in);
+    in = makeInput(204, game::kStatusEscapeAir, game::kStatusJump, kTmModeWavedash);
+    in.guardEdge = 1u;
+    addEv(in, game::kStatusEscapeAir, game::kStatusJump);
+    tmStepSlot(fox, in);
+    in = makeInput(205, game::kStatusLandingFallSpecial, game::kStatusEscapeAir, kTmModeWavedash);
+    addEv(in, game::kStatusLandingFallSpecial, game::kStatusEscapeAir);
+    tmStepSlot(fox, in);
+    CHECK_EQ(2, static_cast<int>(fox.holdDelta));
+    CHECK_EQ(203, static_cast<int>(fox.wdHoldAirStartFrame));
+    CHECK_EQ(8, tmWavedashPointerCell(fox, 0));
 
     // A brand-new JumpSquat at frame 150 with js=6 MUST NOT clobber the held snapshot.
     in = makeInput(150, game::kStatusJumpSquat, game::kStatusWait, kTmModeWavedash);

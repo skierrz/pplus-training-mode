@@ -113,6 +113,7 @@ namespace extra {
         {
             return;
         }
+        bool applied = false;
         if (res == storage::kOk && s_buf != NULL && s_size > 0u)
         {
             ThemeIniResult parsed;
@@ -121,10 +122,22 @@ namespace extra {
                 ui::setCustomMenuPalette(parsed.palette);
                 TM_LOG("theme: loaded %s (%s, %u keys)\n", s_path != NULL ? s_path : "custom.ini", parsed.name,
                        parsed.keysApplied);
+                applied = true;
             }
         }
-        storage::freeReadBuffer(s_buf, res, status);
+        if (s_buf != NULL)
+        {
+            storage::freeReadBuffer(s_buf, res, status);
+            s_buf = NULL;
+        }
+        const char* failedPath = s_path;
         s_size = 0u;
+        s_path = NULL;
+        if (!applied && failedPath != NULL && strcmp(failedPath, "themes/custom.ini") == 0 && storage::cardInserted()
+            && startRead("theme.ini"))
+        {
+            return;
+        }
         s_state = kThemeDone;
     }
 

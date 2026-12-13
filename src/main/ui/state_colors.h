@@ -106,12 +106,12 @@ namespace ui {
         static const gfx::Rgba kGrade[main::kColorblindCount][kGradeCount] = {
             // Off (Bold arcade palette; exact match to osd::kGreen/kYellow/kRed/kWhite)
             {0x2CE872FFu, 0xFFD426FFu, 0xFF4250FFu, 0xF1F5F9FFu, 0x8C96A4FFu},
-            // Deuteran (M-cone / green-weak)
-            {0x33C4FFFFu, 0xFFE044FFu, 0xE82A74FFu, 0xF1F5F9FFu, 0x8C96A4FFu},
+            // Deuteran (M-cone / green-weak; deep burnt vermilion avoids neutral olive-gray collapse)
+            {0x33C4FFFFu, 0xFFF048FFu, 0xA82C00FFu, 0xF1F5F9FFu, 0x8C96A4FFu},
             // Protan (L-cone / red-weak)
-            {0x38D0FFFFu, 0xFFF05AFFu, 0xE07418FFu, 0xF1F5F9FFu, 0x8C96A4FFu},
-            // Tritan (S-cone / blue-yellow weak)
-            {0x14E6DCFFu, 0xFF9EC8FFu, 0xF22E3EFFu, 0xF1F5F9FFu, 0x8C96A4FFu}
+            {0x38D0FFFFu, 0xFFF458FFu, 0x9C3400FFu, 0xF1F5F9FFu, 0x8C96A4FFu},
+            // Tritan (S-cone / blue-yellow weak; bold vivid coral-orange avoids pastel sky washout)
+            {0x14E6DCFFu, 0xFF8C3CFFu, 0xA80C1CFFu, 0xF1F5F9FFu, 0x8C96A4FFu}
         };
         u8 m = clampColorblindMode(mode);
         u8 g = grade < kGradeCount ? grade : static_cast<u8>(kGradeNeutral);
@@ -196,18 +196,18 @@ namespace ui {
             },
             // Deuteran
             {
-                0x1C1C1CB8u, 0xC6CBD2FFu, 0xFFE860FFu, 0xB89018FFu, 0x1C74F8FFu,
-                0x3C28B8FFu, 0x5B5F68FFu, 0xD82CE8FFu, 0x1ED8FFFFu, 0xC81458FFu
+                0x1C1C1CB8u, 0xC6CBD2FFu, 0xFFF444FFu, 0xC89400FFu, 0x1E54FFFFu,
+                0x0A1488FFu, 0x5B5F68FFu, 0xDD4477FFu, 0x00B8FFFFu, 0xA82C00FFu
             },
             // Protan
             {
-                0x1C1C1CB8u, 0xC6CBD2FFu, 0xFFF258FFu, 0xA89214FFu, 0x186CFFFFu,
-                0x262CB8FFu, 0x5B5F68FFu, 0xFF60E8FFu, 0x14C8FFFFu, 0xC84808FFu
+                0x1C1C1CB8u, 0xC6CBD2FFu, 0xFFF64CFFu, 0xC89C00FFu, 0x1E50FFFFu,
+                0x0A1488FFu, 0x5B5F68FFu, 0x228866FFu, 0x00ACFFFFu, 0x9C3400FFu
             },
             // Tritan
             {
-                0x1C1C1CB8u, 0xC6CBD2FFu, 0xFF9C4CFFu, 0xA84E14FFu, 0x0AB8BEFFu,
-                0x0C506CFFu, 0x5B5F68FFu, 0x6C0C3EFFu, 0x20F8EEFFu, 0xF22E3EFFu
+                0x1C1C1CB8u, 0xC6CBD2FFu, 0xFFC264FFu, 0xFF7230FFu, 0x009EA8FFu,
+                0x04384EFFu, 0x5B5F68FFu, 0x552255FFu, 0x00FFF0FFu, 0xA80C1CFFu
             }
         };
         u8 m = clampColorblindMode(mode);
@@ -258,7 +258,7 @@ namespace ui {
         if (kind == kDiLineSdiA)
         {
             static const gfx::Rgba kSdiA[main::kColorblindCount] = {
-                0x38E8FFFFu, 0xFFE044FFu, 0xFFF05AFFu, 0xFF9EC8FFu
+                0x38E8FFFFu, 0xFFF048FFu, 0xFFF458FFu, 0xFF8C3CFFu
             };
             return kSdiA[m];
         }
@@ -287,7 +287,7 @@ namespace ui {
         }
         if (kind == kTimingWindow) return 0x24E46CFFu;
         if (kind == kTimingMid) return 0xF7C828FFu;
-        return 0xE82C3CFFu;
+        return 0xCC1424FFu;
     }
 
     TM_STATE_COLOR_FN gfx::Rgba timingWavedashColor(int lateIdx, u8 mode)
@@ -295,25 +295,25 @@ namespace ui {
         int idx = lateIdx < 0 ? 0 : (lateIdx > 7 ? 7 : lateIdx);
         u8 m = clampColorblindMode(mode);
         static const gfx::Rgba kWdGrad[main::kColorblindCount][8] = {
-            // Off: Emerald -> Lime -> Gold -> Amber -> Crimson
+            // Off: Emerald-Mint -> Spring Lime -> Chartreuse -> Gold -> Amber -> Orange -> Vermilion -> Crimson
             {
-                0x24E46CFFu, 0x5EE854FFu, 0xA4E832FFu, 0xE8DC24FFu,
-                0xF7C01CFFu, 0xFA961CFFu, 0xF66428FFu, 0xE82C3CFFu
+                0x00E884FFu, 0x72F038FFu, 0xC6EC18FFu, 0xFFE41CFFu,
+                0xFFAE14FFu, 0xFA7414FFu, 0xF04424FFu, 0xCC1424FFu
             },
-            // Deuteran: Electric Aqua -> Vivid Sky -> Royal Blue -> Bright Gold -> Warm Amber -> Orange -> Rose -> Crimson
+            // Deuteran: Electric Aqua -> Sky -> Royal Blue -> Deep Navy -> Lemon -> Gold -> Burnt Orange -> Vermilion
             {
-                0x2CE0FFFFu, 0x1E9CFFFFu, 0x2654F0FFu, 0xFFE838FFu,
-                0xFFB81CFFu, 0xF07824FFu, 0xEC4658FFu, 0xC81458FFu
+                0x38E4FFFFu, 0x18A2FFFFu, 0x1E5CF8FFu, 0x1022A8FFu,
+                0xFFF444FFu, 0xE89C00FFu, 0xD45800FFu, 0xA82C00FFu
             },
-            // Protan: Electric Aqua -> Vivid Sky -> Royal Blue -> Bright Lemon -> Vivid Gold -> Warm Amber -> Orange -> Rust
+            // Protan: Electric Aqua -> Sky -> Royal Blue -> Deep Indigo -> Bright Lemon -> Gold -> Burnt Orange -> Rust
             {
-                0x2CE4FFFFu, 0x1E9CFFFFu, 0x2658F0FFu, 0xFFF868FFu,
-                0xFFE220FFu, 0xFFC410FFu, 0xEC8012FFu, 0xB84408FFu
+                0x2CE8FFFFu, 0x189EFFFFu, 0x1E58F8FFu, 0x1222A4FFu,
+                0xFFF64CFFu, 0xF2B000FFu, 0xD46800FFu, 0x9C3400FFu
             },
-            // Tritan: Bright Aqua -> Vivid Teal -> Ocean Teal -> Deep Ocean -> Warm Amber -> Bold Coral -> Crimson -> Deep Red
+            // Tritan: Bright Aqua -> Vivid Teal -> Ocean -> Deep Ocean -> Warm Amber -> Bold Coral -> Crimson -> Deep Red
             {
-                0x0AF4EAFFu, 0x08C8CCFFu, 0x0A96ACFFu, 0x146684FFu,
-                0xFFBC38FFu, 0xFF8C38FFu, 0xFA424CFFu, 0xB80E22FFu
+                0x0AF6EEFFu, 0x06C0C6FFu, 0x088A9EFFu, 0x08506AFFu,
+                0xFFC062FFu, 0xFF7C38FFu, 0xE2242EFFu, 0xA80C1CFFu
             }
         };
         return kWdGrad[m][idx];
@@ -335,8 +335,8 @@ namespace ui {
             {0xE82A74AFu, 0x24A8FFAFu, 0x0E3CC0AFu, 0xFFE848AFu, 0xF4F7FCAFu, 0x20242CB9u, 0x8CE8FFAFu, 0xC87A08AFu},
             // Protan: Red->Burnt Amber, Green->Sky, Blue->Deep Navy, Yellow->Lemon, Cyan->Ice Sky, Orange->Warm Gold
             {0xC84A00AFu, 0x20A6FFAFu, 0x0E38B8AFu, 0xFFF460AFu, 0xF4F7FCAFu, 0x20242CB9u, 0x72DCFFAFu, 0xE08A18AFu},
-            // Tritan: Red->Crimson, Green->Teal, Blue->Deep Ocean, Yellow->Pink, Cyan->Ice Mist, Orange->Warm Terracotta
-            {0xD81828AFu, 0x10CCC2AFu, 0x0C5A74AFu, 0xFF9EC8AFu, 0xF4F7FCAFu, 0x20242CB9u, 0x9CF6FAAFu, 0xC84C38AFu}
+            // Tritan: Red->Deep Crimson, Green->Teal, Blue->Deep Ocean, Yellow->Amber, Cyan->Ice Mist, Orange->Coral
+            {0xA80C1CAFu, 0x10CCC2AFu, 0x0C5A74AFu, 0xFFAE52AFu, 0xF4F7FCAFu, 0x20242CB9u, 0x9CF6FAAFu, 0xF05830AFu}
         };
         return kTint[clampColorblindMode(mode)][choice - 2u];
     }

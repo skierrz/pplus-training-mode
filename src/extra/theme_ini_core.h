@@ -123,6 +123,12 @@ namespace extra {
         return ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n';
     }
 
+    inline gfx::Rgba themeIniClampMinAlpha(gfx::Rgba c, u8 minAlpha)
+    {
+        u8 a = static_cast<u8>(c & 0xFFu);
+        return a < minAlpha ? ((c & 0xFFFFFF00u) | static_cast<u32>(minAlpha)) : c;
+    }
+
     // Parses an .ini theme buffer into `out`. Unspecified fields inherit the
     // clean P+ Teal dark-slate chrome, and setting `accent` / `accent_top`
     // auto-derives harmonious bottom/sheen/edge shades unless explicitly given.
@@ -147,6 +153,12 @@ namespace extra {
         }
 
         u32 pos = 0u;
+        // Strip optional UTF-8 BOM (EF BB BF) from Windows/Notepad-saved .ini files.
+        if (bytes >= 3u && static_cast<u8>(text[0]) == 0xEFu && static_cast<u8>(text[1]) == 0xBBu
+            && static_cast<u8>(text[2]) == 0xBFu)
+        {
+            pos = 3u;
+        }
         while (pos < bytes)
         {
             u32 lineStart = pos;
@@ -232,9 +244,27 @@ namespace extra {
             const char* vPtr = text + vStart;
             if (themeIniKeyEq(kPtr, kLen, "name"))
             {
-                int copyLen = vLen >= kThemeNameMax ? (kThemeNameMax - 1) : vLen;
-                memcpy(out.name, vPtr, static_cast<size_t>(copyLen));
-                out.name[copyLen] = '\0';
+                int w = 0;
+                for (int i = 0; i < vLen && w < kThemeNameMax - 1; i++)
+                {
+                    u8 ch = static_cast<u8>(vPtr[i]);
+                    if (ch >= 0x20u && ch <= 0x7Eu)
+                    {
+                        out.name[w++] = static_cast<char>(ch);
+                    }
+                }
+                while (w > 0 && out.name[w - 1] == ' ')
+                {
+                    w--;
+                }
+                if (w > 0)
+                {
+                    out.name[w] = '\0';
+                }
+                else
+                {
+                    strcpy(out.name, "SD Custom");
+                }
                 continue;
             }
 
@@ -303,6 +333,32 @@ namespace extra {
             {
                 out.palette.accentEdge = themeIniDeriveColor(out.palette.accentTop, 118, 0, 0xFF);
             }
+        }
+        if (out.keysApplied > 0u)
+        {
+            // Enforce minimum alpha floors per role so malformed #RRGGBB00 values
+            // can never render an invisible menu or unreadable text.
+            ui::MenuPalette& p = out.palette;
+            p.accentTop = themeIniClampMinAlpha(p.accentTop, 0xE0u);
+            p.accentBot = themeIniClampMinAlpha(p.accentBot, 0xE0u);
+            p.accentEdge = themeIniClampMinAlpha(p.accentEdge, 0xE0u);
+            p.headerTop = themeIniClampMinAlpha(p.headerTop, 0xC8u);
+            p.headerBot = themeIniClampMinAlpha(p.headerBot, 0xC8u);
+            p.railTop = themeIniClampMinAlpha(p.railTop, 0xC8u);
+            p.railBot = themeIniClampMinAlpha(p.railBot, 0xC8u);
+            p.baseTop = themeIniClampMinAlpha(p.baseTop, 0xC8u);
+            p.baseBot = themeIniClampMinAlpha(p.baseBot, 0xC8u);
+            p.descTop = themeIniClampMinAlpha(p.descTop, 0xC8u);
+            p.descBot = themeIniClampMinAlpha(p.descBot, 0xC8u);
+            p.tabTop = themeIniClampMinAlpha(p.tabTop, 0xC8u);
+            p.tabBot = themeIniClampMinAlpha(p.tabBot, 0xC8u);
+            p.activeTabText = themeIniClampMinAlpha(p.activeTabText, 0xD0u);
+            p.tabInactiveText = themeIniClampMinAlpha(p.tabInactiveText, 0xD0u);
+            p.mutedText = themeIniClampMinAlpha(p.mutedText, 0xD0u);
+            p.descText = themeIniClampMinAlpha(p.descText, 0xD0u);
+            p.divider = themeIniClampMinAlpha(p.divider, 0x80u);
+            p.bevelLight = themeIniClampMinAlpha(p.bevelLight, 0x80u);
+            p.bevelDark = themeIniClampMinAlpha(p.bevelDark, 0x80u);
         }
         return out.keysApplied > 0u;
     }

@@ -640,8 +640,7 @@ namespace extra {
                     {
                         snprintf(val0, sizeof(val0), r.galint > 0 ? "+%df" : "%df", static_cast<int>(r.galint));
                         v0 = val0;
-                        col0 = r.galint >= 6 ? ui::ledgedashCellColor(ui::kLedgeTokGalint, cbMode)
-                                             : (r.galint > 0 ? cbOkay : cbBad);
+                        col0 = r.galint > 0 ? ui::ledgedashCellColor(ui::kLedgeTokGalint, cbMode) : cbBad;
                     }
                     if (stickLock)
                     {
@@ -669,6 +668,8 @@ namespace extra {
             }
             else if (d == drills::kDrillItemTraining)
             {
+                lbl2 = NULL;
+                v2 = NULL;
                 const ItemHudView* iv = itemTrainingHudView();
                 u8 focus = iv != NULL ? iv->focus : ui::pages::itemMenuState()->focus;
                 if (focus == kItemFocusAgt || focus == kItemFocusGlideToss)

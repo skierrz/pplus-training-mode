@@ -130,6 +130,7 @@ namespace extra {
         s32 wdSquatStartFrame;
         s32 wdHoldSquatStartFrame;
         s32 wdAirStartFrame;
+        s32 wdHoldAirStartFrame;
         s32 wdPressFrames[4];
         s32 wdHoldPressFrames[4];
         s16 wdDelay;
@@ -167,6 +168,20 @@ namespace extra {
     inline bool tmOutOfPlay(int s)
     {
         return s == game::kStatusDead || s == game::kStatusRebirth || s == game::kStatusStandby;
+    }
+
+    inline int tmWavedashPointerCell(const TimingSlotState& st, int pressIdx)
+    {
+        if (pressIdx < 0 || pressIdx >= static_cast<int>(st.wdHoldPressCount))
+        {
+            return 7;
+        }
+        int js = st.wdHoldSquatLen >= 2 ? static_cast<int>(st.wdHoldSquatLen) : 4;
+        s32 airStart = st.wdHoldAirStartFrame > 0 ? st.wdHoldAirStartFrame : (st.wdHoldSquatStartFrame + js);
+        int cell = 7 + static_cast<int>(st.wdHoldPressFrames[pressIdx] - airStart);
+        if (cell < 0) cell = 0;
+        if (cell > 14) cell = 14;
+        return cell;
     }
 
     inline void tmResetSlot(TimingSlotState& st)
@@ -497,6 +512,7 @@ namespace extra {
                     {
                         st.wdHoldSquatStartFrame = st.wdSquatStartFrame;
                         st.wdHoldSquatLen = st.wdSquatLen;
+                        st.wdHoldAirStartFrame = st.wdAirStartFrame;
                         st.wdHoldPressCount = st.wdPressCount;
                         for (int pi = 0; pi < static_cast<int>(st.wdPressCount); pi++)
                         {
@@ -526,6 +542,7 @@ namespace extra {
                     {
                         st.wdHoldSquatStartFrame = st.wdSquatStartFrame;
                         st.wdHoldSquatLen = st.wdSquatLen;
+                        st.wdHoldAirStartFrame = st.wdAirStartFrame;
                         st.wdHoldPressCount = st.wdPressCount;
                         for (int pi = 0; pi < static_cast<int>(st.wdPressCount); pi++)
                         {

@@ -608,7 +608,7 @@ namespace extra {
                 {0xFF3A44FFu, 0xFFE030FFu, 0x389BFFFFu, 0xE6ECF2FFu, 0xB85CFFFFu}, // Off
                 {0xE82A74FFu, 0xFFE848FFu, 0x2090FFFFu, 0xF0F6FCFFu, 0x5A3CC8FFu}, // Deuteran
                 {0xB84400FFu, 0xFFF258FFu, 0x2098FFFFu, 0xF0F6FCFFu, 0x6246D8FFu}, // Protan
-                {0xE81C2CFFu, 0xFF9EC8FFu, 0x1088A4FFu, 0xF4FAFFFFu, 0x52366CFFu}  // Tritan
+                {0xE81C2CFFu, 0xFF8C3CFFu, 0x1088A4FFu, 0xF4FAFFFFu, 0x52366CFFu}  // Tritan
             };
             const float bx = snapF(xs) >= 1.0f ? snapF(xs) : 1.0f;
             if (c.kind == kFtoCrownDrain)
