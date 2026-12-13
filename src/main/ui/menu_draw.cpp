@@ -681,7 +681,7 @@ namespace ui {
         if (showSubHdr)
         {
             gradBox(kRailPaneLeft, kRailBodyTop, paneW, kRailSubHdrBottom - kRailBodyTop, pal.descTop, pal.descBot);
-            fillBox(kRailPaneLeft, kRailSubHdrBottom, paneW, 1.0f, kRailSubHdrRule);
+            fillBox(kRailPaneLeft, kRailSubHdrBottom, paneW, 1.0f, pal.divider);
         }
         gradBox(kRailPaneLeft, paneTop, paneW, kLabDescTop - paneTop, pal.baseTop, pal.baseBot);
         fillBox(kLabInnerLeft + kFibGap, kRailUtilDivY, railW - 2.0f * kFibGap, kFibHair, pal.divider);

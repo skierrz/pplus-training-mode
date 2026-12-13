@@ -316,7 +316,7 @@ namespace extra {
 
         if (v.kind == kTmKindLCancel)
         {
-            // Fixed 21-cell L-Cancel bar (7 Early Red | 7 Green Window | seam 14 | 7 Late Red).
+            // Fixed 21-cell L-Cancel bar (7 Early Red | 7 Green Window | 7 Late Red).
             leftLbl = "Early";
             rightLbl = "Late";
             if (!isHold)
