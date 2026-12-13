@@ -2432,13 +2432,13 @@ def cmd_test_lab(rest):
                         f"menu_nav_to OSDs > Individual OSDs > Powershield landed on row {ps_row}, "
                         f"A set Powershield to {on}")
                 note(f"OSDs: live RAM nav landed on Powershield (row {ps_row})")
-                # Scroll to the last row of Individual OSDs (OSD_ROWS = 21 > VISIBLE_ROWS = 10).
-                # Visible row 8 (Boost Grab / DACUS) has no descenders for glyph measurement.
+                # Scroll to the last row of Individual OSDs (OSD_ROWS = 21 > SUB_VISIBLE_ROWS = 9).
+                # Visible row 7 (Boost Grab / DACUS) has no descenders for glyph measurement.
                 lab.menu_select_row("Glide Toss / Items")
                 opened = shot("restyle-scrolled")
                 menu_check(note, closed, opened, xscale, "OSDs scrolled to bottom",
-                           cursor_row=shots.VISIBLE_ROWS - 1, count=OSD_ROWS,
-                           scroll=OSD_ROWS - shots.VISIBLE_ROWS, cursor_box=True, name_row=8,
+                           cursor_row=shots.SUB_VISIBLE_ROWS - 1, count=OSD_ROWS,
+                           scroll=OSD_ROWS - shots.SUB_VISIBLE_ROWS, cursor_box=True, name_row=7,
                            subpage=True)
                 c0 = sim_clock(lab, human) + sim_clock(lab, cpu)
                 emu.advance(40)

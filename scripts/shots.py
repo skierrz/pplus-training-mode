@@ -50,9 +50,10 @@ def read_png(path):
     return width, height, channels, rows
 
 
-# The overlay's text area as fractions of the frame: x 20-150, y 20-56 of
-# the game's 640x480 2D space, inside the box drawn behind the text.
-TEXT_BOX = (20 / 640, 20 / 480, 150 / 640, 56 / 480)
+# The debug overlay's lower lines (frame counter + scene/match status) as
+# fractions of the frame: x 20-150, y 38-64 of the game's 640x480 2D space,
+# starting below the single-line top-left Start/D-Pad onboard hint (y 26-34).
+TEXT_BOX = (20 / 640, 38 / 480, 150 / 640, 64 / 480)
 
 
 def overlay_score(path):
