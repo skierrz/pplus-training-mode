@@ -43,6 +43,7 @@ SCENARIOS = [
     "link-and-luigi",
     "fox-swap-and-zss",
     "gnw-dual-and-ics",
+    "lucas-magnet-and-tlink",
 ]
 
 
@@ -79,8 +80,8 @@ def read_tmcx(emu, addr):
     (
         magic, frame, active, drill_id, rep_phase, solo_standby, ov_forced, last_out,
         streak, best_streak, attempts, warps, sfx, bombs, ft_kind, l91, l53,
-        nana_pres, panel_valid,
-    ) = struct.unpack(">IIBBBBBBHHHIIIiiiBB", raw[:0x2E])
+        nana_pres, panel_valid, picker_open, ready_hover,
+    ) = struct.unpack(">IIBBBBBBHHHIIIiiiBBBB", raw[:0x30])
     v0 = raw[0x30:0x48].split(b"\x00", 1)[0].decode("ascii", "replace")
     v1 = raw[0x48:0x60].split(b"\x00", 1)[0].decode("ascii", "replace")
     return {
@@ -89,7 +90,8 @@ def read_tmcx(emu, addr):
         "lastOutcome": last_out, "streak": streak, "bestStreak": best_streak,
         "attempts": attempts, "warpCount": warps, "sfxCount": sfx, "bombSpawns": bombs,
         "ftKind": ft_kind, "luigiLa91": l91, "luigiLa53": l53, "nanaPresent": nana_pres,
-        "panelValid": panel_valid, "panelVal0": v0, "panelVal1": v1,
+        "panelValid": panel_valid, "pickerOpen": picker_open, "readyHover": ready_hover,
+        "panelVal0": v0, "panelVal1": v1,
     }
 
 
@@ -153,12 +155,30 @@ class Runner:
                 f"match={bool(m)} drill={m.group(1) if m else None} p1_icons={p1_bits} cpu_mask=0x{cpu_mask:x}",
             )
 
-    def enter_drill(self, p1, cpu, stage, check_grid=False):
+    def enter_drill(self, p1, cpu, stage, check_grid=False, picker_down=0, keep_picker=False):
         self.ensure_char_css(check_grid=check_grid)
         self.e.mark(f"char-training: {p1} vs {cpu} on {stage}")
         nav.start_training_match(self.e, p1, cpu, stage=stage, seed_rng=True)
-        self.e.advance(20)
-        return find_tmcx(self.e)
+        self.e.advance(16)
+        tmcx = find_tmcx(self.e)
+        self.e.wait_for(
+            f"{p1} 1-tap drill picker open",
+            lambda: read_tmcx(self.e, tmcx)["pickerOpen"] == 1,
+            120,
+            every=2,
+        )
+        if not keep_picker:
+            for _ in range(picker_down):
+                self.e.press(0, ["DDOWN"], frames=3, after=8)
+            self.e.press(0, ["A"], frames=3, after=10)
+            self.e.wait_for(
+                f"{p1} drill picker dismissed",
+                lambda: read_tmcx(self.e, tmcx)["pickerOpen"] == 0,
+                90,
+                every=2,
+            )
+            self.e.advance(28)
+        return tmcx
 
 
 def sc_ness_pkt2(t):
@@ -192,6 +212,18 @@ def sc_ness_pkt2(t):
     e.press(0, ["DLEFT"], frames=3, after=12)
     w2 = read_tmcx(e, tmcx)["warpCount"]
     t.check(w2 > pre_w2, "ness-dleft-reset", f"warps {pre_w2} -> {w2}")
+
+    # Start -> Tab 0 row 5 ("Switch Drill") reopens Picker cleanly; B closes back to drill.
+    e.press(0, ["START"], frames=3, after=12)
+    e.press(0, ["A"], frames=3, after=8)
+    for _ in range(5):
+        e.press(0, ["DDOWN"], frames=2, after=5)
+    e.press(0, ["A"], frames=3, after=10)
+    e.wait_for("ness switch-drill picker open", lambda: read_tmcx(e, tmcx)["pickerOpen"] == 1, 90, every=2)
+    t.check(read_tmcx(e, tmcx)["pickerOpen"] == 1, "ness-switch-drill-reopen", "pickerOpen=1")
+    e.press(0, ["B"], frames=3, after=10)
+    e.wait_for("ness switch-drill picker close", lambda: read_tmcx(e, tmcx)["pickerOpen"] == 0, 90, every=2)
+    t.check(read_tmcx(e, tmcx)["pickerOpen"] == 0, "ness-switch-drill-b-back", "pickerOpen=0")
 
 
 def sc_link_and_luigi(t):
@@ -243,7 +275,7 @@ def sc_fox_swap_and_zss(t):
         "fox-shorten-init",
         f"active={df0['active']} drill={df0['drillId']} standby={df0['soloStandby']}",
     )
-    e.press(0, ["DLEFT"], frames=3, after=8)
+    e.press(0, ["DLEFT"], frames=3, after=26)
     g = CT.Game(e)
     h_st = g.fighter(g.entry(0))
     sb_x = 228 if h_st["x"] < 0.0 else 28
@@ -259,10 +291,10 @@ def sc_fox_swap_and_zss(t):
     )
 
     # Live mid-match Fighter Swap inside XCHR: Fox (0x06, drill 10) -> Ganondorf (0x14, drill 13).
-    # Tab 0 row 7 -> Fighter Swap -> P1 Fighter DRIGHT (Fox -> Ganondorf) -> Apply Swap (row 2 when CPU in standby).
+    # Tab 0: 5 rows + Switch Drill (5) + Stage & Speed (6) + Reset Rep (7) + Fighter Swap (8).
     e.press(0, ["START"], frames=3, after=12)
     e.press(0, ["A"], frames=3, after=8)
-    for _ in range(7):
+    for _ in range(8):
         e.press(0, ["DDOWN"], frames=2, after=5)
     e.press(0, ["A"], frames=3, after=10)       # Enter Fighter Swap
     e.press(0, ["DRIGHT"], frames=3, after=8)   # P1 Fighter: Fox -> Ganondorf
@@ -275,7 +307,20 @@ def sc_fox_swap_and_zss(t):
         360,
         every=4,
     )
-    e.advance(12)
+    e.wait_for(
+        "Ganon post-swap picker open",
+        lambda: read_tmcx(e, tmcx)["pickerOpen"] == 1,
+        120,
+        every=2,
+    )
+    e.press(0, ["A"], frames=3, after=10)
+    e.wait_for(
+        "Ganon post-swap picker dismissed",
+        lambda: read_tmcx(e, tmcx)["pickerOpen"] == 0,
+        90,
+        every=2,
+    )
+    e.advance(16)
     dg = read_tmcx(e, tmcx)
     t.check(
         dg["active"] == 1 and dg["ftKind"] == 0x14 and dg["drillId"] == 13 and dg["soloStandby"] == 0,
@@ -358,11 +403,44 @@ def sc_gnw_dual_and_ics(t):
     )
 
 
+def sc_lucas_magnet_and_tlink(t):
+    e = t.e
+    # Lucas 2-drill Picker: Down -> A launches Magnet Juggling (drillId == 19, soloStandby == 0).
+    tmcx = t.enter_drill("lucas", "fox", "battlefield", picker_down=1)
+    dl = read_tmcx(e, tmcx)
+    t.check(
+        dl["active"] == 1 and dl["drillId"] == 19 and dl["soloStandby"] == 0,
+        "lucas-picker-magnet-init",
+        f"active={dl['active']} drill={dl['drillId']} standby={dl['soloStandby']}",
+    )
+    # Switch back to PKT2 via Tab 0 Row 0 ("Drill") choice row.
+    e.press(0, ["START"], frames=3, after=12)
+    e.press(0, ["A"], frames=3, after=8)
+    e.press(0, ["DLEFT"], frames=3, after=10)
+    e.press(0, ["START"], frames=3, after=22)
+    dl2 = read_tmcx(e, tmcx)
+    t.check(
+        dl2["drillId"] == 8 and dl2["soloStandby"] == 1,
+        "lucas-dual-switch-pkt2",
+        f"drill={dl2['drillId']} standby={dl2['soloStandby']}",
+    )
+
+    # Toon Link Bomb Recovery: ItemEx 0x5B bomb spawns in hand on entry!
+    tmcx_tl = t.enter_drill("toon_link", "fox", "pokemon_stadium_2")
+    dtl = read_tmcx(e, tmcx_tl)
+    t.check(
+        dtl["active"] == 1 and dtl["drillId"] == 7 and dtl["soloStandby"] == 1 and dtl["bombSpawns"] >= 1,
+        "toon-link-bomb-spawn",
+        f"active={dtl['active']} drill={dtl['drillId']} standby={dtl['soloStandby']} bombs={dtl['bombSpawns']}",
+    )
+
+
 DISPATCH = {
     "ness-pkt2": sc_ness_pkt2,
     "link-and-luigi": sc_link_and_luigi,
     "fox-swap-and-zss": sc_fox_swap_and_zss,
     "gnw-dual-and-ics": sc_gnw_dual_and_ics,
+    "lucas-magnet-and-tlink": sc_lucas_magnet_and_tlink,
 }
 
 

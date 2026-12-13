@@ -93,6 +93,7 @@ namespace extra {
         s16 nanaHitstun;
         s16 cpuHitstun;
         u8 hasPartner;
+        u8 partnerMissingForever;
         u8 popoOutOfPlay;
         u8 nanaOutOfPlay;
         u8 cpuOutOfPlay;
@@ -386,7 +387,7 @@ namespace extra {
     {
         st.lastOutcome = outcome;
         st.attempts++;
-        if (outcome == kIcOutChainKo)
+        if (outcome == kIcOutChainKo || (outcome == kIcOutChainEnded && st.chainCount >= 1u))
         {
             drillBumpStreak(st.streak, st.bestStreak);
             act.sfxCue = kCharSfxSuccess;
@@ -420,6 +421,26 @@ namespace extra {
 
         if (in.ftKind != kIcFtPopo && in.ftKind != kIcFtNana)
         {
+            return false;
+        }
+
+        // Hold-L Sopo (no Nana instance): stay calm with neutral status instead of looping fail warps.
+        if (in.partnerMissingForever != 0u)
+        {
+            st.phase = kRepIdle;
+            char bestVal[kCharPanelValueBuf];
+            if (st.bestChain == 1u)
+            {
+                snprintf(bestVal, sizeof(bestVal), "1 Regrab");
+            }
+            else
+            {
+                snprintf(bestVal, sizeof(bestVal), "%u Regrabs", static_cast<unsigned>(st.bestChain));
+            }
+            charDrillPanelSetRow(st.panelB, 0, "Zone", "--", kCharGradeNeutral);
+            charDrillPanelSetRow(st.panelB, 1, "Chain", "Need Nana", kCharGradeGold);
+            charDrillPanelSetRow(st.panelB, 2, "Best Chain", bestVal, kCharGradeNeutral);
+            charDrillPanelCommit(st.panelB);
             return false;
         }
 
@@ -474,7 +495,11 @@ namespace extra {
                     st.chainActive = 0u;
                     st.lastGrabber = kIcGrabberNone;
                     st.activeGrabber = kIcGrabberNone;
+                    st.crossedBorder = 0u;
                     st.chainCount = 0u;
+                    st.lastGapFrames = 0u;
+                    st.lastReleaseFrame = kCharNoFrame;
+                    st.lastGrabFrame = kCharNoFrame;
                     st.desyncFrames = 0u;
                 }
             }

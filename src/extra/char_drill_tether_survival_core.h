@@ -570,6 +570,8 @@ namespace extra {
                     st.sawTetherFail = 0u;
                     st.sawHogPop = 0u;
                     st.sawHeavyLand = 0u;
+                    st.peakTetherCount = 0u;
+                    st.lastLagFrames = 0u;
                 }
             }
             return false;

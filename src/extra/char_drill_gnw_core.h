@@ -468,6 +468,14 @@ namespace extra {
                     st.verifiedVxCut = 0u;
                     st.usedVertFloat = 0u;
                     st.vertFloatLocked = 0u;
+                    st.brakeCount = 0u;
+                    st.bucketAirFrames = 0u;
+                    st.lastCutPct = 0u;
+                    st.preBrakeVx = 0.0f;
+                    st.peakLaunchVx = 0.0f;
+                    st.minBlastMargin = 999.0f;
+                    st.prevVx = charDrillSanitize(in.vx, 0.0f);
+                    st.prevLaBit114 = in.laBit114;
                 }
             }
             return false;
@@ -1058,6 +1066,8 @@ namespace extra {
                     st.cueLatched = 0u;
                     st.judgeHitCpu = 0u;
                     st.cueFrame = kCharNoFrame;
+                    st.prevCpuDamage = charDrillSanitize(in.cpuDamage, st.prevCpuDamage);
+                    st.hasPrevDamage = 1u;
                 }
             }
             st.prevButtons = in.buttons;

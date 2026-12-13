@@ -181,6 +181,10 @@ NUMBERS = {
     ("char_drill_wall_recovery_core.h", "%u/180f"): ["180"],
     ("char_drill_wall_recovery_core.h", "Glide %uf"): ["50"],
     ("char_drill_ic_belay_core.h", "%du (%s)"): ["999", "Far"],
+    ("char_drill_lucas_magnet_core.h", "Chain x%u!"): ["99"],
+    ("char_drill_lucas_magnet_core.h", "%u Hits"): ["99"],
+    ("char_drill_lucas_magnet_core.h", "f%u (DJC)"): ["12"],
+    ("char_drill_lucas_magnet_core.h", "JC f%u"): ["12"],
     ("char_training.cpp", "x%u (%u/6)"): ["9", "6"],
     ("char_training.cpp", "Decay %u/6"): ["6"],
     ("char_training.cpp", "%u Hit +%d%%"): ["20", "180"],
@@ -857,15 +861,47 @@ FILE_RULES = {
         _squeeze_rule(lambda l: l.name == "snprintf" and l.arg == 2, 12.0, 102.0, buf=32.0, expand=2),
         _squeeze_rule(lambda l: l.name == "charDrillPanelSetRow", 8.5, 102.0, buf=20.0),
     ],
+    "extra/char_drill_lucas_magnet_core.h": [
+        _squeeze_rule(lambda l: l.name == "snprintf" and l.arg == 2, 12.0, 102.0, buf=32.0, expand=2),
+        _squeeze_rule(lambda l: l.name == "charDrillPanelSetRow", 8.5, 102.0, buf=20.0),
+    ],
     "extra/char_training.cpp": [
         Rule(lambda l: l.func == "customCharDesc",
              emit=lambda c, l: c.item("squeeze", l, l.text, scale_for_cap(8.5), 0, 536.0, 0.0)),
+        Rule(lambda l: l.var and l.var.startswith("kRows"),
+             emit=lambda c, l: (
+                 c.item("menu-row", l, l.text)
+                 if len(l.text) <= 18 and " " not in l.text or l.text in (
+                     "Spawn Depth", "Double Jump", "Start %", "Pikmin Mix", "CPU %", "CPU Defense",
+                     "Target Zone", "Target Mode", "Aura Sphere", "Prime Odds", "Misfire Damage",
+                     "Stage Zone", "Nana Throw", "CPU Mash & DI", "Start Holding", "Spawn Zone",
+                     "CPU Attack", "Attack Delay", "Yoshi %", "Target Length", "CPU Ledge Hog",
+                     "Bowser %", "Fire Timing", "Launch Power", "Bucket Fill", "Next Roll",
+                     "Start Position", "Nana Split", "CPU DI", "Auto-Reset", "Drill", "Side",
+                     "Distance", "Goal", "Position", "Maturity", "Spacing")
+                 else c.item("squeeze", l, l.text, scale_for_cap(8.5), 0, 536.0, 0.0)
+             )),
+        Rule(lambda l: l.name == "TM_CD_SPEC",
+             emit=lambda c, l: (
+                 c.item("squeeze", l, l.text, scale_for_cap(11.0), 1, 104.0, 0.0) if l.arg == 0
+                 else c.item("squeeze", l, l.text, scale_for_cap(14.0), 1, 210.0, 0.0) if l.arg == 1
+                 else c.item("squeeze", l, l.text, scale_for_cap(12.0), 0, 102.0, 0.0) if l.arg == 2
+                 else c.item("squeeze", l, l.text, scale_for_cap(10.5), 0, 404.0, 0.0)
+             )),
+        Rule(lambda l: l.var == "kCharDrillSpecs",
+             emit=lambda c, l: (
+                 c.item("squeeze", l, l.text, scale_for_cap(10.5), 0, 404.0, 0.0)
+                 if len(l.text) > 22
+                 else c.item("squeeze", l, l.text, scale_for_cap(14.0), 1, 210.0, 0.0)
+             )),
+        Rule(lambda l: l.func == "charFighterName",
+             emit=lambda c, l: c.item("squeeze", l, l.text, scale_for_cap(13.0), 1, 184.0, 0.0)),
+        Rule(lambda l: l.func == "charTrainingDrawPicker",
+             emit=lambda c, l: c.item("squeeze", l, l.text, scale_for_cap(8.5), 0, 412.0, 0.0)),
+        Rule(lambda l: l.func == "charTrainingDraw" and l.stmt.startswith("wMsg ="),
+             emit=lambda c, l: c.item("squeeze", l, l.text, scale_for_cap(10.5), 0, 440.0, 0.0)),
         Rule(lambda l: l.var and l.var.startswith("k") and l.var.endswith("Labels"), kind="menu-value"),
-        Rule(lambda l: l.name == "setChoiceOpt", kind="menu-row"),
-        Rule(lambda l: l.func == "populateCharMenu" and l.stmt.endswith("tab ="),
-             emit=lambda c, l: c.item("squeeze", l, l.text, scale_for_cap(11.0), 1, 104.0, 0.0)),
-        Rule(lambda l: l.func == "populateCharMenu",
-             emit=lambda c, l: c.item("squeeze", l, l.text, scale_for_cap(14.0), 1, 210.0, 0.0)),
+        Rule(lambda l: l.name in ("setChoiceOpt", "setActionOpt"), kind="menu-row"),
         _take_rule(lambda l: l.var == "kAng"),
         _squeeze_rule(lambda l: l.name == "snprintf" and l.arg == 2, 12.0, 102.0, buf=32.0, expand=2),
         _squeeze_rule(lambda l: l.name == "charDrillPanelSetRow", 8.5, 102.0, buf=20.0),

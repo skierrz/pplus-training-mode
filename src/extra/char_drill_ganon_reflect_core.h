@@ -502,14 +502,23 @@ namespace extra {
                     st.phase = kRepActive;
                     st.cpuFirePhase = kGanonCpuWait;
                     st.cpuDelayLeft = ganonRollFireDelay(cfg.cpuTiming, st.rng);
+                    st.cpuStepTimer = 0u;
                     st.cpuFired = 0u;
                     st.reflected = 0u;
                     st.sawEnemyProj = 0u;
+                    st.prevProjActive = 0u;
+                    st.prevProjOwnedByHmn = 0u;
+                    st.prevProjVx = 0.0f;
                     st.sawFloat = 0u;
                     st.inVolley = 0u;
                     st.volleyFromFloat = 0u;
                     st.volleyFrame = 0u;
                     st.sawVolleyExpired = 0u;
+                    st.cpuFireFrame = kCharNoFrame;
+                    st.reflectWorldFrame = kCharNoFrame;
+                    st.prevHmnDamage = charDrillSanitize(in.hmnDamage, st.prevHmnDamage);
+                    st.prevCpuDamage = charDrillSanitize(in.cpuDamage, st.prevCpuDamage);
+                    st.hasPrevDamage = 1u;
                 }
             }
             return false;

@@ -463,7 +463,8 @@ namespace extra {
             }
             if (in.animFrame >= 1.0f && math::isFinitef(in.animFrame))
             {
-                const u8 af = static_cast<u8>(math::clampFloatToS32(in.animFrame + 0.5f, 1, 60));
+                // Floor (never +0.5f round-up) so post-step animFrame 19.x stays 19 before next-frame +1u.
+                const u8 af = static_cast<u8>(math::clampFloatToS32(in.animFrame, 1, 60));
                 if (af > st.upBFrame)
                 {
                     st.upBFrame = af;
@@ -474,9 +475,15 @@ namespace extra {
         // Verified P+ 3.2.1b Up-B Wall Jump: 0x114 -> 0x67 strictly during f16..20 when LA-Bit[117] armed.
         if (inWjNow && st.inUpB != 0u && st.sawUpbWallJump == 0u)
         {
-            const u8 wjF = (!inUpBNow && !evUpB && st.upBFrame < 255u)
-                               ? static_cast<u8>(st.upBFrame + 1u)
-                               : st.upBFrame;
+            u8 wjF = (!inUpBNow && !evUpB && st.upBFrame < 255u)
+                         ? static_cast<u8>(st.upBFrame + 1u)
+                         : st.upBFrame;
+            // Brawl animFrame hits 20.0 on the final f20 check before transitioning to 0x67 on the next tick.
+            if (wjF == static_cast<u8>(kMarioWjWinEndF + 1u) && st.upBFrame == kMarioWjWinEndF
+                && st.sawWindowArmed != 0u)
+            {
+                wjF = static_cast<u8>(kMarioWjWinEndF);
+            }
             if (st.sawWindowArmed != 0u && marioInWallJumpWindow(wjF))
             {
                 st.sawUpbWallJump = 1u;
@@ -902,6 +909,9 @@ namespace extra {
                     st.inClimb = 0u;
                     st.sawCling = 0u;
                     st.sawStaminaDrop = 0u;
+                    st.sawClimbUp = 0u;
+                    st.sawClimbDown = 0u;
+                    st.exitKind = kKnuxExitNone;
                     st.glideFrames = 0u;
                     st.climbFrames = 0u;
                     st.peakStamina = 0u;

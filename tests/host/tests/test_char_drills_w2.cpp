@@ -14,6 +14,8 @@
 #include "extra/char_drill_ganon_reflect_core.h"
 #include "extra/char_drill_gnw_core.h"
 #include "extra/char_drill_ic_belay_core.h"
+#include "extra/char_drill_ic_handoff_core.h"
+#include "extra/char_drill_lucas_magnet_core.h"
 #include "extra/char_drill_spacie_shorten_core.h"
 #include "extra/char_drill_tether_survival_core.h"
 #include "extra/char_drill_wall_recovery_core.h"
@@ -158,7 +160,7 @@ namespace {
 
 TEST(char_drills_w2, catalog_wave2_9_drills_dual_drill_helpers_and_titles)
 {
-    CHECK_EQ(19, kCharDrillCount);
+    CHECK_EQ(20, kCharDrillCount);
 
     // Verify all 10 newly added Wave 2 fighter IDs and primary drill assignments.
     CHECK_EQ(0x00, kCdFtMario);
@@ -185,10 +187,12 @@ TEST(char_drills_w2, catalog_wave2_9_drills_dual_drill_helpers_and_titles)
     CHECK_EQ(kCharDrillIcHandoff, charDrillForFighter(kCdFtPopo));
     CHECK_EQ(kCharDrillIcHandoff, charDrillForFighter(kCdFtNana));
 
-    // Dual-drill fighters: Mr. Game & Watch (Bucket Brake / Judge Parity) and Ice Climbers (Handoff / Belay).
+    // Dual-drill fighters: G&W (Bucket Brake / Judge Parity), ICs (Handoff / Belay), Lucas (PKT2 / Magnet Juggling).
     CHECK_EQ(2u, charDrillCountForFighter(kCdFtGnw));
     CHECK_EQ(2u, charDrillCountForFighter(kCdFtPopo));
     CHECK_EQ(2u, charDrillCountForFighter(kCdFtNana));
+    CHECK_EQ(2u, charDrillCountForFighter(kCdFtLucas));
+    CHECK_EQ(1u, charDrillCountForFighter(kCdFtNess));
     CHECK_EQ(1u, charDrillCountForFighter(kCdFtFox));
     CHECK_EQ(1u, charDrillCountForFighter(kCdFtMario));
     CHECK_EQ(1u, charDrillCountForFighter(kCdFtKnuckles));
@@ -201,6 +205,8 @@ TEST(char_drills_w2, catalog_wave2_9_drills_dual_drill_helpers_and_titles)
     CHECK_EQ(kCharDrillIcHandoff, charDrillForFighterVariant(kCdFtPopo, 0u));
     CHECK_EQ(kCharDrillIcBelay, charDrillForFighterVariant(kCdFtPopo, 1u));
     CHECK_EQ(kCharDrillIcBelay, charDrillForFighterVariant(kCdFtNana, 1u));
+    CHECK_EQ(kCharDrillPkt2Recovery, charDrillForFighterVariant(kCdFtLucas, 0u));
+    CHECK_EQ(kCharDrillLucasMagnet, charDrillForFighterVariant(kCdFtLucas, 1u));
     CHECK_EQ(kCharDrillMarioWallJump, charDrillForFighterVariant(kCdFtMario, 1u));
     CHECK_EQ(kCharDrillNone, charDrillForFighterVariant(0x01, 1u));
 
@@ -209,6 +215,8 @@ TEST(char_drills_w2, catalog_wave2_9_drills_dual_drill_helpers_and_titles)
     CHECK_EQ(kCharDrillIcBelay, charDrillAlternateForFighter(kCdFtPopo, kCharDrillIcHandoff));
     CHECK_EQ(kCharDrillIcHandoff, charDrillAlternateForFighter(kCdFtPopo, kCharDrillIcBelay));
     CHECK_EQ(kCharDrillIcBelay, charDrillAlternateForFighter(kCdFtNana, kCharDrillIcHandoff));
+    CHECK_EQ(kCharDrillLucasMagnet, charDrillAlternateForFighter(kCdFtLucas, kCharDrillPkt2Recovery));
+    CHECK_EQ(kCharDrillPkt2Recovery, charDrillAlternateForFighter(kCdFtLucas, kCharDrillLucasMagnet));
     CHECK_EQ(kCharDrillMarioWallJump, charDrillAlternateForFighter(kCdFtMario, kCharDrillMarioWallJump));
     CHECK_EQ(kCharDrillNone, charDrillAlternateForFighter(0x01, 0u));
 
@@ -2163,4 +2171,317 @@ TEST(char_drills_w2, all_9_wave2_cores_panel_b_budget_determinism_and_nan_safety
     icBelayStep(ib2, ibc, badGeom, ibin, iba2);
     CHECK_NEAR(iba1.popoWarpX, iba2.popoWarpX, 1e-6);
     CHECK(math::isFinitef(iba1.popoWarpX) && math::isFinitef(iba1.nanaWarpX));
+}
+
+TEST(char_drills_w2, lucas_magnet_juggling_all_goals_djc_and_nan_safety)
+{
+    StageGeometry bf = makeBattlefieldStageW2();
+    LucasMagnetState st;
+    LucasMagnetConfig cfg;
+    LucasMagnetInput in;
+    LucasMagnetAction act;
+    lucasMagnetDefaults(cfg);
+    cfg.goal = kLucasGoalJcCancel;
+    cfg.cpuPct = kLucasPct30;
+    cfg.side = kCharSideRight;
+    cfg.autoReset = 0u;
+    lucasMagnetReset(st, 0x4C553131u);
+    memset(&in, 0, sizeof(in));
+    in.ftKind = kLucasFtKind;
+    in.cpuDamage = 30.0f;
+
+    for (int f = 1; f <= 1 + kCharSetupSettleFrames; f++)
+    {
+        in.frame = f;
+        lucasMagnetStep(st, cfg, bf, in, act);
+    }
+    CHECK_EQ(kRepActive, st.phase);
+    CHECK_EQ(1u, st.hasPrevDamage);
+
+    // Goal 0 (JC Cancel): Magnet hit f10 -> 4f hitlag + 2f delay -> Jump f16 -> Clean JC f2 (PASS).
+    in.frame = 10;
+    in.hmnStatus = kLucasStMagRelease;
+    in.hmnHitDealt = 1u;
+    in.cpuDamage = 34.0f;
+    in.cpuHitstun = 42;
+    CHECK(!lucasMagnetStep(st, cfg, bf, in, act));
+    CHECK_EQ(1u, st.sawMagHit);
+    CHECK_EQ(1u, st.magnetHits);
+
+    in.frame = 16;
+    in.hmnStatus = game::kStatusJumpSquat;
+    in.hmnHitDealt = 0u;
+    CHECK(lucasMagnetStep(st, cfg, bf, in, act));
+    CHECK_EQ(kLucasOutCleanJc, st.lastOutcome);
+    CHECK_EQ(2u, st.lastJcFrames);
+    CHECK_EQ(kCharSfxSuccess, act.sfxCue);
+    CHECK_EQ(1u, st.streak);
+    CHECK(checkPanelBConcise(st.panelB));
+    CHECK_STR("Clean JC!", st.panelB.value[0]);
+    CHECK_STR("JC f2", st.panelB.value[1]);
+
+    // Auto-Reset: Off cleanly clears transient flags when returning to kRepActive.
+    for (int i = 0; i < kCharResultBeatFrames; i++)
+    {
+        in.frame++;
+        in.hmnStatus = game::kStatusWait;
+        in.cpuHitstun = 0;
+        lucasMagnetStep(st, cfg, bf, in, act);
+    }
+    CHECK_EQ(kRepActive, st.phase);
+    CHECK_EQ(0u, st.sawMagHit);
+    CHECK_EQ(0u, st.sawJc);
+    CHECK_EQ(0u, st.magnetHits);
+
+    // Goal 1 (Magnet -> Aerial with RA-Bit[33] DJC): Magnet -> JC -> DJC Aerial hit -> PASS.
+    cfg.goal = kLucasGoalMagAerial;
+    in.frame += 5;
+    in.hmnStatus = kLucasStMagRelease;
+    in.hmnHitDealt = 1u;
+    in.cpuDamage = 38.0f;
+    in.cpuHitstun = 44;
+    CHECK(!lucasMagnetStep(st, cfg, bf, in, act));
+
+    in.frame += 5;
+    in.hmnStatus = game::kStatusJumpAerial;
+    in.hmnHitDealt = 0u;
+    in.raBit33 = 1u;
+    CHECK(!lucasMagnetStep(st, cfg, bf, in, act));
+    CHECK_EQ(1u, st.sawJc);
+    CHECK_EQ(1u, st.sawDjc);
+
+    in.frame += 4;
+    in.hmnStatus = game::kStatusAttackAir;
+    in.hmnHitDealt = 1u;
+    in.cpuDamage = 48.0f;
+    CHECK(lucasMagnetStep(st, cfg, bf, in, act));
+    CHECK_EQ(kLucasOutDjcAerial, st.lastOutcome);
+    CHECK_EQ(2u, st.streak);
+    CHECK(checkPanelBConcise(st.panelB));
+    CHECK_STR("JC -> DJC!", st.panelB.value[0]);
+
+    // Goal 2 (Magnet Chain): single Magnet + Aerial must NOT pass Chain; 2nd Magnet passes.
+    cfg.goal = kLucasGoalMagChain;
+    in.frame += 5;
+    in.manualReset = 1u;
+    in.hmnHitDealt = 0u;
+    in.raBit33 = 0u;
+    lucasMagnetStep(st, cfg, bf, in, act);
+    in.manualReset = 0u;
+    for (int i = 0; i < kCharSetupSettleFrames; i++)
+    {
+        in.frame++;
+        lucasMagnetStep(st, cfg, bf, in, act);
+    }
+    // 1st Magnet -> JC -> Aerial -> CPU escapes (only 1 Magnet -> FAIL/Late JC, not ChainPass).
+    in.frame++;
+    in.hmnStatus = kLucasStMagRelease;
+    in.hmnHitDealt = 1u;
+    in.cpuDamage = 34.0f;
+    in.cpuHitstun = 38;
+    lucasMagnetStep(st, cfg, bf, in, act);
+    in.frame += 5;
+    in.hmnStatus = game::kStatusJump;
+    in.hmnHitDealt = 0u;
+    lucasMagnetStep(st, cfg, bf, in, act);
+    in.frame += 4;
+    in.hmnStatus = game::kStatusAttackAir;
+    in.hmnHitDealt = 1u;
+    in.cpuDamage = 44.0f;
+    lucasMagnetStep(st, cfg, bf, in, act);
+    in.hmnHitDealt = 0u;
+    in.hmnStatus = game::kStatusWait;
+    in.cpuHitstun = 0;
+    in.cpuStatus = game::kStatusWait;
+    bool committed = false;
+    for (int i = 0; i < kLucasIdleEndFrames; i++)
+    {
+        in.frame++;
+        if (lucasMagnetStep(st, cfg, bf, in, act))
+        {
+            committed = true;
+            break;
+        }
+    }
+    CHECK(committed);
+    CHECK_EQ(kLucasOutLateJc, st.lastOutcome);
+    CHECK_EQ(0u, st.streak);
+
+    // 2 Magnets -> CPU exits hitstun -> Chain x2! PASS.
+    in.frame += 5;
+    in.manualReset = 1u;
+    lucasMagnetStep(st, cfg, bf, in, act);
+    in.manualReset = 0u;
+    for (int i = 0; i < kCharSetupSettleFrames; i++)
+    {
+        in.frame++;
+        lucasMagnetStep(st, cfg, bf, in, act);
+    }
+    in.frame++;
+    in.hmnStatus = kLucasStMagRelease;
+    in.hmnHitDealt = 1u;
+    in.cpuDamage = 34.0f;
+    in.cpuHitstun = 40;
+    lucasMagnetStep(st, cfg, bf, in, act);
+    in.frame += 5;
+    in.hmnStatus = game::kStatusJump;
+    in.hmnHitDealt = 0u;
+    lucasMagnetStep(st, cfg, bf, in, act);
+    in.frame += 4;
+    in.hmnStatus = kLucasStMagRelease;
+    in.hmnHitDealt = 1u;
+    in.cpuDamage = 38.0f;
+    in.cpuHitstun = 40;
+    lucasMagnetStep(st, cfg, bf, in, act);
+    in.hmnHitDealt = 0u;
+    in.hmnStatus = game::kStatusWait;
+    in.cpuHitstun = 0;
+    in.cpuStatus = game::kStatusWait;
+    committed = false;
+    for (int i = 0; i < kLucasIdleEndFrames; i++)
+    {
+        in.frame++;
+        if (lucasMagnetStep(st, cfg, bf, in, act))
+        {
+            committed = true;
+            break;
+        }
+    }
+    CHECK(committed);
+    CHECK_EQ(kLucasOutChainPass, st.lastOutcome);
+    CHECK_EQ(2u, st.magnetHits);
+    CHECK_EQ(1u, st.streak);
+    CHECK(checkPanelBConcise(st.panelB));
+    CHECK_STR("Chain x2!", st.panelB.value[0]);
+
+    // Exhaustive Panel B conciseness & NaN/Inf safety.
+    for (u8 o = 0; o <= kLucasOutKo; o++)
+    {
+        st.lastOutcome = o;
+        lucasMagnetFormatPanelB(st);
+        CHECK(checkPanelBConcise(st.panelB));
+    }
+    LucasMagnetState l1, l2;
+    LucasMagnetConfig lc;
+    memset(&lc, 0xFF, sizeof(lc));
+    LucasMagnetInput lin;
+    memset(&lin, 0, sizeof(lin));
+    lin.ftKind = kLucasFtKind;
+    lin.cpuDamage = makeQuietNanW2();
+    lin.hmnX = makePosInfW2();
+    LucasMagnetAction la1, la2;
+    lucasMagnetReset(l1, 0xCAFE0010u);
+    lucasMagnetReset(l2, 0xCAFE0010u);
+    lucasMagnetStep(l1, lc, bf, lin, la1);
+    lucasMagnetStep(l2, lc, bf, lin, la2);
+    CHECK_NEAR(la1.hmnWarpX, la2.hmnWarpX, 1e-6);
+    CHECK(math::isFinitef(la1.hmnWarpX) && math::isFinitef(la1.cpuTargetPct));
+}
+
+TEST(char_drills_w2, w23_regression_guards_spacie_mario_f20_and_ic_handoff)
+{
+    // 1. Spacie Shorten: !sawShortenBit ALWAYS classifies as Full even when wall/ledge stops displacement short.
+    CHECK_EQ(kSpacieTierFull, spacieClassifyTier(kSpacieFtFox, true, 28.8f, 0u, false));
+    CHECK_EQ(kSpacieTierFull, spacieClassifyTier(kSpacieFtFalco, false, 17.5f, 1u, false));
+
+    // 2. Mario Up-B Wall Jump: animFrame 19.6f / 20.0f floors without off-by-one round-up to f21.
+    StageGeometry ps2 = makePs2StageW2();
+    MarioWallJumpState ms;
+    MarioWallJumpConfig mc;
+    MarioWallJumpInput mi;
+    MarioWallJumpAction ma;
+    marioWallJumpDefaults(mc);
+    mc.autoReset = 0u;
+    marioWallJumpReset(ms, 0x4D413230u);
+    memset(&mi, 0, sizeof(mi));
+    mi.ftKind = kMarioFtKind;
+    mi.airborne = 1u;
+    for (int f = 1; f <= 1 + kCharSetupSettleFrames; f++)
+    {
+        mi.frame = f;
+        marioWallJumpStep(ms, mc, ps2, mi, ma);
+    }
+    mi.frame = 10;
+    mi.status = game::kStatusSpecialHi;
+    mi.animFrame = 19.6f;
+    mi.laBit117 = 1u;
+    marioWallJumpStep(ms, mc, ps2, mi, ma);
+    mi.frame = 11;
+    mi.status = game::kStatusWallJump;
+    mi.animFrame = 20.0f;
+    marioWallJumpStep(ms, mc, ps2, mi, ma);
+    CHECK_EQ(1u, ms.sawUpbWallJump);
+    CHECK_EQ(20u, ms.lastWjFrame);
+    mi.frame = 16;
+    mi.status = game::kStatusCliffCatch;
+    CHECK(marioWallJumpStep(ms, mc, ps2, mi, ma));
+    CHECK_EQ(kMarioOutUpbWjRecover, ms.lastOutcome);
+    CHECK(checkPanelBConcise(ms.panelB));
+    CHECK_STR("f20 (16-20)", ms.panelB.value[1]);
+
+    // 3. IC Handoff: partnerMissingForever stays calm on "Need Nana", and kIcOutChainEnded >= 1 passes & bumps streak.
+    IcHandoffState ic;
+    IcHandoffConfig icc;
+    IcHandoffInput ici;
+    IcHandoffAction ica;
+    icHandoffDefaults(icc);
+    icc.autoReset = 0u;
+    icHandoffReset(ic, 0x49433131u);
+    memset(&ici, 0, sizeof(ici));
+    ici.ftKind = kCdFtPopo;
+    ici.partnerMissingForever = 1u;
+    for (int f = 1; f <= 20; f++)
+    {
+        ici.frame = f;
+        CHECK(!icHandoffStep(ic, icc, ps2, ici, ica));
+        CHECK_EQ(0u, ica.sfxCue);
+        CHECK_EQ(0u, ica.requestWarp);
+    }
+    CHECK_STR("--", ic.panelB.value[0]);
+    CHECK_STR("Need Nana", ic.panelB.value[1]);
+
+    // Real chainCount >= 1 ending cleanly -> kIcOutChainEnded increments streak & emits kCharSfxSuccess.
+    icHandoffReset(ic, 0x49433232u);
+    memset(&ici, 0, sizeof(ici));
+    ici.ftKind = kCdFtPopo;
+    ici.hasPartner = 1u;
+    for (int f = 1; f <= 1 + kCharSetupSettleFrames; f++)
+    {
+        ici.frame = f;
+        icHandoffStep(ic, icc, ps2, ici, ica);
+    }
+    ici.frame = 10;
+    ici.popoStatus = game::kStatusCatchWait;
+    ici.popoX = -65.0f;
+    icHandoffStep(ic, icc, ps2, ici, ica);
+    ici.frame = 14;
+    ici.popoStatus = game::kStatusThrow;
+    ici.cpuStatus = game::kStatusCaptureThrown;
+    icHandoffStep(ic, icc, ps2, ici, ica);
+    ici.frame = 22;
+    ici.popoStatus = game::kStatusWait;
+    ici.nanaStatus = game::kStatusCatchWait;
+    ici.cpuStatus = game::kStatusCaptureWait;
+    ici.nanaX = -70.0f;
+    icHandoffStep(ic, icc, ps2, ici, ica);
+    CHECK_EQ(1u, ic.chainCount);
+    ici.frame = 28;
+    ici.nanaStatus = game::kStatusWait;
+    ici.cpuStatus = game::kStatusWait;
+    ici.cpuHitstun = 0;
+    bool icDone = false;
+    for (int f = 29; f <= 90; f++)
+    {
+        ici.frame = f;
+        if (icHandoffStep(ic, icc, ps2, ici, ica))
+        {
+            icDone = true;
+            break;
+        }
+    }
+    CHECK(icDone);
+    CHECK_EQ(kIcOutChainEnded, ic.lastOutcome);
+    CHECK_EQ(1u, ic.streak);
+    CHECK_EQ(kCharSfxSuccess, ica.sfxCue);
+    CHECK(checkPanelBConcise(ic.panelB));
 }

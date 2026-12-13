@@ -328,8 +328,10 @@ namespace extra {
         act.spendDoubleJump = charDrillResolveDj(cfg.doubleJump, st.rng) ? 0u : 1u;
         act.applyPercent = 1u;
         act.targetPct = pct;
-        act.requestBombSpawn = (cfg.startWithBomb == kBombStartPulled && ftKind == kBombFtLink) ? 1u : 0u;
-        act.bombItemKind = act.requestBombSpawn != 0u ? static_cast<u8>(kBombItemLink) : 0u;
+        act.requestBombSpawn = (cfg.startWithBomb == kBombStartPulled && bombIsEligibleFt(ftKind)) ? 1u : 0u;
+        act.bombItemKind = act.requestBombSpawn != 0u
+                               ? static_cast<u8>(ftKind == kBombFtToonLink ? kBombItemToonLink : kBombItemLink)
+                               : 0u;
         act.warpX = spawnX;
         act.warpY = spawnY;
         act.warpLr = -outward; // face inward toward stage
@@ -422,6 +424,17 @@ namespace extra {
                 {
                     st.phase = kRepActive;
                     st.sawOffstage = 0u;
+                    st.usedUpB = 0u;
+                    st.upBRefreshReady = 0u;
+                    st.usedRefreshedUpB = 0u;
+                    st.usedTether = 0u;
+                    st.tetherFailed = 0u;
+                    st.inEscapeAir = 0u;
+                    st.peakAgtChain = 0u;
+                    st.selfHitCount = 0u;
+                    st.upBCount = 0u;
+                    st.prevDamage = charDrillSanitize(in.damage, st.prevDamage);
+                    st.hasPrevDamage = 1u;
                 }
             }
             return false;

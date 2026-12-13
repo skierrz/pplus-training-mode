@@ -71,7 +71,8 @@ namespace extra {
         kCharDrillMarioWallJump = 16,   // Mario (0x00), E1
         kCharDrillKnucklesClimb = 17,   // Knuckles (0x2D), E1
         kCharDrillIcBelay = 18,         // Ice Climbers (0x0F / 0x10), E1
-        kCharDrillCount = 19
+        kCharDrillLucasMagnet = 19,     // Lucas (0x1A), E4
+        kCharDrillCount = 20
     };
 
     // Explicit finite rep state machine shared by all Character Training cores.
@@ -214,7 +215,7 @@ namespace extra {
 
     static inline u8 charDrillCountForFighter(int ftKind)
     {
-        if (ftKind == kCdFtGnw || ftKind == kCdFtPopo || ftKind == kCdFtNana)
+        if (ftKind == kCdFtGnw || ftKind == kCdFtPopo || ftKind == kCdFtNana || ftKind == kCdFtLucas)
         {
             return 2u;
         }
@@ -233,6 +234,10 @@ namespace extra {
             {
                 return kCharDrillIcBelay;
             }
+            if (ftKind == kCdFtLucas)
+            {
+                return kCharDrillLucasMagnet;
+            }
         }
         return charDrillDefaultForFighter(ftKind);
     }
@@ -250,6 +255,12 @@ namespace extra {
             return currentDrill == static_cast<u8>(kCharDrillIcHandoff)
                        ? kCharDrillIcBelay
                        : kCharDrillIcHandoff;
+        }
+        if (ftKind == kCdFtLucas)
+        {
+            return currentDrill == static_cast<u8>(kCharDrillPkt2Recovery)
+                       ? kCharDrillLucasMagnet
+                       : kCharDrillPkt2Recovery;
         }
         return charDrillDefaultForFighter(ftKind);
     }
@@ -280,7 +291,8 @@ namespace extra {
             {kCharDrillGnwJudge,       kCharArchE4,   1u, 1u, kCdFtGnw,       kCdFtNone,       {0u, 0u}, "Judge Parity"},
             {kCharDrillMarioWallJump,  kCharArchE1,   0u, 1u, kCdFtMario,     kCdFtNone,       {0u, 0u}, "Up-B Wall Jump"},
             {kCharDrillKnucklesClimb,  kCharArchE1,   0u, 1u, kCdFtKnuckles,  kCdFtNone,       {0u, 0u}, "Wall Climb"},
-            {kCharDrillIcBelay,        kCharArchE1,   0u, 1u, kCdFtPopo,      kCdFtNana,       {0u, 0u}, "Belay Recovery"}
+            {kCharDrillIcBelay,        kCharArchE1,   0u, 1u, kCdFtPopo,      kCdFtNana,       {0u, 0u}, "Belay Recovery"},
+            {kCharDrillLucasMagnet,    kCharArchE4,   1u, 1u, kCdFtLucas,     kCdFtNone,       {0u, 0u}, "Magnet Juggling"}
         };
         int idx = static_cast<int>(id);
         if (idx < 0 || idx >= kCharDrillCount)
@@ -337,6 +349,17 @@ namespace extra {
         p.grade[row] = grade <= kCharGradeRed ? grade : static_cast<u8>(kCharGradeNeutral);
     }
 
+    static inline void charDrillFormatStreak(u16 streak, u16 bestStreak, char* out, int cap)
+    {
+        if (out == NULL || cap <= 0)
+        {
+            return;
+        }
+        snprintf(out, static_cast<size_t>(cap), "%u (Best %u)",
+                 static_cast<unsigned>(streak), static_cast<unsigned>(bestStreak));
+        out[cap - 1] = '\0';
+    }
+
     static inline void charDrillPanelCommit(CharDrillPanelB& p)
     {
         p.valid = 1u;
@@ -349,17 +372,6 @@ namespace extra {
         {
             p.holdFrames--;
         }
-    }
-
-    static inline void charDrillFormatStreak(u16 streak, u16 bestStreak, char* out, int cap)
-    {
-        if (out == NULL || cap <= 0)
-        {
-            return;
-        }
-        snprintf(out, static_cast<size_t>(cap), "%u (Best %u)",
-                 static_cast<unsigned>(streak), static_cast<unsigned>(bestStreak));
-        out[cap - 1] = '\0';
     }
 
     static inline u32 charDrillNextRng(u32& state)
@@ -625,6 +637,19 @@ namespace extra {
         return false;
     }
 
+    static inline bool charDrillIsOnStageSafe(const StageGeometry& g, float x, float y, u8 airborne)
+    {
+        if (airborne != 0u || !math::inCoordRange(x) || !math::inCoordRange(y))
+        {
+            return false;
+        }
+        if (g.floor.valid)
+        {
+            return isOnStageSurface(g, x, y, false);
+        }
+        return x >= -70.5f && x <= 70.5f && y >= -12.0f;
+    }
+
     static inline bool charDrillIsLedgeStatus(s16 status)
     {
         return status >= game::kStatusCliffCatchMove && status <= game::kStatusCliffWait;
@@ -638,19 +663,6 @@ namespace extra {
     static inline bool charDrillIsDeadOrOut(s16 status, u8 outOfPlay)
     {
         return outOfPlay != 0u || status == game::kStatusDead || status == game::kStatusStandby;
-    }
-
-    static inline bool charDrillIsOnStageSafe(const StageGeometry& g, float x, float y, u8 airborne)
-    {
-        if (airborne != 0u || !math::inCoordRange(x) || !math::inCoordRange(y))
-        {
-            return false;
-        }
-        if (g.floor.valid)
-        {
-            return isOnStageSurface(g, x, y, false);
-        }
-        return x >= -70.5f && x <= 70.5f && y >= -12.0f;
     }
 }
 }
