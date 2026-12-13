@@ -4716,9 +4716,10 @@ TEST(lab_menu, playtest_polish_rail_entry_parked_resume_and_dynamic_footers)
     CHECK(st.railFocus);
 
     // 2. Depth-2 parked submenu preservation: enter Display > Overlays & Bars > Fighter Bars,
-    //    close via menuEnsurePaneFocus -> lands on Left Rail with "Resume" footer, bright parked row,
-    //    and ZERO competing highlight bar on the inactive right pane; A resumes depth 2 in 1 tap;
-    //    moving to another category on Left Rail clears parked depth back to 0.
+    //    close via menuEnsurePaneFocus -> lands on Left Rail with anchored "Training Lab" header,
+    //    honest [A] Open + [B] Close footer (no lying [B] Back or redundant [START] Close),
+    //    and ZERO competing highlight bar on the inactive right pane; A opens depth 2 in 1 tap;
+    //    moving to another category on Left Rail keeps "Training Lab" anchored and clears parked depth to 0.
     const u8 d2Path[] = {ui::pages::P_DISPLAY, ui::pages::P_HUD_OVERLAYS, ui::pages::P_COMBO_METERS};
     REQUIRE(ui::menuJump(menu, st, d2Path, 3));
     st.cursor[ui::pages::P_COMBO_METERS] = 2; // Invincibility
@@ -4729,9 +4730,12 @@ TEST(lab_menu, playtest_polish_rail_entry_parked_resume_and_dynamic_footers)
 
     host::canvas::clear();
     ui::menuDraw(menu, st);
-    CHECK(menuCanvasDrew("Resume"));
-    CHECK(menuCanvasDrew(" Overlays & Bars "));
-    CHECK(menuCanvasDrew("Fighter Bars"));
+    CHECK(menuCanvasDrew("Training Lab"));
+    CHECK(menuCanvasDrew("Open"));
+    CHECK(menuCanvasDrew("Close"));
+    CHECK(!menuCanvasDrew("Resume"));
+    CHECK(!menuCanvasDrew("Back"));
+    CHECK(!menuCanvasDrew("START"));
     // Verify zero filled gold/focus highlight bar exists in the inactive right pane (x >= kRailPaneLeft).
     int rightPaneHighlightBars = 0;
     for (int i = 0; i < host::canvas::rects(); i++)
@@ -4745,20 +4749,56 @@ TEST(lab_menu, playtest_polish_rail_entry_parked_resume_and_dynamic_footers)
     }
     CHECK_EQ(0, rightPaneHighlightBars);
 
-    // 1-tap A resumes parked depth-2 submenu at exact saved cursor.
+    // 1-tap A resumes parked depth-2 submenu at exact saved cursor; inside subpage footer switches to [B] Back + [START] Close.
     CHECK(ui::menuStep(menu, st, inA));
     CHECK(!st.railFocus);
     CHECK_EQ(2, static_cast<int>(st.depth));
     CHECK_EQ(ui::pages::P_COMBO_METERS, ui::currentPage(st));
     CHECK_EQ(2, static_cast<int>(st.cursor[ui::pages::P_COMBO_METERS]));
+    host::canvas::clear();
+    ui::menuDraw(menu, st);
+    CHECK(menuCanvasDrew("Training Lab"));
+    CHECK(menuCanvasDrew("Back"));
+    CHECK(menuCanvasDrew("START"));
 
-    // Close again, then move down off Display on Left Rail -> parked depth clears cleanly to 0.
+    // Close again, then move down off Display on Left Rail -> parked depth clears cleanly to 0,
+    // cyan header stays permanently anchored to "Training Lab", and footer shows [B] Back (returns to Display).
     ui::menuEnsurePaneFocus(menu, st);
     CHECK(st.railFocus);
     CHECK_EQ(2, static_cast<int>(st.depth));
     CHECK(ui::menuStep(menu, st, inDown));
     CHECK_EQ(0, static_cast<int>(st.depth));
     CHECK_EQ(ui::pages::P_OSD_MENU, ui::currentPage(st));
+    host::canvas::clear();
+    ui::menuDraw(menu, st);
+    CHECK(menuCanvasDrew("Training Lab"));
+    CHECK(menuCanvasDrew("Back"));
+    CHECK(menuCanvasDrew("START"));
+
+    // Curated mode (Edgeguard): scrolling Left Rail to Visuals / OSDs / Preferences / utility keeps cyan header anchored to "Edgeguard".
+    REQUIRE(extra::curatedMenuInstall(extra::kCurModeEdgeguard, NULL));
+    {
+        ui::MenuState egSt;
+        ui::menuReset(ui::labMenu(), egSt);
+        CHECK(egSt.railFocus);
+        for (u8 rc = 0; rc < 5; rc++)
+        {
+            egSt.railCursor = rc;
+            host::canvas::clear();
+            ui::menuDraw(ui::labMenu(), egSt);
+            bool headerAnchored = false;
+            for (int i = 0; i < host::canvas::runs(); i++)
+            {
+                const host::canvas::Run& tr = host::canvas::run(i);
+                if (tr.y < ui::style::kRailHeaderBottom && strstr(tr.text, "Edgeguard") != NULL)
+                {
+                    headerAnchored = true;
+                }
+            }
+            CHECK(headerAnchored);
+        }
+    }
+    CHECK(extra::curatedMenuUninstall());
 
     // 3. Dynamic live-key footer descriptions for Lab > Frame Advance and CPU > Move CPU.
     const u8 genPath[] = {ui::pages::P_GENERAL};

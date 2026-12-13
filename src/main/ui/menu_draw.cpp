@@ -296,8 +296,22 @@ namespace ui {
         return pageAt(def, id).title;
     }
 
+    static const char* anchoredModeTitle(const MenuDef& def)
+    {
+        if (def.categoryCount > 0 && def.categoryPages != NULL)
+        {
+            u8 rootPage = def.categoryPages[0];
+            if (rootPage == pages::P_GENERAL)
+            {
+                return "Training Lab";
+            }
+            return pageTitle(def, rootPage);
+        }
+        return pageTitle(def, 0);
+    }
+
     static void drawBreadcrumb(const MenuDef& def, const MenuState& state, float x43, float yCenter, float cap,
-                               float maxW, const MenuPalette& pal, bool onRibbon = false)
+                               float maxW, const MenuPalette& pal)
     {
         char trail[96];
         size_t pos = 0;
@@ -329,22 +343,11 @@ namespace ui {
         }
         float ty = displayYForCap(yCenter - cap * 0.5f, scale);
         float x = cx(x43);
-        if (onRibbon)
+        if (trail[0] != '\0')
         {
-            if (trail[0] != '\0')
-            {
-                gfx::displayText(x, ty, trail, pal.activeTabText, pal.activeTabText, sx, scale, 0.0f, 0);
-            }
-            gfx::displayText(x + prefixW, ty, leaf, pal.activeTabText, pal.activeTabText, sx, scale, 0.0f, 0);
+            gfx::displayText(x, ty, trail, pal.mutedText, pal.mutedText, sx, scale, 0.0f, 0);
         }
-        else
-        {
-            if (trail[0] != '\0')
-            {
-                gfx::displayText(x, ty, trail, pal.mutedText, pal.mutedText, sx, scale, 0.0f, 0);
-            }
-            gfx::displayText(x + prefixW, ty, leaf, kLabTitleTop, kLabTitleBot, sx, scale, 1.0f, kLabTitleEdge);
-        }
+        gfx::displayText(x + prefixW, ty, leaf, kLabTitleTop, kLabTitleBot, sx, scale, 1.0f, kLabTitleEdge);
     }
 
     static void drawSubmenuChevron(float right43, float rowY, gfx::Rgba color)
@@ -539,9 +542,7 @@ namespace ui {
             const char* aLabel = "Select";
             if (showA && state.railFocus && state.railCursor < def.categoryCount)
             {
-                bool parkedSub = (state.depth > 0 && state.railCursor == state.committedCategory
-                                  && state.stack[0] == def.categoryPages[state.railCursor]);
-                aLabel = parkedSub ? "Resume" : "Open";
+                aLabel = "Open";
             }
             else if (showA && !state.railFocus)
             {
@@ -575,12 +576,12 @@ namespace ui {
                                 || state.railCursor
                                        == (state.committedCategory < def.categoryCount ? state.committedCategory : 0);
             const char* bLabel =
-                state.depth > 0
-                    ? "Back"
-                    : (railMode ? (state.railFocus ? (railCanClose ? "Close" : "Back") : "Categories")
-                                : (!state.openStart ? "Close" : NULL));
+                (railMode && state.railFocus)
+                    ? (railCanClose ? "Close" : "Back")
+                    : (state.depth > 0 ? "Back" : (railMode ? "Categories" : (!state.openStart ? "Close" : NULL)));
 
-            bool bIsClose = state.depth == 0 && (railMode ? (state.railFocus && railCanClose) : !state.openStart);
+            bool bIsClose =
+                (railMode && state.railFocus) ? railCanClose : (state.depth == 0 && !railMode && !state.openStart);
             if (showA)
             {
                 pushFooter(fl, 0x80u, cs.txtA, aLabel);
@@ -681,8 +682,8 @@ namespace ui {
         fillBox(kLabInnerLeft + kFibGap, kRailUtilDivY, railW - 2.0f * kFibGap, kFibHair, pal.divider);
 
         // Flush vertical left edge on top emerald-teal header ribbon + // stripes.
-        // On subpages, widen the ribbon and draw the breadcrumb inline, clamping
-        // cleanly before rightTag (scope label or version watermark) in both 16:9 and 4:3.
+        // Anchored permanently to the active Mode name, clamping cleanly before
+        // rightTag (scope label or version watermark) in both 16:9 and 4:3.
         const char* scopeTag = !utilFoc ? osdScopeSubtitle(def, state.stack[state.depth]) : NULL;
         float verScale = scaleForCap(kTypeMicro);
         const char* rightTag = scopeTag != NULL ? scopeTag : TM_VERSION_MARK;
@@ -691,7 +692,7 @@ namespace ui {
         float ms = menuScale();
         float rightTagLayoutLeft = (kLabInnerRight - kFibPad) - (ms > 0.0f ? verW / ms : verW);
         float hdrH = kRailHeaderBottom - kLabInnerTop;
-        float ribbonRight = (!utilFoc && state.depth > 0) ? (scopeTag != NULL ? 380.0f : 472.0f) : 292.0f;
+        float ribbonRight = 292.0f;
         float maxRibbonRight = rightTagLayoutLeft - 14.0f;
         if (ribbonRight > maxRibbonRight)
         {
@@ -727,18 +728,8 @@ namespace ui {
 
         float headerMid = (kLabInnerTop + kRailHeaderBottom) * 0.5f;
         float ribbonMaxW = ribbonRight - (kLabInnerLeft + kFibPad) - 30.0f;
-        if (!utilFoc && state.depth > 0)
-        {
-            float crumbCap = state.depth >= 2 ? 11.0f : kTypeHeading;
-            drawBreadcrumb(def, state, kLabInnerLeft + kFibPad, headerMid, crumbCap, ribbonMaxW, pal, true);
-        }
-        else
-        {
-            int u = state.railCursor - def.categoryCount;
-            const char* hdr = (utilFoc && u >= 0 && u < uCount) ? utils[u].name : pageTitle(def, state.stack[0]);
-            fitDisplay(kLabInnerLeft + kFibPad, headerMid - kTypeHeading * 0.5f, hdr, pal.activeTabText, kTypeHeading,
-                       ribbonMaxW, 0);
-        }
+        fitDisplay(kLabInnerLeft + kFibPad, headerMid - kTypeHeading * 0.5f, anchoredModeTitle(def), pal.activeTabText,
+                   kTypeHeading, ribbonMaxW, 0);
         boldText(cx(kLabInnerRight - kFibPad) - verW, textYForCap(headerMid - kTypeMicro * 0.5f, verScale),
                  rightTag, rightCol, verScale, verScale);
 
