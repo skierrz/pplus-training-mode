@@ -128,8 +128,8 @@ namespace extra {
         MiniCssLayout lo;
         lo.panelL = railMode ? 207.0f : 77.0f;
         lo.panelR = railMode ? 591.0f : 563.0f;
-        lo.panelT = railMode ? 73.0f : 95.0f;
-        lo.panelB = railMode ? 358.0f : 359.0f;
+        lo.panelT = railMode ? 98.0f : 95.0f;
+        lo.panelB = 359.0f;
         lo.hdrH = 30.0f;
         lo.gapX = 3.0f;
         lo.gapY = 3.0f;

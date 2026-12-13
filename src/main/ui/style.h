@@ -183,8 +183,8 @@ namespace style {
     static const gfx::Rgba kLabPillBorder = 0x080C12FF;
     static const gfx::Rgba kLabPillFocusTop = 0xF6F9FCFF;
     static const gfx::Rgba kLabPillFocusBot = 0xE2E8F0FF;
-    static const gfx::Rgba kLabPillOnTop = 0x24AA48FF;
-    static const gfx::Rgba kLabPillOnBot = 0x167830FF;
+    static const gfx::Rgba kLabPillOnTop = 0x1B8338FF;
+    static const gfx::Rgba kLabPillOnBot = 0x115B25FF;
     static const gfx::Rgba kLabPillOnMutedTop = 0x1A4C28FF;
     static const gfx::Rgba kLabPillOnMutedBot = 0x11311AFF;
     static const gfx::Rgba kLabPillOffTop = 0x1A2029FF;
@@ -313,15 +313,18 @@ namespace style {
     static const float kLabScrollLeft = 585.0f;  // 8 px (F6) right inset to 601
     static const float kLabScrollW = kFibGap;    // 8.0f (F6)
 
-    // Category Rail geometry (unified 34 px header w/ inline ribbon breadcrumb, symmetric 8 px top/bottom).
+    // Category Rail geometry (unified 34 px header, flush 26 px subpage header at depth > 0).
     static const float kRailHeaderBottom = kLabHeaderBottom;
     static const float kRailBodyTop = kLabBodyTop;
+    static const float kRailSubHdrBottom = 91.0f; // kRailBodyTop (65) + 26 px flat recessed subpage bar
+    static const float kRailSubBodyTop = 92.0f;   // + 1 px 0x2E3C4EFF cool-slate seal rule
+    static const gfx::Rgba kRailSubHdrRule = 0x2E3C4EFFu;
     static const float kRailRight = 195.0f;      // 39..195 (W = 156) + 2 px div (195..197)
     static const float kRailPaneLeft = 197.0f;   // 197..601 (W = 404)
     static const float kRailRowTop = 73.0f;      // kLabBodyTop (65) + kFibGap (8)
-    static const float kRailSubRowTop = 73.0f;   // subpages put breadcrumb on header ribbon (03-mockup)
+    static const float kRailSubRowTop = 101.0f;  // kRailSubBodyTop (92) + 9 px (symmetric with 9 px bottom)
     static const float kRailScrollH = 285.0f;    // 10 rows: 9 * 29 + 24 (y 73..358, symmetric 8 px bottom)
-    static const float kRailSubScrollH = 285.0f; // full 10 rows on Rail subpages
+    static const float kRailSubScrollH = 256.0f; // 9 rows: 8 * 29 + 24 (y 101..357, symmetric 9 px bottom)
     static const float kRailHlLeft = 202.0f;     // kRailPaneLeft (197) + kFibTight (5)
     static const float kRailHlRight = 580.0f;    // kLabScrollLeft (585) - kFibTight (5)
     static const float kRailNameX = 228.0f;      // crisp 7+ px gap after red cursor triangle (03-mockup)
