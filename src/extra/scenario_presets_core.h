@@ -739,6 +739,15 @@ namespace extra {
         int hitlag;
     };
 
+    // Ledge-relative custom HMN spot for Edgeguard Offense (D-Pad Right: Save Spot).
+    // Stored relative to the active ledge so Left/Right/Random/Alternate sides mirror cleanly.
+    struct EdgeguardCustomHmnSpot {
+        bool valid;
+        float relInward; // (ledge.x - hmnX) * outward (positive = inward from ledge)
+        float relY;      // hmnY - ledge.y
+        float relFacing; // +1.0f = facing outward toward offstage, -1.0f = facing inward
+    };
+
     struct ScenarioStepInput {
         // Human fighter live state
         int hmnStatus;
@@ -902,6 +911,8 @@ namespace extra {
         u16 tipTimer;
         // Session-only Techchase custom pin anchor (persists across reps; never saved to SD).
         TechCustomSpot techCustom;
+        // Session-only Edgeguard Offense custom HMN spot (mirrored relative to active ledge).
+        EdgeguardCustomHmnSpot egCustomHmn;
 
         // Previous-frame snapshots (preserved across cycle reset until havePrev is set).
         int prevHmnStatus;
@@ -1150,8 +1161,14 @@ namespace extra {
     // Snaps a live (rawX, rawY) Techchase anchor onto the nearest supporting
     // ground or platform surface strictly inside stage bounds & blastzones.
     bool snapTechCustomAnchor(const StageGeometry& geom, float rawX, float rawY, float& outX, float& outY);
+    bool captureEdgeguardCustomHmnSpot(const StageGeometry& geom, u8 resolvedSide, float rawX, float rawY, float rawLr,
+                                       EdgeguardCustomHmnSpot& out);
+    void resolveEdgeguardHmnSpawn(const StageGeometry& geom, u8 resolvedSide, u8 variance,
+                                  const EdgeguardCustomHmnSpot* custom, u32& rng, float& outX, float& outY,
+                                  float& outLr);
     void computeEdgeguardLaunch(u8 strengthMode, const LedgeInfo& ledge, float outward, u32& rng,
                                 EdgeguardLaunchParams& out);
+    void applyEdgeguardLaunchVariance(u8 variance, float outward, u32& rng, EdgeguardLaunchParams& lp);
     void clampEdgeguardLaunchToBlast(const StageGeometry& geom, float outward, EdgeguardLaunchParams& lp);
 
     // True when Ledgetech Hold Active should freeze the CPU's attack animation
@@ -1208,7 +1225,8 @@ namespace extra {
 
     // Computes live stage-geometry spawns for any preset with full option support.
     void computeScenarioSpawnsEx(const ScenarioConfig& rawCfg, int cpuFtKind, u32& rng, const StageGeometry& geom,
-                                 ScenarioSpawns& out, const TechCustomSpot* customSpot = NULL, int hmnFtKind = -1);
+                                 ScenarioSpawns& out, const TechCustomSpot* customSpot = NULL, int hmnFtKind = -1,
+                                 const EdgeguardCustomHmnSpot* egCustom = NULL);
 
     // Convenience overload preserving simple 5-arg call sites.
     inline void computeScenarioSpawns(u8 preset, u8 side, u8 multiHitMove, const StageGeometry& geom,

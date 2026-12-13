@@ -3861,18 +3861,40 @@ TEST(lab_menu, curated_menu_all_sixteen_modes_4_tabs_and_m4_scenario_scopes)
     }
     // Fighter-Specific Tech now lives universally in Display > Overlays & Bars (Row 8),
     // so Edgeguard's Stage & Rules subpage no longer duplicates a one-off Wolf Flash Guide row.
+    // Edgeguard Offense exposes Auto-Reset alongside CPU Damage while keeping P1 Damage Defense-only.
+    ext->edgeguardRole = extra::kEgRoleOffense;
     CHECK(extra::curatedMenuInstall(extra::kCurModeEdgeguard, &cbs));
     {
         const ui::Page& subPg = *ui::labMenu().pages[extra::kCurPageSub];
         bool sawWolf = false;
+        bool sawAutoReset = false;
+        bool sawCpuDmg = false;
+        bool sawP1DmgHidden = false;
         for (u8 r = 0; r < subPg.count; r++)
         {
-            if (subPg.options[r].offset == TM_FIELD(stageOptions.wolfFlashGuide))
+            const ui::Option& o = subPg.options[r];
+            bool visible = (o.enabled == NULL || o.enabled());
+            if (o.offset == TM_FIELD(stageOptions.wolfFlashGuide))
             {
                 sawWolf = true;
             }
+            else if (strcmp(o.name, "Auto-Reset") == 0 && visible)
+            {
+                sawAutoReset = true;
+            }
+            else if (strcmp(o.name, "CPU Damage") == 0 && visible)
+            {
+                sawCpuDmg = true;
+            }
+            else if (strcmp(o.name, "P1 Damage") == 0 && !visible)
+            {
+                sawP1DmgHidden = true;
+            }
         }
         CHECK(!sawWolf);
+        CHECK(sawAutoReset);
+        CHECK(sawCpuDmg);
+        CHECK(sawP1DmgHidden);
     }
 
     // Explicit Reset BTT Settings utility row requires 2-tap A: Confirm (no Y: Reset Page hotkey).

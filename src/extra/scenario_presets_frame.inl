@@ -345,13 +345,14 @@ namespace extra {
     }
 
     static void applyEdgeguardLaunch(const game::FighterRef& ref, const StageGeometry& geom, u8 strengthMode,
-                                     int sideChoice, u32& rng, float damage)
+                                     int sideChoice, u32& rng, float damage, u8 variance = kScenarioVarOff)
     {
         bool leftSide = sideChoice < 2 ? (sideChoice == kScenarioSideLeft) : ((geomNextRng(rng) & 1u) != 0);
         const LedgeInfo& ledge = leftSide ? geom.leftLedge : geom.rightLedge;
         float outward = leftSide ? -1.0f : 1.0f;
         EdgeguardLaunchParams lp;
         computeEdgeguardLaunch(strengthMode, ledge, outward, rng, lp);
+        applyEdgeguardLaunchVariance(variance, outward, rng, lp);
         clampEdgeguardLaunchToBlast(geom, outward, lp);
 
         warpAirClean(ref, lp.startX, lp.startY, damage, -outward, true, false);
@@ -477,7 +478,7 @@ namespace extra {
     {
         if (cfg.edgeguardSetup == kEgSetupLaunch)
         {
-            applyEdgeguardLaunch(ref, geom, cfg.edgeguardStrength, sideChoice, rng, damage);
+            applyEdgeguardLaunch(ref, geom, cfg.edgeguardStrength, sideChoice, rng, damage, cfg.variance);
             return true;
         }
         float wx = 0.0f, wy = 0.0f, lr = 1.0f;
@@ -1155,6 +1156,10 @@ namespace extra {
         {
             clearTechchaseCustom(net, true);
         }
+        if (s_state.egCustomHmn.valid && net->egCustomStage != NULL && extraStage() != net->egCustomStage)
+        {
+            clearEdgeguardCustom(net);
+        }
         if (net->tcPlaceMode != 0u)
         {
             if (s_state.activePreset != kScenarioTechchase)
@@ -1443,7 +1448,8 @@ namespace extra {
         {
             if (act.edgeguardLaunchHmn && in.geom.hasLedges)
             {
-                applyEdgeguardLaunch(hmnRef, in.geom, cfg.edgeguardStrength, s_state.resolvedSide, s_state.rng, hmnDmg);
+                applyEdgeguardLaunch(hmnRef, in.geom, cfg.edgeguardStrength, s_state.resolvedSide, s_state.rng, hmnDmg,
+                                     cfg.variance);
             }
             else if (sp.hmnRevivalPlat)
             {
@@ -1706,11 +1712,16 @@ namespace extra {
                                          float damage)
     {
         if (s_net == NULL || s_net->state.activePreset != kScenarioEdgeguard
-            || s_net->state.lastCfg.edgeguardRole == kEgRoleDefense || !geom.hasLedges)
+            || s_net->state.lastCfg.edgeguardRole == kEgRoleDefense
+            || s_net->state.lastCfg.autoReset == 0 || !geom.hasLedges)
         {
             return false;
         }
         ScenarioState& st = s_net->state;
+        if (st.egCustomHmn.valid && s_net->egCustomStage != NULL && extraStage() != s_net->egCustomStage)
+        {
+            clearEdgeguardCustom(s_net);
+        }
         bool koClear = false;
         game::FighterState cpuFs;
         if (game::readState(ref, cpuFs))
@@ -1751,7 +1762,6 @@ namespace extra {
         resetComboCounterHud();
         ScenarioConfig cfg;
         readMenuConfigInto(cfg);
-        u8 prevSide = st.resolvedSide;
         st.resolvedSide = resolveScenarioSide(cfg.side, st.altSideToggle, rng);
         float effDmg = damage;
         if (cfg.randomPercent != kScenarioVarOff)
@@ -1766,7 +1776,8 @@ namespace extra {
             memcpy(&resolvedCfg, &cfg, sizeof(cfg));
             resolvedCfg.side = st.resolvedSide;
             ScenarioSpawns sp;
-            computeScenarioSpawnsEx(resolvedCfg, -1, rng, geom, sp);
+            computeScenarioSpawnsEx(resolvedCfg, game::fighterKind(ref.entryId, false), rng, geom, sp, NULL, -1,
+                                    &st.egCustomHmn);
             if (sp.valid)
             {
                 spawned = spawnEdgeguardCpu(ref, geom, cfg, st.resolvedSide, rng, effDmg, &sp, true);
@@ -1788,24 +1799,13 @@ namespace extra {
             bool haveHmn = false, haveCpu = false;
             if (findHmnAndCpu(refs, n, hmnRef, cpuRef, haveHmn, haveCpu) && haveHmn)
             {
-                game::FighterState hmnFs;
-                if (game::readState(hmnRef, hmnFs))
-                {
-                    bool hmnOffstage = !geom.floor.valid || hmnFs.x < geom.floor.leftX || hmnFs.x > geom.floor.rightX
-                                       || hmnFs.y < geom.floor.centerY - 4.0f || game::outOfPlay(hmnFs.status, true);
-                    if ((koClear && hmnOffstage) || st.resolvedSide != prevSide)
-                    {
-                        const LedgeInfo& ledge = (st.resolvedSide == kScenarioSideLeft) ? geom.leftLedge
-                                                                                        : geom.rightLedge;
-                        float outward = -ledge.dir;
-                        float halfW = geom.floor.valid ? (geom.floor.rightX - geom.floor.leftX) * 0.5f : 60.0f;
-                        float hx = ledge.x - outward * minf(14.0f, halfW * 0.40f);
-                        float hy = ledge.y;
-                        float hmnDmg = i2f(main::settings().general.playerPercent);
-                        warpGroundClean(hmnRef, hx, hy, hmnDmg, outward);
-                        st.lastCorrectWritten[0] = kCorrectGroundCliffStop;
-                    }
-                }
+                // Always reset HMN cleanly on BOTH KO and fail/CPU recovery so HMN is never
+                // stranded offstage, honoring saved ledge-relative spot and Random Spacing.
+                float hx = 0.0f, hy = 0.0f, hlr = 1.0f;
+                resolveEdgeguardHmnSpawn(geom, st.resolvedSide, cfg.variance, &st.egCustomHmn, rng, hx, hy, hlr);
+                float hmnDmg = i2f(main::settings().general.playerPercent);
+                warpGroundClean(hmnRef, hx, hy, hmnDmg, hlr);
+                st.lastCorrectWritten[0] = kCorrectGroundCliffStop;
             }
         }
         return spawned;

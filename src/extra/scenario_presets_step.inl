@@ -146,7 +146,8 @@ namespace extra {
                                    ScenarioSpawns& out);
 
     void computeScenarioSpawnsEx(const ScenarioConfig& rawCfg, int cpuFtKind, u32& rng, const StageGeometry& geom,
-                                 ScenarioSpawns& out, const TechCustomSpot* customSpot, int hmnFtKind)
+                                 ScenarioSpawns& out, const TechCustomSpot* customSpot, int hmnFtKind,
+                                 const EdgeguardCustomHmnSpot* egCustom)
     {
         memset(&out, 0, sizeof(out));
         if (!geom.floor.valid)
@@ -275,7 +276,14 @@ namespace extra {
             }
             else
             {
-                setSpawnPair(out, ledge.x - outward * minf(14.0f, halfW * 0.40f), ledge.y, outward, sx, sy, -outward);
+                float hx = ledge.x - outward * minf(14.0f, halfW * 0.40f);
+                float hy = ledge.y;
+                float hlr = outward;
+                if (egCustom != NULL && egCustom->valid)
+                {
+                    resolveEdgeguardHmnSpawn(geom, effSide, kScenarioVarOff, egCustom, rng, hx, hy, hlr);
+                }
+                setSpawnPair(out, hx, hy, hlr, sx, sy, -outward);
                 out.cpuFalling = true;
             }
             break;
@@ -567,7 +575,19 @@ namespace extra {
                 float newOut = maxOut >= 6.0f ? clampf(curOut + dxOff, 6.0f, maxOut) : curOut;
                 out.cpuX = ledge.x + outward * newOut;
                 out.cpuY = clampBlastY(geom, out.cpuY + dyOff, 36.0f, ledge.y - 44.0f);
-                out.hmnX = clampFloorX(geom, out.hmnX + dxOn, 6.0f);
+                if (out.hmnY <= geom.floor.centerY + 2.0f)
+                {
+                    out.hmnX = clampFloorX(geom, out.hmnX + dxOn, 6.0f);
+                }
+                else
+                {
+                    float sx = out.hmnX, sy = out.hmnY;
+                    if (snapTechCustomAnchor(geom, out.hmnX + dxOn, out.hmnY, sx, sy))
+                    {
+                        out.hmnX = sx;
+                        out.hmnY = sy;
+                    }
+                }
             }
             else
             {
@@ -628,7 +648,7 @@ namespace extra {
         resolvedCfg.shieldDropAttack = st.resolvedShieldDropAtk;
         resolvedCfg.slideOffAttack = st.resolvedSlideOffAtk;
         ScenarioSpawns sp;
-        computeScenarioSpawnsEx(resolvedCfg, cpuFtKind, st.rng, geom, sp, &st.techCustom, hmnFtKind);
+        computeScenarioSpawnsEx(resolvedCfg, cpuFtKind, st.rng, geom, sp, &st.techCustom, hmnFtKind, &st.egCustomHmn);
         if (!sp.valid)
         {
             return;
@@ -2774,7 +2794,6 @@ namespace extra {
             else if (autoReset && hmnDanger)
             {
                 wantReset = true;
-                resetCpu = false;
             }
             break;
 

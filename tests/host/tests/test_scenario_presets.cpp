@@ -4497,3 +4497,120 @@ TEST(scenario_presets, bair_direction_auto_reset_off_streaks_and_weird_recovery_
     CHECK(act.warpHmn);
     CHECK(act.spawns.hmnX >= bf.rightLedge.x + 15.99f);
 }
+
+TEST(scenario_presets, edgeguard_offense_autoreset_launch_variance_save_spot_and_hmn_sd)
+{
+    StageGeometry bf = makeBattlefieldGeometry();
+    main::Settings s;
+    memset(&s, 0, sizeof(s));
+
+    // 1. Auto-Reset live toggle in Edgeguard Offense drives comboTrainer.enabled & recoveryTrainer.
+    ScenarioState st;
+    scenarioStateInit(st);
+    ScenarioConfig cfg = makeCfg(kScenarioEdgeguard, 1, kScenarioSideRight);
+    cfg.edgeguardRole = kEgRoleOffense;
+    cfg.autoReset = 1;
+    applyScenarioConfig(st, cfg, s);
+    CHECK_EQ(1, static_cast<int>(s.comboTrainer.enabled));
+    CHECK_EQ(1, static_cast<int>(s.comboTrainer.recoveryTrainer));
+
+    cfg.autoReset = 0;
+    CHECK(applyScenarioConfig(st, cfg, s));
+    CHECK_EQ(0, static_cast<int>(s.comboTrainer.enabled));
+    CHECK_EQ(0, static_cast<int>(s.comboTrainer.recoveryTrainer));
+
+    cfg.autoReset = 1;
+    CHECK(applyScenarioConfig(st, cfg, s));
+    CHECK_EQ(1, static_cast<int>(s.comboTrainer.enabled));
+    CHECK_EQ(1, static_cast<int>(s.comboTrainer.recoveryTrainer));
+
+    // 2. applyEdgeguardLaunchVariance leaves Off untouched and varies Low/Med/High cleanly inside angle/blast bounds.
+    u32 rng = 0x13572468u;
+    EdgeguardLaunchParams baseLp;
+    computeEdgeguardLaunch(kEgStrNormal, bf.rightLedge, 1.0f, rng, baseLp);
+    EdgeguardLaunchParams offLp = baseLp;
+    applyEdgeguardLaunchVariance(kScenarioVarOff, 1.0f, rng, offLp);
+    CHECK(fabsf(offLp.startX - baseLp.startX) < 0.0001f);
+    CHECK(fabsf(offLp.startY - baseLp.startY) < 0.0001f);
+    CHECK(fabsf(offLp.angleDeg - baseLp.angleDeg) < 0.0001f);
+
+    bool sawDiff = false;
+    for (u8 v = kScenarioVarLow; v <= kScenarioVarHigh; v++)
+    {
+        for (int i = 0; i < 16; i++)
+        {
+            EdgeguardLaunchParams lp = baseLp;
+            applyEdgeguardLaunchVariance(v, 1.0f, rng, lp);
+            clampEdgeguardLaunchToBlast(bf, 1.0f, lp);
+            CHECK(lp.angleDeg >= 12.0f && lp.angleDeg <= 44.0f);
+            CHECK(lp.startX < bf.blast.right - 20.0f);
+            CHECK(lp.startY > bf.blast.bottom + 30.0f && lp.startY < bf.blast.top - 20.0f);
+            if (fabsf(lp.startX - baseLp.startX) > 0.25f || fabsf(lp.angleDeg - baseLp.angleDeg) > 0.25f)
+            {
+                sawDiff = true;
+            }
+        }
+    }
+    CHECK(sawDiff);
+
+    // 3. captureEdgeguardCustomHmnSpot + resolveEdgeguardHmnSpawn mirrors floor & platform spots across Left/Right.
+    EdgeguardCustomHmnSpot spot;
+    memset(&spot, 0, sizeof(spot));
+    // Save on right side platform facing inward (-1.0f) relative to right ledge.
+    CHECK(captureEdgeguardCustomHmnSpot(bf, kScenarioSideRight, 38.0f, 27.2f, -1.0f, spot));
+    CHECK(spot.valid);
+    CHECK(spot.relFacing < 0.0f);
+
+    float rx = 0.0f, ry = 0.0f, rlr = 0.0f;
+    resolveEdgeguardHmnSpawn(bf, kScenarioSideRight, kScenarioVarOff, &spot, rng, rx, ry, rlr);
+    CHECK(fabsf(rx - 38.0f) < 0.1f);
+    CHECK(fabsf(ry - 27.2f) < 0.1f);
+    CHECK(rlr < 0.0f); // still facing inward on right side
+
+    float lx = 0.0f, ly = 0.0f, llr = 0.0f;
+    resolveEdgeguardHmnSpawn(bf, kScenarioSideLeft, kScenarioVarOff, &spot, rng, lx, ly, llr);
+    CHECK(fabsf(lx - (-38.0f)) < 0.5f); // mirrored onto left side platform
+    CHECK(fabsf(ly - 27.2f) < 0.1f);
+    CHECK(llr > 0.0f); // facing inward (+1) on left side
+
+    // With Random Spacing enabled on a saved platform spot, HMN stays on platform height and within stage bounds.
+    bool sawPlatVar = false;
+    for (int i = 0; i < 16; i++)
+    {
+        float vx = 0.0f, vy = 0.0f, vlr = 0.0f;
+        resolveEdgeguardHmnSpawn(bf, kScenarioSideRight, kScenarioVarHigh, &spot, rng, vx, vy, vlr);
+        CHECK(vy >= bf.floor.centerY - 0.1f);
+        CHECK(vx >= bf.floor.leftX && vx <= bf.floor.rightX);
+        if (fabsf(vx - rx) > 0.25f) sawPlatVar = true;
+    }
+    CHECK(sawPlatVar);
+
+    // computeScenarioSpawnsEx honors egCustom spot cleanly on both sides.
+    ScenarioConfig spCfg = makeCfg(kScenarioEdgeguard, 1, kScenarioSideLeft);
+    spCfg.edgeguardRole = kEgRoleOffense;
+    spCfg.variance = kScenarioVarOff;
+    ScenarioSpawns sp;
+    computeScenarioSpawnsEx(spCfg, -1, rng, bf, sp, NULL, -1, &spot);
+    CHECK(sp.valid);
+    CHECK(fabsf(sp.hmnX - lx) < 0.1f);
+    CHECK(fabsf(sp.hmnY - ly) < 0.1f);
+    CHECK(sp.hmnLr > 0.0f);
+
+    // 4. HMN SD (hmnDanger) in Edgeguard Offense resets BOTH HMN and CPU cleanly.
+    scenarioStateInit(st);
+    ScenarioConfig sdCfg = makeCfg(kScenarioEdgeguard, 1, kScenarioSideRight);
+    sdCfg.edgeguardRole = kEgRoleOffense;
+    sdCfg.autoReset = 1;
+    ScenarioStepInput in = makeIdleInput(bf);
+    ScenarioStepAction act;
+    stepScenario(st, sdCfg, in, s, act); // initial warp
+    CHECK_EQ(1u, st.resetCount);
+    stepScenario(st, sdCfg, in, s, act); // frame 1 onscreen
+    in.hmnX = bf.blast.right - 4.0f; // near blastzone -> hmnDanger on frame 2
+    in.hmnY = bf.blast.bottom + 4.0f;
+    in.hmnAir = true;
+    stepScenario(st, sdCfg, in, s, act);
+    CHECK_EQ(2u, st.resetCount);
+    CHECK(act.warpHmn);
+    CHECK(act.warpCpu);
+}
