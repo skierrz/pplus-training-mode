@@ -370,13 +370,6 @@ namespace extra {
             }
         }
 
-        if (fx != NULL && fx->seamCell > 0 && fx->seamCell < n)
-        {
-            float sx = bar.x0 + innerPadX + i2f(fx->seamCell) * (cellW + gap) - gap * 0.5f;
-            gfx::fillRect(sx - xs, bar.y0, 2.0f * xs, bh, fadeRgba(0x080808F0u, alpha));
-            gfx::fillRect(sx - 0.5f * xs, cellTop, 1.0f * xs, cellH, fadeRgba(0xF8FCFFFFu, alpha));
-        }
-
         const float subBarBot = bar.y1;
 
         if (hasTicks)

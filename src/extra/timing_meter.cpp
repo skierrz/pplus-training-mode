@@ -343,7 +343,6 @@ namespace extra {
             {
                 // Fallback strictly uses non-hitlag LA-Basic[90] math (never wall-clock press-land delta).
                 count = 21;
-                fx.seamCell = 14;
                 for (int i = 0; i < 21; i++)
                 {
                     cells[i] = (i >= 7 && i <= 13) ? cGrn : cRed;
@@ -382,7 +381,6 @@ namespace extra {
             count = 15;
             leftLbl = "Early";
             rightLbl = "Late";
-            fx.seamCell = 7;
             for (int i = 0; i < 7; i++) cells[i] = cRed;
             for (int i = 0; i < 8; i++)
             {

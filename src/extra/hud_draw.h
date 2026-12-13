@@ -87,7 +87,7 @@ namespace extra {
     };
 
     // Optional visual extras for drawTimingBar (pointer glide, multi-press arrows,
-    // Landing/Release seam divider, hit flash, end ticks).
+    // hit flash, end ticks).
     struct TimingBarFx {
         float pointerPos; // >= 0.0f: continuous cell index for smooth pointer glide (overrides pointerCell)
         int flashCell;    // >= 0: cell index receiving landed hit flash
@@ -97,7 +97,6 @@ namespace extra {
         const char* tickStartLabel;
         const char* tickEndLabel;
         float yOffset;      // optional vertical shift (e.g. step cleanly below Brawl's match timer)
-        int seamCell;       // > 0: bright vertical Landing/Release divider on left edge of seamCell
         u8 extraPtrCount;   // 0..3 additional press pointers (for multi-press mashing)
         u8 extraPtrStack[3]; // vertical stack tier (0 or 1) when multiple presses hit the same frame
         float extraPtrPos[3];
