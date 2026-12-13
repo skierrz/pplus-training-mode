@@ -654,7 +654,7 @@ namespace extra {
             // 7: Combo Lab
             {kCurOsdMaskAll, kCurOsdMaskAll,
              kCuratedAllowStageOptions | kCuratedAllowGameSpeed | kCuratedAllowCpuOptions
-                 | kCuratedAllowComboTrainer | kCuratedAllowCameraMode | kCuratedAllowFighterMech
+                 | kCuratedAllowComboTrainer | kCuratedAllowCameraMode
                  | kCuratedResetLayer2,
              0u, kHideLoCombo,
              kCmShowOsdPresets | kCmKeepDpadUp | kCmKeepDpadDown | kCmKeepSavestateDp

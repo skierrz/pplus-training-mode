@@ -604,22 +604,29 @@ TEST(fighter_mechanics, settings_offsets_and_storage_roundtrip)
     }
     storage::detach();
 
-    // Fresh boot reads all FighterMechanicsSettings fields back from kAreaFighterMechanics.
+    // Fresh boot: FighterMechanicsSettings is session-only and never persists across boots.
     memset(block, 0, iface::kSettingsBlockSize);
     main::loadSettings(block);
     storage::attach(block);
     const main::FighterMechanicsSettings& loaded = main::settings().fighterMechanics;
-    CHECK_EQ(main::kMechAlways, loaded.peachFloat);
-    CHECK_EQ(main::kCharge3Full, loaded.samusCharge);
-    CHECK_EQ(main::kBeamIce, loaded.samusBeam);
-    CHECK_EQ(main::kMechAlways, loaded.mewtwoHover);
-    CHECK_EQ(main::kCharge3Half, loaded.warioWaft);
-    CHECK_EQ(main::kRobBeamSuper, loaded.robBeam);
-    CHECK_EQ(main::kWaddleGordo, loaded.dededeWaddle);
-    CHECK_EQ(main::kMechAlways, loaded.ganonFloat);
-    // Legacy olimarPikmin (Purple = 5) migrates on load/sanitize into pull pool bit 4 (0x10).
+    CHECK_EQ(main::kMechDefault, loaded.peachFloat);
+    CHECK_EQ(main::kCharge3Default, loaded.samusCharge);
+    CHECK_EQ(main::kBeamDefault, loaded.samusBeam);
+    CHECK_EQ(main::kMechDefault, loaded.mewtwoHover);
+    CHECK_EQ(main::kCharge3Default, loaded.warioWaft);
+    CHECK_EQ(main::kRobBeamDefault, loaded.robBeam);
+    CHECK_EQ(main::kWaddleDefault, loaded.dededeWaddle);
+    CHECK_EQ(main::kMechDefault, loaded.ganonFloat);
     CHECK_EQ(main::kPikminDefault, loaded.olimarPikmin);
-    CHECK_EQ(0x10u, static_cast<u32>(loaded.olimarPullAndWhistle & main::kOlimarPullPoolAll));
-    CHECK_EQ(main::kPikminFlower, loaded.olimarMaturity);
+    CHECK_EQ(static_cast<u32>(main::kOlimarPullPoolAll),
+             static_cast<u32>(loaded.olimarPullAndWhistle & main::kOlimarPullPoolAll));
+    CHECK_EQ(main::kPikminMaturityDefault, loaded.olimarMaturity);
+    // Legacy olimarPikmin (Purple = 5) still migrates cleanly via sanitizeSettings into pull pool bit 4 (0x10).
+    main::Settings mig = main::settings();
+    mig.fighterMechanics.olimarPikmin = main::kPikminPurple;
+    mig.fighterMechanics.olimarPullAndWhistle = 0;
+    main::sanitizeSettings(mig);
+    CHECK_EQ(main::kPikminDefault, mig.fighterMechanics.olimarPikmin);
+    CHECK_EQ(0x10u, static_cast<u32>(mig.fighterMechanics.olimarPullAndWhistle & main::kOlimarPullPoolAll));
     storage::detach();
 }

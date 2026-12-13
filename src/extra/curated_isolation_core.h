@@ -82,6 +82,49 @@ namespace extra {
         memset(&live.stageOptions, 0, sizeof(live.stageOptions));
     }
 
+    // Clears session-local Character RNG, Fighter Mechanics, and Fighter Kits
+    // overrides back to clean vanilla P+ defaults (preserving Olimar's full 5-color pull pool).
+    inline void curatedClearFighterMechOverrides(main::Settings& live)
+    {
+        memset(&live.characterRng, 0, sizeof(live.characterRng));
+        memset(&live.fighterMechanics, 0, sizeof(live.fighterMechanics));
+        live.fighterMechanics.olimarPullAndWhistle = main::kOlimarPullPoolAll;
+        memset(&live.fighterKits, 0, sizeof(live.fighterKits));
+    }
+
+    // Lightweight snapshot isolator for General Lab's Warm-Up Playlist so
+    // session-only RNG/mechanics/kit overrides never leak into warm-up stages.
+    struct WarmupMechIsolator {
+        main::CharacterRngSettings savedRng;
+        main::FighterMechanicsSettings savedMech;
+        main::FighterKitsSettings savedKits;
+        u8 active;
+        u8 pad[3];
+    };
+
+    inline void warmupMechIsolateEnter(WarmupMechIsolator& iso, main::Settings& live)
+    {
+        if (iso.active == 0u)
+        {
+            iso.savedRng = live.characterRng;
+            iso.savedMech = live.fighterMechanics;
+            iso.savedKits = live.fighterKits;
+            iso.active = 1u;
+        }
+        curatedClearFighterMechOverrides(live);
+    }
+
+    inline void warmupMechIsolateExit(WarmupMechIsolator& iso, main::Settings& live)
+    {
+        if (iso.active != 0u)
+        {
+            live.characterRng = iso.savedRng;
+            live.fighterMechanics = iso.savedMech;
+            live.fighterKits = iso.savedKits;
+            iso.active = 0u;
+        }
+    }
+
     // Neutralizes non-permitted Layer-3 General Lab gameplay/physics/CPU/RNG/
     // mechanics settings on `live` so they cannot bleed into a curated mode run.
     inline void curatedIsolationSanitizeLive(main::Settings& live, u32 allowFlags)
@@ -125,10 +168,7 @@ namespace extra {
         }
         if ((allowFlags & kCuratedAllowFighterMech) == 0u)
         {
-            memset(&live.characterRng, 0, sizeof(live.characterRng));
-            memset(&live.fighterMechanics, 0, sizeof(live.fighterMechanics));
-            live.fighterMechanics.olimarPullAndWhistle = main::kOlimarPullPoolAll;
-            memset(&live.fighterKits, 0, sizeof(live.fighterKits));
+            curatedClearFighterMechOverrides(live);
         }
         if ((allowFlags & kCuratedAllowStageOptions) == 0u)
         {

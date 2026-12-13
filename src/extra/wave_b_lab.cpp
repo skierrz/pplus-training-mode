@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "extra/anti_crutch.h"
+#include "extra/curated_isolation_core.h"
 #include "extra/hud_draw.h"
 #include "extra/net_alloc.h"
 #include "extra/stage_geom.h"
@@ -83,6 +84,7 @@ namespace extra {
 #endif
             ThreatTriggerState trigState[game::kMaxFighters];
             WarmupPlaylistState warmup;
+            WarmupMechIsolator warmupMechIso;
             u16 warmupCompleteTimer;
             u16 ledgeRecentFrames;
             u8 lastTrigPreset;
@@ -599,12 +601,13 @@ namespace extra {
 
     void waveBLabDetach()
     {
-#if TM_TEST_TELEMETRY
         if (s_net != NULL)
         {
+            warmupMechIsolateExit(s_net->warmupMechIso, main::settings());
+#if TM_TEST_TELEMETRY
             s_net->debug.magic = 0u;
-        }
 #endif
+        }
         s_net = NULL;
     }
 
@@ -651,6 +654,7 @@ namespace extra {
         bool liveFrame = !match.paused && !game::frozen() && !lab::menuOpen() && !studyToolsVisible();
         if (net->warmup.phase == kWarmupRunning || net->warmup.phase == kWarmupAdvancing)
         {
+            curatedClearFighterMechOverrides(main::settings());
             u8 prevPhase = net->warmup.phase;
             warmupStepFrame(net->warmup, liveFrame);
             if (prevPhase == kWarmupRunning && net->warmup.phase == kWarmupAdvancing)
@@ -662,6 +666,7 @@ namespace extra {
             }
             if (net->warmup.playlistFinishedThisFrame != 0u)
             {
+                warmupMechIsolateExit(net->warmupMechIso, main::settings());
                 net->warmupCompleteTimer = kWarmupCompleteHold;
                 if (antiCrutchCurrentFlags().playCue)
                 {
@@ -1225,6 +1230,7 @@ namespace extra {
         {
             return;
         }
+        warmupMechIsolateEnter(s_net->warmupMechIso, main::settings());
         warmupStartPreset(s_net->warmup, presetId);
         s_net->warmupCompleteTimer = 0u;
         s_net->ledgeRecentFrames = 0u;
@@ -1246,6 +1252,7 @@ namespace extra {
         warmupSkipStage(s_net->warmup);
         if (s_net->warmup.playlistFinishedThisFrame != 0u)
         {
+            warmupMechIsolateExit(s_net->warmupMechIso, main::settings());
             s_net->warmupCompleteTimer = kWarmupCompleteHold;
         }
 #if TM_TEST_TELEMETRY
@@ -1259,6 +1266,7 @@ namespace extra {
         {
             return;
         }
+        warmupMechIsolateExit(s_net->warmupMechIso, main::settings());
         warmupReset(s_net->warmup);
         s_net->warmupCompleteTimer = 0u;
 #if TM_TEST_TELEMETRY
@@ -1293,6 +1301,7 @@ namespace extra {
         }
         else if (s_net->warmup.playlistFinishedThisFrame != 0u)
         {
+            warmupMechIsolateExit(s_net->warmupMechIso, main::settings());
             s_net->warmupCompleteTimer = kWarmupCompleteHold;
             if (antiCrutchCurrentFlags().playCue)
             {

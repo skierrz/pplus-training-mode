@@ -57,18 +57,23 @@ namespace storage {
         TM_SESSION(cpu.options.control),
         TM_SESSION(cpu.options.intangible),
         TM_SESSION(comboTrainer.enabled),
-        // Recording: everything from HMN Mode on (Random Percent is kept).
+        // Recording: everything from HMN Mode up to Respawn Auto-Drop
+        // (Random Percent, Respawn Auto-Drop, and Savestate RNG persist to SD).
         {offsetof(Settings, recording.hmnMode),
-         offsetof(main::RecordingSettings, reserved) - offsetof(main::RecordingSettings, hmnMode)},
+         offsetof(main::RecordingSettings, respawnAutoDrop) - offsetof(main::RecordingSettings, hmnMode)},
+        // Fighter sandbox overrides: session-only so RNG/mechanics/item locks never carry across boots.
+        TM_SESSION(characterRng),
+        TM_SESSION(fighterMechanics),
+        TM_SESSION(fighterKits),
     };
 #undef TM_SESSION
     enum { kSessionCount = sizeof(kSessionOnly) / sizeof(kSessionOnly[0]) };
-    TM_STATIC_ASSERT(kSessionCount == 16, tm_v1_session_count_match);
+    TM_STATIC_ASSERT(kSessionCount == 19, tm_v1_session_count_match);
 
     // Single 32-byte aligned file buffer used for builds, writes, and holding
-    // the newest loaded file, with 64-byte tail for v1 session preservation
+    // the newest loaded file, with 256-byte tail for v1 session preservation
     // (allocated in Heaps::Network on console).
-    enum { kV1SessionCap = 64 };
+    enum { kV1SessionCap = 256 };
     static State* s_state = NULL;
     static DualSlotFile s_driver;
     static u8* s_file = NULL;
@@ -132,7 +137,9 @@ namespace storage {
             + sizeof(((Settings*)0)->cpu.lockPercent) + sizeof(((Settings*)0)->cpu.options.control)
             + sizeof(((Settings*)0)->cpu.options.intangible)
             + sizeof(((Settings*)0)->comboTrainer.enabled)
-            + (offsetof(main::RecordingSettings, reserved) - offsetof(main::RecordingSettings, hmnMode))
+            + (offsetof(main::RecordingSettings, respawnAutoDrop) - offsetof(main::RecordingSettings, hmnMode))
+            + sizeof(((Settings*)0)->characterRng) + sizeof(((Settings*)0)->fighterMechanics)
+            + sizeof(((Settings*)0)->fighterKits)
     };
     TM_STATIC_ASSERT(kV1SessionBytes <= kV1SessionCap, tm_v1_session_buf_fits);
 

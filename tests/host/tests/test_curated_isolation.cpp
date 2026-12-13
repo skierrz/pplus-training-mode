@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "extra/curated_isolation.cpp"
+#include "extra/curated_menu.h"
 #include "extra/scenario_presets_core.h"
 #include "host/card.h"
 #include "host/fakes.h"
@@ -258,7 +259,8 @@ TEST(curated_isolation, runtime_bridge_sd_round_trip_blocks_clobber_and_persists
     pumpStorage(6);
     REQUIRE(host::card::has("settings-b.bin"));
 
-    // Reboot from SD: Home Lab visuals/stage/RNG/mechanics are intact; Tier-1 prefs persisted.
+    // Reboot from SD: Home Lab persisted visuals/stage are intact, Tier-1 prefs persisted,
+    // and session-only RNG/mechanics/kits return cleanly to defaults.
     extra::curatedIsolationExitRuntime();
     CHECK(!extra::curatedIsolationIsActive());
     main::setExtraHooks(NULL);
@@ -268,8 +270,8 @@ TEST(curated_isolation, runtime_bridge_sd_round_trip_blocks_clobber_and_persists
     CHECK_EQ(display::kWhoBoth, static_cast<int>(reloaded.display.hitboxes));
     CHECK_EQ(main::kActionLogP1, static_cast<int>(reloaded.general.actionLog));
     CHECK_EQ(2, static_cast<int>(reloaded.stageOptions.hazards));
-    CHECK_EQ(1, static_cast<int>(reloaded.fighterMechanics.peachFloat));
-    CHECK_EQ(main::kTurnipStitchFace, static_cast<int>(reloaded.characterRng.peachTurnip));
+    CHECK_EQ(0, static_cast<int>(reloaded.fighterMechanics.peachFloat));
+    CHECK_EQ(main::kTurnipDefault, static_cast<int>(reloaded.characterRng.peachTurnip));
     CHECK_EQ(main::kTechInvisCpu, static_cast<int>(reloaded.techInvis.mode));
     CHECK_EQ(main::kMenuAccentCrimson, static_cast<int>(reloaded.osd.menuAccent));
     CHECK_EQ(main::kColorblindProtan, static_cast<int>(reloaded.osd.colorblindMode));
@@ -339,7 +341,7 @@ TEST(curated_isolation, detach_order_and_scenario_layering_flush_clean_home_lab)
     CHECK_EQ(cpu::kTdiOutwards, static_cast<int>(reloaded.cpu.options.tdi));
     CHECK_EQ(55, static_cast<int>(reloaded.comboTrainer.fixedDamage));
     CHECK_EQ(0, static_cast<int>(reloaded.comboTrainer.fixPosition));
-    CHECK_EQ(1, static_cast<int>(reloaded.fighterMechanics.peachFloat));
+    CHECK_EQ(0, static_cast<int>(reloaded.fighterMechanics.peachFloat));
 
     storage::detach();
     host::card::reset();
@@ -493,4 +495,47 @@ TEST(curated_isolation, clears_cpu_tables_resets_di_vector_and_preserves_all_tie
     CHECK_EQ(static_cast<int>(main::kStudyAlways), static_cast<int>(live.comboTrainer.meterNumbers));
     CHECK_EQ(static_cast<int>(main::kStudyAlways), static_cast<int>(live.inputViewerOpts.moveFrameData));
     CHECK_EQ(static_cast<int>(main::kStudyAlways), static_cast<int>(live.inputViewerOpts.hitboxArrows));
+}
+
+TEST(curated_isolation, combo_lab_and_warmup_playlist_isolate_character_rng_mechanics_and_kits)
+{
+    // 1. Combo Lab no longer carries kCuratedAllowFighterMech -> RNG/mechanics/kits never leak in.
+    CHECK_EQ(0u, extra::curatedMenuIsolationAllow(extra::kCurModeComboLab, true) & extra::kCuratedAllowFighterMech);
+    main::Settings live;
+    populateDirtyHomeLab(live);
+    extra::CuratedIsolationState iso;
+    extra::curatedIsolationReset(iso);
+    extra::curatedIsolationEnter(iso, live, extra::curatedMenuIsolationAllow(extra::kCurModeComboLab, true));
+    CHECK_EQ(0, static_cast<int>(live.characterRng.peachTurnip));
+    CHECK_EQ(0, static_cast<int>(live.characterRng.luigiMisfire));
+    CHECK_EQ(0, static_cast<int>(live.fighterMechanics.peachFloat));
+    CHECK_EQ(main::kOlimarPullPoolAll, static_cast<int>(live.fighterMechanics.olimarPullAndWhistle));
+    CHECK_EQ(0, static_cast<int>(live.fighterKits.bowserFireball));
+    CHECK_EQ(0, static_cast<int>(live.fighterKits.startHoldingItem));
+    extra::curatedIsolationExit(iso, live);
+    CHECK_EQ(main::kTurnipStitchFace, static_cast<int>(live.characterRng.peachTurnip));
+    CHECK_EQ(1, static_cast<int>(live.fighterKits.startHoldingItem));
+
+    // 2. Warm-Up Playlist isolator clears RNG/mechanics/kits cleanly, stays idempotent on restart,
+    //    and restores General Lab's session-local overrides on exit.
+    extra::WarmupMechIsolator wIso;
+    memset(&wIso, 0, sizeof(wIso));
+    extra::warmupMechIsolateEnter(wIso, live);
+    CHECK_EQ(1u, static_cast<unsigned>(wIso.active));
+    CHECK_EQ(0, static_cast<int>(live.characterRng.peachTurnip));
+    CHECK_EQ(0, static_cast<int>(live.fighterMechanics.peachFloat));
+    CHECK_EQ(main::kOlimarPullPoolAll, static_cast<int>(live.fighterMechanics.olimarPullAndWhistle));
+    CHECK_EQ(0, static_cast<int>(live.fighterKits.startHoldingItem));
+
+    // Re-entering (switching preset mid-warmup) must NOT clobber the saved General Lab snapshot.
+    live.characterRng.gnwHammer = 9;
+    extra::warmupMechIsolateEnter(wIso, live);
+    CHECK_EQ(0, static_cast<int>(live.characterRng.gnwHammer));
+
+    extra::warmupMechIsolateExit(wIso, live);
+    CHECK_EQ(0u, static_cast<unsigned>(wIso.active));
+    CHECK_EQ(main::kTurnipStitchFace, static_cast<int>(live.characterRng.peachTurnip));
+    CHECK_EQ(0, static_cast<int>(live.characterRng.gnwHammer));
+    CHECK_EQ(1, static_cast<int>(live.fighterMechanics.peachFloat));
+    CHECK_EQ(1, static_cast<int>(live.fighterKits.startHoldingItem));
 }
