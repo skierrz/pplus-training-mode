@@ -1,10 +1,19 @@
+#define TM_DEFINE_LEDGEDASH_CORE 1
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
 #include "main/ui/ledgedash_hud.h"
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
 #include <cstdio>
 
 #ifdef TM_MODULE_EXTRA
+#include "extra/drill_core_engines.h"
 #include "extra/hud_draw.h"
 #include "extra/net_alloc.h"
+#include "main/ui/osd.h"
 #endif
 #include "main/game/freeze.h"
 #include "main/game/techniques.h"
@@ -19,14 +28,11 @@
 #include "main/ui/style.h"
 #include "shared/game/scene.h"
 
-// Minimal neutral Ledgedash HUD: displays a per-frame bar for the last
-// ledgedash (kept for 300 frames), a standardized top summary strip (GALINT,
-// hang frames, and airdodge angle), and a compact 1-line color legend.
 namespace tm {
 namespace ui {
     using main::settings;
 
-    enum { kLifetime = 240, kFadeInFrames = 2, kFadeOutFrames = 20, kMaxCells = 64, kFixedCells = 50 };
+    enum { kLifetime = 240, kFadeInFrames = 2, kFadeOutFrames = 20 };
 
     static u8 s_seenDismissGen = 0;
     static s32 s_dismissedDone = game::kNoFrame;
@@ -50,32 +56,6 @@ namespace ui {
         }
     }
 
-    // Maps Ledgedash cell types to unified Layer 2 ActionStateColor tokens.
-    static const u8 kCellStates[game::kCellTypes] = {
-        kStateColorLedge,      // ledge
-        kStateColorDrop,       // fall / drop
-        kStateColorActionable, // jump
-        kStateColorDodge,      // airdodge
-        kStateColorLag,        // landing (flat matte dead ash-slate)
-        kStateColorStrike,     // attack
-        kStateColorLag,        // other
-        kStateColorGalint      // GALINT (ice-aqua)
-    };
-
-#ifndef TM_MODULE_EXTRA
-#ifdef __MWERKS__
-#pragma dont_inline on
-#endif
-    static void drawOutlined(float x, float y, const char* s, gfx::Rgba col, gfx::Rgba outCol, float sx, float sy,
-                             float xs)
-    {
-        gfx::textOutlined(x, y, s, col, outCol, sx, sy, xs, 1.0f);
-    }
-#ifdef __MWERKS__
-#pragma dont_inline reset
-#endif
-#endif
-
     void ledgedashHudSyncDismiss()
     {
         u8 gen = menuScratch()[kLedgeDismissScratchOffset];
@@ -91,8 +71,42 @@ namespace ui {
         }
     }
 
+#ifdef TM_MODULE_EXTRA
+    static const extra::LedgeCoreState* activeFrozenLedgeState()
+    {
+        if (!game::frozen())
+        {
+            return NULL;
+        }
+        for (int i = 0; i < game::kMaxTracked; i++)
+        {
+            const game::Tracked* t = game::tracked(i);
+            if (t != NULL && !t->partner && !t->cpu)
+            {
+                const extra::LedgeCoreState* st = extra::coreDrillLedgeState(i);
+                if (st != NULL && st->phase != extra::kLedgePhaseOff && st->cellCount > 0u)
+                {
+                    return st;
+                }
+                break;
+            }
+        }
+        return NULL;
+    }
+#endif
+
     bool ledgedashHudVisible()
     {
+        if (!settings().general.ledgeHud)
+        {
+            return false;
+        }
+#ifdef TM_MODULE_EXTRA
+        if (activeFrozenLedgeState() != NULL)
+        {
+            return true;
+        }
+#endif
         const game::Ledgedash* lp = game::lastLedgedash();
         if (lp == NULL)
         {
@@ -118,328 +132,322 @@ namespace ui {
             return false;
         }
         s32 now = game::trackerFrame();
-        return settings().general.ledgeHud && l.done != game::kNoFrame && now >= l.done
-               && now - l.done < kLifetime && l.count > 0;
+        return l.done != game::kNoFrame && now >= l.done && now - l.done < kLifetime && l.count > 0;
     }
 
     int ledgedashCells()
     {
-        return kFixedCells;
+        return kLedgeHudCells;
     }
 
-    void drawLedgedashHud()
+    static inline float lhI2f(int v)
     {
-        const game::Ledgedash* lp = game::lastLedgedash();
-        if (lp == NULL)
+#ifdef TM_MODULE_EXTRA
+        return extra::i2f(v);
+#else
+        return static_cast<float>(v);
+#endif
+    }
+
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static gfx::Rgba ledgeResultColor(u8 resultGrade, u8 cbMode)
+    {
+        if (resultGrade == kLedgeGradeGood)
+        {
+            return ledgedashCellColor(kLedgeTokGalint, cbMode);
+        }
+        if (resultGrade == kLedgeGradeWarn)
+        {
+            return gradeColor(kGradeOkay, cbMode);
+        }
+        if (resultGrade == kLedgeGradeBad)
+        {
+            return gradeColor(kGradeBad, cbMode);
+        }
+        return 0xDCDCDCFFu;
+    }
+
+    static void formatLedgeSummary(const LedgeHudView& v, char out[4][20])
+    {
+        const char* f0 = v.dropFrame > 0 ? "f%d" : "--";
+        snprintf(out[0], 20, f0, static_cast<int>(v.dropFrame));
+        const char* f1 = v.airFrames > 0 ? (v.hasFastfall != 0 ? "%df FF" : "%df") : "--";
+        snprintf(out[1], 20, f1, static_cast<int>(v.airFrames));
+        const char* f2 = v.landFrames > 0 ? "%df" : "--";
+        snprintf(out[2], 20, f2, static_cast<int>(v.landFrames));
+
+        const char* f3 = "%df Vuln";
+        int a3 = static_cast<int>(v.galint);
+        if (v.liveStep != 0)
+        {
+            f3 = "Step %02d / 31";
+            a3 = static_cast<int>(v.liveStep);
+        }
+        else if (v.specialOutcome == kLedgeSpecialSdFastfall) { f3 = "SD (FF)"; }
+        else if (v.specialOutcome == kLedgeSpecialSd) { f3 = "SD"; }
+        else if (v.specialOutcome == kLedgeSpecialTourneyWinner) { f3 = "Tourney W."; }
+        else if (v.noXlu != 0)
+        {
+            f3 = v.grabCount > 5 ? "No XLU %d/5" : "No XLU";
+            a3 = static_cast<int>(v.grabCount);
+        }
+        else if (v.galint > 0)
+        {
+            f3 = "+%df GALINT";
+        }
+        snprintf(out[3], 20, f3, a3);
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
+#ifdef TM_MODULE_EXTRA
+#pragma force_active on
+#endif
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    void drawLedgedashBar31(const LedgeHudView& v, bool wide, float alpha, u8 cbMode)
+    {
+        const float xs = layout::xsOf(wide);
+        const layout::Box bar = layout::ledgedashBarBox(wide);
+#ifdef TM_MODULE_EXTRA
+        alpha *= osd::fighterOcclusionAlpha(bar.x0, bar.y0, bar.x1, bar.y1 + 17.0f);
+#endif
+        if (alpha <= 0.01f)
         {
             return;
         }
-        const game::Ledgedash& l = *lp;
-        const main::GeneralSettings& g = settings().general;
-        int galint = !l.noXlu && l.galint > 0 ? l.galint : 0;
-        int max = ledgedashCells();
-        int frames = l.count;
-        int first = 0;
-        if (frames + galint > max)
+        const float bw = bar.x1 - bar.x0;
+        const float bh = bar.y1 - bar.y0;
+        const float borderX = 2.0f * xs;
+        const float borderY = 2.0f;
+        const float padX = 2.0f * xs;
+        const float padY = 2.0f;
+        const float gap = wide ? (2.0f * xs) : 1.0f;
+        const float cellW = wide ? (12.0f * xs) : 10.0f;
+        const float cellH = bh - 2.0f * (borderY + padY);
+        const float innerX = bar.x0 + borderX + padX;
+        const float innerY = bar.y0 + borderY + padY;
+
+        // Pass 1: Frameless open-sky 2px 16:9-compensated obsidian border + smoked trough + 31 cells.
+#ifdef TM_MODULE_EXTRA
+        extra::drawTroughFrame(bar.x0, bar.y0, bw, bh, borderX, borderY, alpha);
+#else
+        const gfx::Rgba edgeCol = style::scaleAlpha(0x080808FFu, alpha);
+        const gfx::Rgba troughCol = style::scaleAlpha(style::kHudTroughBg, alpha);
+        gfx::fillRect(bar.x0, bar.y0, bw, borderY, edgeCol);
+        gfx::fillRect(bar.x0, bar.y1 - borderY, bw, borderY, edgeCol);
+        gfx::fillRect(bar.x0, bar.y0 + borderY, borderX, bh - 2.0f * borderY, edgeCol);
+        gfx::fillRect(bar.x1 - borderX, bar.y0 + borderY, borderX, bh - 2.0f * borderY, edgeCol);
+        gfx::fillRect(bar.x0 + borderX, bar.y0 + borderY, bw - 2.0f * borderX, bh - 2.0f * borderY, troughCol);
+#endif
+
+        const float pitch = cellW + gap;
+        for (int k = 0; k < kLedgeHudCells; k++)
         {
-            // Keep the end of the ledgedash: the oldest cells (on the ledge) go.
-            int over = frames + galint - max;
-            first = over < frames ? over : frames;
-            frames -= first;
-            if (frames + galint > max)
-            {
-                galint = max - frames;
-            }
+            u8 tok = v.hasData != 0 ? v.cells[k] : static_cast<u8>(kLedgeTokEmpty);
+            gfx::Rgba col = style::scaleAlpha(ledgedashCellColor(tok, cbMode), alpha);
+            gfx::fillRect(innerX + lhI2f(k) * pitch, innerY, cellW, cellH, col);
         }
-        int n = frames + galint;
-        if (n <= 0)
+
+        if (v.hasData == 0)
         {
             return;
         }
-        s32 now = game::trackerFrame();
-        s32 age = now - l.done;
-        float alpha = 1.0f;
-        if (!game::frozen())
+
+        // Pass 2: Frameless open-sky Block-Centered 4-run summary directly beneath the bar.
+        char valBuf[4][20];
+        formatLedgeSummary(v, valBuf);
+        static const char* const kKeys[4] = {"Drop", "Air", "Land", NULL};
+
+        const float keyCap = 8.0f;
+        const float valCap = 9.0f;
+        const float keySc = style::scaleForCap(keyCap);
+        const float valSc = style::scaleForCap(valCap);
+        const float kvGap = (wide ? 4.0f : 3.0f) * xs;
+        const float minGap = wide ? (8.0f * xs) : 6.0f;
+        const float leftEdge = bar.x0 + xs;
+        const float rightEdge = bar.x1 - 2.0f * xs;
+        const float availW = rightEdge - leftEdge;
+
+        float keyW[4], slotW[4];
+        float totalW = 0.0f;
+        for (int i = 0; i < 4; i++)
         {
-            if (age < kFadeInFrames)
-            {
-#ifdef TM_MODULE_EXTRA
-                alpha = style::easeOutCubic(extra::i2f(age + 1) / static_cast<float>(kFadeInFrames));
-#else
-                alpha = style::easeOutCubic(static_cast<float>(age + 1) / static_cast<float>(kFadeInFrames));
-#endif
-            }
-            else if (age >= kLifetime - kFadeOutFrames)
-            {
-                s32 rem = kLifetime - age;
-                if (rem <= 0)
-                {
-                    return;
-                }
-#ifdef TM_MODULE_EXTRA
-                float u = extra::i2f(rem) / static_cast<float>(kFadeOutFrames + 1);
-#else
-                float u = static_cast<float>(rem) / static_cast<float>(kFadeOutFrames + 1);
-#endif
-                alpha = u * (0.4f + 0.6f * u);
-            }
+            keyW[i] = kKeys[i] != NULL ? gfx::textWidth(kKeys[i], keySc) : 0.0f;
+            float vw = gfx::textWidth(valBuf[i], valSc);
+            slotW[i] = (keyW[i] > 0.0f ? (keyW[i] + kvGap) : 0.0f) + vw;
+            totalW += slotW[i];
         }
-        bool wide = gfx::widescreen();
-        u8 cbMode = activeColorblindMode();
-#ifdef TM_MODULE_EXTRA
-        gfx::Rgba cells[kMaxCells];
-        for (int k = 0; k < n; k++)
+        float fit = 1.0f;
+        float needAll = totalW + 3.0f * minGap;
+        if (needAll > availW && needAll > 0.0f)
         {
-            u8 type = static_cast<u8>(k < frames ? l.cells[first + k] : game::kCellGalint);
-            u8 stCol = type < game::kCellTypes ? kCellStates[type] : static_cast<u8>(kStateColorLag);
-            cells[k] = stateColor(stCol, cbMode);
-        }
-        int ptrCell = frames < n ? frames : (n - 1);
-        const bool showLegend = g.ledgePanel != 0 && (game::frozen() || g.frameAdvance != 0);
-        extra::TimingLegendItem leg[6];
-        char capBuf[20];
-        if (showLegend)
-        {
-            static const char kLegNames[] = "Ledge\0Drop\0Jump\0Dodge\0Land\0GALINT";
-            static const u8 kLegCells[6] = {
-                game::kCellLedge, game::kCellFall, game::kCellJump,
-                game::kCellAirdodge, game::kCellLanding, game::kCellGalint
-            };
-            const char* p = kLegNames;
-            for (int i = 0; i < 6; i++)
+            fit = availW / needAll;
+            for (int i = 0; i < 4; i++)
             {
-                leg[i].swatch = stateColor(kCellStates[kLegCells[i]], cbMode);
-                leg[i].label = p;
-                while (*p++ != '\0') {}
+                keyW[i] *= fit;
+                slotW[i] *= fit;
             }
         }
-        else if (l.noXlu)
+
+        float desiredCx[4];
+        for (int i = 0; i < 4; i++)
         {
-            if (l.grabCount > 5) snprintf(capBuf, sizeof(capBuf), "LIMIT %d/5", l.grabCount);
-            else snprintf(capBuf, sizeof(capBuf), "NO GALINT");
-        }
-        else if (l.galint > 0)
-        {
-            snprintf(capBuf, sizeof(capBuf), "GALINT +%df", l.galint);
-        }
-        else
-        {
-            snprintf(capBuf, sizeof(capBuf), "NO GALINT");
-        }
-        extra::drawTimingBar(cells, n, ptrCell, showLegend ? leg : NULL, showLegend ? 6 : 0,
-                             showLegend ? NULL : capBuf, wide, NULL, NULL, NULL, alpha);
-        if (g.ledgePanel)
-        {
-            char galintBuf[20];
-            char ledgeBuf[16];
-            char angleBuf[20];
-            gfx::Rgba galintCol = gradeColor(kGradeBad, cbMode);
-            if (l.noXlu)
+            if (v.runMax[i] >= 0)
             {
-                galintCol = gradeColor(kGradeOkay, cbMode);
-                if (l.grabCount > 5)
-                {
-                    snprintf(galintBuf, sizeof(galintBuf), "None (%d/5)", l.grabCount);
-                }
-                else
-                {
-                    snprintf(galintBuf, sizeof(galintBuf), "None");
-                }
+                float mid = (lhI2f(v.runMin[i] + v.runMax[i]) + 1.0f) * 0.5f;
+                desiredCx[i] = innerX + mid * pitch - gap * 0.5f;
+            }
+            else if (i == 3)
+            {
+                desiredCx[i] = rightEdge - slotW[i] * 0.5f;
             }
             else
             {
-                galintCol = gradeColor(l.galint > 0 ? kGradeGood : kGradeBad, cbMode);
-                snprintf(galintBuf, sizeof(galintBuf), l.galint > 0 ? "+%df" : "%df", l.galint);
+                desiredCx[i] = bar.x0 + (lhI2f(i) + 0.5f) * (bw * 0.25f);
             }
-            snprintf(ledgeBuf, sizeof(ledgeBuf), "%df", l.ledgeFrames);
+        }
+
+        float cx[4];
+        relaxLedgeSlotCenters(desiredCx, slotW, 4, leftEdge, rightEdge, minGap * fit, cx);
+
+        const gfx::Rgba resCol = ledgeResultColor(v.resultGrade, cbMode);
+        const float valTop = bar.y1 + 4.0f;
+        const float keyY = style::textYForCap(valTop + (valCap - keyCap), keySc);
+        const float valY = style::textYForCap(valTop, valSc);
+
+        for (int i = 0; i < 4; i++)
+        {
+            float sx0 = style::snapPx(cx[i] - slotW[i] * 0.5f);
+            if (kKeys[i] != NULL)
+            {
+#ifdef TM_MODULE_EXTRA
+                extra::drawOutlinedText(sx0, keyY, kKeys[i], 0xDCDCDCFFu, keySc * fit, keySc, alpha);
+#else
+                gfx::textOutlined(sx0, keyY, kKeys[i], style::scaleAlpha(0xDCDCDCFFu, alpha),
+                                  style::scaleAlpha(style::kHudOutlineEdge, alpha), keySc * fit, keySc, xs, 1.0f);
+#endif
+                sx0 = style::snapPx(sx0 + keyW[i] + kvGap * fit);
+            }
+            gfx::Rgba vc = (i == 3) ? resCol : 0xFFFFFFFFu;
+#ifdef TM_MODULE_EXTRA
+            extra::drawOutlinedText(sx0, valY, valBuf[i], vc, valSc * fit, valSc, alpha);
+#else
+            gfx::textOutlined(sx0, valY, valBuf[i], style::scaleAlpha(vc, alpha),
+                              style::scaleAlpha(style::kHudOutlineEdge, alpha), valSc * fit, valSc, xs, 1.0f);
+#endif
+        }
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+#ifdef TM_MODULE_EXTRA
+#pragma force_active reset
+#endif
+
+    void drawLedgedashHud()
+    {
+        const main::GeneralSettings& g = settings().general;
+        if (!g.ledgeHud)
+        {
+            return;
+        }
+        bool wide = gfx::widescreen();
+        u8 cbMode = activeColorblindMode();
+
+        LedgeHudInput in;
+        memset(&in, 0, sizeof(in));
+        float alpha = 1.0f;
+        const game::Ledgedash* lp = game::lastLedgedash();
+
+#ifdef TM_MODULE_EXTRA
+        const extra::LedgeCoreState* liveSt = activeFrozenLedgeState();
+        if (liveSt != NULL)
+        {
+            in.rawCells = liveSt->cells;
+            in.rawCount = static_cast<int>(liveSt->cellCount);
+            in.ledgeFrames = liveSt->waitFrames;
+            in.noXlu = liveSt->hangXlu == 0 ? 1 : 0;
+            in.grabCount = liveSt->grabCount;
+            in.hasFastfall = (liveSt->failFlags & extra::kLedgeFailFastfallDrop) != 0 ? 1 : 0;
+            in.liveStep = liveSt->cellCount > kLedgeHudCells ? static_cast<u8>(kLedgeHudCells)
+                                                             : static_cast<u8>(liveSt->cellCount);
+        }
+        else
+#endif
+        {
+            if (lp == NULL || lp->count == 0)
+            {
+                return;
+            }
+            const game::Ledgedash& l = *lp;
+            s32 now = game::trackerFrame();
+            s32 age = now - l.done;
+            if (!game::frozen())
+            {
+                if (age < kFadeInFrames)
+                {
+                    alpha = style::easeOutCubic(lhI2f(age + 1) / static_cast<float>(kFadeInFrames));
+                }
+                else if (age >= kLifetime - kFadeOutFrames)
+                {
+                    s32 rem = kLifetime - age;
+                    if (rem <= 0)
+                    {
+                        return;
+                    }
+                    float u = lhI2f(rem) / static_cast<float>(kFadeOutFrames + 1);
+                    alpha = u * (0.4f + 0.6f * u);
+                }
+            }
+            in.rawCells = l.cells;
+            in.rawCount = l.count;
+            in.galint = l.galint;
+            in.ledgeFrames = l.ledgeFrames;
+            in.noXlu = l.noXlu;
+            in.grabCount = l.grabCount;
+        }
+
+        LedgeHudView view;
+        buildLedgeHudView(in, view);
+        drawLedgedashBar31(view, wide, alpha, cbMode);
+
+        if (g.ledgePanel && lp != NULL && in.liveStep == 0)
+        {
+            const game::Ledgedash& l = *lp;
+            char galintBuf[20];
+            char ledgeBuf[16];
+            char angleBuf[20];
+            gfx::Rgba galintCol = ledgeResultColor(view.resultGrade, cbMode);
+            const char* gf = l.noXlu ? (l.grabCount > 5 ? "None (%d/5)" : "None") : (l.galint > 0 ? "+%df" : "%df");
+            snprintf(galintBuf, sizeof(galintBuf), gf, l.noXlu ? static_cast<int>(l.grabCount) : static_cast<int>(l.galint));
+            snprintf(ledgeBuf, sizeof(ledgeBuf), view.hasFastfall != 0 ? "%df (FF)" : "%df", l.ledgeFrames);
             if (l.hasAngle)
             {
                 snprintf(angleBuf, sizeof(angleBuf), "%.1f deg", l.angle);
             }
             else
             {
-                snprintf(angleBuf, sizeof(angleBuf), "--");
+                angleBuf[0] = '-';
+                angleBuf[1] = '-';
+                angleBuf[2] = '\0';
             }
+#ifdef TM_MODULE_EXTRA
             extra::StatPlateRow rows[3] = {
                 {"GALINT", galintBuf, galintCol},
                 {"On Ledge", ledgeBuf, style::kHudTextValue},
                 {"Angle", angleBuf, style::kHudTextValue}
             };
             extra::drawStatPlate(rows, 3, extra::hudViewerColumnBottom(wide), wide, alpha);
-        }
 #else
-        float xs = layout::xsOf(wide);
-        layout::Box bar = layout::frameBarBox(n, wide);
-        float barW = bar.x1 - bar.x0;
-        float barH = bar.y1 - bar.y0;
-        float barCx = (bar.x0 + bar.x1) * 0.5f;
-        gfx::Rgba troughCol = style::scaleAlpha(style::kHudTroughBg, alpha);
-        gfx::Rgba outCol = style::scaleAlpha(style::kHudOutlineEdge, alpha);
-        gfx::Rgba primCol = style::scaleAlpha(style::kHudTextPrimary, alpha);
-        gfx::Rgba sheenCol = style::scaleAlpha(style::kHudCellSheen, alpha);
-
-        // Zone 1: 6-swatch legend only during Frame Advance; crisp GALINT token during live 60 fps play.
-        if (g.ledgePanel && (game::frozen() || g.frameAdvance != 0))
-        {
-            static const char* const kLegNames[6] = {"Ledge", "Drop", "Jump", "Dodge", "Land", "GALINT"};
-            static const u8 kLegCells[6] = {
-                game::kCellLedge, game::kCellFall, game::kCellJump,
-                game::kCellAirdodge, game::kCellLanding, game::kCellGalint
-            };
-            float lScale = style::scaleForCap(layout::kKeyCap);
-            float swW = layout::kKeySwatch * xs;
-            float swGap = 3.5f * xs;
-            float itemGap = 7.0f * xs;
-            float lWidths[6];
-            float totalW = 0.0f;
-            for (int i = 0; i < 6; i++)
-            {
-                lWidths[i] = gfx::textWidth(kLegNames[i], lScale);
-                totalW += swW + swGap + lWidths[i] + (i < 5 ? itemGap : 0.0f);
-            }
-            layout::Box hdrBox = layout::ledgeHeaderBox(wide);
-            float availW = (hdrBox.x1 - hdrBox.x0) - 4.0f * xs;
-            float sx = (totalW > availW && totalW > 0.0f) ? (lScale * availW / totalW) : lScale;
-            float drawTotalW = totalW > availW ? availW : totalW;
-            float lx0 = barCx - drawTotalW * 0.5f;
-            if (lx0 + drawTotalW > hdrBox.x1 - 2.0f * xs)
-            {
-                lx0 = hdrBox.x1 - 2.0f * xs - drawTotalW;
-            }
-            if (lx0 < hdrBox.x0 + 2.0f * xs)
-            {
-                lx0 = hdrBox.x0 + 2.0f * xs;
-            }
-            float ratio = lScale > 0.0f ? (sx / lScale) : 1.0f;
-            float swY = layout::kKeyLabelTop + (layout::kKeyCap - layout::kKeySwatch) * 0.5f;
-            float curX = lx0;
-            for (int i = 0; i < 6; i++)
-            {
-                gfx::fillRect(curX - 1.0f * xs, swY - 1.0f, swW + 2.0f * xs, layout::kKeySwatch + 2.0f, troughCol);
-                gfx::fillRect(curX, swY, swW, layout::kKeySwatch,
-                              style::scaleAlpha(stateColor(kCellStates[kLegCells[i]], cbMode), alpha));
-                curX += (swW + swGap + lWidths[i] + itemGap) * ratio;
-            }
-            curX = lx0;
-            float ly = style::textYForCap(layout::kKeyLabelTop, lScale);
-            for (int i = 0; i < 6; i++)
-            {
-                float tx = curX + (swW + swGap) * ratio;
-                drawOutlined(tx, ly, kLegNames[i], primCol, outCol, sx, lScale, xs);
-                curX += (swW + swGap + lWidths[i] + itemGap) * ratio;
-            }
-        }
-        else
-        {
-            char capBuf[20];
-            if (l.noXlu)
-            {
-                if (l.grabCount > 5) snprintf(capBuf, sizeof(capBuf), "LIMIT %d/5", l.grabCount);
-                else snprintf(capBuf, sizeof(capBuf), "NO GALINT");
-            }
-            else if (l.galint > 0)
-            {
-                snprintf(capBuf, sizeof(capBuf), "GALINT +%df", l.galint);
-            }
-            else
-            {
-                snprintf(capBuf, sizeof(capBuf), "NO GALINT");
-            }
-            float cScale = style::scaleForCap(layout::kKeyCap);
-            float cw = gfx::textWidth(capBuf, cScale);
-            layout::Box hdrBox = layout::ledgeHeaderBox(wide);
-            float availW = (hdrBox.x1 - hdrBox.x0) - 4.0f * xs;
-            float sx = (cw > availW && cw > 0.0f) ? (cScale * availW / cw) : cScale;
-            float drawW = cw > availW ? availW : cw;
-            float cx = barCx - drawW * 0.5f;
-            if (cx + drawW > hdrBox.x1 - 2.0f * xs) cx = hdrBox.x1 - 2.0f * xs - drawW;
-            if (cx < hdrBox.x0 + 2.0f * xs) cx = hdrBox.x0 + 2.0f * xs;
-            float cy = style::textYForCap(layout::kKeyLabelTop, cScale);
-            drawOutlined(cx, cy, capBuf, primCol, outCol, sx, cScale, xs);
-        }
-
-        // Unified square-pixel chronological frame cells in a matte dark trough.
-        gfx::fillRect(bar.x0, bar.y0, barW, barH, troughCol);
-        float innerPadX = 2.0f * xs;
-        float gap = layout::kCellGap * xs;
-        float cellW = (barW - 2.0f * innerPadX - (n - 1) * gap) / n;
-        if (cellW < 3.0f * xs)
-        {
-            gap = 1.0f * xs;
-            cellW = (barW - 2.0f * innerPadX - (n - 1) * gap) / n;
-            if (cellW < 1.2f)
-            {
-                cellW = 1.2f;
-            }
-        }
-        float cellH = barH - 4.0f;
-        for (int k = 0; k < n; k++)
-        {
-            u8 type = static_cast<u8>(k < frames ? l.cells[first + k] : game::kCellGalint);
-            u8 stCol = type < game::kCellTypes ? kCellStates[type] : static_cast<u8>(kStateColorLag);
-            gfx::Rgba col = style::scaleAlpha(stateColor(stCol, cbMode), alpha);
-            float cx = bar.x0 + innerPadX + k * (cellW + gap);
-            gfx::fillRect(cx, bar.y0 + 2.0f, cellW, cellH, col);
-        }
-
-        // Bold black-outlined white upward pointer arrow (^) at first actionable frame.
-        {
-            int ptrCell = frames < n ? frames : (n - 1);
-            float halfBase = 4.4f * xs;
-            float outPad = 1.4f * xs;
-            float px = bar.x0 + innerPadX + ptrCell * (cellW + gap) + cellW * 0.5f;
-            if (px - halfBase - outPad < bar.x0)
-            {
-                px = bar.x0 + halfBase + outPad;
-            }
-            if (px + halfBase + outPad > bar.x1)
-            {
-                px = bar.x1 - halfBase - outPad;
-            }
-            float tipY = bar.y1 + 1.5f;
-            float baseY = bar.y1 + 7.5f;
-            gfx::fillTri(px, tipY - 0.5f, px - halfBase - outPad, baseY + 1.0f, px + halfBase + outPad,
-                         baseY + 1.0f, style::scaleAlpha(style::kHudOutlineHeavy, alpha));
-            gfx::fillTri(px, tipY, px - halfBase, baseY, px + halfBase, baseY,
-                         style::scaleAlpha(style::kLabWhiteText, alpha));
-        }
-
-        // Zone 2: Quiet borderless translucent plate on right margin under Option A GC controller.
-        if (g.ledgePanel)
-        {
-            char galintBuf[20];
-            char ledgeBuf[16];
-            char angleBuf[20];
-            gfx::Rgba galintCol = gradeColor(kGradeBad, cbMode);
-            if (l.noXlu)
-            {
-                galintCol = gradeColor(kGradeOkay, cbMode);
-                if (l.grabCount > 5)
-                {
-                    snprintf(galintBuf, sizeof(galintBuf), "None (%d/5)", l.grabCount);
-                }
-                else
-                {
-                    snprintf(galintBuf, sizeof(galintBuf), "None");
-                }
-            }
-            else
-            {
-                galintCol = gradeColor(l.galint > 0 ? kGradeGood : kGradeBad, cbMode);
-                snprintf(galintBuf, sizeof(galintBuf), l.galint > 0 ? "+%df" : "%df", l.galint);
-            }
-            snprintf(ledgeBuf, sizeof(ledgeBuf), "%df", l.ledgeFrames);
-            if (l.hasAngle)
-            {
-                snprintf(angleBuf, sizeof(angleBuf), "%.1f deg", l.angle);
-            }
-            else
-            {
-                snprintf(angleBuf, sizeof(angleBuf), "--");
-            }
-
+            float xs = layout::xsOf(wide);
             int vSlots = layout::inputViewerSlotCount(settings().display.inputViewer);
-            bool sidebar = game::trainingGameMode() && settings().display.hud != main::kMatchHudOff && ui::matchHudCounterShown();
+            bool sidebar = game::trainingGameMode() && settings().display.hud != main::kMatchHudOff
+                           && ui::matchHudCounterShown();
             float aboveBot = sidebar ? layout::trainingSidebarRoom(wide).y1 : 0.0f;
             float sbLeft = sidebar ? layout::trainingSidebarRoom(wide).x0 : 0.0f;
             if (vSlots > 0)
@@ -459,7 +467,6 @@ namespace ui {
             float ph = plate.y1 - plate.y0;
             float pcx = (plate.x0 + plate.x1) * 0.5f;
             float maxW = pw - 2.0f * style::kFibGap * xs;
-            // Pass 1: lean monochrome smoked plate + seam-centered neutral dividers batched before text pass.
             const float cellH = ph / 3.0f;
             gfx::fillRect(plate.x0, plate.y0, pw, ph, style::scaleAlpha(0x10101090u, alpha));
             gfx::Rgba divCol = style::scaleAlpha(style::kSmokedDivider, alpha);
@@ -468,8 +475,6 @@ namespace ui {
                 float seamY = plate.y0 + r * cellH;
                 gfx::fillRect(plate.x0 + 8.0f * xs, seamY - 1.0f, pw - 16.0f * xs, 2.0f, divCol);
             }
-
-            // Pass 2: crisp 1px drop-shadow labels and tabular values symmetrically centered in each cell.
             static const char* const kRowLabels[3] = {"GALINT", "On Ledge", "Angle"};
             const char* rowVals[3] = {galintBuf, ledgeBuf, angleBuf};
             const gfx::Rgba rowCols[3] = {galintCol, style::kHudTextValue, style::kHudTextValue};
@@ -488,9 +493,8 @@ namespace ui {
                 float lw = gfx::textWidth(kRowLabels[r], lblSc);
                 float lsx = (lw > maxW && lw > 0.0f) ? (lblSc * maxW / lw) : lblSc;
                 float lx = pcx - (lw > maxW ? maxW : lw) * 0.5f;
-                float ly = style::textYForCap(blockTop, lblSc);
-                gfx::textShadow(lx, ly, kRowLabels[r], lblCol, shCol, lsx, lblSc, xs, 1.0f);
-
+                gfx::textShadow(lx, style::textYForCap(blockTop, lblSc), kRowLabels[r], lblCol, shCol, lsx, lblSc, xs,
+                                1.0f);
                 float vw = gfx::textTabularWidth(rowVals[r], valSc);
                 float sx = (vw > maxW && vw > 0.0f) ? (valSc * maxW / vw) : valSc;
                 float vx = pcx - (vw > maxW ? maxW : vw) * 0.5f;
@@ -498,8 +502,8 @@ namespace ui {
                 gfx::textTabular(vx + xs, vy + 1.0f, rowVals[r], shCol, sx, valSc);
                 gfx::textTabular(vx, vy, rowVals[r], style::scaleAlpha(rowCols[r], alpha), sx, valSc);
             }
-        }
 #endif
+        }
     }
 }
 }

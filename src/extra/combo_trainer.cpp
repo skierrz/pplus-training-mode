@@ -662,8 +662,8 @@ namespace extra {
         }
     }
 
-    // Compact dark translucent DI stick circle (#0A0A0AB0) with crisp white vector and amber tip.
-    static void drawInlineDiCircle2d(float cx, float cy, float r, float xs, float dx, float dy)
+    // Compact dark translucent DI stick circle (#0A0A0AB0) with crisp white vector and CVD-safe tip.
+    static void drawInlineDiCircle2d(float cx, float cy, float r, float xs, float dx, float dy, u8 cbMode)
     {
         gfx::fillEllipse(cx, cy, (r + 1.0f) * xs, r + 1.0f, 0x080808E8u);
         gfx::fillEllipse(cx, cy, r * xs, r, 0x0A0A0AB0u);
@@ -674,7 +674,8 @@ namespace extra {
         gfx::vertex(tx, ty, 0xF4F4F4E8u);
         gfx::fillEllipse(cx, cy, 1.4f * xs, 1.4f, 0xCCCCCCFFu);
         gfx::fillEllipse(tx, ty, 2.5f * xs, 2.5f, 0x080808FFu);
-        gfx::fillEllipse(tx, ty, 1.6f * xs, 1.6f, 0xF59824FFu);
+        gfx::Rgba tipCol = cbMode == main::kColorblindOff ? 0xF59824FFu : ui::gradeColor(ui::kGradeOkay, cbMode);
+        gfx::fillEllipse(tx, ty, 1.6f * xs, 1.6f, tipCol);
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -842,7 +843,7 @@ namespace extra {
             {
                 float r = clampf(barH * 0.92f, 6.2f, 7.6f);
                 float diX = drawMain ? (x0 - r * xs - 4.5f * xs) : cx;
-                drawInlineDiCircle2d(diX, cy, r, xs, mv.diX, mv.diY);
+                drawInlineDiCircle2d(diX, cy, r, xs, mv.diX, mv.diY, cbMode);
             }
 
             if (usedCount < game::kMaxFighters)

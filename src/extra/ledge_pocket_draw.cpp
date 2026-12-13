@@ -16,6 +16,7 @@
 #include "main/gfx/draw.h"
 #include "main/lab.h"
 #include "main/settings.h"
+#include "main/ui/state_colors.h"
 #include "shared/game/mem.h"
 
 namespace tm {
@@ -149,16 +150,25 @@ namespace extra {
             }
         }
 
-        const gfx::Rgba kPocketTop = 0x22B8CC44u;
-        const gfx::Rgba kPocketBot = 0x0C485888u;
-        const gfx::Rgba kPocketEdge = 0x4CE6F0ECu;
+        const u8 cbMode = ui::activeColorblindMode();
+        static const gfx::Rgba kLedge3dEdge[main::kColorblindCount][4] = {
+            // {Pocket, P1, CPU, Reverse}
+            {0x4CE6F0ECu, 0x4CE688F0u, 0xFFB848F0u, 0xC89EFFECu}, // Off
+            {0xC4FFFFECu, 0x33C4FFF0u, 0xFFE044F0u, 0xE82A74ECu}, // Deuteran
+            {0xDCFFFFECu, 0x20C4FFF0u, 0xFFF05AF0u, 0xE07418ECu}, // Protan
+            {0xF4FAFFECu, 0x14E6DCF0u, 0xFF9EC8F0u, 0xF22E3EECu}  // Tritan
+        };
+        const gfx::Rgba* epal = kLedge3dEdge[ui::clampColorblindMode(cbMode)];
+        const gfx::Rgba kPocketEdge = epal[0];
+        const gfx::Rgba kPocketTop = cbMode == main::kColorblindOff ? 0x22B8CC44u : ((epal[0] & 0xFFFFFF00u) | 0x38u);
+        const gfx::Rgba kPocketBot = cbMode == main::kColorblindOff ? 0x0C485888u : ((epal[0] & 0xFFFFFF00u) | 0x64u);
         const gfx::Rgba kLipCol = 0xFFFFFFFFu;
-        const gfx::Rgba kHmnFill = 0x4CE68838u;
-        const gfx::Rgba kHmnEdge = 0x4CE688F0u;
-        const gfx::Rgba kCpuFill = 0xFFB84838u;
-        const gfx::Rgba kCpuEdge = 0xFFB848F0u;
-        const gfx::Rgba kRevFill = 0xB882FF38u;
-        const gfx::Rgba kRevEdge = 0xC89EFFECu;
+        const gfx::Rgba kHmnEdge = epal[1];
+        const gfx::Rgba kHmnFill = (epal[1] & 0xFFFFFF00u) | 0x38u;
+        const gfx::Rgba kCpuEdge = epal[2];
+        const gfx::Rgba kCpuFill = (epal[2] & 0xFFFFFF00u) | 0x38u;
+        const gfx::Rgba kRevEdge = epal[3];
+        const gfx::Rgba kRevFill = (epal[3] & 0xFFFFFF00u) | 0x38u;
 
         if (quadCount > 0)
         {

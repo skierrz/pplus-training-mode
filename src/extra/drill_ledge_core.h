@@ -58,7 +58,8 @@ namespace extra {
         kLedgeCellLanding = 4,
         kLedgeCellAttack = 5,
         kLedgeCellOther = 6,
-        kLedgeCellGalint = 7
+        kLedgeCellGalint = 7,
+        kLedgeCellFastfall = 8
     };
 
     enum LedgeCorePhase {
@@ -305,6 +306,10 @@ namespace extra {
             {
                 cell = c;
             }
+        }
+        if (cell == kLedgeCellFall && in.fastfall != 0)
+        {
+            return kLedgeCellFastfall;
         }
         return cell;
     }

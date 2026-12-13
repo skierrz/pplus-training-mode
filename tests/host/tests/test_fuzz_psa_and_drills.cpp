@@ -570,7 +570,7 @@ namespace {
                 }
                 for (int c = 0; c < static_cast<int>(finalSt.cellCount); c++)
                 {
-                    if (finalSt.cells[c] > extra::kLedgeCellGalint)
+                    if (finalSt.cells[c] > extra::kLedgeCellFastfall)
                     {
                         snprintf(reason, sizeof(reason), "cell[%d]=%u OOB", c, static_cast<unsigned>(finalSt.cells[c]));
                         failStep = static_cast<u32>(i);

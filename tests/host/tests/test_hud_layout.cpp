@@ -242,7 +242,7 @@ namespace {
         for (int i = 0; i < canvas::rects(); i++)
         {
             const canvas::Rect& r = canvas::rect(i);
-            if (r.y >= layout::kBarTop - 0.5f && r.x < plateSplit)
+            if (r.y >= layout::kLedgeBarTop - 0.5f && r.y < layout::kLedgeBarBottom + 0.5f && r.x < plateSplit)
             {
                 Box rb = {r.x, r.y, r.x + r.width, r.y + r.height};
                 out = layout::unite(out, rb);
@@ -251,29 +251,20 @@ namespace {
         return out;
     }
 
-    Box drawnLedgedashHeader(int cells, bool noXlu = false)
+    Box drawnLedgedashSummary(int cells, bool noXlu = false)
     {
         seedLedgedash(cells, true, noXlu);
         canvas::clear();
         ui::drawLedgedashHud();
-        // Top-center live GALINT caption (live play) or 6-swatch legend (Frame Advance) sits in y < kBarTop.
+        // Frameless open-sky Block-Centered summary strip sits directly beneath ledgedashBarBox (y > kLedgeBarBottom).
         float plateSplit = layout::kViewerRight - layout::kRightColWidth * layout::xsOf(gfx::widescreen()) - 2.0f;
         Box out = layout::none();
-        for (int i = 0; i < canvas::rects(); i++)
-        {
-            const canvas::Rect& r = canvas::rect(i);
-            if (r.y + r.height <= layout::kBarTop + 0.5f && r.x < plateSplit)
-            {
-                Box rb = {r.x, r.y, r.x + r.width, r.y + r.height};
-                out = layout::unite(out, rb);
-            }
-        }
         for (int i = 0; i < canvas::runs(); i++)
         {
             const canvas::Run& run = canvas::run(i);
-            if (run.y < layout::kBarTop && run.x < plateSplit)
+            if (run.y >= layout::kLedgeBarBottom - 2.0f && run.x < plateSplit)
             {
-                Box tb = {run.x, run.y, run.right, run.y + 24.0f * run.scaleY};
+                Box tb = {run.x, layout::kLedgeBarBottom + 4.0f, run.right, layout::kLedgeBarBottom + 15.0f};
                 out = layout::unite(out, tb);
             }
         }
@@ -335,7 +326,7 @@ namespace {
             if (id == kLabLedgeHud)
             {
                 s.add("ledge-bar", drawnLedgedashBar(e.ledgeCells), kBand);
-                s.add("ledge-key", drawnLedgedashHeader(e.ledgeCells), kBand);
+                s.add("ledge-key", drawnLedgedashSummary(e.ledgeCells), kBand);
                 s.add("ledge-plate", drawnLedgedashPlate(e.ledgeCells), kPlain);
             }
             if (id != kLabLedgeHud && id != kLabPaused)
@@ -554,8 +545,8 @@ namespace {
 
 TEST(hud_layout, the_ledgedash_hud_is_where_the_layout_says)
 {
-    const int cells = ui::ledgedashCells(); // Fixed 50-cell timeline
-    CHECK_EQ(50, cells);
+    const int cells = ui::ledgedashCells(); // Exact P+ 31-frame invincibility budget
+    CHECK_EQ(31, cells);
     for (int a = 0; a < 2; a++)
     {
         bool wide = a == 1;
@@ -564,27 +555,41 @@ TEST(hud_layout, the_ledgedash_hud_is_where_the_layout_says)
         Box safe = layout::safeArea(wide);
         layout::setLabBand(layout::labBand(true, cells, wide));
         Box barDrawn = drawnLedgedashBar(cells);
-        Box barBox = layout::frameBarBox(cells, wide);
-        Box barWithPointer = layout::unite(barBox, layout::ledgeLegendBox(wide));
+        Box barBox = layout::ledgedashBarBox(wide);
         CHECK_NEAR(barBox.x0, barDrawn.x0, 0.05);
         CHECK_NEAR(barBox.x1, barDrawn.x1, 0.05);
         CHECK_NEAR(barBox.y0, barDrawn.y0, 0.05);
-        CHECK(barDrawn.y1 <= barWithPointer.y1 + 0.05f);
+        CHECK_NEAR(barBox.y1, barDrawn.y1, 0.05);
+        // Exact EVEN whole-pixel trough widths: 330 Wii px (440 screen px) on 16:9, 348 px on 4:3.
+        CHECK_NEAR(wide ? 330.0f : 348.0f, barBox.x1 - barBox.x0, 0.01);
         CHECK(inside(barDrawn, layout::topBand()));
+        CHECK(inside(barDrawn, safe));
 
-        // Verify both live 60 fps caption (frozen = false) and Frame Advance 6-swatch legend (frozen = true).
+        // Verify frameless open-sky Block-Centered summary strip sits cleanly below bar with zero dark box.
         for (int frozen = 0; frozen <= 1; frozen++)
         {
             host::fakes::setFrozen(frozen != 0);
             for (int noXlu = 0; noXlu <= 1; noXlu++)
             {
-                Box hdrDrawn = drawnLedgedashHeader(cells, noXlu != 0);
-                Box hdrRoom = layout::ledgeHeaderBox(wide);
-                CHECK(!layout::empty(hdrDrawn));
-                CHECK(inside(hdrDrawn, hdrRoom));
-                CHECK(inside(hdrDrawn, layout::topBand()));
-                CHECK(inside(hdrDrawn, safe));
-                CHECK(!layout::meets(hdrDrawn, barBox));
+                Box sumDrawn = drawnLedgedashSummary(cells, noXlu != 0);
+                Box sumRoom = layout::ledgeLegendBox(wide);
+                CHECK(!layout::empty(sumDrawn));
+                CHECK(inside(sumDrawn, sumRoom));
+                CHECK(inside(sumDrawn, layout::topBand()));
+                CHECK(inside(sumDrawn, safe));
+                CHECK(!layout::meets(sumDrawn, barBox));
+
+                // Frameless open-sky rule: zero rects drawn below bar.y1 (no backing slab behind summary!).
+                float plateSplit = layout::kViewerRight - layout::kRightColWidth * layout::xsOf(wide) - 2.0f;
+                for (int ri = 0; ri < canvas::rects(); ri++)
+                {
+                    const canvas::Rect& r = canvas::rect(ri);
+                    if (r.x < plateSplit)
+                    {
+                        CHECK(r.y + r.height <= barBox.y1 + 0.05f);
+                        CHECK(r.y >= barBox.y0 - 0.05f);
+                    }
+                }
 
                 Box plateDrawn = drawnLedgedashPlate(cells, noXlu != 0);
                 CHECK(inside(plateDrawn, safe));
@@ -593,6 +598,106 @@ TEST(hud_layout, the_ledgedash_hud_is_where_the_layout_says)
             }
         }
         host::fakes::setFrozen(false);
+    }
+}
+
+TEST(hud_layout, ledgedash_block_centered_6pass_relaxation_zero_overlap_all_presets)
+{
+    // Verify 6-pass 1D relaxation produces 0.0px overlap and strict bar bounds across
+    // all 6 standard P+ scenarios + extreme stall + live Frame Advance step on 16:9 and 4:3.
+    struct Preset {
+        u8 nLedge, nFall, nFf, nJump, nDodge, nLand;
+        s16 galint;
+        u8 noXlu, grabCount, liveStep;
+    };
+    static const Preset kPresets[] = {
+        {2,  1, 0, 1, 0, 10, 17, 0, 1, 0},  // Optimal +17f (tiny 2f+2f runs!)
+        {5,  2, 0, 1, 2, 10, 11, 0, 2, 0},  // Clean +11f
+        {3,  1, 1, 2, 1, 10, 13, 0, 1, 0},  // Fastfall +13f FF
+        {10, 3, 0, 2, 2, 10,  4, 0, 3, 0},  // Slow Drop +4f (Warn)
+        {15, 3, 0, 3, 3, 10, -3, 0, 4, 0},  // Late -3f Vuln
+        {3,  2, 0, 2, 1, 10,  0, 1, 6, 0},  // 6th Grab No XLU 6/5
+        {35, 2, 0, 2, 1, 10,-19, 0, 2, 0},  // Extreme 35f ledge stall
+        {3,  1, 1, 2, 1,  6,  0, 0, 1, 14}  // Live Frame Advance Step 14 / 31
+    };
+    for (unsigned p = 0; p < sizeof(kPresets) / sizeof(kPresets[0]); p++)
+    {
+        const Preset& pr = kPresets[p];
+        u8 raw[128];
+        int n = 0;
+        for (int i = 0; i < pr.nLedge; i++) raw[n++] = game::kCellLedge;
+        for (int i = 0; i < pr.nFall; i++) raw[n++] = game::kCellFall;
+        for (int i = 0; i < pr.nFf; i++) raw[n++] = game::kCellFastfall;
+        for (int i = 0; i < pr.nJump; i++) raw[n++] = game::kCellJump;
+        for (int i = 0; i < pr.nDodge; i++) raw[n++] = game::kCellAirdodge;
+        for (int i = 0; i < pr.nLand; i++) raw[n++] = game::kCellLanding;
+
+        ui::LedgeHudInput lin;
+        memset(&lin, 0, sizeof(lin));
+        lin.rawCells = raw;
+        lin.rawCount = n;
+        lin.galint = pr.galint;
+        lin.ledgeFrames = pr.nLedge;
+        lin.noXlu = pr.noXlu;
+        lin.grabCount = pr.grabCount;
+        lin.hasFastfall = pr.nFf > 0 ? 1 : 0;
+        lin.liveStep = pr.liveStep;
+        ui::LedgeHudView v;
+        ui::buildLedgeHudView(lin, v);
+        CHECK_EQ(1, static_cast<int>(v.hasData));
+        if (pr.nFf > 0) CHECK_EQ(1, static_cast<int>(v.hasFastfall));
+        if (pr.noXlu != 0)
+        {
+            CHECK_EQ(static_cast<int>(ui::kLedgeTokVuln), static_cast<int>(v.cells[pr.nLedge + pr.nFall + pr.nJump + pr.nDodge]));
+        }
+        if (pr.galint >= 6 && pr.liveStep == 0 && pr.noXlu == 0)
+        {
+            CHECK_EQ(static_cast<int>(ui::kLedgeGradeGood), static_cast<int>(v.resultGrade));
+        }
+
+        // Check relaxation with realistic widths on 16:9 and 4:3: zero overlap and inside bar bounds.
+        for (int a = 0; a < 2; a++)
+        {
+            bool wide = a == 1;
+            float xs = layout::xsOf(wide);
+            Box bar = layout::ledgedashBarBox(wide);
+            float bw = bar.x1 - bar.x0;
+            float innerX = bar.x0 + 4.0f * xs;
+            float cellW = wide ? (12.0f * xs) : 10.0f;
+            float gap = wide ? (2.0f * xs) : 1.0f;
+            float pitch = cellW + gap;
+            float widths[4] = {48.0f * xs, 54.0f * xs, 50.0f * xs, 74.0f * xs};
+            float leftEdge = bar.x0 + 1.0f * xs;
+            float rightEdge = bar.x1 - 2.0f * xs;
+            float minGap = wide ? (8.0f * xs) : 6.0f;
+            float desired[4], out[4];
+            for (int i = 0; i < 4; i++)
+            {
+                if (v.runMax[i] >= 0)
+                {
+                    desired[i] = innerX + ((v.runMin[i] + v.runMax[i] + 1) * 0.5f) * pitch - gap * 0.5f;
+                }
+                else if (i == 3)
+                {
+                    desired[i] = rightEdge - widths[3] * 0.5f;
+                }
+                else
+                {
+                    desired[i] = bar.x0 + (static_cast<float>(i) + 0.5f) * (bw * 0.25f);
+                }
+            }
+            ui::relaxLedgeSlotCenters(desired, widths, 4, leftEdge, rightEdge, minGap, out);
+            for (int i = 0; i < 4; i++)
+            {
+                CHECK(out[i] - widths[i] * 0.5f >= leftEdge - 0.05f);
+                CHECK(out[i] + widths[i] * 0.5f <= rightEdge + 0.05f);
+                if (i + 1 < 4)
+                {
+                    float gapPx = (out[i + 1] - widths[i + 1] * 0.5f) - (out[i] + widths[i] * 0.5f);
+                    CHECK(gapPx >= minGap - 0.05f);
+                }
+            }
+        }
     }
 }
 
@@ -1472,29 +1577,19 @@ TEST(hud_layout, hide_player_damage_hud_sets_and_restores_optid_disable_gather)
 
 TEST(hud_layout, drill_ledgedash_band_matches_bar_header_and_legend_union)
 {
-    static const int kCells[3] = {10, 30, 64};
     for (int a = 0; a < 2; a++)
     {
         bool wide = (a == 1);
-        for (int i = 0; i < 3; i++)
-        {
-            int cells = kCells[i];
-            Box actual = layout::drillLedgedashBand(cells, wide);
-            Box expected = layout::unite(layout::frameBarBox(cells, wide),
-                                         layout::unite(layout::ledgeHeaderBox(wide), layout::ledgeLegendBox(wide)));
-            CHECK_NEAR(expected.x0, actual.x0, 0.001f);
-            CHECK_NEAR(expected.y0, actual.y0, 0.001f);
-            CHECK_NEAR(expected.x1, actual.x1, 0.001f);
-            CHECK_NEAR(expected.y1, actual.y1, 0.001f);
-            Box labB = layout::labBand(false, cells, wide);
-            CHECK_NEAR(labB.x0, actual.x0, 0.001f);
-            CHECK_NEAR(labB.x1, actual.x1, 0.001f);
-            CHECK(actual.y0 < 40.0f && actual.y1 > 60.0f);
-            if (wide && cells == 64)
-            {
-                // 16:9 uses barScale=0.90 (half-width ~185 px centered at 320), not stale 0.75.
-                CHECK((actual.x1 - actual.x0) > 350.0f);
-            }
-        }
+        Box actual = layout::drillLedgedashBand(31, wide);
+        Box expected = layout::unite(layout::ledgedashBarBox(wide), layout::ledgeLegendBox(wide));
+        CHECK_NEAR(expected.x0, actual.x0, 0.001f);
+        CHECK_NEAR(expected.y0, actual.y0, 0.001f);
+        CHECK_NEAR(expected.x1, actual.x1, 0.001f);
+        CHECK_NEAR(expected.y1, actual.y1, 0.001f);
+        Box labB = layout::labBand(false, 31, wide);
+        CHECK_NEAR(labB.x0, actual.x0, 0.001f);
+        CHECK_NEAR(labB.x1, actual.x1, 0.001f);
+        CHECK(actual.y0 >= 24.0f && actual.y1 >= 64.0f && actual.y1 <= 66.0f);
+        CHECK_NEAR(wide ? 330.0f : 348.0f, actual.x1 - actual.x0, 0.01f);
     }
 }

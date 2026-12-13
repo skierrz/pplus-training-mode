@@ -1,17 +1,23 @@
 #pragma once
 
-// Ledgedash HUD: ProjectPunch's ledgedash frame bar rendered as a compact
-// top-centre bar with a summary strip showing GALINT, ledge frames, and
-// airdodge angle. Stays visible for 300 frames after each ledgedash.
+#include <types.h>
+
+#include "main/ui/ledgedash_hud_core.h"
+
+// Frameless open-sky 31-frame Project+ Ledgedash HUD with Block-Centered
+// phase summary labels beneath each contiguous color run. Shared across
+// General Lab and Ledgedash Drill.
 namespace tm {
 namespace ui {
     void ledgedashHudReset();
     void ledgedashHudDismiss();
     void ledgedashHudSyncDismiss();
     bool ledgedashHudVisible();
-    // The most cells its bar shows (Max Frames, 30 to 64).
+    // Fixed 31-cell P+ ledge invincibility budget (IC-Basic[23051] = 31).
     int ledgedashCells();
-    // Inside a gfx::begin()/end() pass.
+    // Shared 31-cell frameless bar + Block-Centered summary renderer (inside gfx::begin/end).
+    void drawLedgedashBar31(const LedgeHudView& view, bool wide, float alpha, u8 cbMode);
+    // General Lab Ledgedash HUD draw entry point (inside gfx::begin/end).
     void drawLedgedashHud();
 }
 }

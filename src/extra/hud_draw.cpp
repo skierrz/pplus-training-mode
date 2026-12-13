@@ -60,6 +60,9 @@ namespace extra {
         kCapShadowSnap = 3
     };
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static void drawFitCapCenter(float cx, float capY, const char* text, gfx::Rgba color, float cap, float maxW,
                                  float alpha, u8 style)
     {
@@ -116,6 +119,16 @@ namespace extra {
         }
     }
 
+    void drawTroughFrame(float x, float y, float w, float h, float bx, float by, float alpha)
+    {
+        gfx::Rgba edgeCol = fadeRgba(0x080808FFu, alpha);
+        gfx::fillRect(x, y, w, by, edgeCol);
+        gfx::fillRect(x, y + h - by, w, by, edgeCol);
+        gfx::fillRect(x, y + by, bx, h - 2.0f * by, edgeCol);
+        gfx::fillRect(x + w - bx, y + by, bx, h - 2.0f * by, edgeCol);
+        gfx::fillRect(x + bx, y + by, w - 2.0f * bx, h - 2.0f * by, fadeRgba(kHudTroughBg, alpha));
+    }
+
     void drawShadowCapCenterAlpha(float cx, float capY, const char* text, gfx::Rgba color, float cap,
                                   float maxW, float alpha)
     {
@@ -133,341 +146,13 @@ namespace extra {
     {
         drawFitCapCenter(cx, capY, text, color, cap, maxW, alpha, kCapOutlined);
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     bool hudTrainingSidebarShown()
     {
         return game::trainingGameMode() && main::settings().display.hud != main::kMatchHudOff && ui::matchHudCounterShown();
-    }
-
-    ui::layout::Box drawTimingBar(const gfx::Rgba* cells, int count, int pointerCell, const TimingLegendItem* legend,
-                                  int legendCount, const char* caption, bool wide, const char* leftLabel,
-                                  const char* rightLabel, const TimingBarFx* fx, float alpha)
-    {
-        using namespace ui::layout;
-        float xs = xsOf(wide);
-        int n = count > 0 ? count : 1;
-        Box bar = frameBarBox(n, wide);
-        bool flank = (fx != NULL && fx->flankLabels != 0u);
-        bool hasFlank = flank
-                        && ((leftLabel != NULL && leftLabel[0] != '\0')
-                            || (rightLabel != NULL && rightLabel[0] != '\0'));
-        float flankSc = ui::style::scaleForCap(ui::style::kTypeMicro);
-        float flw = (hasFlank && leftLabel != NULL && leftLabel[0] != '\0') ? gfx::textWidth(leftLabel, flankSc) : 0.0f;
-        float frw = (hasFlank && rightLabel != NULL && rightLabel[0] != '\0') ? gfx::textWidth(rightLabel, flankSc) : 0.0f;
-        float flGap = 5.0f * xs;
-        float outX0 = flw > 0.0f ? (bar.x0 - flGap - flw) : bar.x0;
-        float outX1 = frw > 0.0f ? (bar.x1 + flGap + frw) : bar.x1;
-        alpha *= osd::fighterOcclusionAlpha(outX0, kKeyY, outX1, bar.y1 + 11.0f);
-        float yOff = fx != NULL ? fx->yOffset : 0.0f;
-        bar.y0 += yOff;
-        bar.y1 += yOff;
-        float bw = bar.x1 - bar.x0;
-        float bh = bar.y1 - bar.y0;
-        float barCx = (bar.x0 + bar.x1) * 0.5f;
-        float maxRight = kViewerRight - kViewerWidth * xs - kStepGap;
-
-        float capSize = kKeyCap;
-        float sc = ui::style::scaleForCap(capSize);
-        float ty = ui::style::textYForCap(kKeyLabelTop + yOff, sc);
-        bool has3Zone = !flank
-                        && ((leftLabel != NULL && leftLabel[0] != '\0')
-                            || (rightLabel != NULL && rightLabel[0] != '\0'));
-
-        int lCount = (!has3Zone && legend != NULL) ? (legendCount < 8 ? legendCount : 8) : 0;
-        float swW = kKeySwatch * xs;
-        float swGap = 4.0f * xs;
-        float itemGap = 9.0f * xs;
-        float widths[8];
-        float hdrSx = sc;
-        float hdrRatio = 1.0f;
-        float lw = 0.0f, cw = 0.0f, rw = 0.0f;
-        float lx0 = bar.x0;
-        float drawTotalW = bw;
-        float pillX0 = bar.x0;
-        float pillX1 = bar.x1;
-        bool hasHeader = false;
-
-        if (has3Zone)
-        {
-            hasHeader = true;
-            lw = (leftLabel != NULL && leftLabel[0] != '\0') ? gfx::textWidth(leftLabel, sc) : 0.0f;
-            cw = (caption != NULL && caption[0] != '\0') ? gfx::textWidth(caption, sc) : 0.0f;
-            rw = (rightLabel != NULL && rightLabel[0] != '\0') ? gfx::textWidth(rightLabel, sc) : 0.0f;
-            float padX = 6.0f * xs;
-            float minGap = 14.0f * xs;
-            float sideMax = lw > rw ? lw : rw;
-            float need = cw + (lw > 0.0f ? (sideMax + minGap) : 0.0f) + (rw > 0.0f ? (sideMax + minGap) : 0.0f);
-            float hdrSpan = bw;
-            if (need + 2.0f * padX > hdrSpan)
-            {
-                hdrSpan = need + 2.0f * padX;
-            }
-            float avail = maxRight - kSafeMarginX;
-            if (hdrSpan > avail)
-            {
-                hdrSpan = avail;
-            }
-            pillX0 = barCx - hdrSpan * 0.5f;
-            pillX1 = barCx + hdrSpan * 0.5f;
-            if (pillX1 > maxRight)
-            {
-                pillX0 -= (pillX1 - maxRight);
-                pillX1 = maxRight;
-            }
-            if (pillX0 < kSafeMarginX)
-            {
-                pillX0 = kSafeMarginX;
-            }
-            float innerW = (pillX1 - pillX0) - 2.0f * padX;
-            hdrSx = (need > innerW && need > 0.0f) ? (sc * innerW / need) : sc;
-            hdrRatio = sc > 0.0f ? (hdrSx / sc) : 1.0f;
-        }
-        else if (lCount > 0)
-        {
-            hasHeader = true;
-            float totalW = 0.0f;
-            for (int i = 0; i < lCount; i++)
-            {
-                widths[i] = gfx::textWidth(legend[i].label, sc);
-                totalW += (legend[i].swatch != 0u ? (swW + swGap) : 0.0f) + widths[i]
-                          + (i + 1 < lCount ? itemGap : 0.0f);
-            }
-            float padX = 6.0f * xs;
-            float availW = (maxRight - kSafeMarginX) - 2.0f * padX;
-            hdrSx = (totalW > availW && totalW > 0.0f) ? (sc * availW / totalW) : sc;
-            drawTotalW = totalW > availW ? availW : totalW;
-            hdrRatio = (sc > 0.0f) ? (hdrSx / sc) : 1.0f;
-            lx0 = barCx - drawTotalW * 0.5f;
-            if (lx0 + drawTotalW + padX > maxRight)
-            {
-                lx0 = maxRight - padX - drawTotalW;
-            }
-            if (lx0 - padX < kSafeMarginX)
-            {
-                lx0 = kSafeMarginX + padX;
-            }
-        }
-        else if (caption != NULL && caption[0] != '\0')
-        {
-            hasHeader = true;
-            cw = gfx::textWidth(caption, sc);
-            float padX = 8.0f * xs;
-            float maxCapW = bw + 80.0f * xs;
-            if (maxCapW > maxRight - kSafeMarginX - 2.0f * padX)
-            {
-                maxCapW = maxRight - kSafeMarginX - 2.0f * padX;
-            }
-            hdrSx = (cw > maxCapW && cw > 0.0f) ? (sc * maxCapW / cw) : sc;
-            drawTotalW = cw > maxCapW ? maxCapW : cw;
-        }
-
-        float innerPadX = 2.0f * xs;
-        float gap = kCellGap * xs;
-        float cellW = (bw - 2.0f * innerPadX - i2f(n - 1) * gap) / i2f(n);
-        if (cellW < 3.0f * xs)
-        {
-            gap = 1.0f * xs;
-            cellW = (bw - 2.0f * innerPadX - i2f(n - 1) * gap) / i2f(n);
-            if (cellW < 1.2f)
-            {
-                cellW = 1.2f;
-            }
-        }
-        float cellTop = bar.y0 + 2.0f;
-        float cellH = bh - 4.0f;
-
-        bool drawPtr = false;
-        float ptrIdx = -1.0f;
-        if (fx != NULL && fx->pointerPos >= 0.0f)
-        {
-            ptrIdx = fx->pointerPos;
-            if (ptrIdx > i2f(n - 1)) ptrIdx = i2f(n - 1);
-            drawPtr = true;
-        }
-        else if (pointerCell >= 0 && pointerCell < n)
-        {
-            ptrIdx = i2f(pointerCell);
-            drawPtr = true;
-        }
-        float ptrPx = 0.0f;
-        if (drawPtr)
-        {
-            float halfBase = 4.4f * xs;
-            float outPad = 1.4f * xs;
-            ptrPx = bar.x0 + innerPadX + ptrIdx * (cellW + gap) + cellW * 0.5f;
-            if (ptrPx - halfBase - outPad < bar.x0)
-            {
-                ptrPx = bar.x0 + halfBase + outPad;
-            }
-            if (ptrPx + halfBase + outPad > bar.x1)
-            {
-                ptrPx = bar.x1 - halfBase - outPad;
-            }
-            ptrPx = i2f(f2i(ptrPx + 0.5f));
-        }
-
-        bool hasTicks = fx != NULL && fx->tickStartLabel != NULL && fx->tickEndLabel != NULL
-                        && fx->tickStartCell >= 0 && fx->tickEndCell >= fx->tickStartCell && fx->tickEndCell < n;
-        float tickSc = ui::style::scaleForCap(ui::style::kTypeMicro);
-        float tick0X = 0.0f, tick1X = 0.0f, tick0W = 0.0f, tick1W = 0.0f;
-        float tickEdge0 = 0.0f, tickEdge1 = 0.0f;
-        if (hasTicks)
-        {
-            tick0W = gfx::textWidth(fx->tickStartLabel, tickSc);
-            tick1W = gfx::textWidth(fx->tickEndLabel, tickSc);
-            tickEdge0 = bar.x0 + innerPadX + i2f(fx->tickStartCell) * (cellW + gap);
-            tickEdge1 = bar.x0 + innerPadX + i2f(fx->tickEndCell) * (cellW + gap) + cellW;
-            tick0X = tickEdge0;
-            tick1X = tickEdge1 - tick1W;
-            if (drawPtr && ptrPx >= tick0X - 5.0f * xs && ptrPx <= tick0X + tick0W + 5.0f * xs)
-            {
-                tick0X = tickEdge0 - tick0W - 3.0f * xs;
-            }
-            if (drawPtr && ptrPx >= tick1X - 5.0f * xs && ptrPx <= tick1X + tick1W + 5.0f * xs)
-            {
-                tick1X = tickEdge1 + 3.0f * xs;
-            }
-            float minTickX = bar.x0 + 3.0f * xs;
-            float maxTickX = bar.x1 - 3.0f * xs;
-            if (tick0X < minTickX) tick0X = minTickX;
-            if (tick0X + tick0W > maxTickX) tick0X = maxTickX - tick0W;
-            if (tick1X < minTickX) tick1X = minTickX;
-            if (tick1X + tick1W > maxTickX) tick1X = maxTickX - tick1W;
-            tick0X = i2f(f2i(tick0X + 0.5f));
-            tick1X = i2f(f2i(tick1X + 0.5f));
-        }
-
-        gfx::Rgba troughCol = fadeRgba(kHudTroughBg, alpha);
-        if (lCount > 0)
-        {
-            float curX = lx0;
-            float swY = (kKeyLabelTop + yOff) + (capSize - kKeySwatch) * 0.5f;
-            for (int i = 0; i < lCount; i++)
-            {
-                if (legend[i].swatch != 0u)
-                {
-                    gfx::fillRect(curX - 1.2f * xs, swY - 1.2f, swW + 2.4f * xs, kKeySwatch + 2.4f, troughCol);
-                    gfx::fillRect(curX, swY, swW, kKeySwatch, fadeRgba(legend[i].swatch | 0xFFu, alpha));
-                    curX += (swW + swGap) * hdrRatio;
-                }
-                curX += (widths[i] + itemGap) * hdrRatio;
-            }
-        }
-
-        gfx::fillRect(bar.x0, bar.y0, bw, bh, troughCol);
-        for (int k = 0; k < n; k++)
-        {
-            gfx::Rgba rawCol = (cells != NULL && k < count) ? cells[k] : kHudCellEmpty;
-            bool isEmpty = (cells == NULL || k >= count
-                            || (rawCol & 0xFFFFFF00u) == (kHudCellEmpty & 0xFFFFFF00u));
-            gfx::Rgba col = fadeRgba(isEmpty ? rawCol : (rawCol | 0xFFu), alpha);
-            float cx = bar.x0 + innerPadX + i2f(k) * (cellW + gap);
-            gfx::fillRect(cx, cellTop, cellW, cellH, col);
-            if (fx != NULL && fx->flashCell == k && fx->flashAlpha > 0.01f)
-            {
-                u32 fa = static_cast<u32>(math::clampFloatToS32(fx->flashAlpha * 185.0f * alpha, 0, 220));
-                gfx::fillRect(cx, cellTop, cellW, cellH, 0xFFF29A00u | fa);
-            }
-        }
-
-        const float subBarBot = bar.y1;
-
-        if (hasTicks)
-        {
-            gfx::Rgba tickCol = fadeRgba(ui::timingTerrainColor(ui::kTimingWindow, ui::activeColorblindMode()), alpha);
-            gfx::fillRect(tickEdge0, bar.y1 - 2.0f, 2.0f * xs, 3.0f, tickCol);
-            gfx::fillRect(tickEdge1 - 2.0f * xs, bar.y1 - 2.0f, 2.0f * xs, 3.0f, tickCol);
-        }
-
-        if (drawPtr)
-        {
-            float halfBase = 4.2f * xs;
-            float outPad = 1.4f * xs;
-            float tipY = subBarBot + 1.5f;
-            float baseY = subBarBot + 7.2f;
-            gfx::fillTri(ptrPx, tipY - 0.5f, ptrPx - halfBase - outPad, baseY + 1.0f, ptrPx + halfBase + outPad,
-                         baseY + 1.0f, fadeRgba(ui::style::kHudOutlineHeavy, alpha));
-            gfx::fillTri(ptrPx, tipY, ptrPx - halfBase, baseY, ptrPx + halfBase, baseY,
-                         fadeRgba(0xFFFFFFFFu, alpha));
-            if (fx != NULL && fx->extraPtrCount > 0u)
-            {
-                int ec = fx->extraPtrCount > 3u ? 3 : static_cast<int>(fx->extraPtrCount);
-                for (int e = 0; e < ec; e++)
-                {
-                    float eIdx = math::clampf(fx->extraPtrPos[e], 0.0f, i2f(n - 1));
-                    float ex = bar.x0 + innerPadX + eIdx * (cellW + gap) + cellW * 0.5f;
-                    if (ex - halfBase - outPad < bar.x0) ex = bar.x0 + halfBase + outPad;
-                    if (ex + halfBase + outPad > bar.x1) ex = bar.x1 - halfBase - outPad;
-                    ex = i2f(f2i(ex + 0.5f));
-                    float stOff = i2f(fx->extraPtrStack[e]) * 6.5f;
-                    gfx::fillTri(ex, tipY + stOff - 0.5f, ex - halfBase - outPad, baseY + stOff + 1.0f,
-                                 ex + halfBase + outPad, baseY + stOff + 1.0f,
-                                 fadeRgba(ui::style::kHudOutlineHeavy, alpha));
-                    gfx::fillTri(ex, tipY + stOff, ex - halfBase, baseY + stOff, ex + halfBase, baseY + stOff,
-                                 fadeRgba(0xFFFFFFFFu, alpha));
-                }
-            }
-        }
-
-        if (has3Zone)
-        {
-            float padX = 6.0f * xs;
-            if (lw > 0.0f)
-            {
-                drawOutlinedText(pillX0 + padX, ty, leftLabel, kHudTextPrimary, hdrSx, sc, alpha);
-            }
-            if (cw > 0.0f)
-            {
-                drawOutlinedText(barCx - cw * hdrRatio * 0.5f, ty, caption, kHudTextPrimary, hdrSx, sc, alpha);
-            }
-            if (rw > 0.0f)
-            {
-                drawOutlinedText(pillX1 - padX - rw * hdrRatio, ty, rightLabel, kHudTextPrimary, hdrSx, sc, alpha);
-            }
-        }
-        else if (lCount > 0)
-        {
-            float curX = lx0;
-            for (int i = 0; i < lCount; i++)
-            {
-                if (legend[i].swatch != 0u)
-                {
-                    curX += (swW + swGap) * hdrRatio;
-                }
-                drawOutlinedText(curX, ty, legend[i].label, kHudTextPrimary, hdrSx, sc, alpha);
-                curX += (widths[i] + itemGap) * hdrRatio;
-            }
-        }
-        else if (hasHeader)
-        {
-            drawOutlinedText(barCx - drawTotalW * 0.5f, ty, caption, kHudTextPrimary, hdrSx, sc, alpha);
-        }
-
-        if (hasFlank)
-        {
-            float flTy = ui::style::textYForCap(bar.y0 + (bh - ui::style::kTypeMicro) * 0.5f, flankSc);
-            if (flw > 0.0f)
-            {
-                drawOutlinedText(ui::style::snapPx(bar.x0 - flGap - flw), flTy, leftLabel, kHudTextLabel, flankSc,
-                                 flankSc, alpha);
-            }
-            if (frw > 0.0f)
-            {
-                drawOutlinedText(ui::style::snapPx(bar.x1 + flGap), flTy, rightLabel, kHudTextLabel, flankSc, flankSc,
-                                 alpha);
-            }
-        }
-
-        if (hasTicks)
-        {
-            float tickCapY = bar.y1 + 2.0f;
-            float tickTy = ui::style::textYForCap(tickCapY, tickSc);
-            drawOutlinedText(tick0X, tickTy, fx->tickStartLabel, kHudTextPrimary, tickSc, tickSc, alpha);
-            drawOutlinedText(tick1X, tickTy, fx->tickEndLabel, kHudTextPrimary, tickSc, tickSc, alpha);
-        }
-
-        Box out = {outX0, kKeyY + yOff, outX1, hasTicks ? (bar.y1 + 11.0f) : (bar.y1 + 9.0f)};
-        return out;
     }
 
     void drawStatPlate(const StatPlateRow* rows, int count, float aboveBottom, bool wide, float alpha)
@@ -496,6 +181,7 @@ namespace extra {
         const float kValueCap = 12.0f;
         const float kInnerGap = 4.5f;
         const float kBlockH = kLabelCap + kInnerGap + kValueCap;
+        const u8 cbMode = ui::activeColorblindMode();
         for (int i = 0; i < count; i++)
         {
             float cellTop = b.y0 + i2f(i) * cellH;
@@ -506,7 +192,8 @@ namespace extra {
             }
             if (rows[i].value != NULL && rows[i].value[0] != '\0')
             {
-                gfx::Rgba vc = rows[i].valueColor != 0u ? rows[i].valueColor : kHudTextValue;
+                gfx::Rgba rawVc = rows[i].valueColor != 0u ? rows[i].valueColor : kHudTextValue;
+                gfx::Rgba vc = ui::remapGradeColor(rawVc, cbMode);
                 const char* val = rows[i].value;
                 float sc = ui::style::scaleForCap(kValueCap);
                 float tw = gfx::textTabularWidth(val, sc);
@@ -665,6 +352,9 @@ namespace extra {
         return x0 < cX1 && cX0 < x1;
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     float hudInfoStackBottom(bool wide)
     {
         using namespace ui::layout;
@@ -730,6 +420,9 @@ namespace extra {
         }
         return drillHudBox(wide);
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     ui::layout::Box hudViewerCardBox(int slot, bool wide)
     {

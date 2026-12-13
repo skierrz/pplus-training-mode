@@ -62,6 +62,20 @@ namespace ui {
         kTimingTerrainCount
     };
 
+    enum LedgedashCellToken {
+        kLedgeTokEmpty = 0,
+        kLedgeTokLedge = 1,
+        kLedgeTokFall = 2,
+        kLedgeTokFastfall = 3,
+        kLedgeTokJump = 4,
+        kLedgeTokDodge = 5,
+        kLedgeTokLand = 6,
+        kLedgeTokAttack = 7,
+        kLedgeTokGalint = 8,
+        kLedgeTokVuln = 9,
+        kLedgeTokCount
+    };
+
     static inline u8 clampColorblindMode(u8 mode)
     {
         return mode < main::kColorblindCount ? mode : static_cast<u8>(main::kColorblindOff);
@@ -71,12 +85,18 @@ namespace ui {
     gfx::Rgba gradeColor(u8 grade, u8 mode);
     gfx::Rgba remapGradeColor(gfx::Rgba c, u8 mode);
     gfx::Rgba stateColor(u8 state, u8 mode);
+    gfx::Rgba ledgedashCellColor(u8 token, u8 mode);
     gfx::Rgba diLineColor(u8 kind, u8 mode);
     gfx::Rgba timingTerrainColor(u8 kind, u8 mode);
     gfx::Rgba timingWavedashColor(int lateIdx, u8 mode);
     gfx::Rgba overlayTintRgba(u8 choice, u8 mode);
+    u8 activeColorblindMode();
+#elif defined(TM_MODULE_MAIN) && defined(__MWERKS__) && !defined(TM_DEFINE_STATE_COLORS_MAIN)
+    gfx::Rgba gradeColor(u8 grade, u8 mode);
+    gfx::Rgba remapGradeColor(gfx::Rgba c, u8 mode);
+    u8 activeColorblindMode();
 #else
-#ifdef TM_DEFINE_STATE_COLORS_EXTRA
+#if defined(TM_DEFINE_STATE_COLORS_EXTRA) || defined(TM_DEFINE_STATE_COLORS_MAIN)
 #define TM_STATE_COLOR_FN
 #else
 #define TM_STATE_COLOR_FN static inline
@@ -107,13 +127,13 @@ namespace ui {
         {
             return c;
         }
-        static const u32 kSrc[17] = {
+        static const u32 kSrc[18] = {
             0x2CE87200u, 0x4ADE8000u, 0x4CE68800u, 0x3CE89000u, 0x22C55E00u,
             0xFFD42600u, 0xFACC1500u, 0xFFE24A00u, 0xFFD30000u, 0xFFB84800u, 0xF59E0B00u, 0xFA961C00u,
-            0xFF425000u, 0xFF948A00u, 0xFF665800u, 0xEF444400u, 0xDC444400u
+            0xFF425000u, 0xFF948A00u, 0xFF665800u, 0xEF444400u, 0xDC444400u, 0xFF5A5E00u
         };
         u32 rgb = c & 0xFFFFFF00u;
-        for (int i = 0; i < 17; i++)
+        for (int i = 0; i < 18; i++)
         {
             if (rgb == kSrc[i])
             {
@@ -124,6 +144,7 @@ namespace ui {
         return c;
     }
 
+#ifndef TM_DEFINE_STATE_COLORS_MAIN
     TM_STATE_COLOR_FN gfx::Rgba stateColor(u8 state, u8 mode)
     {
         static const gfx::Rgba kState[main::kColorblindCount][kStateColorCount] = {
@@ -135,31 +156,63 @@ namespace ui {
                 0x3B8BFFFFu, // Startup (Cobalt Sky-Blue)
                 0xF23848FFu, // Active Strike (Vivid Crimson Red)
                 0xCC4CF5FFu, // Active Grab / Tether (Vivid Magenta-Purple)
-                0x4C505EFFu, // Lag / Recovery / Land (Flat Matte Dead Ash-Slate)
+                0x5B5F68FFu, // Lag / Recovery / Land (Flat Matte Dead Ash-Slate)
                 0xF59824FFu, // Stun / Hitlag (Hot Amber-Orange)
-                0x8C96A4FFu, // Ledge Hang (Neutral Stone Gray)
+                0xC6CBD2FFu, // Ledge Hang (Neutral Silver)
                 0xDFC460FFu, // Ledge Drop (Warm Sand)
-                0x6E78FFFFu  // Airdodge / Evade (Indigo-Violet)
+                0x7A62FFFFu  // Airdodge / Evade (Indigo-Violet)
             },
             // Deuteran (M-cone / green-weak)
             {
-                0x181818DCu, 0x33C4FFFFu, 0xC4FFFFFFu, 0x1D64F0FFu, 0xE82A74FFu,
-                0xFF99F0FFu, 0x464A56FFu, 0xFFE044FFu, 0x8C96A4FFu, 0xF5E8B0FFu, 0xB06CFFFFu
+                0x181818DCu, 0x33C4FFFFu, 0xC4FFFFFFu, 0x0C38A8FFu, 0xE82A74FFu,
+                0xFF88D0FFu, 0x5B5F68FFu, 0xFFE044FFu, 0xC6CBD2FFu, 0xF5E8B0FFu, 0x7858F0FFu
             },
             // Protan (L-cone / red-weak)
             {
-                0x181818DCu, 0x20C4FFFFu, 0xDCFFFFFFu, 0x245CE6FFu, 0xFF801CFFu,
-                0xE85CE0FFu, 0x424652FFu, 0xFFF05AFFu, 0x8C96A4FFu, 0xE8DC9CFFu, 0x5B82FFFFu
+                0x181818DCu, 0x20C4FFFFu, 0xDCFFFFFFu, 0x0C34A0FFu, 0xFF801CFFu,
+                0xD848B8FFu, 0x5B5F68FFu, 0xFFF05AFFu, 0xC6CBD2FFu, 0xE8DC9CFFu, 0x5B82FFFFu
             },
             // Tritan (S-cone / blue-yellow weak)
             {
-                0x181818DCu, 0x14E6DCFFu, 0xF4FAFFFFu, 0x0E8FA8FFu, 0xF22E3EFFu,
-                0xFF8CC8FFu, 0x464A56FFu, 0xFF7868FFu, 0x8C96A4FFu, 0xFF96A8FFu, 0x1A627AFFu
+                0x181818DCu, 0x14E6DCFFu, 0xF4FAFFFFu, 0x0C8CA6FFu, 0xF22E3EFFu,
+                0x9C1C54FFu, 0x5B5F68FFu, 0xFFA4A8FFu, 0xC6CBD2FFu, 0xFF96A8FFu, 0x1C4E66FFu
             }
         };
         u8 m = clampColorblindMode(mode);
         u8 s = state < kStateColorCount ? state : static_cast<u8>(kStateColorEmpty);
         return kState[m][s];
+    }
+
+    // 31-frame P+ Ledgedash HUD cell palette (neutral silver Ledge #C6CBD2 vs deep dead-ash
+    // Land #5B5F68, distinct darker Fastfall shade, Ice-Aqua GALINT, and magenta Attack
+    // distinct from crimson Vuln across all 4 color vision modes).
+    TM_STATE_COLOR_FN gfx::Rgba ledgedashCellColor(u8 token, u8 mode)
+    {
+        static const gfx::Rgba kLedge[main::kColorblindCount][kLedgeTokCount] = {
+            // Off: Empty, Ledge, Fall, Fastfall, Jump, Dodge, Land, Attack, GALINT, Vuln
+            {
+                0x1C1C1CB8u, 0xC6CBD2FFu, 0xDFC460FFu, 0xB08822FFu, 0x3CE072FFu,
+                0x5874FFFFu, 0x5B5F68FFu, 0xE64CF5FFu, 0x6EF8F2FFu, 0xFF3242FFu
+            },
+            // Deuteran
+            {
+                0x1C1C1CB8u, 0xC6CBD2FFu, 0xFFE860FFu, 0xB89018FFu, 0x1C74F8FFu,
+                0x3C28B8FFu, 0x5B5F68FFu, 0xD82CE8FFu, 0x1ED8FFFFu, 0xC81458FFu
+            },
+            // Protan
+            {
+                0x1C1C1CB8u, 0xC6CBD2FFu, 0xFFF258FFu, 0xA89214FFu, 0x186CFFFFu,
+                0x262CB8FFu, 0x5B5F68FFu, 0xFF60E8FFu, 0x14C8FFFFu, 0xC84808FFu
+            },
+            // Tritan
+            {
+                0x1C1C1CB8u, 0xC6CBD2FFu, 0xFF9C4CFFu, 0xA84E14FFu, 0x0AB8BEFFu,
+                0x0C506CFFu, 0x5B5F68FFu, 0x6C0C3EFFu, 0x20F8EEFFu, 0xF22E3EFFu
+            }
+        };
+        u8 m = clampColorblindMode(mode);
+        u8 t = token < kLedgeTokCount ? token : static_cast<u8>(kLedgeTokEmpty);
+        return kLedge[m][t];
     }
 
     TM_STATE_COLOR_FN gfx::Rgba diLineColor(u8 kind, u8 mode)
@@ -187,7 +240,7 @@ namespace ui {
                 0xFF1E32D2u, // Off: bold crimson (~82% alpha)
                 0xFF66B2D2u, // Deuteran: vivid rose-magenta (~82% alpha)
                 0xFFA038D2u, // Protan: luminous amber-orange (~82% alpha)
-                0xFF6470D2u  // Tritan: vivid crimson-coral (~82% alpha)
+                0xFF4252D2u  // Tritan: vivid crimson-coral (~82% alpha)
             };
             return kCombo[m];
         }
@@ -198,17 +251,23 @@ namespace ui {
         if (kind == kDiLineBlast)
         {
             static const gfx::Rgba kBlast[main::kColorblindCount] = {
-                0xFF2020FFu, 0xE82A74FFu, 0xFF801CFFu, 0xF22E3EFFu
+                0xFF2020FFu, 0xD81B60FFu, 0xA84200FFu, 0xB81020FFu
             };
             return kBlast[m];
         }
         if (kind == kDiLineSdiA)
         {
-            return m == main::kColorblindTritan ? 0x14E6DCFFu : 0x38E8FFFFu;
+            static const gfx::Rgba kSdiA[main::kColorblindCount] = {
+                0x38E8FFFFu, 0xFFE044FFu, 0xFFF05AFFu, 0xFF9EC8FFu
+            };
+            return kSdiA[m];
         }
         if (kind == kDiLineSdiB)
         {
-            return m == main::kColorblindProtan ? 0xFFF05AFFu : 0xB878FFFFu;
+            static const gfx::Rgba kSdiB[main::kColorblindCount] = {
+                0xB878FFFFu, 0x1E50F0FFu, 0x2654F0FFu, 0x126688FFu
+            };
+            return kSdiB[m];
         }
         return 0xF8FAFCFFu;
     }
@@ -235,21 +294,34 @@ namespace ui {
     {
         int idx = lateIdx < 0 ? 0 : (lateIdx > 7 ? 7 : lateIdx);
         u8 m = clampColorblindMode(mode);
-        if (m != main::kColorblindOff)
-        {
-            u8 g = static_cast<u8>(idx == 0 ? kGradeGood : (idx <= 2 ? kGradeOkay : kGradeBad));
-            return gradeColor(g, m);
-        }
-        static const gfx::Rgba kWdGrad[8] = {
-            0x24E46CFFu, 0x5EE854FFu, 0xA4E832FFu, 0xE8DC24FFu,
-            0xF7C01CFFu, 0xFA961CFFu, 0xF66428FFu, 0xE82C3CFFu
+        static const gfx::Rgba kWdGrad[main::kColorblindCount][8] = {
+            // Off: Emerald -> Lime -> Gold -> Amber -> Crimson
+            {
+                0x24E46CFFu, 0x5EE854FFu, 0xA4E832FFu, 0xE8DC24FFu,
+                0xF7C01CFFu, 0xFA961CFFu, 0xF66428FFu, 0xE82C3CFFu
+            },
+            // Deuteran: Electric Aqua -> Vivid Sky -> Royal Blue -> Bright Gold -> Warm Amber -> Orange -> Rose -> Crimson
+            {
+                0x2CE0FFFFu, 0x1E9CFFFFu, 0x2654F0FFu, 0xFFE838FFu,
+                0xFFB81CFFu, 0xF07824FFu, 0xEC4658FFu, 0xC81458FFu
+            },
+            // Protan: Electric Aqua -> Vivid Sky -> Royal Blue -> Bright Lemon -> Vivid Gold -> Warm Amber -> Orange -> Rust
+            {
+                0x2CE4FFFFu, 0x1E9CFFFFu, 0x2658F0FFu, 0xFFF868FFu,
+                0xFFE220FFu, 0xFFC410FFu, 0xEC8012FFu, 0xB84408FFu
+            },
+            // Tritan: Bright Aqua -> Vivid Teal -> Ocean Teal -> Deep Ocean -> Warm Amber -> Bold Coral -> Crimson -> Deep Red
+            {
+                0x0AF4EAFFu, 0x08C8CCFFu, 0x0A96ACFFu, 0x146684FFu,
+                0xFFBC38FFu, 0xFF8C38FFu, 0xFA424CFFu, 0xB80E22FFu
+            }
         };
-        return kWdGrad[idx];
+        return kWdGrad[m][idx];
     }
 
     // Character Action Overlay sub-color tint (choice = game::OverlayChoice 2..9 = Red..Orange).
     // Standard mode preserves the exact locked Brawl/P+ tint table; Colorblind modes remap
-    // Red/Green/Yellow/Cyan/Orange cleanly for accessible fighter-state flashes.
+    // every pair cleanly (including Movement Green/Blue, White/Cyan, Yellow/Orange).
     TM_STATE_COLOR_FN gfx::Rgba overlayTintRgba(u8 choice, u8 mode)
     {
         if (choice < 2u || choice > 9u)
@@ -259,23 +331,23 @@ namespace ui {
         static const gfx::Rgba kTint[main::kColorblindCount][8] = {
             // Off: Red, Green, Blue, Yellow, White, Black, Cyan, Orange
             {0xE63746AFu, 0x2DD273AFu, 0x4182F5AFu, 0xF5CD32AFu, 0xEBF0F8AFu, 0x20242CB9u, 0x2DD7E1AFu, 0xF5822DAFu},
-            // Deuteran (M-cone): Red->Magenta, Green->Deep Sky, Yellow->Gold, Cyan->Ice Aqua, Orange->Amber
-            {0xE82A74AFu, 0x2090FFAFu, 0x2563EBAFu, 0xFFE044AFu, 0xF4F7FCAFu, 0x20242CB9u, 0xDCF8FFAFu, 0xF59E0BAFu},
-            // Protan (L-cone): Red->Deep Burnt Amber, Green->Deep Sky, Yellow->Lemon, Cyan->Ice Aqua, Orange->Bright Gold
-            {0xC84A00AFu, 0x1888FFAFu, 0x245CE6AFu, 0xFFF05AAFu, 0xF4F7FCAFu, 0x20242CB9u, 0xDCFAFFAFu, 0xFFE848AFu},
-            // Tritan (S-cone): Red->Deep Crimson, Green->Teal, Blue->Deep Ocean, Yellow->Pink, Cyan->Ice Mist, Orange->Warm Coral
-            {0xD81828AFu, 0x10B8B0AFu, 0x0E8FA8AFu, 0xFF9EC8AFu, 0xF4F7FCAFu, 0x20242CB9u, 0xE8FAFFAFu, 0xFFA290AFu}
+            // Deuteran: Red->Magenta, Green->Sky, Blue->Deep Cobalt, Yellow->Gold, Cyan->Ice Sky, Orange->Deep Amber
+            {0xE82A74AFu, 0x24A8FFAFu, 0x0E3CC0AFu, 0xFFE848AFu, 0xF4F7FCAFu, 0x20242CB9u, 0x8CE8FFAFu, 0xC87A08AFu},
+            // Protan: Red->Burnt Amber, Green->Sky, Blue->Deep Navy, Yellow->Lemon, Cyan->Ice Sky, Orange->Warm Gold
+            {0xC84A00AFu, 0x20A6FFAFu, 0x0E38B8AFu, 0xFFF460AFu, 0xF4F7FCAFu, 0x20242CB9u, 0x72DCFFAFu, 0xE08A18AFu},
+            // Tritan: Red->Crimson, Green->Teal, Blue->Deep Ocean, Yellow->Pink, Cyan->Ice Mist, Orange->Warm Terracotta
+            {0xD81828AFu, 0x10CCC2AFu, 0x0C5A74AFu, 0xFF9EC8AFu, 0xF4F7FCAFu, 0x20242CB9u, 0x9CF6FAAFu, 0xC84C38AFu}
         };
         return kTint[clampColorblindMode(mode)][choice - 2u];
     }
-#undef TM_STATE_COLOR_FN
 #endif
-
     // Active Colorblind Mode from live settings (0 when uninitialized).
-    static inline u8 activeColorblindMode()
+    TM_STATE_COLOR_FN u8 activeColorblindMode()
     {
         const main::Settings& s = main::settings();
         return s.size ? clampColorblindMode(s.osd.colorblindMode) : static_cast<u8>(main::kColorblindOff);
     }
+#undef TM_STATE_COLOR_FN
+#endif
 }
 }

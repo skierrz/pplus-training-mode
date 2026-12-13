@@ -126,6 +126,7 @@ namespace game {
         kCellAttack,
         kCellOther,
         kCellGalint,
+        kCellFastfall,
         kCellTypes
     };
 

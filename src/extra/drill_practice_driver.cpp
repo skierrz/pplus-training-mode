@@ -32,6 +32,7 @@
 #include "main/settings.h"
 #include "main/ui/match_hud.h"
 #include "main/ui/pages/scenarios.h"
+#include "main/ui/state_colors.h"
 #include "shared/game/frame.h"
 #include "shared/game/mem.h"
 #include "shared/game/pad_bits.h"
@@ -930,6 +931,7 @@ namespace extra {
                 // Every auto-reset or D-Pad snap begins a fresh rep with 0 ledge grabs;
                 // manual in-rep regrabs still obey P+ 5-Grab Limit unless Unlimited is set.
                 snapHumanToLedge(*hmn, clg, true);
+                coreDrillEnginesRepReset();
             }
         }
         // ---- 3. Wavedash / Waveland: GX Target Zone & Native Target Subject -
@@ -1232,14 +1234,30 @@ namespace extra {
             return;
         }
 
-        static const gfx::Rgba kPal[3][4] = {
-            // {beamTop, beamBot, floorFill, capStroke}
-            {0x22C8A808u, 0x18A68C68u, 0xFFD300E8u, 0xFFE248FFu}, // Idle emerald-teal beam + gold bracket
-            {0x4CE68814u, 0x2AC870A4u, 0x62F498F0u, 0xFFE866FFu}, // Hit flash
-            {0xFF665814u, 0xC83A308Cu, 0xFF7060E8u, 0xFF8C7CF8u}  // Short / Overshoot flash
-        };
+        const u8 cbMode = ui::activeColorblindMode();
         const int stateIdx = z.flashFrames > 0u ? (z.lastOutcome == kWdZoneHit ? 1 : 2) : 0;
-        const gfx::Rgba* pal = kPal[stateIdx];
+        gfx::Rgba pal[4];
+        if (cbMode == main::kColorblindOff)
+        {
+            static const gfx::Rgba kStd[3][4] = {
+                {0x22C8A808u, 0x18A68C68u, 0xFFD300E8u, 0xFFE248FFu}, // Idle emerald-teal beam + gold bracket
+                {0x4CE68814u, 0x2AC870A4u, 0x62F498F0u, 0xFFE866FFu}, // Hit flash
+                {0xFF665814u, 0xC83A308Cu, 0xFF7060E8u, 0xFF8C7CF8u}  // Short / Overshoot flash
+            };
+            memcpy(pal, kStd[stateIdx], sizeof(pal));
+        }
+        else
+        {
+            const gfx::Rgba good = ui::gradeColor(ui::kGradeGood, cbMode) & 0xFFFFFF00u;
+            const gfx::Rgba okay = ui::gradeColor(ui::kGradeOkay, cbMode) & 0xFFFFFF00u;
+            const gfx::Rgba bad = ui::gradeColor(ui::kGradeBad, cbMode) & 0xFFFFFF00u;
+            const gfx::Rgba beamRgb = stateIdx == 2 ? bad : good;
+            const gfx::Rgba floorRgb = stateIdx == 1 ? good : (stateIdx == 2 ? bad : okay);
+            pal[0] = beamRgb | (stateIdx == 0 ? 0x08u : 0x14u);
+            pal[1] = beamRgb | (stateIdx == 0 ? 0x68u : 0xA0u);
+            pal[2] = floorRgb | 0xECu;
+            pal[3] = (stateIdx == 1 ? okay : floorRgb) | 0xFFu;
+        }
         const float x0 = z.minX, x1 = z.maxX, y0 = z.y + 0.10f;
         const float yBar = y0 + 0.85f;
         const float yCap = y0 + 3.20f;

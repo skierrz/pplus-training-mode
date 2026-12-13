@@ -116,18 +116,19 @@ namespace layout {
     }
 
     // ---- Ledgedash / Unified Drill Timing Bar top band (ui/ledgedash_hud.cpp) ----
-    // Calm white 3-zone header (Early / Drill Title / Late) or legend directly above
-    // bar (y 31..41), pulled gently off the ceiling for natural eye gravitation
-    // (08-calm-wavedash), chunky dark-outlined cell bar at y 48..64 (16 px tall),
-    // and upward pointer arrow at y 65.5..72.5.
-    // Max width 450 px on 4:3 (x 32..482) clears the Top-Right Option A GC
-    // controller (x 490..608) by 8 px (F6) even at 64 cells.
+    // Frameless open-sky 31-cell P+ invincibility-budget Ledgedash HUD (y 28..48,
+    // 20 px tall: 2px border + 2px pad + 12px cells + 2px pad + 2px border) with
+    // Block-Centered phase summary directly below (y 49..65), matching timerRoom.y1
+    // (65 px) so Info Display, PSA Inspector, and OSD stacks keep full clearance.
+    // Timing bars (which keep a caption above the bar) sit at kBarTop = 44..60.
     static const float kBarTop = 44.0f;
     static const float kBarBottom = 60.0f;
+    static const float kLedgeBarTop = 28.0f;
+    static const float kLedgeBarBottom = 48.0f;
     static const float kBarMaxW = 450.0f;
     static const float kKeyY = 24.0f;
     static const float kKeyLabelTop = 28.0f;
-    static const float kLegendTop = 61.5f;
+    static const float kLegendTop = 49.0f;
     static const float kLegendCap = 9.0f;
 
     static const float kCellW = 11.5f;
@@ -135,14 +136,18 @@ namespace layout {
     static const float kKeySwatch = 7.5f;
     static const float kKeyCap = 9.0f;
 
-    // The Ledgedash HUD's bar of `cells` cells, centred and dynamically narrowed
-    // to clear the Top-Right Option A GC controller within the 5% CRT safe area.
+    // Timing bar box for variable-count segmented bars (L-Cancel 21f, Wavedash 15f, AGT 4f).
     Box frameBarBox(int cells, bool wide);
 
-    // The Ledgedash HUD's calm white legend/caption strip directly above the bar.
+    // Exact whole-pixel EVEN-width 31-cell P+ Ledgedash HUD trough box:
+    //  - 16:9: 330 Wii px (440 screen px EVEN), x = 155..485, y = 28..48
+    //  - 4:3:  348 px EVEN, x = 134..482 (clears Option A GC controller by 8 px), y = 28..48
+    Box ledgedashBarBox(bool wide);
+
+    // Legacy top caption room kept for timing-bar layout checks.
     Box ledgeHeaderBox(bool wide);
 
-    // The Ledgedash HUD's upward pointer arrow zone directly below the bar.
+    // Frameless open-sky Block-Centered summary strip directly beneath ledgedashBarBox.
     Box ledgeLegendBox(bool wide);
 
     // ---- Pause-menu hint (lab.cpp) ----
@@ -286,13 +291,12 @@ namespace layout {
     // Plates, and Adaptive CPU (118 px on 4:3, 88.5 ~ F11 = 89 px on 16:9).
     static const float kRightColWidth = 118.0f;
 
-    // Dynamic top-band box for Ledgedash Practice Drill, spanning the
-    // dynamic-width timing bar (`frameBarBox`), its calm white swatch legend
-    // (`206 * barScale` via `ledgeHeaderBox`), and pointer zone (`ledgeLegendBox`)
-    // so Info Display steps below it cleanly on both 16:9 and 4:3.
+    // Top-band box for the frameless open-sky 31-cell Ledgedash HUD bar plus
+    // its Block-Centered summary strip below, so Info Display steps cleanly below it.
     inline Box drillLedgedashBand(int cells, bool wide)
     {
-        return unite(frameBarBox(cells, wide), unite(ledgeHeaderBox(wide), ledgeLegendBox(wide)));
+        (void)cells;
+        return unite(ledgedashBarBox(wide), ledgeLegendBox(wide));
     }
 
     // ---- Combo-Break Rush top HUD (extra/break_targets.cpp) ----
@@ -498,6 +502,20 @@ namespace layout {
     // ---- Adaptive CPU Habit Readout Plate (extra/adaptive_cpu.cpp) ----
     // Quiet Panel B smoked plate flush on the unified 118 px right column (F10 = 55 px).
 
+    inline float stepBelowViewerSlots(float x0, float w, float y0, const Box& band, int viewerSlots, bool wide,
+                                      bool trainingSidebar)
+    {
+        for (int s = 0; s < viewerSlots; s++)
+        {
+            Box vb = inputViewerCardBox(s, band, wide, trainingSidebar);
+            if (meetsX(box(x0, vb.y0, w, 1.0f), vb) && vb.y1 + kViewerGap > y0)
+            {
+                y0 = vb.y1 + kViewerGap;
+            }
+        }
+        return y0;
+    }
+
     inline Box adaptiveHudBox(const Box& band, int viewerSlots, bool hasCompass, bool hasPsa, bool wide,
                               float infoBottom = 0.0f, bool trainingSidebar = false)
     {
@@ -505,18 +523,12 @@ namespace layout {
         float w = kAdaptiveHudWidth * xs;
         float x1 = kViewerRight;
         float x0 = x1 - w;
+        float y0 = kViewerTop;
+        bool checkPsa = false;
         if (trainingSidebar)
         {
             Box sb = trainingSidebarRoom(wide);
-            float y0 = sb.y1 + kStepGap;
-            for (int s = 0; s < viewerSlots; s++)
-            {
-                Box vb = inputViewerCardBox(s, band, wide, true);
-                if (meetsX(box(x0, vb.y0, w, 1.0f), vb) && vb.y1 + kViewerGap > y0)
-                {
-                    y0 = vb.y1 + kViewerGap;
-                }
-            }
+            y0 = stepBelowViewerSlots(x0, w, sb.y1 + kStepGap, band, viewerSlots, wide, true);
             if (y0 + kAdaptiveHudHeight > 390.0f)
             {
                 x1 = sb.x0 - kStepGap;
@@ -526,85 +538,58 @@ namespace layout {
                 {
                     y0 = band.y1 + kStepGap;
                 }
-                if (hasPsa)
-                {
-                    Box psa = psaInspectorBox(band, viewerSlots, hasCompass, wide, infoBottom);
-                    Box cur = box(x0, y0, w, kAdaptiveHudHeight);
-                    if (meets(cur, psa))
-                    {
-                        y0 = psa.y1 + kViewerGap;
-                    }
-                }
-            }
-            return box(x0, y0, w, kAdaptiveHudHeight);
-        }
-        float y0 = kViewerTop;
-        if (viewerSlots > 0)
-        {
-            for (int s = 0; s < viewerSlots; s++)
-            {
-                Box vb = inputViewerCardBox(s, band, wide);
-                if (meetsX(box(x0, vb.y0, w, 1.0f), vb) && vb.y1 + kViewerGap > y0)
-                {
-                    y0 = vb.y1 + kViewerGap;
-                }
-            }
-        }
-#ifndef TM_MODULE_EXTRA
-        if (hasCompass)
-        {
-            Box comp = diCompassBox(band, viewerSlots, wide);
-            if (comp.y1 + kViewerGap > y0)
-            {
-                y0 = comp.y1 + kViewerGap;
+                checkPsa = hasPsa;
             }
         }
         else
-#endif
-        if (viewerSlots == 0)
         {
-            Box probe = {x0, kViewerTop, x1, kViewerTop + 1.0f};
-            if (meetsX(probe, band) && band.y1 > kViewerTop)
+            y0 = stepBelowViewerSlots(x0, w, y0, band, viewerSlots, wide, false);
+#ifndef TM_MODULE_EXTRA
+            if (hasCompass)
             {
-                y0 = band.y1 + kStepGap;
-            }
-        }
-        if (hasPsa)
-        {
-            Box psa = psaInspectorBox(band, viewerSlots, hasCompass, wide, infoBottom);
-            Box cur = box(x0, y0, w, kAdaptiveHudHeight);
-            if (meets(cur, psa))
-            {
-                y0 = psa.y1 + kViewerGap;
-            }
-        }
-        if (y0 + kAdaptiveHudHeight > 255.0f && (viewerSlots > 0 || hasCompass))
-        {
-            float rightW = (viewerSlots > 0 ? kRightColWidth : kCompassWidth) * xs;
-            x1 = kViewerRight - rightW - kStepGap;
-            x0 = x1 - w;
-            y0 = kViewerTop;
-            Box probe = {x0, kViewerTop, x1, kViewerTop + 1.0f};
-            if (meetsX(probe, band) && band.y1 + kStepGap > y0)
-            {
-                y0 = band.y1 + kStepGap;
-            }
-            for (int s = 0; s < viewerSlots; s++)
-            {
-                Box vb = inputViewerCardBox(s, band, wide);
-                if (meetsX(probe, vb) && vb.y1 + kViewerGap > y0)
+                Box comp = diCompassBox(band, viewerSlots, wide);
+                if (comp.y1 + kViewerGap > y0)
                 {
-                    y0 = vb.y1 + kViewerGap;
+                    y0 = comp.y1 + kViewerGap;
+                }
+            }
+            else
+#endif
+            if (viewerSlots == 0)
+            {
+                if (meetsX(box(x0, kViewerTop, w, 1.0f), band) && band.y1 > kViewerTop)
+                {
+                    y0 = band.y1 + kStepGap;
                 }
             }
             if (hasPsa)
             {
                 Box psa = psaInspectorBox(band, viewerSlots, hasCompass, wide, infoBottom);
-                Box cur = box(x0, y0, w, kAdaptiveHudHeight);
-                if (meets(cur, psa))
+                if (meets(box(x0, y0, w, kAdaptiveHudHeight), psa))
                 {
                     y0 = psa.y1 + kViewerGap;
                 }
+            }
+            if (y0 + kAdaptiveHudHeight > 255.0f && (viewerSlots > 0 || hasCompass))
+            {
+                float rightW = (viewerSlots > 0 ? kRightColWidth : kCompassWidth) * xs;
+                x1 = kViewerRight - rightW - kStepGap;
+                x0 = x1 - w;
+                y0 = kViewerTop;
+                if (meetsX(box(x0, kViewerTop, w, 1.0f), band) && band.y1 + kStepGap > y0)
+                {
+                    y0 = band.y1 + kStepGap;
+                }
+                y0 = stepBelowViewerSlots(x0, w, y0, band, viewerSlots, wide, false);
+                checkPsa = hasPsa;
+            }
+        }
+        if (checkPsa)
+        {
+            Box psa = psaInspectorBox(band, viewerSlots, hasCompass, wide, infoBottom);
+            if (meets(box(x0, y0, w, kAdaptiveHudHeight), psa))
+            {
+                y0 = psa.y1 + kViewerGap;
             }
         }
         return box(x0, y0, w, kAdaptiveHudHeight);

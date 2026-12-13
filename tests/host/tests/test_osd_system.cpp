@@ -635,7 +635,7 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
         gfx::Rgba sGalint = ui::stateColor(ui::kStateColorGalint, m);
         CHECK(sStrike != sGrab && sGrab != sLag && sStrike != sLag && sStun != sLag && sGalint != sLag);
     }
-    CHECK_EQ(0x4C505EFFu, ui::stateColor(ui::kStateColorLag, main::kColorblindOff));
+    CHECK_EQ(0x5B5F68FFu, ui::stateColor(ui::kStateColorLag, main::kColorblindOff));
     CHECK_EQ(0xF59824FFu, ui::stateColor(ui::kStateColorStun, main::kColorblindOff));
     CHECK_EQ(0xCC4CF5FFu, ui::stateColor(ui::kStateColorGrab, main::kColorblindOff));
     CHECK_EQ(0x6EF8F2FFu, ui::stateColor(ui::kStateColorGalint, main::kColorblindOff));
