@@ -531,17 +531,10 @@ def run_lcancel_shield(t):
 
     e.h.call("resume")
     e.neutral(0)
-    SD.trigger_force_complete(e, tmdh)
-    e.wait_for("lcancel modal open", lambda: SD.read_tmdh(e, tmdh)["modalOpen"] == 1, 120, every=2)
-    e.advance(6)
     e.press(0, ["START"], frames=4, after=10)
-    t.check(
-        SD.read_tmdh(e, tmdh)["modalOpen"] == 1 and SD.read_tmdh(e, tmdh)["activeDrill"] == 3,
-        "lcancel-modal-start-blocked",
-        f"modal={SD.read_tmdh(e, tmdh)['modalOpen']} drill={SD.read_tmdh(e, tmdh)['activeDrill']}",
-    )
-    e.press(0, ["B"], frames=4, after=8)
-    e.wait_for("lcancel modal B -> CSS", lambda: nav.scene(e)[0] == "scSelctCharacter", 600, every=5)
+    e.press(0, ["D_UP"], frames=3, after=8)
+    e.press(0, ["A"], frames=4, after=8)
+    e.wait_for("lcancel Return to Mode Select -> CSS", lambda: nav.scene(e)[0] == "scSelctCharacter", 600, every=5)
     e.advance(10)
     p1_lab, _cpu_lab = t.start_quick(stage="battlefield", aspect="16:9")
     p1_ptr = p1_lab["fighter"]

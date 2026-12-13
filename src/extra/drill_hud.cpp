@@ -62,58 +62,31 @@ namespace tm {
 namespace extra {
     namespace {
         enum {
-            kPorts = iface::kPadCount,
-            // label() flags: bits 0..1 align (0 left, 1 right, 2 center),
-            // bits 2..4 size/font preset (0=8pt, 1=10pt, 2=disp 8.5pt, 3=disp 13pt, 4=disp 20pt),
-            // bit 5 = gold display bottom, bit 6 = red display bottom, bit 7 = clamp to 168*xs.
-            kAlignRight = 1,
-            kAlignCenter = 2,
-            kSz10 = 1 << 2,
-            kSzDisp85 = 2 << 2,
-            kSzDisp13 = 3 << 2,
-            kSzDisp20 = 4 << 2,
-            kDispGold = 1 << 5,
-            kDispRed = 1 << 6,
-            kClamp168 = 1 << 7
+            kPorts = iface::kPadCount
         };
 
         const u32 kGradeCols[5] = {0xCCCCCCFFu, kHudGold, kHudGreen, kHudRed, kHudWarn};
-        const u32 kPipCols[5] = {0x242424FFu, kHudGold, kHudGreen, kHudRed, kHudWarn};
-        const float kScales[5] = {
-            ui::style::kTypeMicro / ui::style::kCapHeight,
-            ui::style::kTypeBody / ui::style::kCapHeight,
-            ui::style::kTypeMeta / ui::style::kDisplayCapHeight,
-            ui::style::kTypeHeading / ui::style::kDisplayCapHeight,
-            ui::style::kTypeHero / ui::style::kDisplayCapHeight
-        };
 
         // Single consolidated runtime block avoids per-static PowerPC -sdata 0 address loads.
-        // Motion state (ptrVisual, hitFlashTimer, modalAnim, modalNewBestPop, prevMotionDrill)
-        // is strictly 8 bytes total with zero heap allocations and zero idle pulsing.
         struct Runtime {
 #if TM_TEST_TELEMETRY
             DrillHudDebugBlock debug;
 #endif
             DrillHudState st;
-            DrillHudState modalSnap; // Last completed summary kept for 4f Retry fade-out after st resets.
+            DrillHudState exitSnap; // Snapshot kept for 9f smooth HUD fade-out on exit.
             drills::Session* sess;
             u32 prevHeld[kPorts];
             u32 releaseMask[kPorts];
             float xs;
             float ptrVisual;    // 4 B: smoothed timing-bar pointer cell (< 0 = hidden/unset)
             u8 hitFlashTimer;   // 1 B: 5..0f landed-cell brightness/gold flash on hit
-            u8 modalAnim;       // 1 B: 0..8f modal reveal (steps -2/f on exit -> 4f exit)
-            u8 modalNewBestPop; // 1 B: 5..0f focal pop strictly on New Best! badge
             u8 prevMotionDrill; // 1 B: active drill id to snap pointer on drill switch
             u8 hudFade;         // 1 B: 0..5f smooth fade-in on drill attach/start/retry
             u8 hudExitFade;     // 1 B: 9..0f smooth fade-out when exiting a live drill
-            u8 waitRelease;
-            u8 lastPadType;
             u8 fresh;
             u8 prevConn;
             u8 prevType[kPorts];
             u8 synced;
-            u8 pausedByUs;
             u16 shortcutHintTimer;
             FloatDjcResult latchedFd;
             u8 latchedFdKind;     // 0=none, 1=FC/HC/DMF, 2=DJC (calmly held across mid-air DJC)
@@ -127,16 +100,6 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-        void fillRectA(float x, float y, float w, float h, u32 col, float alpha)
-        {
-            gfx::fillRect(x, y, w, h, ui::style::scaleAlpha(col, alpha));
-        }
-
-        void fillGradVA(float x, float y, float w, float h, u32 top, u32 bot, float alpha)
-        {
-            gfx::fillGradV(x, y, w, h, ui::style::scaleAlpha(top, alpha), ui::style::scaleAlpha(bot, alpha));
-        }
-
         const char* liveStr(int idx)
         {
 #ifdef TM_MODULE_EXTRA
@@ -257,7 +220,7 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
-        void resetMotionState(Runtime& s_rt, bool clearModal)
+        void resetMotionState(Runtime& s_rt, bool clearSnap)
         {
             s_rt.ptrVisual = -1.0f;
             s_rt.hitFlashTimer = 0u;
@@ -267,20 +230,9 @@ namespace extra {
             s_rt.latchedFdTechKind = 0u;
             s_rt.latchedFdFtKind = -1;
             memset(&s_rt.latchedFd, 0, sizeof(s_rt.latchedFd));
-            if (clearModal)
+            if (clearSnap)
             {
-                s_rt.modalAnim = 0u;
-                s_rt.modalNewBestPop = 0u;
-                s_rt.modalSnap.activeDrill = 0u;
-            }
-        }
-
-        void unpauseIfNeeded(Runtime& s_rt)
-        {
-            if (s_rt.pausedByUs)
-            {
-                game::setGameplayPaused(false);
-                s_rt.pausedByUs = 0;
+                s_rt.exitSnap.activeDrill = 0u;
             }
         }
 
@@ -300,59 +252,6 @@ namespace extra {
 #else
         inline void syncDebug() {}
 #endif
-
-        // Compact text renderer supporting system and Brawl Display fonts with optional fade alpha.
-        void label(float x, float y, const char* s, u32 col, u8 fl, float alpha = 1.0f)
-        {
-            int sz = (fl >> 2) & 7;
-            bool disp = sz >= 2;
-            float sc = kScales[sz];
-            float tw = disp ? gfx::displayTextWidth(s, sc) : gfx::textWidth(s, sc);
-            float sx = sc;
-            if (fl & kClamp168)
-            {
-                float mw = 168.0f * s_rtPtr->xs;
-                if (tw > mw && tw > 0.0f)
-                {
-                    sx = sc * mw / tw;
-                    tw = mw;
-                }
-            }
-            u8 al = fl & 3;
-            float dx = al == kAlignCenter ? (x - tw * 0.5f) : (al == kAlignRight ? (x - tw) : x);
-            if (disp)
-            {
-                u32 bot = (fl & kDispGold) ? 0xE89B00FFu : ((fl & kDispRed) ? 0xD8483EFFu : 0xB8E0EEFFu);
-                gfx::displayText(dx, ui::style::displayYForCap(y, sc), s, ui::style::scaleAlpha(col, alpha),
-                                 ui::style::scaleAlpha(bot, alpha), sx, sc, 1.2f,
-                                 ui::style::scaleAlpha(0x050C12FFu, alpha));
-            }
-            else
-            {
-                gfx::text(dx, ui::style::textYForCap(y, sc), s, ui::style::scaleAlpha(col, alpha), sx, sc);
-            }
-        }
-
-        void drawPips(float x, float y, float totalW, float h, int count, const u8* pips, float alpha = 1.0f)
-        {
-            Runtime& s_rt = *s_rtPtr;
-            if (count <= 0)
-            {
-                count = kDrillFreePips;
-            }
-            float gap = (count > 10 ? 1.0f : 2.0f) * s_rt.xs;
-            float pw = (totalW - static_cast<float>(count - 1) * gap) / static_cast<float>(count);
-            if (pw < 1.0f)
-            {
-                pw = 1.0f;
-            }
-            float step = pw + gap;
-            for (int k = 0; k < count && k < kDrillMaxSetReps; k++, x += step)
-            {
-                u8 p = pips[k];
-                fillRectA(x, y, pw, h, kPipCols[p < 5 ? p : 0], alpha);
-            }
-        }
 
         int primaryTrackedSlot()
         {
@@ -379,13 +278,11 @@ namespace extra {
             u8 d = st.activeDrill;
             int slot = primaryTrackedSlot();
             u8 g = st.lastGrade < 5 ? st.lastGrade : 0;
-            u8 target = drillModeTargetReps(st.mode);
 
             // Format calm right-margin Panel B Stat Plate rows (3 rows, centered).
             char val0[28];
             char val1[24];
             char val2[24];
-            char lbl2Buf[20];
             const char* v0 = val0;
             const char* v1 = val1;
             const char* v2 = val2;
@@ -415,13 +312,6 @@ namespace extra {
             {
                 snprintf(val1, sizeof(val1), "%u", static_cast<unsigned>(st.streakFull));
             }
-            if (target > 0)
-            {
-                lbl2 = liveStr(7);
-                snprintf(val2, sizeof(val2), "%u/%u (%u)", static_cast<unsigned>(st.repsDone),
-                         static_cast<unsigned>(target), static_cast<unsigned>(st.repsHit));
-            }
-            else
             {
                 unsigned pct = st.totalAtt > 0u ? (static_cast<unsigned>(st.totalHit) * 100u) / st.totalAtt : 0u;
                 snprintf(val2, sizeof(val2), "%u%% (%u/%u)", pct, static_cast<unsigned>(st.totalHit),
@@ -917,15 +807,8 @@ namespace extra {
                 cellCount = 10;
                 lbl0 = liveStr(11); // "Timing"
                 lbl1 = liveStr(70); // "Landing"
-                if (target > 0)
+                lbl2 = liveStr(1);  // "Streak"
                 {
-                    lbl2 = liveStr(7); // "Set"
-                    snprintf(val2, sizeof(val2), "%u/%u (%u)", static_cast<unsigned>(st.repsDone),
-                             static_cast<unsigned>(target), static_cast<unsigned>(st.repsHit));
-                }
-                else
-                {
-                    lbl2 = liveStr(1); // "Streak"
                     u16 best = st.bestStreakFull > st.sessionBest ? st.bestStreakFull : st.sessionBest;
                     snprintf(val2, sizeof(val2), "%u (Best %u)", static_cast<unsigned>(st.streakFull),
                              static_cast<unsigned>(best));
@@ -1091,26 +974,9 @@ namespace extra {
                 lbl0 = liveStr(83); // "Footstool"
                 lbl1 = liveStr(84); // "Follow-Up"
                 u32 locks = fa != NULL ? fa->lockCount : 0u;
-                if (target > 0)
-                {
-                    if (locks > 0u)
-                    {
-                        snprintf(lbl2Buf, sizeof(lbl2Buf), "Set (%u Locks)", static_cast<unsigned>(locks));
-                        lbl2 = lbl2Buf;
-                    }
-                    else
-                    {
-                        lbl2 = liveStr(7); // "Set"
-                    }
-                    snprintf(val2, sizeof(val2), "%u/%u (%u)", static_cast<unsigned>(st.repsDone),
-                             static_cast<unsigned>(target), static_cast<unsigned>(st.repsHit));
-                }
-                else
-                {
-                    lbl2 = liveStr(85); // "Locks"
-                    snprintf(val2, sizeof(val2), "%u (Streak %u)", static_cast<unsigned>(locks),
-                             static_cast<unsigned>(st.streakFull));
-                }
+                lbl2 = liveStr(85); // "Locks"
+                snprintf(val2, sizeof(val2), "%u (Streak %u)", static_cast<unsigned>(locks),
+                         static_cast<unsigned>(st.streakFull));
                 v2 = val2;
                 if (st.totalAtt > 0u && fa != NULL && fa->lastFootstool.outcome != kFootstoolNone)
                 {
@@ -1270,7 +1136,7 @@ namespace extra {
 
             if (s_rt.shortcutHintTimer > 0 && alphaOverride < 0.0f)
             {
-                if (st.totalAtt > 0 || st.modalOpen || lab::menuOpen())
+                if (st.totalAtt > 0 || lab::menuOpen())
                 {
                     s_rt.shortcutHintTimer = 0;
                 }
@@ -1288,94 +1154,6 @@ namespace extra {
             }
         }
 
-        void drawEndModal(float animT, const DrillHudState& st, bool exiting)
-        {
-            using namespace ui::style;
-            Runtime& s_rt = *s_rtPtr;
-            float xs = s_rt.xs;
-            float eased = exiting ? (1.0f - easeOutCubic(1.0f - animT)) : easeOutCubic(animT);
-            float alpha = (animT >= 0.99f) ? 1.0f : (exiting ? eased : (0.15f + 0.85f * eased));
-            float yOff = (animT >= 0.99f) ? 0.0f : i2f(f2i(6.0f * (1.0f - eased) + 0.5f));
-            u8 target = drillModeTargetReps(st.mode);
-            if (target == 0)
-            {
-                target = kDrillSetReps10;
-            }
-
-            // Frameless Stadium Scoreboard Ribbon matching BTT Results (2px CRT-safe rules, zero menu chrome).
-            const float ribY = 150.0f + yOff;
-            const float ribH = 160.0f;
-            const float statTop = ribY + 114.0f;
-            const float colSpan = 360.0f * xs;
-            const float colLeft = 320.0f - colSpan * 0.5f;
-            const float colW = colSpan / 3.0f;
-
-            fillRectA(0.0f, 0.0f, 640.0f, 480.0f, 0x0606069Cu, alpha);
-            fillGradVA(0.0f, ribY, 640.0f, ribH, 0x101010E8u, 0x080808F0u, alpha);
-            gfx::Rgba edgeCol = scaleAlpha(0xCCCCCC48u, alpha);
-            gfx::fillRect(0.0f, ribY, 640.0f, 2.0f, edgeCol);
-            gfx::fillRect(0.0f, ribY + ribH - 2.0f, 640.0f, 2.0f, edgeCol);
-            gfx::Rgba ruleCol = scaleAlpha(0xCCCCCC34u, alpha);
-            gfx::fillRect(colLeft, statTop - 6.0f, colSpan, 2.0f, ruleCol);
-            gfx::fillRect(colLeft + colW - xs, statTop + 2.0f, 2.0f * xs, 30.0f, ruleCol);
-            gfx::fillRect(colLeft + colW * 2.0f - xs, statTop + 2.0f, 2.0f * xs, 30.0f, ruleCol);
-
-            float pipsY = ribY + 84.0f;
-            if (!st.newBest)
-            {
-                float pw = 220.0f * xs;
-                drawPips(320.0f - pw * 0.5f, pipsY + 4.0f, pw, 6.0f, static_cast<int>(target), st.repPips, alpha);
-            }
-
-            char titleBuf[36];
-            snprintf(titleBuf, sizeof(titleBuf), "%s  %u-REP SET", drillHudTitle(st.activeDrill),
-                     static_cast<unsigned>(target));
-            drawOutlinedCapCenter(320.0f, ribY + 14.0f, titleBuf, 0x1AD2B4FFu, 10.5f, 0.0f, alpha);
-
-            unsigned denom = static_cast<unsigned>(target);
-            unsigned hits = st.totalHit < target ? static_cast<unsigned>(st.totalHit) : denom;
-            unsigned pct = (hits * 100u) / denom;
-            char buf[28];
-            snprintf(buf, sizeof(buf), "%u / %u  (%u%%)", hits, denom, pct);
-            u8 scFl = kAlignCenter | kSzDisp20 | (pct >= 80u ? kDispGold : (pct < 50u ? kDispRed : 0));
-            label(320.0f, ribY + 38.0f, buf, pct >= 80u ? 0xFFE866FFu : (pct >= 50u ? 0xFFFFFFFFu : 0xFF9E92FFu),
-                  scFl, alpha);
-
-            if (st.newBest)
-            {
-                drawOutlinedCapCenter(320.0f, pipsY, "NEW PERSONAL BEST!", kHudGold, 10.0f, 0.0f, alpha);
-            }
-
-            for (int c = 0; c < 3; c++)
-            {
-                float cx = colLeft + (i2f(c) + 0.5f) * colW;
-                const char* lbl = c == 0 ? "PERSONAL BEST" : (c == 1 ? "BEST STREAK" : drillHighlightLabel(st.activeDrill));
-                const char* val = buf;
-                u32 vc = 0xF4F4F4FFu;
-                if (c == 0)
-                {
-                    if (st.sessionBest) snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(st.sessionBest));
-                    else val = liveStr(22);
-                    if (st.newBest) vc = kHudGold;
-                }
-                else if (c == 1)
-                {
-                    snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(st.bestStreakFull));
-                }
-                else
-                {
-                    drillHudFormatHighlight(st, buf, sizeof(buf));
-                    vc = 0x6EEAE0FFu;
-                }
-                drawOutlinedCapCenter(cx, statTop + 2.0f, lbl, kHudTextLabel, 8.5f, colW - 8.0f * xs, alpha);
-                drawOutlinedCapCenter(cx, statTop + 18.0f, val, vc, 12.0f, colW - 8.0f * xs, alpha);
-            }
-
-            u8 ct = s_rt.lastPadType < 4 ? s_rt.lastPadType : 0;
-            const char* foot = (ct == gfPadType::WIIMOTE) ? "2 Retry Set   1 Exit"
-                                                          : "A Retry Set   B Exit";
-            drawOutlinedCapCenter(320.0f, ribY + ribH + 14.0f, foot, kHudTextValue, kTypeMeta, 0.0f, alpha);
-        }
         // Float / Hover & DJC P1 cast filter: Peach, Yoshi, Ness, Ganondorf, Lucas, Mewtwo.
         // CPU slot stays unrestricted when Target != Off.
         bool floatDjcCastFilter(int slot, u8 gmKind)
@@ -1556,7 +1334,6 @@ namespace extra {
             s.general.gameSpeed = 0;
             s.general.frameAdvance = 0;
             main::extraStageOptionsChanged();
-            drillHudSetMode(0u);
             drillCuratedRestart();
             curatedMenuSyncDynamic();
             lab::frameAdvanceChanged();
@@ -1569,14 +1346,13 @@ namespace extra {
             NULL
         };
 
-        void syncDrillCuratedMenu(u8 drillId, u8 mode)
+        void syncDrillCuratedMenu(u8 drillId)
         {
             u8 cm = curatedModeForDrill(drillId);
             if (cm != kCurModeNone)
             {
                 fighterSwapSetCastFilter(drillId == drills::kDrillFloatDjc ? floatDjcCastFilter : NULL);
-                bool freeMode = (mode == kDrillModeFree);
-                u32 allow = curatedMenuIsolationAllow(cm, freeMode);
+                u32 allow = curatedMenuIsolationAllow(cm, true);
                 bool isoOk = curatedIsolationIsActive();
                 if (!isoOk)
                 {
@@ -1650,10 +1426,10 @@ namespace extra {
             drillPracticeSetActiveDrill(id);
             ui::pages::PracticeMenuState* pm = ui::pages::practiceMenuState();
             pm->activeDrill = id;
-            pm->mode = s_rt.st.mode < 3u ? s_rt.st.mode : 0u;
+            pm->mode = 0u;
             if (id)
             {
-                syncDrillCuratedMenu(id, s_rt.st.mode);
+                syncDrillCuratedMenu(id);
                 s_rt.shortcutHintTimer = kShortcutHintFrames;
                 if (s_rt.sess != NULL)
                 {
@@ -1704,7 +1480,6 @@ namespace extra {
             return;
         }
         Runtime& s_rt = *s_rtPtr;
-        unpauseIfNeeded(s_rt);
         breakTargetsSetActive(kRushOff);
         activateDrill(s_rt, drillId, true);
     }
@@ -1717,11 +1492,9 @@ namespace extra {
         }
         Runtime& s_rt = *s_rtPtr;
         bool wasActive = isValidSkillDrill(s_rt.st.activeDrill);
-        unpauseIfNeeded(s_rt);
-        s_rt.st.modalOpen = 0;
         if (wasActive && !bttMenuInstalled() && ui::pages::scenarioMenuState()->preset == ui::pages::kPresetOff)
         {
-            syncDrillCuratedMenu(static_cast<u8>(drills::kDrillNone), static_cast<u8>(kDrillModeFree));
+            syncDrillCuratedMenu(static_cast<u8>(drills::kDrillNone));
             savestate::setModeBlocked(false);
         }
         syncDebug();
@@ -1746,18 +1519,6 @@ namespace extra {
         Runtime& s_rt = *s_rtPtr;
         DrillHudState& st = s_rt.st;
         bool saveBest = false;
-#if TM_TEST_TELEMETRY
-        if (s_rt.debug.forceComplete)
-        {
-            s_rt.debug.forceComplete = 0;
-            if (isValidSkillDrill(st.activeDrill) && !st.modalOpen)
-            {
-                drillHudComplete(st);
-                s_rt.waitRelease = 0xFFu;
-                saveBest = true;
-            }
-        }
-#endif
         u8 d = st.activeDrill;
         if (!isValidSkillDrill(d))
         {
@@ -1861,56 +1622,37 @@ namespace extra {
             {
                 s_rt.synced = 1;
             }
-            bool modalTriggered = false;
             u16 prevAtt = st.totalAtt;
-            if ((sync || !st.modalOpen) && drillHudPoll(st, feed, sync) && !sync)
+            if (drillHudPoll(st, feed, sync) && !sync)
             {
                 saveBest = true;
-                modalTriggered = st.modalOpen != 0;
                 if (!game::frozen() && st.totalAtt != prevAtt)
                 {
                     if (st.lastGrade == kDrillGradeGood || st.lastGrade == kDrillGradePerfect)
                     {
                         s_rt.hitFlashTimer = 5u;
                     }
-                    if (!modalTriggered)
+                    const main::ControlSettings& cs = main::settings().controls;
+                    bool isMiss = (st.lastGrade == kDrillGradeMiss
+                                   || (st.lastGrade == kDrillGradeWarn && st.alcNotice == 0));
+                    bool repPass = (st.lastGrade == kDrillGradePerfect || st.lastGrade == kDrillGradeGood);
+                    if (d == drills::kDrillWavedash)
                     {
-                        const main::ControlSettings& cs = main::settings().controls;
-                        bool isMiss = (st.lastGrade == kDrillGradeMiss
-                                       || (st.lastGrade == kDrillGradeWarn && st.alcNotice == 0));
-                        bool repPass = (st.lastGrade == kDrillGradePerfect || st.lastGrade == kDrillGradeGood);
-                        if (d == drills::kDrillWavedash)
+                        if (feed.wdZoneActive != 0u)
                         {
-                            if (feed.wdZoneActive != 0u)
-                            {
-                                if (feed.wdZoneOutcome == kWdZoneHit)
-                                {
-                                    antiCrutchNotifyRep(true);
-                                    if (antiCrutchCurrentFlags().playCue) game::playWavedashZoneHitCue();
-                                }
-                                else if (feed.wdZoneOutcome == kWdZoneShort || feed.wdZoneOutcome == kWdZoneOvershoot
-                                         || isMiss)
-                                {
-                                    antiCrutchNotifyRep(false);
-                                    if (antiCrutchCurrentFlags().playCue) game::playDrillMissCue(cs.drillMissSound);
-                                }
-                            }
-                            else if (st.lastGrade == kDrillGradePerfect)
+                            if (feed.wdZoneOutcome == kWdZoneHit)
                             {
                                 antiCrutchNotifyRep(true);
-                                if (antiCrutchCurrentFlags().playCue) game::playDrillSuccessCue(cs.drillSuccessSound);
+                                if (antiCrutchCurrentFlags().playCue) game::playWavedashZoneHitCue();
                             }
-                            else if (isMiss)
+                            else if (feed.wdZoneOutcome == kWdZoneShort || feed.wdZoneOutcome == kWdZoneOvershoot
+                                     || isMiss)
                             {
                                 antiCrutchNotifyRep(false);
                                 if (antiCrutchCurrentFlags().playCue) game::playDrillMissCue(cs.drillMissSound);
                             }
-                            else if (repPass)
-                            {
-                                antiCrutchNotifyRep(true);
-                            }
                         }
-                        else if (repPass)
+                        else if (st.lastGrade == kDrillGradePerfect)
                         {
                             antiCrutchNotifyRep(true);
                             if (antiCrutchCurrentFlags().playCue) game::playDrillSuccessCue(cs.drillSuccessSound);
@@ -1920,13 +1662,22 @@ namespace extra {
                             antiCrutchNotifyRep(false);
                             if (antiCrutchCurrentFlags().playCue) game::playDrillMissCue(cs.drillMissSound);
                         }
+                        else if (repPass)
+                        {
+                            antiCrutchNotifyRep(true);
+                        }
+                    }
+                    else if (repPass)
+                    {
+                        antiCrutchNotifyRep(true);
+                        if (antiCrutchCurrentFlags().playCue) game::playDrillSuccessCue(cs.drillSuccessSound);
+                    }
+                    else if (isMiss)
+                    {
+                        antiCrutchNotifyRep(false);
+                        if (antiCrutchCurrentFlags().playCue) game::playDrillMissCue(cs.drillMissSound);
                     }
                 }
-            }
-            if (!st.modalOpen && drillHudTickTimer(st))
-            {
-                saveBest = true;
-                modalTriggered = true;
             }
             if (d == drills::kDrillFloatDjc)
             {
@@ -1968,11 +1719,6 @@ namespace extra {
                         s_rt.latchedFd.fcActFrame = fl.fcActFrame;
                     }
                 }
-            }
-            if (modalTriggered)
-            {
-                s_rt.waitRelease = 0xFFu;
-                ui::menuSound(game::kSoundConfirm);
             }
         }
         if (saveBest && s_rt.sess)
@@ -2058,7 +1804,7 @@ namespace extra {
                                 || (active && st.activeDrill >= drills::kDrillWavedash
                                     && st.activeDrill <= drills::kDrillPowershield)
                                 || (active && st.activeDrill == drills::kDrillItemTraining);
-            return (topHud ? 1u : 0u) | (st.modalOpen ? 2u : 0u) | (claimsDpadLR ? 4u : 0u)
+            return (topHud ? 1u : 0u) | (claimsDpadLR ? 4u : 0u)
                    | (wdZone ? 8u : 0u) | (drillPracticeClaimsDpadDown() ? 16u : 0u)
                    | (drillPracticeCpuInStandby() ? 32u : 0u) | (dupSup ? 64u : 0u);
         }
@@ -2066,10 +1812,6 @@ namespace extra {
         {
             game::MatchState m = game::matchState();
             bool liveMatch = m.running && m.training && !m.paused && !lab::menuOpen();
-            bool sawConn = false;
-            bool sawHuman = false;
-            int hPort = game::primaryHumanPort();
-            int act = 0;
             for (int i = 0; i < kPorts; i++)
             {
                 gfPadStatus& p = pads[i];
@@ -2090,59 +1832,26 @@ namespace extra {
                     s_rt.prevConn &= static_cast<u8>(~bit);
                 }
                 s_rt.releaseMask[i] = same ? (s_rt.releaseMask[i] & held) : 0u;
-                if (!conn || held == 0u)
-                {
-                    s_rt.waitRelease &= static_cast<u8>(~bit);
-                }
-                if (conn && i == hPort)
-                {
-                    sawHuman = true;
-                    s_rt.lastPadType = static_cast<u8>(ct);
-                }
-                else if (conn && !sawConn && !sawHuman)
-                {
-                    sawConn = true;
-                    s_rt.lastPadType = static_cast<u8>(ct);
-                }
-                if (st.modalOpen && (s_rt.waitRelease & bit) == 0u && !act && pr)
-                {
-                    const game::PadMap& pm = game::padMap(ct);
-                    act = (pr & (pm.confirm | game::kPadA)) ? 1 : (pr & (pm.back | game::kPadB)) ? 2 : 0;
-                    if (act)
-                    {
-                        s_rt.lastPadType = static_cast<u8>(ct);
-                    }
-                }
-                else if (!st.modalOpen && liveMatch && isValidSkillDrill(st.activeDrill)
-                         && (pr & game::kPadDUp) != 0 && (held & (game::kPadDDown | game::kPadR)) == 0)
+                if (liveMatch && st.activeDrill == drills::kDrillItemTraining
+                    && (pr & game::kPadDUp) != 0 && (held & (game::kPadDDown | game::kPadR)) == 0)
                 {
                     bool allowMinus = !lab::minusBoundToFrameAdvance(m);
                     u32 modBit = game::hotkeyModifierBit(ct);
                     if (game::dpadModifierReady(ct, held, allowMinus) && modBit != 0u && (held & modBit) != 0u)
                     {
-                        if (st.activeDrill == drills::kDrillItemTraining)
+                        ui::pages::ItemMenuState* im = ui::pages::itemMenuState();
+                        im->focus = static_cast<u8>((im->focus + 1u) % kItemFocusCount);
+                        if (im->focus == kItemFocusZJuggle)
                         {
-                            ui::pages::ItemMenuState* im = ui::pages::itemMenuState();
-                            im->focus = static_cast<u8>((im->focus + 1u) % kItemFocusCount);
-                            if (im->focus == kItemFocusZJuggle)
-                            {
-                                im->dummyMode = 3u;
-                            }
-                            syncItemTrainingRuntime(true);
+                            im->dummyMode = 3u;
                         }
-                        else
-                        {
-                            drillHudCycleMode(st);
-                            resetDrillRunRuntime(s_rt, true);
-                            ui::pages::practiceMenuState()->mode = st.mode < 3u ? st.mode : 0u;
-                            syncDrillCuratedMenu(st.activeDrill, st.mode);
-                        }
+                        syncItemTrainingRuntime(true);
                         s_rt.releaseMask[i] |= game::kPadDUp;
                         ui::menuSound(game::kSoundMove);
                         syncDebug();
                     }
                 }
-                else if (!st.modalOpen && liveMatch && st.activeDrill == drills::kDrillItemTraining
+                else if (liveMatch && st.activeDrill == drills::kDrillItemTraining
                          && drillDpadCleanEdge(pr, held, game::kPadDRight, game::kPadDpadAll))
                 {
                     bool allowMinus = !lab::minusBoundToFrameAdvance(m);
@@ -2153,7 +1862,7 @@ namespace extra {
                         ui::menuSound(game::kSoundMove);
                     }
                 }
-                else if (!st.modalOpen && liveMatch && isValidSkillDrill(st.activeDrill)
+                else if (liveMatch && isValidSkillDrill(st.activeDrill)
                          && st.activeDrill != drills::kDrillLedgedash
                          && drillDpadCleanEdge(pr, held, game::kPadDLeft, game::kPadDpadAll))
                 {
@@ -2180,71 +1889,18 @@ namespace extra {
                 }
             }
             s_rt.fresh = 0;
-
-            if (st.modalOpen)
-            {
-                if (act)
-                {
-                    s_rt.waitRelease = 0;
-                    memcpy(s_rt.releaseMask, s_rt.prevHeld, sizeof(s_rt.releaseMask));
-                    lab::latchButtonsUntilReleased(pads);
-                    unpauseIfNeeded(s_rt);
-                    if (act == 1)
-                    {
-                        memcpy(&s_rt.modalSnap, &st, sizeof(st));
-                        drillHudRetry(st);
-                        resetDrillRunRuntime(s_rt, true);
-                    }
-                    else
-                    {
-                        st.modalOpen = 0;
-                        resetMotionState(s_rt, true);
-                        if (s_rt.sess)
-                        {
-                            s_rt.sess->drillRan = 1;
-                        }
-                        lab::exitMatch();
-                    }
-                    ui::menuSound(act == 2 ? game::kSoundBack : game::kSoundConfirm);
-                }
-                syncDebug();
-            }
-        }
-        else if (phase == iface::kPadsGame)
-        {
-            bool m = st.modalOpen != 0;
-            if (m != (s_rt.pausedByUs != 0))
-            {
-                game::setGameplayPaused(m);
-                s_rt.pausedByUs = m ? 1 : 0;
-            }
-            if (m)
-            {
-                game::trackerStepRuns(false);
-            }
         }
 
-        bool modal = st.modalOpen != 0;
-        if (!modal)
-        {
-            drillPracticeOnPad(phase, pads);
-        }
+        drillPracticeOnPad(phase, pads);
         for (int i = 0; i < kPorts; i++)
         {
-            u32 mask = modal ? 0xFFFFFFFFu : s_rt.releaseMask[i];
+            u32 mask = s_rt.releaseMask[i];
             if (mask)
             {
-                gfPadStatus& p = pads[i];
-                game::clearPadBits(p, mask);
-                if (modal)
-                {
-                    p.m_lTriggerAnalog = p.m_rTriggerAnalog = 0;
-                    p.m_stickX = p.m_stickY = 0;
-                    p.m_subStickX = p.m_subStickY = 0;
-                }
+                game::clearPadBits(pads[i], mask);
             }
         }
-        return modal ? 1u : 0u;
+        return 0u;
     }
 
     void drillHudDraw(const game::MatchState& match)
@@ -2258,51 +1914,22 @@ namespace extra {
         s_rt.xs = ui::layout::xsOf(gfx::widescreen());
         if (!isValidSkillDrill(s_rt.st.activeDrill))
         {
-            if (s_rt.hudExitFade > 0u && isValidSkillDrill(s_rt.modalSnap.activeDrill))
+            if (s_rt.hudExitFade > 0u && isValidSkillDrill(s_rt.exitSnap.activeDrill))
             {
                 float a = ui::style::easeOutCubic(i2f(s_rt.hudExitFade) * (1.0f / 9.0f));
-                drawLiveHud(s_rt.modalSnap, a);
+                drawLiveHud(s_rt.exitSnap, a);
                 if (!game::frozen())
                 {
                     s_rt.hudExitFade--;
                     if (s_rt.hudExitFade == 0u)
                     {
-                        s_rt.modalSnap.activeDrill = 0u;
+                        s_rt.exitSnap.activeDrill = 0u;
                     }
                 }
             }
             return;
         }
-        if (s_rt.st.modalOpen)
-        {
-            // 8f smooth modal reveal; trigger 5f New Best! focal pop once on open.
-            if (s_rt.modalAnim == 0u && s_rt.st.newBest != 0u)
-            {
-                s_rt.modalNewBestPop = 5u;
-            }
-            if (s_rt.modalAnim < 8u)
-            {
-                s_rt.modalAnim++;
-            }
-            drawEndModal(i2f(s_rt.modalAnim) * 0.125f, s_rt.st, false);
-        }
-        else
-        {
-            drawLiveHud(s_rt.st);
-            // 4f fast modal exit fade (<= 0.65 * 8f) over live gameplay without blocking inputs.
-            if (s_rt.modalAnim > 0u)
-            {
-                s_rt.modalAnim = s_rt.modalAnim > 2u ? static_cast<u8>(s_rt.modalAnim - 2u) : 0u;
-                if (s_rt.modalAnim > 0u && s_rt.modalSnap.activeDrill != 0u)
-                {
-                    drawEndModal(i2f(s_rt.modalAnim) * 0.125f, s_rt.modalSnap, true);
-                }
-                else if (s_rt.modalAnim == 0u)
-                {
-                    s_rt.modalSnap.activeDrill = 0u;
-                }
-            }
-        }
+        drawLiveHud(s_rt.st);
 #if TM_TEST_TELEMETRY
         s_rt.debug.drawCalls++;
 #endif
@@ -2311,33 +1938,6 @@ namespace extra {
     u8 drillHudActiveId()
     {
         return s_rtPtr != NULL ? s_rtPtr->st.activeDrill : static_cast<u8>(drills::kDrillNone);
-    }
-
-    bool drillHudModalOpen()
-    {
-        return s_rtPtr != NULL && s_rtPtr->st.modalOpen != 0;
-    }
-
-    void drillHudSetMode(u8 mode)
-    {
-        if (s_rtPtr == NULL || !isValidSkillDrill(s_rtPtr->st.activeDrill))
-        {
-            return;
-        }
-        u8 clean = mode < kDrillModeCount ? mode : static_cast<u8>(kDrillModeFree);
-        Runtime& s_rt = *s_rtPtr;
-        if (isValidSkillDrill(s_rt.st.activeDrill))
-        {
-            ui::pages::practiceMenuState()->mode = clean < 3u ? clean : 0u;
-        }
-        if (clean != s_rt.st.mode)
-        {
-            drillHudInitMode(s_rt.st, s_rt.st.activeDrill, s_rt.st.sessionBest, clean);
-            syncDrillCuratedMenu(s_rt.st.activeDrill, clean);
-            ui::menuScratch()[ui::kLedgeDismissScratchOffset]++;
-            resetDrillRunRuntime(s_rt, true);
-            syncDebug();
-        }
     }
 
     void drillHudDisable()
@@ -2350,23 +1950,21 @@ namespace extra {
         }
         Runtime& s_rt = *s_rtPtr;
         bool wasDrillActive = isValidSkillDrill(s_rt.st.activeDrill);
-        bool wasLive = wasDrillActive && s_rt.st.modalOpen == 0;
         DrillHudState prev = s_rt.st;
-        unpauseIfNeeded(s_rt);
         resetMotionState(s_rt, true);
-        if (wasLive && !game::frozen())
+        if (wasDrillActive && !game::frozen())
         {
-            s_rt.modalSnap = prev;
+            s_rt.exitSnap = prev;
             s_rt.hudExitFade = 9u;
         }
         drillHudInit(s_rt.st, static_cast<u8>(drills::kDrillNone), 0u);
         drillPracticeSetActiveDrill(kPracticeDrillNone);
         ui::pages::PracticeMenuState* pm = ui::pages::practiceMenuState();
         pm->activeDrill = static_cast<u8>(drills::kDrillNone);
-        pm->mode = static_cast<u8>(kDrillModeFree);
+        pm->mode = 0u;
         if (wasDrillActive)
         {
-            syncDrillCuratedMenu(static_cast<u8>(drills::kDrillNone), static_cast<u8>(kDrillModeFree));
+            syncDrillCuratedMenu(static_cast<u8>(drills::kDrillNone));
             savestate::setModeBlocked(false);
         }
         syncDebug();
@@ -2406,9 +2004,8 @@ namespace extra {
         }
         Runtime& s_rt = *s_rtPtr;
         u8 d = s_rt.st.activeDrill;
-        u8 mode = s_rt.st.mode;
         u16 newBest = drills::getPerCharBest(s_rt.sess, drills::drillBestSlot(d), drills::liveHumanGmKind());
-        drillHudInitMode(s_rt.st, d, newBest, mode);
+        drillHudInit(s_rt.st, d, newBest);
         resetDrillRunRuntime(s_rt, false);
         syncDebug();
     }

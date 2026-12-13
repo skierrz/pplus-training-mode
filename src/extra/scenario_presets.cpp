@@ -913,13 +913,7 @@ namespace extra {
         else if (call == main::kScenarioPracticeChanged)
         {
             drillPracticeApplyMenu();
-            if ((ui::pages::practiceMenuState()->activeDrill >= 1u
-                 && ui::pages::practiceMenuState()->activeDrill <= 5u)
-                || ui::pages::practiceMenuState()->activeDrill == drills::kDrillFootstool)
-            {
-                drillHudSetMode(ui::pages::practiceMenuState()->mode);
-            }
-            else if (ui::pages::practiceMenuState()->activeDrill == drills::kDrillItemTraining)
+            if (ui::pages::practiceMenuState()->activeDrill == drills::kDrillItemTraining)
             {
                 drillHudSyncItemConfig();
             }
@@ -988,11 +982,7 @@ namespace extra {
                 coreDrillEnginesRepReset();
                 floatPsResetTransient();
                 drillPracticeReset();
-                if ((cur >= 1u && cur <= 8u) || cur == drills::kDrillFootstool)
-                {
-                    drillHudSetMode(0u);
-                }
-                else if (cur == drills::kDrillItemTraining)
+                if (cur == drills::kDrillItemTraining)
                 {
                     memset(ui::pages::itemMenuState(), 0, sizeof(ui::pages::ItemMenuState));
                     drillHudSyncItemConfig();

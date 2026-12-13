@@ -1846,61 +1846,45 @@ def run_cat7(rel):
         if scheduler_frozen(emu):
             raise TortureError("cat7c freeze bit stuck on CSS")
 
-        # ---- 7d. Retry / End-of-Set Drill Modal + Frame Advance race ----
-        print("  [7d] Retry / End-of-Set Drill Modal + Frame Advance race (Retry / Lab / CSS)")
+        # ---- 7d. Skill Drill Quick-Retry & Curated Exit + Frame Advance race ----
+        print("  [7d] Skill Drill Quick-Retry (Start -> Z) & Curated Exit + Frame Advance race")
         sd_runner = SD.Runner(emu)
-        mpos = len(emu.log_text())
         _p1, _cpu, tmdh = sd_runner.arm_skill_drill_and_enter(
             2, 1, "mario", "fox", aspect="16:9", freeze_cpu=True, page_name="Tech & Arcade"
         )
-        # Turn Frame Advance ON, arm End-of-Set completion, and step frames with L so
-        # drillHudFrame() completes mid-Frame-Advance and opens the End-of-Set modal!
+        # Turn Frame Advance ON, step frames, then trigger Start -> Z Quick-Retry and turn FA off.
         w8(emu, sd_runner.settings + LT.SET_FRAME_ADVANCE, 1)
         emu.advance(6)
-        SD.trigger_force_complete(emu, tmdh)
-        for _ in range(12):
-            emu.press(0, ["L"], frames=2, after=4)
-            if SD.read_tmdh(emu, tmdh)["modalOpen"] == 1:
-                break
-        if SD.read_tmdh(emu, tmdh)["modalOpen"] != 1:
-            raise TortureError(f"cat7d modal did not open on Frame-Advance step: {SD.read_tmdh(emu, tmdh)}")
-        # Press A (Retry) with Frame Advance turned off right before -> must unpause & advance cleanly!
+        emu.press(0, ["L"], frames=2, after=4)
+        emu.press(0, ["START"], frames=4, after=10)
         w8(emu, sd_runner.settings + LT.SET_FRAME_ADVANCE, 0)
-        emu.press(0, ["A"], frames=4, after=12)
-        emu.wait_for("cat7d modal closed on Retry", lambda: SD.read_tmdh(emu, tmdh)["modalOpen"] == 0, 120, every=2)
-        if SD.read_tmdh(emu, tmdh)["retryCount"] < 1:
-            raise TortureError("cat7d Retry did not increment retryCount")
+        emu.press(0, ["Z"], frames=4, after=12)
+        emu.wait_for("cat7d Quick-Retry increments retryCount",
+                     lambda: SD.read_tmdh(emu, tmdh)["retryCount"] >= 1, 120, every=2)
         assert_clock_advances(emu, "cat7d-post-retry", 20)
 
-        # Trigger End-of-Set modal again -> START must NOT teleport into General Lab; exit via B -> CSS.
-        SD.trigger_force_complete(emu, tmdh)
-        emu.wait_for("cat7d modal open #2", lambda: SD.read_tmdh(emu, tmdh)["modalOpen"] == 1, 120, every=2)
-        emu.press(0, ["START"], frames=4, after=15)
-        if SD.read_tmdh(emu, tmdh)["modalOpen"] != 1:
-            raise TortureError("cat7d START unexpectedly dismissed drill end modal into General Lab")
-        emu.press(0, ["B"], frames=4, after=12)
-        emu.wait_for("cat7d modal #2 B -> CSS", lambda: nav.scene(emu)[0] == "scSelctCharacter", 600, every=5)
+        # Exit Ledgedash cleanly via Start -> Up -> A (Return to Mode Select).
+        emu.press(0, ["START"], frames=4, after=10)
+        emu.press(0, ["D_UP"], frames=3, after=8)
+        emu.press(0, ["A"], frames=4, after=12)
+        emu.wait_for("cat7d Ledgedash exit -> CSS", lambda: nav.scene(emu)[0] == "scSelctCharacter", 600, every=5)
         emu.advance(15)
 
-        # Trigger End-of-Set modal WITH Frame Advance ON -> step with L -> press B (Return to CSS)
+        # Enter Wavedash WITH Frame Advance ON -> step with L -> exit via Start -> Up -> A
         # while Frame Advance is STILL ON -> must exit cleanly and NOT stick freeze bit!
         _p1, _cpu, tmdh2 = sd_runner.arm_skill_drill_and_enter(
             1, 2, "fox", "mario", aspect="16:9", freeze_cpu=True, page_name="Tech & Arcade"
         )
         w8(emu, sd_runner.settings + LT.SET_FRAME_ADVANCE, 1)
         emu.advance(6)
-        SD.trigger_force_complete(emu, tmdh2)
-        for _ in range(12):
-            emu.press(0, ["L"], frames=2, after=4)
-            if SD.read_tmdh(emu, tmdh2)["modalOpen"] == 1:
-                break
-        if SD.read_tmdh(emu, tmdh2)["modalOpen"] != 1:
-            raise TortureError(f"cat7d modal #3 did not open on Frame-Advance step: {SD.read_tmdh(emu, tmdh2)}")
-        emu.press(0, ["B"], frames=4, after=12)
-        emu.wait_for("cat7d modal B -> CSS", lambda: nav.scene(emu)[0] == "scSelctCharacter", 600, every=5)
+        emu.press(0, ["L"], frames=2, after=4)
+        emu.press(0, ["START"], frames=4, after=10)
+        emu.press(0, ["D_UP"], frames=3, after=8)
+        emu.press(0, ["A"], frames=4, after=12)
+        emu.wait_for("cat7d Wavedash FA exit -> CSS", lambda: nav.scene(emu)[0] == "scSelctCharacter", 600, every=5)
         emu.advance(15)
         if scheduler_frozen(emu):
-            raise TortureError("cat7d freeze bit stuck after Drill modal B -> CSS")
+            raise TortureError("cat7d freeze bit stuck after Drill FA exit -> CSS")
         check_no_problems(emu, pos0, "cat7")
         print("  cat7 PASS: zero stuck freeze bits, zero softlocks, zero scissor/fade corruption")
 

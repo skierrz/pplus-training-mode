@@ -94,7 +94,7 @@ namespace pages {
 
     struct PracticeMenuState {
         u8 activeDrill;      // 0 = none, 1..8 = drills::DrillId
-        u8 mode;             // 0 = Free Practice, 1 = 10-Rep Set, 2 = 20-Rep Set
+        u8 mode;             // BTT mode mirror (0 = Timed 30s, 1 = Timed 60s, 2 = Infinite)
         u8 psAttackMode;     // 0 = Projectile, 1 = Physical
         u8 psHeight;         // 0 = Low, 1 = Mid, 2 = High, 3 = Ground, 4 = Random
         u8 psCadence;        // 0 = Slow, 1 = Medium, 2 = Fast, 3 = Random

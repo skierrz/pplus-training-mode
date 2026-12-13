@@ -189,7 +189,6 @@ NUMBERS = {
     ("char_training.cpp", "%+df Adv"): ["+30"],
     ("char_training.cpp", "Hold %df"): ["15"],
     ("drill_hud_core.h", "%+df"): ["+31"],
-    ("drill_hud_core.h", "%d / %u"): ["20", "20"],
     ("drill_hud_core.h", "Frame %d/7"): ["7"],
     ("drill_hud_core.h", "%d clean"): ["20"],
     ("drill_hud_core.h", "%d"): ["99"],
@@ -212,7 +211,6 @@ NUMBERS = {
     ("drill_hud_core.h", "LATE PS +%df"): ["10"],
     ("drill_hud_core.h", "PS-DROP f%d"): ["5"],
     ("drill_hud.cpp", "%u (Best %u)"): ["99", "999"],
-    ("drill_hud.cpp", "%u/%u (%u)"): ["20", "20", "20"],
     ("drill_hud.cpp", "%u%% (%u/%u)"): ["100", "99", "99"],
     ("drill_hud.cpp", "%df Late"): ["11"],
     ("drill_hud.cpp", "%.1f deg"): ["90.0"],
@@ -231,7 +229,6 @@ NUMBERS = {
     ("drill_hud.cpp", "Lockout (-%df)"): ["20"],
     ("drill_hud.cpp", "Locked! (%df)"): ["99"],
     ("drill_hud.cpp", "%u (Streak %u)"): ["99", "99"],
-    ("drill_hud.cpp", "Set (%u Locks)"): ["20"],
     ("drill_hud_core.h", "Act f%d"): ["30"],
     ("drill_hud_core.h", "%d Instant"): ["20"],
     ("drill_hud_core.h", "LOCKOUT -%df"): ["20"],
@@ -239,7 +236,6 @@ NUMBERS = {
     ("action_log_core.h", "%s %uf"): [None, "999"],
     ("action_log.cpp", "+%df"): ["59"],
     ("action_log.cpp", "%df"): ["-59"],
-    ("drill_hud.cpp", "%u / %u  (%u%%)"): ["20", "20", "100"],
     ("drill_hud.cpp", "%u"): ["999"],
     ("recording_file.cpp", "%s-%d%s"): [None, "99", None],
     ("replay_hud.cpp", "LEAD-IN %u.%us"): ["9", "9"],
@@ -1048,22 +1044,17 @@ def drill_hud_core_h(c, src):
         if lit.var == "kMsg" or "kMsg" in lit.stmt:
             parts = lit.text.split("\0")
             for idx, part in enumerate(parts):
-                if idx < 40 or idx >= 63:
+                if idx < 40 or idx >= 59:
                     for t in expand_part(part):
                         c.item("squeeze", lit, t, scale_for_cap(8.0), 0, 168.0, 0.0)
                         c.buffer(lit, t, 28.0)
-                elif idx < 44:
-                    c.item("fit", lit, part, scale_for_cap(7.2), 0, 56.0, 0.0)
-                elif idx < 55:
+                elif idx < 51:
                     c.item("fit", lit, part, scale_for_cap(8.5), 0, 146.0, 0.0)
                 else:
                     c.item("fit", lit, part, scale_for_cap(10.0), 0, 185.0, 0.0)
         elif lit.func == "drillHudTitle":
             for part in lit.text.split("\0"):
                 c.item("fit", lit, part, scale_for_cap(8.5), 0, 146.0, 0.0)
-        elif lit.func == "drillModeLabel":
-            for part in lit.text.split("\0"):
-                c.item("fit", lit, part, scale_for_cap(7.2), 0, 56.0, 0.0)
         elif lit.func == "drillHighlightLabel":
             for part in lit.text.split("\0"):
                 c.item("fit", lit, part, scale_for_cap(10.0), 0, 185.0, 0.0)
@@ -1073,8 +1064,7 @@ def drill_hud_core_h(c, src):
             for t in texts:
                 c.item("fit", lit, t, scale_for_cap(10.0), 0, 144.0, 0.0)
                 c.buffer(lit, t, 24.0)
-        elif lit.func in ("drillHudInit", "drillHudInitMode", "drillHudSetMode", "drillHudCycleMode",
-                          "drillHudClearSet", "drillHudStep", "drillHudPoll"):
+        elif lit.func in ("drillHudInit", "drillHudStep", "drillHudPoll"):
             if not (lit.name == "snprintf" and lit.arg == 2):
                 for part in lit.text.split("\0"):
                     for t in expand_part(part):
@@ -1126,35 +1116,6 @@ def drill_hud_cpp(c, src):
                     c.buffer(lit, t, buf)
             else:
                 c.item("squeeze", lit, lit.text, scale_for_cap(13.0), 0, 108.0, 0.0)
-        elif lit.func == "drawEndModal":
-            if lit.name == "snprintf" and lit.arg == 2:
-                is_score = "%%" in lit.text
-                is_title = "REP SET" in lit.text or any(k in lit.text for k in ("PRACTICE", "Practice", "SET COMPLETE", "Set Complete"))
-                cap = 21.0 if is_score else (10.5 if is_title else 12.0)
-                room = 420.0 if (is_score or is_title) else 112.0
-                buf = 36.0 if is_title else (28.0 if is_score else 24.0)
-                drill_titles = (
-                    "Ledgedash", "Wavedash", "L-Cancel", "Float / Hover", "Powershield",
-                    "RAR", "DACUS", "B-Reverse", "Cancel Endurance", "Movement Flow",
-                    "Reaction Lab", "Techchase Escape", "Recovery Sweetspot",
-                    "CC / ASDI-Down", "Snake C4 Recovery", "Break the Targets!")
-                if lit.text == "%s  %u-REP SET":
-                    expanded = ["%s  20-REP SET" % t for t in drill_titles]
-                elif lit.text == "%s Practice":
-                    expanded = ["%s Practice" % t for t in drill_titles]
-                elif lit.text == "%u-Rep Set Complete":
-                    expanded = ["20-Rep Set Complete"]
-                else:
-                    expanded = c.expand(lit, 2)
-                for t in expanded:
-                    c.item("fit", lit, t, scale_for_cap(cap), 0, room, 0.0)
-                    c.buffer(lit, t, buf)
-            else:
-                is_footer = "Retry Set" in lit.text
-                is_banner = "NEW PERSONAL BEST" in lit.text
-                cap = 8.5 if is_footer else (10.0 if is_banner else 8.5)
-                room = 420.0 if (is_footer or is_banner) else 112.0
-                c.item("fit", lit, lit.text, scale_for_cap(cap), 0, room, 0.0)
         else:
             continue
         c.take(lit)

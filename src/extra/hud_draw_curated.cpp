@@ -24,9 +24,9 @@ namespace extra {
     {
 #ifndef __MWERKS__
         static const char kHints[] =
-            "D-Left: Reset | L+D-Up: Mode\0"                     // 0
+            "D-Left: Reset\0"                                    // 0
             "D-Left: Reset | D-Down: Place CPU\0"                // 1
-            "D-Left/Right: Snap Ledge | L+D-Up: Mode\0"          // 2
+            "D-Left/Right: Snap Ledge\0"                         // 2
             "L+D-Pad: CPU %\0"                                   // 3
             "L+D-Pad: CPU % | D-Down: Place CPU\0"               // 4
             "D-Up: Plat | D-Right: Pin Spot | D-Left: Reset\0"   // 5
@@ -35,7 +35,7 @@ namespace extra {
             "D-Left/Right: Spacing\0"                            // 8
             "D-Left/Right: Edge Dist\0"                          // 9
             "D-Left: Reset\0"                                    // 10
-            "L+D-Left: Reset | L+D-Up: Mode\0"                   // 11
+            "L+D-Left: Reset\0"                                  // 11
             "L+D-Up: Focus | D-Right: Give Item";                // 12
 #endif
         int idx = -1;
