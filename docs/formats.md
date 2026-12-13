@@ -34,7 +34,7 @@ Layout on SD (`sd:/Project+/pf/plugins/TrainingMode.rel`):
   1. `size >= sizeof(OSModuleHeader)` (`0x4C`), `info.version == 3`, `info.id == expectedId`.
   2. `sizeof(OSModuleHeader) <= fixSize <= size` (enforced so split-stream `block = align32(fixSize) + align32(bssSize)` always covers the entire REL header).
   3. All section data, section table, import table, and kept external relocation lists end at or before `fixSize`; game (`id == 0`) and self (`id == moduleId`) relocation lists come last.
-  4. Split-stream link streams `[0, fixSize)` into the permanent heap block and only `[fixSize & ~31, size)` into a transient `MenuInstance` buffer (`~34-36 KiB` peak vs. `~405 KiB` largest single module), verifying chained FNV-1a across both spans before `OSLinkFixed`.
+  4. Split-stream link streams `[0, fixSize)` into the permanent heap block and only `[fixSize & ~31, size)` into a transient `MenuInstance` buffer (`~34-36 KiB` peak vs. `~349 KiB` largest single packed module), verifying chained FNV-1a across both spans before `OSLinkFixed`.
 
 ---
 
