@@ -1171,23 +1171,42 @@ namespace extra {
         case kScenarioCrouchCancel:
         {
             out.active = true;
-            if (tickCooldown(st) || cpuWaitDelay(st, in.rng, 16, 20)) return;
-            if ((st.flags & kCpuFlagDone) == 0u)
+            if (tickCooldown(st)) return;
+            u8 baseD = in.ccRandomDelay != 0u ? 10u : 14u;
+            u8 spanD = in.ccRandomDelay != 0u ? 29u : 3u;
+            if (cpuWaitDelay(st, in.rng, baseD, spanD)) return;
+
+            u8 atk = in.ccResolvedAtk;
+            // Grab branch (CC vs Grab): close in and grab; if grab connects, throw after brief beat.
+            if (atk == kCcResGrab)
             {
-                st.flags |= kCpuFlagDone;
-                if (in.ccMove == kCcMoveSecondary || (in.ccMove == kCcMoveMix && (in.rng & 1u) != 0u))
+                if (in.cpuStatus == game::kStatusCatchWait || in.cpuStatus == game::kStatusCatchPull)
                 {
-                    st.flags |= kCpuFlagUsedDj;
+                    st.timer++;
+                    if (st.timer >= 8)
+                    {
+                        out.stickX = toward;
+                        cpuResetPhase(st, 30, true);
+                        st.flags = 0u;
+                    }
+                    break;
                 }
+                if (cpuGndAct && !cpuApproachOrFace(in, absDx, toward, 7.8f, 0.78f, true, out))
+                {
+                    out.buttons = cpu::button::kAttack | cpu::button::kGuard;
+                    cpuResetPhase(st, 28, true);
+                    st.flags = 0u;
+                }
+                break;
             }
-            bool secondary = (st.flags & kCpuFlagUsedDj) != 0u;
-            if (in.ccPreset == kCcPresetSheik && secondary)
+
+            // Dash Attack branch: dash in from mid/run-up distance and strike cleanly.
+            if (atk == kCcResDash)
             {
-                // Sheik Secondary = Dash Attack.
                 if (!in.cpuAir)
                 {
                     out.stickX = toward;
-                    if (absDx <= 15.0f && (in.cpuStatus == 0x03 || in.cpuStatus == 0x04))
+                    if (absDx <= 15.5f && (in.cpuStatus == 0x03 || in.cpuStatus == 0x04))
                     {
                         emitAtkReset(st, out);
                         st.flags = 0u;
@@ -1195,26 +1214,66 @@ namespace extra {
                 }
                 break;
             }
-            float reach = in.ccPreset == kCcPresetMarth ? 13.5f : (in.ccPreset == kCcPresetFox ? 7.2f : 11.0f);
-            if (cpuGndAct && !cpuApproachOrFace(in, absDx, toward, reach, 0.70f, true, out))
+
+            // SHFFL Aerial branch (Nair / Fair): short-hop toward P1, swing low, fastfall.
+            if (atk == kCcResShfflNair || atk == kCcResShfflFair)
             {
-                out.buttons = cpu::button::kAttack;
-                if (in.ccPreset == kCcPresetFox)
+                if (st.phase == 1)
                 {
-                    if (secondary) { out.stickX = toward * 0.6f; out.stickY = -0.35f; } // Down-angled F-Tilt
-                    else out.stickY = -0.7f; // Primary = D-Tilt (hits all crouching hurtboxes)
+                    if (cpuGndAct && !cpuApproachOrFace(in, absDx, toward, 15.0f, 0.85f, true, out))
+                    {
+                        out.buttons = cpu::button::kJump;
+                        out.stickX = toward * 0.75f;
+                        st.phase = 2;
+                        st.timer = 0;
+                        st.flags = 0u;
+                    }
                 }
-                else if (in.ccPreset == kCcPresetSheik)
+                else if (st.phase == 2)
                 {
-                    out.stickX = toward * 0.6f; // Sheik Primary = F-Tilt
+                    st.timer++;
+                    out.stickX = toward * 0.7f;
+                    if (in.cpuAir && (in.cpuVy <= 0.45f || st.timer >= 7))
+                    {
+                        out.buttons = cpu::button::kAttack;
+                        if (atk == kCcResShfflFair) out.stickX = toward;
+                        else out.stickX = 0.0f;
+                        st.phase = 3;
+                        st.timer = 0;
+                    }
+                    else if (!in.cpuAir && st.timer >= 14)
+                    {
+                        cpuResetPhase(st, 16, true);
+                        st.flags = 0u;
+                    }
                 }
                 else
                 {
-                    // Marth & Custom: Primary = D-Tilt, Secondary = F-Tilt.
-                    if (secondary) out.stickX = toward * 0.6f;
-                    else out.stickY = -0.7f;
+                    st.timer++;
+                    if (in.cpuAir && in.cpuVy < 0.0f && (st.flags & kCpuFlagFastfell) == 0u)
+                    {
+                        out.stickY = -1.0f;
+                        st.flags |= kCpuFlagFastfell;
+                    }
+                    if (!in.cpuAir || st.timer >= 28)
+                    {
+                        cpuResetPhase(st, 22, true);
+                        st.flags = 0u;
+                    }
                 }
-                cpuResetPhase(st, 28, true);
+                break;
+            }
+
+            // Grounded pokes: Jab (0), D-Tilt (1), F-Tilt (2).
+            float reach = (atk == kCcResJab) ? 8.5f : 11.2f;
+            float runSpeed = (in.ccPreset == kCcSitRunUp) ? 0.90f : 0.72f;
+            if (cpuGndAct && !cpuApproachOrFace(in, absDx, toward, reach, runSpeed, true, out))
+            {
+                out.buttons = cpu::button::kAttack;
+                if (atk == kCcResDTilt) out.stickY = -0.7f;
+                else if (atk == kCcResFTilt) { out.stickX = toward * 0.6f; out.stickY = -0.25f; }
+                cpuResetPhase(st, 26, true);
+                st.flags = 0u;
             }
             break;
         }

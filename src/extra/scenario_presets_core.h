@@ -261,19 +261,54 @@ namespace extra {
         kSlideOutStuck = 4
     };
 
+    enum CcSituation {
+        kCcSitStanding = 0,
+        kCcSitRunUp = 1,
+        kCcSitVsGrab = 2,
+        kCcSitCutoffRead = 3,
+        kCcSitCount = 4
+    };
+
+    // Legacy aliases preserved for internal callers & tests.
     enum CcPreset {
-        kCcPresetFox = 0,
-        kCcPresetMarth = 1,
-        kCcPresetSheik = 2,
-        kCcPresetCustom = 3,
-        kCcPresetCount = 4
+        kCcPresetFox = kCcSitStanding,
+        kCcPresetMarth = kCcSitRunUp,
+        kCcPresetSheik = kCcSitVsGrab,
+        kCcPresetCustom = kCcSitCutoffRead,
+        kCcPresetCount = kCcSitCount
     };
 
     enum CcMove {
-        kCcMovePrimary = 0,
-        kCcMoveSecondary = 1,
-        kCcMoveMix = 2,
-        kCcMoveCount = 3
+        kCcAtkPokes = 0,
+        kCcAtkDashAir = 1,
+        kCcAtkFullMix = 2,
+        kCcAtkJab = 3,
+        kCcAtkDTilt = 4,
+        kCcAtkFTilt = 5,
+        kCcAtkDash = 6,
+        kCcAtkShfflAir = 7,
+        kCcAtkCount = 8,
+        kCcMovePrimary = kCcAtkPokes,
+        kCcMoveSecondary = kCcAtkDashAir,
+        kCcMoveMix = kCcAtkFullMix,
+        kCcMoveCount = kCcAtkCount
+    };
+
+    enum CcResolvedAtk {
+        kCcResJab = 0,
+        kCcResDTilt = 1,
+        kCcResFTilt = 2,
+        kCcResDash = 3,
+        kCcResShfflNair = 4,
+        kCcResShfflFair = 5,
+        kCcResGrab = 6
+    };
+
+    enum CcMethod {
+        kCcMethodNone = 0,
+        kCcMethodTrueCc = 1,
+        kCcMethodAsdiDown = 2,
+        kCcMethodAsdiTech = 3
     };
 
     enum CcPercent {
@@ -281,8 +316,8 @@ namespace extra {
         kCcPct15 = 1,
         kCcPct30 = 2,
         kCcPct50 = 3,
-        kCcPctCurrent = 3, // legacy enum alias
-        kCcPctCount = 4
+        kCcPctCurrent = 4,
+        kCcPctCount = 5
     };
 
     enum CcOutcome {
@@ -293,7 +328,10 @@ namespace extra {
         kCcOutPunished = 4,
         kCcOutLate = 5,
         kCcOutNoDown = 6,
-        kCcOutTooHigh = 7
+        kCcOutTooHigh = 7,
+        kCcOutGrabbed = 8,
+        kCcOutGoodRead = 9,
+        kCcOutCcOnly = 10
     };
 
     enum SdExitKind {
@@ -694,15 +732,16 @@ namespace extra {
         u8 ledgetechMode;     // LedgetechMode
         u8 ledgetechPreset;   // LedgetechBelowPreset / LedgetechSpikePreset
         u8 slideOffPreset;    // 0 = Marth, 1 = Roy, 2 = Fox, 3 = Custom
-        u8 ccPreset;          // 0 = Fox, 1 = Marth, 2 = Sheik, 3 = Custom
-        u8 ccMove;            // 0 = Jab .. 4 = Random
-        u8 ccPercent;         // 0 = 0%, 1 = 15%, 2 = 30%, 3 = Current
+        u8 ccPreset;             // CcSituation (Standing CC / Run-Up CC / CC vs Grab / Cutoff Read)
+        u8 ccMove;               // CcMove (Pokes / Dash & Aerials / Full Mix / Jab..SHFFL Aerial)
+        u8 ccPercent;            // CcPercent (0% / 15% / 30% / 50% / Current %)
         u8 grabDiGoal;           // 0 = Auto, 1 = Survival, 2 = Away, 3 = In
         u8 grabMixup;            // 0 = Instant, 1 = Pummel, 2 = Hold
         u8 randomPercent;        // ScenarioVariance (Off / +-6% / +-14% / +-25%)
         u8 shieldDefRandomDelay; // 0 = Off (fixed 10f), 1 = On (8..36f random)
         u8 edgeguardRole;        // EdgeguardRole (0 = Offense, 1 = Defense)
         u8 edgeguardCpuGuard;    // EdgeguardCpuGuard (0 = Mix, 1..4)
+        u8 ccRandomDelay;        // 0 = Off (steady beat), 1 = Varied (10..38f random)
         u8 techchaseRole;        // TechchaseRole (0 = Offense, 1 = Defense)
         u8 tcdChaserStyle;       // TechchaseChaserStyle (0..3)
         u8 tcdReactionDelay;     // 14..22 frames (default 16)
@@ -795,6 +834,9 @@ namespace extra {
         u32 fhHitCount;
         u8 fhLastOutcome;
         s16 fhLastSaved;
+        u8 ccLiveCutoffPct;   // live kbSolveCutoffPercents CC tumble % (0..255)
+        u8 ccLiveCutoffValid; // 1 when live cutoff solved for active matchup + move
+        bool hmnShieldReceived;
 
         // CPU fighter live state
         int cpuStatus;
@@ -872,6 +914,10 @@ namespace extra {
         u8 resolvedShieldDefAtk;
         u8 resolvedShieldDropAtk;
         u8 resolvedSlideOffAtk;
+        u8 resolvedCcAtk; // CcResolvedAtk (0..6) for active Crouch Cancel rep
+        u8 ccCutoffPct;   // live CC cutoff % (0..255) for Cutoff Read
+        u8 ccCutoffValid; // 1 if ccCutoffPct is live-solved
+        u8 ccCutoffAbove; // 1 if current Cutoff Read rep rolled ABOVE cutoff %
         float slideTargetEdgeX;
         float slideTargetPlatY;
         float slideOutDir;
@@ -972,6 +1018,7 @@ namespace extra {
         s32 spOffSeenAdvFrame;
         u8 ccOutcome;
         u8 ccLateFrames;
+        u8 ccMethod;       // CcMethod (True CC / ASDI-Down / ASDI Tech)
         u8 fhLastOutcome;
         s16 fhLastSaved;
         u8 egLastOutcome;      // EdgeguardOutcome frozen snapshot (Offense & Defense Panel B)
@@ -1008,6 +1055,7 @@ namespace extra {
         u8 slidePunishFrames;
         u8 ccPhase;        // CcPhase
         u8 ccCpuActFrames;
+        u8 ccSawCpuGrab;   // 1 if CPU entered Catch/CatchDash during current CC vs Grab rep
         u8 sdPhase;        // SdPhase
         u8 sdCpuPunishPhase; // SdCpuPunishPhase
         bool sdBlockedHit;
@@ -1084,8 +1132,10 @@ namespace extra {
         u8 ledgetechMode;    // LedgetechMode
         u8 ledgetechPreset;  // LedgetechBelowPreset / LedgetechSpikePreset
         u8 slideOffPreset;   // SlideOffPreset
-        u8 ccPreset;         // CcPreset
+        u8 ccPreset;         // CcSituation
         u8 ccMove;           // CcMove
+        u8 ccResolvedAtk;    // CcResolvedAtk (0..6)
+        u8 ccRandomDelay;    // 0 = Off, 1 = Varied
         u8 grabMixup;        // GrabMixupMode
         u8 edgeguardRole;    // EdgeguardRole
         u8 edgeguardCpuGuard;// resolved EdgeguardCpuGuard (1..4)

@@ -504,7 +504,7 @@ TABLES = {
         "Reset scenario options, stage, and visuals (keeps Lab & PBs).",
         "Warning: Swapping characters resets your current run.",
         # 25..29: Synthetic row descs
-        "Restart the drill, positions, and active set immediately (or press Z).",
+        "Restart the drill, positions, and streak immediately.",
         "Still stands at spacing; Pace walks between projectile shots.",
         "Auto-reset, spacing, Random %, hazards, platforms, and speed.",
         "CPU options: DI, counters, tech weights, recovery, and ledge.",
@@ -522,15 +522,15 @@ TABLES = {
         "Hot-swap the CPU fighter to this preset's matchup opponent.",
         # 39..43: Tab-0 category descs (Slide-Off, CC, Shield Drop, OoS, Grab)
         "Classic platform slide-off setups, CPU swap, and Stage & Rules.",
-        "Crouch Cancel poke presets, P1 %, CPU swap, and Stage & Rules.",
+        "Crouch Cancel situations, CPU attacks, P1 %, and Stage & Rules.",
         "Platform choice, shield-drop pressure, spacing, and Stage & Rules.",
         "Offense OoS mixes, Defense SHFFL or getup pressure, and Stage & Rules.",
         "Mash breakout speed, throw DI grading, mixups, and Stage & Rules.",
         # 44..49: Synthetic row descs for Slide-Off, CC, Grab
         "Pick a classic under-platform Uair setup or Custom.",
-        "Pick a classic P+ poke matchup or Custom for your current CPU.",
-        "Choose which grounded poke the CPU uses, or Mix both.",
-        "Set starting P1 damage % for crouch cancelling.",
+        "Choose neutral spacing, a grab mixup, or the live CC cutoff drill.",
+        "Choose which moves the CPU throws for you to crouch cancel.",
+        "Set starting P1 damage % for crouch cancel reps.",
         "Target throw DI direction (Auto grades Survival or Combo DI).",
         "Control pre-throw pummel count and hold delay mixups.",
         # 50: Tab-0 category desc for Footstool
@@ -564,6 +564,10 @@ TABLES = {
         "Offense practices covering CPU techs; Defense practices escaping CPU techchases.",
         "CPU pursuit style: Reaction Grab, Delayed Regrab, Punish Attack, or Mixup.",
         "Human-realistic CPU reaction delay before chasing your tech option (14-22f).",
+        # 74..76: Crouch Cancel Random Delay + Stage & Rules descriptions
+        "Add varied 10-38f timing mixup before the CPU swings or grabs.",
+        "Auto-reset, spacing, delay, hazards, and speed.",
+        "Auto-reset, spacing, %, delay, hazards, and speed.",
     ],
     "kSavestatesDesc": [
         "Pick active quick savestate slot (1-8) for quick save and load.",

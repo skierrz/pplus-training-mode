@@ -18,7 +18,7 @@
 #define TM_E2_TAG "extra_lab"
 #elif defined(TM_MODULE_EXTRA_SCEN)
 #define TM_E2_HAS_LAB 0
-#define TM_E2_HAS_CHAR_LAB 1
+#define TM_E2_HAS_CHAR_LAB 0
 #define TM_E2_HAS_SCEN 1
 #define TM_E2_HAS_DRILLS 0
 #define TM_E2_HAS_CHAR 0

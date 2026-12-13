@@ -2647,7 +2647,7 @@ TEST(scenario_presets, floorhug_scenario10_passes_grounded_cc_and_preserves_slot
     memset(&s, 0, sizeof(s));
     CHECK(applyScenarioConfig(st, cfg, s));
     CHECK_EQ(15, static_cast<int>(s.general.playerPercent));
-    CHECK_EQ(1, static_cast<int>(s.general.lockPlayerPercent));
+    CHECK_EQ(0, static_cast<int>(s.general.lockPlayerPercent));
 
     ScenarioStepInput in;
     memset(&in, 0, sizeof(in));
@@ -2664,19 +2664,26 @@ TEST(scenario_presets, floorhug_scenario10_passes_grounded_cc_and_preserves_slot
     stepScenario(st, cfg, in, s, act); // baseline sync (fhHitCount = 0)
     CHECK_EQ(0u, st.completionCount);
 
-    // Outcome 3 (kFhGroundedCc) MUST pass cleanly and increment completionCount!
+    // Outcome 3 (kFhGroundedCc) absorbs via True CC; full CC -> Punish increments completionCount!
     in.fhHitCount = 1u;
     in.fhLastOutcome = 3u;
     in.fhLastSaved = 6;
+    in.cpuActionable = false;
+    stepScenario(st, cfg, in, s, act);
+    CHECK_EQ(0u, st.completionCount);
+    CHECK_EQ(static_cast<int>(kCcFloorhugged), static_cast<int>(st.ccPhase));
+    CHECK_EQ(static_cast<int>(kCcMethodTrueCc), static_cast<int>(st.ccMethod));
+    in.cpuStatus = game::kStatusDamage;
+    in.cpuHitstun = 12;
     stepScenario(st, cfg, in, s, act);
     CHECK_EQ(1u, st.completionCount);
-    CHECK_EQ(static_cast<int>(kCcFloorhugged), static_cast<int>(st.ccPhase));
+    CHECK_EQ(static_cast<int>(kCcPunished), static_cast<int>(st.ccPhase));
 
     ScenarioHudPlate plate;
     CHECK(formatScenarioStatPlate(st, cfg, plate));
     CHECK_EQ(3, plate.count);
-    CHECK(strcmp(plate.rows[0].value, "Crouch Cancel") == 0);
-    CHECK(strcmp(plate.rows[1].value, "-6f Hitstun") == 0);
+    CHECK(strcmp(plate.rows[0].value, "Punished!") == 0);
+    CHECK(strcmp(plate.rows[1].value, "True CC") == 0);
 
     // Character-accurate 3D Ledge-Grab Box geometry (stage snap pocket + fighter forward & reverse boxes).
     CliffHangParams foxCp = {-4.18f, 8.88f, 11.49f, 9.40f, 5.50f};
@@ -3196,23 +3203,25 @@ TEST(scenario_presets, m4_cc_presets_percents_punish_and_intang_flash)
     ScenarioStepInput in;
     ScenarioStepAction act;
 
-    // 1. Canonical presets map to Fox / Marth / Sheik, and P1 Damage selects 0/15/30/50% or keeps Custom.
+    // 1. Crouch Cancel respects user's chosen opponent (no forced Fox/Marth/Sheik),
+    //    sets P1 Damage tiers without locking Random %, and enables CPU auto L-Cancel.
     ScenarioConfig cfg = makeCfg(kScenarioCrouchCancel);
-    cfg.ccPreset = kCcPresetFox;
+    cfg.ccPreset = kCcSitStanding;
     cfg.ccPercent = kCcPct30;
-    CHECK_EQ(0x07, static_cast<int>(scenarioCanonicalCpuGmKind(cfg))); // Fox
+    CHECK_EQ(0xFFu, static_cast<unsigned>(scenarioCanonicalCpuGmKind(cfg)));
     scenarioStateInit(st);
     CHECK(applyScenarioConfig(st, cfg, s));
     CHECK_EQ(30, static_cast<int>(s.general.playerPercent));
-    CHECK_EQ(1, static_cast<int>(s.general.lockPlayerPercent));
-    cfg.ccPreset = kCcPresetMarth;
-    CHECK_EQ(0x13, static_cast<int>(scenarioCanonicalCpuGmKind(cfg))); // Marth
-    cfg.ccPreset = kCcPresetSheik;
-    CHECK_EQ(0x0F, static_cast<int>(scenarioCanonicalCpuGmKind(cfg))); // Sheik
+    CHECK_EQ(0, static_cast<int>(s.general.lockPlayerPercent));
+    CHECK_EQ(1, static_cast<int>(s.cpu.options.autoLCancel));
+    cfg.ccPreset = kCcSitRunUp;
+    CHECK_EQ(0xFFu, static_cast<unsigned>(scenarioCanonicalCpuGmKind(cfg)));
+    cfg.ccPreset = kCcSitVsGrab;
+    CHECK_EQ(0xFFu, static_cast<unsigned>(scenarioCanonicalCpuGmKind(cfg)));
 
-    // 2. Floorhug pass followed by clean punish before CPU acts grades kCcOutPunished;
+    // 2. Floorhug pass followed by clean punish before CPU acts grades kCcOutPunished (full CC -> Punish);
     //    late swing after CPU becomes actionable triggers techFlashCpu + kCcOutLate!
-    cfg.ccPreset = kCcPresetFox;
+    cfg.ccPreset = kCcSitStanding;
     cfg.ccPercent = kCcPct15;
     scenarioStateInit(st);
     in = makeIdleInput(bf);
@@ -3224,13 +3233,15 @@ TEST(scenario_presets, m4_cc_presets_percents_punish_and_intang_flash)
     in.cpuActionable = false;
     stepScenario(st, cfg, in, s, act);
     CHECK_EQ(static_cast<int>(kCcFloorhugged), static_cast<int>(st.ccPhase));
-    CHECK_EQ(1u, st.completionCount);
+    CHECK_EQ(static_cast<int>(kCcMethodTrueCc), static_cast<int>(st.ccMethod));
+    CHECK_EQ(0u, st.completionCount); // Streak/completion requires full CC -> Punish!
     // P1 punishes CPU before CPU becomes actionable -> Punished!
     in.cpuHitstun = 12;
     in.cpuStatus = game::kStatusDamage;
     stepScenario(st, cfg, in, s, act);
     CHECK_EQ(static_cast<int>(kCcPunished), static_cast<int>(st.ccPhase));
     CHECK_EQ(static_cast<int>(kCcOutPunished), static_cast<int>(st.ccOutcome));
+    CHECK_EQ(1u, st.completionCount);
 
     // Next rep: CPU becomes actionable first -> techFlashCpu fires, late P1 attack grades kCcOutLate!
     st.pendingReset = true;
@@ -3652,7 +3663,7 @@ TEST(scenario_presets, wave2b_bucket1_silent_bug_fixes)
     CHECK(sp[2].hmnX > sp[1].hmnX && sp[1].hmnX > sp[0].hmnX);
     CHECK(sp[3].hmnY > fd.rightLedge.y); // High is strictly above the ledge
 
-    // 2. Crouch Cancelling 4 concrete tiers (0% / 15% / 30% / 50%).
+    // 2. Crouch Cancel 4 concrete tiers (0% / 15% / 30% / 50%) with lockPlayerPercent unlocked so Random % works.
     static const u16 kWantCc[4] = {0u, 15u, 30u, 50u};
     for (u8 i = 0; i < 4u; i++)
     {
@@ -3664,7 +3675,7 @@ TEST(scenario_presets, wave2b_bucket1_silent_bug_fixes)
         cfg.ccPercent = i;
         CHECK(applyScenarioConfig(st, cfg, s));
         CHECK_EQ(kWantCc[i], s.general.playerPercent);
-        CHECK_EQ(1, static_cast<int>(s.general.lockPlayerPercent));
+        CHECK_EQ(0, static_cast<int>(s.general.lockPlayerPercent));
     }
 
     // 3. Grab Defense 4 concrete tiers (Random 0-79% / Low 20% / Mid 65% / Kill 110%).
@@ -4618,4 +4629,215 @@ TEST(scenario_presets, edgeguard_offense_autoreset_launch_variance_save_spot_and
     CHECK_EQ(2u, st.resetCount);
     CHECK(act.warpHmn);
     CHECK(act.warpCpu);
+}
+
+TEST(scenario_presets, crouch_cancel_situations_cutoff_grab_delay_random_pct_and_method)
+{
+    StageGeometry bf = makeBattlefieldGeometry();
+    main::Settings s;
+    memset(&s, 0, sizeof(s));
+    ScenarioState st;
+    ScenarioStepInput in;
+    ScenarioStepAction act;
+
+    // 1. All 4 Situations produce distinct, sensible spawn spacings (Run-Up wider than Standing).
+    {
+        u32 rng = 0x13579BDFu;
+        ScenarioConfig cStand = makeCfg(kScenarioCrouchCancel);
+        cStand.ccPreset = kCcSitStanding;
+        ScenarioSpawns spStand;
+        computeScenarioSpawnsEx(cStand, -1, rng, bf, spStand);
+
+        ScenarioConfig cRun = makeCfg(kScenarioCrouchCancel);
+        cRun.ccPreset = kCcSitRunUp;
+        ScenarioSpawns spRun;
+        computeScenarioSpawnsEx(cRun, -1, rng, bf, spRun);
+
+        CHECK(spStand.valid && spRun.valid);
+        CHECK(fabsf(spRun.cpuX - spRun.hmnX) > fabsf(spStand.cpuX - spStand.hmnX) + 6.0f);
+    }
+
+    // 2. CC Only (floorhug without punish within grace window) grades kCcOutCcOnly and does not increment completionCount.
+    {
+        ScenarioConfig cfg = makeCfg(kScenarioCrouchCancel);
+        cfg.ccPreset = kCcSitStanding;
+        cfg.ccPercent = kCcPct15;
+        scenarioStateInit(st);
+        in = makeIdleInput(bf);
+        stepScenario(st, cfg, in, s, act); // initial warp
+        stepScenario(st, cfg, in, s, act); // baseline sync
+        in.fhHitCount = 1u;
+        in.fhLastOutcome = 2u; // kFhStandingFloorhugCancel (ASDI-Down)
+        in.fhLastSaved = 4;
+        in.cpuActionable = false;
+        stepScenario(st, cfg, in, s, act);
+        CHECK_EQ(static_cast<int>(kCcMethodAsdiDown), static_cast<int>(st.ccMethod));
+        in.cpuActionable = true;
+        stepScenario(st, cfg, in, s, act); // enters kCcLateFlashed
+        for (int f = 0; f < 46; f++)
+        {
+            stepScenario(st, cfg, in, s, act);
+        }
+        CHECK_EQ(static_cast<int>(kCcOutCcOnly), static_cast<int>(st.ccOutcome));
+        CHECK_EQ(0u, st.completionCount);
+        ScenarioHudPlate plate;
+        CHECK(formatScenarioStatPlate(st, cfg, plate));
+        CHECK(strcmp(plate.rows[0].value, "CC Only") == 0);
+        CHECK(strcmp(plate.rows[1].value, "ASDI-Down") == 0);
+        // ASDI Tech differentiates Result ("Ground Tech") from Method ("ASDI Tech") with zero duplicate text.
+        st.ccOutcome = kCcOutAsdiTech;
+        st.ccMethod = kCcMethodAsdiTech;
+        CHECK(formatScenarioStatPlate(st, cfg, plate));
+        CHECK(strcmp(plate.rows[0].value, "Ground Tech") == 0);
+        CHECK(strcmp(plate.rows[1].value, "ASDI Tech") == 0);
+    }
+
+    // 3. CC vs Grab: getting grabbed fails with kCcOutGrabbed; hitting/dodging CPU grab passes!
+    {
+        ScenarioConfig cfg = makeCfg(kScenarioCrouchCancel);
+        cfg.ccPreset = kCcSitVsGrab;
+        scenarioStateInit(st);
+        in = makeIdleInput(bf);
+        stepScenario(st, cfg, in, s, act);
+        stepScenario(st, cfg, in, s, act);
+        in.cpuStatus = game::kStatusCatch;
+        in.hmnStatus = game::kStatusCapturePulled;
+        stepScenario(st, cfg, in, s, act);
+        CHECK_EQ(static_cast<int>(kCcOutGrabbed), static_cast<int>(st.ccOutcome));
+        CHECK_EQ(0u, st.completionCount);
+
+        // Next rep: CPU tries to grab, player stuffs/hits CPU -> Punished!
+        st.pendingReset = true;
+        in = makeIdleInput(bf);
+        stepScenario(st, cfg, in, s, act);
+        stepScenario(st, cfg, in, s, act);
+        in.cpuStatus = game::kStatusCatch;
+        stepScenario(st, cfg, in, s, act);
+        CHECK_EQ(1u, static_cast<unsigned>(st.ccSawCpuGrab));
+        in.cpuStatus = game::kStatusDamage;
+        in.cpuHitstun = 10;
+        stepScenario(st, cfg, in, s, act);
+        CHECK_EQ(static_cast<int>(kCcOutPunished), static_cast<int>(st.ccOutcome));
+        CHECK_EQ(1u, st.completionCount);
+    }
+
+    // 4. Cutoff Read: rolls safe (<= cutoff) vs above-cutoff (> cutoff), formats "Breaks @ 42%",
+    //    and grades shielding above cutoff as kCcOutGoodRead ("Good Read!").
+    {
+        ScenarioConfig cfg = makeCfg(kScenarioCrouchCancel);
+        cfg.ccPreset = kCcSitCutoffRead;
+        cfg.ccMove = kCcAtkDTilt;
+        scenarioStateInit(st);
+        bool sawBelow = false;
+        bool sawAbove = false;
+        for (int r = 0; r < 16; r++)
+        {
+            in = makeIdleInput(bf);
+            in.ccLiveCutoffPct = 42u;
+            in.ccLiveCutoffValid = 1u;
+            if (r > 0) st.pendingReset = true;
+            stepScenario(st, cfg, in, s, act);
+            CHECK(act.useExplicitHmnDmg);
+            CHECK_EQ(42u, static_cast<unsigned>(st.ccCutoffPct));
+            CHECK_EQ(1u, static_cast<unsigned>(st.ccCutoffValid));
+            if (st.ccCutoffAbove != 0u)
+            {
+                sawAbove = true;
+                CHECK(act.hmnDmg > 42.0f);
+            }
+            else
+            {
+                sawBelow = true;
+                CHECK(act.hmnDmg <= 42.0f);
+            }
+        }
+        CHECK(sawBelow && sawAbove);
+
+        // Force an above-cutoff rep and verify shielding passes as Good Read!
+        st.ccCutoffAbove = 1u;
+        st.ccPhase = kCcWaitHit;
+        in = makeIdleInput(bf);
+        in.ccLiveCutoffPct = 42u;
+        in.ccLiveCutoffValid = 1u;
+        in.hmnShieldReceived = true;
+        in.hmnShieldStun = 6;
+        stepScenario(st, cfg, in, s, act);
+        CHECK_EQ(static_cast<int>(kCcOutGoodRead), static_cast<int>(st.ccOutcome));
+        ScenarioHudPlate plate;
+        CHECK(formatScenarioStatPlate(st, cfg, plate));
+        CHECK(strcmp(plate.rows[0].value, "Good Read!") == 0);
+        CHECK(strcmp(plate.rows[1].label, "Cutoff") == 0);
+        CHECK(strcmp(plate.rows[1].value, "Over 42%") == 0);
+        st.ccCutoffAbove = 0u;
+        CHECK(formatScenarioStatPlate(st, cfg, plate));
+        CHECK(strcmp(plate.rows[1].value, "Under 42%") == 0);
+    }
+
+    // 5. Random % varies explicit act.hmnDmg cleanly across reps.
+    {
+        ScenarioConfig cfg = makeCfg(kScenarioCrouchCancel);
+        cfg.ccPreset = kCcSitStanding;
+        cfg.ccPercent = kCcPct30;
+        cfg.randomPercent = kScenarioVarHigh;
+        scenarioStateInit(st);
+        float minPct = 999.0f;
+        float maxPct = -1.0f;
+        for (int r = 0; r < 16; r++)
+        {
+            in = makeIdleInput(bf);
+            if (r > 0) st.pendingReset = true;
+            stepScenario(st, cfg, in, s, act);
+            CHECK(act.useExplicitHmnDmg);
+            if (act.hmnDmg < minPct) minPct = act.hmnDmg;
+            if (act.hmnDmg > maxPct) maxPct = act.hmnDmg;
+        }
+        CHECK(maxPct - minPct >= 8.0f);
+    }
+
+    // 6. CPU Attacks driver + Random Delay (Off vs Varied) runs cleanly with zero sticky flags.
+    {
+        ScenarioCpuState cpuSt;
+        scenarioCpuStateReset(cpuSt);
+        ScenarioCpuInput cin;
+        memset(&cin, 0, sizeof(cin));
+        cin.preset = kScenarioCrouchCancel;
+        cin.ccPreset = kCcSitStanding;
+        cin.ccMove = kCcAtkShfflAir;
+        cin.ccResolvedAtk = kCcResShfflNair;
+        cin.ccRandomDelay = 0u;
+        cin.hmnX = -6.0f;
+        cin.cpuX = 4.0f;
+        cin.cpuLr = -1.0f;
+        cin.cpuCanAct = true;
+        cin.rng = 0x12345678u;
+        ScenarioCpuOutput out;
+        bool sawJump = false;
+        bool sawAirAtk = false;
+        for (int f = 0; f < 80; f++)
+        {
+            cin.cpuAir = (f >= 20 && f <= 38);
+            cin.cpuVy = (f >= 20 && f <= 26) ? 1.2f : -0.8f;
+            stepScenarioCpu(cin, cpuSt, out);
+            if ((out.buttons & (1u << 2)) != 0u) sawJump = true; // kBtnJump
+            if (cin.cpuAir && ((out.buttons & (1u << 0)) != 0u)) sawAirAtk = true; // kBtnAttack
+        }
+        CHECK(sawJump);
+        CHECK(sawAirAtk);
+
+        // Varied delay widens initial delay distribution beyond fixed 14..16f.
+        cin.ccMove = kCcAtkDTilt;
+        cin.ccResolvedAtk = kCcResDTilt;
+        cin.ccRandomDelay = 1u;
+        cin.cpuAir = false;
+        u8 minD = 255u, maxD = 0u;
+        for (int t = 0; t < 24; t++)
+        {
+            scenarioCpuStateReset(cpuSt);
+            cin.rng = 0x10203040u + static_cast<u32>(t) * 0x9E3779B9u;
+            stepScenarioCpu(cin, cpuSt, out);
+            if (cpuSt.delay < minD) minD = cpuSt.delay;
+            if (cpuSt.delay > maxD) maxD = cpuSt.delay;
+        }
+        CHECK(maxD - minD >= 12u);
+    }
 }

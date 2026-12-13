@@ -499,9 +499,11 @@ namespace extra {
 
         case kScenarioCrouchCancel:
         {
-            static const u8 kCcHalf4[kCcPresetCount] = {14, 27, 22, 22}; // 3.5u (7.0u), 6.75u (13.5u), 5.5u (11u)
-            float halfSpan = i2fScale(cfg.ccPreset < kCcPresetCount ? kCcHalf4[cfg.ccPreset] : 22, 0.25f);
-            setSymmetricFloor(out, centerX, floorY, -dir, minf(halfSpan, halfW * 0.30f));
+            // Standing CC: close-mid (10u), Run-Up CC: neutral approach (20u),
+            // CC vs Grab / Cutoff Read: midrange (11u).
+            static const u8 kCcHalf4[kCcSitCount] = {20, 40, 22, 22};
+            float halfSpan = i2fScale(cfg.ccPreset < kCcSitCount ? kCcHalf4[cfg.ccPreset] : 22, 0.25f);
+            setSymmetricFloor(out, centerX, floorY, -dir, minf(halfSpan, halfW * 0.36f));
             break;
         }
 
@@ -604,6 +606,35 @@ namespace extra {
         }
     }
 
+    static u8 resolveCcRepAttack(u8 situation, u8 attackMode, u32& rng)
+    {
+        if (situation == kCcSitVsGrab && (geomNextRng(rng) % 100u) < 35u)
+        {
+            return kCcResGrab;
+        }
+        switch (attackMode)
+        {
+        case kCcAtkPokes:
+            return static_cast<u8>(geomNextRng(rng) % 3u); // Jab, D-Tilt, F-Tilt
+        case kCcAtkDashAir:
+            return static_cast<u8>(kCcResDash + (geomNextRng(rng) % 3u)); // Dash, SHFFL Nair, SHFFL Fair
+        case kCcAtkFullMix:
+            return static_cast<u8>(geomNextRng(rng) % 6u); // Full neutral mix
+        case kCcAtkJab:
+            return kCcResJab;
+        case kCcAtkDTilt:
+            return kCcResDTilt;
+        case kCcAtkFTilt:
+            return kCcResFTilt;
+        case kCcAtkDash:
+            return kCcResDash;
+        case kCcAtkShfflAir:
+            return (geomNextRng(rng) & 1u) != 0u ? static_cast<u8>(kCcResShfflFair) : static_cast<u8>(kCcResShfflNair);
+        default:
+            return kCcResDTilt;
+        }
+    }
+
     static void triggerWarp(ScenarioState& st, const ScenarioConfig& cfg, int cpuFtKind, const StageGeometry& geom,
                             const main::Settings& s, ScenarioStepAction& act, bool warpHmn, bool warpCpu,
                             int hmnFtKind = -1)
@@ -623,6 +654,7 @@ namespace extra {
                                      : (cfg.slideOffAttack == kSlideAtkRandom
                                             ? static_cast<u8>(geomNextRng(st.rng) % 4u)
                                             : cfg.slideOffAttack);
+        st.resolvedCcAtk = resolveCcRepAttack(cfg.ccPreset, cfg.ccMove, st.rng);
         st.resolvedSide = resolveScenarioSide(cfg.side, st.altSideToggle, st.rng);
         st.egResolvedCpuGuard = cfg.edgeguardCpuGuard == kEgCpuMix
                                     ? static_cast<u8>(kEgCpuHoldLedge + (geomNextRng(st.rng) % 4u))
@@ -720,6 +752,36 @@ namespace extra {
                     act.hmnDmg = allowRandPct
                                      ? applyScenarioPercentVariance(cfg.randomPercent, base, st.rng)
                                      : base;
+                }
+            }
+            else if (cfg.preset == kScenarioCrouchCancel)
+            {
+                if (cfg.ccPreset == kCcSitCutoffRead)
+                {
+                    u8 cut = st.ccCutoffValid != 0u ? st.ccCutoffPct : 35u;
+                    st.ccCutoffAbove = static_cast<u8>(geomNextRng(st.rng) & 1u);
+                    int rolled = 0;
+                    if (st.ccCutoffAbove != 0u)
+                    {
+                        rolled = static_cast<int>(cut) + 5 + static_cast<int>(geomNextRng(st.rng) % 12u);
+                    }
+                    else
+                    {
+                        rolled = static_cast<int>(cut) - (4 + static_cast<int>(geomNextRng(st.rng) % 9u));
+                    }
+                    if (rolled < 0) rolled = 0;
+                    if (rolled > 220) rolled = 220;
+                    act.useExplicitHmnDmg = true;
+                    act.hmnDmg = i2f(rolled);
+                }
+                else
+                {
+                    st.ccCutoffAbove = 0u;
+                    static const u8 kCcBasePcts[4] = {0, 15, 30, 50};
+                    float base = cfg.ccPercent < kCcPctCurrent ? i2f(kCcBasePcts[cfg.ccPercent])
+                                                               : i2f(s.general.playerPercent);
+                    act.useExplicitHmnDmg = (cfg.ccPercent < kCcPctCurrent) || allowRandPct;
+                    act.hmnDmg = allowRandPct ? applyScenarioPercentVariance(cfg.randomPercent, base, st.rng) : base;
                 }
             }
             else if (allowRandPct && !varCpu)
@@ -2365,38 +2427,115 @@ namespace extra {
         }
     }
 
-    static void stepFloorhugCase(ScenarioState& st, const ScenarioStepInput& in, bool autoReset, u16 specGrace,
-                                 u16& graceLim, ScenarioStepAction& act)
+    static void stepFloorhugCase(ScenarioState& st, const ScenarioConfig& cfg, const ScenarioStepInput& in,
+                                 bool autoReset, u16 specGrace, u16& graceLim, ScenarioStepAction& act)
     {
+        if (in.ccLiveCutoffValid != 0u)
+        {
+            st.ccCutoffPct = in.ccLiveCutoffPct;
+            st.ccCutoffValid = 1u;
+        }
         if (!st.fhSyncReady)
         {
             st.fhSeenHitCount = in.fhHitCount;
             st.fhSyncReady = true;
         }
-        else if (in.fhHitCount != st.fhSeenHitCount)
+
+        // Track CPU grab attempts for CC vs Grab situation.
+        if (isCatchStatus(in.cpuStatus))
         {
-            st.fhSeenHitCount = in.fhHitCount;
-            st.fhLastOutcome = in.fhLastOutcome;
-            st.fhLastSaved = in.fhLastSaved;
-            st.ccCpuActFrames = 0u;
-            st.ccPhaseTimer = 0u;
-            bool passed = (in.fhLastOutcome >= 1u && in.fhLastOutcome <= 4u);
-            if (passed)
-            {
-                st.ccPhase = kCcFloorhugged;
-                st.completionCount++;
-                st.ccOutcome = in.fhLastOutcome == 3u
-                                   ? static_cast<u8>(kCcOutCc)
-                                   : (in.fhLastOutcome == 4u ? static_cast<u8>(kCcOutAsdiTech)
-                                                             : static_cast<u8>(kCcOutFloorhug));
-                recordRepTip(st, true, kFailNone);
-            }
-            else
+            st.ccSawCpuGrab = 1u;
+        }
+
+        if (st.ccPhase == kCcWaitHit)
+        {
+            // CC vs Grab: getting grabbed while crouching/standing is a direct fail.
+            if (isCaptureHoldStatus(in.hmnStatus) || in.hmnStatus == game::kStatusCaptureThrown)
             {
                 st.ccPhase = kCcMissed;
-                st.ccOutcome = in.fhLastOutcome == 5u ? static_cast<u8>(kCcOutTooHigh) : static_cast<u8>(kCcOutNoDown);
+                st.ccOutcome = kCcOutGrabbed;
+                st.ccMethod = kCcMethodNone;
+                st.ccPhaseTimer = 0u;
+                st.graceFrames = 0;
             }
-            st.graceFrames = 0;
+            // Cutoff Read above cutoff: shielding, spotdodging, or stuffing the unsafe attack passes!
+            else if (cfg.ccPreset == kCcSitCutoffRead && st.ccCutoffAbove != 0u
+                     && (in.hmnShieldReceived || in.hmnShieldStun > 0
+                         || in.hmnStatus == game::kStatusGuardDamage
+                         || cpuHitOrGrabbed(in)
+                         || ((in.hmnStatus == game::kStatusEscape || in.hmnStatus == game::kStatusEscapeF
+                              || in.hmnStatus == game::kStatusEscapeB)
+                             && isAttackOrSpecial(in.cpuStatus))))
+            {
+                st.ccPhase = kCcPunished;
+                st.ccOutcome = kCcOutGoodRead;
+                st.ccMethod = kCcMethodNone;
+                st.completionCount++;
+                recordRepTip(st, true, kFailNone);
+                st.ccPhaseTimer = 0u;
+                st.graceFrames = 0;
+            }
+            // CC vs Grab: punishing or dodging a CPU grab passes cleanly!
+            else if (cfg.ccPreset == kCcSitVsGrab && st.ccSawCpuGrab != 0u
+                     && (cpuHitOrGrabbed(in)
+                         || (!isCatchStatus(in.cpuStatus) && !isCaptureHoldStatus(in.hmnStatus)
+                             && in.hmnHitstun == 0 && in.cpuActionable)))
+            {
+                st.ccPhase = kCcPunished;
+                st.ccOutcome = cpuHitOrGrabbed(in) ? static_cast<u8>(kCcOutPunished)
+                                                   : static_cast<u8>(kCcOutGoodRead);
+                st.ccMethod = kCcMethodNone;
+                st.completionCount++;
+                recordRepTip(st, true, kFailNone);
+                st.ccPhaseTimer = 0u;
+                st.graceFrames = 0;
+            }
+            else if (in.fhHitCount != st.fhSeenHitCount)
+            {
+                st.fhSeenHitCount = in.fhHitCount;
+                st.fhLastOutcome = in.fhLastOutcome;
+                st.fhLastSaved = in.fhLastSaved;
+                st.ccCpuActFrames = 0u;
+                st.ccPhaseTimer = 0u;
+                if (in.fhLastOutcome == 1u || in.fhLastOutcome == 3u)
+                {
+                    st.ccMethod = kCcMethodTrueCc;
+                }
+                else if (in.fhLastOutcome == 2u)
+                {
+                    st.ccMethod = kCcMethodAsdiDown;
+                }
+                else if (in.fhLastOutcome == 4u)
+                {
+                    st.ccMethod = kCcMethodAsdiTech;
+                }
+                else
+                {
+                    st.ccMethod = kCcMethodNone;
+                }
+
+                if (in.fhLastOutcome == 4u)
+                {
+                    // ASDI-Down Ground Tech out of tumble passes cleanly.
+                    st.ccPhase = kCcPunished;
+                    st.ccOutcome = kCcOutAsdiTech;
+                    st.completionCount++;
+                    recordRepTip(st, true, kFailNone);
+                }
+                else if (in.fhLastOutcome >= 1u && in.fhLastOutcome <= 3u)
+                {
+                    // Absorbed via True CC or ASDI-Down: now grade the counter-punish window!
+                    st.ccPhase = kCcFloorhugged;
+                    st.ccOutcome = kCcOutCcOnly;
+                }
+                else
+                {
+                    st.ccPhase = kCcMissed;
+                    st.ccOutcome = in.fhLastOutcome == 5u ? static_cast<u8>(kCcOutTooHigh)
+                                                          : static_cast<u8>(kCcOutNoDown);
+                }
+                st.graceFrames = 0;
+            }
         }
         else if (st.ccPhase == kCcFloorhugged)
         {
@@ -2404,6 +2543,8 @@ namespace extra {
             {
                 st.ccPhase = kCcPunished;
                 st.ccOutcome = kCcOutPunished;
+                st.completionCount++;
+                recordRepTip(st, true, kFailNone);
                 st.graceFrames = 0;
             }
             else
@@ -2441,9 +2582,11 @@ namespace extra {
                 {
                     st.ccPhase = kCcWaitHit;
                     st.ccCpuActFrames = 0u;
+                    st.ccSawCpuGrab = 0u;
                     st.ccPhaseTimer = 0u;
                     st.graceFrames = 0;
                     st.autoResetRepDone++;
+                    st.resolvedCcAtk = resolveCcRepAttack(cfg.ccPreset, cfg.ccMove, st.rng);
                     graceLim = 0;
                 }
             }
@@ -2493,6 +2636,11 @@ namespace extra {
             return;
         }
 
+        if (in.ccLiveCutoffValid != 0u)
+        {
+            st.ccCutoffPct = in.ccLiveCutoffPct;
+            st.ccCutoffValid = 1u;
+        }
         if (st.pendingReset)
         {
             if (isDeadOrStandby(in.hmnStatus) || isDeadOrStandby(in.cpuStatus))
@@ -2810,7 +2958,7 @@ namespace extra {
             break;
 
         case kScenarioCrouchCancel:
-            stepFloorhugCase(st, in, autoReset, specGrace, graceLim, act);
+            stepFloorhugCase(st, cfg, in, autoReset, specGrace, graceLim, act);
             break;
 
         default:

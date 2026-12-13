@@ -434,8 +434,8 @@ namespace extra {
                     }
                     else
                     {
-                        // Standing grounded Damage (0x43) without crouch: no CC/Floorhug event.
-                        st.phase = kFhPhaseIdle;
+                        // Standing grounded Damage (0x43) without crouch: missed CC/Floorhug.
+                        fhEmitOutcome(st, kFhMissedFloorhug, 0, in.landingFrame, in.frame, false, false);
                     }
                 }
                 else

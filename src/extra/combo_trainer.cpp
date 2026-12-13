@@ -619,7 +619,7 @@ namespace extra {
                             warpGroundClean(refs[h], anc.x, anc.y, hmnDmg, hlr, true);
                         }
                     }
-#if !defined(TM_MODULE_EXTRA2) || defined(TM_MODULE_EXTRA_LAB) || defined(TM_MODULE_EXTRA_SCEN)
+#if !defined(TM_MODULE_EXTRA2) || defined(TM_MODULE_EXTRA_LAB)
                     fighterKitsNotifyAllReset();
 #endif
                 }

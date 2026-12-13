@@ -3173,6 +3173,18 @@ TEST(stage4a_pplus_tech, floorhug_all_six_outcomes_and_true_counter_punish)
     CHECK(floorhugStep(st, makeFhFrame(4, tm::game::kStatusDamageAir, 0, 0, 12, 13)));
     CHECK_EQ(static_cast<int>(kFhMissedFloorhug), static_cast<int>(st.last.outcome));
     CHECK_EQ(0, static_cast<int>(st.last.asdiDown));
+
+    // 7. Standing grounded Damage (0x43) without crouch/ASDI-down also emits kFhMissedFloorhug!
+    floorhugReset(st);
+    floorhugStep(st, makeFhFrame(1, tm::game::kStatusWait));
+    FloorhugFrameInput ghit = makeFhFrame(2, tm::game::kStatusDamage, 1, 0, 10, 0);
+    ghit.hitReceived = 1;
+    addFhEv(ghit, tm::game::kStatusWait, tm::game::kStatusDamage);
+    floorhugStep(st, ghit);
+    CHECK(floorhugStep(st, makeFhFrame(3, tm::game::kStatusDamage, 0, 0, 9, 10)));
+    CHECK_EQ(static_cast<int>(kFhMissedFloorhug), static_cast<int>(st.last.outcome));
+    CHECK_EQ(1u, st.hitCount);
+    CHECK_EQ(0u, st.cancelCount);
 }
 
 TEST(stage4a_pplus_tech, debug_block_layout_multi_slot_and_savestate_reset)

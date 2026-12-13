@@ -279,6 +279,8 @@ NUMBERS = {
     ("scenario_presets_core.inl", "%u%%"): ["100"],
     ("scenario_presets_core.inl", "-%df Hitstun"): ["99"],
     ("scenario_presets_core.inl", "+%uf Late"): ["99"],
+    ("scenario_presets_core.inl", "Over %u%%"): ["201"],
+    ("scenario_presets_core.inl", "Under %u%%"): ["201"],
     ("scenario_presets.cpp", "Edge Dist: %du"): ["14"],
     ("drill_lucario_asc_core.h", "Late (+%df)"): ["15"],
     ("drill_lucario_asc_core.h", "Early (-%df)"): ["15"],
@@ -663,6 +665,9 @@ FILE_RULES = {
         _squeeze_rule(lambda l: l.func in ("formatScenarioStatPlate", "formatStreakRow", "formatLtFailTiming")
                       and l.name == "snprintf" and l.arg == 2,
                       13.0, 108.0, buf=24.0, expand=2),
+    ],
+    "extra/scenario_presets_frame.inl": [
+        _take_rule(lambda l: l.var in ("kPrimarySub", "kAltSub")),
     ],
     "extra/scenario_presets_draw.inl": [
         Rule(lambda l: l.func in ("spStr", "scen_detail::spStr") and "\0" in l.text,

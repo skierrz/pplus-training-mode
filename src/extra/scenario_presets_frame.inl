@@ -230,7 +230,7 @@ namespace extra {
             net->revivalPlayer = -1;
             net->dropIntangActive = false;
             net->nanaHiddenMask = 0u;
-            fighterMechanicsForceCpuLucasOffenseUp(false);
+            net->lucasOffenseForced = false;
         }
         net->cpuMotionFrozen = false;
         net->cpuKineticFrozen = false;
@@ -578,6 +578,10 @@ namespace extra {
                 in.fhLastOutcome = fh->last.outcome;
                 in.fhLastSaved = fh->last.hitstunSaved;
             }
+            if (const game::Tracked* htr = game::tracked(hmnTrIdx))
+            {
+                in.hmnShieldReceived = htr->cur.shieldReceived != 0u;
+            }
         }
         if (s_state.activePreset == kScenarioShieldDrop)
         {
@@ -868,6 +872,92 @@ namespace extra {
             }
         }
     }
+
+    static void solveCcCutoffCached(ScenarioNet* net, const game::FighterRef& hmnRef, const game::FighterRef& cpuRef,
+                                    int hmnFtKind, int cpuFtKind, u8 atk)
+    {
+        if (atk > kCcResShfflFair) atk = kCcResDTilt;
+        if (net->ccCacheValid != 0u && net->ccCacheHmnKind == static_cast<s16>(hmnFtKind)
+            && net->ccCacheCpuKind == static_cast<s16>(cpuFtKind) && net->ccCacheAtk == atk)
+        {
+            return;
+        }
+        static const char* const kPrimarySub[6] = {
+            "Attack11", "AttackLw3", "AttackS3S", "AttackDash", "AttackAirN", "AttackAirF"
+        };
+        static const char* const kAltSub[6] = {
+            "Attack11", "AttackLw3", "AttackS3Lw", "AttackDash", "AttackAirN", "AttackAirLw"
+        };
+        u16 subCnt = moveSubactionCount(cpuFtKind);
+        u16 foundSub = kMoveSubactionInvalid;
+        for (u16 si = 0u; si < subCnt && foundSub == kMoveSubactionInvalid; si++)
+        {
+            const char* nm = moveSubactionName(cpuFtKind, si);
+            if (nm != NULL && (strcmp(nm, kPrimarySub[atk]) == 0 || strcmp(nm, kAltSub[atk]) == 0))
+            {
+                foundSub = si;
+            }
+        }
+        u8 solvedPct = 35u;
+        bool solvedOk = false;
+        if (foundSub != kMoveSubactionInvalid
+            && moveBuildProfile(cpuRef.fighter, cpuFtKind, foundSub, net->ccScratchProf)
+            && net->ccScratchProf.hitboxCount > 0u)
+        {
+            int bestIdx = 0;
+            float bestScore = -1.0f;
+            for (u8 hi2 = 0u; hi2 < net->ccScratchProf.hitboxCount; hi2++)
+            {
+                const MoveHitboxInfo& hb = net->ccScratchProf.hitboxes[hi2];
+                if (hb.damage <= 0) continue;
+                float sc = i2f(hb.damage) + i2f(hb.kbg) * 0.12f + i2f(hb.bkb) * 0.12f;
+                if (sc > bestScore)
+                {
+                    bestScore = sc;
+                    bestIdx = static_cast<int>(hi2);
+                }
+            }
+            const MoveHitboxInfo& hb = net->ccScratchProf.hitboxes[bestIdx];
+            KbHitboxParams hp = kbDefaultHitbox();
+            hp.damage = i2f(hb.damage);
+            hp.angleDeg = i2f(hb.angle);
+            hp.kbg = i2f(hb.kbg);
+            hp.bkb = i2f(hb.bkb);
+            hp.wbkb = i2f(hb.wbkb);
+            hp.hitlagMult = hb.hitlagMult;
+            hp.sdiMult = hb.sdiMult;
+            hp.staleMult = 1.0f;
+            hp.shieldDmg = i2f(hb.shieldDmg);
+            hp.groundedDefender = true;
+            hp.crouching = false;
+
+            KbDefenderParams def = kbDefaultDefender();
+            if (game::isRam(hmnRef.fighter->m_moduleAccesser))
+            {
+                float wt = extraConstFloat(hmnRef.fighter->m_moduleAccesser, 3041u);
+                float gr = extraConstFloat(hmnRef.fighter->m_moduleAccesser, 3023u);
+                float mf = extraConstFloat(hmnRef.fighter->m_moduleAccesser, 3024u);
+                float af = extraConstFloat(hmnRef.fighter->m_moduleAccesser, 3030u);
+                if (wt > 10.0f && wt < 500.0f) def.weight = wt;
+                if (gr > 0.005f && gr < 2.0f) def.gravity = gr;
+                if (mf > 0.2f && mf < 10.0f) def.maxFallSpeed = mf;
+                if (af >= 0.0f && af < 1.0f) def.airFriction = af;
+            }
+            KbCutoffResult cut = kbSolveCutoffPercents(hp, def, 1.0f);
+            float rawP = cut.hasCcTumble ? cut.ccTumblePct
+                                         : (cut.hasFloorhugTumble ? cut.floorhugTumblePct : -1.0f);
+            if (rawP >= 0.0f)
+            {
+                solvedPct = static_cast<u8>(math::clampFloatToS32(rawP + 0.5f, 0, 240));
+                solvedOk = true;
+            }
+        }
+        net->ccCacheHmnKind = static_cast<s16>(hmnFtKind);
+        net->ccCacheCpuKind = static_cast<s16>(cpuFtKind);
+        net->ccCacheAtk = atk;
+        net->ccCachePct = solvedPct;
+        net->ccCacheValid = solvedOk ? 1u : 0u;
+    }
 #ifdef __MWERKS__
 #pragma dont_inline reset
 #endif
@@ -937,6 +1027,8 @@ namespace extra {
         {
             return;
         }
+        const int hmnFtKind = game::fighterKind(hmnRef.entryId, false);
+        const int cpuFtKind = game::fighterKind(cpuRef.entryId, false);
 
         // Maintain Ledgetech Revival Platform hold (pin wait timer & clear invuln on exit).
         bool hmnOnRevivalPlat = false;
@@ -991,9 +1083,30 @@ namespace extra {
             hm->m_controllerModule->setClatterTime(180.0f, 0);
         }
 
-        // Lucas Offense Up U-Smash: force CPU-only Offense Up cleanly (never mutates Settings).
-        fighterMechanicsForceCpuLucasOffenseUp(
-            s_state.activePreset == kScenarioMultiHitSdi && cfg.sdiPreset == kSdiPresetLucasUsmash);
+        // Lucas Offense Up U-Smash: apply CPU-only Offense Up directly via P+ 3.2.1b work vars.
+        const bool wantLucasOffense =
+            (s_state.activePreset == kScenarioMultiHitSdi && cfg.sdiPreset == kSdiPresetLucasUsmash);
+        if (wantLucasOffense && cpuFtKind == kFtLucas && game::isRam(cm->m_workManageModule))
+        {
+            if (cm->m_workManageModule->getInt(kVarLucasAttackSerial) == 0)
+            {
+                cm->m_workManageModule->setInt(1, kVarLucasAttackSerial);
+            }
+            cm->m_workManageModule->onFlag(kVarLucasOffenseFlag);
+            cm->m_workManageModule->setFloat(120.0f, kVarLucasOffenseProg);
+            net->lucasOffenseForced = true;
+        }
+        else if (net->lucasOffenseForced && cpuFtKind == kFtLucas && game::isRam(cm->m_workManageModule))
+        {
+            cm->m_workManageModule->offFlag(kVarLucasOffenseFlag);
+            cm->m_workManageModule->offFlag(kVarLucasOffenseConsume);
+            cm->m_workManageModule->setFloat(0.0f, kVarLucasOffenseProg);
+            net->lucasOffenseForced = false;
+        }
+        else if (!wantLucasOffense)
+        {
+            net->lucasOffenseForced = false;
+        }
 
         // Slide-Off Training: force SoPo (hide Ice Climbers Nana partner cleanly).
         if (s_state.activePreset == kScenarioSlideOff)
@@ -1041,7 +1154,7 @@ namespace extra {
                 in.sdiSampleValid = smp.valid;
             }
         }
-        in.hmnFtKind = game::fighterKind(hmnRef.entryId, false);
+        in.hmnFtKind = hmnFtKind;
         u8 techPrev = 0u, techCount = 0u;
         if (cpu::techTriggerState(hmnRef.fighter, techPrev, techCount))
         {
@@ -1065,7 +1178,7 @@ namespace extra {
         in.cpuHitlag = readFighterHitlag(cm);
         in.cpuHitstun = cpuFs.hitstun;
         in.cpuShieldStun = cpuFs.shieldStun;
-        in.cpuFtKind = game::fighterKind(cpuRef.entryId, false);
+        in.cpuFtKind = cpuFtKind;
         in.cpuTechDist = game::techDistinguishable(in.cpuFtKind);
         in.cpuX = cpuFs.x;
         in.cpuY = cpuFs.y;
@@ -1195,9 +1308,33 @@ namespace extra {
                 return;
             }
         }
+        if ((s_state.activePreset == kScenarioCrouchCancel || cfg.preset == kScenarioCrouchCancel)
+            && cfg.ccPreset == kCcSitCutoffRead && game::isRam(hmnRef.fighter) && game::isRam(cpuRef.fighter))
+        {
+            solveCcCutoffCached(net, hmnRef, cpuRef, hmnFtKind, cpuFtKind, s_state.resolvedCcAtk);
+            in.ccLiveCutoffPct = net->ccCachePct;
+            in.ccLiveCutoffValid = net->ccCacheValid;
+        }
         ScenarioStepAction& act = net->scratchAct;
         main::Settings& s = main::settings();
         stepScenario(s_state, cfg, in, s, act);
+        if (s_state.activePreset == kScenarioCrouchCancel && cfg.ccPreset == kCcSitCutoffRead && act.warpHmn
+            && game::isRam(hmnRef.fighter) && game::isRam(cpuRef.fighter))
+        {
+            solveCcCutoffCached(net, hmnRef, cpuRef, hmnFtKind, cpuFtKind, s_state.resolvedCcAtk);
+            if (net->ccCacheValid != 0u && (s_state.ccCutoffValid == 0u || net->ccCachePct != s_state.ccCutoffPct))
+            {
+                s_state.ccCutoffPct = net->ccCachePct;
+                s_state.ccCutoffValid = 1u;
+                int cut = static_cast<int>(net->ccCachePct);
+                int delta = 6 + static_cast<int>((s_state.rng >> 8) % 13u);
+                int p = s_state.ccCutoffAbove != 0u ? (cut + delta) : (cut - delta);
+                if (p < 0) p = 0;
+                if (p > 240) p = 240;
+                act.useExplicitHmnDmg = true;
+                act.hmnDmg = i2f(p);
+            }
+        }
         if (s_state.activePreset == kScenarioSlideOff)
         {
             if (prevPreset != kScenarioSlideOff || s_state.resetCount != prevResets
@@ -1527,7 +1664,6 @@ namespace extra {
             coreDrillEnginesRepReset();
             floatPsResetTransient();
             pplusTechReset();
-            fighterKitsNotifyAllReset();
             if (!cpuLaunchedEdgeguard)
             {
                 cpu::optionsResetAll();
@@ -1645,6 +1781,8 @@ namespace extra {
         in.slideOffPreset = cfg.slideOffPreset;
         in.ccPreset = cfg.ccPreset;
         in.ccMove = cfg.ccMove;
+        in.ccResolvedAtk = s_state.resolvedCcAtk;
+        in.ccRandomDelay = cfg.ccRandomDelay;
         in.grabMixup = cfg.grabMixup;
         in.edgeguardRole = cfg.edgeguardRole;
         in.edgeguardCpuGuard = s_state.egResolvedCpuGuard;
