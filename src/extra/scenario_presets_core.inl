@@ -648,6 +648,72 @@ namespace extra {
         return true;
     }
 
+    void clampEdgeguardHmnVarianceX(const StageGeometry& geom, float hx, float hy, float dxOn,
+                                    float& outX, float& outY)
+    {
+        if (!geom.floor.valid)
+        {
+            outX = hx;
+            outY = hy;
+            return;
+        }
+        if (hy <= geom.floor.centerY + 2.0f)
+        {
+            float lo = geom.floor.leftX + 6.0f;
+            float hi = geom.floor.rightX - 6.0f;
+            outX = lo <= hi ? clampf(hx + dxOn, lo, hi) : (0.5f * (geom.floor.leftX + geom.floor.rightX));
+            outY = hy;
+            return;
+        }
+        // Keep a platform-anchored custom spot on its supporting platform even
+        // when high Random Spacing pushes hx + dxOn past the platform lip.
+        int nPlats = geom.platformCount < kMaxStagePlatforms ? geom.platformCount : static_cast<int>(kMaxStagePlatforms);
+        const StagePlatform* support = NULL;
+        float bestDist = 1e9f;
+        for (int i = 0; i < nPlats; i++)
+        {
+            const StagePlatform& p = geom.platforms[i];
+            if (!p.valid || p.rightX <= p.leftX)
+            {
+                continue;
+            }
+            if (hx >= p.leftX - 3.0f && hx <= p.rightX + 3.0f && hy >= p.y - 4.0f && hy <= p.y + 4.0f)
+            {
+                float d = math::absf(hy - p.y);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    support = &p;
+                }
+            }
+        }
+        if (support != NULL)
+        {
+            const float pad = 3.0f;
+            float x = (support->rightX - support->leftX > 2.0f * pad)
+                          ? clampf(hx + dxOn, support->leftX + pad, support->rightX - pad)
+                          : (0.5f * (support->leftX + support->rightX));
+            if (geom.blast.valid)
+            {
+                float loX = geom.blast.left + 8.0f;
+                float hiX = geom.blast.right - 8.0f;
+                if (loX <= hiX) x = clampf(x, loX, hiX);
+            }
+            outX = x;
+            outY = support->y;
+            return;
+        }
+        float sx = hx, sy = hy;
+        if (snapTechCustomAnchor(geom, hx + dxOn, hy, sx, sy))
+        {
+            outX = sx;
+            outY = sy;
+            return;
+        }
+        outX = hx;
+        outY = hy;
+    }
+
     void resolveEdgeguardHmnSpawn(const StageGeometry& geom, u8 resolvedSide, u8 variance,
                                   const EdgeguardCustomHmnSpot* custom, u32& rng, float& outX, float& outY,
                                   float& outLr)
@@ -675,21 +741,7 @@ namespace extra {
         {
             float sc = variance == kScenarioVarLow ? 1.0f : (variance == kScenarioVarMed ? 2.0f : 3.0f);
             float dxOn = (geomRand01(rng) * 2.0f - 1.0f) * (2.0f * sc);
-            if (hy <= geom.floor.centerY + 2.0f)
-            {
-                float lo = geom.floor.leftX + 6.0f;
-                float hi = geom.floor.rightX - 6.0f;
-                hx = lo <= hi ? clampf(hx + dxOn, lo, hi) : (0.5f * (geom.floor.leftX + geom.floor.rightX));
-            }
-            else
-            {
-                float sx = hx, sy = hy;
-                if (snapTechCustomAnchor(geom, hx + dxOn, hy, sx, sy))
-                {
-                    hx = sx;
-                    hy = sy;
-                }
-            }
+            clampEdgeguardHmnVarianceX(geom, hx, hy, dxOn, hx, hy);
         }
         outX = hx;
         outY = hy;

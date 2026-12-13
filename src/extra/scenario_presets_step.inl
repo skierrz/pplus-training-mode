@@ -575,19 +575,7 @@ namespace extra {
                 float newOut = maxOut >= 6.0f ? clampf(curOut + dxOff, 6.0f, maxOut) : curOut;
                 out.cpuX = ledge.x + outward * newOut;
                 out.cpuY = clampBlastY(geom, out.cpuY + dyOff, 36.0f, ledge.y - 44.0f);
-                if (out.hmnY <= geom.floor.centerY + 2.0f)
-                {
-                    out.hmnX = clampFloorX(geom, out.hmnX + dxOn, 6.0f);
-                }
-                else
-                {
-                    float sx = out.hmnX, sy = out.hmnY;
-                    if (snapTechCustomAnchor(geom, out.hmnX + dxOn, out.hmnY, sx, sy))
-                    {
-                        out.hmnX = sx;
-                        out.hmnY = sy;
-                    }
-                }
+                clampEdgeguardHmnVarianceX(geom, out.hmnX, out.hmnY, dxOn, out.hmnX, out.hmnY);
             }
             else
             {

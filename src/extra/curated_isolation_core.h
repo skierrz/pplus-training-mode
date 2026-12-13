@@ -125,6 +125,11 @@ namespace extra {
         }
     }
 
+    inline void warmupMechIsolateDiscard(WarmupMechIsolator& iso)
+    {
+        iso.active = 0u;
+    }
+
     // Neutralizes non-permitted Layer-3 General Lab gameplay/physics/CPU/RNG/
     // mechanics settings on `live` so they cannot bleed into a curated mode run.
     inline void curatedIsolationSanitizeLive(main::Settings& live, u32 allowFlags)

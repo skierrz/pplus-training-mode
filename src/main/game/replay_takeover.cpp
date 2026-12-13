@@ -2109,7 +2109,10 @@ namespace game {
                 {
                     continue;
                 }
-                if (quickExitChordHeld(viewerPads[p].m_controllerType, viewerPads[p].m_buttonsCurrentFrame.bits))
+                u32 ctype = static_cast<u32>(viewerPads[p].m_controllerType);
+                u32 held = viewerPads[p].m_buttonsCurrentFrame.bits
+                           | rawSiStartBits(p, ctype, inMatchPad(ctype).start);
+                if (quickExitChordHeld(ctype, held))
                 {
                     u8 bit = static_cast<u8>(1u << p);
                     curMask |= bit;

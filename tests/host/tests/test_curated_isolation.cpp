@@ -538,4 +538,15 @@ TEST(curated_isolation, combo_lab_and_warmup_playlist_isolate_character_rng_mech
     CHECK_EQ(0, static_cast<int>(live.characterRng.gnwHammer));
     CHECK_EQ(1, static_cast<int>(live.fighterMechanics.peachFloat));
     CHECK_EQ(1, static_cast<int>(live.fighterKits.startHoldingItem));
+
+    // Reset All Settings mid-warmup discards the saved snapshot so stopping/detaching
+    // Warm-Up Playlist never resurrects pre-reset overrides.
+    extra::warmupMechIsolateEnter(wIso, live);
+    CHECK_EQ(1u, static_cast<unsigned>(wIso.active));
+    extra::warmupMechIsolateDiscard(wIso);
+    CHECK_EQ(0u, static_cast<unsigned>(wIso.active));
+    extra::warmupMechIsolateExit(wIso, live);
+    CHECK_EQ(0, static_cast<int>(live.characterRng.peachTurnip));
+    CHECK_EQ(0, static_cast<int>(live.fighterMechanics.peachFloat));
+    CHECK_EQ(0, static_cast<int>(live.fighterKits.startHoldingItem));
 }

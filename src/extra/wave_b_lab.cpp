@@ -1274,6 +1274,14 @@ namespace extra {
 #endif
     }
 
+    void waveBLabDiscardMechIso()
+    {
+        if (s_net != NULL)
+        {
+            warmupMechIsolateDiscard(s_net->warmupMechIso);
+        }
+    }
+
     void waveBLabNotifyTechRep(u8 warmupEv, bool passed)
     {
         if (s_net == NULL)

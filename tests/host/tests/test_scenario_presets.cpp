@@ -4573,15 +4573,20 @@ TEST(scenario_presets, edgeguard_offense_autoreset_launch_variance_save_spot_and
     CHECK(fabsf(ly - 27.2f) < 0.1f);
     CHECK(llr > 0.0f); // facing inward (+1) on left side
 
-    // With Random Spacing enabled on a saved platform spot, HMN stays on platform height and within stage bounds.
+    // With Random Spacing enabled on a saved platform spot (even right at the platform lip),
+    // HMN stays clamped on its supporting platform and never drops onto the main floor.
+    EdgeguardCustomHmnSpot lipSpot;
+    memset(&lipSpot, 0, sizeof(lipSpot));
+    const StagePlatform& rPlat = bf.platforms[1];
+    CHECK(captureEdgeguardCustomHmnSpot(bf, kScenarioSideRight, rPlat.rightX - 3.0f, rPlat.y, 1.0f, lipSpot));
     bool sawPlatVar = false;
-    for (int i = 0; i < 16; i++)
+    for (int i = 0; i < 32; i++)
     {
         float vx = 0.0f, vy = 0.0f, vlr = 0.0f;
-        resolveEdgeguardHmnSpawn(bf, kScenarioSideRight, kScenarioVarHigh, &spot, rng, vx, vy, vlr);
-        CHECK(vy >= bf.floor.centerY - 0.1f);
-        CHECK(vx >= bf.floor.leftX && vx <= bf.floor.rightX);
-        if (fabsf(vx - rx) > 0.25f) sawPlatVar = true;
+        resolveEdgeguardHmnSpawn(bf, kScenarioSideRight, kScenarioVarHigh, &lipSpot, rng, vx, vy, vlr);
+        CHECK(fabsf(vy - rPlat.y) < 0.1f);
+        CHECK(vx >= rPlat.leftX + 2.9f && vx <= rPlat.rightX - 2.9f);
+        if (fabsf(vx - (rPlat.rightX - 3.0f)) > 0.25f) sawPlatVar = true;
     }
     CHECK(sawPlatVar);
 
