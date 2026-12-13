@@ -139,8 +139,8 @@ Most suites accept a per-target `*_ARGS` variable (shown in parentheses below) s
 | `make test-display` | Display Options (HUD, Hitboxes, Models, Stage Collision, Stage Model, Effects) and General Camera/Speed/Staling (`DISPLAY_ARGS`) |
 | `make test-grab-visualizer` | 3D grab, search/tether, and item-pickup collision overlays (`GRAB_VIZ_ARGS`) |
 | `make test-psa-inspector` | Live PSA AnimCmd 11-thread & FSM Inspector in 16:9 and 4:3 (`PSA_ARGS`) |
-| `make test-hud-theme-meter` | Theme v2 (Menu Accent + Info Background/Opacity) SD persistence, Input Timing Bar (`TMTM`), and 16:9 / 4:3 multi-HUD stress layouts (`HUD_THEME_METER_ARGS`) |
-| `make test-char-training` | Character Training (`XCHR`): filtered CSS rebuild, 21-fighter / 18-drill suite via `TMCX`, `Start -> Z` retry, `D-Pad Left` reset, mid-match Fighter Swap rebind, dual-drill switching (G&W, Ice Climbers), and clean LIFO unload (`CHAR_TRAINING_ARGS`) |
+| `make test-hud-theme-meter` | `Controls > Menu Accent` presets and Custom SD `.ini` Themes (`/Project+/tm/themes/custom.ini`), Input Timing Bar (`TMTM`), and 16:9 / 4:3 multi-HUD stress layouts (`HUD_THEME_METER_ARGS`) |
+| `make test-char-training` | Character Training (`XCHR`): filtered CSS rebuild, 21-fighter / 19-drill suite via `TMCX`, 1-tap Drill Picker, `Start -> Z` retry, `D-Pad Left` reset, mid-match Fighter Swap rebind, dual-drill switching (G&W, Ice Climbers, Lucas), and clean LIFO unload (`CHAR_TRAINING_ARGS`) |
 | `make test-study-tools` | Study Tools (`TMSM`: Move & Kill % Lab, Attack Stat Editor live MEM2 patch + undo, Share Setup Code), Lab Aids (`TMWB`/`TMAF`: Tech Guide, Warm-Up Playlist, Fade Aids on Streak, Threat Range, Proximity Trigger), and Techchase Defense (`TMSC`) (`STUDY_TOOLS_ARGS`) |
 | `make test-heatmap-cc` | Start On Input, CC hitstun, and Hitbox Heatmap (`HEATMAP_CC_ARGS`) |
 | `make test-cpu-ledge-adaptive` | On-Ledge options, clatter escape, Adaptive CPU, and 45-fighter Tech Tracker (`CPU_LEDGE_ADAPTIVE_ARGS`) |
@@ -148,7 +148,7 @@ Most suites accept a per-target `*_ARGS` variable (shown in parentheses below) s
 | `make test-drill-engines` | Skill drill backend engine verification across `core`, `hover-ps`, and `pplus-tech` groups (`DRILL_ENGINES_ARGS`, e.g. `--group core`) |
 | `make test-skill-drills-ui` | Boot Menu and Drill HUD visual/UI flows (`SKILL_DRILLS_UI_ARGS`) |
 | `make test-frame-meter` | Live Frame Meter / Action Log P1/CPU tracking and multi-HUD stress layouts (`FRAME_METER_ARGS`) |
-| `make test-break-targets` | Break the Targets! (FD Timed 30s + Free Practice, Battlefield targets, scoring, solo standby, shield refill, and aspect checks) (`BREAK_TARGETS_ARGS`) |
+| `make test-break-targets` | Break the Targets! (FD Timed 30s + Infinite, Battlefield targets, scoring, solo standby, shield refill, and aspect checks) (`BREAK_TARGETS_ARGS`) |
 | `make audit-visuals` | Capture dual-aspect (`16:9` and `4:3`) UI/HUD screenshot audit matrix (`VISUAL_AUDIT_ARGS`) |
 
 ### Strict Wii Compatibility, Performance, and Torture Suites

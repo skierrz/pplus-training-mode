@@ -19,7 +19,7 @@ Where an upstream repository publishes no license file, this document states so 
 | `link/rel.lcf` | `rel.lcf` | Whitespace only |
 | `link/EXTRA.lst` | `EXTRA.lst` | Header comments and format |
 | `src/stub/rel.cpp` | `source/rel.cpp` | REL entry points |
-| `src/main/rel.cpp`, `src/menu/rel.cpp`, `src/extra/rel.cpp`, `src/extra2/rel.cpp` | `source/rel.cpp` | REL entry points, same pattern |
+| `src/main/rel.cpp`, `src/menu/rel.cpp`, `src/extra/rel.cpp`, `src/extra_replay/rel.cpp`, `src/extra2/rel.cpp` | `source/rel.cpp` | REL entry points, same pattern |
 | `lib/sy_core/include/sy_core.h` | `lib/sy_core/include/sy_core.h` | Unmodified (Syriinge 0.6.0 SDK) |
 | `lib/sy_core/include/version.h` | `lib/sy_core/include/version.h` | Unmodified (Syriinge 0.6.0 SDK) |
 
@@ -72,8 +72,8 @@ No code is copied verbatim. These algorithms, settings, and values are adapted c
 | `src/main/game/motion.cpp` | `source/pp/main.cpp` | Reading animation name and frame length |
 | `src/main/game/body.cpp` | `include/pp/common.h` | Status work RA bits for short hop (6) and landing lag (30) |
 | `src/main/game/techniques.cpp`, `src/extra/drill_ledge_core.h` | `source/pp/ledge_tech.cpp`, `source/pp/wavedash_info.cpp` | Ledgedash tracking (per-frame phase types from `CliffWait` to actionable landing, GALINT below zero, drop-off frame) and wavedash timing across jumpsquat, jump, airdodge, and special landing |
-| `src/main/ui/ledgedash_hud.cpp`, `src/main/ui/ledgedash_hud.h` | `source/pp/ledge_tech.cpp` | Ledgedash frame bar (one cell per frame, phase categories, GALINT/ledge/angle summary), rendered with P+TMM's unified action-state palette (`src/main/ui/state_colors.h`) |
-| `src/main/ui/pages/display_options.cpp` | `source/pp/ui.cpp`, `source/pp/global_settings.cpp` | `Max Frames` setting: range 30 to 64, default 50 |
+| `src/main/ui/ledgedash_hud.cpp`, `src/main/ui/ledgedash_hud.h` | `source/pp/ledge_tech.cpp` | Ledgedash frame bar (31-cell P+ invincibility-budget bar, phase categories, GALINT/ledge summary), rendered with P+TMM's unified action-state palette (`src/main/ui/state_colors.h`) |
+| `src/main/settings.h`, `src/main/settings.cpp` | `source/pp/ui.cpp`, `source/pp/global_settings.cpp` | `ledgeMaxFrames` ABI field: range 30 to 64, default 50 |
 | `src/main/game/overlays.cpp` | `source/pp/color_overlay.cpp`, `include/pp/color_overlay.h`, `source/pp/invis_techs.cpp` | Tinting a fighter via `soColorBlendModule::setSubColor`; tech/getup subactions and frame windows hidden by invisible techs; hiding overhead tags from `Fighter::processFixCamera` (without using ProjectPunch's code patches) |
 | `src/main/ui/pages/color_overlays.cpp` | `source/pp/color_overlay.cpp` | The `Movement` overlay preset (`Wait` Green, `Dash` Cyan, `Run` Blue, `IASA` Orange) |
 | `src/main/ui/info_display.cpp`, `src/main/ui/info_display.h`, `src/main/ui/pages/info_display.cpp` | `source/pp/playerdata.cpp`, `source/pp/main.cpp`, `include/pp/anim_cmd_utils.h` | `Subaction` and `Cancel Flags` rows and the `Frame Data` preset (short group names are P+TMM's own) |

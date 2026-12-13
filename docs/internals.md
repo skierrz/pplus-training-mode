@@ -168,7 +168,7 @@ The snapshot bank lives in `Fighter4Resource` and `Fighter4Resource2` (free in 2
 - **REL `.data`/`.bss`:** every loaded REL module except `P+TMM`'s own modules (`extra`'s pool is excluded via `setOwnExclusionAt(1, ...)` and the active Slot-2 module's pool via `setOwnExclusionAt(2, ...)`).
 - **Fixed DOL and Project+ ranges:** RNG state, task IDs, slow manager, camera, collision heads, effect system, and P+ scratch areas.
 
-Explicitly excluded from fixed ranges (never copied): GX FIFO tail (`0x80611F40`, `0x20`), thread stack bottom (`0x805B7660`, `0x20`), `nw4r::ef` draw strategies (`0x804A3E90`, `0x578`), framebuffer bookkeeping (`0x805B5034`, `0x20`), Project+ SD stream / `FPC_PATH` / RSBE soundbank state (`0x805A7450`, `0x900`), and Project+'s SDHC/SDXC/SDUC extension flag (`0x805A9350`, `0x4`). Sound, pads, threads, OS, file IO, GPU FIFO, framebuffers, `P+TMM` modules, and the slot buffers themselves are never copied.
+Explicitly excluded via `kExcluded[]` (never copied): GX FIFO tail (`0x80611F40`, `0x20`), thread stack bottom (`0x805B7660`, `0x20`), `nw4r::ef` draw strategies (`0x804A3E90`, `0x578`), and framebuffer bookkeeping (`0x805B5034`, `0x20`). Project+'s SD stream / `FPC_PATH` / RSBE soundbank / SDHC state (`0x805A7420..0x805A9400`) is left untouched because `kIdleAudioScratch` (`0x805A7400`) is capped at `0x20` bytes in `kFixedLen[]`. Sound, pads, threads, OS, file IO, GPU FIFO, framebuffers, `P+TMM` modules, and the slot buffers themselves are never copied.
 
 To keep audio DMA and hardware interrupts safe on real Wii hardware, copies run inside `OSDisableScheduler` (`0x801E0760`) / `OSEnableScheduler` (`0x801E079C`) with `GXDrawDone` + cache invalidation, using 16 KiB Broadway L1D-friendly tiles (`kRestoreTileBytes`) and yielding interrupts every 64 KiB (`kIrqYieldBytes`) so `MSR[EE] == 0` spans stay well below the AX audio DMA period.
 
@@ -196,7 +196,7 @@ Restoring saved positions without a full savestate (`src/main/record/start_state
 
 ### Adding a Lab Menu Row or Page
 
-Menu limits (`src/main/ui/menu.h`, `src/main/ui/scratch_layout.h`, `src/main/storage/format.h`): `ui::kMaxPages = 48`, `ui::kMaxDepth = 6`, `ui::kScratchBytes = 144` (all page scratch offsets centralized and compile-time verified disjoint in `scratch_layout.h`), `storage::kMaxAreas = 31`. Each page lives in `src/main/ui/pages/` and is registered in `PageId` order inside `registry.cpp`.
+Menu limits (`src/main/ui/menu.h`, `src/main/ui/scratch_layout.h`, `src/main/storage/format.h`): `ui::kMaxPages = 48`, `ui::kMaxDepth = 6`, `ui::kScratchBytes = 152` (all page scratch offsets centralized and compile-time verified disjoint in `scratch_layout.h`), `storage::kMaxAreas = 31`. Each page lives in `src/main/ui/pages/` and is registered in `PageId` order inside `registry.cpp`.
 
 To add a stored option:
 
