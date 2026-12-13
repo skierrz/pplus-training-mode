@@ -362,6 +362,9 @@ namespace extra {
             return true;
         }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
         static void drawFitShadow(float x, float y, float xs, const char* str, gfx::Rgba col, float sc, float maxW,
                                   gfx::Rgba sh = kHudShadow)
         {
@@ -489,6 +492,9 @@ namespace extra {
                                rowScale);
             }
         }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
     }
 
     void psaInspectorAttach()

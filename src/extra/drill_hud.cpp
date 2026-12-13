@@ -41,6 +41,7 @@
 #include "main/settings.h"
 #include "main/storage/notice.h"
 #include "main/ui/hud_layout.h"
+#include "main/ui/ledgedash_hud.h"
 #include "main/ui/menu.h"
 #include "main/ui/osd.h"
 #include "main/ui/suggested_osds.h"
@@ -293,7 +294,7 @@ namespace extra {
             const char* lbl0 = liveStr(0);
             const char* lbl1 = liveStr(1);
             const char* lbl2 = liveStr(2);
-            gfx::Rgba col0 = kGradeCols[g];
+            gfx::Rgba col0 = ui::remapGradeColor(kGradeCols[g], cbMode);
             gfx::Rgba col1 = kHudTextValue;
             gfx::Rgba col2 = kHudTextValue;
 
@@ -322,8 +323,6 @@ namespace extra {
             gfx::Rgba cells[64];
             int cellCount = 15;
             int ptrCell = -1;
-            TimingLegendItem legend[6];
-            int legendCount = 0;
             const char* leftLbl = NULL;
             const char* rightLbl = NULL;
             char caption[40];
@@ -334,6 +333,8 @@ namespace extra {
             fx.flashCell = -1;
             fx.tickStartCell = -1;
             fx.tickEndCell = -1;
+            ui::LedgeHudView ledgeView;
+            memset(&ledgeView, 0, sizeof(ledgeView));
 
             if (d == drills::kDrillWavedash)
             {
@@ -352,7 +353,7 @@ namespace extra {
                 {
                     const WdResult& r = wd->last;
                     ptrCell = wdTimingBarPointerCell(r, cellCount);
-                    col0 = kHudRed;
+                    col0 = cbBad;
                     if (r.outcome == kWdOutcomeSuccess)
                     {
                         int f = (r.kind == kWdKindWaveland) ? r.airdodgeAirFrames : r.jumpsquatToDodge;
@@ -384,7 +385,7 @@ namespace extra {
                             {
                                 snprintf(val0, sizeof(val0), "%df Late", f - 1);
                                 v0 = val0;
-                                col0 = f <= 3 ? cbOkay : kHudWarn;
+                                col0 = f <= 3 ? cbOkay : ui::remapGradeColor(kHudWarn, cbMode);
                             }
                         }
                     }
@@ -418,7 +419,7 @@ namespace extra {
                         else if (r.outcome == kWdMissZairTether)
                         {
                             v0 = liveStr(19);
-                            col0 = kHudWarn;
+                            col0 = ui::remapGradeColor(kHudWarn, cbMode);
                         }
                         else
                         {
@@ -517,7 +518,7 @@ namespace extra {
                         ptrCell = (wf <= 1) ? 7 : 6;
                         snprintf(val0, sizeof(val0), "PS f%d", wf);
                         v0 = val0;
-                        col0 = kHudGreen;
+                        col0 = cbGood;
                         v1 = r.psDropUsed ? liveStr(33)
                                           : (r.outcome == kPsReflect ? liveStr(34)
                                                                      : (r.lightToHard ? liveStr(35) : liveStr(36)));
@@ -526,7 +527,7 @@ namespace extra {
                     {
                         ptrCell = 5;
                         v0 = liveStr(37);
-                        col0 = kHudWarn;
+                        col0 = cbOkay;
                         v1 = liveStr(38);
                     }
                     else if (r.outcome == kPsMissEarly)
@@ -536,7 +537,7 @@ namespace extra {
                         if (ptrCell < 0) ptrCell = 0;
                         snprintf(val0, sizeof(val0), "Early -%df", off);
                         v0 = val0;
-                        col0 = kHudWarn;
+                        col0 = cbOkay;
                         v1 = liveStr(39);
                     }
                     else
@@ -546,7 +547,7 @@ namespace extra {
                         if (ptrCell >= cellCount) ptrCell = cellCount - 1;
                         snprintf(val0, sizeof(val0), "Late +%df", off);
                         v0 = val0;
-                        col0 = kHudRed;
+                        col0 = cbBad;
                         v1 = liveStr(40);
                     }
                 }
@@ -558,58 +559,55 @@ namespace extra {
             }
             else if (d == drills::kDrillLedgedash)
             {
-                static const u8 kLedgeStates[8] = {
-                    ui::kStateColorLedge, ui::kStateColorDrop, ui::kStateColorActionable, ui::kStateColorDodge,
-                    ui::kStateColorLag,   ui::kStateColorStrike, ui::kStateColorLag,     ui::kStateColorGalint
-                };
-                static const u8 kLegSt[6] = {
-                    ui::kStateColorLedge, ui::kStateColorDrop, ui::kStateColorActionable,
-                    ui::kStateColorDodge, ui::kStateColorLag,  ui::kStateColorGalint
-                };
-                for (int i = 0; i < 6; i++)
-                {
-                    legend[i].swatch = ui::stateColor(kLegSt[i], cbMode);
-                    legend[i].label = liveStr(41 + i);
-                }
-                const main::GeneralSettings& lgen = main::settings().general;
-                legendCount = (lgen.ledgePanel != 0 && (game::frozen() || lgen.frameAdvance != 0)) ? 6 : 0;
                 lbl0 = liveStr(46);
                 lbl1 = liveStr(47);
                 lbl2 = liveStr(12);
                 const LedgeCoreState* lg = slot >= 0 ? coreDrillLedgeState(slot) : NULL;
-                if (st.totalAtt > 0u && lg != NULL && lg->seq > 0u)
+                ui::LedgeHudInput lin;
+                memset(&lin, 0, sizeof(lin));
+                if (game::frozen() && lg != NULL && lg->phase != kLedgePhaseOff && lg->cellCount > 0u)
+                {
+                    lin.rawCells = lg->cells;
+                    lin.rawCount = static_cast<int>(lg->cellCount);
+                    lin.ledgeFrames = lg->waitFrames;
+                    lin.noXlu = lg->hangXlu == 0 ? 1 : 0;
+                    lin.grabCount = lg->grabCount;
+                    lin.hasFastfall = (lg->failFlags & kLedgeFailFastfallDrop) != 0u ? 1 : 0;
+                    lin.liveStep = lg->cellCount > ui::kLedgeHudCells ? static_cast<u8>(ui::kLedgeHudCells)
+                                                                      : static_cast<u8>(lg->cellCount);
+                    v0 = liveStr(22);
+                    col0 = kHudTextValue;
+                    snprintf(val1, sizeof(val1), "%df", static_cast<int>(lg->waitFrames));
+                    v1 = val1;
+                    v2 = liveStr(22);
+                }
+                else if (st.totalAtt > 0u && lg != NULL && lg->seq > 0u)
                 {
                     const LedgeResult& r = lg->last;
-                    const main::GeneralSettings& gen = main::settings().general;
-                    if (r.cellCount > 0u)
-                    {
-                        int gal = (gen.ledgeGalint != 0 && !r.noXlu && r.galint > 0) ? r.galint : 0;
-                        int frames = r.cellCount;
-                        int maxC = gen.ledgeMaxFrames < 30 ? 30 : (gen.ledgeMaxFrames > 64 ? 64 : gen.ledgeMaxFrames);
-                        int first = 0;
-                        if (frames + gal > maxC)
-                        {
-                            int over = frames + gal - maxC;
-                            first = over < frames ? over : frames;
-                            frames -= first;
-                            if (frames + gal > maxC) gal = maxC - frames;
-                        }
-                        cellCount = frames + gal;
-                        if (cellCount < 1) cellCount = 1;
-                        for (int i = 0; i < cellCount; i++)
-                        {
-                            u8 ty = i < frames ? r.cells[first + i] : static_cast<u8>(7);
-                            cells[i] = ui::stateColor(kLedgeStates[ty < 8 ? ty : 6], cbMode);
-                        }
-                        ptrCell = frames < cellCount ? frames : (cellCount - 1);
-                    }
-                    else
-                    {
-                        cellCount = 16;
-                        for (int i = 0; i < cellCount; i++) cells[i] = kHudCellEmpty;
-                    }
                     bool ffDrop = (r.failFlags & kLedgeFailFastfallDrop) != 0u;
                     bool stickLock = (r.failFlags & kLedgeFailLateStickNeutral) != 0u;
+                    if (r.cellCount > 0u)
+                    {
+                        lin.rawCells = r.cells;
+                        lin.rawCount = static_cast<int>(r.cellCount);
+                        lin.galint = r.galint;
+                        lin.ledgeFrames = r.cliffWaitFrames;
+                        lin.noXlu = r.noXlu;
+                        lin.grabCount = r.grabCount;
+                        lin.hasFastfall = ffDrop ? 1 : 0;
+                        if (r.outcome == kLedgeOutcomeSd)
+                        {
+                            lin.specialOutcome = ffDrop ? ui::kLedgeSpecialSdFastfall : ui::kLedgeSpecialSd;
+                        }
+                        else if (r.outcome == kLedgeOutcomeTourneyWinner)
+                        {
+                            lin.specialOutcome = ui::kLedgeSpecialTourneyWinner;
+                        }
+                        else if (r.outcome == kLedgeOutcomeLandedNoDodge && r.galint <= 0)
+                        {
+                            lin.specialOutcome = ui::kLedgeSpecialLandedNoDodge;
+                        }
+                    }
                     if (r.outcome == kLedgeOutcomeSd)
                     {
                         v0 = ffDrop ? liveStr(48) : liveStr(49);
@@ -627,14 +625,23 @@ namespace extra {
                     }
                     else if (r.noXlu)
                     {
-                        v0 = liveStr(51);
-                        col0 = cbOkay;
+                        if (r.grabCount > 5)
+                        {
+                            snprintf(val0, sizeof(val0), "None (%u/5)", static_cast<unsigned>(r.grabCount));
+                            v0 = val0;
+                        }
+                        else
+                        {
+                            v0 = liveStr(51);
+                        }
+                        col0 = cbBad;
                     }
                     else
                     {
                         snprintf(val0, sizeof(val0), r.galint > 0 ? "+%df" : "%df", static_cast<int>(r.galint));
                         v0 = val0;
-                        col0 = r.galint > 0 ? cbGood : cbBad;
+                        col0 = r.galint >= 6 ? ui::ledgedashCellColor(ui::kLedgeTokGalint, cbMode)
+                                             : (r.galint > 0 ? cbOkay : cbBad);
                     }
                     if (stickLock)
                     {
@@ -653,12 +660,12 @@ namespace extra {
                 }
                 else
                 {
-                    cellCount = 16;
-                    for (int i = 0; i < cellCount; i++) cells[i] = kHudCellEmpty;
                     v0 = liveStr(21);
+                    col0 = kHudTextValue;
                     v1 = liveStr(22);
                     v2 = liveStr(22);
                 }
+                ui::buildLedgeHudView(lin, ledgeView);
             }
             else if (d == drills::kDrillItemTraining)
             {
@@ -1104,8 +1111,14 @@ namespace extra {
                                        || (d == drills::kDrillLedgedash && main::settings().general.ledgePanel == 0);
             if (!ledgeBarOff && !itemBarOff && !footstoolBarOff)
             {
-                drawTimingBar(cells, cellCount, ptrCell, legendCount > 0 ? legend : NULL, legendCount,
-                              legendCount == 0 ? capStr : NULL, wide, leftLbl, rightLbl, &fx, hudAlpha);
+                if (d == drills::kDrillLedgedash)
+                {
+                    ui::drawLedgedashBar31(ledgeView, wide, hudAlpha, cbMode);
+                }
+                else
+                {
+                    drawTimingBar(cells, cellCount, ptrCell, NULL, 0, capStr, wide, leftLbl, rightLbl, &fx, hudAlpha);
+                }
             }
 
             // Zone 2: Panel B Right-Margin Quiet Translucent Stat Plate (shrink cleanly to active rows).
@@ -1769,26 +1782,7 @@ namespace extra {
                     ui::layout::Box b = ui::layout::drillHudBox(wide);
                     if (active && st.activeDrill == drills::kDrillLedgedash)
                     {
-                        int cells = 16;
-                        int maxC = gen.ledgeMaxFrames < 30 ? 30 : (gen.ledgeMaxFrames > 64 ? 64 : gen.ledgeMaxFrames);
-                        int slot = primaryTrackedSlot();
-                        const LedgeCoreState* lg = slot >= 0 ? coreDrillLedgeState(slot) : NULL;
-                        if (lg != NULL && lg->seq > 0u && lg->last.cellCount > 0u)
-                        {
-                            int gal = (gen.ledgeGalint != 0 && !lg->last.noXlu && lg->last.galint > 0)
-                                          ? lg->last.galint
-                                          : 0;
-                            cells = static_cast<int>(lg->last.cellCount) + gal;
-                            if (cells > maxC)
-                            {
-                                cells = maxC;
-                            }
-                            if (cells < 1)
-                            {
-                                cells = 1;
-                            }
-                        }
-                        b = ui::layout::drillLedgedashBand(cells, wide);
+                        b = ui::layout::drillLedgedashBand(ui::kLedgeHudCells, wide);
                     }
                     ui::layout::setLabBand(b);
                 }

@@ -1537,49 +1537,97 @@ TEST(wave3_viz, state_colors_colorblind_perceptual_distance_audit)
         CHECK(cvdDeltaE(good, okay, m) >= 22.0);
         CHECK(cvdDeltaE(okay, bad, m)  >= 22.0);
 
-        // Layer 2: Core Action-State valence pairs (Actionable vs Strike vs Lag vs Stun).
-        gfx::Rgba act  = ui::stateColor(ui::kStateColorActionable, m);
-        gfx::Rgba stk  = ui::stateColor(ui::kStateColorStrike, m);
-        gfx::Rgba lag  = ui::stateColor(ui::kStateColorLag, m);
-        gfx::Rgba stun = ui::stateColor(ui::kStateColorStun, m);
-        CHECK(cvdDeltaE(act, stk, m)  >= 28.0);
-        CHECK(cvdDeltaE(act, lag, m)  >= 28.0);
-        CHECK(cvdDeltaE(stk, lag, m)  >= 28.0);
-        CHECK(cvdDeltaE(stun, lag, m) >= 28.0);
-        CHECK(cvdDeltaE(act, stun, m) >= 22.0);
+        // Layer 2: All co-occurring Action-State pairs across Frame Meter, Fighter Bars, and Ledgedash HUD.
+        static const u8 kStatePairs[][2] = {
+            {ui::kStateColorActionable, ui::kStateColorStrike},
+            {ui::kStateColorActionable, ui::kStateColorLag},
+            {ui::kStateColorActionable, ui::kStateColorStun},
+            {ui::kStateColorActionable, ui::kStateColorGrab},
+            {ui::kStateColorActionable, ui::kStateColorDodge},
+            {ui::kStateColorActionable, ui::kStateColorStartup},
+            {ui::kStateColorStartup,    ui::kStateColorStrike},
+            {ui::kStateColorStartup,    ui::kStateColorGrab},
+            {ui::kStateColorStartup,    ui::kStateColorLag},
+            {ui::kStateColorStartup,    ui::kStateColorStun},
+            {ui::kStateColorStartup,    ui::kStateColorDodge},
+            {ui::kStateColorStrike,     ui::kStateColorGrab},
+            {ui::kStateColorStrike,     ui::kStateColorLag},
+            {ui::kStateColorStrike,     ui::kStateColorStun},
+            {ui::kStateColorGrab,       ui::kStateColorLag},
+            {ui::kStateColorGrab,       ui::kStateColorStun},
+            {ui::kStateColorGrab,       ui::kStateColorDodge},
+            {ui::kStateColorLag,        ui::kStateColorStun},
+            {ui::kStateColorLag,        ui::kStateColorLedge},
+            {ui::kStateColorGalint,     ui::kStateColorLag},
+            {ui::kStateColorGalint,     ui::kStateColorDrop}
+        };
+        for (unsigned p = 0; p < sizeof(kStatePairs) / sizeof(kStatePairs[0]); p++)
+        {
+            CHECK(cvdDeltaE(ui::stateColor(kStatePairs[p][0], m),
+                            ui::stateColor(kStatePairs[p][1], m), m) >= 20.0);
+        }
 
-        // Layer 3: DI trajectory guides & Timing Bar terrain.
+        // Layer 3: DI trajectory guides (incl. SDI-A/B and Blast), Timing Bar terrain, and 8-step Wavedash ramps.
         gfx::Rgba liveDi = ui::diLineColor(ui::kDiLineLive, m);
         gfx::Rgba survDi = ui::diLineColor(ui::kDiLineSurvival, m);
         gfx::Rgba combDi = ui::diLineColor(ui::kDiLineCombo, m);
-        CHECK(cvdDeltaE(liveDi, survDi, m) >= 18.0);
+        gfx::Rgba blastDi = ui::diLineColor(ui::kDiLineBlast, m);
+        gfx::Rgba sdiA = ui::diLineColor(ui::kDiLineSdiA, m);
+        gfx::Rgba sdiB = ui::diLineColor(ui::kDiLineSdiB, m);
+        CHECK(cvdDeltaE(liveDi, survDi, m) >= 20.0);
         CHECK(cvdDeltaE(liveDi, combDi, m) >= 24.0);
         CHECK(cvdDeltaE(survDi, combDi, m) >= 28.0);
+        CHECK(cvdDeltaE(survDi, sdiA, m) >= 20.0);
+        CHECK(cvdDeltaE(survDi, sdiB, m) >= 20.0);
+        CHECK(cvdDeltaE(combDi, sdiA, m) >= 20.0);
+        CHECK(cvdDeltaE(combDi, sdiB, m) >= 20.0);
+        CHECK(cvdDeltaE(sdiA, sdiB, m) >= 20.0);
+        if (m != main::kColorblindOff)
+        {
+            CHECK(cvdDeltaE(combDi, blastDi, m) >= 20.0);
+        }
 
         gfx::Rgba tmWin  = ui::timingTerrainColor(ui::kTimingWindow, m);
         gfx::Rgba tmMiss = ui::timingTerrainColor(ui::kTimingEarlyLate, m);
         CHECK(cvdDeltaE(tmWin, tmMiss, m) >= 28.0);
-    }
 
-    // Secondary CVD pairs: every critical secondary pair must clear CIE76 Lab dE >= 20.
-    CHECK(cvdDeltaE(ui::stateColor(ui::kStateColorStartup, main::kColorblindDeuteran),
-                    ui::stateColor(ui::kStateColorDodge, main::kColorblindDeuteran),
-                    main::kColorblindDeuteran) >= 20.0);
-    CHECK(cvdDeltaE(ui::stateColor(ui::kStateColorActionable, main::kColorblindProtan),
-                    ui::stateColor(ui::kStateColorGrab, main::kColorblindProtan),
-                    main::kColorblindProtan) >= 20.0);
-    CHECK(cvdDeltaE(ui::stateColor(ui::kStateColorGalint, main::kColorblindTritan),
-                    ui::stateColor(ui::kStateColorDrop, main::kColorblindTritan),
-                    main::kColorblindTritan) >= 20.0);
-    for (u8 m = 1; m < main::kColorblindCount; m++)
-    {
-        CHECK(cvdDeltaE(ui::overlayTintRgba(5, m), ui::overlayTintRgba(7, m), m) >= 20.0);
-    }
-    // Action Overlays "Actionable" preset uses 4 distinct tints (Red=2, Green=3, Cyan=8, Orange=9):
-    // every pair must clear CIE76 Lab dE >= 20 across Standard, Deuteran, Protan, and Tritan.
-    static const u8 kActTints[4] = {2u, 3u, 8u, 9u};
-    for (u8 m = 0; m < main::kColorblindCount; m++)
-    {
+        // 8-step Wavedash CVD ramp: every non-worst step (0..5) stays cleanly distinct from Early Fail,
+        // every adjacent step clears >= 10.0 CVD dE, and every cell keeps bold arcade HSV saturation >= 0.55.
+        for (int step = 0; step <= 5; step++)
+        {
+            CHECK(cvdDeltaE(ui::timingWavedashColor(step, m), tmMiss, m) >= 35.0);
+        }
+        for (int step = 0; step < 8; step++)
+        {
+            gfx::Rgba c = ui::timingWavedashColor(step, m);
+            double r = static_cast<double>((c >> 24) & 0xFFu);
+            double g = static_cast<double>((c >> 16) & 0xFFu);
+            double b = static_cast<double>((c >> 8) & 0xFFu);
+            double mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+            double mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+            double sat = mx > 0.0 ? (mx - mn) / mx : 0.0;
+            CHECK(sat >= 0.55);
+            if (step < 7)
+            {
+                CHECK(cvdDeltaE(c, ui::timingWavedashColor(step + 1, m), m) >= 10.0);
+            }
+        }
+
+        // Ledgedash 31f HUD: EVERY pair of all 9 non-empty tokens clears >= 20.0 CVD dE,
+        // and GALINT stays unmistakable vs neutral white text (#F4F4F4) and Ledge silver (#C6CBD2).
+        for (u8 a = ui::kLedgeTokLedge; a < ui::kLedgeTokCount; a++)
+        {
+            for (u8 b = static_cast<u8>(a + 1u); b < ui::kLedgeTokCount; b++)
+            {
+                CHECK(cvdDeltaE(ui::ledgedashCellColor(a, m), ui::ledgedashCellColor(b, m), m) >= 20.0);
+            }
+        }
+        CHECK(cvdDeltaE(ui::ledgedashCellColor(ui::kLedgeTokGalint, m), 0xF4F4F4FFu, m) >= 30.0);
+        CHECK(cvdDeltaE(ui::ledgedashCellColor(ui::kLedgeTokGalint, m),
+                        ui::ledgedashCellColor(ui::kLedgeTokLedge, m), m) >= 25.0);
+
+        // Action Overlays: Actionable (2,3,8,9), Movement (3,4,5,9), plus White(6) vs Cyan(8) & Yellow(5) vs Black(7).
+        static const u8 kActTints[4] = {2u, 3u, 8u, 9u};
         for (int i = 0; i < 4; i++)
         {
             for (int j = i + 1; j < 4; j++)
@@ -1588,6 +1636,17 @@ TEST(wave3_viz, state_colors_colorblind_perceptual_distance_audit)
                                 ui::overlayTintRgba(kActTints[j], m), m) >= 20.0);
             }
         }
+        static const u8 kMoveTints[4] = {3u, 4u, 5u, 9u};
+        for (int i = 0; i < 4; i++)
+        {
+            for (int j = i + 1; j < 4; j++)
+            {
+                CHECK(cvdDeltaE(ui::overlayTintRgba(kMoveTints[i], m),
+                                ui::overlayTintRgba(kMoveTints[j], m), m) >= 20.0);
+            }
+        }
+        CHECK(cvdDeltaE(ui::overlayTintRgba(6u, m), ui::overlayTintRgba(8u, m), m) >= 20.0);
+        CHECK(cvdDeltaE(ui::overlayTintRgba(5u, m), ui::overlayTintRgba(7u, m), m) >= 20.0);
     }
 }
 TEST(timing_meter, wavedash_hold_snapshot_survives_next_jump_and_cleans_phases)

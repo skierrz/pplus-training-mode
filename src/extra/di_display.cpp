@@ -131,7 +131,7 @@ namespace extra {
     };
 
     static const gfx::Rgba kLand = 0xFFFFFFFF;
-    static const gfx::Rgba kHit = 0xFFE040FF;
+    static const gfx::Rgba kHit = 0xFFFFFFFF;
     static const float kMark = 6.0f;
     static const float kLowEcb = 0.5f;
     static const float kTumbleBottom = 0.4f;

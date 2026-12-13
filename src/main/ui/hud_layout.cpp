@@ -59,31 +59,43 @@ namespace layout {
         return centeredLedgeBox(total * 0.5f, kBarTop, kBarBottom, wide);
     }
 
-    Box ledgeHeaderBox(bool wide)
+    Box ledgedashBarBox(bool wide)
     {
-        return centeredLedgeBox(206.0f * (wide ? 0.90f : 1.0f), kKeyY, kBarTop - 2.0f, wide);
+        // Exact EVEN widths so left/right borders sit on whole pixels:
+        //  - 16:9 (xs=0.75): 31*9.0 + 30*1.5 + 2*3.0 = 330.0 Wii px (= 440 screen px EVEN)
+        //  - 4:3  (xs=1.00): 31*10.0 + 30*1.0 + 2*4.0 = 348.0 px EVEN
+        float half = wide ? 165.0f : 174.0f;
+        return centeredLedgeBox(half, kLedgeBarTop, kLedgeBarBottom, wide);
     }
 
     Box ledgeLegendBox(bool wide)
     {
-        return centeredLedgeBox(206.0f * (wide ? 0.90f : 1.0f), kBarBottom + 1.0f, kBarBottom + 9.0f, wide);
+        float half = wide ? 165.0f : 174.0f;
+        return centeredLedgeBox(half, kLedgeBarBottom + 1.0f, kLedgeBarBottom + 17.0f, wide);
+    }
+
+    Box timerRoom(bool wide)
+    {
+        static const Box k16 = {275.0f, 40.0f, 367.0f, 65.0f};
+        static const Box k43 = {258.0f, 40.0f, 380.0f, 65.0f};
+        return wide ? k16 : k43;
     }
 #ifdef TM_MODULE_MAIN
 #pragma force_active reset
 #endif
 
-    Box timerRoom(bool wide)
+#ifndef __MWERKS__
+    Box ledgeHeaderBox(bool wide)
     {
-        Box b16 = {275.0f, 40.0f, 367.0f, 65.0f};
-        Box b43 = {258.0f, 40.0f, 380.0f, 65.0f};
-        return wide ? b16 : b43;
+        return centeredLedgeBox(206.0f * (wide ? 0.90f : 1.0f), kKeyY, kBarTop - 2.0f, wide);
     }
+#endif
 
     Box counterRoom(bool wide)
     {
-        Box b16 = {106.0f, 47.0f, 183.0f, 77.0f};
-        Box b43 = {31.0f, 47.0f, 130.0f, 77.0f};
-        return wide ? b16 : b43;
+        static const Box k16 = {106.0f, 47.0f, 183.0f, 77.0f};
+        static const Box k43 = {31.0f, 47.0f, 130.0f, 77.0f};
+        return wide ? k16 : k43;
     }
 
     Box unite(const Box& a, const Box& b)
@@ -118,8 +130,8 @@ namespace layout {
         Box band = timer ? timerRoom(wide) : none();
         if (ledgeCells > 0)
         {
-            band = unite(band, unite(frameBarBox(ledgeCells, wide),
-                                     unite(ledgeHeaderBox(wide), ledgeLegendBox(wide))));
+            float half = wide ? 165.0f : 174.0f;
+            band = unite(band, centeredLedgeBox(half, kLedgeBarTop, kLedgeBarBottom + 17.0f, wide));
         }
         return band;
     }

@@ -299,7 +299,7 @@ TEST(action_log, sf6_dual_strip_phase_classification_advantage_and_ring_wrap)
     CHECK_EQ(static_cast<int>(kSf6Grab), static_cast<int>(sf6CellKind(sf6CellAt(sfGrab, 0, 3))));
     CHECK_EQ(static_cast<int>(kSf6Recovery), static_cast<int>(sf6CellKind(sf6CellAt(sfGrab, 0, 4))));
     CHECK_EQ(0xCC4CF5FFu, sf6CellColor(sf6CellAt(sfGrab, 0, 2)));
-    CHECK_EQ(0x4C505EFFu, sf6CellColor(sf6CellAt(sfGrab, 0, 4)));
+    CHECK_EQ(0x5B5F68FFu, sf6CellColor(sf6CellAt(sfGrab, 0, 4)));
 
     // Ledgedash XLU sync: Ledge (XLU) -> Drop (XLU) -> Jump (XLU) -> Airdodge (XLU) -> Land (XLU) -> GALINT -> Idle.
     Sf6StripState sfLedge;

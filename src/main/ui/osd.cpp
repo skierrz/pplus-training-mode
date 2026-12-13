@@ -22,6 +22,7 @@
 #include "main/settings.h"
 #include "main/ui/hud_layout.h"
 #include "main/ui/osd_theme_core.h"
+#define TM_DEFINE_STATE_COLORS_MAIN 1
 #include "main/ui/state_colors.h"
 #include "main/ui/style.h"
 #include "shared/game/scene.h"

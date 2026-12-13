@@ -5,6 +5,7 @@
 
 #include "main/gfx/text.h"
 #include "main/ui/hud_layout.h"
+#include "main/ui/state_colors.h"
 #include "main/ui/style.h"
 #include "shared/log.h"
 
@@ -60,6 +61,7 @@ namespace storage {
             float cx = 320.0f;
             float alpha = s_timer < kFadeFrames ? static_cast<float>(s_timer + 1) / static_cast<float>(kFadeFrames + 1)
                                                 : 1.0f;
+            const gfx::Rgba col = ui::remapGradeColor(s_color, ui::activeColorblindMode());
             if (menuOpen)
             {
                 float xs = gfx::xScale();
@@ -86,11 +88,11 @@ namespace storage {
                 gfx::fillRect(bx - ob * xs, by - ob, bw + 2.0f * ob * xs, bh + 2.0f * ob,
                               ui::style::scaleAlpha(kMenuBorder, alpha));
                 gfx::fillRect(bx, by, bw, bh, ui::style::scaleAlpha(kMenuBox, alpha));
-                gfx::textShadow(bx + padX, by + padY, s_text, ui::style::scaleAlpha(s_color, alpha),
+                gfx::textShadow(bx + padX, by + padY, s_text, ui::style::scaleAlpha(col, alpha),
                                 ui::style::scaleAlpha(kTextShadow, alpha), scale, scale, xs, 1.0f);
                 return;
             }
-            gfx::textBox(kSlot, cx, y, s_text, ui::style::scaleAlpha(s_color, alpha),
+            gfx::textBox(kSlot, cx, y, s_text, ui::style::scaleAlpha(col, alpha),
                          ui::style::scaleAlpha(kBox, alpha), scale, true);
         }
     }

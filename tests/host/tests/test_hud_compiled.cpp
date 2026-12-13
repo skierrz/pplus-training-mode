@@ -123,11 +123,11 @@ TEST(hud_compiled, ledgedash_hud_worst_case_values_and_clamping)
     g.ledgeGalint = 1;
     g.ledgePanel = 1;
 
-    // ledgedashCells() is locked at 50 frames (pruned redundant setting).
+    // ledgedashCells() is locked at P+'s exact 31f invincibility budget (IC-Basic[23051] = 31).
     g.ledgeMaxFrames = 5;
-    CHECK_EQ(50, ui::ledgedashCells());
+    CHECK_EQ(31, ui::ledgedashCells());
     g.ledgeMaxFrames = 120;
-    CHECK_EQ(50, ui::ledgedashCells());
+    CHECK_EQ(31, ui::ledgedashCells());
 
     struct Case {
         s8 galint;
@@ -136,13 +136,14 @@ TEST(hud_compiled, ledgedash_hud_worst_case_values_and_clamping)
         u8 hasAngle;
         float angle;
         const char* expectGalint;
+        const char* expectSummary;
         const char* expectAngle;
     };
     const Case kCases[] = {
-        {31, 0, 1, 1, 90.0f, "+31f", "90.0 deg"},
-        {-24, 0, 2, 0, 0.0f, "-24f", "--"},
-        {0, 1, 6, 1, 17.5f, "None (6/5)", "17.5 deg"},
-        {0, 1, 3, 1, 45.0f, "None", "45.0 deg"},
+        {17, 0, 1, 1, 16.8f, "+17f", "+17f GALINT", "16.8 deg"},
+        {-3, 0, 2, 0, 0.0f, "-3f", "-3f Vuln", "--"},
+        {0, 1, 6, 1, 17.5f, "None (6/5)", "No XLU 6/5", "17.5 deg"},
+        {0, 1, 3, 1, 45.0f, "None", "No XLU", "45.0 deg"},
     };
 
     for (unsigned c = 0; c < sizeof(kCases) / sizeof(kCases[0]); c++)
@@ -150,16 +151,20 @@ TEST(hud_compiled, ledgedash_hud_worst_case_values_and_clamping)
         game::Ledgedash& ld = host::fakes::ledgedash();
         memset(&ld, 0, sizeof(ld));
         ld.done = 200;
-        ld.count = 64;
+        ld.count = 14;
         ld.galint = kCases[c].galint;
-        ld.ledgeFrames = 99;
+        ld.ledgeFrames = 2;
         ld.noXlu = kCases[c].noXlu;
         ld.grabCount = kCases[c].grabCount;
         ld.hasAngle = kCases[c].hasAngle;
         ld.angle = kCases[c].angle;
-        for (int i = 0; i < game::kLedgeCells; i++)
+        ld.cells[0] = game::kCellLedge;
+        ld.cells[1] = game::kCellLedge;
+        ld.cells[2] = game::kCellFall;
+        ld.cells[3] = game::kCellJump;
+        for (int i = 4; i < 14; i++)
         {
-            ld.cells[i] = static_cast<u8>(i % game::kCellTypes);
+            ld.cells[i] = game::kCellLanding;
         }
         host::fakes::setTrackerFrame(210);
 
@@ -170,10 +175,107 @@ TEST(hud_compiled, ledgedash_hud_worst_case_values_and_clamping)
             canvas::clear();
             ui::drawLedgedashHud();
             CHECK(hasRunContaining(kCases[c].expectGalint));
+            CHECK(hasRunContaining(kCases[c].expectSummary));
+            CHECK(hasRunContaining("Drop"));
+            CHECK(hasRunContaining("Air"));
+            CHECK(hasRunContaining("Land"));
             CHECK(hasRunContaining(kCases[c].expectAngle));
-            CHECK(hasRunContaining("99f"));
             CHECK(allRunsInsideX(16.0f, 624.0f));
         }
+    }
+
+    // Extreme-stall late rep: leadLedge > 22 trims oldest ledge cells so all 10
+    // landing cells sit past index 31 (srcIdx >= 31 -> kLedgeTokVuln with noXlu=0).
+    // Regression: Land run (slot 2) MUST still anchor directly under the Vuln cells.
+    {
+        u8 raw[44];
+        for (int i = 0; i < 24; i++) raw[i] = game::kCellLedge;
+        for (int i = 24; i < 34; i++) raw[i] = game::kCellJump;
+        for (int i = 34; i < 44; i++) raw[i] = game::kCellLanding;
+        ui::LedgeHudInput in;
+        memset(&in, 0, sizeof(in));
+        in.rawCells = raw;
+        in.rawCount = 44;
+        in.galint = -13;
+        in.ledgeFrames = 24;
+        ui::LedgeHudView v;
+        ui::buildLedgeHudView(in, v);
+        CHECK_EQ(1, static_cast<int>(v.hasData));
+        CHECK_EQ(static_cast<int>(ui::kLedgeGradeBad), static_cast<int>(v.resultGrade));
+        CHECK_EQ(21, static_cast<int>(v.runMin[2]));
+        CHECK_EQ(30, static_cast<int>(v.runMax[2]));
+        CHECK_EQ(static_cast<int>(ui::kLedgeTokVuln), static_cast<int>(v.cells[21]));
+        CHECK_EQ(static_cast<int>(ui::kLedgeTokVuln), static_cast<int>(v.cells[30]));
+        CHECK_EQ(10, static_cast<int>(v.landFrames));
+    }
+
+    // Grade thresholds + Frame Advance live step rendering.
+    {
+        u8 raw[16];
+        raw[0] = game::kCellLedge;
+        raw[1] = game::kCellLedge;
+        raw[2] = game::kCellFall;
+        raw[3] = game::kCellJump;
+        raw[4] = game::kCellAirdodge;
+        for (int i = 5; i < 15; i++) raw[i] = game::kCellLanding;
+        ui::LedgeHudInput in;
+        memset(&in, 0, sizeof(in));
+        in.rawCells = raw;
+        in.rawCount = 15;
+        in.ledgeFrames = 2;
+        in.galint = 12;
+        ui::LedgeHudView vGood;
+        ui::buildLedgeHudView(in, vGood);
+        CHECK_EQ(static_cast<int>(ui::kLedgeGradeGood), static_cast<int>(vGood.resultGrade));
+        CHECK_EQ(15, static_cast<int>(vGood.runMin[3]));
+        CHECK_EQ(26, static_cast<int>(vGood.runMax[3]));
+
+        in.galint = 3;
+        ui::LedgeHudView vWarn;
+        ui::buildLedgeHudView(in, vWarn);
+        CHECK_EQ(static_cast<int>(ui::kLedgeGradeWarn), static_cast<int>(vWarn.resultGrade));
+
+        in.rawCount = 5;
+        in.galint = 0;
+        in.liveStep = 5;
+        ui::LedgeHudView vLive;
+        ui::buildLedgeHudView(in, vLive);
+        CHECK_EQ(static_cast<int>(ui::kLedgeGradeNeutral), static_cast<int>(vLive.resultGrade));
+        CHECK_EQ(1, static_cast<int>(vLive.dropFrame));
+        canvas::clear();
+        gfx::setWidescreen(true);
+        ui::drawLedgedashBar31(vLive, true, 1.0f, 0);
+        CHECK(hasRunContaining("Step 05 / 31"));
+
+        // Still hanging on ledge during Frame Advance (zero air/land cells yet) must not report Drop fN prematurely.
+        u8 hangOnly[4] = {game::kCellLedge, game::kCellLedge, game::kCellLedge, game::kCellLedge};
+        ui::LedgeHudInput hangIn;
+        memset(&hangIn, 0, sizeof(hangIn));
+        hangIn.rawCells = hangOnly;
+        hangIn.rawCount = 4;
+        hangIn.ledgeFrames = 4;
+        hangIn.liveStep = 4;
+        ui::LedgeHudView vHang;
+        ui::buildLedgeHudView(hangIn, vHang);
+        CHECK_EQ(0, static_cast<int>(vHang.dropFrame));
+
+        // General Lab Panel B formats "%df (FF)" when a rep had a fastfall cell (matching Drill Panel B).
+        game::Ledgedash& ld = host::fakes::ledgedash();
+        memset(&ld, 0, sizeof(ld));
+        ld.done = 200;
+        ld.count = 6;
+        ld.galint = 3;
+        ld.ledgeFrames = 3;
+        ld.cells[0] = game::kCellLedge;
+        ld.cells[1] = game::kCellLedge;
+        ld.cells[2] = game::kCellLedge;
+        ld.cells[3] = game::kCellFastfall;
+        ld.cells[4] = game::kCellJump;
+        ld.cells[5] = game::kCellLanding;
+        host::fakes::setTrackerFrame(210);
+        canvas::clear();
+        ui::drawLedgedashHud();
+        CHECK(hasRunContaining("3f (FF)"));
     }
 }
 

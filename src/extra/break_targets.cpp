@@ -47,6 +47,7 @@
 #include "main/ui/menu.h"
 #include "main/ui/pages/scenarios.h"
 #include "main/ui/scratch_layout.h"
+#include "main/ui/state_colors.h"
 #include "main/ui/style.h"
 #include "shared/drill_session.h"
 #include "shared/game/frame.h"
@@ -1423,6 +1424,11 @@ namespace extra {
         const float scoreRight = 320.0f - 82.0f * xs;
         const float topY = 41.0f;
 
+        const u8 cbMode = ui::activeColorblindMode();
+        const gfx::Rgba cbGood = ui::gradeColor(ui::kGradeGood, cbMode);
+        const gfx::Rgba cbOkay = ui::gradeColor(ui::kGradeOkay, cbMode);
+        const gfx::Rgba cbBad = ui::gradeColor(ui::kGradeBad, cbMode);
+
         // Pass 1: compact 3px monochrome-framed chain decay bar (hidden cleanly when chain == 0).
         const float chainW = 86.0f * xs;
         const float chainX = scoreRight - chainW;
@@ -1432,7 +1438,7 @@ namespace extra {
             gfx::fillRect(chainX - xs, chainY - 1.0f, chainW + 2.0f * xs, 5.0f, 0x080808D8u);
             gfx::fillRect(chainX, chainY, chainW, 3.0f, 0x242424B4u);
             float fw = chainW * i2f(st.chainFrames) / i2f(kRushChainMaxFrames);
-            gfx::Rgba fillCol = st.multiplier >= 7 ? kHudRed : (st.multiplier >= 4 ? kHudGold : kHudGreen);
+            gfx::Rgba fillCol = st.multiplier >= 7 ? cbBad : (st.multiplier >= 4 ? cbOkay : cbGood);
             gfx::fillRect(chainX, chainY, fw, 3.0f, fillCol);
             if (fw >= 2.0f * xs)
             {
@@ -1452,17 +1458,31 @@ namespace extra {
             float multSc = ui::style::displayScaleForCap(10.5f);
             float multW = gfx::displayTextWidth(multBuf, multSc);
             int tier = st.multiplier >= 7 ? 3 : (st.multiplier >= 4 ? 2 : (st.multiplier >= 2 ? 1 : 0));
-            static const gfx::Rgba kMultTop[4] = {0xB8C6D6FFu, 0x7CF4A8FFu, 0xFFF090FFu, 0xFF7B85FFu};
-            static const gfx::Rgba kMultBot[4] = {0x7A8CA0FFu, 0x16A34AFFu, 0xEA8C00FFu, 0xDC2626FFu};
-            drawArcadeNum(scoreRight, topY + 4.5f, multBuf, kMultTop[tier], kMultBot[tier], 10.5f, 1.0f, 2);
+            gfx::Rgba mTop = 0xB8C6D6FFu;
+            gfx::Rgba mBot = 0x7A8CA0FFu;
+            if (cbMode == main::kColorblindOff)
+            {
+                static const gfx::Rgba kMultTop[4] = {0xB8C6D6FFu, 0x7CF4A8FFu, 0xFFF090FFu, 0xFF7B85FFu};
+                static const gfx::Rgba kMultBot[4] = {0x7A8CA0FFu, 0x16A34AFFu, 0xEA8C00FFu, 0xDC2626FFu};
+                mTop = kMultTop[tier];
+                mBot = kMultBot[tier];
+            }
+            else if (tier > 0)
+            {
+                gfx::Rgba base = tier == 3 ? cbBad : (tier == 2 ? cbOkay : cbGood);
+                mTop = base;
+                mBot = base;
+            }
+            drawArcadeNum(scoreRight, topY + 4.5f, multBuf, mTop, mBot, 10.5f, 1.0f, 2);
             drawArcadeNum(scoreRight - multW - 5.0f * xs, topY, scoreBuf,
-                          st.newBest != 0u ? 0xFFF090FFu : 0xFFFFFFFFu,
-                          st.newBest != 0u ? 0xF59E0BFFu : 0xB8CEE2FFu, 15.0f, 1.0f, 2);
+                          st.newBest != 0u ? cbOkay : 0xFFFFFFFFu,
+                          st.newBest != 0u ? (cbMode == main::kColorblindOff ? 0xF59E0BFFu : cbOkay) : 0xB8CEE2FFu,
+                          15.0f, 1.0f, 2);
         }
 
         const float metaCap = 8.5f;
         const float metaY = topY + 28.0f;
-        gfx::Rgba metaCol = st.newBest != 0u ? kHudGold : 0xF4F4F4FFu;
+        gfx::Rgba metaCol = st.newBest != 0u ? cbOkay : 0xF4F4F4FFu;
         if (timed)
         {
             const char* leftFmt = st.newBest != 0u ? "NEW BEST %u" : (st.bestScore > 0u ? "BEST %u" : "BEST --");

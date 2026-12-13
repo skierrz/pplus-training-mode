@@ -603,8 +603,13 @@ namespace extra {
         void drawCrownPrimitive2d(const TechCrownBar& c, float cx, float cy, float barW, float barH, float xs,
                                   u8 cbMode)
         {
-            static const gfx::Rgba kOliStd[5] = {0xFF3A44FFu, 0xFFE030FFu, 0x389BFFFFu, 0xE6ECF2FFu, 0xB85CFFFFu};
-            static const gfx::Rgba kOliCvd[5] = {0xE82A74FFu, 0xFFE848FFu, 0x20B8FFFFu, 0xE8F0F8FFu, 0xA858FFFFu};
+            static const gfx::Rgba kOliPal[main::kColorblindCount][5] = {
+                // Red, Yellow, Blue, White, Purple (all pairs clear CIE76 Lab dE >= 20 in target vision)
+                {0xFF3A44FFu, 0xFFE030FFu, 0x389BFFFFu, 0xE6ECF2FFu, 0xB85CFFFFu}, // Off
+                {0xE82A74FFu, 0xFFE848FFu, 0x2090FFFFu, 0xF0F6FCFFu, 0x5A3CC8FFu}, // Deuteran
+                {0xB84400FFu, 0xFFF258FFu, 0x2098FFFFu, 0xF0F6FCFFu, 0x6246D8FFu}, // Protan
+                {0xE81C2CFFu, 0xFF9EC8FFu, 0x1088A4FFu, 0xF4FAFFFFu, 0x52366CFFu}  // Tritan
+            };
             const float bx = snapF(xs) >= 1.0f ? snapF(xs) : 1.0f;
             if (c.kind == kFtoCrownDrain)
             {
@@ -675,7 +680,7 @@ namespace extra {
                     }
                     u8 ci = c.oliColor[i] < 5u ? c.oliColor[i] : 0u;
                     u8 mat = c.oliMaturity[i];
-                    gfx::fillRect(px, yTop, cw, 8.0f, cbMode == main::kColorblindOff ? kOliStd[ci] : kOliCvd[ci]);
+                    gfx::fillRect(px, yTop, cw, 8.0f, kOliPal[ui::clampColorblindMode(cbMode)][ci]);
                     if (mat == 1u)
                     {
                         // Bud: centered dark-ringed warm-gold pip above tile top edge.
