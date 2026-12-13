@@ -12,7 +12,9 @@
 #include "extra/fighter_swap.h"
 #include "extra/menu_descriptions.h"
 #include "extra/replay_menu.h"
+#include "main/display/input_display.h"
 #include "main/game/fighters.h"
+#include "main/game/pad_inmatch.h"
 #include "main/game/replay_takeover.h"
 #include "main/gfx/draw.h"
 #include "main/gfx/text.h"
@@ -47,8 +49,9 @@ namespace extra {
             // 0..9: transient notices (ReplayNoticeKind 1..10)
             "Bookmarked\0Exported .tmr\0Export failed\0Returned to Watch\0Takeover Active\0"
             "No watch keyframe yet\0Retry\0Jumped -1s\0Paused\0Playing\0"
-            // 10: hidden HUD whisper
-            "Replay HUD hidden - press B to show";
+            // 10..11: hidden HUD whisper (standard / Sideways Wiimote)
+            "Replay HUD hidden - press B to show\0"
+            "Replay HUD hidden - press 1 to show";
 #endif
 
         const char* rhStr(u8 idx)
@@ -470,7 +473,22 @@ namespace extra {
                     float a = core.whisperTimer >= 25u ? 1.0f : (static_cast<float>(core.whisperTimer) / 25.0f);
                     drawFeatheredWash(140.0f, 434.0f, 360.0f, 22.0f, scaleAlpha(kColWashWhisper, a));
                     float sc = scaleForCap(kTypeMicro);
-                    const char* msg = rhStr(10u);
+                    display::ViewerPad vpad;
+                    bool isWii = (core.livePort < display::kPortPads
+                                  && display::inputViewerPad(core.livePort, vpad) && vpad.connected != 0
+                                  && vpad.controllerType == game::kPadTypeWiimote);
+                    if (!isWii)
+                    {
+                        for (int p = 0; p < display::kPortPads; p++)
+                        {
+                            if (display::inputViewerPad(p, vpad) && vpad.connected != 0)
+                            {
+                                isWii = (vpad.controllerType == game::kPadTypeWiimote);
+                                break;
+                            }
+                        }
+                    }
+                    const char* msg = rhStr(isWii ? 11u : 10u);
                     float tw = gfx::textWidth(msg, sc);
                     float ty = textYForCap(441.0f, sc);
                     gfx::text(320.0f - tw * 0.5f + xs, ty + 1.0f, msg, scaleAlpha(kColShadow, a), sc);

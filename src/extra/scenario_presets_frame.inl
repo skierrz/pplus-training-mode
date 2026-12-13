@@ -1288,16 +1288,20 @@ namespace extra {
                 }
                 display::ViewerPad pad;
                 int pPort = extraHumanPort(hmnRef);
-                u32 curBtn = (pPort >= 0 && display::inputViewerPad(pPort, pad) && pad.connected != 0) ? pad.buttons : 0u;
+                bool hasPad = (pPort >= 0 && display::inputViewerPad(pPort, pad) && pad.connected != 0);
+                u32 curBtn = hasPad ? pad.buttons : 0u;
+                u32 ctype = hasPad ? static_cast<u32>(pad.controllerType) : static_cast<u32>(game::kPadTypeGcc);
                 u32 fresh = curBtn & ~net->tcPrevButtons;
                 net->tcPrevButtons = curBtn;
                 if (net->tcPlaceGuard == 0u)
                 {
-                    if ((fresh & (game::kPadA | game::kPadDRight)) != 0u)
+                    const game::PadMap& pm = game::padMap(ctype);
+                    bool dRightOk = ((fresh & game::kPadDRight) != 0u) && game::dpadModifierReady(ctype, curBtn, true);
+                    if ((fresh & pm.confirm) != 0u || dRightOk)
                     {
                         pinTechchaseSpot(net, net->tcPlaceMode);
                     }
-                    else if ((fresh & game::kPadB) != 0u)
+                    else if ((fresh & pm.back) != 0u)
                     {
                         if (net->tcPlaceMode == 1u && cpu::moveCpuActive()) cpu::moveCpuToggle();
                         net->tcPlaceMode = 0u;

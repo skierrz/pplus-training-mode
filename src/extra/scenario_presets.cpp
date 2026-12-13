@@ -47,10 +47,12 @@
 #include "main/cpu/driver.h"
 #include "main/cpu/options.h"
 #include "main/cpu/view.h"
+#include "main/display/input_display.h"
 #include "main/extra.h"
 #include "main/game/body.h"
 #include "main/game/fighters.h"
 #include "main/game/freeze.h"
+#include "main/game/pad_inmatch.h"
 #include "main/game/tech_frames.h"
 #include "main/game/tracker.h"
 #include "main/gfx/draw.h"
@@ -68,6 +70,7 @@
 #include "shared/game/frame.h"
 #include "shared/game/mem.h"
 #include "shared/game/menu_sound.h"
+#include "shared/game/pad_map.h"
 #include "shared/log.h"
 #include "shared/per_char_bests.h"
 #include "shared/telemetry.h"
@@ -796,7 +799,7 @@ namespace extra {
             else if (next > 5) next = 5;
             net->spacingOffset = static_cast<s8>(next);
             resetScenarioAndCpu(net);
-            storage::notice(storage::kNoticeOk, "Edge Dist: %du", 9 + next);
+            storage::notice(storage::kNoticeOk, "Edge Distance: %d", 9 + next);
             return;
         }
         int next = static_cast<int>(net->spacingOffset) + delta;
@@ -953,7 +956,13 @@ namespace extra {
                 net->tcPlaceMode = 1u;
                 net->tcPlaceGuard = 12u;
                 net->tcPrevButtons = 0xFFFFFFFFu;
-                storage::notice(storage::kNoticeOk, "Move CPU - A: Place  B: Cancel");
+                game::FighterRef hmnRef;
+                display::ViewerPad pad;
+                int pPort = game::findFighter(false, hmnRef) ? extraHumanPort(hmnRef) : -1;
+                bool isWii = (pPort >= 0 && display::inputViewerPad(pPort, pad) && pad.connected != 0
+                              && pad.controllerType == game::kPadTypeWiimote);
+                storage::notice(storage::kNoticeOk,
+                                isWii ? "Move CPU - 2: Place  1: Cancel" : "Move CPU - A: Place  B: Cancel");
             }
         }
         else if (call == main::kScenarioTechchaseMoveHmn)
@@ -965,7 +974,13 @@ namespace extra {
                 net->tcPlaceMode = 2u;
                 net->tcPlaceGuard = 12u;
                 net->tcPrevButtons = 0xFFFFFFFFu;
-                storage::notice(storage::kNoticeOk, "Move Player - A: Place  B: Cancel");
+                game::FighterRef hmnRef;
+                display::ViewerPad pad;
+                int pPort = game::findFighter(false, hmnRef) ? extraHumanPort(hmnRef) : -1;
+                bool isWii = (pPort >= 0 && display::inputViewerPad(pPort, pad) && pad.connected != 0
+                              && pad.controllerType == game::kPadTypeWiimote);
+                storage::notice(storage::kNoticeOk,
+                                isWii ? "Move Player - 2: Place  1: Cancel" : "Move Player - A: Place  B: Cancel");
             }
         }
         else if (call == main::kScenarioSpacingCloser) adjustScenarioSpacing(net, -2);

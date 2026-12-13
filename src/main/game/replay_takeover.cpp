@@ -2002,9 +2002,14 @@ namespace game {
                             {
                                 clearPadBits(pads[p], startBits);
                             }
-                            if (p == static_cast<int>(core.livePort) && (cur & kPadDLeft) != 0u && (cur & chordHold) == 0u)
+                            if (p == static_cast<int>(core.livePort) && (cur & kPadDLeft) != 0u)
                             {
-                                clearPadBits(pads[p], kPadDLeft);
+                                bool retryStrip = ctype == gfPadType::WIIMOTE ? ((cur & kPadWiiMinus) != 0u)
+                                                                              : ((cur & chordHold) == 0u);
+                                if (retryStrip)
+                                {
+                                    clearPadBits(pads[p], kPadDLeft);
+                                }
                             }
                         }
                     }
@@ -2492,12 +2497,14 @@ namespace game {
         }
         u32 btns[kReplayMaxPorts];
         u32 holds[kReplayMaxPorts];
+        u8 ctypes[kReplayMaxPorts];
         bool conn[kReplayMaxPorts];
         for (int p = 0; p < kReplayMaxPorts; p++)
         {
             conn[p] = (p < iface::kPadCount) && padConnectedInMatch(p, viewerPads[p]);
             btns[p] = conn[p] ? (viewerPads[p].m_buttonsCurrentFrame.bits & ~s_net->closeReleaseMask[p]) : 0u;
             u32 ctype = conn[p] ? static_cast<u32>(viewerPads[p].m_controllerType) : 0u;
+            ctypes[p] = static_cast<u8>(ctype);
             holds[p] = ctype == gfPadType::WIIMOTE ? static_cast<u32>(kReplayChordHoldWiimote)
                        : (ctype == gfPadType::NUNCHUK ? static_cast<u32>(kReplayChordHoldNunchuk)
                                                       : static_cast<u32>(kReplayChordHold));
@@ -2505,7 +2512,8 @@ namespace game {
         u8 prevFfHold = core.ffHoldActive;
         int target = 0;
         int port = 0;
-        ReplayAction act = replayPollChords(core, btns, conn, fighterCount, target, port, holds, occupiedMask);
+        ReplayAction act =
+            replayPollChords(core, btns, conn, fighterCount, target, port, holds, occupiedMask, ctypes);
         if (core.phase == kReplayWatching)
         {
             if (!brepSwapped)

@@ -281,7 +281,7 @@ NUMBERS = {
     ("scenario_presets_core.inl", "+%uf Late"): ["99"],
     ("scenario_presets_core.inl", "Over %u%%"): ["201"],
     ("scenario_presets_core.inl", "Under %u%%"): ["201"],
-    ("scenario_presets.cpp", "Edge Dist: %du"): ["14"],
+    ("scenario_presets.cpp", "Edge Distance: %d"): ["14"],
     ("drill_lucario_asc_core.h", "Late (+%df)"): ["15"],
     ("drill_lucario_asc_core.h", "Early (-%df)"): ["15"],
     ("techchase_defense_core.h", "%s +%uf"): ["Spotdodge", "12"],
@@ -739,7 +739,7 @@ FILE_RULES = {
         _fit_rule(lambda l: True, 8.0, 180.0),
     ],
     "extra/replay_menu.cpp": [
-        Rule(lambda l: l.var in ("kReplayRowDescs", "kReplayRailDescs"),
+        Rule(lambda l: l.var in ("kReplayRowDescs", "kReplayRailDescs") or l.func == "replayOptionDesc",
              emit=lambda c, l: c.item("squeeze", l, l.text, scale_for_cap(8.5), 0, 536.0, 0.0)),
         Rule(lambda l: l.var == "kReplayTabLabels",
              emit=lambda c, l: c.item("fit", l, l.text, scale_for_cap(11.0), 0, 120.0, 0.0)),

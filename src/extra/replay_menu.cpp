@@ -392,6 +392,10 @@ namespace extra {
             }
             if (pageId == kReplayPageMain)
             {
+                if (row == kRmTakeOver && s_rm != NULL && s_rm->state.controllerType == gfPadType::WIIMOTE)
+                {
+                    return "Pick a player with Left/Right, then press 2 to take live control.";
+                }
                 return row < kReplayMainRowCount ? kReplayRowDescs[row] : NULL;
             }
             if (pageId == kReplayPageVisuals)
