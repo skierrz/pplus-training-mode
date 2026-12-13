@@ -735,7 +735,7 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     CHECK(strcmp(bars.options[0].name, "Stun & Hitlag") == 0);
     CHECK(strcmp(bars.options[4].name, "Frame Numbers") == 0);
     const ui::Page& scen = ui::pages::kScenarios;
-    REQUIRE(scen.count == 59);
+    REQUIRE(scen.count == 58);
     CHECK(strcmp(scen.options[0].name, "Preset") == 0);
     CHECK_EQ(kScenarioCount - 1, scen.options[0].max);
     CHECK(strcmp(scen.options[2].name, "Side") == 0);
@@ -776,12 +776,12 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     CHECK(strcmp(scen.options[42].name, "Multi-Hit Move") == 0);
     CHECK(strcmp(scen.options[43].name, "Reset Rep") == 0);
     CHECK(strcmp(scen.options[44].name, "Reset Scenario Settings") == 0);
-    CHECK(strcmp(scen.options[45].name, "Practice Mode") == 0);
-    CHECK(strcmp(scen.options[54].name, "Target Zone") == 0);
-    CHECK(strcmp(scen.options[55].name, "Randomize Position") == 0);
-    CHECK(strcmp(scen.options[56].name, "Randomize Damage") == 0);
-    CHECK(strcmp(scen.options[57].name, "Reset Drill Settings") == 0);
-    CHECK(strcmp(scen.options[58].name, "Exit Drill") == 0);
+    CHECK(strcmp(scen.options[45].name, "Attack Mode") == 0);
+    CHECK(strcmp(scen.options[53].name, "Target Zone") == 0);
+    CHECK(strcmp(scen.options[54].name, "Randomize Position") == 0);
+    CHECK(strcmp(scen.options[55].name, "Randomize Damage") == 0);
+    CHECK(strcmp(scen.options[56].name, "Reset Drill Settings") == 0);
+    CHECK(strcmp(scen.options[57].name, "Exit Drill") == 0);
 
     // Auto-Mirror (Alternate) side flips cleanly Right -> Left -> Right and resets on preset switch.
     u8 toggle = 0u;

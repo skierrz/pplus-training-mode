@@ -8,7 +8,8 @@ One boot, deterministic single-core with D3D rendering. Captures all 8 required
   boot-skill-drills-16x9.png, boot-skill-drills-4x3.png,
   hud-ledgedash-16x9.png, hud-ledgedash-4x3.png,
   hud-wavedash-16x9.png, hud-lcancel-16x9.png,
-  endscreen-retry-16x9.png, endscreen-retry-4x3.png.
+  hud-ledgedash-16x9.png, hud-ledgedash-4x3.png, hud-wavedash-16x9.png,
+  hud-lcancel-16x9.png.
 
 Scenarios:
   boot-menu     Draft B boot launcher navigates to "Skill Drills" (Page 3),
@@ -384,59 +385,46 @@ def sc_ledgedash_hud(t):
     )
     t.snap_live_hud("hud-ledgedash-16x9")
 
-    # Trigger End-Screen Summary Modal via TMDH forceComplete (16:9).
+    # Press Start -> Z (Quick-Retry): resets run, increments retryCount, preserves bestScore, never opens a modal.
     e.h.call("resume")
     e.neutral(0)
-    trigger_force_complete(e, tmdh)
-    e.wait_for("end-screen modal open (16:9)", lambda: read_tmdh(e, tmdh)["modalOpen"] == 1, 120, every=2)
-    e.advance(8)
-    dm = read_tmdh(e, tmdh)
-    t.check(
-        dm["modalOpen"] == 1 and dm["repsDone"] == 10 and dm["bestScore"] >= 1,
-        "ledgedash-endscreen-modal-16x9",
-        f"modal={dm['modalOpen']} reps={dm['repsDone']} hit={dm['repsHit']} newBest={dm['newBest']} "
-        f"best={dm['bestScore']}",
-    )
-    t.snap("endscreen-retry-16x9")
-
-    # Press real GC A -> Retry resets set, closes modal, increments retryCount, preserves bestScore.
-    e.press(0, ["A"], frames=4, after=8)
-    e.wait_for("retry closes modal", lambda: read_tmdh(e, tmdh)["modalOpen"] == 0, 120, every=2)
+    e.press(0, ["START"], frames=4, after=10)
+    e.press(0, ["Z"], frames=4, after=12)
+    e.wait_for("quick-retry increments retryCount", lambda: read_tmdh(e, tmdh)["retryCount"] >= 1, 120, every=2)
     dr = read_tmdh(e, tmdh)
     t.check(
         dr["modalOpen"] == 0 and dr["retryCount"] == 1 and dr["repsDone"] == 0 and dr["repsHit"] == 0
         and dr["bestScore"] >= 1 and dr["activeDrill"] == 1,
-        "endscreen-retry-a",
+        "ledgedash-quick-retry-z",
         f"modal={dr['modalOpen']} retries={dr['retryCount']} reps={dr['repsDone']} best={dr['bestScore']}",
     )
 
     # Set 4:3 BEFORE returning to CSS so menu::attach loads in genuine 4:3 (xs = 1.0)
-    # and shows the persisted Best Streak on the Tech Practice Details Card!
+    # and shows the persisted Best Streak on the Tech & Arcade Details Card!
     LT.set_aspect(e, "4:3", lambda _m: None)
     css_pos = len(e.log_text())
-    trigger_force_complete(e, tmdh)
-    e.wait_for("modal reopened for B exit", lambda: read_tmdh(e, tmdh)["modalOpen"] == 1, 120, every=2)
-    e.advance(8)
-    e.press(0, ["B"], frames=4, after=8)
-    e.wait_for("Training CSS after B return", lambda: nav.scene(e)[0] == "scSelctCharacter", 60 * 25, every=5)
-    e.wait_for("menu attached after B return", lambda: "] menu: attached" in e.log_text()[css_pos:], 240, every=4)
+    e.press(0, ["START"], frames=4, after=10)
+    e.press(0, ["D_UP"], frames=3, after=8)
+    e.press(0, ["A"], frames=4, after=8)
+    e.wait_for("Training CSS after Return to Mode Select", lambda: nav.scene(e)[0] == "scSelctCharacter", 60 * 25, every=5)
+    e.wait_for("menu attached after return", lambda: "] menu: attached" in e.log_text()[css_pos:], 240, every=4)
     e.wait_for("drill list auto-open after drill", lambda: nav.drill_list_state(e) == "open", 180, every=4)
     e.advance(10)
     tail = e.log_text()[css_pos:]
     t.check(
         "drills: list opened (auto)" in tail and "Ledgedash" in tail,
-        "endscreen-return-css-autoopen",
-        "returned cleanly to CSS in 4:3 and auto-opened Tech Practice on Ledgedash",
+        "ledgedash-return-css-autoopen",
+        "returned cleanly to CSS in 4:3 and auto-opened Mode Select on Ledgedash",
     )
     t.snap("boot-skill-drills-4x3")
 
-    # ---- True 4:3 Ledgedash HUD + End-Screen Modal ----
+    # ---- True 4:3 Ledgedash HUD ----
     p1_43, _cpu_43, tmdh_43 = t.arm_skill_drill_and_enter(2, 1, "mario", "fox", aspect="4:3")
     e.h.call("pause")
     e.h.call("frame_advance", n=2)
     d43_0 = read_tmdh(e, tmdh_43)
     t.check(
-        d43_0["activeDrill"] == 1 and d43_0["bestScore"] >= 1,
+        d43_0["activeDrill"] == 1 and d43_0["bestScore"] >= 1 and d43_0["modalOpen"] == 0,
         "ledgedash-best-persisted-across-css",
         f"re-entered Ledgedash with persisted bestScore={d43_0['bestScore']}",
     )
@@ -449,17 +437,14 @@ def sc_ledgedash_hud(t):
     )
     t.snap_live_hud("hud-ledgedash-4x3")
 
+    # Switch aspect back to 16:9 before returning to CSS for Wavedash & L-Cancel.
     e.h.call("resume")
     e.neutral(0)
-    trigger_force_complete(e, tmdh_43)
-    e.wait_for("end-screen modal open (4:3)", lambda: read_tmdh(e, tmdh_43)["modalOpen"] == 1, 120, every=2)
-    e.advance(8)
-    t.snap("endscreen-retry-4x3")
-
-    # Switch aspect back to 16:9 before returning to CSS for Wavedash & L-Cancel.
     LT.set_aspect(e, "16:9", lambda _m: None)
-    e.press(0, ["B"], frames=4, after=8)
-    e.wait_for("Training CSS after 4:3 B return", lambda: nav.scene(e)[0] == "scSelctCharacter", 60 * 25, every=5)
+    e.press(0, ["START"], frames=4, after=10)
+    e.press(0, ["D_UP"], frames=3, after=8)
+    e.press(0, ["A"], frames=4, after=8)
+    e.wait_for("Training CSS after 4:3 return", lambda: nav.scene(e)[0] == "scSelctCharacter", 60 * 25, every=5)
     e.advance(10)
 
 
@@ -568,24 +553,21 @@ def sc_lcancel_lab(t):
     )
     t.snap_live_hud("hud-lcancel-16x9")
 
-    # Open End-Screen Modal: START must NOT teleport into General Lab; B returns to Mode Select/CSS.
+    # Exit via Curated Pause Menu (Start -> Up -> A = Return to Mode Select) and verify clean module unload.
     e.h.call("resume")
     e.neutral(0)
-    trigger_force_complete(e, tmdh)
-    e.wait_for("lcancel modal open", lambda: read_tmdh(e, tmdh)["modalOpen"] == 1, 120, every=2)
-    e.advance(8)
-    e.press(0, ["START"], frames=4, after=12)
     dl = read_tmdh(e, tmdh)
     t.check(
-        dl["modalOpen"] == 1 and dl["activeDrill"] == 3 and nav.scene(e)[0] == "scMelee",
-        "endscreen-start-stays-in-modal",
+        dl["modalOpen"] == 0 and dl["activeDrill"] == 3 and nav.scene(e)[0] == "scMelee",
+        "lcancel-freeform-no-modal",
         f"modal={dl['modalOpen']} activeDrill={dl['activeDrill']} scene={nav.scene(e)[0]}",
     )
 
-    # Press B (Return to Mode Select) and verify match + extra modules unload back to baseline.
     unload_pos = len(e.log_text())
-    e.press(0, ["B"], frames=4, after=8)
-    e.wait_for("B exits drill modal to CSS", lambda: nav.scene(e)[0] == "scSelctCharacter", 600, every=5)
+    e.press(0, ["START"], frames=4, after=10)
+    e.press(0, ["D_UP"], frames=3, after=8)
+    e.press(0, ["A"], frames=4, after=8)
+    e.wait_for("Return to Mode Select exits drill to CSS", lambda: nav.scene(e)[0] == "scSelctCharacter", 600, every=5)
     e.advance(20)
     utail = e.log_text()[unload_pos:]
     t.check(

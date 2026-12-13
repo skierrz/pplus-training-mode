@@ -748,15 +748,15 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(osdInd.options[20].name, "Glide Toss / Items") == 0);
 
     const ui::Page& scen = ui::pages::kScenarios;
-    REQUIRE(scen.count == 59);
+    REQUIRE(scen.count == 58);
     CHECK(strcmp(scen.options[3].name, "Random Spacing") == 0);
     CHECK(strcmp(scen.options[44].name, "Reset Scenario Settings") == 0);
-    CHECK(strcmp(scen.options[45].name, "Practice Mode") == 0);
-    CHECK(strcmp(scen.options[49].name, "Ledge Side") == 0);
-    CHECK(strcmp(scen.options[55].name, "Randomize Position") == 0);
-    CHECK(strcmp(scen.options[56].name, "Randomize Damage") == 0);
-    CHECK(strcmp(scen.options[57].name, "Reset Drill Settings") == 0);
-    CHECK(strcmp(scen.options[58].name, "Exit Drill") == 0);
+    CHECK(strcmp(scen.options[45].name, "Attack Mode") == 0);
+    CHECK(strcmp(scen.options[48].name, "Ledge Side") == 0);
+    CHECK(strcmp(scen.options[54].name, "Randomize Position") == 0);
+    CHECK(strcmp(scen.options[55].name, "Randomize Damage") == 0);
+    CHECK(strcmp(scen.options[56].name, "Reset Drill Settings") == 0);
+    CHECK(strcmp(scen.options[57].name, "Exit Drill") == 0);
 
     const ui::Page& sc = ui::pages::kStageCast;
     REQUIRE(sc.count == 48);
@@ -1340,23 +1340,21 @@ TEST(lab_menu, show_inactive_fighters_scoped_to_stage_cast_only)
     ui::menuStep(menu, st, inDown);
     CHECK_EQ(0, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
 
-    // Active drill rows (Ledgedash: Practice Mode [45], Ledge Side [49], Ledge Auto-Reset [50],
-    // Ledgegrab Limit [51]) plus Reset Drill Settings [57] and Exit Drill [58] remain compact.
+    // Active drill rows (Ledgedash: Ledge Side [48], Ledge Auto-Reset [49],
+    // Ledgegrab Limit [50]) plus Reset Drill Settings [56] and Exit Drill [57] remain compact.
     ui::pages::practiceMenuState()->activeDrill = 1;
-    st.cursor[ui::pages::P_SCENARIOS] = 45;
-    CHECK_EQ(45, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
+    st.cursor[ui::pages::P_SCENARIOS] = 48;
+    CHECK_EQ(48, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
     ui::menuStep(menu, st, inDown);
     CHECK_EQ(49, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
     ui::menuStep(menu, st, inDown);
     CHECK_EQ(50, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
     ui::menuStep(menu, st, inDown);
-    CHECK_EQ(51, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
+    CHECK_EQ(56, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
     ui::menuStep(menu, st, inDown);
     CHECK_EQ(57, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
     ui::menuStep(menu, st, inDown);
-    CHECK_EQ(58, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
-    ui::menuStep(menu, st, inDown);
-    CHECK_EQ(58, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
+    CHECK_EQ(57, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
     ui::pages::practiceMenuState()->activeDrill = 0;
 
     // CPU > Counters & Reversals: Counter Mode starts at Single Action (1), keeping Ground/Air/Shield
@@ -1976,31 +1974,31 @@ TEST(menu, tech_practice_lab_rows_gate_by_active_drill)
     ui::pages::PracticeMenuState* pm = ui::pages::practiceMenuState();
     memset(pm, 0, sizeof(*pm));
     const ui::Page& scen = ui::pages::kScenarios;
-    // Rows 45..54 are the 10 conditional Tech Practice rows.
-    for (int r = 45; r <= 54; r++)
+    // Rows 45..53 are the 9 conditional Tech Practice rows.
+    for (int r = 45; r <= 53; r++)
     {
         CHECK((scen.options[r].flags & (ui::kFlagScratch | ui::kFlagHideWhenDisabled))
               == (ui::kFlagScratch | ui::kFlagHideWhenDisabled));
         CHECK(!scen.options[r].enabled());
     }
-    // Powershield (5): Mode (45), Attack Mode (46), Shot Height (47, proj only), Cadence (48).
+    // Powershield (5): Attack Mode (45), Shot Height (46, proj only), Cadence (47).
     pm->activeDrill = 5;
     pm->psAttackMode = 0;
     CHECK(scen.options[45].enabled() && scen.options[46].enabled() && scen.options[47].enabled()
-          && scen.options[48].enabled() && !scen.options[49].enabled());
+          && !scen.options[48].enabled());
     pm->psAttackMode = 1;
-    CHECK(scen.options[46].enabled() && !scen.options[47].enabled() && scen.options[48].enabled());
-    // Ledgedash (1): Mode (45), Reset Ledge (49), Ledge Auto-Reset (50), Ledge Invuln (51).
+    CHECK(scen.options[45].enabled() && !scen.options[46].enabled() && scen.options[47].enabled());
+    // Ledgedash (1): Ledge Side (48), Ledge Auto-Reset (49), Ledgegrab Limit (50).
     pm->activeDrill = 1;
-    CHECK(scen.options[45].enabled() && !scen.options[46].enabled() && scen.options[49].enabled()
-          && scen.options[50].enabled() && scen.options[51].enabled() && !scen.options[52].enabled());
-    // L-Cancel (3) -> row 52; Float/Hover (4) -> row 53; Wavedash (2) -> row 54.
+    CHECK(!scen.options[45].enabled() && scen.options[48].enabled()
+          && scen.options[49].enabled() && scen.options[50].enabled() && !scen.options[51].enabled());
+    // L-Cancel (3) -> row 51; Float/Hover (4) -> row 52; Wavedash (2) -> row 53.
     pm->activeDrill = 3;
-    CHECK(scen.options[45].enabled() && scen.options[52].enabled() && !scen.options[53].enabled());
+    CHECK(scen.options[51].enabled() && !scen.options[52].enabled());
     pm->activeDrill = 4;
-    CHECK(scen.options[45].enabled() && !scen.options[52].enabled() && scen.options[53].enabled());
+    CHECK(!scen.options[51].enabled() && scen.options[52].enabled());
     pm->activeDrill = 2;
-    CHECK(scen.options[45].enabled() && scen.options[54].enabled() && !scen.options[52].enabled());
+    CHECK(scen.options[53].enabled() && !scen.options[51].enabled());
     memset(pm, 0, sizeof(*pm));
     main::setExtraHooks(NULL);
 }
@@ -2834,10 +2832,10 @@ TEST(lab_menu, stream_b_custom_osd_slots_contextual_drills_depth2_and_summary_ho
     CHECK_EQ(static_cast<int>(main::kScenarioResetScenarioSettings), s_streamBLastScenarioCall);
     ui::pages::scenarioMenuState()->preset = ui::pages::kPresetOff;
     ui::pages::practiceMenuState()->activeDrill = 1;
-    st.cursor[ui::pages::P_SCENARIOS] = 57;
+    st.cursor[ui::pages::P_SCENARIOS] = 56;
     CHECK(ui::menuStep(menu, st, inA));
     CHECK_EQ(static_cast<int>(main::kScenarioResetDrillSettings), s_streamBLastScenarioCall);
-    st.cursor[ui::pages::P_SCENARIOS] = 58;
+    st.cursor[ui::pages::P_SCENARIOS] = 57;
     CHECK(ui::menuStep(menu, st, inA));
     CHECK_EQ(static_cast<int>(main::kScenarioStopDrill), s_streamBLastScenarioCall);
     ui::pages::practiceMenuState()->activeDrill = 0;
@@ -3013,14 +3011,13 @@ TEST(lab_menu, commit5_ux_flow_slide_recording_preview_and_drill_rail)
     host::canvas::clear();
     ui::menuDraw(menu, st);
     CHECK(!menuCanvasDrew("Preset"));
-    CHECK(!menuCanvasDrew("Practice Mode"));
     CHECK(menuCanvasDrew("Reset Drill Settings"));
 
     ui::pages::practiceMenuState()->activeDrill = 5; // kDrillPowershield
     host::canvas::clear();
     ui::menuDraw(menu, st);
     CHECK(!menuCanvasDrew("Preset"));
-    CHECK(menuCanvasDrew("Practice Mode"));
+    CHECK(menuCanvasDrew("Attack Mode"));
     CHECK(menuCanvasDrew("Reset Drill Settings"));
     ui::pages::practiceMenuState()->activeDrill = 0;
 
@@ -3611,14 +3608,17 @@ TEST(lab_menu, curated_menu_all_nine_flagships_4_tabs_dynamic_solo_and_adv_toler
     CHECK(!ui::menuScope()->blockDpadDownFa);
 
     pm->lcancelTarget = 1; // Stationary CPU (2P)
-    pm->mode = 1; // 10-Rep Set
     extra::curatedMenuSyncDynamic();
     CHECK(!ui::menuScope()->soloP1Values);
     CHECK_EQ(static_cast<u32>(extra::kOsdMaskLCancel2p), ui::menuScope()->allowedOsdMask);
-    CHECK(ui::menuScope()->blockDpadDownFa);
+    CHECK(!ui::menuScope()->blockDpadDownFa);
     // Shield Advantage (row 4) allowed in 2P mode while Advantage Tolerance menu row is removed (silent 1f).
     const ui::Option& shAdv = ui::pages::kOsdIndividual.options[4];
     CHECK(!ui::menuScope()->hideOption(ui::pages::P_OSD_INDIVIDUAL, shAdv));
+
+    // Break the Targets! keeps blockDpadDownFa active and gates Game Speed/FA to Infinite mode only.
+    CHECK(extra::curatedMenuInstall(extra::kCurModeBtt, NULL));
+    CHECK(ui::menuScope()->blockDpadDownFa);
 
     // Combo Lab installs 4-tab layout with CPU & Lab Setup subpage + allows all 21 OSDs + savestates unblocked.
     CHECK(extra::curatedMenuInstall(extra::kCurModeComboLab, NULL));
@@ -4178,8 +4178,8 @@ TEST(lab_menu, phase4_general_lab_reorg_and_audit_contracts)
     // 9. Wave 1B Curated Contracts: Ledgedash Ledge Side/Restart Drill + Overlays & Bars > Ledgedash HUD,
     //    Crouch Cancelling dynamic CPU Move labels, and Spacing & % Jitter across all 10 curated scenarios.
     CHECK(extra::curatedMenuInstall(extra::kCurModeLedgedash, NULL));
-    CHECK(strcmp(ui::labMenu().pages[extra::kCurPageMain]->options[1].name, "Ledge Side") == 0);
-    CHECK(strcmp(ui::labMenu().pages[extra::kCurPageMain]->options[4].name, "Restart Drill") == 0);
+    CHECK(strcmp(ui::labMenu().pages[extra::kCurPageMain]->options[0].name, "Ledge Side") == 0);
+    CHECK(strcmp(ui::labMenu().pages[extra::kCurPageMain]->options[3].name, "Restart Drill") == 0);
     CHECK(!ui::menuScope()->hideOption(ui::pages::P_HUD_OVERLAYS, ui::pages::kHudOverlays.options[6])); // Ledgedash HUD visible
     CHECK(ui::menuScope()->hideOption(ui::pages::P_HUD_OVERLAYS, ui::pages::kHudOverlays.options[1]));  // CPU Action Overlays hidden in Solo
 

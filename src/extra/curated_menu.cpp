@@ -50,7 +50,6 @@ namespace extra {
             kCmBlockSavestates = 1 << 5,
             kCmGateSpeedByMode = 1 << 6,
             kCmBlockDpadDownAlways = 1 << 7,
-            kCmBlockDpadDownInSet = 1 << 8,
             kCmKeepDpadUp = 1 << 9,
             kCmKeepDpadDown = 1 << 10,
             kCmKeepSavestateDp = 1 << 11,
@@ -269,41 +268,36 @@ namespace extra {
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
             {kSynthPage, kSynthSubMenu},   // Subpage >
 
-            // [14..20] Ledgedash Main (7 rows)
-            {ui::pages::P_SCENARIOS, 45},  // Practice Mode
-            {ui::pages::P_SCENARIOS, 49},  // Ledge Side
-            {ui::pages::P_SCENARIOS, 50},  // Ledge Auto-Reset
-            {ui::pages::P_SCENARIOS, 51},  // Ledgegrab Limit
+            // [14..19] Ledgedash Main (6 rows)
+            {ui::pages::P_SCENARIOS, 48},  // Ledge Side
+            {ui::pages::P_SCENARIOS, 49},  // Ledge Auto-Reset
+            {ui::pages::P_SCENARIOS, 50},  // Ledgegrab Limit
             {kSynthPage, kSynthRestart},   // Reset to Ledge
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
             {kSynthPage, kSynthSubMenu},   // Subpage >
 
-            // [21..25] Wavedash Main (5 rows)
-            {ui::pages::P_SCENARIOS, 45},  // Practice Mode
-            {ui::pages::P_SCENARIOS, 54},  // Target Zone
+            // [20..23] Wavedash Main (4 rows)
+            {ui::pages::P_SCENARIOS, 53},  // Target Zone
             {kSynthPage, kSynthRestart},   // Reset / Restart
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
             {kSynthPage, kSynthSubMenu},   // Subpage >
 
-            // [26..30] L-Cancel Main (5 rows)
-            {ui::pages::P_SCENARIOS, 45},  // Practice Mode
-            {ui::pages::P_SCENARIOS, 52},  // Practice Dummy
+            // [24..27] L-Cancel Main (4 rows)
+            {ui::pages::P_SCENARIOS, 51},  // Practice Dummy
             {kSynthPage, kSynthRestart},   // Reset / Restart
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
             {kSynthPage, kSynthSubMenu},   // Subpage >
 
-            // [31..35] Float / Hover & DJC Main (5 rows)
-            {ui::pages::P_SCENARIOS, 45},  // Practice Mode
-            {ui::pages::P_SCENARIOS, 53},  // Practice Dummy (default Off)
+            // [28..31] Float / Hover & DJC Main (4 rows)
+            {ui::pages::P_SCENARIOS, 52},  // Practice Dummy (default Off)
             {kSynthPage, kSynthRestart},   // Reset / Restart
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap > (P1 6-cast filter)
             {kSynthPage, kSynthSubMenu},   // Subpage >
 
-            // [36..43] Powershield Main (8 rows)
-            {ui::pages::P_SCENARIOS, 45},  // Practice Mode
-            {ui::pages::P_SCENARIOS, 46},  // Attack Mode
-            {ui::pages::P_SCENARIOS, 47},  // Shot Height
-            {ui::pages::P_SCENARIOS, 48},  // Cadence
+            // [32..38] Powershield Main (7 rows)
+            {ui::pages::P_SCENARIOS, 45},  // Attack Mode
+            {ui::pages::P_SCENARIOS, 46},  // Shot Height
+            {ui::pages::P_SCENARIOS, 47},  // Cadence
             {kSynthPage, kSynthPsMove},    // CPU Movement (Still / Pace)
             {kSynthPage, kSynthRestart},   // Reset / Restart
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
@@ -524,14 +518,13 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 43},      // Reset Now
             {ui::pages::P_STAGE_CAST, 0},      // Fighter Swap >
 
-            // [217..221] Footstool Main (5 rows)
-            {ui::pages::P_SCENARIOS, 45},  // Practice Mode
+            // [216..219] Footstool Main (4 rows)
             {ui::pages::P_CPU, 3},         // CPU Behavior (Stand / Shield / Crouch / Jump)
             {kSynthPage, kSynthRestart},   // Reset Run
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
             {kSynthPage, kSynthSubMenu},   // Stage & Speed >
 
-            // [222..228] Item Training Main (7 rows)
+            // [220..226] Item Training Main (7 rows)
             {kSynthPage, kSynthItemFocus},  // Focus
             {kSynthPage, kSynthItemChoice}, // Item
             {kSynthPage, kSynthItemRefill}, // Auto-Refill
@@ -540,7 +533,7 @@ namespace extra {
             {ui::pages::P_STAGE_CAST, 0},   // Fighter Swap >
             {kSynthPage, kSynthSubMenu},    // Stage & Speed >
 
-            // [233..242] Techchase Main (10 rows; 6-8 visible depending on Role)
+            // [227..236] Techchase Main (10 rows; 6-8 visible depending on Role)
             {kSynthPage, kSynthTcRole},     // Role (Offense / Defense)
             {ui::pages::P_SCENARIOS, 10},   // Setup (Offense)
             {ui::pages::P_SCENARIOS, 11},   // Position (Offense)
@@ -552,7 +545,7 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 43},   // Reset Now
             {ui::pages::P_STAGE_CAST, 0}    // Fighter Swap >
         };
-        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 243, tm_curated_row_pool_count);
+        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 237, tm_curated_row_pool_count);
 
         // Track-1 clean Visuals templates (6-8 default visible rows -> 0 default scroll;
         // Overlays & Bars and Debug & Collision scope cleanly to P1 in Solo modes).
@@ -614,48 +607,48 @@ namespace extra {
              1, 2, 25, 3, 4, 0, 4, 8, 5, 0},
 
             // 2: Ledgedash
-            {kOsdMaskLedgedash, kOsdMaskLedgedash, kDrillAllowBase, kCuratedAllowGameSpeed,
+            {kOsdMaskLedgedash, kOsdMaskLedgedash, kDrillAllowBase | kCuratedAllowGameSpeed, 0u,
              kHideLoSolo,
-             kCmSoloDefault | kCmShowSuggested | kCmBlockSavestates | kCmGateSpeedByMode
-                 | kCmBlockDpadDownInSet | kCmKeepDpadUp | kCmKeepDpadDown | kCmHasSub | kCmAllowLedgeHud,
+             kCmSoloDefault | kCmShowSuggested | kCmBlockSavestates
+                 | kCmKeepDpadUp | kCmKeepDpadDown | kCmHasSub | kCmAllowLedgeHud,
              14, 6,
-             kCurModeLedgedash, kCurVisNoDi, 7, 3,
+             kCurModeLedgedash, kCurVisNoDi, 6, 3,
              6, 6, 25, 7, 9, 14, 22, 24, 9, 0},
 
             // 3: Wavedash / Waveland
-            {kOsdMaskWavedash, kOsdMaskWavedash, kDrillAllowBase, kCuratedAllowGameSpeed,
+            {kOsdMaskWavedash, kOsdMaskWavedash, kDrillAllowBase | kCuratedAllowGameSpeed, 0u,
              kHideLoSolo,
-             kCmSoloDefault | kCmShowSuggested | kCmBlockSavestates | kCmGateSpeedByMode
-                 | kCmBlockDpadDownInSet | kCmKeepDpadUp | kCmKeepDpadDown | kCmHasSub,
-             21, 0,
-             kCurModeWavedash, kCurVisNoDi, 5, 6,
+             kCmSoloDefault | kCmShowSuggested | kCmBlockSavestates
+                 | kCmKeepDpadUp | kCmKeepDpadDown | kCmHasSub,
+             20, 0,
+             kCurModeWavedash, kCurVisNoDi, 4, 6,
              10, 11, 25, 7, 9, 15, 22, 24, 9, 0},
 
             // 4: L-Cancel
-            {kOsdMaskLCancel2p, kOsdMaskLCancelSolo, kDrillAllowBase, kCuratedAllowGameSpeed,
+            {kOsdMaskLCancel2p, kOsdMaskLCancelSolo, kDrillAllowBase | kCuratedAllowGameSpeed, 0u,
              kHideLo2p,
-             kCmDynamicSolo | kCmShowSuggested | kCmBlockSavestates | kCmGateSpeedByMode
-                 | kCmBlockDpadDownInSet | kCmKeepDpadUp | kCmKeepDpadDown | kCmHasSub,
-             26, 0,
-             kCurModeLCancel, kCurVisNoDi, 5, 6,
+             kCmDynamicSolo | kCmShowSuggested | kCmBlockSavestates
+                 | kCmKeepDpadUp | kCmKeepDpadDown | kCmHasSub,
+             24, 0,
+             kCurModeLCancel, kCurVisNoDi, 4, 6,
              13, 13, 25, 7, 9, 16, 22, 24, 9, 0},
 
             // 5: Float / Hover & DJC
-            {kOsdMaskLCancel2p, kOsdMaskLCancelSolo, kDrillAllowBase, kCuratedAllowGameSpeed,
+            {kOsdMaskLCancel2p, kOsdMaskLCancelSolo, kDrillAllowBase | kCuratedAllowGameSpeed, 0u,
              kHideLo2p,
-             kCmDynamicSolo | kCmShowSuggested | kCmBlockSavestates | kCmGateSpeedByMode
-                 | kCmBlockDpadDownInSet | kCmKeepDpadUp | kCmKeepDpadDown | kCmHasSub,
-             31, 0,
-             kCurModeFloatDjc, kCurVisNoDi, 5, 6,
+             kCmDynamicSolo | kCmShowSuggested | kCmBlockSavestates
+                 | kCmKeepDpadUp | kCmKeepDpadDown | kCmHasSub,
+             28, 0,
+             kCurModeFloatDjc, kCurVisNoDi, 4, 6,
              14, 15, 25, 7, 9, 17, 22, 24, 9, 0},
 
             // 6: Powershield
-            {kOsdMaskPowershield, kOsdMaskPowershield, kDrillAllowBase, kCuratedAllowGameSpeed,
+            {kOsdMaskPowershield, kOsdMaskPowershield, kDrillAllowBase | kCuratedAllowGameSpeed, 0u,
              kHideLo2p,
-             kCmShowSuggested | kCmBlockSavestates | kCmGateSpeedByMode
-                 | kCmBlockDpadDownInSet | kCmKeepDpadUp | kCmKeepDpadDown | kCmHasSub,
-             36, 6,
-             kCurModePowershield, kCurVisNoDi, 8, 3,
+             kCmShowSuggested | kCmBlockSavestates
+                 | kCmKeepDpadUp | kCmKeepDpadDown | kCmHasSub,
+             32, 6,
+             kCurModePowershield, kCurVisNoDi, 7, 3,
              16, 16, 25, 7, 9, 18, 22, 24, 9, 0},
 
             // 7: Combo Lab
@@ -666,7 +659,7 @@ namespace extra {
              0u, kHideLoCombo,
              kCmShowOsdPresets | kCmKeepDpadUp | kCmKeepDpadDown | kCmKeepSavestateDp
                  | kCmHasSub | kCmSanitizeCpuInit | kCmAllowLedgeHud | kCmIsScenario,
-             44, 55,
+             39, 50,
              kCurModeComboLab, kCurVisSandbox, 11, 10,
              17, 18, 19, 20, 8, 19, 23, 24, 32, 0},
 
@@ -677,7 +670,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             233, 72,
+             227, 67,
              kCurModeTechchase, kCurVisFocused, 10, 18,
              21, 21, 22, 23, 8, 20, 23, 24, 32, 0},
 
@@ -688,7 +681,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmAllowLedgeHud | kCmIsScenario,
-             90, 103,
+             85, 98,
              kCurModeEdgeguard, kCurVisFocused, 13, 12,
              24, 24, 60, 26, 8, 21, 23, 24, 32, 0},
 
@@ -698,7 +691,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             115, 124,
+             110, 119,
              kCurModeSdi, kCurVisFocused, 9, 8,
              35, 36, 60, 37, 8, 30, 23, 24, 32, 0},
 
@@ -708,7 +701,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             132, 143,
+             127, 138,
              kCurModeLedgetech, kCurVisFocused, 11, 9,
              38, 39, 60, 51, 8, 31, 23, 24, 32, 0},
 
@@ -718,7 +711,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             152, 159,
+             147, 154,
              kCurModeSlideOff, kCurVisFocused, 7, 10,
              40, 40, 60, 52, 8, 39, 23, 24, 32, 0},
 
@@ -728,7 +721,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             188, 177,
+             183, 172,
              kCurModeCc, kCurVisFocused, 9, 6,
              41, 42, 60, 53, 8, 40, 23, 24, 32, 0},
 
@@ -738,7 +731,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             197, 169,
+             192, 164,
              kCurModeShieldDrop, kCurVisNoDi, 7, 8,
              43, 43, 60, 54, 8, 41, 23, 24, 32, 0},
 
@@ -748,7 +741,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             204, 183,
+             199, 178,
              kCurModeShieldPressure, kCurVisNoDi, 9, 5,
              44, 45, 60, 55, 8, 42, 23, 24, 32, 0},
 
@@ -758,17 +751,18 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             213, 177,
+             208, 172,
              kCurModeGrabDefense, kCurVisFocused, 8, 6,
              46, 47, 60, 56, 8, 43, 23, 24, 32, 0},
 
             // 17: Footstool (D-Pad Up hard-bound to footstool -> drop kCmKeepDpadUp; Lab CPU control)
-            {kOsdMaskFootstool, kOsdMaskFootstool, kDrillAllowBase | kCuratedAllowCpuOptions, kCuratedAllowGameSpeed,
+            {kOsdMaskFootstool, kOsdMaskFootstool,
+             kDrillAllowBase | kCuratedAllowGameSpeed | kCuratedAllowCpuOptions, 0u,
              kHideLo2p,
-             kCmShowSuggested | kCmBlockSavestates | kCmGateSpeedByMode
-                 | kCmBlockDpadDownInSet | kCmKeepDpadDown | kCmHasSub | kCmSanitizeCpuInit,
-             221, 6,
-             kCurModeFootstool, kCurVisNoDi, 5, 3,
+             kCmShowSuggested | kCmBlockSavestates
+                 | kCmKeepDpadDown | kCmHasSub | kCmSanitizeCpuInit,
+             216, 6,
+             kCurModeFootstool, kCurVisNoDi, 4, 3,
              50, 50, 25, 7, 9, 50, 22, 24, 9, 0},
 
             // 18: Item Training (D-Pad Right hard-bound to Give Item -> omit kCmKeepSavestateDp;
@@ -778,7 +772,7 @@ namespace extra {
              kHideLo2p,
              kCmDynamicSolo | kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit,
-             226, 0,
+             220, 0,
              kCurModeItemTraining, kCurVisSandbox, 7, 6,
              57, 57, 25, 59, 9, 54, 22, 24, 9, 0},
 
@@ -853,10 +847,6 @@ namespace extra {
             if (s_activeMode == kCurModeBtt)
             {
                 return ui::menuScratch()[ui::kBttModeScratchOffset] == kBttModeScratchInfinite;
-            }
-            if ((activeDesc().flags & kCmGateSpeedByMode) != 0u)
-            {
-                return ui::pages::practiceMenuState()->mode == 0u;
             }
             return true;
         }
@@ -1478,7 +1468,7 @@ namespace extra {
                         o.flags &= static_cast<u8>(~ui::kFlagHideWhenDisabled);
                         o.enabled = isFreeOrInfiniteMode;
                     }
-                    if (s_activeMode == kCurModePowershield && rr.page == ui::pages::P_SCENARIOS && rr.row == 47)
+                    if (s_activeMode == kCurModePowershield && rr.page == ui::pages::P_SCENARIOS && rr.row == 46)
                     {
                         o.enabled = psShotHeightEnabled;
                     }
@@ -1691,18 +1681,7 @@ namespace extra {
                     s_scope.allowedOsdMask &= ~ui::kSugItemThrow;
                 }
             }
-            if ((d.flags & kCmBlockDpadDownAlways) != 0u)
-            {
-                s_scope.blockDpadDownFa = true;
-            }
-            else if ((d.flags & kCmBlockDpadDownInSet) != 0u)
-            {
-                s_scope.blockDpadDownFa = !isFreeOrInfiniteMode();
-            }
-            else
-            {
-                s_scope.blockDpadDownFa = false;
-            }
+            s_scope.blockDpadDownFa = (d.flags & kCmBlockDpadDownAlways) != 0u;
             syncSwapCpuLabel();
             syncTechchaseSubpageTitle();
         }

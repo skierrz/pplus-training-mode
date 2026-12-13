@@ -326,17 +326,6 @@ namespace layout {
         return box(kActionLogRight - w, kActionLogTop, w, kActionLogHeight);
     }
 
-    // Centered End-Screen Summary Modal (5% CRT safe on 4:3 and 16:9; F14 width 377).
-    static const float kDrillModalWidth = 377.0f;
-    static const float kDrillModalTop = 113.0f;
-    static const float kDrillModalHeight = 254.0f;
-
-    inline Box drillModalBox(bool wide)
-    {
-        float w = kDrillModalWidth * xsOf(wide);
-        return box(320.0f - w * 0.5f, kDrillModalTop, w, kDrillModalHeight);
-    }
-
     void setLabBand(const Box& band);
     Box topBand();
 

@@ -15,29 +15,16 @@
 #endif
 #include "shared/drill_session.h"
 
-// Pure host-testable Tech Practice & Challenge HUD state machine.
-// Defaults to infinite Free Practice (zero forced modal freeze) while exposing
-// optional scored 10/20-Rep Sets and 60s Timed mode with End-Screen Summary.
-// Consumes read-only counters/results from existing Stage 4A and Stage 4C
-// engines with zero game-state detection duplication.
+// Pure host-testable Skill Drill HUD state machine (freeform continuous practice
+// with rolling streak/pip tracking and per-character Personal Bests).
+// Consumes read-only counters/results from existing drill engines with zero
+// game-state detection duplication.
 namespace tm {
 namespace extra {
     enum {
-        kDrillSetReps10 = 10,
-        kDrillSetReps20 = 20,
-        kDrillMaxSetReps = 20,
         kDrillFreePips = 10,
-        kDrillTimedFrames = 3600, // 60 seconds at 60 fps
         kDrillFeedbackBuf = 28,
         kDrillHighlightBuf = 24
-    };
-
-    enum DrillPracticeMode {
-        kDrillModeFree = 0,    // default: infinite continuous grinding
-        kDrillModeSet10 = 1,   // optional scored 10-rep set
-        kDrillModeSet20 = 2,   // optional scored 20-rep set
-        kDrillModeTimed60 = 3, // optional 60-second timed sprint
-        kDrillModeCount = 4
     };
 
     // Strict D-pad diagonal reject for bare directional shortcuts: only fires when
@@ -80,18 +67,17 @@ namespace extra {
     // Prefix layout (activeDrill .. bestMetric, 14 bytes) mirrors
     // DrillHudDebugBlock offsets 0x08..0x15 for single-memcpy telemetry sync.
     struct DrillHudState {
-        u8 activeDrill;  // 0x00: drills::DrillId (0..15)
-        u8 repsDone;     // 0x01: clamped 0..255 (or 0..targetReps in Set mode)
-        u8 repsHit;      // 0x02: clamped 0..255 (or 0..targetReps in Set mode)
+        u8 activeDrill;  // 0x00: drills::DrillId
+        u8 repsDone;     // 0x01: clamped 0..255
+        u8 repsHit;      // 0x02: clamped 0..255
         u8 streak;       // 0x03: current hit streak (clamped 0..255)
         u8 bestStreak;   // 0x04: best hit streak this run (clamped 0..255)
         u8 newBest;      // 0x05: 1 if sessionBest improved
-        u8 modalOpen;    // 0x06: 1 while End-Screen Modal is open (Set/Timed modes)
+        u8 modalOpen;    // 0x06: reserved (always 0; rep-set modal removed)
         u8 lastGrade;    // 0x07: DrillGrade
         u16 sessionBest; // 0x08: persisted best streak / score for activeDrill
         u16 retryCount;  // 0x0A
         s16 bestMetric;  // 0x0C
-        u8 mode;         // DrillPracticeMode (default kDrillModeFree)
         u8 hasBestMetric;
         u8 alcNotice;
         u8 freePipCount;
@@ -99,16 +85,10 @@ namespace extra {
         u16 totalHit;
         u16 streakFull;
         u16 bestStreakFull;
-        u16 timerFrames; // remaining frames in kDrillModeTimed60 (3600..0)
-        u8 repPips[kDrillMaxSetReps];
+        u8 repPips[kDrillFreePips];
         u32 prev[3];
         char lastFeedback[kDrillFeedbackBuf];
     };
-
-    inline bool isChallengeDrill(u8)
-    {
-        return false;
-    }
 
     inline bool isValidSkillDrill(u8 drillId)
     {
@@ -119,19 +99,6 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-    inline u8 drillModeTargetReps(u8 mode)
-    {
-        if (mode == kDrillModeSet10)
-        {
-            return kDrillSetReps10;
-        }
-        if (mode == kDrillModeSet20)
-        {
-            return kDrillSetReps20;
-        }
-        return 0;
-    }
-
     inline const char* drillNthStr(const char* p, int idx)
     {
         while (idx-- > 0)
@@ -187,15 +154,13 @@ namespace extra {
         "LOCKOUT -%df\0"          // 37
         "AGT f%d\0"               // 38
         "GLIDE TOSS f%d\0"        // 39
-        // 40..43: mode labels
-        "Free\0" "10-Rep\0" "20-Rep\0" "60s\0"
-        // 44..54: drill titles
+        // 40..50: drill titles
         "Tech & Arcade\0Ledgedash\0Wavedash\0L-Cancel\0Float & DJC\0"
         "Powershield\0Crouch Cancel\0Techchase\0Break the Targets!\0Footstool\0Item Training\0"
-        // 55..62: highlight labels
+        // 51..58: highlight labels
         "Highlight\0Peak GALINT\0Frame-1 Perfect\0"
         "Fastest Window\0Best Act / Instant\0PS-Drop / Reflect\0Best Chain\0Best Lock Chain\0"
-        // 63: Ganondorf Dead Man's Float feedback
+        // 59: Ganondorf Dead Man's Float feedback
         "DEAD MAN'S FLOAT";
 #endif
 
@@ -208,25 +173,20 @@ namespace extra {
 #endif
     }
 
-    static inline const char* drillModeLabel(u8 mode)
-    {
-        return drillMsgStr(static_cast<u8>(40u + (mode < kDrillModeCount ? mode : 0u)));
-    }
-
     static inline const char* drillHudTitle(u8 drillId)
     {
         int idx = drillId <= 5u ? static_cast<int>(drillId)
                                 : (drillId == 14u ? 6 : (drillId == 16u ? 7
                                     : (drillId == 17u ? 8 : (drillId == 18u ? 9
                                         : (drillId == 19u ? 10 : 0)))));
-        return drillMsgStr(static_cast<u8>(44 + idx));
+        return drillMsgStr(static_cast<u8>(40 + idx));
     }
 
     static inline const char* drillHighlightLabel(u8 drillId)
     {
         int idx = drillId <= 5u ? static_cast<int>(drillId)
                                 : ((drillId == 17u || drillId == 19u) ? 6 : (drillId == 18u ? 7 : 0));
-        return drillMsgStr(static_cast<u8>(55 + idx));
+        return drillMsgStr(static_cast<u8>(51 + idx));
     }
 
     static inline void drillHudFormatHighlight(const DrillHudState& st, char* out, int outSize)
@@ -237,15 +197,9 @@ namespace extra {
         }
         size_t sz = static_cast<size_t>(outSize);
         u8 d = st.activeDrill;
-        u8 target = drillModeTargetReps(st.mode);
         if (d == drills::kDrillLCancel && st.alcNotice)
         {
             snprintf(out, sz, "ALC Rule On");
-            return;
-        }
-        if (d == drills::kDrillWavedash && target > 0)
-        {
-            snprintf(out, sz, "%d / %u", static_cast<int>(st.bestMetric), static_cast<unsigned>(target));
             return;
         }
         if (d == drills::kDrillFloatDjc)
@@ -283,116 +237,29 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-    inline void drillHudInitMode(DrillHudState& st, u8 drillId, u16 priorBest, u8 mode)
+    inline void drillHudInit(DrillHudState& st, u8 drillId, u16 priorBest)
     {
         memset(&st, 0, sizeof(st));
         st.activeDrill = isValidSkillDrill(drillId) ? drillId : static_cast<u8>(drills::kDrillNone);
         st.sessionBest = priorBest;
-        st.mode = mode < kDrillModeCount ? mode : static_cast<u8>(kDrillModeFree);
-        st.timerFrames = st.mode == kDrillModeTimed60 ? static_cast<u16>(kDrillTimedFrames) : 0u;
         strcpy(st.lastFeedback, "READY");
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
 #endif
 
-    inline void drillHudInit(DrillHudState& st, u8 drillId, u16 priorBest)
-    {
-        drillHudInitMode(st, drillId, priorBest, kDrillModeFree);
-    }
-
-    inline void drillHudSetMode(DrillHudState& st, u8 mode)
-    {
-        if (!isValidSkillDrill(st.activeDrill))
-        {
-            return;
-        }
-        u16 r = st.retryCount;
-        u16 best = st.sessionBest;
-        u8 d = st.activeDrill;
-        drillHudInitMode(st, d, best, mode);
-        st.retryCount = r;
-    }
-
-    inline void drillHudCycleMode(DrillHudState& st)
-    {
-        u8 mod = isChallengeDrill(st.activeDrill) ? static_cast<u8>(kDrillModeCount) : static_cast<u8>(kDrillModeTimed60);
-        u8 next = static_cast<u8>((st.mode + 1u) % mod);
-        drillHudSetMode(st, next);
-    }
-
     inline void drillHudRetry(DrillHudState& st)
     {
         if (isValidSkillDrill(st.activeDrill))
         {
             u16 r = static_cast<u16>(st.retryCount + 1);
-            u8 mode = st.mode;
-            drillHudInitMode(st, st.activeDrill, st.sessionBest, mode);
+            drillHudInit(st, st.activeDrill, st.sessionBest);
             st.retryCount = r;
         }
     }
 
-#ifdef __MWERKS__
-#pragma dont_inline on
-#endif
-    inline void drillHudComplete(DrillHudState& st)
-    {
-        if (!isValidSkillDrill(st.activeDrill))
-        {
-            return;
-        }
-        u8 target = drillModeTargetReps(st.mode);
-        u16 score = st.totalHit;
-        if (st.mode == kDrillModeTimed60)
-        {
-            st.timerFrames = 0;
-        }
-        else
-        {
-            if (target == 0)
-            {
-                target = kDrillSetReps10;
-            }
-            st.repsDone = target;
-            if (score > target)
-            {
-                score = target;
-            }
-        }
-        st.modalOpen = 1;
-        u16 m = drills::betterBest(st.activeDrill, st.sessionBest, score);
-        if (m > st.sessionBest)
-        {
-            st.sessionBest = m;
-            st.newBest = 1;
-        }
-    }
-#ifdef __MWERKS__
-#pragma dont_inline reset
-#endif
-
-    // Advances the 60s Timed mode countdown by one live gameplay frame.
-    // Returns true on the exact frame the timer expires and opens the modal.
-    inline bool drillHudTickTimer(DrillHudState& st)
-    {
-        if (!isValidSkillDrill(st.activeDrill) || st.mode != kDrillModeTimed60 || st.modalOpen)
-        {
-            return false;
-        }
-        if (st.timerFrames > 0u)
-        {
-            st.timerFrames--;
-        }
-        if (st.timerFrames == 0u)
-        {
-            drillHudComplete(st);
-            return true;
-        }
-        return false;
-    }
-
     // Commits a classified drill event (`ev` 1..7, metric op `mop`, `arg`) to
-    // rep counters, streak, pip strip, personal best, and optional Set modal.
+    // freeform rep counters, streak, rolling pip strip, and personal best.
     static inline void drillHudCommitRep(DrillHudState& st, u8 ev, u8 mop, int arg)
     {
         if (mop == 1)
@@ -418,36 +285,25 @@ namespace extra {
         {
             return;
         }
-        u8 target = drillModeTargetReps(st.mode);
         if (st.totalAtt < 9999u)
         {
             st.totalAtt++;
         }
-        if (target > 0)
+        if (st.repsDone < 255u)
         {
-            if (st.repsDone < target && st.repsDone < kDrillMaxSetReps)
-            {
-                st.repPips[st.repsDone++] = kEvPip[ev];
-            }
+            st.repsDone++;
+        }
+        if (st.freePipCount < kDrillFreePips)
+        {
+            st.repPips[st.freePipCount++] = kEvPip[ev];
         }
         else
         {
-            if (st.repsDone < 255u)
+            for (int k = 0; k < kDrillFreePips - 1; k++)
             {
-                st.repsDone++;
+                st.repPips[k] = st.repPips[k + 1];
             }
-            if (st.freePipCount < kDrillFreePips)
-            {
-                st.repPips[st.freePipCount++] = kEvPip[ev];
-            }
-            else
-            {
-                for (int k = 0; k < kDrillFreePips - 1; k++)
-                {
-                    st.repPips[k] = st.repPips[k + 1];
-                }
-                st.repPips[kDrillFreePips - 1] = kEvPip[ev];
-            }
+            st.repPips[kDrillFreePips - 1] = kEvPip[ev];
         }
         if (ev >= 3)
         {
@@ -482,17 +338,13 @@ namespace extra {
             st.streakFull = 0;
             st.streak = 0;
         }
-        if (target > 0 && st.repsDone >= target)
-        {
-            drillHudComplete(st);
-        }
     }
 
     // Shared baseline sync (syncOnly = true) and live event step (syncOnly = false).
     static inline bool drillHudPoll(DrillHudState& st, const DrillEngineFeed& f, bool syncOnly)
     {
         u8 d = st.activeDrill;
-        if (!isValidSkillDrill(d) || (!syncOnly && st.modalOpen))
+        if (!isValidSkillDrill(d))
         {
             return false;
         }
@@ -672,7 +524,7 @@ namespace extra {
                         if (ok)
                         {
                             u8 fk = floatTechKindFor(*f.fd);
-                            msg = fk == kFcTechHover ? 20 : (fk == kFcTechDeadMansFloat ? 63 : 19);
+                            msg = fk == kFcTechHover ? 20 : (fk == kFcTechDeadMansFloat ? 59 : 19);
                             if (f.fd->last.fcActFrame <= 0 && f.fd->stats.bestActFrame > 0 && st.hasBestMetric != 2u
                                 && f.fd->last.fcEventFrame == kFdNoFrame)
                             {

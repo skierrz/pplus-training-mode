@@ -1,4 +1,4 @@
-// Host tests for the pure Tech Practice HUD & optional 10/20-Rep Set state
+// Host tests for the pure Skill Drill HUD freeform state machine.
 // machine (src/extra/drill_hud_core.h) and stable DrillId session layout
 // (src/shared/drill_session.h).
 #include <string.h>
@@ -61,13 +61,10 @@ TEST(drill_hud, session_ids_and_layout_stable)
     CHECK_EQ(8u, static_cast<unsigned>(drills::betterBest(drills::kDrillLedgedash, 8, 5)));
 }
 
-TEST(drill_hud, free_practice_default_runs_infinite_reps_and_persists_best_streak)
+TEST(drill_hud, free_practice_runs_infinite_reps_and_persists_best_streak)
 {
     DrillHudState hud;
     drillHudInit(hud, drills::kDrillLedgedash, 5);
-    CHECK_EQ(static_cast<int>(kDrillModeFree), static_cast<int>(hud.mode));
-    CHECK_EQ(0, static_cast<int>(drillModeTargetReps(hud.mode)));
-    CHECK(strcmp(drillModeLabel(hud.mode), "Free") == 0);
 
     LedgeCoreState ledge;
     ledgeCoreResetAll(ledge);
@@ -75,9 +72,9 @@ TEST(drill_hud, free_practice_default_runs_infinite_reps_and_persists_best_strea
     f.ledge = &ledge;
     drillHudSyncBaselines(hud, f);
 
-    // 15 consecutive hits in Free Practice must NEVER open the modal and must
-    // track totalHit/totalAtt, best streak, and sessionBest past 10 reps.
-    for (int i = 0; i < 15; i++)
+    // 25 consecutive hits run continuously with zero rep-cap modal and track
+    // totalHit/totalAtt, best streak, and sessionBest past 20 reps.
+    for (int i = 0; i < 25; i++)
     {
         ledge.seq++;
         ledge.last.outcome = kLedgeOutcomeLedgedash;
@@ -87,65 +84,30 @@ TEST(drill_hud, free_practice_default_runs_infinite_reps_and_persists_best_strea
         CHECK(drillHudStep(hud, f));
         CHECK_EQ(0, static_cast<int>(hud.modalOpen));
     }
-    CHECK_EQ(15u, static_cast<unsigned>(hud.totalAtt));
-    CHECK_EQ(15u, static_cast<unsigned>(hud.totalHit));
-    CHECK_EQ(15u, static_cast<unsigned>(hud.streakFull));
-    CHECK_EQ(15u, static_cast<unsigned>(hud.bestStreakFull));
-    CHECK_EQ(15u, static_cast<unsigned>(hud.sessionBest));
+    CHECK_EQ(25u, static_cast<unsigned>(hud.totalAtt));
+    CHECK_EQ(25u, static_cast<unsigned>(hud.totalHit));
+    CHECK_EQ(25u, static_cast<unsigned>(hud.streakFull));
+    CHECK_EQ(25u, static_cast<unsigned>(hud.bestStreakFull));
+    CHECK_EQ(25u, static_cast<unsigned>(hud.sessionBest));
     CHECK_EQ(1, static_cast<int>(hud.newBest));
     CHECK_EQ(10, static_cast<int>(hud.freePipCount));
 
-    // A miss resets streak but keeps sessionBest and still never opens modal.
+    // A miss resets streak but keeps sessionBest and never opens a modal.
     ledge.seq++;
     ledge.last.outcome = kLedgeOutcomeSd;
     CHECK(drillHudStep(hud, f));
     CHECK_EQ(0, static_cast<int>(hud.modalOpen));
-    CHECK_EQ(16u, static_cast<unsigned>(hud.totalAtt));
-    CHECK_EQ(15u, static_cast<unsigned>(hud.totalHit));
+    CHECK_EQ(26u, static_cast<unsigned>(hud.totalAtt));
+    CHECK_EQ(25u, static_cast<unsigned>(hud.totalHit));
     CHECK_EQ(0u, static_cast<unsigned>(hud.streakFull));
-    CHECK_EQ(15u, static_cast<unsigned>(hud.sessionBest));
+    CHECK_EQ(25u, static_cast<unsigned>(hud.sessionBest));
     CHECK_EQ(static_cast<int>(kRepPipMiss), static_cast<int>(hud.repPips[kDrillFreePips - 1]));
-
-    // Mode cycling: Free -> 10-Rep -> 20-Rep -> Free, preserving sessionBest.
-    drillHudCycleMode(hud);
-    CHECK_EQ(static_cast<int>(kDrillModeSet10), static_cast<int>(hud.mode));
-    CHECK_EQ(15u, static_cast<unsigned>(hud.sessionBest));
-    CHECK_EQ(0u, static_cast<unsigned>(hud.totalAtt));
-
-    drillHudCycleMode(hud);
-    CHECK_EQ(static_cast<int>(kDrillModeSet20), static_cast<int>(hud.mode));
-    CHECK_EQ(20, static_cast<int>(drillModeTargetReps(hud.mode)));
-
-    // 20-Rep Set runs cleanly to 20 reps and opens modal on rep 20 only.
-    drillHudSyncBaselines(hud, f);
-    for (int i = 0; i < 19; i++)
-    {
-        ledge.seq++;
-        ledge.last.outcome = kLedgeOutcomeLedgedash;
-        ledge.last.galint = 8;
-        ledge.last.noXlu = 0;
-        ledge.last.dropFrame = 1;
-        CHECK(drillHudStep(hud, f));
-        CHECK_EQ(0, static_cast<int>(hud.modalOpen));
-    }
-    ledge.seq++;
-    ledge.last.outcome = kLedgeOutcomeLedgedash;
-    ledge.last.galint = 9;
-    CHECK(drillHudStep(hud, f));
-    CHECK_EQ(20, static_cast<int>(hud.repsDone));
-    CHECK_EQ(20u, static_cast<unsigned>(hud.totalHit));
-    CHECK_EQ(1, static_cast<int>(hud.modalOpen));
-    CHECK_EQ(20u, static_cast<unsigned>(hud.sessionBest));
-
-    drillHudCycleMode(hud);
-    CHECK_EQ(static_cast<int>(kDrillModeFree), static_cast<int>(hud.mode));
-    CHECK_EQ(0, static_cast<int>(hud.modalOpen));
 }
 
-TEST(drill_hud, ledgedash_10_rep_set_opens_modal_and_tracks_best)
+TEST(drill_hud, ledgedash_outcomes_best_galint_and_retry_preserve_best)
 {
     DrillHudState hud;
-    drillHudInitMode(hud, drills::kDrillLedgedash, 5, kDrillModeSet10);
+    drillHudInit(hud, drills::kDrillLedgedash, 5);
     LedgeCoreState ledge;
     ledgeCoreResetAll(ledge);
     DrillEngineFeed f = emptyFeed();
@@ -161,7 +123,7 @@ TEST(drill_hud, ledgedash_10_rep_set_opens_modal_and_tracks_best)
     CHECK(!drillHudStep(hud, f));
     CHECK_EQ(0, static_cast<int>(hud.repsDone));
 
-    // 7 hits (peak GALINT +11f), 1 grab-6 no-invuln, 1 tourney winner, 1 SD = 10 reps.
+    // 7 hits (peak GALINT +11f), 1 grab-6 no-invuln, 1 tourney winner, 1 SD = 10 reps (no modal).
     for (int i = 0; i < 7; i++)
     {
         ledge.seq++;
@@ -199,15 +161,14 @@ TEST(drill_hud, ledgedash_10_rep_set_opens_modal_and_tracks_best)
     CHECK(strcmp(hud.lastFeedback, "SD") == 0);
     CHECK_EQ(10, static_cast<int>(hud.repsDone));
     CHECK_EQ(7, static_cast<int>(hud.repsHit));
-    CHECK_EQ(1, static_cast<int>(hud.modalOpen));
+    CHECK_EQ(0, static_cast<int>(hud.modalOpen));
 
     char hl[kDrillHighlightBuf];
     drillHudFormatHighlight(hud, hl, sizeof(hl));
     CHECK(strcmp(hl, "+11f") == 0);
 
-    // Retry resets reps & closes modal while preserving mode, sessionBest and incrementing retryCount.
+    // Retry resets reps while preserving sessionBest and incrementing retryCount.
     drillHudRetry(hud);
-    CHECK_EQ(static_cast<int>(kDrillModeSet10), static_cast<int>(hud.mode));
     CHECK_EQ(0, static_cast<int>(hud.repsDone));
     CHECK_EQ(0, static_cast<int>(hud.repsHit));
     CHECK_EQ(0, static_cast<int>(hud.modalOpen));
@@ -395,14 +356,11 @@ TEST(drill_hud, geometry_within_crt_safe_area_43_and_169)
         bool wide = (a == 1);
         ui::layout::Box safe = ui::layout::safeArea(wide);
         ui::layout::Box hud = ui::layout::drillHudBox(wide);
-        ui::layout::Box modal = ui::layout::drillModalBox(wide);
 
         CHECK_NEAR(316.0f * ui::layout::xsOf(wide), hud.x1 - hud.x0, 0.01f);
         CHECK(hud.x0 >= safe.x0 && hud.x1 <= safe.x1);
         CHECK(hud.y0 >= safe.y0 && hud.y1 <= safe.y1);
         CHECK(hud.y1 < 397.0f);
-        CHECK(modal.x0 >= safe.x0 && modal.x1 <= safe.x1);
-        CHECK(modal.y0 >= safe.y0 && modal.y1 <= safe.y1);
     }
 }
 
@@ -463,7 +421,7 @@ TEST(drill_hud, wavedash_timing_bar_pointer_mapping)
     CHECK_EQ(-1, wdTimingBarPointerCell(r));
 }
 
-TEST(drill_hud, title_case_names_and_mode_labels)
+TEST(drill_hud, title_case_names_and_highlight_labels)
 {
     CHECK(strcmp(drillHudTitle(drills::kDrillNone), "Tech & Arcade") == 0);
     CHECK(strcmp(drillHudTitle(drills::kDrillLedgedash), "Ledgedash") == 0);
@@ -474,9 +432,8 @@ TEST(drill_hud, title_case_names_and_mode_labels)
     CHECK(strcmp(drillHudTitle(drills::kDrillFloorhug), "Crouch Cancel") == 0);
     CHECK(strcmp(drillHudTitle(drills::kDrillBreakTargets), "Break the Targets!") == 0);
     CHECK(strcmp(drillHudTitle(drills::kDrillFootstool), "Footstool") == 0);
-    CHECK(strcmp(drillModeLabel(kDrillModeSet10), "10-Rep") == 0);
-    CHECK(strcmp(drillModeLabel(kDrillModeSet20), "20-Rep") == 0);
-    CHECK(strcmp(drillModeLabel(kDrillModeTimed60), "60s") == 0);
+    CHECK(strcmp(drillHighlightLabel(drills::kDrillLedgedash), "Peak GALINT") == 0);
+    CHECK(strcmp(drillHighlightLabel(drills::kDrillWavedash), "Frame-1 Perfect") == 0);
 }
 
 TEST(drill_hud, drill_stats_and_debug_block_layouts)
@@ -508,7 +465,7 @@ TEST(drill_hud, drill_stats_and_debug_block_layouts)
 
     // Verify drillHudCommitRep directly.
     DrillHudState hud;
-    drillHudInitMode(hud, drills::kDrillWavedash, 0, kDrillModeFree);
+    drillHudInit(hud, drills::kDrillWavedash, 0);
     drillHudCommitRep(hud, 4, 1, 1);
     CHECK_EQ(1u, static_cast<unsigned>(hud.totalAtt));
     CHECK_EQ(1u, static_cast<unsigned>(hud.totalHit));
@@ -526,7 +483,7 @@ TEST(drill_hud, drill_stats_and_debug_block_layouts)
 TEST(drill_hud, footstool_lock_updates_best_metric_without_double_counting_rep)
 {
     DrillHudState hud;
-    drillHudInitMode(hud, drills::kDrillFootstool, 0, kDrillModeSet10);
+    drillHudInit(hud, drills::kDrillFootstool, 0);
     FootstoolAgtState fa;
     memset(&fa, 0, sizeof(fa));
     DrillEngineFeed feed = emptyFeed();
@@ -629,10 +586,10 @@ TEST(drill_hud, float_djc_waits_for_landing_outcome_and_grades_missed_lc)
     CHECK_EQ(4u, static_cast<unsigned>(hud.totalAtt));
 }
 
-TEST(drill_hud, float_djc_best_act_frame_end_modal_and_ganondorf_dmf_labeling)
+TEST(drill_hud, float_djc_best_act_frame_and_ganondorf_dmf_labeling)
 {
     DrillHudState hud;
-    drillHudInitMode(hud, drills::kDrillFloatDjc, 0, kDrillModeSet10);
+    drillHudInit(hud, drills::kDrillFloatDjc, 0);
     FloatDjcSlot fd;
     floatDjcResetAll(fd);
     DrillEngineFeed feed = emptyFeed();

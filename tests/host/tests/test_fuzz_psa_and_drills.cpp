@@ -2185,18 +2185,12 @@ TEST(fuzz_challenges, challenge_cores_and_drill_hud_state_machine)
         {
             u8 d = kHudDrills[di];
             extra::DrillHudState hud;
-            extra::drillHudInitMode(hud, d, static_cast<u16>(hrng.u32Range(0u, 5u)),
-                                    static_cast<u8>(hrng.u32Range(0u, 5u)));
+            extra::drillHudInit(hud, d, static_cast<u16>(hrng.u32Range(0u, 5u)));
             extra::drillHudSyncBaselines(hud, feed);
 
             for (int step = 0; step < 60; step++)
             {
                 if (hrng.coin(8u))
-                {
-                    extra::drillHudCycleMode(hud);
-                    extra::drillHudSyncBaselines(hud, feed);
-                }
-                else if (hrng.coin(8u))
                 {
                     extra::drillHudRetry(hud);
                     extra::drillHudSyncBaselines(hud, feed);
@@ -2243,14 +2237,12 @@ TEST(fuzz_challenges, challenge_cores_and_drill_hud_state_machine)
                 feed.ineligibleFighter = hrng.coin(15u);
 
                 extra::drillHudStep(hud, feed);
-                extra::drillHudTickTimer(hud);
 
-                CHECK(hud.mode < extra::kDrillModeCount);
+                CHECK_EQ(0, static_cast<int>(hud.modalOpen));
                 CHECK(hud.freePipCount <= extra::kDrillFreePips);
                 CHECK(hud.repsHit <= hud.repsDone);
                 CHECK(hud.totalHit <= hud.totalAtt);
                 CHECK(hud.streak <= hud.bestStreak);
-                CHECK(hud.timerFrames <= extra::kDrillTimedFrames);
                 CHECK(memchr(hud.lastFeedback, '\0', sizeof(hud.lastFeedback)) != NULL);
 
                 char hi[extra::kDrillHighlightBuf];

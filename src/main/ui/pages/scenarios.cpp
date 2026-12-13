@@ -141,11 +141,6 @@ namespace pages {
     static void practiceChanged() { main::extraScenarioCall(main::kScenarioPracticeChanged); }
 
     static bool practiceActive() { return main::extraLoaded() && practiceMenuState()->activeDrill != 0; }
-    static bool practiceModeVisible()
-    {
-        u8 id = practiceMenuState()->activeDrill;
-        return main::extraLoaded() && ((id >= 1u && id <= 5u) || id == drills::kDrillFootstool);
-    }
 
 #pragma dont_inline on
     static bool practiceDrillIs(u8 id) { return main::extraLoaded() && practiceMenuState()->activeDrill == id; }
@@ -223,7 +218,6 @@ namespace pages {
     TM_LABELS_BEGIN(kMultiHitMoves)
         TM_L("Auto (Best)") TM_L("Nair") TM_L("Fair") TM_L("Uair") TM_L("Dair") TM_L("Rapid Jab") TM_L("Up B") TM_L("Side B") TM_L("Down B")
     TM_LABELS_END
-    TM_LABELS_BEGIN(kPracticeModes) TM_L("Free Practice") TM_L("10-Rep Set") TM_L("20-Rep Set") TM_LABELS_END
     TM_LABELS_BEGIN(kPsAtkModes) TM_L("Projectile") TM_L("Physical") TM_LABELS_END
     TM_LABELS_BEGIN(kPsHeights) TM_L("Low") TM_L("Mid") TM_L("High") TM_L("Ground") TM_L("Random") TM_LABELS_END
     TM_LABELS_BEGIN(kPsCadences) TM_L("Slow") TM_L("Medium") TM_L("Fast") TM_L("Random") TM_LABELS_END
@@ -324,7 +318,6 @@ namespace pages {
         TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Reset Scenario Settings", NULL,
                resetScenarioSettings, scenarioActive),
         // Active Tech Practice drill options (hidden unless a Tech Practice drill is running)
-        TM_PRAC_CHOICE("Practice Mode", mode, kPracticeModes, 3, 0, practiceModeVisible),
         TM_PRAC_CHOICE("Attack Mode", psAttackMode, kPsAtkModes, 2, 0, practicePsActive),
         TM_PRAC_CHOICE("Shot Height", psHeight, kPsHeights, 5, 0, practicePsProjActive),
         TM_PRAC_CHOICE("Cadence", psCadence, kPsCadences, 4, 1, practicePsActive),

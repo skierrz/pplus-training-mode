@@ -1993,10 +1993,6 @@ TEST(text_fit, multi_hud_non_overlap_43_and_169)
             {main::kInfoLarge, 8, 8}
         };
 
-        Box modalBox = drillModalBox(wide);
-        CHECK(modalBox.x0 >= safe.x0 - kTol && modalBox.x1 <= safe.x1 + kTol);
-        CHECK(modalBox.y0 >= safe.y0 - kTol && modalBox.y1 <= safe.y1 + kTol);
-
         // Strict 5% CRT safe area (X in [32, 608], Y in [24, 456]) for BOTH 4:3 and 16:9
         // on Combo-Break Rush top HUD and Action Log strip, plus zero overlap with Brawl
         // P1/P2 bottom portraits and Techchase HUD.

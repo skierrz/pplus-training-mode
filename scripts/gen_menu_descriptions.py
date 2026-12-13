@@ -89,7 +89,6 @@ TABLES = {
         "Auto (best for CPU fighter) or specific multi-hit move.",
         "Warp fighters back to the active scenario start.",
         "Reset this scenario's options and OSD overrides (keeps Lab and PBs).",
-        "L + D-Pad Up or menu: switch Free, 10-Rep, and 20-Rep sets.",
         "Powershield CPU attack: Neutral B projectile or physical jab.",
         "Short-hop projectile height (Low, Mid, High, Ground, or Random).",
         "Delay between Powershield CPU attacks (Slow to Random).",
