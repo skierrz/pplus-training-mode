@@ -619,6 +619,28 @@ namespace extra {
         {
             net->sub.ledge.snapPending = 1u;
         }
+        if (net->cfg.ledgeAutoReset != prev.ledgeAutoReset)
+        {
+            if (net->cfg.ledgeAutoReset == 0u)
+            {
+                net->sub.ledge.waitGrace = 0u;
+                if (net->sub.ledge.snapCount > 0u)
+                {
+                    net->sub.ledge.snapPending = 0u;
+                }
+            }
+            else
+            {
+                const int hmnSt = net->cachedHmn.status;
+                const bool onLedge = (hmnSt >= 0x73 && hmnSt <= 0x75);
+                if (!onLedge)
+                {
+                    net->sub.ledge.snapPending = 1u;
+                    net->sub.ledge.waitGrace = 0u;
+                    net->sub.ledge.snapRetries = 0u;
+                }
+            }
+        }
         if (net->cfg.wdTargetZone != prev.wdTargetZone)
         {
             memset(&net->sub.wdZone, 0, sizeof(net->sub.wdZone));

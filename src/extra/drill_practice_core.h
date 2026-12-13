@@ -602,6 +602,7 @@ namespace extra {
         u8 snapRetries;
         u8 waitGrace;
         u8 syncedSeq;
+        u8 prevAutoReset; // 0 = unset, 1 = off, 2 = on
         u32 lastSeenLedgeSeq;
         u32 snapCount;
         u32 rng;
@@ -638,6 +639,9 @@ namespace extra {
     {
         const bool unlim = (cfg.ledgeInvulnLimit == kLedgeInvulnUnlimited);
         const bool onLedge = (in.hmnStatus >= 0x73 && in.hmnStatus <= 0x75);
+        const u8 curAuto = cfg.ledgeAutoReset != 0 ? 2u : 1u;
+        const bool reEnabledAuto = (st.prevAutoReset == 1u && curAuto == 2u);
+        st.prevAutoReset = curAuto;
         act.doSnap = false;
         act.holdCliffTimer = (in.hmnStatus == 0x75);
         act.clearGrabCounter = unlim && !act.holdCliffTimer;
@@ -659,19 +663,37 @@ namespace extra {
             st.snapWatchdog = st.snapRetries = 0u;
         }
 
-        if (in.ledgeSeq != st.lastSeenLedgeSeq)
+        if (cfg.ledgeAutoReset == 0)
         {
-            st.lastSeenLedgeSeq = in.ledgeSeq;
-            st.snapWatchdog = 0u;
-            if (cfg.ledgeAutoReset != 0 && !st.snapPending)
-            {
-                st.waitGrace = (in.lastLedgeOutcome == 5u) ? 8u : 28u;
-            }
+            // Cancel any pending auto-reset countdown immediately when turned Off,
+            // and avoid consuming ledgeSeq while Auto-Reset is disabled.
+            st.waitGrace = 0u;
         }
-        else if (cfg.ledgeAutoReset != 0 && !st.snapPending && st.waitGrace == 0u && !onLedge
-                 && (in.hmnOutOfPlay || in.hmnY < in.ledgeY - 48.0f))
+        else
         {
-            st.waitGrace = 8u;
+            if (reEnabledAuto)
+            {
+                st.lastSeenLedgeSeq = in.ledgeSeq;
+                if (!onLedge && !st.snapPending && st.waitGrace == 0u)
+                {
+                    st.snapPending = 1u;
+                    st.snapRetries = 0u;
+                }
+            }
+            if (in.ledgeSeq != st.lastSeenLedgeSeq)
+            {
+                st.lastSeenLedgeSeq = in.ledgeSeq;
+                st.snapWatchdog = 0u;
+                if (!st.snapPending)
+                {
+                    st.waitGrace = (in.lastLedgeOutcome == 5u) ? 8u : 28u;
+                }
+            }
+            else if (!st.snapPending && st.waitGrace == 0u && !onLedge
+                     && (in.hmnOutOfPlay || in.hmnY < in.ledgeY - 48.0f))
+            {
+                st.waitGrace = 8u;
+            }
         }
 
         if (st.waitGrace > 0u && --st.waitGrace == 0u)
