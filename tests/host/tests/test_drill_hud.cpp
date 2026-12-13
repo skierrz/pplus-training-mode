@@ -782,3 +782,27 @@ TEST(drill_hud, amber_colorblind_remap_preserves_distinct_okay_grade)
         CHECK(remapped != ui::gradeColor(ui::kGradeBad, m));
     }
 }
+
+TEST(drill_hud, dpad_diagonal_reject_blocks_rocked_down_into_left_or_right)
+{
+    const u32 kAll = 0x0Fu;
+    const u32 kLeft = 0x01u;
+    const u32 kRight = 0x02u;
+    const u32 kDown = 0x04u;
+    const u32 kUp = 0x08u;
+
+    // Clean bare presses fire.
+    CHECK(drillDpadCleanEdge(kLeft, kLeft, kLeft, kAll));
+    CHECK(drillDpadCleanEdge(kRight, kRight, kRight, kAll));
+    // Non-D-pad buttons (e.g. L modifier for Footstool / Item Training) are untouched.
+    CHECK(drillDpadCleanEdge(kLeft, kLeft | 0x40u, kLeft, kAll));
+
+    // Rocking D-Pad Down into Left/Right, or any other D-pad diagonal, is strictly rejected.
+    CHECK(!drillDpadCleanEdge(kLeft, kLeft | kDown, kLeft, kAll));
+    CHECK(!drillDpadCleanEdge(kLeft, kLeft | kUp, kLeft, kAll));
+    CHECK(!drillDpadCleanEdge(kLeft, kLeft | kRight, kLeft, kAll));
+    CHECK(!drillDpadCleanEdge(kRight, kRight | kDown, kRight, kAll));
+    CHECK(!drillDpadCleanEdge(kRight, kRight | kUp, kRight, kAll));
+    // No rising edge -> false.
+    CHECK(!drillDpadCleanEdge(0u, kLeft, kLeft, kAll));
+}

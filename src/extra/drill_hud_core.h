@@ -40,6 +40,13 @@ namespace extra {
         kDrillModeCount = 4
     };
 
+    // Strict D-pad diagonal reject for bare directional shortcuts: only fires when
+    // `targetBit` has a rising edge and no orthogonal/opposite D-pad direction is held.
+    inline bool drillDpadCleanEdge(u32 pressed, u32 held, u32 targetBit, u32 allDpadBits)
+    {
+        return (pressed & targetBit) != 0u && (held & (allDpadBits & ~targetBit)) == 0u;
+    }
+
     enum DrillGrade {
         kDrillGradeNone = 0,
         kDrillGradePerfect = 1,

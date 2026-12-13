@@ -4379,8 +4379,8 @@ namespace extra {
         {
             // Bit 1u claims the focused-drill HUD state (suppressing Lab's
             // Save/Load onboard banner and the native Training timer above
-            // D-Left: Reset).
-            u32 bits = 1u;
+            // D-Left: Reset); bit 4u claims D-Pad L/R so side-taunts never leak.
+            u32 bits = 1u | 4u;
             if (charTrainingCpuInStandby())
             {
                 bits |= 32u; // match main::extraCpuInStandby() (hide CPU rows/hitboxes/Place CPU)

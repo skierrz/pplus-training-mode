@@ -14,6 +14,7 @@ namespace game {
         kPadDRight = 0x00000002u,
         kPadDDown = 0x00000004u,
         kPadDUp = 0x00000008u,
+        kPadDpadAll = kPadDLeft | kPadDRight | kPadDDown | kPadDUp,
         kPadZ = 0x00000010u,           // GCC Z, Classic ZL|ZR common bit, Nunchuk Z
         kPadR = 0x00000020u,           // GCC R, Classic R
         kPadL = 0x00000040u,           // GCC L, Classic L (sideways B also sets 0x40)

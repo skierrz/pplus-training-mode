@@ -736,8 +736,11 @@ namespace extra {
                     && game::dpadModifierReady(ct, held, allowMinus))
                 {
                     u32 hit = pressed & mask;
-                    net.pendingDpad |= static_cast<u8>(hit & 7u);
-                    net.suppressMask[i] |= hit;
+                    if (hit != 0u && (held & (game::kPadDDown | game::kPadDUp)) == 0u)
+                    {
+                        net.pendingDpad |= static_cast<u8>(hit & 7u);
+                        net.suppressMask[i] |= hit;
+                    }
                 }
             }
             if (net.suppressMask[i] != 0u)
