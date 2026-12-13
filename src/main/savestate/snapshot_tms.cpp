@@ -26,7 +26,8 @@ namespace savestate {
         h = mixTms(h, slot.sndArcCount);
         for (u8 k = 0; k < slot.sndArcCount; k++)
         {
-            h = mixTms(mixTms(h, slot.sndArcs[k].arcAddr), slot.sndArcs[k].sndGroup);
+            h = mixTms(mixTms(mixTms(h, slot.sndArcs[k].arcAddr), slot.sndArcs[k].sndGroup),
+                       static_cast<u32>(slot.sndArcs[k].handle));
         }
         return h;
     }
