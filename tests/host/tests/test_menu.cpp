@@ -4746,10 +4746,11 @@ TEST(lab_menu, playtest_polish_rail_entry_parked_resume_and_dynamic_footers)
     // Flush pane-width subpage header rule draws at depth > 0 across kRailPaneLeft..kLabInnerRight.
     bool sawSubHdrRule = false;
     int rightPaneHighlightBars = 0;
+    const gfx::Rgba subHdrRuleCol = ui::menuPalette(main::kMenuAccentTeal).divider;
     for (int i = 0; i < host::canvas::rects(); i++)
     {
         const host::canvas::Rect& r = host::canvas::rect(i);
-        if (r.color == ui::style::kRailSubHdrRule && r.y >= ui::style::kRailSubHdrBottom - 0.5f
+        if (r.color == subHdrRuleCol && r.y >= ui::style::kRailSubHdrBottom - 0.5f
             && r.y <= ui::style::kRailSubHdrBottom + 0.5f && r.height <= 1.5f)
         {
             sawSubHdrRule = true;
@@ -4795,7 +4796,9 @@ TEST(lab_menu, playtest_polish_rail_entry_parked_resume_and_dynamic_footers)
     bool sawDepth0SubRule = false;
     for (int i = 0; i < host::canvas::rects(); i++)
     {
-        if (host::canvas::rect(i).color == ui::style::kRailSubHdrRule)
+        const host::canvas::Rect& r = host::canvas::rect(i);
+        if (r.color == subHdrRuleCol && r.y >= ui::style::kRailSubHdrBottom - 0.5f
+            && r.y <= ui::style::kRailSubHdrBottom + 0.5f && r.height <= 1.5f)
         {
             sawDepth0SubRule = true;
         }

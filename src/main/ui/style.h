@@ -317,8 +317,7 @@ namespace style {
     static const float kRailHeaderBottom = kLabHeaderBottom;
     static const float kRailBodyTop = kLabBodyTop;
     static const float kRailSubHdrBottom = 91.0f; // kRailBodyTop (65) + 26 px flat recessed subpage bar
-    static const float kRailSubBodyTop = 92.0f;   // + 1 px 0x2E3C4EFF cool-slate seal rule
-    static const gfx::Rgba kRailSubHdrRule = 0x2E3C4EFFu;
+    static const float kRailSubBodyTop = 92.0f;   // + 1 px pal.divider seal rule
     static const float kRailRight = 195.0f;      // 39..195 (W = 156) + 2 px div (195..197)
     static const float kRailPaneLeft = 197.0f;   // 197..601 (W = 404)
     static const float kRailRowTop = 73.0f;      // kLabBodyTop (65) + kFibGap (8)

@@ -1527,7 +1527,7 @@ namespace extra {
         const bool solo = drillPracticeCpuInStandby();
         const int sides = solo ? 1 : 2;
         float paneCenter = railMode ? 392.0f : 315.0f;
-        float topY = solo ? 186.0f : 232.0f;
+        float topY = solo ? 214.0f : 264.0f;
         float tileW = 54.0f;
         float tileH = 54.0f;
         float gap = 36.0f;
