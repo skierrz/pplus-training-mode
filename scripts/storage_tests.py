@@ -273,12 +273,12 @@ def tap_until(lab, name, base, target, stick, limit=40):
     raise StorageError(f"{name} stuck at {lab.emu.u8(base + SET[name])}, wanted {target}")
 
 
-def value_box_on(path, xscale, row):
+def value_box_on(path, xscale, row, subpage=False):
     """True if the lab menu row's value box is the green On state
     (src/main/ui/style.h kLabPillOn): its margins (left and right of the
     centred text, clear of selection triangles) are distinctly green."""
     shot = shots.Shot(path, shots.menu_scale(xscale))
-    top = shots.ROW_TOP + row * shots.ROW_PITCH
+    top = (shots.SUB_ROW_TOP if subpage else shots.ROW_TOP) + row * shots.ROW_PITCH
     parts = [shot.mean(424.0, top + 4, 448.0, top + shots.ROW_H - 4),
              shot.mean(536.0, top + 4, 560.0, top + shots.ROW_H - 4)]
     r = sum(p[0] for p in parts) / 2
@@ -574,7 +574,7 @@ def s_load(emu, ctx):
     path = emu.screenshot("storage-osd-menu-loaded")[0]
     ctx["shots"].append(path)
     xs = 0.75 if "lab: screen 16:9" in emu.log_text() else 1.0
-    boxes = {row: value_box_on(path, xs, row) for row in (OSD_WAVEDASH, OSD_LCANCEL, OSD_ACT_OOS)}
+    boxes = {row: value_box_on(path, xs, row, subpage=True) for row in (OSD_WAVEDASH, OSD_LCANCEL, OSD_ACT_OOS)}
     res.row("OSD Menu on screen: Wavedash, L-Cancel On; Act OoS Off", "green, green, not green",
             {k: v[1] for k, v in boxes.items()},
             boxes[OSD_WAVEDASH][0] and boxes[OSD_LCANCEL][0] and not boxes[OSD_ACT_OOS][0])

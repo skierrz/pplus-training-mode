@@ -173,18 +173,22 @@ ROWS_TOP, ROWS_BOT, ROWS_Y, BAND_ALPHA = (20, 26, 34), (13, 17, 23), (65.0, 366.
 ROW_SLATE_TOP, ROW_SLATE_BOT, ROW_SLATE_ALPHA = (42, 50, 62), (33, 40, 50), 0xE8 / 255.0
 ROW_BOX_TOP, ROW_BOX_BOT, BOX_ALPHA = (26, 32, 41), (19, 24, 32), 1.0
 ROW_BOX_FOCUS_TOP, ROW_BOX_FOCUS_BOT, BOX_FOCUS_ALPHA = (246, 249, 252), (226, 232, 240), 1.0
-ROW_BOX_ON_TOP, ROW_BOX_ON_BOT, BOX_ON_ALPHA = (36, 170, 72), (22, 120, 48), 1.0
-ROW_BOX, ROW_BOX_ON = (23, 28, 37), (29, 145, 60)
+ROW_BOX_ON_TOP, ROW_BOX_ON_BOT, BOX_ON_ALPHA = (27, 131, 56), (17, 91, 37), 1.0
+ROW_BOX, ROW_BOX_ON = (23, 28, 37), (22, 111, 47)
 GOLD_TOP, GOLD_BOT, GOLD_ALPHA = (247, 206, 56), (221, 169, 20), 1.0
 SCROLL_TRACK = (52, 66, 84)
 THUMB, THUMB_ALPHA = (39, 164, 147), 1.0
 VISIBLE_ROWS = 10
+SUB_VISIBLE_ROWS = 9
 ROW_TOP, ROW_PITCH, ROW_H = 73.0, 29.0, 24.0
+SUB_ROW_TOP = 101.0
+SUB_ROWS_Y = (92.0, 366.0)
 NAME_X, ROW_CAP = 228.0, 10.5
 TITLE_X, TITLE_CAP_TOP, TITLE_CAP = 52.0, 39.5, 13.0
 HIGHLIGHT_X = (202.0, 580.0)
 BOX_X = (410.0, 580.0)
 SCROLL_X, SCROLL_W, SCROLL_TOP, SCROLL_H = 585.0, 8.0, 73.0, 285.0
+SUB_SCROLL_TOP, SUB_SCROLL_H = 101.0, 256.0
 VALUE_CENTRE = 495.0
 TEXT_DISABLED = (122, 134, 153)
 
@@ -307,17 +311,18 @@ def rounded(c):
     return tuple(round(v) for v in c)
 
 
-def row_rect(row, gx0, gx1, inset=4.0):
-    top = ROW_TOP + row * ROW_PITCH
+def row_rect(row, gx0, gx1, inset=4.0, row_top=ROW_TOP):
+    top = row_top + row * ROW_PITCH
     return (gx0, top + inset, gx1, top + ROW_H - inset)
 
 
-def box_on(path, row, xscale):
+def box_on(path, row, xscale, subpage=False):
     """Whether the value box of visible menu row `row` is the green On state
     (src/main/ui/style.h kLabPillOn), and its mean (red, green): green well
     above red inside the right margin clear of the text and arrow."""
     s = Shot(path, menu_scale(xscale))
-    red, green, _ = s.mean(*row_rect(row, 535, 560))
+    rtop = SUB_ROW_TOP if subpage else ROW_TOP
+    red, green, _ = s.mean(*row_rect(row, 535, 560, row_top=rtop))
     return green - red > 45, (round(red), round(green))
 
 
@@ -462,17 +467,22 @@ def check_menu(closed_path, open_path, xscale, cursor_row, count, disabled_rows=
     # Sample header, rail, and right-pane gutters guaranteed free of text and highlights.
     # Depth >= 1 widens the rail header ribbon to ~472; TM_VERSION_MARK sits centered in y=40..49,
     # leaving the clean charcoal band at x=480..580, y=52..59 clear in both 16:9 and 4:3.
+    rows_y = SUB_ROWS_Y if subpage else ROWS_Y
+    row_top = SUB_ROW_TOP if subpage else ROW_TOP
+    vis_rows = SUB_VISIBLE_ROWS if subpage else VISIBLE_ROWS
+    scroll_top = SUB_SCROLL_TOP if subpage else SCROLL_TOP
+    scroll_h = SUB_SCROLL_H if subpage else SCROLL_H
     title_rect = (480, 52, 580, 59) if subpage else (340, 34, 440, 58)
     for name, top_c, bot_c, band_y, want_alpha, rect in (
         ("title band", TITLE_TOP, TITLE_BOT, TITLE_Y, TITLE_ALPHA, title_rect),
         ("rail band", RAIL_TOP, RAIL_BOT, RAIL_Y, RAIL_ALPHA, (44, 356, 190, 364)),
-        ("rows band", ROWS_TOP, ROWS_BOT, ROWS_Y, BAND_ALPHA, (581, 250, 584, 348)),
+        ("rows band", ROWS_TOP, ROWS_BOT, rows_y, BAND_ALPHA, (581, 250, 584, 348)),
     ):
         a, rms = fit_alpha_grad(closed, opened, top_c, bot_c, band_y, rect)
         add(f"{name} alpha (rms)", round(want_alpha, 3), f"{a:.3f} ({rms:.1f})",
             abs(a - want_alpha) <= 0.05 and rms <= 8)
 
-    top = ROW_TOP + cursor_row * ROW_PITCH
+    top = row_top + cursor_row * ROW_PITCH
     gold_mid = grad_colour(GOLD_TOP, GOLD_BOT, top, top + ROW_H, top + ROW_H * 0.5)
     if on_box_row == cursor_row:
         pill_mid = grad_colour(ROW_BOX_ON_TOP, ROW_BOX_ON_BOT, top + 2.0, top + 21.0, top + ROW_H * 0.5)
@@ -480,7 +490,7 @@ def check_menu(closed_path, open_path, xscale, cursor_row, count, disabled_rows=
     else:
         pill_mid = grad_colour(ROW_BOX_FOCUS_TOP, ROW_BOX_FOCUS_BOT, top + 2.0, top + 21.0, top + ROW_H * 0.5)
         box_layer = (pill_mid, BOX_FOCUS_ALPHA)
-    rect = row_rect(cursor_row, 535, 560)
+    rect = row_rect(cursor_row, 535, 560, row_top=row_top)
     layers = [box_layer] if cursor_box else [(gold_mid, GOLD_ALPHA)]
     exp = predicted(closed, rect, layers)
     got = opened.mean(*rect)
@@ -489,7 +499,7 @@ def check_menu(closed_path, open_path, xscale, cursor_row, count, disabled_rows=
 
     # Full-row Solo-Gold highlight bar sampled in the gutter between row name
     # text and the diagonal stripes / value pill (clear of dark text and stripes).
-    rect = row_rect(cursor_row, 378, 388)
+    rect = row_rect(cursor_row, 378, 388, row_top=row_top)
     exp = predicted(closed, rect, [(gold_mid, GOLD_ALPHA)])
     got = opened.mean(*rect)
     add("highlight gold bar", rounded(exp), rounded(got), close(exp, got, tol_colour))
@@ -509,11 +519,11 @@ def check_menu(closed_path, open_path, xscale, cursor_row, count, disabled_rows=
     ):
         if row is None:
             continue
-        rtop = ROW_TOP + row * ROW_PITCH
-        rect = row_rect(row, 535, 560)
+        rtop = row_top + row * ROW_PITCH
+        rect = row_rect(row, 535, 560, row_top=row_top)
         use_top, use_bot, use_a = (ROW_BOX_FOCUS_TOP, ROW_BOX_FOCUS_BOT, BOX_FOCUS_ALPHA) if (is_off and row == cursor_row) else (top_c, bot_c, alpha)
         pill_mid = grad_colour(use_top, use_bot, rtop + 2.0, rtop + 21.0, rtop + ROW_H * 0.5)
-        b_bg = grad_colour(ROWS_TOP, ROWS_BOT, ROWS_Y[0], ROWS_Y[1], rtop + ROW_H * 0.5)
+        b_bg = grad_colour(ROWS_TOP, ROWS_BOT, rows_y[0], rows_y[1], rtop + ROW_H * 0.5)
         s_bg = grad_colour(ROW_SLATE_TOP, ROW_SLATE_BOT, rtop, rtop + ROW_H, rtop + ROW_H * 0.5)
         box_layers = [(b_bg, BAND_ALPHA), (s_bg, ROW_SLATE_ALPHA), (pill_mid, use_a)] if use_a < 1.0 else [(pill_mid, use_a)]
         exp = predicted(closed, rect, box_layers)
@@ -523,7 +533,7 @@ def check_menu(closed_path, open_path, xscale, cursor_row, count, disabled_rows=
         if row != cursor_row:
             yy = rtop + 6
             p_in = grad_colour(use_top, use_bot, rtop + 2.0, rtop + 21.0, yy + 4.0)
-            b_out = grad_colour(ROWS_TOP, ROWS_BOT, ROWS_Y[0], ROWS_Y[1], yy + 4.0)
+            b_out = grad_colour(ROWS_TOP, ROWS_BOT, rows_y[0], rows_y[1], yy + 4.0)
             s_out = grad_colour(ROW_SLATE_TOP, ROW_SLATE_BOT, rtop, rtop + ROW_H, yy + 4.0)
             a = opened.mean(BOX_X[0] + 10, yy, BOX_X[0] + 14, yy + 8)
             b = opened.mean(BOX_X[0] - 9, yy, BOX_X[0] - 5, yy + 8)
@@ -534,30 +544,30 @@ def check_menu(closed_path, open_path, xscale, cursor_row, count, disabled_rows=
             add(name + " left edge", BOX_X[0], f"inside {rounded(a)} / {rounded(e_in)}, outside {rounded(b)} / {rounded(e_out)}",
                 close(a, e_in, tol_colour) and close(b, e_out, tol_colour))
         if is_off and row == cursor_row:
-            tb = dark_text_box(opened, row_rect(row, BOX_X[0] + 22, BOX_X[1] - 22, 2))
+            tb = dark_text_box(opened, row_rect(row, BOX_X[0] + 22, BOX_X[1] - 22, 2, row_top=row_top))
         else:
-            tb = text_box(opened, row_rect(row, BOX_X[0] + 22, BOX_X[1] - 22, 2))
+            tb = text_box(opened, row_rect(row, BOX_X[0] + 22, BOX_X[1] - 22, 2, row_top=row_top))
         if tb:
             centre = (tb[0] + tb[2]) / 2
             add(name + " text centre", VALUE_CENTRE, round(centre, 1), abs(centre - VALUE_CENTRE) <= 3)
 
-    if count > VISIBLE_ROWS:
-        inner = SCROLL_H - 4
-        length = max(21.0, inner * VISIBLE_ROWS / count)
-        start = SCROLL_TOP + 2 + (inner - length) * scroll / (count - VISIBLE_ROWS)
+    if count > vis_rows:
+        inner = scroll_h - 4
+        length = max(21.0, inner * vis_rows / count)
+        start = scroll_top + 2 + (inner - length) * scroll / (count - vis_rows)
         rect = (SCROLL_X + 2.0, start + 2, SCROLL_X + SCROLL_W - 2.0, start + length - 2)
         exp = predicted(closed, rect, [(THUMB, THUMB_ALPHA)])
         got = opened.mean(*rect)
         add("scroll thumb colour", rounded(exp), rounded(got), close(exp, got, tol_colour))
-        teal = [y for y in range(opened.sy(SCROLL_TOP), opened.sy(SCROLL_TOP + SCROLL_H))
+        teal = [y for y in range(opened.sy(scroll_top), opened.sy(scroll_top + scroll_h))
                 if (lambda q: q[1] - q[0] > 80)(opened.px(opened.sx(SCROLL_X + SCROLL_W / 2), y))]
         m = (opened.gy(teal[-1] + 1) - opened.gy(teal[0])) if teal else 0
         add("scroll thumb length", round(length, 1), round(m, 1), abs(m - length) <= 3)
         if teal:
             add("scroll thumb top", round(start, 1), round(opened.gy(teal[0]), 1), abs(opened.gy(teal[0]) - start) <= 3)
-    for row in range(VISIBLE_ROWS):
-        rect = row_rect(row, NAME_X, 398, 3)
-        want = row < min(count, VISIBLE_ROWS)
+    for row in range(vis_rows):
+        rect = row_rect(row, NAME_X, 398, 3, row_top=row_top)
+        want = row < min(count, vis_rows)
         if row in disabled_rows:
             p = brightest(opened, rect)
             add(f"row {row} name muted", TEXT_DISABLED, p, close(p, TEXT_DISABLED, 25))
@@ -570,11 +580,11 @@ def check_menu(closed_path, open_path, xscale, cursor_row, count, disabled_rows=
             shown = min(p) >= 100
             add(f"row {row} text shown", want, shown, shown == want)
     if name_row == cursor_row:
-        tb = dark_text_box(opened, row_rect(name_row, NAME_X, 398, 2.5))
+        tb = dark_text_box(opened, row_rect(name_row, NAME_X, 398, 2.5, row_top=row_top))
     else:
-        tb = text_box(opened, row_rect(name_row, NAME_X, 398, 0))
+        tb = text_box(opened, row_rect(name_row, NAME_X, 398, 0, row_top=row_top))
     if tb:
-        top = ROW_TOP + name_row * ROW_PITCH + (ROW_H - ROW_CAP) * 0.5
+        top = row_top + name_row * ROW_PITCH + (ROW_H - ROW_CAP) * 0.5
         add(f"row {name_row} name glyph top, height", (round(top, 1), ROW_CAP), (round(tb[1], 1), round(tb[3] - tb[1], 1)),
             abs(tb[1] - top) <= 2.5 and abs(tb[3] - tb[1] - ROW_CAP) <= 2.5)
         add(f"row {name_row} name left", NAME_X, round(tb[0], 1), abs(tb[0] - NAME_X) <= 3)
