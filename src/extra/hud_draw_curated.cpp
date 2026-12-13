@@ -36,7 +36,8 @@ namespace extra {
             "D-Left/Right: Edge Dist\0"                          // 9
             "D-Left: Reset\0"                                    // 10
             "L+D-Left: Reset\0"                                  // 11
-            "L+D-Up: Focus | D-Right: Give Item";                // 12
+            "L+D-Up: Focus | D-Right: Give Item\0"               // 12
+            "D-Left: Reset | D-Right: Save Spot";                // 13
 #endif
         int idx = -1;
         if (activeDrill != 0)
@@ -72,7 +73,8 @@ namespace extra {
         else if (activeScenario == ui::pages::kPresetLedgetech
                  || (activeScenario == ui::pages::kPresetShieldPressure && shieldRole == 1)) idx = 8;
         else if (activeScenario == ui::pages::kPresetSlideOff) idx = 9;
-        else if (activeScenario >= ui::pages::kPresetEdgeguard && activeScenario <= ui::pages::kPresetCrouchCancel) idx = 10;
+        else if (activeScenario == ui::pages::kPresetEdgeguard) idx = (shieldRole == 1) ? 10 : 13;
+        else if (activeScenario > ui::pages::kPresetEdgeguard && activeScenario <= ui::pages::kPresetCrouchCancel) idx = 10;
 #ifdef __MWERKS__
         return idx >= 0 ? extraString(kExtraStrHudHints, static_cast<u8>(idx)) : NULL;
 #else

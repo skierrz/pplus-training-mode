@@ -204,8 +204,8 @@ namespace extra {
                 }
                 else
                 {
-                    comboCfg.enabled = 1;
-                    comboCfg.recoveryTrainer = 1;
+                    comboCfg.enabled = cfg.autoReset != 0 ? 1 : 0;
+                    comboCfg.recoveryTrainer = cfg.autoReset != 0 ? 1 : 0;
                     comboCfg.fixPosition = 0;
                     comboCfg.recoveryMixup = cfg.edgeguardMixup;
                     s.cpu.lockPercent = 0;
@@ -626,6 +626,76 @@ namespace extra {
         return true;
     }
 
+    bool captureEdgeguardCustomHmnSpot(const StageGeometry& geom, u8 resolvedSide, float rawX, float rawY, float rawLr,
+                                       EdgeguardCustomHmnSpot& out)
+    {
+        if (!geom.hasLedges || !geom.floor.valid)
+        {
+            return false;
+        }
+        float sx = 0.0f, sy = 0.0f;
+        if (!snapTechCustomAnchor(geom, rawX, rawY, sx, sy))
+        {
+            return false;
+        }
+        bool leftSide = (resolvedSide == kScenarioSideLeft);
+        const LedgeInfo& ledge = leftSide ? geom.leftLedge : geom.rightLedge;
+        float outward = leftSide ? -1.0f : 1.0f;
+        out.relInward = (ledge.x - sx) * outward;
+        out.relY = sy - ledge.y;
+        out.relFacing = (rawLr * outward >= 0.0f) ? 1.0f : -1.0f;
+        out.valid = true;
+        return true;
+    }
+
+    void resolveEdgeguardHmnSpawn(const StageGeometry& geom, u8 resolvedSide, u8 variance,
+                                  const EdgeguardCustomHmnSpot* custom, u32& rng, float& outX, float& outY,
+                                  float& outLr)
+    {
+        bool leftSide = (resolvedSide == kScenarioSideLeft);
+        const LedgeInfo& ledge = leftSide ? geom.leftLedge : geom.rightLedge;
+        float outward = leftSide ? -1.0f : 1.0f;
+        float halfW = geom.floor.valid ? (geom.floor.rightX - geom.floor.leftX) * 0.5f : 60.0f;
+        float hx = ledge.x - outward * minf(14.0f, halfW * 0.40f);
+        float hy = ledge.y;
+        float hlr = outward;
+        if (custom != NULL && custom->valid && geom.floor.valid)
+        {
+            float rawHx = ledge.x - outward * custom->relInward;
+            float rawHy = ledge.y + custom->relY;
+            float sx = hx, sy = hy;
+            if (snapTechCustomAnchor(geom, rawHx, rawHy, sx, sy))
+            {
+                hx = sx;
+                hy = sy;
+            }
+            hlr = custom->relFacing * outward;
+        }
+        if (variance != kScenarioVarOff && geom.floor.valid)
+        {
+            float sc = variance == kScenarioVarLow ? 1.0f : (variance == kScenarioVarMed ? 2.0f : 3.0f);
+            float dxOn = (geomRand01(rng) * 2.0f - 1.0f) * (2.0f * sc);
+            if (hy <= geom.floor.centerY + 2.0f)
+            {
+                float lo = geom.floor.leftX + 6.0f;
+                float hi = geom.floor.rightX - 6.0f;
+                hx = lo <= hi ? clampf(hx + dxOn, lo, hi) : (0.5f * (geom.floor.leftX + geom.floor.rightX));
+            }
+            else
+            {
+                float sx = hx, sy = hy;
+                if (snapTechCustomAnchor(geom, hx + dxOn, hy, sx, sy))
+                {
+                    hx = sx;
+                    hy = sy;
+                }
+            }
+        }
+        outX = hx;
+        outY = hy;
+        outLr = hlr;
+    }
+
     void computeEdgeguardLaunch(u8 strengthMode, const LedgeInfo& ledge, float outward, u32& rng,
                                 EdgeguardLaunchParams& out)
     {
@@ -655,6 +725,28 @@ namespace extra {
         out.angleDeg = angleDeg;
         out.hitstun = r.hitstun;
         out.hitlag = r.hitlag;
+    }
+
+    void applyEdgeguardLaunchVariance(u8 variance, float outward, u32& rng, EdgeguardLaunchParams& lp)
+    {
+        if (variance == kScenarioVarOff)
+        {
+            return;
+        }
+        float sc = variance == kScenarioVarLow ? 1.0f : (variance == kScenarioVarMed ? 2.0f : 3.0f);
+        float dx = (geomRand01(rng) * 2.0f - 1.0f) * (2.5f * sc);
+        float dy = (geomRand01(rng) * 2.0f - 1.0f) * (2.5f * sc);
+        float dAng = (geomRand01(rng) * 2.0f - 1.0f) * (3.0f * sc);
+        lp.startX += outward * dx;
+        lp.startY += dy;
+        float ang = clampf(lp.angleDeg + dAng, 12.0f, 44.0f);
+        float rad = ang * 0.01745329f;
+        float r2 = rad * rad;
+        float sinA = rad * (1.0f - r2 * (0.1666667f - r2 * 0.0083333f));
+        float cosA = 1.0f - r2 * (0.5f - r2 * 0.0416667f);
+        lp.angleDeg = ang;
+        lp.kbX = outward * lp.speed * cosA;
+        lp.kbY = lp.speed * sinA;
     }
 
     void clampEdgeguardLaunchToBlast(const StageGeometry& geom, float outward, EdgeguardLaunchParams& lp)
@@ -933,12 +1025,13 @@ namespace extra {
                 if (isLayout && pb[i] != cb[i]) { layoutChanged = true; break; }
             }
             bool edgeMixupChanged = cfg.edgeguardMixup != prev.edgeguardMixup;
+            bool edgeAutoChanged = cfg.autoReset != prev.autoReset;
             bool needReapply =
                 extChanged
                 || (cfg.preset == kScenarioShieldPressure && (cfg.oosAction != prev.oosAction || cfg.shieldRole != prev.shieldRole))
                 || (cfg.preset == kScenarioTechchase && techOptsChanged)
                 || (cfg.preset == kScenarioShieldDrop && cfg.shieldDropAttack != prev.shieldDropAttack)
-                || (cfg.preset == kScenarioEdgeguard && edgeMixupChanged)
+                || (cfg.preset == kScenarioEdgeguard && (edgeMixupChanged || edgeAutoChanged))
                 || (cfg.preset == kScenarioGrabDefense && (cfg.grabAction != prev.grabAction || cfg.grabPctMode != prev.grabPctMode));
             if (needReapply)
             {
@@ -961,7 +1054,7 @@ namespace extra {
                 st.shieldHitCount = 0;
             }
             if (layoutChanged) st.pendingReset = true;
-            return layoutChanged || techOptsChanged || edgeMixupChanged;
+            return layoutChanged || techOptsChanged || edgeMixupChanged || edgeAutoChanged;
         }
 
         if (cfg.preset == kScenarioOff)

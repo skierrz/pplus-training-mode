@@ -398,7 +398,7 @@ namespace lab {
         bool comboOn = comboShortcutActive();
         u8 preset = detail::activeScenarioPreset();
         bool spaceOn = spacingShortcutActive(preset);
-        bool rightBound = spaceOn || preset == ui::pages::kPresetTechchase;
+        bool rightBound = spaceOn || preset == ui::pages::kPresetTechchase || preset == ui::pages::kPresetEdgeguard;
         u32 dMask = rightBound ? (kDpadLeft | kDpadRight) : (resetLeftPreset(preset) ? kDpadLeft : 0u);
         // Frozen Frame-Advance CPU micro-positioning: B+D-pad (or bare D-pad while Move CPU is active)
         // claims D-pad cleanly so savestates never fire during precision spacing nudges.
@@ -489,7 +489,7 @@ namespace lab {
         // action is a silent no-op, so it never leaks through as Down Taunt.
         u32 down = (c.dpadDown != main::kDownNone || p == ui::pages::kPresetTechchase) ? kDpadDown : 0;
         u32 left = (spaceOn || resetLeftPreset(p)) ? kDpadLeft : 0;
-        u32 right = (spaceOn || p == ui::pages::kPresetTechchase) ? kDpadRight : 0;
+        u32 right = (spaceOn || p == ui::pages::kPresetTechchase || p == ui::pages::kPresetEdgeguard) ? kDpadRight : 0;
         return up | down | left | right;
     }
 
@@ -836,6 +836,10 @@ namespace lab {
                         else if (p == ui::pages::kPresetTechchase && (dp & kDpadRight) != 0)
                         {
                             call = main::kScenarioTechchasePinSpot;
+                        }
+                        else if (p == ui::pages::kPresetEdgeguard && (dp & kDpadRight) != 0)
+                        {
+                            call = main::kScenarioEdgeguardSaveSpot;
                         }
                         else if (resetLeftPreset(p) && (dp & kDpadLeft) != 0)
                         {

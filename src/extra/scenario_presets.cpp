@@ -68,6 +68,7 @@
 #include "shared/drill_session.h"
 #include "shared/game/frame.h"
 #include "shared/game/mem.h"
+#include "shared/game/menu_sound.h"
 #include "shared/log.h"
 #include "shared/per_char_bests.h"
 #include "shared/telemetry.h"
@@ -704,6 +705,53 @@ namespace extra {
         return true;
     }
 
+    void scen_detail::clearEdgeguardCustom(ScenarioNet* net)
+    {
+        if (net == NULL)
+        {
+            return;
+        }
+        net->state.egCustomHmn.valid = false;
+        net->egCustomStage = NULL;
+    }
+
+    bool scen_detail::saveEdgeguardHmnSpot(ScenarioNet* net)
+    {
+        if (net == NULL)
+        {
+            return false;
+        }
+        ui::pages::ScenarioMenuState* m = ui::pages::scenarioMenuState();
+        if (m == NULL || (net->state.activePreset != kScenarioEdgeguard && m->preset != kScenarioEdgeguard)
+            || ui::pages::scenarioExtMenuState()->edgeguardRole != kEgRoleOffense)
+        {
+            return false;
+        }
+        game::FighterRef hmnRef;
+        if (!game::findFighter(false, hmnRef))
+        {
+            return false;
+        }
+        game::FighterState hmnFs;
+        if (!game::readState(hmnRef, hmnFs))
+        {
+            return false;
+        }
+        StageGeometry geom;
+        liveGeometry(geom, true, true);
+        const soModuleEnumeration* hm = game::fighterModules(hmnRef.fighter);
+        float hlr = (hm != NULL && game::isRam(hm->m_postureModule)) ? hm->m_postureModule->getLr() : 1.0f;
+        if (!captureEdgeguardCustomHmnSpot(geom, net->state.resolvedSide, hmnFs.x, hmnFs.y, hlr,
+                                           net->state.egCustomHmn))
+        {
+            return false;
+        }
+        net->egCustomStage = extraStage();
+        game::playMenuSound(game::kSoundConfirm);
+        storage::notice(storage::kNoticeOk, "Edgeguard: Spot Saved");
+        return true;
+    }
+
     static void stepTechchasePosition(ScenarioNet* net, int delta)
     {
         ui::pages::ScenarioMenuState* m = ui::pages::scenarioMenuState();
@@ -837,6 +885,10 @@ namespace extra {
             {
                 pinTechchaseSpot(net, 0u);
             }
+            if (s_state.activePreset != kScenarioEdgeguard)
+            {
+                clearEdgeguardCustom(net);
+            }
             if (s_state.activePreset == kScenarioOff)
             {
                 net->fromBootMenu = false;
@@ -867,6 +919,7 @@ namespace extra {
             dismissLedgedashHud();
             resetComboCounterHud();
             clearTechchaseCustom(net, false);
+            clearEdgeguardCustom(net);
             discardScenarioSnapshot(s_state);
             initScratchDefaults();
             net->fromBootMenu = false;
@@ -882,6 +935,10 @@ namespace extra {
         else if (call == main::kScenarioTechchasePinSpot)
         {
             pinTechchaseSpot(net, net->tcPlaceMode);
+        }
+        else if (call == main::kScenarioEdgeguardSaveSpot)
+        {
+            saveEdgeguardHmnSpot(net);
         }
         else if (call == main::kScenarioTechchaseMoveCpu)
         {
@@ -942,6 +999,7 @@ namespace extra {
         else if (call == main::kScenarioResetScenarioSettings)
         {
             clearTechchaseCustom(net, false);
+            clearEdgeguardCustom(net);
             u8 cur = ui::pages::scenarioMenuState()->preset;
             if (cur != kScenarioOff && cur < kScenarioCount)
             {

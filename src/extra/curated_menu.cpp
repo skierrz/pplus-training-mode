@@ -375,7 +375,7 @@ namespace extra {
             // [103..114] Edgeguard Subpage "Stage & Rules" (12 rows; Offense/Defense role-scoped)
             {ui::pages::P_CPU, 0},             // CPU Damage (Offense only)
             {ui::pages::P_GENERAL, 0},         // P1 Damage (Defense only)
-            {ui::pages::P_SCENARIOS, 1},       // Auto-Reset (Defense only)
+            {ui::pages::P_SCENARIOS, 1},       // Auto-Reset
             {ui::pages::P_SCENARIOS, 3},       // Random Spacing
             {kSynthPage, kSynthRandomPercent}, // Random %
             {ui::pages::P_CPU, 16},            // Ledge Option (Offense + Stage Safe only)
@@ -1521,8 +1521,7 @@ namespace extra {
                         o.flags |= ui::kFlagHideWhenDisabled;
                         o.enabled = edgeguardOffenseEnabled;
                     }
-                    else if ((rr.page == ui::pages::P_GENERAL && rr.row == 0)
-                             || (rr.page == ui::pages::P_SCENARIOS && rr.row == 1))
+                    else if (rr.page == ui::pages::P_GENERAL && rr.row == 0)
                     {
                         o.flags |= ui::kFlagHideWhenDisabled;
                         o.enabled = edgeguardDefenseEnabled;

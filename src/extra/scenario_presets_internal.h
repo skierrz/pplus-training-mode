@@ -111,6 +111,7 @@ namespace extra {
         u8 tcPlaceGuard;
         u32 tcPrevButtons;
         Stage* tcCustomStage;
+        Stage* egCustomStage;
         // Techchase > Role: Defense runtime state (extra_scen).
         TechchaseDefState tcdState;
         TechchaseDefInput tcdScratchIn;
@@ -143,6 +144,8 @@ namespace extra {
         void restoreRuntimeMods(int mode = kRestoreNormal);
         void clearTechchaseCustom(ScenarioNet* net, bool resetPosToGround);
         bool pinTechchaseSpot(ScenarioNet* net, u8 whichSide); // 0 = both, 1 = CPU only, 2 = HMN only
+        void clearEdgeguardCustom(ScenarioNet* net);
+        bool saveEdgeguardHmnSpot(ScenarioNet* net);
         const char* spStr(int idx);
     }
 }
