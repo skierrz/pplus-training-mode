@@ -631,13 +631,13 @@ TEST(wii_lab, sideways_a_cycles_tabs_and_draws_badges)
     host::fakes::setPlayerPort(0, 4);
     stepBoth(pads);
 
-    // Open Draft A (Tabs) with Sideways '+'.
+    // Open Top Tabs with Sideways '+'.
     setPad(pads[4], game::kPadStart);
     stepBoth(pads);
     CHECK(lab_uut::menuOpen());
     CHECK_EQ(0, static_cast<int>(lab_uut::s_menu.category));
 
-    // Draft A Start mode at depth 0 draws [A] Tab, [+] Close, omits [Z] Brawl Training
+    // Top Tabs Start mode at depth 0 draws [A] Tab, [+] Close, omits [Z] Brawl Training
     // (Brawl Training lives as an explicit row), omits the no-op [1] Back pill, and suppresses watermark.
     host::canvas::clear();
     lab_uut::onRender(0, host::fakes::match());
@@ -693,7 +693,7 @@ TEST(wii_lab, sideways_a_cycles_tabs_and_draws_badges)
     stepBoth(pads);
     CHECK_EQ(0, static_cast<int>(lab_uut::s_menu.category));
 
-    // In Draft A Z-in-Pause mode, footer omits dead [+] Close, labels [-] and [1] Close,
+    // In Top Tabs Z-in-Pause mode, footer omits dead [+] Close, labels [-] and [1] Close,
     // and Sideways 1 closes directly (no rail focus step).
     setPad(pads[4], 0);
     stepBoth(pads);

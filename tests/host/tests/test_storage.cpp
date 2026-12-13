@@ -4376,10 +4376,10 @@ TEST(settings_file, pre3_layout1_upgrade_contract_all_three_choices)
     storage::detach();
 }
 
-// Pre-Wave-1A v2 SD saves (ComboTrainer used=15, InputViewer used=2) silently remap
+// Legacy pre-pre4 v2 SD saves (ComboTrainer used=15, InputViewer used=2) silently remap
 // reordered TimingMeterMode, HitboxColorMode + Launch Arrows, DiGuideMode, and kMeterNumbers bit 7
 // without spamming an older-version warning banner, and rewrite cleanly on save.
-TEST(settings_file, pre_wave1a_v2_silent_enum_migration)
+TEST(settings_file, legacy_v2_silent_enum_migration)
 {
     struct Case {
         u8 oldTiming;
@@ -4420,7 +4420,7 @@ TEST(settings_file, pre_wave1a_v2_silent_enum_migration)
         u32 body = storage::writeAreas(raw + tableOff, sizeof(raw) - tableOff, tableOff,
                                        reinterpret_cast<const u8*>(&chosen), storage::kAllAreas, count);
         REQUIRE(body > 0 && count == 20);
-        // Shrink kAreaComboTrainer (used 16 -> 15) and kAreaInputViewer (used 4 -> 2) to match pre-Wave-1A saves.
+        // Shrink kAreaComboTrainer (used 16 -> 15) and kAreaInputViewer (used 4 -> 2) to match legacy pre-pre4 saves.
         storage::AreaEntry* ent = reinterpret_cast<storage::AreaEntry*>(raw + tableOff);
         for (u16 i = 0; i < count; i++)
         {
@@ -4473,7 +4473,7 @@ TEST(settings_file, pre_wave1a_v2_silent_enum_migration)
         storage::detach();
     }
 
-    // Broadened pre-Wave-1A detection: 3-area Quick Setup save with legacy hitboxColorMode=3 / diVectorMode=8
+    // Broadened legacy v2 migration detection: 3-area Quick Setup save with legacy hitboxColorMode=3 / diVectorMode=8
     // migrates cleanly and sets force=1 so match save upgrades SD atomically.
     {
         host::card::reset();
@@ -4497,7 +4497,7 @@ TEST(settings_file, pre_wave1a_v2_silent_enum_migration)
         storage::detach();
     }
 
-    // Full pre-Wave-1A save with a non-whitelisted grown area (older kAreaControls) still sets force=1
+    // Full legacy v2 save with a non-whitelisted grown area (older kAreaControls) still sets force=1
     // alongside the older-version warning notice so closing the menu writes the migrated save.
     {
         Settings defaults, chosen;
@@ -4543,8 +4543,8 @@ TEST(settings_file, pre_wave1a_v2_silent_enum_migration)
         storage::detach();
     }
 
-    // Post-Wave-1A Area 19 (used == 4 -> 5 for fighterTechOverlay) upgrades silently
-    // without popping an upgrade notice or re-running Wave-1A enum migration.
+    // Current v2 Area 19 (used == 4 -> 5 for fighterTechOverlay) upgrades silently
+    // without popping an upgrade notice or re-running legacy enum migration.
     {
         Settings defaults, chosen;
         saveChosen(defaults, chosen);
@@ -4592,7 +4592,7 @@ TEST(settings_file, pre_wave1a_v2_silent_enum_migration)
         CHECK_EQ(0, static_cast<int>(main::settings().inputViewerOpts.fighterTechOverlay));
         storage::detach();
 
-        // Pre-Pillar-2 SD save with legacy wolfFlashGuide != 0 migrates cleanly into fighterTechOverlay = 1
+        // Legacy v2 SD save with wolfFlashGuide != 0 migrates cleanly into fighterTechOverlay = 1
         // and clears legacy byte 404 so menu UI, summary, and live rendering stay truthful.
         chosen.stageOptions.wolfFlashGuide = main::kWolfFlashAlways;
         memset(raw, 0, sizeof(raw));
@@ -4623,7 +4623,7 @@ TEST(settings_file, pre_wave1a_v2_silent_enum_migration)
         CHECK_EQ(static_cast<int>(main::kWolfFlashOff), static_cast<int>(main::settings().stageOptions.wolfFlashGuide));
         storage::detach();
 
-        // Pre-Wave-B v2 save (Controls used=14, Recording used=40, InputViewer used=5) upgrades silently.
+        // Prior v2 save (Controls used=14, Recording used=40, InputViewer used=5) upgrades silently.
         chosen.stageOptions.wolfFlashGuide = main::kWolfFlashOff;
         chosen.controls.hideShortReplays = 0;
         chosen.controls.snapbackFilter = 1;
@@ -4672,11 +4672,11 @@ TEST(settings_file, pre_wave1a_v2_silent_enum_migration)
     }
 }
 
-// Golden-rule SD persistence split (zero SD format bump): session-only debug,
+// Session-only vs persistent SD settings split (zero SD format bump): session-only debug,
 // stage/rule overrides, hitboxes, threat range, tech invis, and recording
 // random percent never trigger writes on their own and always boot to vanilla
 // defaults, while personal-rig preferences round-trip cleanly.
-TEST(settings_file, golden_rule_session_only_split_preserves_rig_and_resets_session)
+TEST(settings_file, session_only_split_preserves_rig_and_resets_session)
 {
     host::card::reset();
     boot();

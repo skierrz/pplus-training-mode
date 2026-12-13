@@ -4,7 +4,7 @@
 
 #include "main/extra.h"
 
-// Milestone 3 Study Tools UI & runtime controller (compiled strictly into
+// Study Tools UI & runtime controller (compiled strictly into
 // extra_lab / XLAB so extra, extra_scen, extra_drills, and extra_replay stay
 // at 0 B overhead). Houses:
 //   1. Move & Kill-% Lab (Static AnimCmd MoveProfile + live Kill-% & CC Cutoff)

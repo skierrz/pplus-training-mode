@@ -1557,7 +1557,7 @@ TEST(lab_menu, rail_hides_tabs_only_utilities_and_clamps_on_live_style_switch)
     ui::MenuInput inDown = {0, 1, 0, 0, false, false, false, false};
     ui::MenuInput noop = {0, 0, 0, 0, false, false, false, false};
 
-    // Draft C (Rail): Lab has 9 visible rows (0..8); rows 9..11 (kFlagTabsOnly) are omitted.
+    // Sidebar (Rail): Lab has 9 visible rows (0..8); rows 9..11 (kFlagTabsOnly) are omitted.
     main::settings().controls.menuStyle = main::kMenuStyleRail;
     st.railFocus = false;
     for (int i = 0; i < 15; i++)
@@ -1571,7 +1571,7 @@ TEST(lab_menu, rail_hides_tabs_only_utilities_and_clamps_on_live_style_switch)
     CHECK(menuCanvasDrew("Move Staling"));
     CHECK_EQ(8, static_cast<int>(st.cursor[ui::pages::P_GENERAL]));
 
-    // Live switch to Draft A (Tabs): Brawl Training / Return to Mode Select appear (Share/Credits hidden w/o hook).
+    // Live switch to Top Tabs: Brawl Training / Return to Mode Select appear (Share/Credits hidden w/o hook).
     main::settings().controls.menuStyle = main::kMenuStyleTabs;
     for (int i = 0; i < 5; i++)
     {
@@ -2842,7 +2842,7 @@ TEST(lab_menu, stream_b_custom_osd_slots_contextual_drills_depth2_and_summary_ho
         }
     }
 
-    // 3. Reset / Exit hooks on internal backing page P_SCENARIOS (Float/DJC shortcut cut in Wave 1B).
+    // 3. Reset / Exit hooks on internal backing page P_SCENARIOS (Float/DJC shortcut removed).
     s_streamBScenarioCalls = 0;
     s_streamBLastScenarioCall = -1;
     st.railFocus = false;
@@ -4232,7 +4232,7 @@ TEST(lab_menu, phase4_general_lab_reorg_and_audit_contracts)
     main::settings().recording.manageSide = main::kSideHuman;
     ui::pages::syncSlotOddsSide();
 
-    // 9. Wave 1B Curated Contracts: Ledgedash Ledge Side/Restart Drill + Overlays & Bars > Ledgedash HUD,
+    // 9. Curated Mode Contracts: Ledgedash Ledge Side/Restart Drill + Overlays & Bars > Ledgedash HUD,
     //    Crouch Cancelling dynamic CPU Move labels, and Spacing & % Jitter across all 10 curated scenarios.
     CHECK(extra::curatedMenuInstall(extra::kCurModeLedgedash, NULL));
     CHECK(strcmp(ui::labMenu().pages[extra::kCurPageMain]->options[0].name, "Ledge Side") == 0);
@@ -4390,7 +4390,7 @@ TEST(menu, stream_c_lab_cpu_menu_craft_and_guards)
     storage::detach();
 }
 
-TEST(lab_menu, wave2b_menu_consolidation_empty_slot_skip_and_overlay_reset)
+TEST(lab_menu, menu_consolidation_empty_slot_skip_and_overlay_reset)
 {
     bootLab();
     main::resetSettings();
@@ -4465,7 +4465,7 @@ TEST(lab_menu, wave2b_menu_consolidation_empty_slot_skip_and_overlay_reset)
     ui::pages::syncSlotOddsSide();
     CHECK_EQ(25, ui::optionValue(menu, ui::pages::kSlotOdds.options[1]));
 
-    // 5. Wave 2B Bucket 1 menu gates:
+    // 5. Curated and General Lab menu gates:
     //    (a) Combo Lab: switching Combo Escape -> Counter seeds non-zero default counters when all 3 were 0.
     main::setExtraHooks(&kNoHooks);
     ui::pages::ScenarioMenuState* sm = ui::pages::scenarioMenuState();
@@ -4532,7 +4532,7 @@ TEST(lab_menu, wave2b_menu_consolidation_empty_slot_skip_and_overlay_reset)
     storage::detach();
 }
 
-TEST(menu, wave2e_fast_step_page_jump_and_curated_z_reset_parity)
+TEST(menu, fast_step_page_jump_and_curated_z_reset_parity)
 {
     // 1. Coarse +/-10 stepping on wide kKindInt (max - min >= 30) and +/-1 on narrow kKindInt.
     static u16 vals[2] = {0, 0};

@@ -1,4 +1,4 @@
-// CPU actions, tech, wave2, SHFFL, and adaptive/ledge AI core tests.
+// CPU actions, tech, reversals, SHFFL, and adaptive/ledge AI core tests.
 #ifndef TM_CPU_BRAIN_PURE_ONLY
 #define TM_CPU_BRAIN_PURE_ONLY
 #endif
@@ -1015,7 +1015,7 @@ TEST(cpu_tech, pre_tech_drift_modes_and_safety_guards)
 }
 } // namespace cpu_tech_unit
 
-// ---- test_cpu_wave2.cpp ----
+// ---- CPU brain helpers & slot weights ----
 namespace cpu_w2_unit {
 #ifndef TM_CPU_BRAIN_PURE_ONLY
 #define TM_CPU_BRAIN_PURE_ONLY
@@ -1039,7 +1039,7 @@ namespace {
     }
 }
 
-TEST(cpu_wave2, shield_hit_refreshed_detects_multihit_shieldstun_without_hitlag_rise)
+TEST(cpu_brain_ext, shield_hit_refreshed_detects_multihit_shieldstun_without_hitlag_rise)
 {
     const int kGD = game::kStatusGuardDamage;
     const int kGuard = game::kStatusGuard;
@@ -1074,7 +1074,7 @@ TEST(cpu_wave2, shield_hit_refreshed_detects_multihit_shieldstun_without_hitlag_
     CHECK(!shieldHitRefreshed(game::kStatusDamage, 5, 0, 5, 0, kGuard));
 }
 
-TEST(cpu_wave2, wall_tech_spoof_gates_ledge_onstage_lockout_and_miss_random)
+TEST(cpu_brain_ext, wall_tech_spoof_gates_ledge_onstage_lockout_and_miss_random)
 {
     CpuOptions c = makeBaseOptions();
 
@@ -1135,7 +1135,7 @@ TEST(cpu_wave2, wall_tech_spoof_gates_ledge_onstage_lockout_and_miss_random)
     CHECK(canSpoofWallTech(false, false, c, 200, -1000));
 }
 
-TEST(cpu_wave2, savestate_frame_rebasing_preserves_sentinels_and_step_alignment)
+TEST(cpu_brain_ext, savestate_frame_rebasing_preserves_sentinels_and_step_alignment)
 {
     // nextTrackerStep accounts for render owed and savestate pending hand-over.
     const s32 saveNext = nextTrackerStep(100, true, false);  // normal save: next step is 101
@@ -1202,7 +1202,7 @@ TEST(cpu_wave2, savestate_frame_rebasing_preserves_sentinels_and_step_alignment)
     CHECK_EQ(149, qStart);
 }
 
-TEST(cpu_wave2, reset_action_state_clears_powershield_and_shield_kind)
+TEST(cpu_brain_ext, reset_action_state_clears_powershield_and_shield_kind)
 {
     int state = 0; // kIdle
     bool shieldKind = true;
@@ -1673,7 +1673,7 @@ TEST(cpu_shffl, storage_migration_from_44_byte_cpu_options_and_round_trip)
     storage::detach();
 }
 
-TEST(cpu_wave2, record_slot_weights_use_ext_for_slots_6_to_11_and_safe_kb_guards_subnormals)
+TEST(cpu_brain_ext, record_slot_weights_use_ext_for_slots_6_to_11_and_safe_kb_guards_subnormals)
 {
     main::RecordingSettings r;
     memset(&r, 0, sizeof(r));

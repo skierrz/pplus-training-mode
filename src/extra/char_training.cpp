@@ -4187,7 +4187,7 @@ namespace extra {
         savestate::setModeBlocked(true);
         fighterSwapSetCastFilter(charTrainingCastFilter);
         curatedIsolationEnterRuntime(curatedMenuIsolationAllow(kCurModeCharTraining, false));
-        // Auto-enable Pillar 2 Fighter-Specific Tech visual overlay non-destructively.
+        // Auto-enable Fighter-Specific Tech visual overlay non-destructively.
         main::settings().inputViewerOpts.fighterTechOverlay = 1u;
         s_net->overlayForced = 1u;
         s_net->shortcutHintTimer = kShortcutHintFrames;

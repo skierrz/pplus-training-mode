@@ -570,7 +570,7 @@ TEST(text_fit, menu_rows_written_in_the_sources)
 
 TEST(text_fit, lab_menu_pages)
 {
-    // Every page of the lab menu in both Draft C (Rail) and Draft A (Tabs),
+    // Every page of the lab menu in both Sidebar (Rail) and Top Tabs,
     // every dynamic Stage & Cast preset, every deep breadcrumb, every
     // controller bottom strip, and every 1-line description in
     // src/extra/menu_descriptions.cpp checked on 4:3 and 16:9.
@@ -729,7 +729,7 @@ TEST(text_fit, lab_menu_pages)
         main::resetSettings();
     }
 
-    // Check every dynamic Stage & Cast platform preset label table on Draft C (tightest value pill).
+    // Check every dynamic Stage & Cast platform preset label table on Sidebar (tightest value pill).
     main::settings().controls.menuStyle = main::kMenuStyleRail;
     static const int kStagePresets[] = {
         extra::kPresetGenericMoving, extra::kPresetLuigisMansion, extra::kPresetDelfinoSecret,

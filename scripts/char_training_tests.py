@@ -3,7 +3,7 @@
   test-char-training REL [--only NAME ...] [--list] [--keep-going]
 
 Exercises the XCHR Slot-2 module lifecycle, filtered Character Training CSS,
-Wave 1 and Wave 2 drills via TMCX RAM telemetry, Start -> Z quick-retry,
+Character Training drills via TMCX RAM telemetry, Start -> Z quick-retry,
 D-Pad Left instant reset, live mid-match Fighter Swap inside XCHR, dual-drill
 switching (G&W Bucket Brake -> Judge Parity, Ice Climbers Handoff -> Belay),
 and clean LIFO module unload back to baseline.

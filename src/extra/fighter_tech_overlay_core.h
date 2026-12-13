@@ -11,7 +11,7 @@
 #include "shared/game/status_ids.h"
 #include "shared/math_util.h"
 
-// Pure host-testable Pillar 2 Fighter-Specific Tech visual overlay core
+// Pure host-testable Fighter-Specific Tech visual overlay core
 // covering all 45 playable Project+ 3.2.1b fighters across 5 shared GX
 // primitives (P1 3D Ray, P2 3D Reach/Link, P3 3D Blast/Contact Ring,
 // P4 Monochrome Crown Bar/Pips/Olimar Lineup, P5 Peripheral Window/Armor Ring).

@@ -1784,7 +1784,7 @@ TEST(drill_list, return_from_match_reopens_but_stage_select_back_stays_closed)
     CHECK_EQ(static_cast<int>(drills::kDrillLedgedash), static_cast<int>(menu::session().drill));
 
     // Now simulate actually running a Training match (matchRan = 1) and
-    // returning to CSS: Draft B MUST auto-reopen on the remembered page/row
+    // returning to CSS: Boot Mode Select MUST auto-reopen on the remembered page/row
     // and clear matchRan + armed scenario/drill.
     menu::session().pendingScenario = 1;
     menu::session().matchRan = 1;

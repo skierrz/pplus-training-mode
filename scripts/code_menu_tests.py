@@ -152,7 +152,7 @@ def reset_all_settings(lab):
 
 
 def exit_via_menu(lab, in_drill=False):
-    """Leave the match via Return to CSS (bottom Draft C rail utility)."""
+    """Leave the match via Return to CSS (bottom Sidebar rail utility)."""
     emu = lab.emu
     lab.open_menu()
     lab.main_to(LT.MAIN_EXIT)

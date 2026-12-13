@@ -31,7 +31,7 @@
 
 using namespace host::fix;
 
-// ---- test_wave3_viz.cpp ----
+// ---- display visualizers ----
 namespace w3_viz_unit {
 using namespace tm;
 using namespace tm::extra;
@@ -71,7 +71,7 @@ namespace {
 
 // ---- Tool 1: Multi-controller Input Viewer --------------------------------
 
-TEST(wave3_viz, input_viewer_all_four_controller_layouts)
+TEST(display_viz, input_viewer_all_four_controller_layouts)
 {
     // 1. GameCube: 2 octagonal sticks, 2 analog triggers, A/B/X/Y/L/R/Z/Start/Dpad.
     const ViewerLayout& gcc = viewerLayoutForType(kViewerGcc);
@@ -145,7 +145,7 @@ TEST(wave3_viz, input_viewer_all_four_controller_layouts)
     CHECK(layoutHasIcon(wii, ui::kIconWiiMinus));
 }
 
-TEST(wave3_viz, input_viewer_pressed_idle_sticks_triggers_and_ai_pad)
+TEST(display_viz, input_viewer_pressed_idle_sticks_triggers_and_ai_pad)
 {
     const ViewerLayout& gcc = viewerLayoutForType(kViewerGcc);
     const ViewerButtonSpec* btnA = findButton(gcc, ui::kIconGcA);
@@ -219,7 +219,7 @@ TEST(wave3_viz, input_viewer_pressed_idle_sticks_triggers_and_ai_pad)
     CHECK_EQ(0, strcmp(tag, "CPU"));
 }
 
-TEST(wave3_viz, input_viewer_actions_mode_normalizes_remapped_controls)
+TEST(display_viz, input_viewer_actions_mode_normalizes_remapped_controls)
 {
     display::ViewerPad raw, out;
 
@@ -312,7 +312,7 @@ TEST(wave3_viz, input_viewer_actions_mode_normalizes_remapped_controls)
 
 // ---- Tool 2: P+-Native Hitbox Color Modes ---------------------------------
 
-TEST(wave3_viz, hitbox_color_property_classifier_and_pplus_meteor_window)
+TEST(display_viz, hitbox_color_property_classifier_and_pplus_meteor_window)
 {
     // Flags word (+0x38): m_soundLevel = (w >> 30) & 3; m_setOffKind = (w >> 23) & 3; m_isShieldable = (w >> 21) & 1.
     const u32 kClangShieldable = (3u << 23) | (1u << 21);
@@ -377,7 +377,7 @@ TEST(wave3_viz, hitbox_color_property_classifier_and_pplus_meteor_window)
     CHECK_EQ(static_cast<u32>(kHitboxColorGrab), hitboxPropertyColor(kHitPropGrab));
 }
 
-TEST(wave3_viz, hitbox_color_priority_palette_distinct_ids)
+TEST(display_viz, hitbox_color_priority_palette_distinct_ids)
 {
     u32 cols[8];
     for (int id = 0; id < 8; id++)
@@ -400,7 +400,7 @@ TEST(wave3_viz, hitbox_color_priority_palette_distinct_ids)
 
 // ---- Tool 3: DI Guides, Quantization & Physics-Window Lifetime ------------
 
-TEST(wave3_viz, di_guide_math_quantization_and_lifetime)
+TEST(display_viz, di_guide_math_quantization_and_lifetime)
 {
     // 1. Survival DI is perpendicular to launch and rotates upward/inward.
     DiVectorResult survR = resolveSurvivalDi(3.0f, 1.0f, 0.0f, 0.0f, 1.0f);
@@ -477,7 +477,7 @@ TEST(wave3_viz, di_guide_math_quantization_and_lifetime)
 
 // ---- Layout: 0-Overlap & 5% CRT Safe Area in 16:9 AND 4:3 -----------------
 
-TEST(wave3_viz, hud_layout_zero_overlap_and_safe_area_16_9_and_4_3)
+TEST(display_viz, hud_layout_zero_overlap_and_safe_area_16_9_and_4_3)
 {
     using namespace ui::layout;
     for (int a = 0; a < 2; a++)
@@ -549,12 +549,12 @@ TEST(wave3_viz, hud_layout_zero_overlap_and_safe_area_16_9_and_4_3)
 
 // ---- SD Backward-Compatible Migration & Persistence -----------------------
 
-TEST(wave3_viz, sd_storage_migration_from_pre_wave3_display_area_and_round_trip)
+TEST(display_viz, sd_storage_migration_from_legacy_display_area_and_round_trip)
 {
     host::card::reset();
     bootStorage();
 
-    // Save non-default Wave 3 values and verify round-trip persistence across reboot.
+    // Save non-default display overlay values and verify round-trip persistence across reboot.
     main::Settings& s = main::settings();
     s.display.hitboxes = 3;
     s.display.grabVisualizer = 1;
@@ -571,7 +571,7 @@ TEST(wave3_viz, sd_storage_migration_from_pre_wave3_display_area_and_round_trip)
     CHECK_EQ(static_cast<int>(main::kHitboxColorProperty), main::settings().display.hitboxColorMode);
     CHECK_EQ(static_cast<int>(main::kDiGuideSurvival), main::settings().display.diVectorMode);
 
-    // Simulate a pre-Wave-3 SD file where kAreaDisplay had used == 12 (before the 3 new bytes).
+    // Simulate a legacy v2 SD file where kAreaDisplay had used == 12 (before the 3 new bytes).
     const char* name = host::card::has("settings-b.bin") ? "settings-b.bin" : "settings-a.bin";
     REQUIRE(host::card::has(name));
     u8* file = host::card::data(name);
@@ -592,7 +592,7 @@ TEST(wave3_viz, sd_storage_migration_from_pre_wave3_display_area_and_round_trip)
     dispEntry->used = 12;
     resealFile(name);
 
-    // Rebooting with the pre-Wave-3 kAreaDisplay (used == 12) defaults the 3 new fields to (0, 0, 0)
+    // Rebooting with the legacy kAreaDisplay (used == 12) defaults the 3 new fields to (0, 0, 0)
     // while keeping session-only hitboxes/grabVisualizer at 0.
     bootStorage();
     CHECK_EQ(0, main::settings().display.hitboxes);
@@ -1273,7 +1273,7 @@ TEST(timing_meter, osd_menu_row_and_description)
     REQUIRE(desc != NULL && desc[0] != '\0');
 }
 
-TEST(wave3_viz, di_guides_deduped_arrows_study_gate_and_state_colors)
+TEST(display_viz, di_guides_deduped_arrows_study_gate_and_state_colors)
 {
     // 1. Survival vs Max Combo DI perpendicular opposite invariant.
     extra::DiVectorResult surv = extra::resolveSurvivalDi(2.0f, 1.5f, 10.0f, 0.0f, 1.0f);
@@ -1525,7 +1525,7 @@ static double cvdDeltaE(gfx::Rgba c1, gfx::Rgba c2, u8 cbMode)
     return sqrt(dl * dl + da * da + db * db);
 }
 
-TEST(wave3_viz, state_colors_colorblind_perceptual_distance_audit)
+TEST(display_viz, state_colors_colorblind_perceptual_distance_audit)
 {
     for (u8 m = 0; m < main::kColorblindCount; m++)
     {

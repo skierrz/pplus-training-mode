@@ -553,7 +553,7 @@ TEST(reversals_tech, sd_migration_from_46_byte_cpu_options_and_round_trip)
     CHECK_EQ(1, static_cast<int>(main::settings().cpu.options.techTrackerOsd));
     storage::detach();
 
-    // Simulate pre-Wave-3 46-byte CpuOptions SD file (kAreaCpu.used == 49).
+    // Simulate legacy 46-byte CpuOptions SD file (kAreaCpu.used == 49).
     const char* file = host::card::has("settings-b.bin") ? "settings-b.bin" : "settings-a.bin";
     REQUIRE(host::card::has(file));
     u8* raw = host::card::data(file);
