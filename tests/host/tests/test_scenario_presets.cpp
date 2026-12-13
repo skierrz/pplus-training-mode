@@ -923,8 +923,8 @@ TEST(scenario_presets, saved_view_projects_snapshot_and_prevents_preset_leak_to_
     CHECK_EQ(seqAfterBaseline,
              reinterpret_cast<storage::FileHeader*>(host::card::data("settings-a.bin"))->sequence);
 
-    // Edit an unrelated user setting while preset is still active and close menu.
-    s.general.moveStaling = 0;
+    // Edit an unrelated persisted user setting while preset is still active and close menu.
+    s.general.diDisplay = 1;
     storage::settingsMenuClosed();
     pumpStorageFrames();
     REQUIRE(host::card::has("settings-b.bin"));
@@ -935,7 +935,7 @@ TEST(scenario_presets, saved_view_projects_snapshot_and_prevents_preset_leak_to_
     bootStorage();
     const main::Settings& reloaded = main::settings();
     CHECK_EQ(0, reloaded.general.cameraMode); // cameraMode is session-only
-    CHECK_EQ(0, reloaded.general.moveStaling);
+    CHECK_EQ(1, reloaded.general.diDisplay);
     CHECK_EQ(cpu::kBehaviorCrouch, reloaded.cpu.options.behavior);
     CHECK_EQ(cpu::kTdiOutwards, reloaded.cpu.options.tdi);
     CHECK_EQ(cpu::kTechInPlace, reloaded.cpu.options.tech);

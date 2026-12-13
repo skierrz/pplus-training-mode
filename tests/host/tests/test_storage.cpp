@@ -114,15 +114,21 @@ namespace {
     // fields it does not.
     void choose(Settings& s)
     {
-        s.general.ledgeHud = 0;
+        s.general.ledgeHud = 1;
         s.general.ledgeMaxFrames = 48;
         s.general.cameraMode = 1;
+        s.general.moveStaling = 0;
         s.general.diDisplay = 1;
+        s.general.playerInfiniteShields = cpu::kShieldsOn;
         s.controls.advanceButton = main::kAdvanceX;
         s.controls.advanceDelay = 12;
         s.controls.dpadDown = main::kDownFrameAdvance;
         s.display.hitboxes = 2;
+        s.display.envCollision = 1;
+        s.display.heatmap = 1;
         s.display.grabVisualizer = 1;
+        s.display.inputViewer = 1;
+        s.display.psaInspector = 1;
         s.info[0].size = main::kInfoLarge;
         s.info[1].rows[3] = 2;
         s.osd.wavedash = 0;
@@ -136,8 +142,12 @@ namespace {
         s.techInvis.delay = 4;
         s.characterRng.peachTurnip = main::kTurnipStitchFace;
         s.characterRng.peachSmash = main::kSmashFryingPan;
+        s.stageOptions.hazards = main::kStageHazardOff;
+        s.stageOptions.ledgeGrabBox = 1;
         s.fighterMechanics.samusBeam = main::kBeamIce;
         s.fighterMechanics.mewtwoHover = main::kMechAlways;
+        s.inputViewerOpts.threatRange = 1;
+        s.inputViewerOpts.threatTrigger = 1;
         s.cpu.options.recovery = cpu::kRecoveryGame;
         s.cpu.options.shieldTiming = cpu::kShieldTimingFirstGap;
         s.cpu.options.ledgeOption = cpu::kLedgeRoll;
@@ -167,26 +177,42 @@ namespace {
     {
         Settings e = chosen;
         e.general.playerPercent = defaults.general.playerPercent;
-        e.general.cameraMode = defaults.general.cameraMode;
-        e.cpu.options.intangible = defaults.cpu.options.intangible;
         e.general.lockPlayerPercent = defaults.general.lockPlayerPercent;
         e.general.frameAdvance = defaults.general.frameAdvance;
+        e.general.ledgeHud = defaults.general.ledgeHud;
+        e.general.cameraMode = defaults.general.cameraMode;
         e.general.gameSpeed = defaults.general.gameSpeed;
+        e.general.moveStaling = defaults.general.moveStaling;
+        e.general.playerInfiniteShields = defaults.general.playerInfiniteShields;
         e.display.debugOverlay = defaults.display.debugOverlay;
         e.display.hud = defaults.display.hud;
+        e.display.hitboxes = defaults.display.hitboxes;
         e.display.models = defaults.display.models;
+        e.display.envCollision = defaults.display.envCollision;
         e.display.stageModel = defaults.display.stageModel;
         e.display.effects = defaults.display.effects;
+        e.display.heatmap = defaults.display.heatmap;
+        e.display.heatmapBounds = defaults.display.heatmapBounds;
+        e.display.heatmapOpacity = defaults.display.heatmapOpacity;
+        e.display.heatmapColorFrames = defaults.display.heatmapColorFrames;
+        e.display.grabVisualizer = defaults.display.grabVisualizer;
+        e.display.psaInspector = defaults.display.psaInspector;
+        memcpy(e.info, defaults.info, sizeof(e.info));
         e.cpu.percent = defaults.cpu.percent;
         e.cpu.lockPercent = defaults.cpu.lockPercent;
         e.cpu.options.control = defaults.cpu.options.control;
+        e.cpu.options.intangible = defaults.cpu.options.intangible;
         e.comboTrainer.enabled = defaults.comboTrainer.enabled;
-        u32 from = offsetof(main::RecordingSettings, hmnMode);
+        u32 from = offsetof(main::RecordingSettings, randomPercent);
         u32 to = offsetof(main::RecordingSettings, respawnAutoDrop);
         memcpy(reinterpret_cast<u8*>(&e.recording) + from, reinterpret_cast<const u8*>(&defaults.recording) + from,
                to - from);
+        e.techInvis = defaults.techInvis;
         e.characterRng = defaults.characterRng;
+        e.stageOptions = defaults.stageOptions;
         e.fighterMechanics = defaults.fighterMechanics;
+        e.inputViewerOpts.threatRange = defaults.inputViewerOpts.threatRange;
+        e.inputViewerOpts.threatTrigger = defaults.inputViewerOpts.threatTrigger;
         e.fighterKits = defaults.fighterKits;
         return e;
     }
@@ -418,12 +444,12 @@ TEST(settings_file, a_newer_format_is_not_used_and_not_overwritten)
     CHECK_SETTINGS(defaults, main::settings());
     int writes = host::card::writes();
     host::log::clear();
-    main::settings().general.ledgeHud = 0;
+    main::settings().general.diDisplay = 1;
     closeMenu();
     CHECK_EQ(writes, host::card::writes());
     CHECK(!host::card::has(kFileB));
     CHECK(memcmp(newer, host::card::data(kFileA), size) == 0);
-    CHECK_EQ(0, main::settings().general.ledgeHud);
+    CHECK_EQ(1, main::settings().general.diDisplay);
     CHECK(!host::log::contains("storage: notice: Lab settings are from a newer version"));
     // Even Reset Lab Settings must not write while a newer format is on the card.
     storage::settingsReset();
@@ -445,7 +471,7 @@ TEST(settings_file, a_newer_format_is_not_used_and_not_overwritten)
     CHECK_LOG("storage: notice: Lab settings are from a newer version: not used");
     CHECK_SETTINGS(defaults, main::settings());
     writes = host::card::writes();
-    main::settings().general.ledgeHud = 0;
+    main::settings().general.diDisplay = 1;
     closeMenu();
     CHECK_EQ(writes, host::card::writes());
     CHECK(memcmp(older, host::card::data(kFileA), size) == 0);
@@ -561,7 +587,7 @@ TEST(settings_file, layout_1_auto_upgrades_to_v2_defaults_and_newer_layout_is_re
     CHECK_LOG("storage: notice: Lab settings are from a newer version: not used");
     CHECK_SETTINGS(defaults, main::settings());
     writesBefore = host::card::writes();
-    main::settings().general.ledgeHud = 0;
+    main::settings().general.diDisplay = 1;
     closeMenu();
     CHECK_EQ(writesBefore, host::card::writes());
     storage::detach();
@@ -618,10 +644,10 @@ TEST(settings_file, v1_to_v2_upgrade_modal_three_choices_and_input_flow)
         }
         u32 room = (static_cast<u32>(dstEntries[i].used) + 3u) & ~3u;
         memcpy(v1Raw + at, orig + origEntries[i].offset, dstEntries[i].used);
-        // Inject an out-of-range byte in Display (hitboxes = 99) to verify sanitization.
+        // Inject an out-of-range byte in Display (inputViewer = 99) to verify sanitization.
         if (dstEntries[i].id == storage::kAreaDisplay)
         {
-            v1Raw[at + offsetof(main::DisplaySettings, hitboxes)] = 99;
+            v1Raw[at + offsetof(main::DisplaySettings, inputViewer)] = 99;
         }
         at += room;
     }
@@ -669,8 +695,8 @@ TEST(settings_file, v1_to_v2_upgrade_modal_three_choices_and_input_flow)
     CHECK_EQ(static_cast<int>(chosen.controls.advanceButton),
              static_cast<int>(main::settings().controls.advanceButton));
     CHECK_EQ(static_cast<int>(chosen.osd.wavedash), static_cast<int>(main::settings().osd.wavedash));
-    // Display had out-of-range hitboxes=99 -> clamped to max valid value (3)!
-    CHECK_EQ(3, static_cast<int>(main::settings().display.hitboxes));
+    // Display had out-of-range inputViewer=99 -> clamped to max valid value (3)!
+    CHECK_EQ(3, static_cast<int>(main::settings().display.inputViewer));
     // Clean v2 file written to slot B with obsolete area 60 trimmed (19 areas, not 20).
     REQUIRE(host::card::has(kFileB));
     storage::SettingsHead* savedHead =
@@ -696,7 +722,7 @@ TEST(settings_file, v1_to_v2_upgrade_modal_three_choices_and_input_flow)
              static_cast<int>(main::settings().comboTrainer.resetTarget));
     CHECK_EQ(static_cast<int>(chosen.controls.advanceButton),
              static_cast<int>(main::settings().controls.advanceButton));
-    CHECK_EQ(3, static_cast<int>(main::settings().display.hitboxes));
+    CHECK_EQ(3, static_cast<int>(main::settings().display.inputViewer));
     REQUIRE(host::card::has(kFileB));
     savedHead = reinterpret_cast<storage::SettingsHead*>(host::card::data(kFileB) + sizeof(storage::FileHeader));
     CHECK_EQ(2, static_cast<int>(savedHead->layout));
@@ -899,8 +925,8 @@ TEST(settings_file, controls_area_drill_sfx_silent_upgrade_and_heap0_specs)
     storage::detach();
 }
 
-// An older settings file whose General area ends before playerInfiniteShields
-// keeps the default On Until Hit (1), while Off (0) and On (2) round-trip.
+// playerInfiniteShields is session-only (always boots at On Until Hit = 1),
+// including when loading older General areas truncated before it.
 TEST(settings_file, general_area_without_player_infinite_shields_defaults_to_until_hit)
 {
     CHECK_EQ(2, static_cast<int>(main::kSettingsVersion));
@@ -909,19 +935,14 @@ TEST(settings_file, general_area_without_player_infinite_shields_defaults_to_unt
     saveChosen(defaults, chosen);
     CHECK_EQ(static_cast<int>(cpu::kShieldsUntilHit), static_cast<int>(defaults.general.playerInfiniteShields));
 
-    // Round-trip Until Hit (1).
-    main::settings().general.playerInfiniteShields = cpu::kShieldsUntilHit;
+    // Changing playerInfiniteShields to On (2) stays in RAM for the session,
+    // writes 0 in the SD file, and boots back to Until Hit (1).
+    main::settings().general.playerInfiniteShields = cpu::kShieldsOn;
+    main::settings().general.ledgeMaxFrames = 52;
     closeMenu();
     storage::detach();
     boot();
     CHECK_EQ(static_cast<int>(cpu::kShieldsUntilHit), static_cast<int>(main::settings().general.playerInfiniteShields));
-
-    // Round-trip On (2).
-    main::settings().general.playerInfiniteShields = cpu::kShieldsOn;
-    closeMenu();
-    storage::detach();
-    boot();
-    CHECK_EQ(static_cast<int>(cpu::kShieldsOn), static_cast<int>(main::settings().general.playerInfiniteShields));
     storage::detach();
 
     // Truncate kAreaGeneral.used to before playerInfiniteShields (12 bytes):
@@ -989,7 +1010,7 @@ TEST(settings_file, general_area_15_bytes_upgrades_silently_with_combo_counter_d
     CHECK_EQ(static_cast<int>(chosen.general.ledgeMaxFrames),
              static_cast<int>(main::settings().general.ledgeMaxFrames));
     CHECK_EQ(static_cast<int>(chosen.general.diDisplay), static_cast<int>(main::settings().general.diDisplay));
-    CHECK_EQ(static_cast<int>(cpu::kShieldsOn), static_cast<int>(main::settings().general.playerInfiniteShields));
+    CHECK_EQ(static_cast<int>(cpu::kShieldsUntilHit), static_cast<int>(main::settings().general.playerInfiniteShields));
     CHECK_EQ(static_cast<int>(main::kActionLogP1), static_cast<int>(main::settings().general.actionLog));
     storage::detach();
 
@@ -1481,7 +1502,8 @@ TEST(settings_file, quick_setup_partial_file_1_to_3_areas_only)
     u8* block = boot();
     CHECK(!storage::noticeActive());
     CHECK_EQ(1, static_cast<int>(storage::blockState(block)->force));
-    CHECK_EQ(static_cast<int>(chosen.display.hitboxes), static_cast<int>(main::settings().display.hitboxes));
+    CHECK_EQ(static_cast<int>(chosen.display.inputViewer), static_cast<int>(main::settings().display.inputViewer));
+    CHECK_EQ(0, static_cast<int>(main::settings().display.hitboxes));
     CHECK_EQ(static_cast<int>(chosen.osd.wavedash), static_cast<int>(main::settings().osd.wavedash));
     storage::detach();
 
@@ -1511,7 +1533,7 @@ TEST(settings_file, quick_setup_partial_file_1_to_3_areas_only)
 TEST(settings_file, a_locked_or_full_card)
 {
     boot();
-    main::settings().general.ledgeHud = 1;
+    main::settings().general.diDisplay = 1;
     host::card::setLocked(true);
     closeMenu();
     CHECK_LOG("storage: notice: Lab settings not saved: the file could not be written");
@@ -1537,7 +1559,7 @@ TEST(settings_file, a_locked_or_full_card)
     host::card::setFull(false);
     boot();
     CHECK_LOG("storage: settings files: a done (1), b the file is damaged (0)");
-    CHECK_EQ(1, main::settings().general.ledgeHud);
+    CHECK_EQ(1, main::settings().general.diDisplay);
     CHECK(main::settings().general.ledgeMaxFrames != 40);
     storage::detach();
 }
@@ -1546,7 +1568,7 @@ TEST(settings_file, a_slow_card_and_a_second_close_while_writing)
 {
     boot();
     host::card::setDelay(3);
-    main::settings().general.ledgeHud = 1;
+    main::settings().general.diDisplay = 1;
     storage::settingsMenuClosed();
     frames(2);
     CHECK_EQ(0, host::card::fileCount()); // the folder request is still running
@@ -1570,7 +1592,7 @@ TEST(settings_file, detach_finishes_a_save)
 {
     boot();
     host::card::setDelay(5);
-    main::settings().general.ledgeHud = 1;
+    main::settings().general.diDisplay = 1;
     storage::settingsMenuClosed();
     frames(1);
     storage::detach();
@@ -3109,7 +3131,7 @@ TEST(settings_file, quick_setup_partial_file_boots_silently_without_notice)
     CHECK_LOG("3 areas, 0 with new fields");
     CHECK_EQ(1, static_cast<int>(main::settings().general.actionLog));
     CHECK_EQ(1, static_cast<int>(main::settings().display.inputViewer));
-    CHECK_EQ(3, static_cast<int>(main::settings().display.hitboxes));
+    CHECK_EQ(0, static_cast<int>(main::settings().display.hitboxes)); // session-only: stays Off on boot
     CHECK_EQ(2, static_cast<int>(main::settings().osd.timingMeter));
     CHECK_EQ(static_cast<int>(main::kAdvanceL), static_cast<int>(main::settings().controls.advanceButton));
     storage::detach();
@@ -3362,7 +3384,7 @@ TEST(settings_file, oversized_newer_format_preserves_sequence_and_never_clobbers
     CHECK_EQ(1, static_cast<int>(storage::blockState(block)->newerOnCard));
     CHECK_SETTINGS(defaults, main::settings());
     int writes = host::card::writes();
-    main::settings().general.ledgeHud = 0;
+    main::settings().general.diDisplay = 1;
     closeMenu();
     storage::settingsReset();
     closeMenu();
@@ -3387,7 +3409,7 @@ TEST(settings_file, oversized_newer_format_preserves_sequence_and_never_clobbers
     CHECK_EQ(1, static_cast<int>(storage::blockState(block)->newerOnCard));
     CHECK_SETTINGS(defaults, main::settings());
     writes = host::card::writes();
-    main::settings().general.ledgeHud = 0;
+    main::settings().general.diDisplay = 1;
     closeMenu();
     CHECK_EQ(writes, host::card::writes());
     CHECK(memcmp(older, host::card::data(kFileA), origSize) == 0);
@@ -3626,7 +3648,7 @@ TEST(settings_file, detach_flushes_pending_second_save_and_handles_timeout)
     // 1. In-flight kFolder + rapid edit (s_again) + immediate detach().
     boot();
     host::card::setDelay(5);
-    main::settings().general.ledgeHud = 1;
+    main::settings().general.diDisplay = 1;
     storage::settingsMenuClosed(); // starts kFolder for save 1
     frames(1);                     // still in kFolder
     CHECK_EQ(0, host::card::fileCount());
@@ -3643,7 +3665,7 @@ TEST(settings_file, detach_flushes_pending_second_save_and_handles_timeout)
 
     host::card::setDelay(0);
     boot();
-    CHECK_EQ(1, static_cast<int>(main::settings().general.ledgeHud));
+    CHECK_EQ(1, static_cast<int>(main::settings().general.diDisplay));
     CHECK_EQ(40, static_cast<int>(main::settings().general.ledgeMaxFrames));
     storage::detach();
 
@@ -3651,12 +3673,12 @@ TEST(settings_file, detach_flushes_pending_second_save_and_handles_timeout)
     host::card::reset();
     boot();
     host::card::setDelay(3);
-    main::settings().general.ledgeHud = 1;
+    main::settings().general.diDisplay = 1;
     storage::settingsMenuClosed();
     frames(4); // folder completes on poll 4 and starts kWrite
     CHECK_EQ(1, host::card::writes());
     CHECK_EQ(0, host::card::fileCount());
-    main::settings().general.moveStaling = 0;
+    main::settings().general.ledgePanel = 0;
     storage::settingsMenuClosed(); // queues s_again while in kWrite
     storage::detach();
     REQUIRE(host::card::has(kFileA) && host::card::has(kFileB));
@@ -3665,15 +3687,15 @@ TEST(settings_file, detach_flushes_pending_second_save_and_handles_timeout)
 
     host::card::setDelay(0);
     boot();
-    CHECK_EQ(1, static_cast<int>(main::settings().general.ledgeHud));
-    CHECK_EQ(0, static_cast<int>(main::settings().general.moveStaling));
+    CHECK_EQ(1, static_cast<int>(main::settings().general.diDisplay));
+    CHECK_EQ(0, static_cast<int>(main::settings().general.ledgePanel));
     storage::detach();
 
     // 3. Second close with no effective change after save 1 skips redundant write.
     host::card::reset();
     boot();
     host::card::setDelay(5);
-    main::settings().general.ledgeHud = 1;
+    main::settings().general.diDisplay = 1;
     storage::settingsMenuClosed();
     frames(1);
     storage::settingsMenuClosed(); // queues s_again with identical settings
@@ -3687,7 +3709,7 @@ TEST(settings_file, detach_flushes_pending_second_save_and_handles_timeout)
     host::card::reset();
     u8* block = boot();
     host::card::setDelay(3001); // kWaitMs (3000) polls 3001 times -> kBusy with 0 polls left
-    main::settings().general.ledgeHud = 1;
+    main::settings().general.diDisplay = 1;
     storage::settingsMenuClosed(); // starts kFolder
     main::settings().general.ledgeMaxFrames = 42;
     storage::settingsMenuClosed(); // queues s_again
@@ -3712,7 +3734,7 @@ TEST(settings_file, detach_flushes_pending_second_save_and_handles_timeout)
     host::card::reset();
     block = boot();
     host::card::setDelay(3001);
-    main::settings().general.ledgeHud = 1;
+    main::settings().general.diDisplay = 1;
     storage::settingsMenuClosed(); // starts kFolder
     storage::detach();             // times out -> s_jobStale = true, 0 polls left on folder job
     host::card::setDelay(0);
@@ -3725,7 +3747,7 @@ TEST(settings_file, detach_flushes_pending_second_save_and_handles_timeout)
     REQUIRE(host::card::has(kFileA));
     CHECK_EQ(1u, header(kFileA)->sequence);
     boot();
-    CHECK_EQ(1, static_cast<int>(main::settings().general.ledgeHud));
+    CHECK_EQ(1, static_cast<int>(main::settings().general.diDisplay));
     CHECK_EQ(46, static_cast<int>(main::settings().general.ledgeMaxFrames));
     storage::detach();
 }
@@ -3776,8 +3798,8 @@ TEST(storage_fuzz, hostile_sd_fuzz_settings_bests_quick_and_recording)
 
         boot();
         CHECK_EQ(1, static_cast<int>(main::settings().general.moveStaling));
-        // Mutating a setting after corrupt/truncated boot must cleanly re-save!
-        main::settings().general.moveStaling = 0;
+        // Mutating a persisted setting after corrupt/truncated boot must cleanly re-save!
+        main::settings().general.diDisplay = 1;
         storage::settingsMenuClosed();
         frames(8);
         storage::detach();
@@ -3893,7 +3915,7 @@ TEST(storage_fuzz, hostile_sd_fuzz_settings_bests_quick_and_recording)
     host::card::put(kFileA, bigV99, kBigV99);
     boot();
     int writesBefore = host::card::writes();
-    main::settings().general.moveStaling = 0;
+    main::settings().general.diDisplay = 1;
     storage::settingsMenuClosed();
     frames(8);
     storage::detach();
@@ -4337,8 +4359,8 @@ TEST(settings_file, pre3_layout1_upgrade_contract_all_three_choices)
     storage::settingsUpgradeApply(storage::kUpgradeKeepMine);
     frames();
     CHECK_EQ(1, static_cast<int>(main::settings().general.diDisplay));
-    CHECK_EQ(2, static_cast<int>(main::settings().general.playerInfiniteShields));
-    CHECK_EQ(1, static_cast<int>(main::settings().display.hitboxes));
+    CHECK_EQ(static_cast<int>(cpu::kShieldsUntilHit), static_cast<int>(main::settings().general.playerInfiniteShields));
+    CHECK_EQ(0, static_cast<int>(main::settings().display.hitboxes));
     CHECK_EQ(static_cast<int>(main::kDiGuideOff), static_cast<int>(main::settings().display.diVectorMode));
     CHECK_EQ(2, static_cast<int>(main::settings().osd.position));
     CHECK_EQ(1, static_cast<int>(main::settings().osd.wavedash));
@@ -4648,4 +4670,95 @@ TEST(settings_file, pre_wave1a_v2_silent_enum_migration)
         CHECK_EQ(0, static_cast<int>(main::settings().inputViewerOpts.threatRange));
         storage::detach();
     }
+}
+
+// Golden-rule SD persistence split (zero SD format bump): session-only debug,
+// stage/rule overrides, hitboxes, threat range, tech invis, and recording
+// random percent never trigger writes on their own and always boot to vanilla
+// defaults, while personal-rig preferences round-trip cleanly.
+TEST(settings_file, golden_rule_session_only_split_preserves_rig_and_resets_session)
+{
+    host::card::reset();
+    boot();
+    Settings defaults = main::settings();
+
+    // Mutating ONLY session-only fields must write nothing on menu close.
+    Settings& s = main::settings();
+    s.general.ledgeHud = 1;
+    s.general.moveStaling = 0;
+    s.general.playerInfiniteShields = cpu::kShieldsOn;
+    s.display.hitboxes = 3;
+    s.display.envCollision = 1;
+    s.display.heatmap = 3;
+    s.display.heatmapBounds = 1;
+    s.display.heatmapOpacity = 80;
+    s.display.heatmapColorFrames = 12;
+    s.display.grabVisualizer = 3;
+    s.display.psaInspector = main::kPsaP1;
+    s.info[0].preset = 1;
+    s.info[1].size = main::kInfoLarge;
+    s.recording.randomPercent[0] = 35;
+    s.recording.randomPercent[1] = 50;
+    s.techInvis.mode = main::kTechInvisAll;
+    s.techInvis.delay = 6;
+    s.stageOptions.hazards = main::kStageHazardOff;
+    s.stageOptions.platformMode = 1;
+    s.stageOptions.ledgeGrabBox = 3;
+    s.inputViewerOpts.threatRange = 3;
+    s.inputViewerOpts.threatTrigger = main::kThreatTrigLedgeTrap;
+    closeMenu();
+    CHECK_EQ(0, host::card::writes());
+
+    // Now also flip personal-rig fields so the save flushes cleanly.
+    s.general.diDisplay = 1;
+    s.general.actionLog = main::kActionLogP1;
+    s.general.comboCounter = main::kComboCounterString;
+    s.controls.snapbackFilter = 1;
+    s.display.inputViewer = 1;
+    s.osd.timingMeter = main::kTimingMeterLCancel;
+    s.osd.movementFx = main::kMovementFxWavedash;
+    s.osd.colorblindMode = main::kColorblindDeuteran;
+    s.recording.respawnAutoDrop = 1;
+    s.recording.savestateRng = main::kSavestateRngFresh;
+    s.inputViewerOpts.moveFrameData = main::kStudyFrameAdv;
+    s.inputViewerOpts.hitboxArrows = main::kStudyFrameAdv;
+    s.inputViewerOpts.fighterTechOverlay = 1;
+    closeMenu();
+    CHECK_EQ(1, host::card::writes());
+    storage::detach();
+
+    // Reboot: personal rig persists, every session-only field boots vanilla!
+    boot();
+    const Settings& after = main::settings();
+    CHECK_EQ(1, static_cast<int>(after.general.diDisplay));
+    CHECK_EQ(static_cast<int>(main::kActionLogP1), static_cast<int>(after.general.actionLog));
+    CHECK_EQ(static_cast<int>(main::kComboCounterString), static_cast<int>(after.general.comboCounter));
+    CHECK_EQ(1, static_cast<int>(after.controls.snapbackFilter));
+    CHECK_EQ(1, static_cast<int>(after.display.inputViewer));
+    CHECK_EQ(static_cast<int>(main::kTimingMeterLCancel), static_cast<int>(after.osd.timingMeter));
+    CHECK_EQ(static_cast<int>(main::kMovementFxWavedash), static_cast<int>(after.osd.movementFx));
+    CHECK_EQ(static_cast<int>(main::kColorblindDeuteran), static_cast<int>(after.osd.colorblindMode));
+    CHECK_EQ(1, static_cast<int>(after.recording.respawnAutoDrop));
+    CHECK_EQ(static_cast<int>(main::kSavestateRngFresh), static_cast<int>(after.recording.savestateRng));
+    CHECK_EQ(static_cast<int>(main::kStudyFrameAdv), static_cast<int>(after.inputViewerOpts.moveFrameData));
+    CHECK_EQ(static_cast<int>(main::kStudyFrameAdv), static_cast<int>(after.inputViewerOpts.hitboxArrows));
+    CHECK_EQ(1, static_cast<int>(after.inputViewerOpts.fighterTechOverlay));
+
+    CHECK_EQ(static_cast<int>(defaults.general.ledgeHud), static_cast<int>(after.general.ledgeHud));
+    CHECK_EQ(static_cast<int>(defaults.general.moveStaling), static_cast<int>(after.general.moveStaling));
+    CHECK_EQ(static_cast<int>(defaults.general.playerInfiniteShields),
+             static_cast<int>(after.general.playerInfiniteShields));
+    CHECK_EQ(0, static_cast<int>(after.display.hitboxes));
+    CHECK_EQ(0, static_cast<int>(after.display.envCollision));
+    CHECK_EQ(0, static_cast<int>(after.display.heatmap));
+    CHECK_EQ(0, static_cast<int>(after.display.grabVisualizer));
+    CHECK_EQ(0, static_cast<int>(after.display.psaInspector));
+    CHECK(memcmp(defaults.info, after.info, sizeof(after.info)) == 0);
+    CHECK_EQ(0, static_cast<int>(after.recording.randomPercent[0]));
+    CHECK_EQ(0, static_cast<int>(after.recording.randomPercent[1]));
+    CHECK(memcmp(&defaults.techInvis, &after.techInvis, sizeof(after.techInvis)) == 0);
+    CHECK(memcmp(&defaults.stageOptions, &after.stageOptions, sizeof(after.stageOptions)) == 0);
+    CHECK_EQ(0, static_cast<int>(after.inputViewerOpts.threatRange));
+    CHECK_EQ(0, static_cast<int>(after.inputViewerOpts.threatTrigger));
+    storage::detach();
 }

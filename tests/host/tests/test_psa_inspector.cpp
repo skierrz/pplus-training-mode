@@ -271,18 +271,21 @@ TEST(psa_inspector, sd_storage_round_trip_clamping_and_migration)
     bootStorage();
     CHECK_EQ(static_cast<int>(main::kPsaOff), main::settings().display.psaInspector);
 
-    // Round-trip P1 and CPU across reboot.
+    // PSA Inspector is Track-2 session-only: stays off across reboots without triggering writes.
     main::settings().display.psaInspector = main::kPsaP1;
     storage::settingsMenuClosed();
     pumpStorage();
     bootStorage();
-    CHECK_EQ(static_cast<int>(main::kPsaP1), main::settings().display.psaInspector);
+    CHECK_EQ(static_cast<int>(main::kPsaOff), main::settings().display.psaInspector);
 
+    // Save a persisted Display pref alongside psaInspector = CPU, then confirm reboot resets psaInspector to Off.
+    main::settings().display.inputViewer = 1;
     main::settings().display.psaInspector = main::kPsaCpu;
     storage::settingsMenuClosed();
     pumpStorage();
     bootStorage();
-    CHECK_EQ(static_cast<int>(main::kPsaCpu), main::settings().display.psaInspector);
+    CHECK_EQ(1, main::settings().display.inputViewer);
+    CHECK_EQ(static_cast<int>(main::kPsaOff), main::settings().display.psaInspector);
 
     // Simulate pre-PSA SD file where kAreaDisplay had used == 15: migrates psaInspector to 0 (Off).
     const char* name = host::card::has("settings-b.bin") ? "settings-b.bin" : "settings-a.bin";
