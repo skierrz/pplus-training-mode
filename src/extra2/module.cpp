@@ -591,6 +591,12 @@ namespace extra2 {
         {
             comboTrainerRepositionCpu();
         }
+#if TM_E2_HAS_LAB
+        else if (call == main::kScenarioSettingsReset)
+        {
+            waveBLabDiscardMechIso();
+        }
+#endif
     }
 #endif
 

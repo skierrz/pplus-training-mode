@@ -122,5 +122,27 @@ namespace game {
             words[i] &= keep;
         }
     }
+
+    bool quickExitChordHeld(u32 controllerType, u32 held)
+    {
+        static const u32 kMasks[4] = {
+            kPadL | kPadR | kPadA | kPadStart,
+            kPadL | kPadR | kPadA | kPadStart,
+            kPadWiiB | kPadWii1 | kPadWii2 | kPadStart,
+            kPadNunchukC | kPadZ | kPadA | kPadStart
+        };
+        if (controllerType == kPadTypeClassic && (held & kPadClassicPlus) != 0u)
+        {
+            held |= kPadStart;
+        }
+        u32 mask = kMasks[controllerType < 4u ? controllerType : 0u];
+        return (held & mask) == mask;
+    }
+
+    bool quickExitChordTriggered(u32 controllerType, u32 held, u32 pressed)
+    {
+        return pressed != 0u && quickExitChordHeld(controllerType, held)
+               && !quickExitChordHeld(controllerType, held & ~pressed);
+    }
 }
 }

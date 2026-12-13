@@ -53,6 +53,7 @@ namespace extra {
     void waveBLabWarmupStartPreset(u8 presetId);
     void waveBLabWarmupSkipStage();
     void waveBLabWarmupStop();
+    void waveBLabDiscardMechIso();
     void waveBLabNotifyTechRep(u8 warmupEv, bool passed);
 }
 }

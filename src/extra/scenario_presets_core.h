@@ -1163,6 +1163,8 @@ namespace extra {
     bool snapTechCustomAnchor(const StageGeometry& geom, float rawX, float rawY, float& outX, float& outY);
     bool captureEdgeguardCustomHmnSpot(const StageGeometry& geom, u8 resolvedSide, float rawX, float rawY, float rawLr,
                                        EdgeguardCustomHmnSpot& out);
+    void clampEdgeguardHmnVarianceX(const StageGeometry& geom, float hx, float hy, float dxOn,
+                                    float& outX, float& outY);
     void resolveEdgeguardHmnSpawn(const StageGeometry& geom, u8 resolvedSide, u8 variance,
                                   const EdgeguardCustomHmnSpot* custom, u32& rng, float& outX, float& outY,
                                   float& outLr);

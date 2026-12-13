@@ -587,7 +587,7 @@ namespace modeSelect {
         if (launched)
         {
             remember();
-            if (s_page != 0 || s_row != 0 || session().cardLastMode != 0u)
+            if (s_page != 0 || s_row != 0 || session().lastMode != 0u || session().cardLastMode != 0u)
             {
                 session().lastMode = drills::packLastMode(static_cast<u8>(s_page), static_cast<u8>(s_row));
                 bests::save(session());
@@ -693,6 +693,10 @@ namespace modeSelect {
         s_anim.list.hasCursor = 0;
         s_anim.list.hasScroll = 0;
         TM_LOG("drills: page %s\n", sectionName(s_page));
+        if (s_row != 0)
+        {
+            TM_LOG("drills: row %d %s\n", s_row, rowName(current()));
+        }
         sound(game::kSoundMove);
     }
 

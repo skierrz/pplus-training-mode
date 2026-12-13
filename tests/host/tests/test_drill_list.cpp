@@ -2198,13 +2198,19 @@ TEST(drill_list, last_launched_mode_persists_to_sd_b_cancel_preserves_and_tabs_r
     stepFrame(pads);
     tapDown(pads, 0, 3);
     CHECK(host::log::contains("drills: row 3 Powershield"));
+    host::log::clear();
     setPadInput(pads[0], game::kPadL);
     stepFrame(pads);
+    CHECK(host::log::contains("drills: page Scenarios"));
+    CHECK(host::log::contains("drills: row 2 Edgeguard"));
     setPadInput(pads[0], 0);
     stepFrame(pads);
-    // Flip right back to Page 2 -> still on Row 3 (Powershield) in RAM!
+    // Flip right back to Page 2 -> still on Row 3 (Powershield) in RAM and logs restored row!
+    host::log::clear();
     setPadInput(pads[0], game::kPadR);
     stepFrame(pads);
+    CHECK(host::log::contains("drills: page Tech & Arcade"));
+    CHECK(host::log::contains("drills: row 3 Powershield"));
     setPadInput(pads[0], 0);
     stepFrame(pads);
     // Launch Powershield (Page 2, Row 3) -> persists to SD!
