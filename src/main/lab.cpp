@@ -484,11 +484,10 @@ namespace lab {
         u32 up = (c.dpadUp == main::kUpNone || p == ui::pages::kPresetShieldDrop || p == ui::pages::kPresetTechchase)
                      ? kDpadUp
                      : 0;
-        bool allowDownFa = (ui::menuScope() == NULL || !ui::menuScope()->blockDpadDownFa);
-        u32 down = ((allowDownFa && c.dpadDown == main::kDownFrameAdvance) || placeCpuActive()
-                    || p == ui::pages::kPresetTechchase)
-                       ? kDpadDown
-                       : 0;
+        // Mask D-Pad Down whenever bound to a training shortcut (Place CPU or
+        // Frame Advance), even in Solo Standby or FA-blocked modes where the
+        // action is a silent no-op, so it never leaks through as Down Taunt.
+        u32 down = (c.dpadDown != main::kDownNone || p == ui::pages::kPresetTechchase) ? kDpadDown : 0;
         u32 left = (spaceOn || resetLeftPreset(p)) ? kDpadLeft : 0;
         u32 right = (spaceOn || p == ui::pages::kPresetTechchase) ? kDpadRight : 0;
         return up | down | left | right;

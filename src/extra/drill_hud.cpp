@@ -2056,7 +2056,8 @@ namespace extra {
             }
             bool claimsDpadLR = drillPracticeClaimsDpadLR()
                                 || (active && st.activeDrill >= drills::kDrillWavedash
-                                    && st.activeDrill <= drills::kDrillPowershield);
+                                    && st.activeDrill <= drills::kDrillPowershield)
+                                || (active && st.activeDrill == drills::kDrillItemTraining);
             return (topHud ? 1u : 0u) | (st.modalOpen ? 2u : 0u) | (claimsDpadLR ? 4u : 0u)
                    | (wdZone ? 8u : 0u) | (drillPracticeClaimsDpadDown() ? 16u : 0u)
                    | (drillPracticeCpuInStandby() ? 32u : 0u) | (dupSup ? 64u : 0u);
@@ -2142,7 +2143,7 @@ namespace extra {
                     }
                 }
                 else if (!st.modalOpen && liveMatch && st.activeDrill == drills::kDrillItemTraining
-                         && (pr & game::kPadDRight) != 0)
+                         && drillDpadCleanEdge(pr, held, game::kPadDRight, game::kPadDpadAll))
                 {
                     bool allowMinus = !lab::minusBoundToFrameAdvance(m);
                     if (!game::bareDpadBlockedByModifier(ct, held) && game::dpadModifierReady(ct, held, allowMinus))
@@ -2153,7 +2154,8 @@ namespace extra {
                     }
                 }
                 else if (!st.modalOpen && liveMatch && isValidSkillDrill(st.activeDrill)
-                         && st.activeDrill != drills::kDrillLedgedash && (pr & game::kPadDLeft) != 0)
+                         && st.activeDrill != drills::kDrillLedgedash
+                         && drillDpadCleanEdge(pr, held, game::kPadDLeft, game::kPadDpadAll))
                 {
                     bool allowMinus = !lab::minusBoundToFrameAdvance(m);
                     u32 modBit = game::hotkeyModifierBit(ct);

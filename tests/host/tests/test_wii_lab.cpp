@@ -78,7 +78,7 @@ namespace {
     static LabStubs s_labStubs;
 
     static int s_fakeDrillFlags = 0;
-    static u32 fakeDrillHook(u32, gfPadStatus*) { return static_cast<u32>(s_fakeDrillFlags); }
+    static u32 fakeDrillHook(u32, gfPadStatus* pads) { return pads == NULL ? static_cast<u32>(s_fakeDrillFlags) : 0u; }
 
     static void resetLabStubs()
     {
@@ -966,6 +966,43 @@ TEST(wii_lab, dpad_down_place_cpu_diagonal_reject_rebind_and_nana_targets)
     CHECK_EQ(1, s_placeCpuCalls);
     CHECK_EQ(1, static_cast<int>(main::settings().general.frameAdvance));
     CHECK((pads[0].m_buttonsCurrentFrame.bits & game::kPadDDown) != 0u);
+
+    // 4b. Solo Standby (dpadDown == Place CPU, extraCpuInStandby == true) and FA-blocked mode
+    //     (dpadDown == Frame Advance, blockDpadDownFa == true) must BOTH suppress kPadDDown on
+    //     onFighterPad (silent no-op, zero Down Taunt leak) without triggering Place CPU or FA.
+    setPad(pads[0], 0);
+    stepBoth(pads);
+    main::settings().general.frameAdvance = 0;
+    main::settings().controls.dpadDown = main::kDownPlaceCpu;
+    hooks.drillHook = fakeDrillHook;
+    s_fakeDrillFlags = 32; // Solo Standby (e.g. Wavedash / Ledgedash / solo L-Cancel / BTT)
+    setPad(pads[0], game::kPadDDown);
+    gfPadStatus fpad = pads[0];
+    stepBoth(pads);
+    lab_uut::onFighterPad(0u, &fpad);
+    CHECK_EQ(1, s_placeCpuCalls);
+    CHECK_EQ(0u, pads[0].m_buttonsCurrentFrame.bits & game::kPadDDown);
+    CHECK_EQ(0u, fpad.m_buttonsCurrentFrame.bits & game::kPadDDown);
+    CHECK_EQ(0u, fpad.m_buttonsCurrentFrame2.bits & game::kPadDDown);
+    s_fakeDrillFlags = 0;
+
+    setPad(pads[0], 0);
+    stepBoth(pads);
+    main::settings().controls.dpadDown = main::kDownFrameAdvance;
+    main::settings().general.frameAdvance = 0;
+    ui::MenuScope faBlockedScope;
+    memset(&faBlockedScope, 0, sizeof(faBlockedScope));
+    faBlockedScope.blockDpadDownFa = true;
+    ui::setMenuScope(&faBlockedScope);
+    setPad(pads[0], game::kPadDDown);
+    fpad = pads[0];
+    stepBoth(pads);
+    lab_uut::onFighterPad(0u, &fpad);
+    CHECK_EQ(0, static_cast<int>(main::settings().general.frameAdvance));
+    CHECK_EQ(0u, pads[0].m_buttonsCurrentFrame.bits & game::kPadDDown);
+    CHECK_EQ(0u, fpad.m_buttonsCurrentFrame.bits & game::kPadDDown);
+    CHECK_EQ(0u, fpad.m_buttonsCurrentFrame2.bits & game::kPadDDown);
+    ui::setMenuScope(NULL);
 
     // 5. Pure placement geometry + Nana partner offset & ledge inward-flip.
     extra::StageGeometry g;
