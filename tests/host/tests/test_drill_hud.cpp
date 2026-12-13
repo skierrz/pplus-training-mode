@@ -53,7 +53,7 @@ TEST(drill_hud, session_ids_and_layout_stable)
     CHECK_EQ(27, drills::drillBestSlot(drills::kDrillItemTraining));
     CHECK_EQ(29, drills::drillBestSlot(drills::kDrillCharTraining));
     CHECK(static_cast<int>(drills::kDrillIdCount) <= static_cast<int>(drills::kBestSlots));
-    CHECK_EQ(100u, static_cast<unsigned>(sizeof(drills::Session)));
+    CHECK_EQ(104u, static_cast<unsigned>(sizeof(drills::Session)));
     CHECK_EQ(6, static_cast<int>(drills::kSessionVersion));
 
     CHECK_EQ(6u, static_cast<unsigned>(drills::betterBest(drills::kDrillLedgedash, 0, 6)));

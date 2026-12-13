@@ -1217,12 +1217,40 @@ namespace lab {
         }
         LabNet& net = *detail::s_net;
         MatchPadState& st = net.st;
-        if (!net.vsReadOnly && !st.exiting && game::matchState().running && ui::settingsModalOpen())
+        game::MatchState m = game::matchState();
+        bool sysCaptured = false;
+        if (phase == iface::kPadsSystem)
+        {
+            capture(st.sys, pads, true);
+            sysCaptured = true;
+            if (!net.vsReadOnly && !st.exiting && m.running && m.training)
+            {
+                for (int i = 0; i < kPorts; i++)
+                {
+                    if (st.sys[i].connected
+                        && game::quickExitChordTriggered(st.sys[i].controllerType, st.sys[i].held, st.sys[i].pressed))
+                    {
+                        TM_LOG("lab: quick exit chord on port %d\n", i + 1);
+                        if (ui::settingsModalOpen())
+                        {
+                            st.upgradeNeutralMask = 0u;
+                            game::setGameplayPaused(false);
+                            game::setFrozen(false);
+                        }
+                        game::playMenuSound(game::kSoundBack);
+                        exitMatch();
+                        hideAll(pads);
+                        display::clearPendingPads();
+                        return;
+                    }
+                }
+            }
+        }
+        if (!net.vsReadOnly && !st.exiting && m.running && ui::settingsModalOpen())
         {
             bool confirmed = false;
             if (phase == iface::kPadsSystem)
             {
-                capture(st.sys, pads, true);
                 int active = -1;
                 int firstNeutral = -1;
                 int firstConn = -1;
@@ -1289,14 +1317,8 @@ namespace lab {
             return;
         }
         st.upgradeNeutralMask = 0u;
-        bool sysCaptured = false;
-        if (!net.vsReadOnly && !st.exiting && !st.open && !game::matchState().paused)
+        if (!net.vsReadOnly && !st.exiting && !st.open && !m.paused)
         {
-            if (phase == iface::kPadsSystem)
-            {
-                capture(st.sys, pads, true);
-                sysCaptured = true;
-            }
             if (main::extraDrill(phase, pads) != 0u)
             {
                 display::clearPendingPads();

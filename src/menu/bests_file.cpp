@@ -26,7 +26,7 @@ namespace bests {
         u16 slotCount;
         u16 revision;
         u16 fighterCount;
-        u16 reserved;
+        u16 lastMode; // 0 = unset; bit 15 = valid, bits 8..11 = page, bits 0..7 = row (formerly reserved)
     };
 
     enum {
@@ -51,6 +51,7 @@ namespace bests {
     static Session* s_session = NULL;
     static u32 s_pendingSum = 0;
     static u32 s_pendingPerCharSum = 0;
+    static u16 s_pendingLastMode = 0;
 
     static u16 migrateLegacyBttBest(u16 raw)
     {
@@ -152,6 +153,7 @@ namespace bests {
         u16 card[drills::kBestSlots];
         memset(card, 0, sizeof(card));
         u32 cardPerCharSum = drills::perCharChecksum(NULL);
+        u16 cardLastMode = 0u;
         bool legacyBttUnits = false;
 
         if (res.best >= 0 && res.results[res.best] == storage::kOk && newestBuf != NULL)
@@ -169,6 +171,7 @@ namespace bests {
                 const HeadV2* head = reinterpret_cast<const HeadV2*>(newestBuf + sizeof(FileHeader));
                 u32 fileSlots = head->slotCount;
                 u32 fileFighters = head->fighterCount;
+                cardLastMode = head->lastMode;
                 legacyBttUnits = (head->revision < 3u);
                 const u16* best = reinterpret_cast<const u16*>(newestBuf + kHeadV2Bytes);
                 const u16* perChar = best + fileSlots;
@@ -201,6 +204,14 @@ namespace bests {
 
         s.cardSum = sumOf(card);
         s.perCharCardSum = cardPerCharSum;
+        s.cardLastMode = cardLastMode;
+        s.lastMode = cardLastMode;
+        u8 savedPage = 0u, savedRow = 0u;
+        if (drills::unpackLastMode(cardLastMode, savedPage, savedRow))
+        {
+            s.page = savedPage;
+            s.row = savedRow;
+        }
         if (legacyBttUnits)
         {
             card[drills::kBestSlotBreakTargets] = migrateLegacyBttBest(card[drills::kBestSlotBreakTargets]);
@@ -234,6 +245,7 @@ namespace bests {
             s_session->cardSequence = s_driver.sequence();
             s_session->cardSum = s_pendingSum;
             s_session->perCharCardSum = s_pendingPerCharSum;
+            s_session->cardLastMode = s_pendingLastMode;
             if (s_pendingResetClear)
             {
                 s_session->resetBestsPending = 0u;
@@ -255,7 +267,8 @@ namespace bests {
         PerCharBests* t = ensureTable(s);
         u32 sum = sumOf(s.best);
         u32 pcSum = drills::perCharChecksum(t);
-        bool dirty = (sum != s.cardSum) || (pcSum != s.perCharCardSum) || (s.resetBestsPending != 0u);
+        bool dirty = (sum != s.cardSum) || (pcSum != s.perCharCardSum) || (s.lastMode != s.cardLastMode)
+                     || (s.resetBestsPending != 0u);
         if (!dirty)
         {
             return false;
@@ -297,7 +310,7 @@ namespace bests {
         head->slotCount = drills::kBestSlots;
         head->revision = kRevision;
         head->fighterCount = drills::kPerCharBestFighters;
-        head->reserved = 0;
+        head->lastMode = s.lastMode;
         memcpy(writeBuf + kHeadV2Bytes, s.best, sizeof(s.best));
         u8* pcDst = writeBuf + kHeadV2Bytes + sizeof(s.best);
         if (t != NULL)
@@ -317,6 +330,7 @@ namespace bests {
         u8 slot = static_cast<u8>(s.cardSlot ^ 1);
         s_pendingSum = sum;
         s_pendingPerCharSum = pcSum;
+        s_pendingLastMode = s.lastMode;
         s_pendingResetClear = (s.resetBestsPending != 0u);
         if (!s_driver.beginWrite(kSpec.names[slot], slot, h->sequence, writeBuf, size, true))
         {
