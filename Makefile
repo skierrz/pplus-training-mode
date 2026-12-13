@@ -217,7 +217,7 @@ EXTRA2_LAB_CORE_SRCS    := src/extra/attack_editor.cpp src/extra/hud_draw_lab.cp
                            src/extra/lab_tools.cpp \
                            src/extra/move_framedata.cpp src/extra/study_tools.cpp \
                            src/extra/tms_streamer.cpp src/extra/wave_b_lab.cpp
-EXTRA2_SCEN_CORE_SRCS   := src/extra/scenario_presets.cpp
+EXTRA2_SCEN_CORE_SRCS   := src/extra/scenario_presets.cpp src/extra/move_framedata.cpp
 EXTRA2_DRILLS_CORE_SRCS := src/extra/break_targets.cpp src/extra/drill_hud.cpp \
                            src/extra/drill_practice_driver.cpp src/extra/item_training.cpp
 EXTRA2_CHAR_CORE_SRCS   := src/extra/char_training.cpp src/extra/olimar_lab.cpp
@@ -235,7 +235,7 @@ EXTRA_REPLAY_SRCS := $(EXTRA_REPLAY_CORE_SRCS) $(EXTRA_REPLAY_MAIN_SRCS) \
                      src/extra/save_rest_gpr_fpr.cpp src/shared/global_chain.cpp
 EXTRA_LAB_SRCS    := $(EXTRA2_SHARED_CORE_SRCS) $(EXTRA2_CHAR_LAB_SRCS) $(EXTRA2_LAB_CORE_SRCS) \
                      $(EXTRA2_SHARED_MAIN_SRCS) $(EXTRA2_LAB_MAIN_SRCS) $(EXTRA2_BOILERPLATE)
-EXTRA_SCEN_SRCS   := $(EXTRA2_SHARED_CORE_SRCS) $(EXTRA2_CHAR_LAB_SRCS) $(EXTRA2_CURATED_SRCS) \
+EXTRA_SCEN_SRCS   := $(EXTRA2_SHARED_CORE_SRCS) $(EXTRA2_CURATED_SRCS) \
                      $(EXTRA2_SCEN_CORE_SRCS) $(EXTRA2_SHARED_MAIN_SRCS) $(EXTRA2_BOILERPLATE)
 EXTRA_DRILLS_SRCS := $(EXTRA2_SHARED_CORE_SRCS) $(EXTRA2_CURATED_SRCS) $(EXTRA2_DRILLS_CORE_SRCS) \
                      $(EXTRA2_SHARED_MAIN_SRCS) $(EXTRA2_BOILERPLATE)

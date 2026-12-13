@@ -1698,14 +1698,14 @@ TEST(menu, compressed_option_descriptions_decode_all_pages_and_bounds)
         CHECK(strlen(d) > 10);
     }
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT), 11u) == NULL);
-    // Curated descriptions table lives at pageId == P_COUNT + 1 (74 entries); P_COUNT + 2 is out of bounds.
-    for (int cd = 0; cd < 74; cd++)
+    // Curated descriptions table lives at pageId == P_COUNT + 1 (77 entries); P_COUNT + 2 is out of bounds.
+    for (int cd = 0; cd < 77; cd++)
     {
         const char* d = extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), static_cast<u8>(cd));
         REQUIRE(d != NULL);
         CHECK(strlen(d) > 10);
     }
-    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 74) == NULL);
+    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 77) == NULL);
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 2), 0) == NULL);
 
     // Exact verbatim spot checks across shared and unique strings.
@@ -4219,12 +4219,31 @@ TEST(lab_menu, phase4_general_lab_reorg_and_audit_contracts)
     CHECK(ui::menuScope()->hideOption(ui::pages::P_HUD_OVERLAYS, ui::pages::kHudOverlays.options[1]));  // CPU Action Overlays hidden in Solo
 
     CHECK(extra::curatedMenuInstall(extra::kCurModeCc, NULL));
-    ui::pages::scenarioExtMenuState()->ccPreset = extra::kCcPresetFox;
-    CHECK(ui::labMenu().pages[extra::kCurPageMain]->options[1].enabled());  // D-Tilt / F-Tilt / Mix
-    CHECK(!ui::labMenu().pages[extra::kCurPageMain]->options[2].enabled()); // Sheik F-Tilt / Dash Atk / Mix
-    ui::pages::scenarioExtMenuState()->ccPreset = extra::kCcPresetSheik;
-    CHECK(!ui::labMenu().pages[extra::kCurPageMain]->options[1].enabled());
-    CHECK(ui::labMenu().pages[extra::kCurPageMain]->options[2].enabled());
+    CHECK(strcmp(ui::labMenu().pages[extra::kCurPageMain]->options[0].name, "Situation") == 0);
+    CHECK(strcmp(ui::labMenu().pages[extra::kCurPageMain]->options[1].name, "CPU Attacks") == 0);
+    CHECK(strcmp(ui::labMenu().pages[extra::kCurPageMain]->options[2].name, "P1 Damage") == 0);
+    ui::pages::scenarioExtMenuState()->ccPreset = extra::kCcSitStanding;
+    CHECK(ui::labMenu().pages[extra::kCurPageMain]->options[1].enabled == NULL);
+    CHECK(ui::labMenu().pages[extra::kCurPageMain]->options[2].enabled != NULL);
+    CHECK(ui::labMenu().pages[extra::kCurPageMain]->options[2].enabled());  // P1 Damage visible outside Cutoff Read
+    ui::pages::scenarioExtMenuState()->ccPreset = extra::kCcSitCutoffRead;
+    CHECK(!ui::labMenu().pages[extra::kCurPageMain]->options[2].enabled()); // P1 Damage hidden in Cutoff Read
+    {
+        const ui::Page* ccSub = ui::labMenu().pages[extra::kCurPageSub];
+        bool hasRandDelay = false;
+        int randPctIdx = -1;
+        for (int r = 0; r < ccSub->count; r++)
+        {
+            if (strcmp(ccSub->options[r].name, "Random Delay") == 0) hasRandDelay = true;
+            if (strcmp(ccSub->options[r].name, "Random %") == 0) randPctIdx = r;
+        }
+        CHECK(hasRandDelay);
+        REQUIRE(randPctIdx >= 0);
+        REQUIRE(ccSub->options[randPctIdx].enabled != NULL);
+        CHECK(!ccSub->options[randPctIdx].enabled()); // hidden during Cutoff Read
+        ui::pages::scenarioExtMenuState()->ccPreset = extra::kCcSitStanding;
+        CHECK(ccSub->options[randPctIdx].enabled());  // visible outside Cutoff Read
+    }
 
     for (u8 sc = 1u; sc <= 10u; sc++)
     {

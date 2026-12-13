@@ -36,8 +36,7 @@
 #include "extra/menu_descriptions.h"
 #include "extra/drill_pplus_tech_engines.h"
 #include "extra/drill_practice_driver.h"
-#include "extra/fighter_kits.h"
-#include "extra/fighter_mechanics.h"
+#include "extra/fighter_mechanics_logic.h"
 #include "extra/fighter_swap.h"
 #include "extra/hud_draw.h"
 #include "extra/net_alloc.h"
@@ -93,6 +92,9 @@ namespace extra {
     }
 
     TM_STATIC_ASSERT(sizeof(ui::pages::ScenarioMenuState) == 36, tm_scenario_menu_state_size);
+    TM_STATIC_ASSERT(offsetof(ScenarioConfig, ccRandomDelay) - offsetof(ScenarioConfig, leniency)
+                         == offsetof(ui::pages::ScenarioExtMenuState, ccRandomDelay),
+                     tm_scen_cfg_ext_prefix_match);
 
     void scen_detail::readMenuConfigInto(ScenarioConfig& out)
     {
@@ -163,7 +165,8 @@ namespace extra {
             kScenarioVarOff,            // randomPercent
             0,                          // shieldDefRandomDelay (Off)
             kEgRoleOffense,             // edgeguardRole (Offense)
-            kEgCpuMix                   // edgeguardCpuGuard (Mix)
+            kEgCpuMix,                  // edgeguardCpuGuard (Mix)
+            0                           // ccRandomDelay (Off)
         };
         static const ui::pages::TechchaseDefMenuState kTcdDef = {
             kTcRoleOffense,

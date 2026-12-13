@@ -81,7 +81,7 @@ namespace extra {
             kSynthCcPercent = 18,
             kSynthGrabDiGoal = 19,
             kSynthGrabMixup = 20,
-            kSynthCcMoveSheik = 21,
+            kSynthCcRandomDelay = 21,
             kSynthItemFocus = 22,
             kSynthItemChoice = 23,
             kSynthItemRefill = 24,
@@ -477,16 +477,16 @@ namespace extra {
             {ui::pages::P_GENERAL, 4},     // Frame Advance
             {ui::pages::P_STAGE_CAST, 1},  // Hazards
 
-            // [184..192] Crouch Cancel Main (9 rows; 8 visible)
-            {kSynthPage, kSynthCcPreset},      // Preset
-            {kSynthPage, kSynthCcMove},        // CPU Move (Fox/Marth/Custom: D-Tilt/F-Tilt/Mix)
-            {kSynthPage, kSynthCcMoveSheik},   // CPU Move (Sheik: F-Tilt/Dash Attack/Mix)
-            {kSynthPage, kSynthCcPercent},     // P1 Damage
-            {kSynthPage, kSynthSwapCpu},       // Load Preset CPU
-            {ui::pages::P_SCENARIOS, 2},       // Side
-            {kSynthPage, kSynthSubMenu},       // Stage & Rules >
-            {ui::pages::P_SCENARIOS, 43},      // Reset Now
-            {ui::pages::P_STAGE_CAST, 0},      // Fighter Swap >
+            // [184..192] Legacy CC Main placeholder (kept for index stability; CC uses [237..250])
+            {kSynthPage, kSynthCcPreset},
+            {kSynthPage, kSynthCcMove},
+            {kSynthPage, kSynthCcPercent},
+            {kSynthPage, kSynthCcPercent},
+            {kSynthPage, kSynthSwapCpu},
+            {ui::pages::P_SCENARIOS, 2},
+            {kSynthPage, kSynthSubMenu},
+            {ui::pages::P_SCENARIOS, 43},
+            {ui::pages::P_STAGE_CAST, 0},
 
             // [193..199] Shield Drop Main (7 rows)
             {ui::pages::P_SCENARIOS, 34},  // Platform
@@ -543,9 +543,27 @@ namespace extra {
             {kSynthPage, kSynthTcDefReact}, // CPU Reaction (Defense)
             {kSynthPage, kSynthSubMenu},    // Tech Options >
             {ui::pages::P_SCENARIOS, 43},   // Reset Now
-            {ui::pages::P_STAGE_CAST, 0}    // Fighter Swap >
+            {ui::pages::P_STAGE_CAST, 0},   // Fighter Swap >
+
+            // [237..243] Crouch Cancel Main (7 rows; 6-7 visible)
+            {kSynthPage, kSynthCcPreset},   // Situation
+            {kSynthPage, kSynthCcMove},     // CPU Attacks
+            {kSynthPage, kSynthCcPercent},  // P1 Damage (hidden in Cutoff Read)
+            {ui::pages::P_SCENARIOS, 2},    // Side
+            {kSynthPage, kSynthSubMenu},    // Stage & Rules >
+            {ui::pages::P_SCENARIOS, 43},   // Reset Now
+            {ui::pages::P_STAGE_CAST, 0},   // Fighter Swap >
+
+            // [244..250] Crouch Cancel Subpage "Stage & Rules" (7 rows)
+            {ui::pages::P_SCENARIOS, 1},        // Auto-Reset
+            {ui::pages::P_SCENARIOS, 3},        // Random Spacing
+            {kSynthPage, kSynthRandomPercent},  // Random %
+            {kSynthPage, kSynthCcRandomDelay},  // Random Delay (Off / Varied)
+            {ui::pages::P_GENERAL, 5},          // Game Speed
+            {ui::pages::P_GENERAL, 4},          // Frame Advance
+            {ui::pages::P_STAGE_CAST, 1}        // Hazards
         };
-        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 237, tm_curated_row_pool_count);
+        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 251, tm_curated_row_pool_count);
 
         // Track-1 clean Visuals templates (6-8 default visible rows -> 0 default scroll;
         // Overlays & Bars and Debug & Collision scope cleanly to P1 in Solo modes).
@@ -721,8 +739,8 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             183, 172,
-             kCurModeCc, kCurVisFocused, 9, 6,
+             237, 244,
+             kCurModeCc, kCurVisFocused, 7, 7,
              41, 42, 60, 53, 8, 40, 23, 24, 32, 0},
 
             // 14: Shield Drop (D-Pad Up hard-bound to cycle platform -> drop kCmKeepDpadUp)
@@ -1089,14 +1107,9 @@ namespace extra {
             return a >= kGrabActRandThrow && a <= kGrabActDThrow;
         }
 
-        bool ccMoveStandardEnabled()
+        bool ccPercentEnabled()
         {
-            return ui::pages::scenarioExtMenuState()->ccPreset != kCcPresetSheik;
-        }
-
-        bool ccMoveSheikEnabled()
-        {
-            return ui::pages::scenarioExtMenuState()->ccPreset == kCcPresetSheik;
+            return ui::pages::scenarioExtMenuState()->ccPreset != kCcSitCutoffRead;
         }
 
         void syncTechchaseSubpageTitle()
@@ -1232,7 +1245,7 @@ namespace extra {
             TM_L("Falco D-Smash") TM_L("Custom")
             TM_L("Falco Dair") TM_L("DK Dair") TM_L("Ganon Dair") TM_L("Custom")
             TM_L("Marth Uair") TM_L("Roy Uair") TM_L("Fox Uair") TM_L("Custom")
-            TM_L("Fox") TM_L("Marth") TM_L("Sheik") TM_L("Custom")
+            TM_L("Standing CC") TM_L("Run-Up CC") TM_L("CC vs Grab") TM_L("Cutoff Read")
             TM_L("D-Tilt") TM_L("F-Tilt") TM_L("Mix")
             TM_L("0%") TM_L("15%") TM_L("30%") TM_L("50%")
             TM_L("Auto") TM_L("Survival") TM_L("Away") TM_L("In")
@@ -1249,8 +1262,12 @@ namespace extra {
             TM_L("Mix") TM_L("Hold Ledge") TM_L("Smash Ledge") TM_L("Offstage Aerial") TM_L("Stage Control")
             TM_L("Available") TM_L("Spent") TM_L("Random")
             TM_L("Reaction Grab") TM_L("Delayed Regrab") TM_L("Punish Attack") TM_L("Mixup")
+            TM_L("Pokes") TM_L("Dash & Aerials") TM_L("Full Mix") TM_L("Jab")
+            TM_L("D-Tilt") TM_L("F-Tilt") TM_L("Dash Attack") TM_L("SHFFL Aerial")
+            TM_L("0%") TM_L("15%") TM_L("30%") TM_L("50%") TM_L("Current %")
+            TM_L("Off") TM_L("Varied")
         TM_LABELS_END
-        TM_LABELS_ASSERT(kSynthChoiceBlob, 93, tm_synth_choice_blob_count);
+        TM_LABELS_ASSERT(kSynthChoiceBlob, 108, tm_synth_choice_blob_count);
 #endif
 #ifndef TM_MODULE_EXTRA
         static const char kSynthNames[] =
@@ -1258,7 +1275,7 @@ namespace extra {
             "CPU Move\0P1 Damage\0DI Goal\0Throw Mixup\0Load Preset CPU\0"
             "Focus\0Item\0Auto-Refill\0Practice Dummy\0Move CPU\0Move Player\0"
             "Random %\0Random Delay\0Role\0CPU Edgeguard\0P1 Double Jump\0"
-            "CPU Style\0CPU Reaction";
+            "CPU Style\0CPU Reaction\0Situation\0CPU Attacks";
 #endif
 
         const char* synthName(u8 idx)
@@ -1290,10 +1307,10 @@ namespace extra {
                 {kSynthLtBelowPreset, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, ledgetechPreset), kLtBelowCount, 0, 4, 4, 3, 20},
                 {kSynthLtSpikePreset, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, ledgetechPreset), kLtSpikeCount, 0, 4, 4, 4, 25},
                 {kSynthSlidePreset, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, slideOffPreset), kSlidePresetCount, 0, 4, 4, 0, 29},
-                {kSynthCcPreset, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, ccPreset), kCcPresetCount, 0, 4, 4, 0, 33},
-                {kSynthCcMove, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, ccMove), kCcMoveCount, 0, 6, 4, 6, 37},
-                {kSynthCcMoveSheik, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, ccMove), kCcMoveCount, 0, 6, 4, 7, 52},
-                {kSynthCcPercent, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, ccPercent), kCcPctCount, 1, 7, 4, 0, 40},
+                {kSynthCcPreset, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, ccPreset), kCcSitCount, 0, 24, 4, 0, 33},
+                {kSynthCcMove, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, ccMove), kCcAtkCount, 0, 25, 4, 0, 93},
+                {kSynthCcRandomDelay, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, ccRandomDelay), 2, 0, 18, 4, 0, 106},
+                {kSynthCcPercent, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, ccPercent), kCcPctCount, 1, 7, 4, 6, 101},
                 {kSynthGrabDiGoal, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, grabDiGoal), kGrabDiGoalCount, 0, 8, 4, 5, 44},
                 {kSynthGrabMixup, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, grabMixup), kGrabMixCount, 0, 9, 4, 5, 48},
                 {kSynthItemFocus, ui::kFlagScratch, kItm + offsetof(ui::pages::ItemMenuState, focus), 5, 0, 11, 6, 0, 55},
@@ -1313,7 +1330,7 @@ namespace extra {
             };
             static bool (*const kEns[12])() = {
                 NULL, psMoveEnabled, sdiLucasSetupEnabled, ltModeBelowEnabled, ltModeSpikeEnabled, grabThrowModeEnabled,
-                ccMoveStandardEnabled, ccMoveSheikEnabled, leniencyEnabled, edgeguardDefenseEnabled, edgeguardDefenseSpawnEnabled,
+                ccPercentEnabled, NULL, leniencyEnabled, edgeguardDefenseEnabled, edgeguardDefenseSpawnEnabled,
                 techchaseDefenseEnabled
             };
             ui::Option o;
@@ -1537,6 +1554,11 @@ namespace extra {
                         o.flags |= ui::kFlagHideWhenDisabled;
                         o.enabled = techchaseOffenseEnabled;
                     }
+                }
+                if (s_activeMode == kCurModeCc && rr.page == kSynthPage && rr.row == kSynthRandomPercent)
+                {
+                    o.flags |= ui::kFlagHideWhenDisabled;
+                    o.enabled = ccPercentEnabled;
                 }
                 net.subOpts[i] = o;
             }
@@ -1834,9 +1856,9 @@ namespace extra {
         {
             if (ref.page == kSynthPage)
             {
-                if (ref.row == kSynthCcMoveSheik)
+                if (ref.row == kSynthCcRandomDelay)
                 {
-                    return curDesc(46);
+                    return curDesc(74);
                 }
                 if (ref.row == kSynthSubMenu)
                 {
@@ -1858,8 +1880,12 @@ namespace extra {
                     }
                     if (s_activeMode == kCurModeShieldDrop) return curDesc(63);
                     if (s_activeMode == kCurModeShieldPressure) return curDesc(65);
+                    if (s_activeMode == kCurModeCc)
+                    {
+                        return ccPercentEnabled() ? curDesc(76) : curDesc(75);
+                    }
                     if (s_activeMode == kCurModeSdi || s_activeMode == kCurModeLedgetech
-                        || s_activeMode == kCurModeCc || s_activeMode == kCurModeGrabDefense)
+                        || s_activeMode == kCurModeGrabDefense)
                     {
                         return curDesc(64);
                     }

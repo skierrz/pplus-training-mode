@@ -294,11 +294,12 @@ namespace extra {
                 return;
             }
             StatPlateRow rows[3];
+            u8 plateCb = ui::activeColorblindMode();
             for (int i = 0; i < plate.count; i++)
             {
                 rows[i].label = plate.rows[i].label;
                 rows[i].value = plate.rows[i].value;
-                rows[i].valueColor = plate.rows[i].valueColor;
+                rows[i].valueColor = ui::remapGradeColor(plate.rows[i].valueColor, plateCb);
             }
             drawStatPlate(rows, plate.count, hudViewerColumnBottom(wide), wide);
             return;

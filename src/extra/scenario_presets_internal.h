@@ -4,6 +4,8 @@
 #include <types.h>
 
 #include "extra/anti_crutch.h"
+#include "extra/kb_solver_core.h"
+#include "extra/move_framedata.h"
 #include "extra/scenario_presets.h"
 #include "extra/scenario_presets_core.h"
 #include "extra/slideoff_grab_eval.h"
@@ -118,6 +120,14 @@ namespace extra {
         TechchaseDefOutput tcdOut;
         u8 tcdLaunchApplied;
         u8 tcdActive;
+        // Crouch Cancel live Cutoff Read cache (MoveProfile kept off PPC stack).
+        MoveProfile ccScratchProf;
+        s16 ccCacheHmnKind;
+        s16 ccCacheCpuKind;
+        u8 ccCacheAtk;
+        u8 ccCacheValid;
+        u8 ccCachePct;
+        bool lucasOffenseForced;
     };
 
     enum RestoreRuntimeMode {

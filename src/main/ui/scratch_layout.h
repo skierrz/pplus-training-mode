@@ -26,8 +26,7 @@ namespace ui {
         kBttModeScratchOffset = 88,           // [88]      BTT Mode (Timed 30s / 60s / Infinite)
         kBttCameraScratchOffset = 89,         // [89]      BTT Camera Mode
         kPsMoveScratchOffset = 91,            // [91]      Powershield CPU Movement
-        kScenarioExtScratchOffsetBase = 92,   // [92..107] ScenarioExtMenuState (15 B, 1 B spare)
-        kSlotOddsScratchBase = 107,        // [107]     Reserved
+        kScenarioExtScratchOffsetBase = 92,   // [92..107] ScenarioExtMenuState (16 B)
         kOlimarScratchOffset = 108,           // [108..123] OlimarMenuState (16 B)
         kItemScratchOffset = 124,             // [124..127] ItemMenuState (4 B)
         kRecHmnSlotScratchOffset = 128,       // [128]     Recording P1 Slot UI index (0..11=Slot 1..12, 12=Random Mix)
@@ -58,7 +57,7 @@ namespace ui {
                      tm_scratch_rec_after_practice);
     TM_STATIC_ASSERT(kScenarioExtScratchOffsetBase > kPsMoveScratchOffset,
                      tm_scratch_scen_ext_after_ps_move);
-    TM_STATIC_ASSERT(kOlimarScratchOffset >= kScenarioExtScratchOffsetBase + 15,
+    TM_STATIC_ASSERT(kOlimarScratchOffset >= kScenarioExtScratchOffsetBase + 16,
                      tm_scratch_olimar_after_scen_ext);
     TM_STATIC_ASSERT(kOlimarScratchOffset + 16 <= kItemScratchOffset,
                      tm_scratch_item_after_olimar);

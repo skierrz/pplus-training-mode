@@ -302,9 +302,12 @@ namespace extra {
             case kScenarioCrouchCancel:
             {
                 static const u8 kCcPcts[4] = {0, 15, 30, 50};
-                u8 ci = cfg.ccPercent < 4u ? cfg.ccPercent : 1u;
-                s.general.playerPercent = kCcPcts[ci];
-                s.general.lockPlayerPercent = 1;
+                if (cfg.ccPreset != kCcSitCutoffRead && cfg.ccPercent < kCcPctCurrent)
+                {
+                    s.general.playerPercent = kCcPcts[cfg.ccPercent];
+                }
+                s.general.lockPlayerPercent = 0;
+                cpuOpts.autoLCancel = 1;
                 break;
             }
 
@@ -461,11 +464,6 @@ namespace extra {
         {
             static const u8 kSlideGm[kSlidePresetCount] = {0x13, 0x32, 0x07, 0xFF};
             return cfg.slideOffPreset < kSlidePresetCount ? kSlideGm[cfg.slideOffPreset] : 0xFFu;
-        }
-        if (cfg.preset == kScenarioCrouchCancel)
-        {
-            static const u8 kCcGm[kCcPresetCount] = {0x07, 0x13, 0x0F, 0xFF};
-            return cfg.ccPreset < kCcPresetCount ? kCcGm[cfg.ccPreset] : 0xFFu;
         }
         return 0xFFu;
     }
@@ -915,7 +913,7 @@ namespace extra {
         return multiHitMove;
     }
 
-    TM_STATIC_ASSERT(sizeof(ScenarioConfig) == 55, tm_scenario_cfg_size);
+    TM_STATIC_ASSERT(sizeof(ScenarioConfig) == 56, tm_scenario_cfg_size);
 
     void sanitizeScenarioConfigInto(const ScenarioConfig& raw, ScenarioConfig& c)
     {
@@ -966,6 +964,7 @@ namespace extra {
         c.tcdReactionDelay = raw.tcdReactionDelay < 14u
                                  ? 14u
                                  : (raw.tcdReactionDelay > 22u ? 22u : raw.tcdReactionDelay);
+        c.ccRandomDelay = raw.ccRandomDelay != 0 ? 1u : 0u;
     }
 
     u8 resolveScenarioSide(u8 sideMode, u8& altToggle, u32& rng)
@@ -1232,7 +1231,9 @@ namespace extra {
         // 145..149: Ledgetech Pass D labels / formats
         "Drop Bair\0Ledge Bair\0No Contest\0f%u/20  SDI %u\0Lockout: %uf\0"
         // 150..158: Edgeguard Offense & Defense Panel B labels
-        "Edgeguard!\0Recovered\0Ledge Grabbed\0KO'd\0Mix\0Hold Ledge\0Smash Ledge\0Offstage Air\0Stage Ctrl";
+        "Edgeguard!\0Recovered\0Ledge Grabbed\0KO'd\0Mix\0Hold Ledge\0Smash Ledge\0Offstage Air\0Stage Ctrl\0"
+        // 159..168: Crouch Cancel overhaul Panel B labels / formats
+        "Punished!\0CC Only\0Grabbed\0Good Read!\0True CC\0Ground Tech\0Over %u%%\0Under %u%%\0Cutoff\0ASDI Tech";
 #endif
 
     static const char* plateStr(int idx)
@@ -1632,19 +1633,44 @@ namespace extra {
         else if (p == kScenarioCrouchCancel)
         {
             formatStreakRow(st, out.rows[2]);
-            if (st.ccOutcome == kCcOutPunished) setRowI(out.rows[0], 10, 29, kScenarioPlateGreen);
+            if (st.ccOutcome == kCcOutPunished) setRowI(out.rows[0], 10, 159, kScenarioPlateGreen);
+            else if (st.ccOutcome == kCcOutGoodRead) setRowI(out.rows[0], 10, 162, kScenarioPlateGreen);
+            else if (st.ccOutcome == kCcOutAsdiTech) setRowI(out.rows[0], 10, 164, kScenarioPlateGreen);
+            else if (st.ccOutcome == kCcOutCcOnly || st.ccOutcome == kCcOutCc || st.ccOutcome == kCcOutFloorhug)
+            {
+                setRowI(out.rows[0], 10, 160, kScenarioPlateAmber);
+            }
             else if (st.ccOutcome == kCcOutLate)
             {
                 fmtRow1(out.rows[0], 10, 51, kScenarioPlateRed, st.ccLateFrames > 0u ? st.ccLateFrames : 1u);
             }
-            else if (st.fhLastOutcome >= 1u && st.fhLastOutcome <= 6u)
-            {
-                setRowI(out.rows[0], 10, static_cast<u8>(123u + (st.fhLastOutcome - 1u)),
-                        st.fhLastOutcome <= 4u ? kScenarioPlateGreen : kScenarioPlateAmber);
-            }
+            else if (st.ccOutcome == kCcOutGrabbed) setRowI(out.rows[0], 10, 161, kScenarioPlateRed);
+            else if (st.ccOutcome == kCcOutTooHigh) setRowI(out.rows[0], 10, 127, kScenarioPlateRed);
+            else if (st.ccOutcome == kCcOutNoDown) setRowI(out.rows[0], 10, 34, kScenarioPlateRed);
             else setRowI(out.rows[0], 10, 23, kScenarioPlateMuted);
-            if (st.fhLastSaved > 0) fmtRow1(out.rows[1], 21, 65, kScenarioPlateWhite, static_cast<unsigned>(st.fhLastSaved));
-            else setRowI(out.rows[1], 21, 24, kScenarioPlateMuted);
+
+            if (cfg.ccPreset == kCcSitCutoffRead && st.ccCutoffValid != 0u)
+            {
+                fmtRow1(out.rows[1], 167, st.ccCutoffAbove != 0u ? 165 : 166,
+                        st.ccCutoffAbove != 0u ? kScenarioPlateAmber : kScenarioPlateWhite,
+                        static_cast<unsigned>(st.ccCutoffPct));
+            }
+            else if (st.ccMethod == kCcMethodTrueCc)
+            {
+                setRowI(out.rows[1], 8, 163, kScenarioPlateWhite);
+            }
+            else if (st.ccMethod == kCcMethodAsdiDown)
+            {
+                setRowI(out.rows[1], 8, 126, kScenarioPlateWhite);
+            }
+            else if (st.ccMethod == kCcMethodAsdiTech)
+            {
+                setRowI(out.rows[1], 8, 168, kScenarioPlateWhite);
+            }
+            else
+            {
+                setRowI(out.rows[1], 8, 24, kScenarioPlateMuted);
+            }
         }
         else
         {
