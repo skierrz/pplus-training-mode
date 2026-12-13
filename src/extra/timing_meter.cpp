@@ -633,11 +633,8 @@ namespace extra {
             tick1X = i2f(f2i(tick1X + 0.5f));
         }
 
-        // Unified 2px 16:9-compensated obsidian border + smoked 0x080808A8u trough (matching Ledgedash HUD).
-        const float borderX = 2.0f * xs;
-        const float borderY = 2.0f;
-        drawTroughFrame(bar.x0 - borderX, bar.y0 - borderY, bw + 2.0f * borderX, bh + 2.0f * borderY,
-                        borderX, borderY, alpha);
+        // Pure borderless smoked 0x080808A8u trough (matching Ledgedash HUD).
+        gfx::fillRect(bar.x0, bar.y0, bw, bh, fadeTimingRgba(kHudTroughBg, alpha));
         for (int k = 0; k < n; k++)
         {
             gfx::Rgba rawCol = (cells != NULL && k < count) ? cells[k] : kHudCellEmpty;

@@ -120,16 +120,6 @@ namespace extra {
         }
     }
 
-    void drawTroughFrame(float x, float y, float w, float h, float bx, float by, float alpha)
-    {
-        gfx::Rgba edgeCol = fadeRgba(0x080808FFu, alpha);
-        gfx::fillRect(x, y, w, by, edgeCol);
-        gfx::fillRect(x, y + h - by, w, by, edgeCol);
-        gfx::fillRect(x, y + by, bx, h - 2.0f * by, edgeCol);
-        gfx::fillRect(x + w - bx, y + by, bx, h - 2.0f * by, edgeCol);
-        gfx::fillRect(x + bx, y + by, w - 2.0f * bx, h - 2.0f * by, fadeRgba(kHudTroughBg, alpha));
-    }
-
     void drawShadowCapCenterAlpha(float cx, float capY, const char* text, gfx::Rgba color, float cap,
                                   float maxW, float alpha)
     {

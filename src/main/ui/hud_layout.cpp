@@ -40,7 +40,7 @@ namespace layout {
     }
     static Box ledgeBandBox(float y0, float y1, bool wide)
     {
-        return centeredLedgeBox(wide ? 165.0f : 174.0f, y0, y1, wide);
+        return centeredLedgeBox(wide ? 163.5f : 172.0f, y0, y1, wide);
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -65,9 +65,9 @@ namespace layout {
 
     Box ledgedashBarBox(bool wide)
     {
-        // Exact EVEN widths so left/right borders sit on whole pixels:
-        //  - 16:9 (xs=0.75): 31*9.0 + 30*1.5 + 2*3.0 = 330.0 Wii px (= 440 screen px EVEN)
-        //  - 4:3  (xs=1.00): 31*10.0 + 30*1.0 + 2*4.0 = 348.0 px EVEN
+        // Exact EVEN borderless trough widths (2px*xs / 2px pad + 31 cells):
+        //  - 16:9 (xs=0.75): 31*9.0 + 30*1.5 + 2*1.5 = 327.0 Wii px (= 436 screen px EVEN)
+        //  - 4:3  (xs=1.00): 31*10.0 + 30*1.0 + 2*2.0 = 344.0 px EVEN
         return ledgeBandBox(kLedgeBarTop, kLedgeBarBottom, wide);
     }
 

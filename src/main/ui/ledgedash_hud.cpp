@@ -222,28 +222,16 @@ namespace ui {
         }
         const float bw = bar.x1 - bar.x0;
         const float bh = bar.y1 - bar.y0;
-        const float borderX = 2.0f * xs;
-        const float borderY = 2.0f;
         const float padX = 2.0f * xs;
         const float padY = 2.0f;
         const float gap = wide ? (2.0f * xs) : 1.0f;
         const float cellW = wide ? (12.0f * xs) : 10.0f;
-        const float cellH = bh - 2.0f * (borderY + padY);
-        const float innerX = bar.x0 + borderX + padX;
-        const float innerY = bar.y0 + borderY + padY;
+        const float cellH = bh - 2.0f * padY;
+        const float innerX = bar.x0 + padX;
+        const float innerY = bar.y0 + padY;
 
-        // Pass 1: Frameless open-sky 2px 16:9-compensated obsidian border + smoked trough + 31 cells.
-#ifdef TM_MODULE_EXTRA
-        extra::drawTroughFrame(bar.x0, bar.y0, bw, bh, borderX, borderY, alpha);
-#else
-        const gfx::Rgba edgeCol = style::scaleAlpha(0x080808FFu, alpha);
-        const gfx::Rgba troughCol = style::scaleAlpha(style::kHudTroughBg, alpha);
-        gfx::fillRect(bar.x0, bar.y0, bw, borderY, edgeCol);
-        gfx::fillRect(bar.x0, bar.y1 - borderY, bw, borderY, edgeCol);
-        gfx::fillRect(bar.x0, bar.y0 + borderY, borderX, bh - 2.0f * borderY, edgeCol);
-        gfx::fillRect(bar.x1 - borderX, bar.y0 + borderY, borderX, bh - 2.0f * borderY, edgeCol);
-        gfx::fillRect(bar.x0 + borderX, bar.y0 + borderY, bw - 2.0f * borderX, bh - 2.0f * borderY, troughCol);
-#endif
+        // Pass 1: Frameless open-sky borderless smoked trough (0x080808A8u) + 31 cells.
+        gfx::fillRect(bar.x0, bar.y0, bw, bh, style::scaleAlpha(style::kHudTroughBg, alpha));
 
         const float pitch = cellW + gap;
         for (int k = 0; k < kLedgeHudCells; k++)

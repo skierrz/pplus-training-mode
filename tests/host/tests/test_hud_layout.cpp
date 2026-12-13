@@ -560,12 +560,14 @@ TEST(hud_layout, the_ledgedash_hud_is_where_the_layout_says)
         CHECK_NEAR(barBox.x1, barDrawn.x1, 0.05);
         CHECK_NEAR(barBox.y0, barDrawn.y0, 0.05);
         CHECK_NEAR(barBox.y1, barDrawn.y1, 0.05);
-        // Exact EVEN whole-pixel trough widths: 330 Wii px (440 screen px) on 16:9, 348 px on 4:3.
-        CHECK_NEAR(wide ? 330.0f : 348.0f, barBox.x1 - barBox.x0, 0.01);
+        // Exact EVEN borderless trough widths: 327 Wii px (436 screen px) on 16:9, 344 px on 4:3; 16 px tall.
+        CHECK_NEAR(wide ? 327.0f : 344.0f, barBox.x1 - barBox.x0, 0.01);
+        CHECK_NEAR(16.0f, barBox.y1 - barBox.y0, 0.01);
         CHECK(inside(barDrawn, layout::topBand()));
         CHECK(inside(barDrawn, safe));
 
-        // Verify frameless open-sky Block-Centered summary strip sits cleanly below bar with zero dark box.
+        // Verify frameless open-sky Block-Centered summary strip sits cleanly below bar with zero dark box
+        // and zero solid opaque black (0x080808FFu) outer border rects around the trough.
         for (int frozen = 0; frozen <= 1; frozen++)
         {
             host::fakes::setFrozen(frozen != 0);
@@ -579,17 +581,21 @@ TEST(hud_layout, the_ledgedash_hud_is_where_the_layout_says)
                 CHECK(inside(sumDrawn, safe));
                 CHECK(!layout::meets(sumDrawn, barBox));
 
-                // Frameless open-sky rule: zero rects drawn below bar.y1 (no backing slab behind summary!).
+                // Frameless open-sky + borderless trough rule: only 1 smoked trough + 31 cell rects (zero opaque black edges, zero rects below bar.y1).
                 float plateSplit = layout::kViewerRight - layout::kRightColWidth * layout::xsOf(wide) - 2.0f;
+                int barRects = 0;
                 for (int ri = 0; ri < canvas::rects(); ri++)
                 {
                     const canvas::Rect& r = canvas::rect(ri);
                     if (r.x < plateSplit)
                     {
+                        barRects++;
                         CHECK(r.y + r.height <= barBox.y1 + 0.05f);
                         CHECK(r.y >= barBox.y0 - 0.05f);
+                        CHECK(r.color != 0x080808FFu);
                     }
                 }
+                CHECK_EQ(32, barRects);
 
                 Box plateDrawn = drawnLedgedashPlate(cells, noXlu != 0);
                 CHECK(inside(plateDrawn, safe));
@@ -1589,7 +1595,7 @@ TEST(hud_layout, drill_ledgedash_band_matches_bar_header_and_legend_union)
         Box labB = layout::labBand(false, 31, wide);
         CHECK_NEAR(labB.x0, actual.x0, 0.001f);
         CHECK_NEAR(labB.x1, actual.x1, 0.001f);
-        CHECK(actual.y0 >= 24.0f && actual.y1 >= 64.0f && actual.y1 <= 66.0f);
-        CHECK_NEAR(wide ? 330.0f : 348.0f, actual.x1 - actual.x0, 0.01f);
+        CHECK(actual.y0 >= 24.0f && actual.y1 >= 62.0f && actual.y1 <= 65.0f);
+        CHECK_NEAR(wide ? 327.0f : 344.0f, actual.x1 - actual.x0, 0.01f);
     }
 }
