@@ -47,16 +47,17 @@ from harness import HarnessError, Timeout
 PLUGIN_DIR = "/Project+/pf/plugins"
 
 # main::Settings offsets read from memory and from parsed settings files.
-SET = dict(ST.SET, startOpensMenu=LT.SET_START_OPENS, playerInfiniteShields=20,
+SET = dict(ST.SET, startOpensMenu=LT.SET_START_OPENS, comboCounter=23,
            techInvisMode=288, techInvisDelay=289)
 
 # Persisted settings changed through the lab menu in the fresh-card scenario.
-# (Camera is session-only since v2 storage; P1 Infinite Shield and Move Staling persist in Area 1.)
-FRESH_CHANGES = {"playerInfiniteShields": 2, "moveStaling": 0}
+# (P1 Infinite Shield and Move Staling are session-only; DI Display and Combo Counter persist in Area 1.)
+FRESH_CHANGES = {"diDisplay": 1, "comboCounter": 1}
 
-# Lab page rows (src/main/ui/pages/general.cpp).
-GEN_PLAYER_SHIELDS = LT.GEN_PLAYER_SHIELDS
-GEN_MOVE_STALING = LT.GEN_STALING
+# Visible Display page rows with default Off settings (src/main/ui/pages/display_options.cpp):
+# 0 Hitboxes (Off hides Hitbox Colors), 1 DI Display, 2 Overlays & Bars, 3 Combo Counter.
+DISP_DI_DISPLAY = 1
+DISP_COMBO_COUNTER = 3
 
 Result = C.Result
 
@@ -387,16 +388,14 @@ def s_play(emu, ctx):
     opened = lab.open_menu()
     res.row("lab menu opens with Start", "Start", opened.group("how"), opened.group("how") == "Start")
 
-    # open_menu() focuses the Category Rail on row 0 (Lab); A enters Lab
-    # (P1 Infinite Shield -> On, Move Staling -> Off).
+    # open_menu() focuses the Category Rail on row 0 (Lab); step down to Display
+    # and toggle persisted Area-1 settings (DI Display -> Live DI, Combo Counter -> True).
+    lab.down(LT.MAIN_DISPLAY)
     lab.tap(["A"])
-    lab.down(GEN_PLAYER_SHIELDS)
-    for _ in range(8):
-        if emu.u8(base + SET["playerInfiniteShields"]) == FRESH_CHANGES["playerInfiniteShields"]:
-            break
-        lab.tap(stick=LT.RIGHT)
-    lab.down(GEN_MOVE_STALING - GEN_PLAYER_SHIELDS)
-    lab.toggle_off(SET["moveStaling"])
+    lab.down(DISP_DI_DISPLAY)
+    lab.tap(stick=LT.RIGHT)
+    lab.down(DISP_COMBO_COUNTER - DISP_DI_DISPLAY)
+    lab.tap(stick=LT.RIGHT)
     lab.back_to_main(1)
     pos = lab.log_pos()
     lab.close_menu()
