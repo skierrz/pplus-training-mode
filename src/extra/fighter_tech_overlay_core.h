@@ -60,10 +60,10 @@ namespace extra {
     static const float kFtoFalcoSideBGnd = 52.71f;  // FitFalcoMotionEtc TransN.Z * 1.05 (3 lengths)
     static const float kFtoFalcoSideBAir = 81.51f;  // +28.80u SpecialAirSEnd slide (4 lengths)
     static const float kFtoMewtwoTpDist = 55.0f;    // FitMewtwo.pac 5.0 u/f * 11f SpecialHiMove
-    static const float kFtoZeldaTpDist = 60.0f;     // FitZelda.pac 3.0 u/f * 20f IC-Basic[24004]
+    static const float kFtoZeldaTpDist = 84.0f;     // FT_ZELDA.REL 0xE5D0: (2.0 + 2.2) u/f * 20f IC-Basic[24004]
     static const float kFtoSheikTpDist = 42.5f;     // FitSheik.pac (0.625 + 1.5) u/f * 20f IC-Basic[24006]
     static const float kFtoMkCapeDist = 44.0f;
-    static const float kFtoPikaZipDist = 34.0f;
+    static const float kFtoPikaZipDist = 49.5f;     // ft_pikachu.rel 0xEE90: (5.9 + 4.0) u/f * 5f IC-Basic[24003]
     static const float kFtoPkt2RayLen = 46.0f;
 
     struct TechRayGuide {
