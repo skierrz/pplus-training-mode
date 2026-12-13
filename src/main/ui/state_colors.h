@@ -164,7 +164,7 @@ namespace ui {
             },
             // Deuteran (M-cone / green-weak)
             {
-                0x181818DCu, 0x33C4FFFFu, 0xC4FFFFFFu, 0x0C38A8FFu, 0xE82A74FFu,
+                0x181818DCu, 0x33C4FFFFu, 0xC4FFFFFFu, 0x0C38A8FFu, 0xD85000FFu,
                 0xFF88D0FFu, 0x5B5F68FFu, 0xFFE044FFu, 0xC6CBD2FFu, 0xF5E8B0FFu, 0x7858F0FFu
             },
             // Protan (L-cone / red-weak)
@@ -175,7 +175,7 @@ namespace ui {
             // Tritan (S-cone / blue-yellow weak)
             {
                 0x181818DCu, 0x14E6DCFFu, 0xF4FAFFFFu, 0x0C8CA6FFu, 0xF22E3EFFu,
-                0x9C1C54FFu, 0x5B5F68FFu, 0xFFA4A8FFu, 0xC6CBD2FFu, 0xFF96A8FFu, 0x1C4E66FFu
+                0x9C1C54FFu, 0x5B5F68FFu, 0xFF8C3CFFu, 0xC6CBD2FFu, 0xFFB854FFu, 0x1C4E66FFu
             }
         };
         u8 m = clampColorblindMode(mode);
