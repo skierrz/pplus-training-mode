@@ -311,43 +311,36 @@ namespace ui {
     }
 
     static void drawBreadcrumb(const MenuDef& def, const MenuState& state, float x43, float yCenter, float cap,
-                               float maxW, const MenuPalette& pal)
+                               float maxW, const MenuPalette& pal, float alpha = 1.0f)
     {
-        char trail[96];
-        size_t pos = 0;
-        trail[0] = '\0';
+        const float scale = displayScaleForCap(cap);
+        const char* sep = " > ";
+        float sepW = gfx::displayTextWidth(sep, scale);
+        float total = 0.0f;
         for (int d = 0; d < state.depth; d++)
         {
-            const char* t = pageTitle(def, state.stack[d]);
-            int wrote = snprintf(trail + pos, sizeof(trail) - pos, "%s > ", t);
-            if (wrote > 0 && pos + static_cast<size_t>(wrote) < sizeof(trail))
-            {
-                pos += static_cast<size_t>(wrote);
-            }
-            else
-            {
-                break;
-            }
+            total += gfx::displayTextWidth(pageTitle(def, state.stack[d]), scale) + sepW;
         }
         const char* leaf = pageTitle(def, state.stack[state.depth]);
-        float scale = displayScaleForCap(cap);
-        float prefixW = trail[0] != '\0' ? gfx::displayTextWidth(trail, scale) : 0.0f;
-        float leafW = gfx::displayTextWidth(leaf, scale);
-        float total = prefixW + leafW;
+        total += gfx::displayTextWidth(leaf, scale);
         float limit = w(maxW);
-        float sx = scale;
-        if (total > limit && total > 0.0f)
-        {
-            sx = scale * limit / total;
-            prefixW *= limit / total;
-        }
+        float sx = (total > limit && total > 0.0f) ? (scale * limit / total) : scale;
+        float ratio = (total > limit && total > 0.0f) ? (limit / total) : 1.0f;
         float ty = displayYForCap(yCenter - cap * 0.5f, scale);
         float x = cx(x43);
-        if (trail[0] != '\0')
+        gfx::Rgba parentCol = scaleAlpha(pal.mutedText, alpha);
+        gfx::Rgba sepCol = scaleAlpha(pal.accentTop, alpha);
+        for (int d = 0; d < state.depth; d++)
         {
-            gfx::displayText(x, ty, trail, pal.mutedText, pal.mutedText, sx, scale, 0.0f, 0);
+            const char* seg = pageTitle(def, state.stack[d]);
+            float segW = gfx::displayTextWidth(seg, scale) * ratio;
+            gfx::displayText(x, ty, seg, parentCol, parentCol, sx, scale, 0.0f, 0);
+            x += segW;
+            gfx::displayText(x, ty, sep, sepCol, sepCol, sx, scale, 0.0f, 0);
+            x += sepW * ratio;
         }
-        gfx::displayText(x + prefixW, ty, leaf, kLabTitleTop, kLabTitleBot, sx, scale, 1.0f, kLabTitleEdge);
+        gfx::displayText(x, ty, leaf, scaleAlpha(kLabTitleTop, alpha), scaleAlpha(kLabTitleBot, alpha), sx, scale,
+                         1.0f, scaleAlpha(kLabTitleEdge, alpha));
     }
 
     static void drawSubmenuChevron(float right43, float rowY, gfx::Rgba color)
@@ -389,7 +382,12 @@ namespace ui {
         }
         else if (isRailStyle(def) && state.railFocus)
         {
-            if (g_menuCore.scope != NULL && g_menuCore.scope->optionDesc != NULL)
+            if (state.depth > 0 && state.railCursor < def.categoryCount)
+            {
+                snprintf(diBuf, sizeof(diBuf), "Return to %s.", pageTitle(def, state.stack[state.depth]));
+                desc = diBuf;
+            }
+            else if (g_menuCore.scope != NULL && g_menuCore.scope->optionDesc != NULL)
             {
                 desc = g_menuCore.scope->optionDesc(0xFFu, state.railCursor, NULL);
             }
@@ -678,7 +676,14 @@ namespace ui {
         float bodyH = kLabDescTop - kRailBodyTop;
         gradBox(kLabInnerLeft, kRailBodyTop, railW, bodyH, pal.railTop, pal.railBot);
         fillBox(kRailRight, kRailBodyTop, kFibHair, bodyH, pal.divider);
-        gradBox(kRailPaneLeft, kRailBodyTop, paneW, bodyH, pal.baseTop, pal.baseBot);
+        bool showSubHdr = state.depth > 0 && !utilFoc;
+        float paneTop = showSubHdr ? kRailSubBodyTop : kRailBodyTop;
+        if (showSubHdr)
+        {
+            gradBox(kRailPaneLeft, kRailBodyTop, paneW, kRailSubHdrBottom - kRailBodyTop, pal.descTop, pal.descBot);
+            fillBox(kRailPaneLeft, kRailSubHdrBottom, paneW, 1.0f, kRailSubHdrRule);
+        }
+        gradBox(kRailPaneLeft, paneTop, paneW, kLabDescTop - paneTop, pal.baseTop, pal.baseBot);
         fillBox(kLabInnerLeft + kFibGap, kRailUtilDivY, railW - 2.0f * kFibGap, kFibHair, pal.divider);
 
         // Flush vertical left edge on top emerald-teal header ribbon + // stripes.
@@ -747,6 +752,12 @@ namespace ui {
         else
         {
             drawRailLabels(def, state, pal, utils, uCount, 0, 0.0f, 0.0f);
+        }
+        if (showSubHdr)
+        {
+            float subMid = (kRailBodyTop + kRailSubHdrBottom) * 0.5f;
+            float subAlpha = state.railFocus ? 0.76f : 1.0f;
+            drawBreadcrumb(def, state, kRailPaneLeft + kFibPad, subMid, 9.5f, paneW - 2.0f * kFibPad, pal, subAlpha);
         }
     }
 
@@ -1276,7 +1287,7 @@ namespace ui {
             {
                 float clipL = cx(railMode ? kRailPaneLeft : kLabInnerLeft);
                 float clipR = cx(kLabScrollLeft - 2.0f);
-                float clipT = (tabsMode && state.depth > 0) ? kLabSubBodyTop : kLabBodyTop;
+                float clipT = (state.depth > 0) ? (railMode ? kRailSubBodyTop : kLabSubBodyTop) : kLabBodyTop;
                 listClipped = gfx::pushScissor(clipL, clipT, clipR, kLabDescTop, listSc);
                 listVisible = listClipped;
             }

@@ -71,7 +71,7 @@ namespace ui {
 
     int menu_detail::visibleRowLimit(const MenuDef& def, const MenuState& state)
     {
-        return (isTabsStyle(def) && state.depth > 0) ? style::kLabSubVisibleRows : style::kLabVisibleRows;
+        return (def.categoryCount > 0 && state.depth > 0) ? style::kLabSubVisibleRows : style::kLabVisibleRows;
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset

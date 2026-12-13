@@ -2422,9 +2422,9 @@ TEST(lab_menu, footer_honesty_for_rail_close_choice_cycle_and_noop_rows)
 }
 
 namespace {
-    bool rowPillIsGreen(int visRow)
+    bool rowPillIsGreen(int visRow, bool subpage = false)
     {
-        float yTop = ui::style::kRailRowTop + visRow * ui::style::kLabRowPitch;
+        float yTop = (subpage ? ui::style::kRailSubRowTop : ui::style::kRailRowTop) + visRow * ui::style::kLabRowPitch;
         for (int i = 0; i < host::canvas::rects(); i++)
         {
             const host::canvas::Rect& r = host::canvas::rect(i);
@@ -2522,8 +2522,8 @@ TEST(lab_menu, active_override_highlights_x_reset_gating_and_parent_override_dot
     REQUIRE(ui::menuJump(menu, st, osdIndivPath, 2));
     host::canvas::clear();
     ui::menuDraw(menu, st);
-    CHECK(!rowPillIsGreen(0)); // Wavedash = Off (neutral)
-    CHECK(rowPillIsGreen(1));  // L-Cancel = On (active)
+    CHECK(!rowPillIsGreen(0, true)); // Wavedash = Off (neutral)
+    CHECK(rowPillIsGreen(1, true));  // L-Cancel = On (active)
 
     // 4. Zero override dots on Category Rail, Top Tabs, or kKindMenu submenu rows
     //    (submenu state is communicated via summaries and emerald option pills, not dots).
@@ -2572,8 +2572,8 @@ TEST(lab_menu, active_override_highlights_x_reset_gating_and_parent_override_dot
     st.cursor[ui::pages::P_FIGHTER_SWAP] = 0;
     host::canvas::clear();
     ui::menuDraw(menu, st);
-    CHECK(!rowPillIsGreen(0));
-    CHECK(!rowPillIsGreen(1));
+    CHECK(!rowPillIsGreen(0, true));
+    CHECK(!rowPillIsGreen(1, true));
     main::setFighterSwapLabels(NULL, -1);
 
     // 6. Custom Pools (P_COUNTER_POOL) highlights active On toggles uniformly (not Off toggles).
@@ -2584,9 +2584,9 @@ TEST(lab_menu, active_override_highlights_x_reset_gating_and_parent_override_dot
     REQUIRE(ui::menuJump(menu, st, poolPath, 3));
     host::canvas::clear();
     ui::menuDraw(menu, st);
-    CHECK(!rowPillIsGreen(3)); // Do Nothing = Off (row 3)
-    CHECK(rowPillIsGreen(4));  // Spotdodge = On (row 4, default 1)
-    CHECK(!rowPillIsGreen(7)); // Up B = Off (row 7, default 0)
+    CHECK(!rowPillIsGreen(3, true)); // Do Nothing = Off (row 3)
+    CHECK(rowPillIsGreen(4, true));  // Spotdodge = On (row 4, default 1)
+    CHECK(!rowPillIsGreen(7, true)); // Up B = Off (row 7, default 0)
 
     // 7. Movement FX (vis row 3) and Ledgedash HUD (vis row 5 when Movement FX Off) inside Overlays & Bars.
     main::resetSettings();
@@ -2597,15 +2597,15 @@ TEST(lab_menu, active_override_highlights_x_reset_gating_and_parent_override_dot
     st.cursor[ui::pages::P_HUD_OVERLAYS] = 6;
     host::canvas::clear();
     ui::menuDraw(menu, st);
-    CHECK(!rowPillIsGreen(3)); // Movement FX = Off (default)
-    CHECK(!rowPillIsGreen(5)); // Ledgedash HUD = Off (vis row 5 when Effect Style hidden)
+    CHECK(!rowPillIsGreen(3, true)); // Movement FX = Off (default)
+    CHECK(!rowPillIsGreen(5, true)); // Ledgedash HUD = Off (vis row 5 when Effect Style hidden)
     main::settings().osd.movementFx = main::kMovementFxWavedash;
     main::settings().general.ledgeHud = 1;
     host::canvas::clear();
     ui::menuDraw(menu, st);
-    CHECK(rowPillIsGreen(3)); // Movement FX = Perfect Wavedash (active aid)
-    CHECK(rowPillIsGreen(6)); // Ledgedash HUD = On (vis row 6 when Effect Style shown)
-    CHECK(rowPillIsGreen(7)); // Show Summary = On
+    CHECK(rowPillIsGreen(3, true)); // Movement FX = Perfect Wavedash (active aid)
+    CHECK(rowPillIsGreen(6, true)); // Ledgedash HUD = On (vis row 6 when Effect Style shown)
+    CHECK(rowPillIsGreen(7, true)); // Show Summary = On
     main::settings().osd.movementFx = main::kMovementFxOff;
     main::settings().general.ledgeHud = 0;
     host::canvas::clear();
@@ -2706,10 +2706,10 @@ TEST(lab_menu, scissor_highlight_lens_instant_edit_snap_and_smooth_scroll)
     CHECK(host::canvas::scissorPushes() >= 1);
     CHECK_EQ(0, host::canvas::scissorDepth());
 
-    // 5. Smooth 60fps list scroll on scrollable page (Individual OSDs, 21 rows): nested list + lens scissors.
+    // 5. Smooth 60fps list scroll on scrollable subpage (Individual OSDs, 21 rows, 9 visible): nested list + lens scissors.
     const u8 osdIndivPath[] = {ui::pages::P_OSD_MENU, ui::pages::P_OSD_INDIVIDUAL};
     REQUIRE(ui::menuJump(menu, st, osdIndivPath, 2));
-    for (int i = 0; i < 8; i++)
+    for (int i = 0; i < 7; i++)
     {
         ui::menuStep(menu, st, inDown);
     }
@@ -4738,18 +4738,32 @@ TEST(lab_menu, playtest_polish_rail_entry_parked_resume_and_dynamic_footers)
     CHECK(!menuCanvasDrew("Resume"));
     CHECK(!menuCanvasDrew("Back"));
     CHECK(!menuCanvasDrew("START"));
-    // Verify zero filled gold/focus highlight bar exists in the inactive right pane (x >= kRailPaneLeft).
+    CHECK(menuCanvasDrew("Return to Fighter Bars."));
+    CHECK(menuCanvasDrew("Display"));
+    CHECK(menuCanvasDrew("Overlays & Bars"));
+    CHECK(menuCanvasDrew("Fighter Bars"));
+    CHECK(menuCanvasDrew(">"));
+    // Flush pane-width subpage header rule draws at depth > 0 across kRailPaneLeft..kLabInnerRight.
+    bool sawSubHdrRule = false;
     int rightPaneHighlightBars = 0;
     for (int i = 0; i < host::canvas::rects(); i++)
     {
         const host::canvas::Rect& r = host::canvas::rect(i);
+        if (r.color == ui::style::kRailSubHdrRule && r.y >= ui::style::kRailSubHdrBottom - 0.5f
+            && r.y <= ui::style::kRailSubHdrBottom + 0.5f && r.height <= 1.5f)
+        {
+            sawSubHdrRule = true;
+        }
         if (r.x >= ui::style::kRailPaneLeft && r.width > 120.0f && r.height >= 18.0f && r.height <= 30.0f
             && (r.color == ui::style::kLabFocusGold || r.color == ui::style::kLabPillFocusTop))
         {
             rightPaneHighlightBars++;
         }
     }
+    CHECK(sawSubHdrRule);
     CHECK_EQ(0, rightPaneHighlightBars);
+    CHECK_EQ(0x1B8338FFu, ui::style::kLabPillOnTop);
+    CHECK_EQ(0x115B25FFu, ui::style::kLabPillOnBot);
 
     // 1-tap A resumes parked depth-2 submenu at exact saved cursor; inside subpage footer switches to [B] Back + [START] Close.
     CHECK(ui::menuStep(menu, st, inA));
@@ -4760,11 +4774,13 @@ TEST(lab_menu, playtest_polish_rail_entry_parked_resume_and_dynamic_footers)
     host::canvas::clear();
     ui::menuDraw(menu, st);
     CHECK(menuCanvasDrew("Training Lab"));
+    CHECK(menuCanvasDrew("Fighter Bars"));
     CHECK(menuCanvasDrew("Back"));
     CHECK(menuCanvasDrew("START"));
 
     // Close again, then move down off Display on Left Rail -> parked depth clears cleanly to 0,
-    // cyan header stays permanently anchored to "Training Lab", and footer shows [B] Back (returns to Display).
+    // cyan header stays permanently anchored to "Training Lab", flush subpage header disappears,
+    // and footer shows [B] Back (returns to Display).
     ui::menuEnsurePaneFocus(menu, st);
     CHECK(st.railFocus);
     CHECK_EQ(2, static_cast<int>(st.depth));
@@ -4776,6 +4792,15 @@ TEST(lab_menu, playtest_polish_rail_entry_parked_resume_and_dynamic_footers)
     CHECK(menuCanvasDrew("Training Lab"));
     CHECK(menuCanvasDrew("Back"));
     CHECK(menuCanvasDrew("START"));
+    bool sawDepth0SubRule = false;
+    for (int i = 0; i < host::canvas::rects(); i++)
+    {
+        if (host::canvas::rect(i).color == ui::style::kRailSubHdrRule)
+        {
+            sawDepth0SubRule = true;
+        }
+    }
+    CHECK(!sawDepth0SubRule);
 
     // Curated mode (Edgeguard): scrolling Left Rail to Visuals / OSDs / Preferences / utility keeps cyan header anchored to "Edgeguard".
     REQUIRE(extra::curatedMenuInstall(extra::kCurModeEdgeguard, NULL));
