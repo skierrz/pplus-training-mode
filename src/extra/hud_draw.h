@@ -66,7 +66,6 @@ namespace extra {
 
     void drawSmokedPlate(float x, float y, float w, float h, gfx::Rgba bg = kSmokedPlateBg);
     void drawPlateDivider(float x, float y, float w, float xs, float alpha = 1.0f);
-    void drawTroughFrame(float x, float y, float w, float h, float bx, float by, float alpha);
 
     // Draws centered shadowed text sized to `cap` pixels around horizontal `cx`.
     void drawShadowCapCenter(float cx, float capY, const char* text, gfx::Rgba color, float cap, float maxW = 0.0f);

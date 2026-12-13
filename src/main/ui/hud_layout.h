@@ -116,19 +116,19 @@ namespace layout {
     }
 
     // ---- Ledgedash / Unified Drill Timing Bar top band (ui/ledgedash_hud.cpp) ----
-    // Frameless open-sky 31-cell P+ invincibility-budget Ledgedash HUD (y 28..48,
-    // 20 px tall: 2px border + 2px pad + 12px cells + 2px pad + 2px border) with
-    // Block-Centered phase summary directly below (y 49..65), matching timerRoom.y1
-    // (65 px) so Info Display, PSA Inspector, and OSD stacks keep full clearance.
-    // Timing bars (which keep a caption above the bar) sit at kBarTop = 44..60.
+    // Frameless open-sky 31-cell P+ invincibility-budget Ledgedash HUD (y 30..46,
+    // 16 px tall: 2px pad + 12px cells + 2px pad, matching kBarTop..kBarBottom)
+    // with Block-Centered phase summary directly below (y 48..63), clearing
+    // timerRoom.y1 (65 px) so Info Display, PSA Inspector, and OSD stacks keep
+    // full clearance. Timing bars (which keep a caption above) sit at y 44..60.
     static const float kBarTop = 44.0f;
     static const float kBarBottom = 60.0f;
-    static const float kLedgeBarTop = 28.0f;
-    static const float kLedgeBarBottom = 48.0f;
+    static const float kLedgeBarTop = 30.0f;
+    static const float kLedgeBarBottom = 46.0f;
     static const float kBarMaxW = 450.0f;
     static const float kKeyY = 24.0f;
     static const float kKeyLabelTop = 28.0f;
-    static const float kLegendTop = 49.0f;
+    static const float kLegendTop = 48.0f;
     static const float kLegendCap = 9.0f;
 
     static const float kCellW = 11.5f;
@@ -139,9 +139,9 @@ namespace layout {
     // Timing bar box for variable-count segmented bars (L-Cancel 21f, Wavedash 15f, AGT 4f).
     Box frameBarBox(int cells, bool wide);
 
-    // Exact whole-pixel EVEN-width 31-cell P+ Ledgedash HUD trough box:
-    //  - 16:9: 330 Wii px (440 screen px EVEN), x = 155..485, y = 28..48
-    //  - 4:3:  348 px EVEN, x = 134..482 (clears Option A GC controller by 8 px), y = 28..48
+    // Exact whole-pixel EVEN-width borderless 31-cell P+ Ledgedash HUD trough box:
+    //  - 16:9: 327 Wii px (436 screen px EVEN), x = 156.5..483.5, y = 30..46
+    //  - 4:3:  344 px EVEN, x = 138..482 (clears Option A GC controller by 8 px), y = 30..46
     Box ledgedashBarBox(bool wide);
 
     // Legacy top caption room kept for timing-bar layout checks.
