@@ -501,11 +501,11 @@ def guarded(emu, run, checks, mark, only=None):
 
 
 def unguarded(emu, run, checks, mark):
-    """The extra module not loaded (rejected at boot): nothing is refused and
+    """The extra module not loaded (rejected at boot): nothing is refused,
+    P+'s Code Menu stays unblocked (code_menu.cpp lives in Slot-2), and
     the fourth character loads into the empty OverlayFighter4."""
     mark("three CPUs")
     three_cpus(emu, run, 1)
-    enable_code_menu(emu)
     mark("P3 -> Luigi, then P4 -> Jigglypuff")
     pos = len(emu.log_text())
     code_menu(emu, {3: LUIGI})
