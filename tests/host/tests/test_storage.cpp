@@ -4497,6 +4497,58 @@ TEST(settings_file, legacy_v2_silent_enum_migration)
         storage::detach();
     }
 
+    // Post-migration v2 save with 6-byte StageOptions (prior to labItemChoice/labItemFuse)
+    // must upgrade silently without re-running legacy enum remapping on timingMeter or diVectorMode.
+    {
+        Settings defaults, chosen;
+        saveChosen(defaults, chosen);
+        storage::detach();
+        chosen.osd.timingMeter = main::kTimingMeterLCancel;
+        chosen.display.diVectorMode = main::kDiGuideSurvivalCombo;
+        chosen.display.hitboxColorMode = main::kHitboxColorPriority;
+        chosen.inputViewerOpts.hitboxArrows = main::kStudyFrameAdv;
+        u8 raw[storage::kSettingsFileCap];
+        memset(raw, 0, sizeof(raw));
+        u32 tableOff = sizeof(storage::FileHeader) + sizeof(storage::SettingsHead);
+        u16 count = 0;
+        u32 body = storage::writeAreas(raw + tableOff, sizeof(raw) - tableOff, tableOff,
+                                       reinterpret_cast<const u8*>(&chosen), storage::kAllAreas, count);
+        REQUIRE(body > 0 && count == 20);
+        storage::AreaEntry* ent = reinterpret_cast<storage::AreaEntry*>(raw + tableOff);
+        for (u16 i = 0; i < count; i++)
+        {
+            if (ent[i].id == storage::kAreaStageOptions)
+            {
+                ent[i].used = offsetof(main::StageOptionsSettings, labItemChoice);
+            }
+        }
+        storage::FileHeader* fh = reinterpret_cast<storage::FileHeader*>(raw);
+        storage::SettingsHead* sh = reinterpret_cast<storage::SettingsHead*>(raw + sizeof(storage::FileHeader));
+        sh->areaCount = count;
+        sh->layout = main::kSettingsVersion;
+        fh->magic = storage::kSettingsMagic;
+        fh->format = storage::kSettingsFormat;
+        fh->headerSize = sizeof(storage::FileHeader);
+        fh->size = tableOff + body;
+        fh->sequence = 14;
+        fh->checksum = storage::checksum(raw + storage::kChecksumFrom, fh->size - storage::kChecksumFrom);
+
+        host::card::reset();
+        host::card::put(kFileA, raw, fh->size);
+        storage::noticeClear();
+        u8* blk6 = boot();
+        CHECK(!storage::settingsUpgradePending());
+        CHECK(!storage::noticeActive());
+        CHECK_EQ(1, static_cast<int>(storage::blockState(blk6)->force));
+        CHECK_EQ(static_cast<int>(main::kTimingMeterLCancel), static_cast<int>(main::settings().osd.timingMeter));
+        CHECK_EQ(static_cast<int>(main::kDiGuideSurvivalCombo), static_cast<int>(main::settings().display.diVectorMode));
+        CHECK_EQ(static_cast<int>(main::kHitboxColorPriority), static_cast<int>(main::settings().display.hitboxColorMode));
+        CHECK_EQ(static_cast<int>(main::kStudyFrameAdv), static_cast<int>(main::settings().inputViewerOpts.hitboxArrows));
+        CHECK_EQ(static_cast<int>(main::kLabItemAuto), static_cast<int>(main::settings().stageOptions.labItemChoice));
+        CHECK_EQ(static_cast<int>(main::kLabItemFuseNormal), static_cast<int>(main::settings().stageOptions.labItemFuse));
+        storage::detach();
+    }
+
     // Full legacy v2 save with a non-whitelisted grown area (older kAreaControls) still sets force=1
     // alongside the older-version warning notice so closing the menu writes the migrated save.
     {

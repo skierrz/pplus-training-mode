@@ -275,6 +275,7 @@ namespace storage {
             {kAreaOsdPresets, 1, static_cast<u8>(offsetof(main::OsdPresetsSettings, flags))},
             {kAreaStageOptions, 1, static_cast<u8>(offsetof(main::StageOptionsSettings, wolfFlashGuide))},
             {kAreaStageOptions, 1, static_cast<u8>(offsetof(main::StageOptionsSettings, ledgeGrabBox))},
+            {kAreaStageOptions, 1, static_cast<u8>(offsetof(main::StageOptionsSettings, labItemChoice))},
             {kAreaInputViewer, 1, static_cast<u8>(offsetof(main::InputViewerSettings, moveFrameData))},
             {kAreaInputViewer, 1, static_cast<u8>(offsetof(main::InputViewerSettings, fighterTechOverlay))},
             {kAreaInputViewer, 1, static_cast<u8>(offsetof(main::InputViewerSettings, threatRange))},
@@ -436,7 +437,7 @@ namespace storage {
             {kAreaGeneral, 1, static_cast<u8>(sizeof(main::GeneralSettings))},
             {kAreaOsd, 1, static_cast<u8>(sizeof(main::OsdSettings))},
             {kAreaOsdPresets, 1, static_cast<u8>(sizeof(main::OsdPresetsSettings))},
-            {kAreaStageOptions, 1, static_cast<u8>(offsetof(main::StageOptionsSettings, reserved))},
+            {kAreaStageOptions, 1, static_cast<u8>(offsetof(main::StageOptionsSettings, labItemChoice))},
             {kAreaComboTrainer, 3, static_cast<u8>(sizeof(main::ComboTrainerSettings))},
             {kAreaInputViewer, 1, static_cast<u8>(offsetof(main::InputViewerSettings, fighterTechOverlay))},
         };

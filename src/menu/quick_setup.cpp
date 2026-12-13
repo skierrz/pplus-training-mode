@@ -877,7 +877,7 @@ namespace quickSetup {
                                 || (e.id == storage::kAreaOsd && e.generation == 1 && e.used < kOsdUsed)
                                 || (e.id == storage::kAreaOsdPresets && e.generation == 1 && e.used < kOsdPresetsUsed)
                                 || (e.id == storage::kAreaStageOptions && e.generation == 1
-                                    && e.used < offsetof(main::StageOptionsSettings, reserved))
+                                    && e.used < offsetof(main::StageOptionsSettings, labItemChoice))
                                 || (e.id == storage::kAreaComboTrainer
                                     && (e.generation < 3
                                         || (e.generation == 3 && e.used < sizeof(main::ComboTrainerSettings))))
