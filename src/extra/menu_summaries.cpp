@@ -101,7 +101,10 @@ namespace extra {
             "Off\0Custom\0On\0Default\0Standard\0All Off\0Per-Hit\0Active\0Adaptive\0" // 0..8
             "Top Tabs\0Sidebar\0Heatmap\0Grab Boxes\0Ledge Box\0Stage Coll\0"         // 9..14
             "PSA: P1\0PSA: CPU\0Info HUD\0Debug HUD\0"                                // 15..18
-            "Invis\0Empty\0D-Pad Pluck\0Presets";                                     // 19..22
+            "Invis\0Empty\0D-Pad Pluck\0Presets\0"                                   // 19..22
+            "Infinite Fuse\0Start Hold\0"                                            // 23..24
+            "Banana Peel\0Peach Turnip\0Link Bomb\0Snake Grenade\0"                  // 25..28
+            "Bob-omb\0Mr. Saturn\0Capsule\0Home-Run Bat";                            // 29..32
 #endif
 
 #ifdef __MWERKS__
@@ -368,6 +371,26 @@ namespace extra {
                 snprintf(buf, cap, "Slot %d (%s)", sel + 1, st);
                 return buf;
             }
+            else if (targetPageId == ui::pages::P_LAB_ITEMS)
+            {
+                if (s.stageOptions.labItemChoice > main::kLabItemAuto
+                    && s.stageOptions.labItemChoice < main::kLabItemChoiceCount)
+                {
+                    lit = sumStr(24 + static_cast<int>(s.stageOptions.labItemChoice));
+                }
+                else if (s.stageOptions.labItemFuse != main::kLabItemFuseNormal)
+                {
+                    lit = sumStr(23);
+                }
+                else if (s.fighterKits.startHoldingItem != 0)
+                {
+                    lit = sumStr(24);
+                }
+                else
+                {
+                    lit = sumStr(3);
+                }
+            }
             return lit != NULL ? copyStr(buf, cap, lit) : NULL;
         }
 #ifdef __MWERKS__
@@ -405,7 +428,7 @@ namespace extra {
             return summarizePool(s, buf, cap);
         }
         if ((targetPageId >= ui::pages::P_OLIMAR && targetPageId <= ui::pages::P_HUD_OVERLAYS)
-            || targetPageId == ui::pages::P_SAVESTATES)
+            || targetPageId == ui::pages::P_SAVESTATES || targetPageId == ui::pages::P_LAB_ITEMS)
         {
             return summarizeLatePageB(targetPageId, s, buf, cap);
         }

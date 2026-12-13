@@ -95,7 +95,8 @@ namespace extra {
             kSynthEgP1Dj = 32,
             kSynthTcRole = 33,
             kSynthTcDefStyle = 34,
-            kSynthTcDefReact = 35
+            kSynthTcDefReact = 35,
+            kSynthItemFuse = 36
         };
 
         struct RowRef {
@@ -233,18 +234,20 @@ namespace extra {
             (1u << ui::pages::P_GENERAL) | (1u << ui::pages::P_SCENARIOS) | (1u << ui::pages::P_CPU)
             | (1u << ui::pages::P_RECORDING) | (1u << ui::pages::P_DISPLAY) | (1u << ui::pages::P_STAGE_CAST)
             | (1u << ui::pages::P_CONTROLS) | (1u << ui::pages::P_CPU_OVERLAYS) | (1u << ui::pages::P_CPU_INFO)
-            | (1u << ui::pages::P_OLIMAR) | (1u << ui::pages::P_RESET_DATA) | (1u << ui::pages::P_SAVESTATES);
+            | (1u << ui::pages::P_OLIMAR) | (1u << ui::pages::P_RESET_DATA) | (1u << ui::pages::P_SAVESTATES)
+            | (1u << ui::pages::P_LAB_ITEMS);
 
         static const u32 kHideLo2p =
             (1u << ui::pages::P_GENERAL) | (1u << ui::pages::P_SCENARIOS) | (1u << ui::pages::P_CPU)
             | (1u << ui::pages::P_RECORDING) | (1u << ui::pages::P_DISPLAY) | (1u << ui::pages::P_STAGE_CAST)
             | (1u << ui::pages::P_CONTROLS) | (1u << ui::pages::P_OLIMAR) | (1u << ui::pages::P_RESET_DATA)
-            | (1u << ui::pages::P_SAVESTATES);
+            | (1u << ui::pages::P_SAVESTATES) | (1u << ui::pages::P_LAB_ITEMS);
 
         static const u32 kHideLoCombo =
             (1u << ui::pages::P_GENERAL) | (1u << ui::pages::P_SCENARIOS)
             | (1u << ui::pages::P_RECORDING) | (1u << ui::pages::P_DISPLAY)
-            | (1u << ui::pages::P_CONTROLS) | (1u << ui::pages::P_RESET_DATA) | (1u << ui::pages::P_SAVESTATES);
+            | (1u << ui::pages::P_CONTROLS) | (1u << ui::pages::P_RESET_DATA) | (1u << ui::pages::P_SAVESTATES)
+            | (1u << ui::pages::P_LAB_ITEMS);
 
         // Flat zero-relocation row pool for all 17 Curated Tab-0 & Subpage Subpages.
         static const RowRef kRowPool[] = {
@@ -561,9 +564,19 @@ namespace extra {
             {kSynthPage, kSynthCcRandomDelay},  // Random Delay (Off / Varied)
             {ui::pages::P_GENERAL, 5},          // Game Speed
             {ui::pages::P_GENERAL, 4},          // Frame Advance
-            {ui::pages::P_STAGE_CAST, 1}        // Hazards
+            {ui::pages::P_STAGE_CAST, 1},       // Hazards
+
+            // [251..258] Item Training Main (8 rows)
+            {kSynthPage, kSynthItemFocus},      // Focus
+            {kSynthPage, kSynthItemChoice},     // Item
+            {kSynthPage, kSynthItemFuse},       // Item Fuse
+            {kSynthPage, kSynthItemRefill},     // Auto-Refill
+            {kSynthPage, kSynthItemDummy},      // Practice Dummy
+            {kSynthPage, kSynthRestart},        // Restart Drill
+            {ui::pages::P_STAGE_CAST, 0},       // Fighter Swap >
+            {kSynthPage, kSynthSubMenu}         // Stage & Speed >
         };
-        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 251, tm_curated_row_pool_count);
+        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 259, tm_curated_row_pool_count);
 
         // Track-1 clean Visuals templates (6-8 default visible rows -> 0 default scroll;
         // Overlays & Bars and Debug & Collision scope cleanly to P1 in Solo modes).
@@ -790,8 +803,8 @@ namespace extra {
              kHideLo2p,
              kCmDynamicSolo | kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit,
-             220, 0,
-             kCurModeItemTraining, kCurVisSandbox, 7, 6,
+             251, 0,
+             kCurModeItemTraining, kCurVisSandbox, 8, 6,
              57, 57, 25, 59, 9, 54, 22, 24, 9, 0},
 
             // 19: Character Training (extra_char XCHR; Tab-0 supplied dynamically by active fighter drill)
@@ -1253,8 +1266,8 @@ namespace extra {
             TM_L("F-Tilt") TM_L("Dash Attack") TM_L("Mix")
             TM_L("Free Item Lab") TM_L("Aerial Glide Toss") TM_L("Grounded Glide Toss")
             TM_L("Plat Z-Drop") TM_L("Z-Juggling")
-            TM_L("Auto (Fighter)") TM_L("Banana Peel") TM_L("Home-Run Bat") TM_L("Capsule")
-            TM_L("Mr. Saturn") TM_L("Bob-omb") TM_L("Peach Turnip") TM_L("Link Bomb") TM_L("Snake Grenade")
+            TM_L("Auto") TM_L("Banana Peel") TM_L("Peach Turnip") TM_L("Link Bomb")
+            TM_L("Snake Grenade") TM_L("Bob-omb") TM_L("Mr. Saturn") TM_L("Capsule") TM_L("Home-Run Bat")
             TM_L("On Empty") TM_L("Manual")
             TM_L("Off") TM_L("Stand") TM_L("Shield") TM_L("Juggle CPU")
             TM_L("Off") TM_L("+-6%") TM_L("+-14%") TM_L("+-25%")
@@ -1266,8 +1279,9 @@ namespace extra {
             TM_L("D-Tilt") TM_L("F-Tilt") TM_L("Dash Attack") TM_L("SHFFL Aerial")
             TM_L("0%") TM_L("15%") TM_L("30%") TM_L("50%") TM_L("Current %")
             TM_L("Off") TM_L("Varied")
+            TM_L("Normal") TM_L("Infinite")
         TM_LABELS_END
-        TM_LABELS_ASSERT(kSynthChoiceBlob, 108, tm_synth_choice_blob_count);
+        TM_LABELS_ASSERT(kSynthChoiceBlob, 110, tm_synth_choice_blob_count);
 #endif
 #ifndef TM_MODULE_EXTRA
         static const char kSynthNames[] =
@@ -1275,7 +1289,7 @@ namespace extra {
             "CPU Move\0P1 Damage\0DI Goal\0Throw Mixup\0Load Preset CPU\0"
             "Focus\0Item\0Auto-Refill\0Practice Dummy\0Move CPU\0Move Player\0"
             "Random %\0Random Delay\0Role\0CPU Edgeguard\0P1 Double Jump\0"
-            "CPU Style\0CPU Reaction\0Situation\0CPU Attacks";
+            "CPU Style\0CPU Reaction\0Situation\0CPU Attacks\0Item Fuse";
 #endif
 
         const char* synthName(u8 idx)
@@ -1296,7 +1310,7 @@ namespace extra {
             static const u8 kExt = ui::pages::kScenarioExtScratchOffset;
             static const u8 kItm = ui::kItemScratchOffset;
             static const u8 kTcd = ui::kTechchaseDefScratchOffset;
-            static const ChoiceDesc kChoices[26] = {
+            static const ChoiceDesc kChoices[27] = {
                 {kSynthBttMode, ui::kFlagScratch, ui::kBttModeScratchOffset, 3, kBttModeScratchTimed60, 0, 1, 0, 0},
                 {kSynthBttCam, ui::kFlagScratch, ui::kBttCameraScratchOffset, 2, 0, 1, 2, 0, 3},
                 {kSynthPsMove, ui::kFlagScratch | ui::kFlagHideWhenDisabled, ui::kPsMoveScratchOffset, 2, 0, 2, 3, 1, 5},
@@ -1322,7 +1336,8 @@ namespace extra {
                 {kSynthEgCpuGuard, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, edgeguardCpuGuard), kEgCpuGuardCount, 0, 20, 4, 9, 81},
                 {kSynthEgP1Dj, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kScen + offsetof(ui::pages::ScenarioMenuState, edgeguardDj), kEgDjCount, 0, 21, 4, 10, 86},
                 {kSynthTcRole, ui::kFlagScratch, kTcd + offsetof(ui::pages::TechchaseDefMenuState, role), kTcRoleCount, 0, 19, 4, 0, 79},
-                {kSynthTcDefStyle, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kTcd + offsetof(ui::pages::TechchaseDefMenuState, chaserStyle), 4, 0, 22, 4, 11, 89}
+                {kSynthTcDefStyle, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kTcd + offsetof(ui::pages::TechchaseDefMenuState, chaserStyle), 4, 0, 22, 4, 11, 89},
+                {kSynthItemFuse, ui::kFlagScratch, ui::kItemFuseScratchOffset, 2, 0, 26, 7, 0, 108}
             };
             static void (*const kCbs[8])() = {
                 NULL, bttModeChanged, bttCameraChanged, psMoveChanged, scenarioExtChanged, ltModeChanged,
@@ -1335,7 +1350,7 @@ namespace extra {
             };
             ui::Option o;
             memset(&o, 0, sizeof(o));
-            for (int i = 0; i < 26; i++)
+            for (int i = 0; i < 27; i++)
             {
                 if (kChoices[i].synthId == synthId)
                 {
@@ -1891,11 +1906,11 @@ namespace extra {
                     }
                     return curDesc(27);
                 }
-                static const u8 kSynthDesc[36] = {
+                static const u8 kSynthDesc[37] = {
                     5, 6, 0xFE, 26, 27, 28, 29, 0xFD, 32, 33, 34, 35, 36, 37, 38, 44, 45, 46, 47, 48, 49, 46,
-                    55, 56, 57, 58, 60, 61, 66, 67, 68, 69, 70, 71, 72, 73
+                    55, 56, 57, 58, 60, 61, 66, 67, 68, 69, 70, 71, 72, 73, 77
                 };
-                if (ref.row >= 36) return NULL;
+                if (ref.row >= 37) return NULL;
                 u8 idx = kSynthDesc[ref.row];
                 if (idx == 0xFE) idx = s_activeMode == kCurModeBtt ? 7 : (s_activeMode == kCurModeItemTraining ? 59 : 25);
                 else if (idx == 0xFD) idx = d.resetDescIdx;

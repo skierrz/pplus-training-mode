@@ -240,7 +240,9 @@ namespace main {
         kScenarioTechchasePinSpot,
         kScenarioTechchaseMoveCpu,
         kScenarioTechchaseMoveHmn,
-        kScenarioEdgeguardSaveSpot
+        kScenarioEdgeguardSaveSpot,
+        kScenarioLabGiveItem,
+        kScenarioLabClearItems
     };
 
     // What the match module asks of the Character RNG / Fighter Mechanics code.

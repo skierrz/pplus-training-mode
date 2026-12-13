@@ -412,6 +412,12 @@ WORDS = {
     ("wave_b_lab.cpp", "nextTitle"): ["Crouch Cancel Counter", "Out of Shield Counter", "Finish"],
     ("wave_b_lab.cpp", "repWord"): ["Rep", "Reps"],
     ("wave_b_lab.cpp", "cur->title != NULL ? cur->title : \"Warm-Up\""): ["Crouch Cancel Counter", "Out of Shield Counter", "Warm-Up"],
+    ("item_spawn.cpp", "res.failNotice"): lambda sources: [
+        l.text for l in sources["extra/item_spawn.cpp"].literals if l.func == "spawnItemForFighter" and l.text
+    ],
+    ("item_training.cpp", "res.failNotice"): lambda sources: [
+        l.text for l in sources["extra/item_spawn.cpp"].literals if l.func == "spawnItemForFighter" and l.text
+    ],
 }
 
 
@@ -967,6 +973,9 @@ FILE_RULES = {
     "main/storage/recording_file.cpp": [
         _take_rule(lambda l: l.func in ("fileName", "shortFighterTag", "shortStageTag", "applyImport")
                    or (l.name == "failNotice" and l.arg == 1)),
+    ],
+    "extra/item_spawn.cpp": [
+        _take_rule(lambda l: l.func == "spawnItemForFighter"),
     ],
     "main/storage/settings_file.cpp": [
         _take_rule(lambda l: l.var in ("kNames", "kSpec")),

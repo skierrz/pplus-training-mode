@@ -32,6 +32,7 @@ namespace extra {
         u8 focus;      // ItemTrainingFocus (0..4)
         u8 itemChoice; // ItemChoice
         u8 refillMode; // ItemRefillMode (0=OnEmpty, 1=Manual)
+        u8 itemFuse;   // ItemFuseMode (0=Normal, 1=Infinite)
     };
 
 #if TM_TEST_TELEMETRY

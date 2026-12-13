@@ -121,9 +121,9 @@ namespace main {
         kRewindY,
         kRewindButtonCount
     };
-    enum DpadUp { kUpTaunt = 0, kUpNone };
-    // Value 1 stays Frame Advance so existing SD saves keep their FA bind; 0 is the new Place CPU default.
-    enum DpadDown { kDownPlaceCpu = 0, kDownFrameAdvance = 1, kDownNone = 2, kDownCount = 3 };
+    enum DpadUp { kUpTaunt = 0, kUpNone = 1, kUpGiveItem = 2, kUpCount = 3 };
+    // Value 1 stays Frame Advance so existing SD saves keep their FA bind; 0 is Place CPU default.
+    enum DpadDown { kDownPlaceCpu = 0, kDownFrameAdvance = 1, kDownNone = 2, kDownGiveItem = 3, kDownCount = 4 };
 
     // Controls > Frame Advance / Frame Rewind conflict check & UI-order mapping
     // (preserves Area 2 ControlSettings SD save ABI while showing L/R/Z/X/Y order).
@@ -569,6 +569,26 @@ namespace main {
         kWolfFlashCount
     };
 
+    // Stage & Cast > Items (universal General Lab item spawner; matches extra::ItemChoice).
+    enum LabItemChoice {
+        kLabItemAuto = 0,
+        kLabItemBanana = 1,
+        kLabItemPeachTurnip = 2,
+        kLabItemLinkBomb = 3,
+        kLabItemSnakeGrenade = 4,
+        kLabItemBobOmb = 5,
+        kLabItemMrSaturn = 6,
+        kLabItemCapsule = 7,
+        kLabItemBat = 8,
+        kLabItemChoiceCount = 9
+    };
+
+    enum LabItemFuse {
+        kLabItemFuseNormal = 0,
+        kLabItemFuseInfinite = 1,
+        kLabItemFuseCount = 2
+    };
+
     struct StageOptionsSettings {
         u8 hazards;        // StageHazardMode (0 Default, 1 On, 2 Off)
         u8 platformMode;   // 0 Cycle, 1 Freeze, 2..4 per-stage preset
@@ -576,7 +596,9 @@ namespace main {
         u8 fodRight;       // StageFodHeight (0..6)
         u8 wolfFlashGuide; // WolfFlashGuideMode (0 Off, 1 Side-B, 2 Always)
         u8 ledgeGrabBox;   // display::Who (0 Off, 1 P1, 2 CPU, 3 Both)
-        u8 reserved[10];
+        u8 labItemChoice;  // ItemChoice (0 Auto, 1..8 universal items; session-only)
+        u8 labItemFuse;    // ItemFuseMode (0 Normal, 1 Infinite; session-only)
+        u8 reserved[8];
     };
 
     // Combo Trainer floating meter bitmask (7 bits).

@@ -25,6 +25,7 @@ namespace ui {
         kComboResetScratchOffset = 87,        // [87]      Combo Trainer reset gen
         kBttModeScratchOffset = 88,           // [88]      BTT Mode (Timed 30s / 60s / Infinite)
         kBttCameraScratchOffset = 89,         // [89]      BTT Camera Mode
+        kItemFuseScratchOffset = 90,          // [90]      Item Training Item Fuse (0=Normal, 1=Infinite)
         kPsMoveScratchOffset = 91,            // [91]      Powershield CPU Movement
         kScenarioExtScratchOffsetBase = 92,   // [92..107] ScenarioExtMenuState (16 B)
         kOlimarScratchOffset = 108,           // [108..123] OlimarMenuState (16 B)

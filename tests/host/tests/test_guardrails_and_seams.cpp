@@ -127,7 +127,7 @@ TEST(guardrails, total_settings_clamp_exhaustiveness_across_all_19_areas)
         CHECK(s.controls.dpadLeft <= 3u);
         CHECK(s.controls.dpadRight <= 3u);
         CHECK(s.controls.rewindButton < main::kRewindButtonCount);
-        CHECK(s.controls.dpadUp <= 1u);
+        CHECK(s.controls.dpadUp < main::kUpCount);
         CHECK(s.controls.dpadDown < main::kDownCount);
         CHECK(s.controls.allowCodeMenu <= 1u);
         CHECK(s.controls.menuStyle < main::kMenuStyleCount);

@@ -148,14 +148,14 @@ namespace lab {
     // D-Right (savestate load/save) on a worn GameCube D-pad never mis-triggers.
     // Combine raw[i].held with savestate::rawSystemHeld(i) because savestate::onPads
     // runs first and hides bound D-Left/D-Right bits from the live pad buffer.
-    static bool dpadDownCleanTap(const Raw* raw, const game::MatchState& m)
+    static bool dpadAxisCleanTap(const Raw* raw, const game::MatchState& m, u32 dirBit)
     {
         bool allowMinus = !minusBoundToFrameAdvance(m);
         bool allowCode = settings().controls.allowCodeMenu != 0;
         for (int i = 0; i < kPorts; i++)
         {
             u32 held = raw[i].held | savestate::rawSystemHeld(i);
-            if ((raw[i].pressed & kDpadDown) == 0u)
+            if ((raw[i].pressed & dirBit) == 0u)
             {
                 continue;
             }
@@ -163,7 +163,7 @@ namespace lab {
             {
                 continue;
             }
-            if (allowCode && game::codeMenuChordHeld(raw[i].controllerType, held))
+            if (dirBit == kDpadDown && allowCode && game::codeMenuChordHeld(raw[i].controllerType, held))
             {
                 continue;
             }
@@ -481,7 +481,7 @@ namespace lab {
         const main::ControlSettings& c = settings().controls;
         u8 p = detail::activeScenarioPreset();
         bool spaceOn = spacingShortcutActive(p);
-        u32 up = (c.dpadUp == main::kUpNone || p == ui::pages::kPresetShieldDrop || p == ui::pages::kPresetTechchase)
+        u32 up = (c.dpadUp != main::kUpTaunt || p == ui::pages::kPresetShieldDrop || p == ui::pages::kPresetTechchase)
                      ? kDpadUp
                      : 0;
         // Mask D-Pad Down whenever bound to a training shortcut (Place CPU or
@@ -816,17 +816,32 @@ namespace lab {
                         {
                             call = main::kScenarioStepPosDown;
                         }
-                        else if (placeCpuActive() && dpadDownCleanTap(st.sys, m))
+                        else if (p == ui::pages::kPresetOff && cfg.controls.dpadDown == main::kDownGiveItem
+                                 && dpadAxisCleanTap(st.sys, m, kDpadDown))
+                        {
+                            call = main::kScenarioLabGiveItem;
+                        }
+                        else if (placeCpuActive() && dpadAxisCleanTap(st.sys, m, kDpadDown))
                         {
                             call = main::kScenarioComboReposition;
+                        }
+                    }
+                    if (call < 0 && (dp & kDpadUp) != 0)
+                    {
+                        if (p == ui::pages::kPresetShieldDrop) call = main::kScenarioCyclePlatform;
+                        else if (p == ui::pages::kPresetTechchase) call = main::kScenarioStepPosUp;
+                        else if (p == ui::pages::kPresetOff && cfg.controls.dpadUp == main::kUpGiveItem
+                                 && (main::extraDrill(0, NULL) & 64u) == 0u
+                                 && dpadAxisCleanTap(st.sys, m, kDpadUp))
+                        {
+                            call = main::kScenarioLabGiveItem;
                         }
                     }
                     if (call < 0 && p != ui::pages::kPresetOff)
                     {
                         if ((dp & kDpadUp) != 0)
                         {
-                            if (p == ui::pages::kPresetShieldDrop) call = main::kScenarioCyclePlatform;
-                            else if (p == ui::pages::kPresetTechchase) call = main::kScenarioStepPosUp;
+                            // Handled above.
                         }
                         else if (spacingShortcutActive(p))
                         {
@@ -1996,6 +2011,18 @@ namespace lab {
     bool studyModalAvailable()
     {
         return main::extraCredits(main::kCreditsAvailable | (1u << 16)) != 0u;
+    }
+
+    void labGiveItemPressed()
+    {
+        main::extraScenarioCall(main::kScenarioLabGiveItem);
+        closeMenu();
+    }
+
+    void labClearItemsPressed()
+    {
+        main::extraScenarioCall(main::kScenarioLabClearItems);
+        storage::notice(storage::kNoticeOk, "Spawned items cleared");
     }
 
     void exitMatch()

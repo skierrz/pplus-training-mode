@@ -4,6 +4,7 @@
 #include <types.h>
 
 #include "extra/drill_footstool_agt_core.h"
+#include "extra/item_spawn_core.h"
 #include "shared/game/status_ids.h"
 #include "shared/math_util.h"
 
@@ -31,26 +32,6 @@ namespace extra {
         kItemFocusCount = 5
     };
 
-    // Curated item choices verified 100% leak-free, model-valid, and crash-free
-    // on non-owner fighters in Stage-0 strict-Wii MMU probing:
-    //   - Passed: Banana (0x02), Home-Run Bat (0x21), Capsule (0x09),
-    //             Mr. Saturn (0x13), Bob-omb (0x06), Peach Turnip (0x56),
-    //             Link Bomb (0x55), Snake Grenade (0x59).
-    //   - Excluded: R.O.B. Gyro (0x57, missing common BRRES, hangs on throw),
-    //               Toon Link Bomb (0x5B, missing common BRRES/Param, hangs on spawn).
-    enum ItemChoice {
-        kItemAuto = 0,
-        kItemBanana = 1,
-        kItemBat = 2,
-        kItemCapsule = 3,
-        kItemMrSaturn = 4,
-        kItemBobOmb = 5,
-        kItemPeachTurnip = 6,
-        kItemLinkBomb = 7,
-        kItemSnakeGrenade = 8,
-        kItemChoiceCount = 9
-    };
-
     enum ItemRefillMode {
         kRefillOnEmpty = 0,
         kRefillManual = 1,
@@ -73,27 +54,7 @@ namespace extra {
         kItemTechZJuggle = 4
     };
 
-    // Verified Brawl / P+ 3.2.1 itKind IDs (it/it_create.h) and ftKind IDs (ft/ft_entry.h).
     enum {
-        kItemKindNone = -1,
-        kItemKindBananaPeel = 0x02,
-        kItemKindBobOmb = 0x06,
-        kItemKindCapsule = 0x09,
-        kItemKindMrSaturn = 0x13,
-        kItemKindHomeRunBat = 0x21,
-        kItemKindLinkBomb = 0x55,
-        kItemKindPeachTurnip = 0x56,
-        kItemKindRobGyro = 0x57,
-        kItemKindSnakeGrenade = 0x59,
-        kItemKindToonLinkBomb = 0x5B,
-
-        kItemFtLink = 0x02,
-        kItemFtPeach = 0x0C,
-        kItemFtDiddy = 0x1B,
-        kItemFtRob = 0x23,
-        kItemFtToonLink = 0x29,
-        kItemFtSnake = 0x2E,
-
         // BaseItem::Status::Kind (it/item.h)
         kBaseItemStatusHave = 2,
         kBaseItemStatusFall = 3,
@@ -101,7 +62,6 @@ namespace extra {
         kBaseItemStatusThrow = 5,
         kBaseItemStatusLost = 6,
 
-        kItemNoInstanceId = -1,
         kItemAutoRefillDelayFrames = 20,
         kItemAgtWindowFrames = 3,
         kItemAgtMissAfterFrames = 4, // frame 5+ of Escape_Air without Item_Throw -> Miss
@@ -320,26 +280,7 @@ namespace extra {
         ResolvedItem r;
         r.choice = choice < kItemChoiceCount ? choice : static_cast<u8>(kItemAuto);
         r.nativeArticle = 0;
-        if (r.choice == kItemAuto)
-        {
-            s16 nat = nativeArticleKindForFighter(p1FtKind);
-            if (nat != kItemKindNone)
-            {
-                r.itKind = nat;
-                r.nativeArticle = 1;
-            }
-            else
-            {
-                r.itKind = (focus == kItemFocusZJuggle) ? kItemKindHomeRunBat : kItemKindBananaPeel;
-            }
-            return r;
-        }
-        const u8 map[kItemChoiceCount] = {
-            kItemKindBananaPeel,  kItemKindBananaPeel, kItemKindHomeRunBat,
-            kItemKindCapsule,     kItemKindMrSaturn,   kItemKindBobOmb,
-            kItemKindPeachTurnip, kItemKindLinkBomb,   kItemKindSnakeGrenade
-        };
-        r.itKind = static_cast<s16>(map[r.choice]);
+        r.itKind = resolveUniversalItemKind(r.choice, p1FtKind, focus == kItemFocusZJuggle);
         return r;
     }
 

@@ -13,10 +13,13 @@
 #include <string.h>
 
 #include "extra/drill_frame_snapshot.h"
+#include "extra/item_spawn.h"
 #include "extra/net_alloc.h"
 #include "extra/stage_geom.h"
 #include "main/game/fighters.h"
 #include "main/game/tracker.h"
+#include "main/settings.h"
+#include "main/storage/notice.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
 
@@ -54,7 +57,7 @@ namespace extra {
 
         static ItemTrainingNet* s_net = NULL;
         static ItemTrainingNet s_netBuf;
-        static ItemTrainingConfig s_fallbackCfg = { 0, kItemFocusFreeLab, kItemAuto, kRefillOnEmpty };
+        static ItemTrainingConfig s_fallbackCfg = { 0, kItemFocusFreeLab, kItemAuto, kRefillOnEmpty, kItemFuseNormal };
 
 #ifdef __MWERKS__
 #pragma dont_inline on
@@ -155,54 +158,84 @@ namespace extra {
             return true;
         }
 
-        static BaseItem* spawnAndGiveToFighter(ItemTrainingNet& net, Fighter* fighter, s16 kind,
-                                               float x, float y, float lr)
+        static BaseItem* spawnAndGiveToFighter(ItemTrainingNet& net, Fighter* fighter, int entryId, s16 kind,
+                                               float x, float y, float lr, bool rawProbe = false)
         {
-            itManager* mgr = itManager::getInstance();
-            soItemManageModule* im = fighterItemModule(fighter);
-            if (!inRam(mgr) || im == NULL || kind < 0 || im->isHaveItem(0u))
+            if (rawProbe)
             {
-                return NULL;
+                itManager* mgr = itManager::getInstance();
+                soItemManageModule* im = fighterItemModule(fighter);
+                if (!inRam(mgr) || im == NULL || kind < 0 || im->isHaveItem(0u))
+                {
+                    return NULL;
+                }
+                if (net.lastPreloadKind != kind)
+                {
+                    markTrackedTempArchive(net, kind);
+                    net.lastPreloadKind = kind;
+                }
+                const itKind itK = static_cast<itKind>(kind);
+                if (!mgr->isCompItemKindArchive(itK, 0u, false))
+                {
+                    itArchive* arc = mgr->preloadItemKindArchive(itK, 0u, itArchive::Temp, false);
+                    if (inRam(arc) && arc->m_type == itArchive::Temp)
+                    {
+                        net.trackedTempValid = 1;
+                        net.trackedTempKind = static_cast<s16>(arc->m_itKind);
+                    }
+                    if (!mgr->isCompItemKindArchive(itK, 0u, false))
+                    {
+                        net.lastPreloadReady = 0;
+                        return NULL;
+                    }
+                }
+                net.lastPreloadReady = 1;
+                Vec3f pos(x, y, 0.0f);
+                BaseItem* item = mgr->createItem(&pos, lr, itK, 0u, fighter->m_taskId);
+                if (!inRam(item))
+                {
+                    net.spawnFailures++;
+                    return NULL;
+                }
+                item->setTeamOwnerTaskId(fighter->m_taskId);
+                const bool ok = im->haveItem(item, 0u, false, false);
+                net.lastHaveOk = ok ? 1 : 0;
+                if (!ok)
+                {
+                    mgr->removeItem(item);
+                    net.spawnFailures++;
+                    return NULL;
+                }
+                net.spawnCount++;
+                return item;
             }
             if (net.lastPreloadKind != kind)
             {
                 markTrackedTempArchive(net, kind);
                 net.lastPreloadKind = kind;
             }
-            const itKind itK = static_cast<itKind>(kind);
-            if (!mgr->isCompItemKindArchive(itK, 0u, false))
-            {
-                itArchive* arc = mgr->preloadItemKindArchive(itK, 0u, itArchive::Temp, false);
-                if (inRam(arc) && arc->m_type == itArchive::Temp)
-                {
-                    net.trackedTempValid = 1;
-                    net.trackedTempKind = static_cast<s16>(arc->m_itKind);
-                }
-                if (!mgr->isCompItemKindArchive(itK, 0u, false))
-                {
-                    net.lastPreloadReady = 0;
-                    return NULL;
-                }
-            }
-            net.lastPreloadReady = 1;
-
-            Vec3f pos(x, y, 0.0f);
-            BaseItem* item = mgr->createItem(&pos, lr, itK, 0u);
-            if (!inRam(item))
-            {
-                net.spawnFailures++;
-                return NULL;
-            }
-            const bool ok = im->haveItem(item, 0u, false, false);
-            net.lastHaveOk = ok ? 1 : 0;
+            bool hasFloor = net.geomValid != 0u && net.geom.floor.valid;
+            ItemSpawnResult res;
+            bool ok = spawnItemForFighter(fighter, entryId, kind, x, y, lr,
+                                          hasFloor, net.geom.floor.leftX, net.geom.floor.rightX,
+                                          true, false, main::settings().characterRng.peachTurnip,
+                                          net.trackedTempKind, net.trackedTempValid, net.tempMarkedCount, res);
+            net.lastPreloadReady = (ok || res.pendingPreload == 0u) ? 1u : 0u;
+            net.lastHaveOk = res.usedHand;
             if (!ok)
             {
-                mgr->removeItem(item);
-                net.spawnFailures++;
+                if (res.pendingPreload == 0u)
+                {
+                    net.spawnFailures++;
+                    if (res.failNotice != NULL)
+                    {
+                        storage::notice(storage::kNoticeError, "%s", res.failNotice);
+                    }
+                }
                 return NULL;
             }
             net.spawnCount++;
-            return item;
+            return res.item;
         }
 
 #if TM_TEST_TELEMETRY
@@ -239,7 +272,7 @@ namespace extra {
             {
                 removeItemInstanceClean(net, net.core.trackedInstanceId);
                 itemTrainingCoreNotifyRemoved(net.core);
-                BaseItem* item = spawnAndGiveToFighter(net, p1, static_cast<s16>(d.cmdArg0), x, y, lr);
+                BaseItem* item = spawnAndGiveToFighter(net, p1, -1, static_cast<s16>(d.cmdArg0), x, y, lr, true);
                 d.probeItemPtr = inRam(item) ? reinterpret_cast<u32>(item) : 0u;
                 if (inRam(item))
                 {
@@ -276,6 +309,7 @@ namespace extra {
                 c.focus = static_cast<u8>(d.cmdArg1 & 0xFF);
                 c.itemChoice = static_cast<u8>((d.cmdArg1 >> 8) & 0xFF);
                 c.refillMode = static_cast<u8>((d.cmdArg1 >> 16) & 0xFF);
+                c.itemFuse = static_cast<u8>((d.cmdArg1 >> 24) & 0xFF);
                 itemTrainingSetConfig(c);
                 d.cmdResult = 1;
             }
@@ -398,6 +432,7 @@ namespace extra {
         s_fallbackCfg.focus = cfg.focus < kItemFocusCount ? cfg.focus : static_cast<u8>(kItemFocusFreeLab);
         s_fallbackCfg.itemChoice = cfg.itemChoice < kItemChoiceCount ? cfg.itemChoice : static_cast<u8>(kItemAuto);
         s_fallbackCfg.refillMode = cfg.refillMode < kRefillModeCount ? cfg.refillMode : static_cast<u8>(kRefillOnEmpty);
+        s_fallbackCfg.itemFuse = cfg.itemFuse < kItemFuseModeCount ? cfg.itemFuse : static_cast<u8>(kItemFuseNormal);
         if (s_net != NULL)
         {
             memcpy(&s_net->cfg, &s_fallbackCfg, sizeof(ItemTrainingConfig));
@@ -439,7 +474,10 @@ namespace extra {
             net->geomValid = queryStageGeometry(net->geom, false, true) ? 1 : 0;
         }
 
+        stepInfiniteItemFuses(net->cfg.enabled != 0u && net->cfg.itemFuse == kItemFuseInfinite);
+
         int p1Idx = -1;
+        int p1EntryId = -1;
         Fighter* p1Fighter = NULL;
         float p1X = 0.0f;
         float p1Y = 10.0f;
@@ -451,6 +489,7 @@ namespace extra {
                 && inRam(ss.tracked->fighter))
             {
                 p1Idx = i;
+                p1EntryId = ss.tracked->entryId;
                 p1Fighter = ss.tracked->fighter;
                 if (ss.hasBody)
                 {
@@ -601,7 +640,7 @@ namespace extra {
         }
         if (action.requestSpawn && action.spawnKind >= 0 && inRam(p1Fighter))
         {
-            BaseItem* created = spawnAndGiveToFighter(*net, p1Fighter, action.spawnKind, p1X, p1Y, p1Lr);
+            BaseItem* created = spawnAndGiveToFighter(*net, p1Fighter, p1EntryId, action.spawnKind, p1X, p1Y, p1Lr);
             if (inRam(created))
             {
                 itemTrainingCoreNotifySpawned(net->core, created->m_instanceId, action.spawnKind);

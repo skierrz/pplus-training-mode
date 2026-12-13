@@ -63,7 +63,7 @@ LAYER2_LAB_RANGES = [
     ("tech_invis",      288,   3),
     ("character_rng",   292,   4),
     ("cpu_tables",      296,  98),
-    ("stage_options",   400,   6),
+    ("stage_options",   400,   8),
     ("combo_trainer_l2",416,  15),  # excludes meterNumbers at 431 (Layer-1)
     ("fighter_mech",    432,  32),
     ("fighter_kits",    712,  16),

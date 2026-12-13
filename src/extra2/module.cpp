@@ -75,6 +75,7 @@
 #include "extra/character_rng.h"
 #include "extra/fighter_kits.h"
 #include "extra/fighter_mechanics.h"
+#include "extra/item_spawn.h"
 #include "extra/olimar_lab.h"
 #endif
 #if TM_E2_HAS_CURATED
@@ -265,6 +266,7 @@ namespace extra2 {
         timingMeterFrame();
         antiCrutchFrame();
 #if TM_E2_HAS_LAB
+        labItemFrame();
         studyToolsFrame();
         waveBLabFrame();
 #endif
@@ -287,6 +289,7 @@ namespace extra2 {
 #if TM_E2_HAS_CHAR_LAB
         fighterMechanicsOnSavestateLoad();
         fighterKitsOnSavestateLoad();
+        labItemOnSavestateLoad();
 #endif
         techTrackerReset();
         movementFxReset();
@@ -478,6 +481,7 @@ namespace extra2 {
             antiCrutchResetRuntime();
 #if TM_E2_HAS_CHAR_LAB
             characterRngPrepareSwap();
+            labItemPrepareSwap();
 #endif
             timingMeterReset();
         }
@@ -609,6 +613,14 @@ namespace extra2 {
         {
             waveBLabDiscardMechIso();
         }
+        else if (call == main::kScenarioLabGiveItem)
+        {
+            labItemRequestGive();
+        }
+        else if (call == main::kScenarioLabClearItems)
+        {
+            labItemClearAll();
+        }
 #endif
     }
 #endif
@@ -619,6 +631,13 @@ namespace extra2 {
         if (call == main::kScenarioComboReposition)
         {
             comboTrainerRepositionCpu();
+        }
+        else if (call == main::kScenarioLabGiveItem)
+        {
+            if (ui::pages::practiceMenuState()->activeDrill == drills::kDrillItemTraining)
+            {
+                itemTrainingRequestRefill();
+            }
         }
         else if (call == main::kScenarioPracticeChanged)
         {
@@ -661,6 +680,7 @@ namespace extra2 {
                 if (cur == drills::kDrillItemTraining)
                 {
                     memset(ui::pages::itemMenuState(), 0, sizeof(ui::pages::ItemMenuState));
+                    ui::menuScratch()[ui::kItemFuseScratchOffset] = 0u;
                     drillHudSyncItemConfig();
                 }
                 storage::notice(storage::kNoticeOk, "Drill settings reset");
@@ -850,6 +870,7 @@ namespace extra2 {
         stageOptionsAttach();
 #if TM_E2_HAS_CHAR_LAB
         characterRngAttach();
+        labItemAttach();
 #endif
         movementFxAttach();
         themeIniAttach();
@@ -920,6 +941,7 @@ namespace extra2 {
         curatedIsolationDetach();
 #endif
 #if TM_E2_HAS_CHAR_LAB
+        labItemDetach();
         characterRngDetach();
 #endif
         stageOptionsDetach();

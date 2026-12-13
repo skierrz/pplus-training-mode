@@ -40,6 +40,7 @@ namespace pages {
         P_HUD_OVERLAYS,
         P_RESET_DATA,
         P_SAVESTATES,
+        P_LAB_ITEMS,
         P_COUNT
     };
     enum {
@@ -84,6 +85,7 @@ namespace pages {
     extern TM_PAGE_QUAL Page kHudOverlays;
     extern TM_PAGE_QUAL Page kResetData;
     extern TM_PAGE_QUAL Page kSavestates;
+    extern TM_PAGE_QUAL Page kLabItems;
 
     void osdApplyPreset();
     bool osdApplyPresetToScope(u8 preset, u8 activeDrill, u8 activeScenario);
