@@ -2,6 +2,9 @@
 
 #include "extra/menu_descriptions.h"
 #include "extra/net_alloc.h"
+#include "main/display/input_display.h"
+#include "main/game/fighters.h"
+#include "main/game/pad_inmatch.h"
 #include "main/ui/pages/scenarios.h"
 #include "main/ui/style.h"
 #include "shared/drill_session.h"
@@ -20,24 +23,91 @@ namespace extra {
     }
 #endif
 
-    const char* shortcutHintLabel(u8 activeDrill, u8 activeScenario, u8 shieldRole, bool dpadDownIsFa)
+    static u8 resolveHintControllerType(u8 controllerType)
+    {
+        if (controllerType != 0xFFu)
+        {
+            return controllerType;
+        }
+        game::FighterRef hmn;
+        int port = -1;
+        if (game::findFighter(false, hmn))
+        {
+            port = game::playerPort(hmn.playerNo);
+            if (port < 0 || port >= display::kPortPads)
+            {
+                port = hmn.playerNo;
+            }
+        }
+        display::ViewerPad pad;
+        if (port >= 0 && display::inputViewerPad(port, pad) && pad.connected != 0)
+        {
+            return pad.controllerType;
+        }
+        for (int p = 0; p < display::kPortPads; p++)
+        {
+            if (display::inputViewerPad(p, pad) && pad.connected != 0)
+            {
+                return pad.controllerType;
+            }
+        }
+        return static_cast<u8>(game::kPadTypeGcc);
+    }
+
+    static const char* adaptShortcutHintForController(const char* base, u8 ct)
+    {
+        if (base == NULL || (ct != game::kPadTypeWiimote && ct != game::kPadTypeNunchuk))
+        {
+            return base;
+        }
+        static char s_buf[80];
+        u32 w = 0u;
+        for (const char* p = base; *p != '\0' && w + 4u < sizeof(s_buf);)
+        {
+            if (p[0] == 'L' && p[1] == '+' && p[2] == 'D' && p[3] == '-')
+            {
+                s_buf[w++] = (ct == game::kPadTypeWiimote) ? '-' : 'C';
+                s_buf[w++] = '+';
+                s_buf[w++] = 'D';
+                s_buf[w++] = '-';
+                p += 4;
+                continue;
+            }
+            if (ct == game::kPadTypeWiimote && p[0] == 'D' && p[1] == '-'
+                && (p == base || p[-1] == ' '))
+            {
+                s_buf[w++] = '-';
+                s_buf[w++] = '+';
+                s_buf[w++] = 'D';
+                s_buf[w++] = '-';
+                p += 2;
+                continue;
+            }
+            s_buf[w++] = *p++;
+        }
+        s_buf[w] = '\0';
+        return s_buf;
+    }
+
+    const char* shortcutHintLabel(u8 activeDrill, u8 activeScenario, u8 shieldRole, bool dpadDownIsFa,
+                                  u8 controllerType)
     {
 #ifndef __MWERKS__
         static const char kHints[] =
-            "D-Left: Reset\0"                                    // 0
-            "D-Left: Reset | D-Down: Place CPU\0"                // 1
-            "D-Left/Right: Snap Ledge\0"                         // 2
-            "L+D-Pad: CPU %\0"                                   // 3
-            "L+D-Pad: CPU % | D-Down: Place CPU\0"               // 4
-            "D-Up: Plat | D-Right: Pin Spot | D-Left: Reset\0"   // 5
-            "D-Up/Dn: Plat | D-Right: Pin Spot | D-Left: Reset\0"// 6
-            "D-Up: Platform | D-Left/Right: Spacing\0"           // 7
-            "D-Left/Right: Spacing\0"                            // 8
-            "D-Left/Right: Edge Dist\0"                          // 9
-            "D-Left: Reset\0"                                    // 10
-            "L+D-Left: Reset\0"                                  // 11
-            "L+D-Up: Focus | D-Right: Give Item\0"               // 12
-            "D-Left: Reset | D-Right: Save Spot";                // 13
+            "D-Left: Reset\0"                                          // 0
+            "D-Left: Reset  -  D-Down: Place CPU\0"                    // 1
+            "D-Left/Right: Snap Ledge\0"                               // 2
+            "L+D-Pad: CPU %\0"                                         // 3
+            "L+D-Pad: CPU %  -  D-Down: Place CPU\0"                   // 4
+            "D-Up: Plat  -  D-Right: Pin Spot  -  D-Left: Reset\0"     // 5
+            "D-Up/Dn: Plat  -  D-Right: Pin Spot  -  D-Left: Reset\0"  // 6
+            "D-Up: Platform  -  D-Left/Right: Spacing\0"               // 7
+            "D-Left/Right: Spacing\0"                                  // 8
+            "D-Left/Right: Edge Dist\0"                                // 9
+            "D-Left: Reset\0"                                          // 10
+            "L+D-Left: Reset\0"                                        // 11
+            "L+D-Up: Focus  -  D-Right: Give Item\0"                   // 12
+            "D-Left: Reset  -  D-Right: Save Spot";                    // 13
 #endif
         int idx = -1;
         if (activeDrill != 0)
@@ -75,11 +145,16 @@ namespace extra {
         else if (activeScenario == ui::pages::kPresetSlideOff) idx = 9;
         else if (activeScenario == ui::pages::kPresetEdgeguard) idx = (shieldRole == 1) ? 10 : 13;
         else if (activeScenario > ui::pages::kPresetEdgeguard && activeScenario <= ui::pages::kPresetCrouchCancel) idx = 10;
+        if (idx < 0)
+        {
+            return NULL;
+        }
 #ifdef __MWERKS__
-        return idx >= 0 ? extraString(kExtraStrHudHints, static_cast<u8>(idx)) : NULL;
+        const char* base = extraString(kExtraStrHudHints, static_cast<u8>(idx));
 #else
-        return idx >= 0 ? hudNthStr(kHints, idx) : NULL;
+        const char* base = hudNthStr(kHints, idx);
 #endif
+        return adaptShortcutHintForController(base, resolveHintControllerType(controllerType));
     }
 
     void drawShortcutHint(const char* text, u16 framesLeft, bool wide)

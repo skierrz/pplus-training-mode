@@ -459,7 +459,7 @@ TABLES = {
         "Frame advance, P1 damage, speed, camera, and move staling.",
         "CPU damage, DI, SDI, tech habits, counters, shield, and recovery.",
         "Record, edit, loop, mirror, and export multi-slot inputs.",
-        "Frame Meter, Input Viewer, hitboxes, DI Display, and Overlays & Bars.",
+        "Frame Meter, Input Viewer, Hitboxes, DI Display, and Overlays & Bars.",
         "Toggle on-screen frame data cards, OSD style, and tech callouts.",
         "Fighter swap, active stage options, and character mechanics.",
         "Frame advance keys, D-pad shortcuts, menu style, and Replay Takeover.",
@@ -471,7 +471,7 @@ TABLES = {
     "kCuratedDesc": [
         # 0..3: BTT sidebar categories
         "Mode, camera, restart, fighter swap, and Stage & Speed.",
-        "Frame Meter, Input Viewer, hitboxes, Overlays & Bars, and Debug.",
+        "Frame Meter, Input Viewer, Hitboxes, Overlays & Bars, and Debug.",
         "OSD style, position, Max OSDs, and solo OSDs for BTT.",
         "Menu style, accent, drill audio, D-Pad Up, and frame controls.",
         # 4: Reset BTT Settings
@@ -483,10 +483,10 @@ TABLES = {
         # 8: BTT Fighter Swap warning
         "Warning: Swapping characters resets your current BTT run.",
         # 9..10: Reserved slots (kept for stable kCuratedDesc indices)
-        "Frame Meter, hitboxes, Overlays & Bars, and Debug.",
+        "Frame Meter, Hitboxes, Overlays & Bars, and Debug.",
         "Toggle fighter models, stage model, effects, and match HUD.",
         # 11..13: Shared Visuals (2P), OSDs (scoped), Prefs (general)
-        "Frame Meter, Input Viewer, hitboxes, DI Display, and Overlays & Bars.",
+        "Frame Meter, Input Viewer, Hitboxes, DI Display, and Overlays & Bars.",
         "OSD style, position, Max OSDs, and popup cards for this mode.",
         "Menu style, accent, drill audio, safe D-Pad bindings, and frame controls.",
         # 14..18: Drill Tab-0 category descs
@@ -528,7 +528,7 @@ TABLES = {
         "Mash breakout speed, throw DI grading, mixups, and Stage & Rules.",
         # 44..49: Synthetic row descs for Slide-Off, CC, Grab
         "Pick a classic under-platform Uair setup or Custom.",
-        "Choose neutral spacing, a grab mixup, or the live CC cutoff drill.",
+        "Choose Standing CC, Run-Up CC, CC vs Grab, or live Cutoff Read.",
         "Choose which moves the CPU throws for you to crouch cancel.",
         "Set starting P1 damage % for crouch cancel reps.",
         "Target throw DI direction (Auto grades Survival or Combo DI).",
@@ -540,7 +540,7 @@ TABLES = {
         "Auto-reset, side, spacing, Random %, CPU/stage setup, camera, and speed.",
         "Auto-reset, side, spacing, Random %, reaction timer, cues, and weights.",
         # 54..59: Item Training Tab-0 & synthetic row descs
-        "Focus, item, fuse timer, auto-refill, dummy, swap, and Stage & Speed.",
+        "Focus, item, fuse timer, auto-refill, dummy, and Stage & Speed.",
         "Choose Free Item Lab, AGT, Grounded Glide Toss, Plat Z-Drop, or Z-Juggling.",
         "Auto uses your fighter's signature item (or Banana Peel / Bat).",
         "On Empty refills 20f after an item despawns; Manual uses D-Pad Right.",
@@ -580,7 +580,7 @@ TABLES = {
         "Add up to this much random P1 damage on each savestate load.",
     ],
     "kLabItemsDesc": [
-        "Auto uses your fighter's signature item, or pick any item for any fighter.",
+        "Auto uses your fighter's signature item (or Banana Peel fallback).",
         "Hand the selected item to P1, or drop it in front if hands are full.",
         "Infinite stops Grenades, Bombs, and Bob-ombs from exploding on a timer.",
         "Hand P1 the selected item automatically on match start and resets.",

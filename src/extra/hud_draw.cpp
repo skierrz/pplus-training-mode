@@ -22,6 +22,7 @@
 #include "main/ui/osd.h"
 #include "main/ui/state_colors.h"
 #include "main/ui/style.h"
+#include "shared/drill_session.h"
 #include "shared/game/mem.h"
 #include "shared/game/scene.h"
 #include "shared/math_util.h"
@@ -179,7 +180,7 @@ namespace extra {
         }
         const float kLabelCap = 8.0f;
         const float kValueCap = 12.0f;
-        const float kInnerGap = 4.5f;
+        const float kInnerGap = 5.5f;
         const float kBlockH = kLabelCap + kInnerGap + kValueCap;
         const u8 cbMode = ui::activeColorblindMode();
         for (int i = 0; i < count; i++)
@@ -463,9 +464,13 @@ namespace extra {
             if (!vsReadOnly && training)
             {
 #if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
-                plateRows = extra2DrillHudActiveId() != 0 ? 3 : extra2ScenarioPlateRows(game::matchState());
+                int activeD = extra2DrillHudActiveId();
+                plateRows = activeD != 0 ? (activeD == drills::kDrillItemTraining ? 2 : 3)
+                                         : extra2ScenarioPlateRows(game::matchState());
 #else
-                plateRows = drillHudActiveId() != 0 ? 3 : scenarioPresetsPlateRows(game::matchState());
+                int activeD = drillHudActiveId();
+                plateRows = activeD != 0 ? (activeD == drills::kDrillItemTraining ? 2 : 3)
+                                         : scenarioPresetsPlateRows(game::matchState());
 #endif
             }
             sideBot = rightColumnBottom(band, vSlots, false, false, wide, hasAdaptive, plateRows,

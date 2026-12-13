@@ -30,6 +30,7 @@
 #include "main/game/motion.h"
 #include "main/game/pad_inmatch.h"
 #include "main/game/techniques.h"
+#include "main/gfx/text.h"
 #include "main/record/record.h"
 #include "main/record/slots.h"
 #include "main/services.h"
@@ -1160,6 +1161,15 @@ namespace display {
     bool inputViewerPad(int, ViewerPad&)
     {
         return false;
+    }
+}
+namespace extra {
+    void drawOutlinedCapCenter(float cx, float capY, const char* text, gfx::Rgba color, float, float, float)
+    {
+        if (text != NULL && text[0] != '\0')
+        {
+            gfx::text(cx, capY, text, color, 0.5f);
+        }
     }
 }
 }

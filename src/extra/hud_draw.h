@@ -53,7 +53,6 @@ namespace extra {
     static const gfx::Rgba kHudTextValue = ui::style::kHudTextValue;
     static const gfx::Rgba kHudTroughBg = ui::style::kHudTroughBg;
     static const gfx::Rgba kHudCellEmpty = ui::style::kHudCellEmpty;
-    static const gfx::Rgba kHudCellSheen = ui::style::kHudCellSheen;
     static const gfx::Rgba kHudGold = ui::style::kHudGold;
     static const gfx::Rgba kHudYellow = ui::style::kHudYellow;
     static const gfx::Rgba kHudGreen = ui::style::kHudGreen;
@@ -138,7 +137,8 @@ namespace extra {
     enum {
         kShortcutHintFrames = 180
     };
-    const char* shortcutHintLabel(u8 activeDrill, u8 activeScenario, u8 shieldRole, bool dpadDownIsFa);
+    const char* shortcutHintLabel(u8 activeDrill, u8 activeScenario, u8 shieldRole, bool dpadDownIsFa,
+                                  u8 controllerType = 0xFFu);
     void drawShortcutHint(const char* text, u16 framesLeft, bool wide);
 
     // Bottom y of active top-left Info Display panels (for PSA stacking).

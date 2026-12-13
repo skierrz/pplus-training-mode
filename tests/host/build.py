@@ -53,6 +53,7 @@ MOD_SOURCES = [
     "extra/curated_menu.cpp",
     "extra/fighter_kits.cpp",
     "extra/fighter_mechanics.cpp",
+    "extra/hud_draw_curated.cpp",
     "extra/lab_tools.cpp",
     "extra/menu_descriptions.cpp",
     "extra/menu_summaries.cpp",

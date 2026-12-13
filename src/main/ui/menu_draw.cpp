@@ -60,6 +60,26 @@ namespace ui {
         return buf;
     }
 
+    static const char* adaptValueForController(const char* val, u8 ct, char* out, u32 cap)
+    {
+        if (val == NULL)
+        {
+            return NULL;
+        }
+        if (ct == gfPadType::WIIMOTE && val[0] == 'A' && val[1] == ':' && val[2] == ' ')
+        {
+            snprintf(out, cap, "2: %s", val + 3);
+            return out;
+        }
+        if (strcmp(val, "C-Stick / A") == 0)
+        {
+            if (ct == gfPadType::WIIMOTE) return "2: Aim";
+            if (ct == gfPadType::NUNCHUK) return "A: Aim";
+            if (ct == gfPadType::WII_CLASSIC) return "R-Stick / A";
+        }
+        return val;
+    }
+
     // The value column's text, or NULL for none (then no box either).
     static const char* valueText(const MenuDef& def, const Option& o, char* buf, u32 size, bool& greyValue)
     {
@@ -467,9 +487,15 @@ namespace ui {
             if (oo.kind == kKindToggle && (oo.flags & kFlagScratch) == 0
                 && oo.offset == offsetof(main::Settings, general.frameAdvance))
             {
-                static const char* const kAdvBtnNames[main::kAdvanceButtonCount] = {"L", "Z", "X", "Y", "R"};
+                static const char* const kAdvNames[4][main::kAdvanceButtonCount] = {
+                    {"L", "Z", "X", "Y", "R"},
+                    {"L", "ZL/ZR", "X", "Y", "R"},
+                    {"-", "A", "A", "-", "B"},
+                    {"1", "Z", "C", "-", "2"}
+                };
+                u8 ct = state.controllerType < 4u ? state.controllerType : 0u;
                 u8 ab = main::settings().controls.advanceButton;
-                const char* key = kAdvBtnNames[ab < main::kAdvanceButtonCount ? ab : 0];
+                const char* key = kAdvNames[ct][ab < main::kAdvanceButtonCount ? ab : 0];
                 snprintf(dynDesc, sizeof(dynDesc), "Step frame-by-frame (%s to advance; rebind in Controls).", key);
                 desc = dynDesc;
             }
@@ -477,11 +503,15 @@ namespace ui {
                      && strcmp(oo.name, "Move CPU") == 0
                      && main::settings().controls.dpadDown == main::kDownPlaceCpu)
             {
-                desc = "Position CPU freely (or tap D-Down to Place CPU in front).";
+                desc = state.controllerType == gfPadType::WIIMOTE
+                           ? "Position CPU freely (or hold - + D-Pad Down to Place CPU)."
+                           : "Position CPU freely (or tap D-Pad Down to Place CPU in front).";
             }
             else if (pageId == pages::P_RECORDING && cur == 0 && record::positionsSaved())
             {
-                desc = "Restore saved positions (or tap D-Pad Left in-match).";
+                desc = state.controllerType == gfPadType::WIIMOTE
+                           ? "Restore saved positions (or hold - + D-Pad Left in-match)."
+                           : "Restore saved positions (or tap D-Pad Left in-match).";
             }
             else if ((pageId == pages::P_SLOT_ODDS || pageId == pages::P_TECH_WEIGHTS)
                      && oo.kind == kKindInt && oo.data != NULL && strcmp(static_cast<const char*>(oo.data), "%d%%") == 0)
@@ -674,7 +704,7 @@ namespace ui {
         if (showSubHdr)
         {
             gradBox(kRailPaneLeft, kRailBodyTop, paneW, kRailSubHdrBottom - kRailBodyTop, pal.descTop, pal.descBot);
-            fillBox(kRailPaneLeft, kRailSubHdrBottom, paneW, 1.0f, pal.divider);
+            fillBox(kRailPaneLeft, kRailSubHdrBottom, paneW, kFibHair, pal.divider);
         }
         gradBox(kRailPaneLeft, paneTop, paneW, kLabDescTop - paneTop, pal.baseTop, pal.baseBot);
         fillBox(kLabInnerLeft + kFibGap, kRailUtilDivY, railW - 2.0f * kFibGap, kFibHair, pal.divider);
@@ -1041,6 +1071,8 @@ namespace ui {
                     bool dummyGrey = false;
                     value = valueText(def, o, buf, sizeof(buf), dummyGrey);
                 }
+                char ctrlValBuf[32];
+                value = adaptValueForController(value, state.controllerType, ctrlValBuf, sizeof(ctrlValBuf));
                 u8 osdDr = 0, osdSc = 0;
                 int osdBit = -1;
                 bool isAuto = isOsdToggleOption(def, o, osdBit) && scopedOsdMode(osdDr, osdSc)
@@ -1063,7 +1095,7 @@ namespace ui {
                     float sx = (rawW > sumMaxW && rawW > 0.0f) ? (sumScale * sumMaxW / rawW) : sumScale;
                     float textW = rawW > sumMaxW ? sumMaxW : rawW;
                     gfx::Rgba sumCol = selected ? (on ? kLabGoldInk : kLabGoldInkMuted)
-                                                : (on ? (hasOv ? pal.accentTop : pal.mutedText) : kTextDisabled);
+                                                : (on ? (hasOv ? pal.accentTop : pal.tabInactiveText) : kTextDisabled);
                     gfx::text(cx(hlR - 25.0f) - textW, textYForCap(y + (kLabRowH - kTypeMeta) * 0.5f, sumScale),
                               sum, scaleAlpha(sumCol, rowAlpha), sx, sumScale);
                 }

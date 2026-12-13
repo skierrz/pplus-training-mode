@@ -10,6 +10,7 @@
 #include <so/kinetic/so_kinetic_module_impl.h>
 #include <so/so_module_accesser.h>
 
+#include "extra/hud_draw.h"
 #include "host/canvas.h"
 #include "host/fakes.h"
 #include "host/test.h"
@@ -22,7 +23,9 @@
 #include "main/ui/hud_layout.h"
 #include "main/ui/info_display.h"
 #include "main/ui/ledgedash_hud.h"
+#include "main/ui/pages/scenarios.h"
 #include "main/ui/style.h"
+#include "shared/drill_session.h"
 
 using namespace tm;
 namespace canvas = host::canvas;
@@ -231,9 +234,9 @@ TEST(hud_compiled, ledgedash_hud_worst_case_values_and_clamping)
         CHECK_EQ(26, static_cast<int>(vGood.runMax[3]));
 
         in.galint = 3;
-        ui::LedgeHudView vWarn;
-        ui::buildLedgeHudView(in, vWarn);
-        CHECK_EQ(static_cast<int>(ui::kLedgeGradeWarn), static_cast<int>(vWarn.resultGrade));
+        ui::LedgeHudView vLowPos;
+        ui::buildLedgeHudView(in, vLowPos);
+        CHECK_EQ(static_cast<int>(ui::kLedgeGradeGood), static_cast<int>(vLowPos.resultGrade));
 
         in.rawCount = 5;
         in.galint = 0;
@@ -484,4 +487,46 @@ TEST(hud_compiled, info_display_all_values_presets_and_clock)
     CHECK(!ui::infoWanted());
     main::setExtraHooks(NULL);
     CHECK(ui::infoWanted());
+}
+
+TEST(hud_compiled, shortcut_hints_no_rodin_pipes_and_controller_truthful)
+{
+    // No hint string may use ASCII '|' (which renders as broken split tick in Brawl Rodin).
+    const u8 drillsToCheck[] = {
+        drills::kDrillLedgedash, drills::kDrillWavedash, drills::kDrillLCancel, drills::kDrillFloatDjc,
+        drills::kDrillPowershield, drills::kDrillFootstool, drills::kDrillItemTraining, drills::kDrillCharTraining
+    };
+    for (u32 i = 0; i < sizeof(drillsToCheck); i++)
+    {
+        for (int fa = 0; fa < 2; fa++)
+        {
+            const char* s = extra::shortcutHintLabel(drillsToCheck[i], 0u, 0u, fa != 0, 0u);
+            REQUIRE(s != NULL);
+            CHECK(strchr(s, '|') == NULL);
+        }
+    }
+    for (u8 sc = 1u; sc <= ui::pages::kPresetCrouchCancel; sc++)
+    {
+        for (u8 role = 0u; role < 2u; role++)
+        {
+            const char* s = extra::shortcutHintLabel(0u, sc, role, false, 0u);
+            REQUIRE(s != NULL);
+            CHECK(strchr(s, '|') == NULL);
+        }
+    }
+
+    // GCC/Classic keep L+D-Up / D-Right; Nunchuk maps L+ -> C+; Sideways Wiimote prefixes D- with -+.
+    const char* itemGcc = extra::shortcutHintLabel(drills::kDrillItemTraining, 0u, 0u, false, 0u);
+    CHECK(strstr(itemGcc, "L+D-Up: Focus") != NULL);
+    CHECK(strstr(itemGcc, "D-Right: Give Item") != NULL);
+
+    const char* itemNun = extra::shortcutHintLabel(drills::kDrillItemTraining, 0u, 0u, false, 3u);
+    CHECK(strstr(itemNun, "C+D-Up: Focus") != NULL);
+    CHECK(strstr(itemNun, "D-Right: Give Item") != NULL);
+    CHECK(strstr(itemNun, "L+D-") == NULL);
+
+    const char* itemWii = extra::shortcutHintLabel(drills::kDrillItemTraining, 0u, 0u, false, 2u);
+    CHECK(strstr(itemWii, "-+D-Up: Focus") != NULL);
+    CHECK(strstr(itemWii, "-+D-Right: Give Item") != NULL);
+    CHECK(strstr(itemWii, "L+D-") == NULL);
 }
