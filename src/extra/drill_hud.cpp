@@ -452,7 +452,6 @@ namespace extra {
                 for (int i = 0; i < 7; i++) cells[i] = cEarly;
                 for (int i = 0; i < 8; i++) cells[7 + i] = ui::timingWavedashColor(i, cbMode);
                 cellCount = 15;
-                fx.seamCell = 7;
                 leftLbl = liveStr(8);
                 rightLbl = liveStr(9);
                 capStr = liveStr(10);
@@ -591,7 +590,6 @@ namespace extra {
                     // Clean 21-cell whiff bar before first aerial landing.
                     gfx::Rgba cWin = ui::timingTerrainColor(ui::kTimingWindow, cbMode);
                     cellCount = 21;
-                    fx.seamCell = 14;
                     for (int i = 0; i < 21; i++)
                     {
                         cells[i] = (i >= 7 && i <= 13) ? cWin : cbBad;
@@ -784,7 +782,6 @@ namespace extra {
                     cells[2] = ui::remapGradeColor(0xFA961CFFu, cbMode);
                     cells[3] = cbBad;
                     cellCount = 4;
-                    fx.seamCell = 3;
                     leftLbl = liveStr(8);
                     rightLbl = liveStr(9);
                     capStr = focus == kItemFocusAgt ? liveStr(67) : liveStr(68);

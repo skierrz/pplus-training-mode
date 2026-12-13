@@ -680,7 +680,6 @@ namespace extra {
         const LcSpliceTimeline& tl = s->lcTimeline;
         const gfx::Rgba cRed = ui::timingTerrainColor(ui::kTimingEarlyLate, cbMode);
         const gfx::Rgba cGrn = ui::timingTerrainColor(ui::kTimingWindow, cbMode);
-        fx.seamCell = 14;
         for (int i = 0; i < 21; i++)
         {
             cells[i] = (i >= 7 && i <= 13) ? cGrn : cRed;
