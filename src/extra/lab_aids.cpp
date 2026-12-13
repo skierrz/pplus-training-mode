@@ -1,4 +1,4 @@
-#include "extra/wave_b_lab.h"
+#include "extra/lab_aids.h"
 
 #include <GX/GXGeometry.h>
 #include <GX/GXTypes.h>
@@ -57,8 +57,8 @@ namespace extra {
         };
 
 #if TM_TEST_TELEMETRY
-        enum { kWaveBDebugMagic = 0x544D5742u }; // "TMWB"
-        struct WaveBLabDebugBlock {
+        enum { kLabAidsDebugMagic = 0x544D5742u }; // "TMWB"
+        struct LabAidsDebugBlock {
             u32 magic;             // +0x00 "TMWB"
             u32 frame;             // +0x04
             u8 threatRangeMode;    // +0x08
@@ -75,12 +75,12 @@ namespace extra {
             u16 warmupTotalReps;   // +0x1A
             u32 warmupDrawCount;   // +0x1C
         };
-        TM_STATIC_ASSERT(sizeof(WaveBLabDebugBlock) == 0x20, tm_wave_b_debug_block_size);
+        TM_STATIC_ASSERT(sizeof(LabAidsDebugBlock) == 0x20, tm_lab_aids_debug_block_size);
 #endif
 
-        struct WaveBLabNet {
+        struct LabAidsNet {
 #if TM_TEST_TELEMETRY
-            WaveBLabDebugBlock debug;
+            LabAidsDebugBlock debug;
 #endif
             ThreatTriggerState trigState[game::kMaxFighters];
             WarmupPlaylistState warmup;
@@ -105,8 +105,8 @@ namespace extra {
             u8 pad2[3];
         };
 
-        WaveBLabNet s_netBuf;
-        WaveBLabNet* s_net = NULL;
+        LabAidsNet s_netBuf;
+        LabAidsNet* s_net = NULL;
 
         gfx::Rgba withAlpha(gfx::Rgba c, u8 a)
         {
@@ -389,7 +389,7 @@ namespace extra {
             return false;
         }
 
-        void stepWarmupLiveDetectors(WaveBLabNet& net)
+        void stepWarmupLiveDetectors(LabAidsNet& net)
         {
             const WarmupStageDef* cur = warmupCurrentStage(net.warmup);
             if (cur == NULL || net.warmup.phase != kWarmupRunning)
@@ -445,21 +445,21 @@ namespace extra {
                     s16 ep = ht->events[i].prev;
                     if (es == game::kStatusLandingFallSpecial && ep == game::kStatusEscapeAir)
                     {
-                        waveBLabNotifyTechRep(kWarmupEvWavedash, true);
+                        labAidsNotifyTechRep(kWarmupEvWavedash, true);
                         if (net.ledgeRecentFrames > 0u)
                         {
-                            waveBLabNotifyTechRep(kWarmupEvLedgedash, true);
+                            labAidsNotifyTechRep(kWarmupEvLedgedash, true);
                             net.ledgeRecentFrames = 0u;
                         }
                     }
                     else if (es == game::kStatusLandingAttackAir)
                     {
                         bool lcHit = ht->events[i].lCancel > 0;
-                        waveBLabNotifyTechRep(kWarmupEvLCancel, lcHit);
+                        labAidsNotifyTechRep(kWarmupEvLCancel, lcHit);
                     }
                     else if (es == game::kStatusJumpSquat && ep == game::kStatusTurnRun)
                     {
-                        waveBLabNotifyTechRep(kWarmupEvRar, true);
+                        labAidsNotifyTechRep(kWarmupEvRar, true);
                     }
                 }
             }
@@ -483,7 +483,7 @@ namespace extra {
             }
             if (psNow && net.prevHmnPs == 0u)
             {
-                waveBLabNotifyTechRep(kWarmupEvPowershield, true);
+                labAidsNotifyTechRep(kWarmupEvPowershield, true);
             }
             net.prevHmnPs = psNow ? 1u : 0u;
 
@@ -493,7 +493,7 @@ namespace extra {
             if ((st != prev && prev == game::kStatusSquatWait && st == game::kStatusDamage)
                 || (hmnTookHit && crouched))
             {
-                waveBLabNotifyTechRep(kWarmupEvCrouchCancel, true);
+                labAidsNotifyTechRep(kWarmupEvCrouchCancel, true);
             }
 
             if (st != prev)
@@ -503,7 +503,7 @@ namespace extra {
                     && (prev == game::kStatusGuardOn || prev == game::kStatusGuard
                         || prev == game::kStatusGuardOff || prev == game::kStatusGuardDamage))
                 {
-                    waveBLabNotifyTechRep(kWarmupEvShieldDrop, true);
+                    labAidsNotifyTechRep(kWarmupEvShieldDrop, true);
                 }
                 // Out-of-Shield counter action: Guard -> JumpSquat / Grab / UpB / UpSmash / Escape.
                 if ((prev == game::kStatusGuardOn || prev == game::kStatusGuard || prev == game::kStatusGuardDamage)
@@ -511,18 +511,18 @@ namespace extra {
                         || st == game::kStatusSpecialHi || st == game::kStatusEscape
                         || st == game::kStatusEscapeF || st == game::kStatusEscapeB))
                 {
-                    waveBLabNotifyTechRep(kWarmupEvOosAction, true);
+                    labAidsNotifyTechRep(kWarmupEvOosAction, true);
                 }
                 // Ledge Sweetspot: entering CliffCatch / CliffCatchMove.
                 if ((st == game::kStatusCliffCatch || st == game::kStatusCliffCatchMove)
                     && prev != game::kStatusCliffCatch && prev != game::kStatusCliffCatchMove)
                 {
-                    waveBLabNotifyTechRep(kWarmupEvLedgeSweetspot, true);
+                    labAidsNotifyTechRep(kWarmupEvLedgeSweetspot, true);
                 }
                 // Ledgetech: PassiveWall / PassiveWallJump.
                 if (st == game::kStatusPassiveWall || st == game::kStatusPassiveWallJump)
                 {
-                    waveBLabNotifyTechRep(kWarmupEvLedgetech, true);
+                    labAidsNotifyTechRep(kWarmupEvLedgetech, true);
                 }
             }
 
@@ -538,7 +538,7 @@ namespace extra {
                         if (net.geomValid != 0u && net.cachedGeom.floor.valid
                             && (cfs.x < net.cachedGeom.floor.leftX || cfs.x > net.cachedGeom.floor.rightX))
                         {
-                            waveBLabNotifyTechRep(kWarmupEvEdgeguardHit, true);
+                            labAidsNotifyTechRep(kWarmupEvEdgeguardHit, true);
                         }
                     }
                     net.prevCpuDamage = curDmg;
@@ -548,10 +548,10 @@ namespace extra {
         }
 
 #if TM_TEST_TELEMETRY
-        void syncWaveBDebug(WaveBLabNet& net)
+        void syncLabAidsDebug(LabAidsNet& net)
         {
             const main::Settings& s = main::settings();
-            net.debug.magic = kWaveBDebugMagic;
+            net.debug.magic = kLabAidsDebugMagic;
             net.debug.frame = game::frameCounter();
             net.debug.threatRangeMode = s.inputViewerOpts.threatRange;
             net.debug.threatTriggerMode = s.inputViewerOpts.threatTrigger;
@@ -576,7 +576,7 @@ namespace extra {
         }
 #endif
 
-        void resetAllTriggers(WaveBLabNet& net)
+        void resetAllTriggers(LabAidsNet& net)
         {
             for (int i = 0; i < game::kMaxFighters; i++)
             {
@@ -588,18 +588,18 @@ namespace extra {
         }
     }
 
-    void waveBLabAttach()
+    void labAidsAttach()
     {
         memset(&s_netBuf, 0, sizeof(s_netBuf));
         s_net = &s_netBuf;
         resetAllTriggers(*s_net);
         warmupReset(s_net->warmup);
 #if TM_TEST_TELEMETRY
-        syncWaveBDebug(*s_net);
+        syncLabAidsDebug(*s_net);
 #endif
     }
 
-    void waveBLabDetach()
+    void labAidsDetach()
     {
         if (s_net != NULL)
         {
@@ -611,7 +611,7 @@ namespace extra {
         s_net = NULL;
     }
 
-    void waveBLabResetTransient()
+    void labAidsResetTransient()
     {
         if (s_net == NULL)
         {
@@ -626,9 +626,9 @@ namespace extra {
         s_net->geomValid = 0u;
     }
 
-    void waveBLabFrame()
+    void labAidsFrame()
     {
-        WaveBLabNet* net = s_net;
+        LabAidsNet* net = s_net;
         if (net == NULL)
         {
             return;
@@ -683,11 +683,11 @@ namespace extra {
             net->warmupCompleteTimer--;
         }
 #if TM_TEST_TELEMETRY
-        syncWaveBDebug(*net);
+        syncLabAidsDebug(*net);
 #endif
     }
 
-    bool waveBLabWants3dDraw()
+    bool labAidsWants3dDraw()
     {
         if (s_net == NULL || !game::matchState().training || main::settings().inputViewerOpts.threatRange == 0u)
         {
@@ -699,11 +699,11 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-    void waveBLabDraw3d(const game::MatchState& match)
+    void labAidsDraw3d(const game::MatchState& match)
     {
-        WaveBLabNet* net = s_net;
+        LabAidsNet* net = s_net;
         if (net == NULL || !match.running || !match.training || match.paused || lab::menuOpen()
-            || studyToolsVisible() || !waveBLabWants3dDraw())
+            || studyToolsVisible() || !labAidsWants3dDraw())
         {
             return;
         }
@@ -821,7 +821,7 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
-    bool waveBLabWants2dDraw(const game::MatchState& match)
+    bool labAidsWants2dDraw(const game::MatchState& match)
     {
         if (s_net == NULL || !match.running || !match.training || match.paused || lab::menuOpen()
             || studyToolsVisible())
@@ -833,9 +833,9 @@ namespace extra {
                || (ph == kWarmupComplete && s_net->warmupCompleteTimer > 0u);
     }
 
-    ui::layout::Box waveBLabTopBandBox(const game::MatchState& match, bool wide)
+    ui::layout::Box labAidsTopBandBox(const game::MatchState& match, bool wide)
     {
-        if (!waveBLabWants2dDraw(match))
+        if (!labAidsWants2dDraw(match))
         {
             return ui::layout::none();
         }
@@ -857,10 +857,10 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-    void waveBLabDraw2d(const game::MatchState& match)
+    void labAidsDraw2d(const game::MatchState& match)
     {
-        WaveBLabNet* net = s_net;
-        if (net == NULL || !waveBLabWants2dDraw(match))
+        LabAidsNet* net = s_net;
+        if (net == NULL || !labAidsWants2dDraw(match))
         {
             return;
         }
@@ -1007,7 +1007,7 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
-    bool waveBLabWantsCpuPreempt()
+    bool labAidsWantsCpuPreempt()
     {
         if (s_net == NULL || !game::matchState().training)
         {
@@ -1018,10 +1018,10 @@ namespace extra {
                && s.inputViewerOpts.threatTrigger != main::kThreatTrigOff;
     }
 
-    bool waveBLabCpuStep(const cpu::Owner& who, const cpu::View& v, Fighter* f, cpu::Frame& out, u32)
+    bool labAidsCpuStep(const cpu::Owner& who, const cpu::View& v, Fighter* f, cpu::Frame& out, u32)
     {
-        WaveBLabNet* net = s_net;
-        if (net == NULL || !who.cpu || who.sub || f == NULL || !waveBLabWantsCpuPreempt()
+        LabAidsNet* net = s_net;
+        if (net == NULL || !who.cpu || who.sub || f == NULL || !labAidsWantsCpuPreempt()
             || who.playerNo < 0 || who.playerNo >= game::kMaxFighters)
         {
             return false;
@@ -1175,7 +1175,7 @@ namespace extra {
         threatTriggerStep(net->trigState[slot], cfg, in, trigOut);
 #if TM_TEST_TELEMETRY
         net->debug.activeZone = trigOut.activeZone;
-        syncWaveBDebug(*net);
+        syncLabAidsDebug(*net);
 #endif
         if (trigOut.fired == 0u)
         {
@@ -1219,12 +1219,12 @@ namespace extra {
         return true;
     }
 
-    const WarmupPlaylistState& waveBLabWarmupState()
+    const WarmupPlaylistState& labAidsWarmupState()
     {
         return s_netBuf.warmup;
     }
 
-    void waveBLabWarmupStartPreset(u8 presetId)
+    void labAidsWarmupStartPreset(u8 presetId)
     {
         if (s_net == NULL)
         {
@@ -1239,11 +1239,11 @@ namespace extra {
         s_net->prevCpuDamageValid = 0u;
         s_net->prevHmnPs = 0u;
 #if TM_TEST_TELEMETRY
-        syncWaveBDebug(*s_net);
+        syncLabAidsDebug(*s_net);
 #endif
     }
 
-    void waveBLabWarmupSkipStage()
+    void labAidsWarmupSkipStage()
     {
         if (s_net == NULL)
         {
@@ -1256,11 +1256,11 @@ namespace extra {
             s_net->warmupCompleteTimer = kWarmupCompleteHold;
         }
 #if TM_TEST_TELEMETRY
-        syncWaveBDebug(*s_net);
+        syncLabAidsDebug(*s_net);
 #endif
     }
 
-    void waveBLabWarmupStop()
+    void labAidsWarmupStop()
     {
         if (s_net == NULL)
         {
@@ -1270,11 +1270,11 @@ namespace extra {
         warmupReset(s_net->warmup);
         s_net->warmupCompleteTimer = 0u;
 #if TM_TEST_TELEMETRY
-        syncWaveBDebug(*s_net);
+        syncLabAidsDebug(*s_net);
 #endif
     }
 
-    void waveBLabDiscardMechIso()
+    void labAidsDiscardMechIso()
     {
         if (s_net != NULL)
         {
@@ -1282,7 +1282,7 @@ namespace extra {
         }
     }
 
-    void waveBLabNotifyTechRep(u8 warmupEv, bool passed)
+    void labAidsNotifyTechRep(u8 warmupEv, bool passed)
     {
         if (s_net == NULL)
         {
@@ -1317,7 +1317,7 @@ namespace extra {
             }
         }
 #if TM_TEST_TELEMETRY
-        syncWaveBDebug(*s_net);
+        syncLabAidsDebug(*s_net);
 #endif
     }
 }

@@ -217,7 +217,7 @@ EXTRA2_CURATED_SRCS     := src/extra/curated_isolation.cpp src/extra/curated_men
 EXTRA2_LAB_CORE_SRCS    := src/extra/attack_editor.cpp src/extra/hud_draw_lab.cpp \
                            src/extra/lab_tools.cpp \
                            src/extra/move_framedata.cpp src/extra/study_tools.cpp \
-                           src/extra/tms_streamer.cpp src/extra/wave_b_lab.cpp
+                           src/extra/tms_streamer.cpp src/extra/lab_aids.cpp
 EXTRA2_SCEN_CORE_SRCS   := src/extra/scenario_presets.cpp src/extra/move_framedata.cpp
 EXTRA2_DRILLS_CORE_SRCS := src/extra/break_targets.cpp src/extra/drill_hud.cpp \
                            src/extra/drill_practice_driver.cpp src/extra/item_spawn.cpp \

@@ -293,10 +293,10 @@ NUMBERS = {
     ("study_tools.cpp", "Active - %u/%u Reps"): ["20", "20"],
     ("study_tools.cpp", "%s - %u/%u (%u%%)"): [None, "20", "20", "100"],
     ("study_tools.cpp", "Goal: %u Reps - %u:%02u"): ["20", "9", "59"],
-    ("wave_b_lab.cpp", "%u/%u Cleared - %u %s (%u%% Pass)"): ["4", "4", "99", "Reps", "100"],
-    ("wave_b_lab.cpp", "%u/%u"): ["20", "20"],
-    ("wave_b_lab.cpp", "%u/%u %s"): ["4", "4", None],
-    ("wave_b_lab.cpp", "%u:%02u"): ["9", "59"],
+    ("lab_aids.cpp", "%u/%u Cleared - %u %s (%u%% Pass)"): ["4", "4", "99", "Reps", "100"],
+    ("lab_aids.cpp", "%u/%u"): ["20", "20"],
+    ("lab_aids.cpp", "%u/%u %s"): ["4", "4", None],
+    ("lab_aids.cpp", "%u:%02u"): ["9", "59"],
 }
 
 
@@ -409,9 +409,9 @@ WORDS = {
     ("techchase_defense_core.h", "techchaseDefGradeName(grade)"): ["Escaped (Clean)", "Escaped (Tight)", "Re-Grabbed", "Punished"],
     ("techchase_defense_core.h", "techchaseDefToolName(tool)"): ["Spotdodge", "Airdodge", "Shield", "Attack", "Roll", "Jump", "Dash"],
     ("techchase_defense_core.h", "techchaseDefOptionName(st.activeOption)"): ["Neutral Getup", "Getup Roll", "Getup Attack", "In-Place", "Roll Right"],
-    ("wave_b_lab.cpp", "nextTitle"): ["Crouch Cancel Counter", "Out of Shield Counter", "Finish"],
-    ("wave_b_lab.cpp", "repWord"): ["Rep", "Reps"],
-    ("wave_b_lab.cpp", "cur->title != NULL ? cur->title : \"Warm-Up\""): ["Crouch Cancel Counter", "Out of Shield Counter", "Warm-Up"],
+    ("lab_aids.cpp", "nextTitle"): ["Crouch Cancel Counter", "Out of Shield Counter", "Finish"],
+    ("lab_aids.cpp", "repWord"): ["Rep", "Reps"],
+    ("lab_aids.cpp", "cur->title != NULL ? cur->title : \"Warm-Up\""): ["Crouch Cancel Counter", "Out of Shield Counter", "Warm-Up"],
     ("item_spawn.cpp", "res.failNotice"): lambda sources: [
         l.text for l in sources["extra/item_spawn.cpp"].literals if l.func == "spawnItemForFighter" and l.text
     ],
@@ -712,10 +712,10 @@ FILE_RULES = {
                  else c.item("fit", l, part, scale_for_cap(9.5), 0, 268.0 * (3.0 if (idx % 4) == 2 else 4.0), 0.0)
                  for idx, part in enumerate(l.text.split("\0")) if part]),
     ],
-    "extra/wave_b_lab.cpp": [
-        _squeeze_rule(lambda l: l.func == "waveBLabDraw2d" and l.name == "drawOutlinedCapCenter",
+    "extra/lab_aids.cpp": [
+        _squeeze_rule(lambda l: l.func == "labAidsDraw2d" and l.name == "drawOutlinedCapCenter",
                       16.0, 360.0),
-        _squeeze_rule(lambda l: l.func == "waveBLabDraw2d" and l.name == "snprintf" and l.arg == 2
+        _squeeze_rule(lambda l: l.func == "labAidsDraw2d" and l.name == "snprintf" and l.arg == 2
                       and "Cleared -" in l.text,
                       9.0, 340.0, buf=48.0, expand=2),
         _squeeze_rule(lambda l: l.name == "snprintf" and l.arg == 2, 8.5, 240.0, buf=48.0, expand=2),

@@ -1,4 +1,4 @@
-// Host unit tests for Wave 1 Character Training pure-C++03 drill cores:
+// Host unit tests for core Character Training pure-C++03 drill cores:
 //   - src/extra/char_drill_common_core.h
 //   - src/extra/char_drill_luigi_misfire_core.h
 //   - src/extra/char_drill_ic_handoff_core.h
@@ -145,7 +145,7 @@ TEST(char_drills, catalog_all_9_drills_and_11_eligible_fighters)
         CHECK_EQ(kCharDrillNone, charDrillDefaultForFighter(kIneligible[i]));
     }
 
-    // Verify metadata for all 9 Wave 1 drills: archetypes, CPU flags, plain Smash titles.
+    // Verify metadata for all 9 core character drills: archetypes, CPU flags, plain Smash titles.
     CHECK_EQ(kCharArchE1, charDrillMeta(kCharDrillSnakeC4).archetype);
     CHECK_EQ(kCharArchE4, charDrillMeta(kCharDrillOlimarPikmin).archetype);
     CHECK_EQ(kCharArchE2, charDrillMeta(kCharDrillWolfFlash).archetype);
@@ -166,7 +166,7 @@ TEST(char_drills, catalog_all_9_drills_and_11_eligible_fighters)
     {
         const CharDrillMeta& m = charDrillMeta(static_cast<CharDrillId>(id));
         CHECK_EQ(id, static_cast<int>(m.id));
-        CHECK_EQ(1u, m.autoPillar2Overlay);
+        CHECK_EQ(1u, m.autoTechOverlay);
         CHECK(m.title != NULL && m.title[0] != '\0');
         CHECK(!strContains(m.title, "/"));
         CHECK(!strContains(m.title, "Pool"));
