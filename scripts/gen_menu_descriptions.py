@@ -226,7 +226,7 @@ TABLES = {
         "Cycle, freeze, or lock moving stage platforms to a preset.",
         "Set the Fountain of Dreams left platform to a fixed height.",
         "Set the Fountain of Dreams right platform to a fixed height.",
-        "Spawn Link, Peach, Diddy, or Snake holding their item on resets.",
+        "Spawn items on any fighter, toggle infinite bomb fuses, or start holding.",
         "Force Peach vegetable pulls to a specific turnip face or item.",
         "Lock Peach F-Smash to Golf Club, Pan, or Racket.",
         "Keep Peach float available without needing to re-land.",
@@ -273,8 +273,8 @@ TABLES = {
     "kControlsDesc": [
         "Button that steps one frame ahead in Frame Advance (hold to play).",
         "Step back 1 frame in Freeplay or Recording Playback Frame Advance.",
-        "Keep D-Pad Up as Taunt or disable it in Training Lab.",
-        "Place CPU in front of P1, toggle Frame Advance, or leave unbound.",
+        "Keep D-Pad Up as Taunt, bind Give Item, or disable it in Training Lab.",
+        "Place CPU in front of P1, toggle Frame Advance, Give Item, or None.",
         "Bind D-Pad Left to load the quick savestate or turn Off.",
         "Hold D-Pad Right (0.2s) to save a quick savestate, or Off.",
         "Switch live between Sidebar and Top Tabs layout.",
@@ -540,9 +540,9 @@ TABLES = {
         "Auto-reset, side, spacing, Random %, CPU/stage setup, camera, and speed.",
         "Auto-reset, side, spacing, Random %, reaction timer, cues, and weights.",
         # 54..59: Item Training Tab-0 & synthetic row descs
-        "Practice focus, item choice, auto-refill, dummy, swap, and Stage & Speed.",
+        "Focus, item, fuse timer, auto-refill, dummy, swap, and Stage & Speed.",
         "Choose Free Item Lab, AGT, Grounded Glide Toss, Plat Z-Drop, or Z-Juggling.",
-        "Auto uses your fighter's signature item or hands a Banana Peel.",
+        "Auto uses your fighter's signature item (or Banana Peel / Bat).",
         "On Empty refills 20f after an item despawns; Manual uses D-Pad Right.",
         "Park the CPU offstage or spawn a standing, shielding, or juggle dummy.",
         "Reset positions, streaks, and hand a fresh item (Z: Restart; D-Right: Give Item).",
@@ -564,10 +564,11 @@ TABLES = {
         "Offense practices covering CPU techs; Defense practices escaping CPU techchases.",
         "CPU pursuit style: Reaction Grab, Delayed Regrab, Punish Attack, or Mixup.",
         "Human-realistic CPU reaction delay before chasing your tech option (14-22f).",
-        # 74..76: Crouch Cancel Random Delay + Stage & Rules descriptions
+        # 74..77: Crouch Cancel Random Delay + Stage & Rules + Item Fuse descriptions
         "Add varied 10-38f timing mixup before the CPU swings or grabs.",
         "Auto-reset, spacing, delay, hazards, and speed.",
         "Auto-reset, spacing, %, delay, hazards, and speed.",
+        "Infinite stops Grenades, Bombs, and Bob-ombs from exploding on a timer.",
     ],
     "kSavestatesDesc": [
         "Pick active quick savestate slot (1-8) for quick save and load.",
@@ -577,6 +578,13 @@ TABLES = {
         "Load the saved SD slot into memory and restore on resume.",
         "Exact keeps captured RNG seeds; Fresh re-seeds RNG on each state load.",
         "Add up to this much random P1 damage on each savestate load.",
+    ],
+    "kLabItemsDesc": [
+        "Auto uses your fighter's signature item, or pick any item for any fighter.",
+        "Hand the selected item to P1, or drop it in front if hands are full.",
+        "Infinite stops Grenades, Bombs, and Bob-ombs from exploding on a timer.",
+        "Hand P1 the selected item automatically on match start and resets.",
+        "Remove items spawned by Training Mode without touching fighter articles.",
     ],
 }
 
@@ -610,6 +618,7 @@ PAGE_TABLES = [
     ("kHudOverlaysDesc", "P_HUD_OVERLAYS"),
     ("kResetDataDesc", "P_RESET_DATA"),
     ("kSavestatesDesc", "P_SAVESTATES"),
+    ("kLabItemsDesc", "P_LAB_ITEMS"),
     ("kRailDesc", "P_COUNT (Category Rail entries)"),
     ("kCuratedDesc", "P_COUNT + 1 (Curated mode descriptions)"),
 ]

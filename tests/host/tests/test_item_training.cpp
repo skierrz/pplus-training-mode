@@ -1,5 +1,7 @@
-// Comprehensive host unit tests for Item Training pure core
-// (src/extra/item_training_core.h): roster & Auto (Fighter) mapping,
+// Comprehensive host unit tests for Item Training & Universal Lab Items pure cores
+// (src/extra/item_training_core.h + src/extra/item_spawn_core.h): canonical item
+// choices & Auto fighter mapping, ItemEx 0x4B / Double Cherry safety, LA-Basic[11]
+// infinite fuse clamping, 4-item FIFO ring, stage-safe ground spawn pos,
 // 1-active-item cap, 20f Auto-Refill non-interruption, D-Pad Right forced
 // refill, AGT (f1/f2/f3/miss/chain), Grounded Glide Toss (f1/f2/f3/miss/streak),
 // Plat Z-Drop & Recatch (<=45f pass vs >45f miss), Z-Juggling hit/recatch
@@ -64,8 +66,8 @@ namespace {
 
 TEST(item_training, roster_and_auto_fighter_mapping)
 {
-    // Native item fighters under Auto (Fighter) set nativeArticle = 1 across all 5 focuses
-    // so their native Down-B / Neutral-B article limits are never clobbered.
+    // Native item fighters under Auto resolve directly to their signature item
+    // and spawn immediately (nativeArticle = 0 so Auto never no-ops).
     const int nativeFts[6] = {
         kItemFtPeach, kItemFtDiddy, kItemFtLink, kItemFtToonLink, kItemFtRob, kItemFtSnake
     };
@@ -79,13 +81,13 @@ TEST(item_training, roster_and_auto_fighter_mapping)
         for (u8 f = 0; f < kItemFocusCount; f++)
         {
             ResolvedItem r = resolveItemKind(kItemAuto, nativeFts[i], f);
-            CHECK_EQ(1, r.nativeArticle);
+            CHECK_EQ(0, r.nativeArticle);
             CHECK_EQ(expectedNativeKinds[i], r.itKind);
             CHECK_EQ(static_cast<u8>(kItemAuto), r.choice);
         }
     }
 
-    // Non-item fighters under Auto (Fighter): Home-Run Bat in Z-Juggling, Banana Peel elsewhere.
+    // Non-item fighters under Auto: Home-Run Bat in Z-Juggling, Banana Peel elsewhere.
     const int nonItemFts[3] = { 0x00 /* Mario */, 0x07 /* Fox */, 0x15 /* Falco */ };
     for (int i = 0; i < 3; i++)
     {
@@ -99,14 +101,25 @@ TEST(item_training, roster_and_auto_fighter_mapping)
         }
     }
 
-    // Explicit Stage-0 verified choices override Auto even for native item fighters.
+    // Canonical choice enum indices match shared General Lab + Item Training order.
+    CHECK_EQ(0, static_cast<int>(kItemAuto));
+    CHECK_EQ(1, static_cast<int>(kItemBanana));
+    CHECK_EQ(2, static_cast<int>(kItemPeachTurnip));
+    CHECK_EQ(3, static_cast<int>(kItemLinkBomb));
+    CHECK_EQ(4, static_cast<int>(kItemSnakeGrenade));
+    CHECK_EQ(5, static_cast<int>(kItemBobOmb));
+    CHECK_EQ(6, static_cast<int>(kItemMrSaturn));
+    CHECK_EQ(7, static_cast<int>(kItemCapsule));
+    CHECK_EQ(8, static_cast<int>(kItemBat));
+
+    // Explicit choices override Auto even for native item fighters.
     const u8 choices[8] = {
-        kItemBanana, kItemBat, kItemCapsule, kItemMrSaturn,
-        kItemBobOmb, kItemPeachTurnip, kItemLinkBomb, kItemSnakeGrenade
+        kItemBanana, kItemPeachTurnip, kItemLinkBomb, kItemSnakeGrenade,
+        kItemBobOmb, kItemMrSaturn, kItemCapsule, kItemBat
     };
     const s16 wantKinds[8] = {
-        kItemKindBananaPeel, kItemKindHomeRunBat, kItemKindCapsule, kItemKindMrSaturn,
-        kItemKindBobOmb, kItemKindPeachTurnip, kItemKindLinkBomb, kItemKindSnakeGrenade
+        kItemKindBananaPeel, kItemKindPeachTurnip, kItemKindLinkBomb, kItemKindSnakeGrenade,
+        kItemKindBobOmb, kItemKindMrSaturn, kItemKindCapsule, kItemKindHomeRunBat
     };
     for (int i = 0; i < 8; i++)
     {
@@ -212,14 +225,115 @@ TEST(item_training, one_item_cap_auto_refill_delay_and_manual_dpad_right)
     CHECK_EQ(kItemKindHomeRunBat, act.spawnKind);
     itemTrainingCoreNotifySpawned(st, 105, kItemKindHomeRunBat);
 
-    // Switching to native fighter (Peach + Auto) removes managed 105 and never auto-spawns.
+    // Switching to Peach + Auto removes managed 105 and spawns Peach Turnip immediately.
     in = mkIn(145, kItemFocusAgt, kItemAuto, kRefillOnEmpty, kItemFtPeach);
     in.trackedItemAlive = 1;
     itemTrainingCoreStep(st, in, act);
     CHECK_EQ(1, act.removeTrackedItem);
     CHECK_EQ(105, act.removeInstanceId);
-    CHECK_EQ(0, act.requestSpawn);
-    CHECK_EQ(1, st.hud.nativeArticle);
+    CHECK_EQ(1, act.requestSpawn);
+    CHECK_EQ(kItemKindPeachTurnip, act.spawnKind);
+    CHECK_EQ(0, st.hud.nativeArticle);
+}
+
+TEST(item_training, item_spawn_core_fuse_timers_and_double_cherry_safety)
+{
+    // Raw 0x55 var 0 is Double Cherry in P+ 3.2.1b; Link/Toon Link Bombs use ItemEx 0x4B.
+    CHECK(itemKindUsesItemEx4B(kItemKindLinkBomb));
+    CHECK(itemKindUsesItemEx4B(kItemKindToonLinkBomb));
+    CHECK(!itemKindUsesItemEx4B(kItemKindSnakeGrenade));
+    CHECK(!itemKindUsesItemEx4B(kItemKindBobOmb));
+    CHECK(!itemKindUsesItemEx4B(kItemKindBananaPeel));
+
+    CHECK_EQ(kItemFtLink, itemKindRequiredResidentFighter(kItemKindLinkBomb));
+    CHECK_EQ(kItemFtToonLink, itemKindRequiredResidentFighter(kItemKindToonLinkBomb));
+    CHECK_EQ(kItemFtRob, itemKindRequiredResidentFighter(kItemKindRobGyro));
+    CHECK_EQ(-1, itemKindRequiredResidentFighter(kItemKindSnakeGrenade));
+    CHECK_EQ(-1, itemKindRequiredResidentFighter(kItemKindBananaPeel));
+    CHECK_EQ(-1, itemKindRequiredResidentFighter(kItemKindPeachTurnip));
+
+    // ItemEx archive matching rejects raw 0x55 var 0 and matches high-word fighter archives.
+    CHECK(!itemArchiveMatchesItemEx(kItemKindLinkBomb, 0u, kItemKindLinkBomb));
+    CHECK(!itemArchiveMatchesItemEx(kItemKindItemEx, 0x0055u, kItemKindLinkBomb));
+    CHECK(itemArchiveMatchesItemEx(kItemKindItemEx, 0x00010055u, kItemKindLinkBomb));
+    CHECK(itemArchiveMatchesItemEx(kItemKindItemEx, 0x0011005Bu, kItemKindToonLinkBomb));
+    CHECK(!itemArchiveMatchesItemEx(kItemKindItemEx, 0x0011005Bu, kItemKindLinkBomb));
+
+    // Verified P+ 3.2.1b LA-Basic[11] fuse floors (never matching Double Cherry 0x55 var 0).
+    CHECK_EQ(90, itemFuseMinFrames(kItemKindSnakeGrenade, 0u, false));
+    CHECK_EQ(300, itemFuseMinFrames(kItemKindItemEx, 0x00010055u, false));
+    CHECK_EQ(300, itemFuseMinFrames(kItemKindItemEx, 0x0011005Bu, false));
+    CHECK_EQ(300, itemFuseMinFrames(kItemKindLinkBomb, 0x00010055u, false));
+    CHECK_EQ(0, itemFuseMinFrames(kItemKindLinkBomb, 0u, false));
+    CHECK_EQ(0, itemFuseMinFrames(kItemKindToonLinkBomb, 0u, false));
+    CHECK_EQ(480, itemFuseMinFrames(kItemKindBobOmb, 0u, false));
+    CHECK_EQ(240, itemFuseMinFrames(kItemKindBobOmb, 0u, true));
+    CHECK_EQ(0, itemFuseMinFrames(kItemKindBananaPeel, 0u, false));
+    CHECK_EQ(0, itemFuseMinFrames(kItemKindPeachTurnip, 0u, false));
+    CHECK_EQ(0, itemFuseMinFrames(kItemKindHomeRunBat, 0u, false));
+
+    // Clamp only live positive counters below floor, skipping statuses 0 (spawn), 6 (detonate), 7 (lost).
+    CHECK(itemFuseShouldClamp(89, 1, 90));
+    CHECK(itemFuseShouldClamp(1, 3, 90));
+    CHECK(!itemFuseShouldClamp(90, 1, 90));
+    CHECK(!itemFuseShouldClamp(0, 1, 90));
+    CHECK(!itemFuseShouldClamp(-5, 1, 90));
+    CHECK(!itemFuseShouldClamp(50, 0, 90));
+    CHECK(!itemFuseShouldClamp(50, 6, 90));
+    CHECK(!itemFuseShouldClamp(50, 7, 90));
+    CHECK(!itemFuseShouldClamp(50, 1, 0));
+}
+
+TEST(item_training, item_spawn_core_four_item_fifo_ring_and_ground_pos)
+{
+    ItemFifoRing ring;
+    itemFifoReset(ring);
+    CHECK_EQ(0u, ring.count);
+
+    s32 evict = 0;
+    itemFifoPush(ring, 10, evict);
+    CHECK_EQ(kItemNoInstanceId, evict);
+    itemFifoPush(ring, 20, evict);
+    CHECK_EQ(kItemNoInstanceId, evict);
+    itemFifoPush(ring, 30, evict);
+    CHECK_EQ(kItemNoInstanceId, evict);
+    itemFifoPush(ring, 40, evict);
+    CHECK_EQ(kItemNoInstanceId, evict);
+    CHECK_EQ(4u, ring.count);
+
+    // 5th item evicts strictly the oldest (10), leaving [20, 30, 40, 50].
+    itemFifoPush(ring, 50, evict);
+    CHECK_EQ(10, evict);
+    CHECK_EQ(4u, ring.count);
+    CHECK_EQ(20, ring.ids[0]);
+    CHECK_EQ(30, ring.ids[1]);
+    CHECK_EQ(40, ring.ids[2]);
+    CHECK_EQ(50, ring.ids[3]);
+
+    // Compact dead items (only indices 1 & 3 alive -> [30, 50]).
+    itemFifoCompactAlive(ring, 0x0Au);
+    CHECK_EQ(2u, ring.count);
+    CHECK_EQ(30, ring.ids[0]);
+    CHECK_EQ(50, ring.ids[1]);
+
+    // Re-pushing existing ID moves it to newest without duplicating.
+    itemFifoPush(ring, 30, evict);
+    CHECK_EQ(kItemNoInstanceId, evict);
+    CHECK_EQ(2u, ring.count);
+    CHECK_EQ(50, ring.ids[0]);
+    CHECK_EQ(30, ring.ids[1]);
+
+    // Stage-safe ground spawn in front of P1.
+    float gx = 0.0f, gy = 0.0f;
+    computeLabItemGroundPos(10.0f, 5.0f, 1.0f, true, -60.0f, 60.0f, gx, gy);
+    CHECK(gx > 19.9f && gx < 20.1f);
+    CHECK(gy > 6.9f && gy < 7.1f);
+
+    computeLabItemGroundPos(58.0f, 0.0f, 1.0f, true, -60.0f, 60.0f, gx, gy);
+    CHECK(gx > 55.9f && gx < 56.1f); // clamped inside stageRightX - 4
+
+    computeLabItemGroundPos(-59.0f, 0.0f, -1.0f, true, -60.0f, 60.0f, gx, gy);
+    CHECK(gx > -56.1f && gx < -55.9f); // clamped inside stageLeftX + 4
 }
 
 TEST(item_training, agt_f1_f2_f3_chain_and_miss_on_uncanceled_airdodge)

@@ -19,6 +19,7 @@
 #endif
 
 #include "extra/fighter_kits_core.h"
+#include "extra/item_spawn.h"
 #include "extra/net_alloc.h"
 #include "extra/olimar_lab.h"
 #include "extra/olimar_pikmin_logic.h"
@@ -67,8 +68,8 @@ namespace extra {
             u8 lastOlimarShuffle;
             u8 lastStartItem;
             u8 lastTurnipChoice;
+            u8 lastLabItemChoice;
             u8 cfgPrimed;
-            u8 pad;
         };
 
         FighterKitsNet s_netBuf;
@@ -126,13 +127,14 @@ namespace extra {
             const u8 os = s.fighterKits.olimarShuffleOnReset;
             const u8 si = s.fighterKits.startHoldingItem;
             const u8 tc = s.characterRng.peachTurnip;
+            const u8 li = s.stageOptions.labItemChoice;
             if (net.cfgPrimed != 0)
             {
                 const bool trigLuigi = (lm != net.lastLuigiMisfire && lm == main::kMisfireRandom4To7);
                 const bool trigGnw = (gh != net.lastGnwHammer && gh >= main::kHammerRandomOdd);
                 const bool trigIc = (no != net.lastIcNanaOffset && no != main::kIcOffsetDefault);
                 const bool trigOli = (os != net.lastOlimarShuffle && os != 0u);
-                const bool trigItem = (si != net.lastStartItem && si != 0u);
+                const bool trigItem = (si != net.lastStartItem && si != 0u) || (li != net.lastLabItemChoice && si != 0u);
                 const bool trigTurnip = (tc != net.lastTurnipChoice && si != 0u);
                 if (trigLuigi || trigGnw || trigIc || trigOli || trigItem || trigTurnip)
                 {
@@ -141,7 +143,7 @@ namespace extra {
                         const int fk = static_cast<int>(net.slots[i].ftKind);
                         if ((trigLuigi && fk == kKitFtLuigi) || (trigGnw && fk == kKitFtGameWatch)
                             || (trigIc && fk == kKitFtPopo) || (trigOli && fk == kKitFtOlimar)
-                            || (trigItem && startItemFighterSupported(fk))
+                            || trigItem
                             || (trigTurnip && fk == kStartItemFtPeach))
                         {
                             net.slots[i].pendingReset = 1;
@@ -155,6 +157,7 @@ namespace extra {
             net.lastOlimarShuffle = os;
             net.lastStartItem = si;
             net.lastTurnipChoice = tc;
+            net.lastLabItemChoice = li;
             net.cfgPrimed = 1;
         }
 
@@ -445,83 +448,18 @@ namespace extra {
             {
                 return;
             }
-            itManager* mgr = itManager::getInstance();
-            soItemManageModule* im = game::isRam(m->m_itemManageModule) ? m->m_itemManageModule : NULL;
-            bool usedTemp = false;
-            if (!game::isRam(mgr) || im == NULL || im->isHaveItem(0u))
-            {
-                startItemCoreNotifySpawnFailed(slot.item, cfg, act.spawnKind, false);
-                return;
-            }
-            // Project+ ItemEx.asm loads fighter-owned items (notably Link Bomb 0x55,
-            // where 0x55 var 0 is repurposed as Double Cherry) under internal itArchive
-            // kind 0x4B with variation = (ftSlotId << 20) | 0x10000 | ... | baseKind.
-            itKind spawnKind = static_cast<itKind>(act.spawnKind);
-            u32 spawnVar = 0u;
-            bool foundFighterArc = false;
-            ftEntry* entry = extraEntry(ref.entryId);
-            const u32 slotId = (game::isRam(entry) && entry->m_entryId == ref.entryId && entry->m_slotIndex >= 0)
-                                   ? static_cast<u32>(entry->m_slotIndex)
-                                   : 0xFFFFFFFFu;
-            soArrayFixed<itArchive*>& list = kitArchiveList(mgr);
-            if (slotId != 0xFFFFFFFFu)
-            {
-                for (s32 i = 0, n = list.size(); i < n; i++)
-                {
-                    itArchive* arc = list.at(i);
-                    if (game::isRam(arc) && static_cast<u32>(arc->m_itKind) == 0x4Bu && arc->m_itVariation > 0xFFFFu
-                        && (arc->m_itVariation >> 20) == slotId
-                        && (arc->m_itVariation & 0xFFu) == static_cast<u32>(act.spawnKind))
-                    {
-                        spawnKind = static_cast<itKind>(0x4B);
-                        spawnVar = arc->m_itVariation;
-                        foundFighterArc = true;
-                        break;
-                    }
-                }
-            }
-            if (act.spawnKind == kStartItemKindLinkBomb && !foundFighterArc)
-            {
-                startItemCoreNotifySpawnFailed(slot.item, cfg, act.spawnKind, false);
-                return;
-            }
-            if (foundFighterArc)
-            {
-                if (!mgr->isCompItemKindArchive(spawnKind, spawnVar, false))
-                {
-                    startItemCoreNotifySpawnFailed(slot.item, cfg, act.spawnKind, false);
-                    return;
-                }
-            }
-            else if (!mgr->isCompItemKindArchive(spawnKind, spawnVar, false))
-            {
-                itArchive* arc = mgr->preloadItemKindArchive(spawnKind, spawnVar, itArchive::Temp, false);
-                if (game::isRam(arc) && arc->m_type == itArchive::Temp)
-                {
-                    usedTemp = true;
-                }
-                if (!mgr->isCompItemKindArchive(spawnKind, spawnVar, false))
-                {
-                    startItemCoreNotifySpawnFailed(slot.item, cfg, act.spawnKind, usedTemp);
-                    return;
-                }
-            }
-            Vec3f pos(x, y, 0.0f);
-            BaseItem* item = mgr->createItem(&pos, lr, spawnKind, spawnVar);
-            if (!game::isRam(item))
+            u32 dummyMarked = 0u;
+            s16 tmpKind = slot.item.trackedTempKind;
+            u8 tmpValid = slot.item.trackedTempValid;
+            ItemSpawnResult res;
+            bool ok = spawnItemForFighter(ref.fighter, ref.entryId, act.spawnKind, x, y, lr,
+                                          false, 0.0f, 0.0f, true, false, cfg.peachTurnipChoice,
+                                          tmpKind, tmpValid, dummyMarked, res);
+            bool usedTemp = (tmpValid != 0u && tmpKind == act.spawnKind);
+            if (!ok)
             {
                 startItemCoreNotifySpawnFailed(slot.item, cfg, act.spawnKind, usedTemp);
                 return;
-            }
-            if (!im->haveItem(item, 0u, false, false))
-            {
-                mgr->removeItem(item);
-                startItemCoreNotifySpawnFailed(slot.item, cfg, act.spawnKind, usedTemp);
-                return;
-            }
-            if (act.applyTurnipFace != 0 && act.turnipFace >= 0)
-            {
-                syncTurnipFaceOnItem(item, act.turnipFace, act.turnipPower);
             }
             startItemCoreNotifySpawnOk(slot.item, act.spawnKind, usedTemp);
         }
@@ -641,7 +579,8 @@ namespace extra {
         slot.prevOutOfPlay = outOfPlay ? 1 : 0;
 
         const bool wantKit = fighterHasKitSupport(ftKind);
-        const bool wantItem = startItemFighterSupported(ftKind) || slot.item.trackedTempValid != 0;
+        const bool wantItem = (!ref.cpu && settings.fighterKits.startHoldingItem != 0u)
+                              || startItemFighterSupported(ftKind) || slot.item.trackedTempValid != 0;
         if (!wantKit && !wantItem)
         {
             return;
@@ -769,7 +708,9 @@ namespace extra {
             }
 #endif
             StartItemAction iact;
-            startItemCoreStep(slot.item, icfg, iin, iact);
+            s16 ovKind = !ref.cpu ? resolveUniversalItemKind(settings.stageOptions.labItemChoice, ftKind, false)
+                                  : static_cast<s16>(kStartItemKindNone);
+            startItemCoreStep(slot.item, icfg, iin, iact, ovKind);
 #ifdef __MWERKS__
             executeStartItemAction(slot, ref, icfg, iact, m, fx, fy, flr);
 #else

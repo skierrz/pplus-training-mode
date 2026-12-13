@@ -905,11 +905,16 @@ TEST(wii_lab, sanitize_settings_clamps_hitbox_di_and_accent_enums)
 
 namespace {
     static int s_placeCpuCalls = 0;
+    static int s_giveItemCalls = 0;
     static void countPlaceCpuCall(int call)
     {
         if (call == main::kScenarioComboReposition)
         {
             s_placeCpuCalls++;
+        }
+        else if (call == main::kScenarioLabGiveItem)
+        {
+            s_giveItemCalls++;
         }
     }
 }
@@ -918,6 +923,7 @@ TEST(wii_lab, dpad_down_place_cpu_diagonal_reject_rebind_and_nana_targets)
 {
     setupLab();
     s_placeCpuCalls = 0;
+    s_giveItemCalls = 0;
     main::ExtraHooks hooks;
     main::initExtraHooks(hooks);
     hooks.scenarioCall = countPlaceCpuCall;
@@ -1003,6 +1009,45 @@ TEST(wii_lab, dpad_down_place_cpu_diagonal_reject_rebind_and_nana_targets)
     CHECK_EQ(0u, fpad.m_buttonsCurrentFrame.bits & game::kPadDDown);
     CHECK_EQ(0u, fpad.m_buttonsCurrentFrame2.bits & game::kPadDDown);
     ui::setMenuScope(NULL);
+
+    // 4c. Rebind D-Pad Up and D-Pad Down to Give Item: clean taps fire kScenarioLabGiveItem,
+    //     diagonal chords reject cleanly, and taunt bits stay hidden from the fighter pad.
+    setPad(pads[0], 0);
+    stepBoth(pads);
+    main::settings().controls.dpadUp = main::kUpGiveItem;
+    main::settings().controls.dpadDown = main::kDownNone;
+    setPad(pads[0], game::kPadDUp);
+    fpad = pads[0];
+    stepBoth(pads);
+    lab_uut::onFighterPad(0u, &fpad);
+    CHECK_EQ(1, s_giveItemCalls);
+    CHECK_EQ(0u, pads[0].m_buttonsCurrentFrame.bits & game::kPadDUp);
+    CHECK_EQ(0u, fpad.m_buttonsCurrentFrame.bits & game::kPadDUp);
+
+    setPad(pads[0], 0);
+    stepBoth(pads);
+    setPad(pads[0], game::kPadDUp | game::kPadDRight);
+    stepBoth(pads);
+    CHECK_EQ(1, s_giveItemCalls); // diagonal rejected
+
+    setPad(pads[0], 0);
+    stepBoth(pads);
+    main::settings().controls.dpadUp = main::kUpTaunt;
+    main::settings().controls.dpadDown = main::kDownGiveItem;
+    setPad(pads[0], game::kPadDDown);
+    fpad = pads[0];
+    stepBoth(pads);
+    lab_uut::onFighterPad(0u, &fpad);
+    CHECK_EQ(2, s_giveItemCalls);
+    CHECK_EQ(0u, pads[0].m_buttonsCurrentFrame.bits & game::kPadDDown);
+    CHECK_EQ(0u, fpad.m_buttonsCurrentFrame.bits & game::kPadDDown);
+
+    setPad(pads[0], 0);
+    stepBoth(pads);
+    setPad(pads[0], game::kPadDDown | game::kPadDLeft);
+    stepBoth(pads);
+    CHECK_EQ(2, s_giveItemCalls); // diagonal rejected
+    main::settings().controls.dpadDown = main::kDownPlaceCpu;
 
     // 5. Pure placement geometry + Nana partner offset & ledge inward-flip.
     extra::StageGeometry g;

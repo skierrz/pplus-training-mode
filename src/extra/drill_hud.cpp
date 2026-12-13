@@ -1222,6 +1222,9 @@ namespace extra {
             cfg.focus = im->focus;
             cfg.itemChoice = im->itemChoice;
             cfg.refillMode = im->refillMode;
+            u8& fuse = ui::menuScratch()[ui::kItemFuseScratchOffset];
+            if (fuse >= kItemFuseModeCount) fuse = 0u;
+            cfg.itemFuse = fuse;
             itemTrainingSetConfig(cfg);
 
             main::Settings& s = main::settings();
@@ -1329,6 +1332,7 @@ namespace extra {
             if (cur == drills::kDrillItemTraining)
             {
                 memset(ui::pages::itemMenuState(), 0, sizeof(ui::pages::ItemMenuState));
+                ui::menuScratch()[ui::kItemFuseScratchOffset] = 0u;
                 syncItemTrainingRuntime(true);
             }
             s.general.gameSpeed = 0;
@@ -1388,6 +1392,7 @@ namespace extra {
                     if (newly)
                     {
                         memset(ui::pages::itemMenuState(), 0, sizeof(ui::pages::ItemMenuState));
+                ui::menuScratch()[ui::kItemFuseScratchOffset] = 0u;
                     }
                     syncItemTrainingRuntime(true);
                 }

@@ -139,8 +139,8 @@ namespace pages {
 #ifndef __MWERKS__
     TM_LABELS_BEGIN(kAdvanceButton) TM_L("L") TM_L("R") TM_L("Z") TM_L("X") TM_L("Y") TM_LABELS_END
     TM_LABELS_BEGIN(kRewindButton) TM_L("Off") TM_L("L") TM_L("R") TM_L("Z") TM_L("X") TM_L("Y") TM_LABELS_END
-    TM_LABELS_BEGIN(kDpadUp) TM_L("Taunt") TM_L("None") TM_LABELS_END
-    TM_LABELS_BEGIN(kDpadDown) TM_L("Place CPU") TM_L("Frame Advance") TM_L("None") TM_LABELS_END
+    TM_LABELS_BEGIN(kDpadUp) TM_L("Taunt") TM_L("None") TM_L("Give Item") TM_LABELS_END
+    TM_LABELS_BEGIN(kDpadDown) TM_L("Place CPU") TM_L("Frame Advance") TM_L("None") TM_L("Give Item") TM_LABELS_END
     TM_LABELS_BEGIN(kDpadLeft) TM_L("Load State") TM_L("None") TM_LABELS_END
     TM_LABELS_BEGIN(kDpadRight) TM_L("Save State") TM_L("None") TM_LABELS_END
     TM_LABELS_BEGIN(kMenuStyle) TM_L("Sidebar") TM_L("Top Tabs") TM_LABELS_END
@@ -155,6 +155,7 @@ namespace pages {
     TM_LABELS_END
     TM_LABELS_ASSERT(kAdvanceButton, main::kAdvanceButtonCount, tm_adv_btn_labels_match);
     TM_LABELS_ASSERT(kRewindButton, main::kRewindButtonCount, tm_dec_btn_labels_match);
+    TM_LABELS_ASSERT(kDpadUp, main::kUpCount, tm_dpad_up_labels_match);
     TM_LABELS_ASSERT(kDpadDown, main::kDownCount, tm_dpad_down_labels_match);
     TM_LABELS_ASSERT(kMenuStyle, main::kMenuStyleCount, tm_menu_style_labels_match);
     TM_LABELS_ASSERT(kMenuAccentLabels, main::kMenuAccentCount, tm_menu_accent_labels_match);
@@ -166,7 +167,7 @@ namespace pages {
                         "Frame Advance Button", kAdvanceButton, advanceButtonChanged, advanceButtonGate),
         TM_ROW_CHOICE_P(::tm::ui::kFlagScratch, kCtrlRewindScratchOffset, main::kRewindButtonCount, 0,
                         "Frame Rewind Button", kRewindButton, rewindButtonChanged, rewindButtonGate),
-        TM_CHOICE_P("D-Pad Up", controls.dpadUp, kDpadUp, 2, main::kUpTaunt, NULL),
+        TM_CHOICE_P("D-Pad Up", controls.dpadUp, kDpadUp, main::kUpCount, main::kUpTaunt, NULL),
         TM_CHOICE_P("D-Pad Down", controls.dpadDown, kDpadDown, main::kDownCount, main::kDownPlaceCpu, NULL),
         TM_CHOICE_P("D-Pad Left", controls.dpadLeft, kDpadLeft, 2, savestate::kLeftLoadState, NULL),
         TM_CHOICE_P("D-Pad Right", controls.dpadRight, kDpadRight, 2, savestate::kRightSaveState, NULL),

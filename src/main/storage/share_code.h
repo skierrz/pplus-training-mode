@@ -473,7 +473,7 @@ namespace storage {
         s.controls.dpadLeft = shareClampU8(s.controls.dpadLeft, 0u, 1u);
         s.controls.dpadRight = shareClampU8(s.controls.dpadRight, 0u, 1u);
         s.controls.rewindButton = shareClampU8(s.controls.rewindButton, 0u, main::kRewindButtonCount - 1u);
-        s.controls.dpadUp = shareClampU8(s.controls.dpadUp, 0u, 1u);
+        s.controls.dpadUp = shareClampU8(s.controls.dpadUp, 0u, main::kUpCount - 1u);
         s.controls.dpadDown = shareClampU8(s.controls.dpadDown, 0u, main::kDownCount - 1u);
         s.controls.allowCodeMenu = shareClampU8(s.controls.allowCodeMenu, 0u, 1u);
         s.controls.drillSuccessSound = shareClampU8(s.controls.drillSuccessSound, 0u, game::kDrillSfxSuccessCount - 1u);
@@ -537,6 +537,8 @@ namespace storage {
         s.osdPresets.rarOsd = shareClampU8(s.osdPresets.rarOsd, 0u, 1u);
         s.osdPresets.bReverseOsd = shareClampU8(s.osdPresets.bReverseOsd, 0u, 1u);
         s.stageOptions.ledgeGrabBox = shareClampU8(s.stageOptions.ledgeGrabBox, 0u, 3u);
+        s.stageOptions.labItemChoice = shareClampU8(s.stageOptions.labItemChoice, 0u, 8u);
+        s.stageOptions.labItemFuse = shareClampU8(s.stageOptions.labItemFuse, 0u, 1u);
 
         s.cpu.percent = shareClampU16(s.cpu.percent, 999u);
         s.cpu.lockPercent = shareClampU8(s.cpu.lockPercent, 0u, 1u);

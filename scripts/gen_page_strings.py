@@ -1027,21 +1027,24 @@ def _emit_stage_cast(
     pool: StringPool,
 ) -> tuple[list[str], int]:
     rows = arrays["kRows"]
-    total = len(rows)
+    lab_item_rows = arrays["kLabItemRows"]
+    main_count = len(rows)
+    total = main_count + len(lab_item_rows)
 
-    # Split into head (non-cast), cast choice/toggle rows, and tail (e.g. Olimar menu).
+    # Split kRows into head (Fighter Swap + stage rows + Items menu), compact fighter
+    # choice rows (TM_FROW), and tail (Olimar menu).
     cast_start = 0
-    while cast_start < total and not (
-        rows[cast_start].kind in ("kKindChoice", "kKindToggle")
+    while cast_start < main_count and not (
+        rows[cast_start].kind == "kKindChoice"
         and rows[cast_start].flags == "kFlagHideWhenDisabled"
-        and rows[cast_start].on_change in ("main::extraStageOptionsChanged", "main::extraCharacterRng")
+        and rows[cast_start].on_change == "main::extraCharacterRng"
     ):
         cast_start += 1
     cast_end = cast_start
-    while cast_end < total and (
-        rows[cast_end].kind in ("kKindChoice", "kKindToggle")
+    while cast_end < main_count and (
+        rows[cast_end].kind == "kKindChoice"
         and rows[cast_end].flags == "kFlagHideWhenDisabled"
-        and rows[cast_end].on_change in ("main::extraStageOptionsChanged", "main::extraCharacterRng")
+        and rows[cast_end].on_change == "main::extraCharacterRng"
         and rows[cast_end].default == "0"
     ):
         cast_end += 1
@@ -1054,21 +1057,21 @@ def _emit_stage_cast(
 
     pool.add("cast_head_names", _pack_strings([r.name for r in head_rows]))
     pool.add("cast_names", _pack_strings([r.name for r in cast_rows + tail_rows]))
+    pool.add("cast_lab_item_names", _pack_strings([r.name for r in lab_item_rows]))
 
     head_spec_lines, hs_arg, he_arg, hc_arg, hg_arg = _format_specs_block(
         head_rows, local_labels, extern_labels, pool, prefix="Head"
     )
+    item_spec_lines, is_arg, ie_arg, ic_arg, ig_arg = _format_specs_block(
+        lab_item_rows, local_labels, extern_labels, pool, prefix="LabItem"
+    )
 
     cast_lbls: list[str] = []
     cast_gates: list[str] = []
-    cast_specs: list[tuple[str, str, int, int, int]] = []
+    cast_specs: list[tuple[str, str, int, int]] = []
     for r in cast_rows:
         if r.enabled not in cast_gates:
             cast_gates.append(r.enabled)
-        is_stage = 1 if r.on_change == "main::extraStageOptionsChanged" else 0
-        if r.kind == "kKindToggle":
-            cast_specs.append((r.offset, "2", 0xFF, cast_gates.index(r.enabled), is_stage))
-            continue
         tbl = local_labels.get(r.data)
         if tbl is None:
             raise ValueError(f"stage_cast.cpp: unknown label table {r.data!r} on row {r.name!r}")
@@ -1078,7 +1081,7 @@ def _emit_stage_cast(
         # r.hi is "COUNT - 1"
         m_cnt = re.match(r"^(.+?)\s*-\s*1$", r.hi)
         count_expr = m_cnt.group(1).strip() if m_cnt else f"({r.hi}) + 1"
-        cast_specs.append((r.offset, count_expr, cast_lbls.index(ps), cast_gates.index(r.enabled), is_stage))
+        cast_specs.append((r.offset, count_expr, cast_lbls.index(ps), cast_gates.index(r.enabled)))
 
     lines = [
         "#ifdef TM_PAGE_GEN_STAGE_CAST",
@@ -1087,10 +1090,11 @@ def _emit_stage_cast(
         "        u8 count;",
         "        u8 labelIdx;",
         "        u8 gateIdx;",
-        "        u8 isStage;",
+        "        u8 pad;",
         "    };",
         "",
         "    extern Page kStageCast = {NULL, NULL, 0, {0, 0, 0}};",
+        "    extern Page kLabItems = {NULL, NULL, 0, {0, 0, 0}};",
         "",
         "    Option* initStageCastPage(Option* buf)",
         "    {",
@@ -1109,11 +1113,12 @@ def _emit_stage_cast(
         lines.append(f"            {chunk}{comma}")
     lines.append("        };")
     lines.append(f"        static const CastRowSpec kCastSpecs[{len(cast_specs)}] = {{")
-    for idx, (off, cnt, lidx, gidx, is_st) in enumerate(cast_specs):
+    for idx, (off, cnt, lidx, gidx) in enumerate(cast_specs):
         comma = "," if idx + 1 < len(cast_specs) else ""
-        lines.append(f"            {{{off}, {cnt}, {lidx}, {gidx}, {is_st}}}{comma}")
+        lines.append(f"            {{{off}, {cnt}, {lidx}, {gidx}, 0}}{comma}")
     lines.append("        };")
     lines.extend(head_spec_lines)
+    lines.extend(item_spec_lines)
     lines += [
         f"        fillPageRows(kStageCast, buf, {len(head_rows)}, kHeadSpecs, kPs_cast_head_names, "
         f"{hs_arg}, {he_arg}, {hc_arg}, {hg_arg});",
@@ -1122,16 +1127,15 @@ def _emit_stage_cast(
         "        {",
         "            const CastRowSpec& sp = kCastSpecs[i];",
         f"            Option& o = buf[{len(head_rows)} + i];",
-        "            const bool isToggle = (sp.labelIdx == 0xFFu);",
-        "            o.kind = isToggle ? kKindToggle : kKindChoice;",
+        "            o.kind = kKindChoice;",
         "            o.flags = kFlagHideWhenDisabled;",
         "            o.offset = sp.offset;",
-        "            o.min = isToggle ? 0 : TM_CHOICE_LO;",
+        "            o.min = TM_CHOICE_LO;",
         "            o.def = 0;",
-        "            o.max = isToggle ? 1 : static_cast<s16>(sp.count - 1);",
+        "            o.max = static_cast<s16>(sp.count - 1);",
         "            o.name = nm;",
-        "            o.data = isToggle ? NULL : pageStr(kCastLblOffs[sp.labelIdx]);",
-        "            o.onChange = sp.isStage ? main::extraStageOptionsChanged : main::extraCharacterRng;",
+        "            o.data = pageStr(kCastLblOffs[sp.labelIdx]);",
+        "            o.onChange = main::extraCharacterRng;",
         "            o.enabled = kCastGates[sp.gateIdx];",
         "            if (pageStringsReady()) { while (*nm++ != '\\0') {} }",
         "        }",
@@ -1155,8 +1159,9 @@ def _emit_stage_cast(
             "        }",
         ]
     lines += [
-        "        kStageCast.count = kStageCastRowCount;",
-        "        return buf + kStageCastRowCount;",
+        f"        kStageCast.count = {main_count};",
+        f"        return fillPageRows(kLabItems, buf + {main_count}, {len(lab_item_rows)}, kLabItemSpecs, kPs_cast_lab_item_names, "
+        f"{is_arg}, {ie_arg}, {ic_arg}, {ig_arg});",
         "    }",
         "#endif",
     ]

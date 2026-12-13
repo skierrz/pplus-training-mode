@@ -776,10 +776,19 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(sc.options[0].name, "Fighter Swap") == 0);
     CHECK_EQ(ui::pages::P_FIGHTER_SWAP, sc.options[0].max);
     CHECK(strcmp(sc.options[1].name, "Hazards") == 0);
-    CHECK(strcmp(sc.options[5].name, "Start Holding Item") == 0);
+    CHECK(strcmp(sc.options[5].name, "Items") == 0);
+    CHECK_EQ(ui::pages::P_LAB_ITEMS, sc.options[5].max);
     CHECK(strcmp(sc.options[36].name, "Nana Throw") == 0);
     CHECK(strcmp(sc.options[47].name, "Olimar") == 0);
     CHECK_EQ(ui::pages::P_OLIMAR, sc.options[47].max);
+
+    const ui::Page& li = ui::pages::kLabItems;
+    REQUIRE(li.count == 5);
+    CHECK(strcmp(li.options[0].name, "Item") == 0);
+    CHECK(strcmp(li.options[1].name, "Give Item") == 0);
+    CHECK(strcmp(li.options[2].name, "Item Fuse") == 0);
+    CHECK(strcmp(li.options[3].name, "Start Holding Item") == 0);
+    CHECK(strcmp(li.options[4].name, "Clear Items") == 0);
     storage::detach();
 }
 
@@ -1278,11 +1287,11 @@ TEST(lab_menu, rail_and_tabs_navigation_and_stage_cast_compaction)
     CHECK(!st.railFocus);
     CHECK_EQ(5, static_cast<int>(st.committedCategory));
 
-    // Smashville Peach vs Fox with inactive rows compacted: exactly 5 active rows!
-    // (0 Fighter Swap, 2 Platforms, 6 Peach Turnip, 7 Peach F-Smash, 8 Peach Float)
-    const int kExpectedRows[5] = {0, 2, 6, 7, 8};
+    // Smashville Peach vs Fox with inactive rows compacted: exactly 6 active rows!
+    // (0 Fighter Swap, 2 Platforms, 5 Items, 6 Peach Turnip, 7 Peach F-Smash, 8 Peach Float)
+    const int kExpectedRows[6] = {0, 2, 5, 6, 7, 8};
     CHECK_EQ(0, static_cast<int>(st.cursor[ui::pages::P_STAGE_CAST]));
-    for (int k = 1; k < 5; k++)
+    for (int k = 1; k < 6; k++)
     {
         ui::menuStep(menu, st, inDown);
         CHECK_EQ(kExpectedRows[k], static_cast<int>(st.cursor[ui::pages::P_STAGE_CAST]));
@@ -1698,14 +1707,14 @@ TEST(menu, compressed_option_descriptions_decode_all_pages_and_bounds)
         CHECK(strlen(d) > 10);
     }
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT), 11u) == NULL);
-    // Curated descriptions table lives at pageId == P_COUNT + 1 (77 entries); P_COUNT + 2 is out of bounds.
-    for (int cd = 0; cd < 77; cd++)
+    // Curated descriptions table lives at pageId == P_COUNT + 1 (78 entries); P_COUNT + 2 is out of bounds.
+    for (int cd = 0; cd < 78; cd++)
     {
         const char* d = extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), static_cast<u8>(cd));
         REQUIRE(d != NULL);
         CHECK(strlen(d) > 10);
     }
-    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 77) == NULL);
+    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 78) == NULL);
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 2), 0) == NULL);
 
     // Exact verbatim spot checks across shared and unique strings.
@@ -2879,7 +2888,8 @@ TEST(menu_summaries, real_extra_submenu_summaries_fit_and_track_state)
         ui::pages::P_CONTROLS,         ui::pages::P_COMBO_METERS,   ui::pages::P_HUD_OVERLAYS,
         ui::pages::P_DEBUG,            ui::pages::P_OSD_INDIVIDUAL, ui::pages::P_CPU_COUNTERS,
         ui::pages::P_TECH,             ui::pages::P_TECH_WEIGHTS,   ui::pages::P_COUNTER_POOL,
-        ui::pages::P_ADVANCED_COUNTER, ui::pages::P_SLOTS,          ui::pages::P_OLIMAR
+        ui::pages::P_ADVANCED_COUNTER, ui::pages::P_SLOTS,          ui::pages::P_OLIMAR,
+        ui::pages::P_LAB_ITEMS
     };
     for (u32 i = 0; i < sizeof(defaultPages) / sizeof(defaultPages[0]); i++)
     {
@@ -2892,6 +2902,18 @@ TEST(menu_summaries, real_extra_submenu_summaries_fit_and_track_state)
     CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_TECH_WEIGHTS, buf, sizeof(buf)), "Default") == 0);
     CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_COMBO_METERS, buf, sizeof(buf)), "All Off") == 0);
     CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_OLIMAR, buf, sizeof(buf)), "Default") == 0);
+    CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_LAB_ITEMS, buf, sizeof(buf)), "Default") == 0);
+
+    // P_LAB_ITEMS tracks explicit item choice, infinite fuse, and Start Holding Item cleanly.
+    main::settings().stageOptions.labItemChoice = main::kLabItemSnakeGrenade;
+    CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_LAB_ITEMS, buf, sizeof(buf)), "Snake Grenade") == 0);
+    main::settings().stageOptions.labItemChoice = main::kLabItemAuto;
+    main::settings().stageOptions.labItemFuse = main::kLabItemFuseInfinite;
+    CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_LAB_ITEMS, buf, sizeof(buf)), "Infinite Fuse") == 0);
+    main::settings().stageOptions.labItemFuse = main::kLabItemFuseNormal;
+    main::settings().fighterKits.startHoldingItem = 1;
+    CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_LAB_ITEMS, buf, sizeof(buf)), "Start Hold") == 0);
+    main::settings().fighterKits.startHoldingItem = 0;
 
     // P_DEBUG tracks hidden models/stage/FX cleanly alongside hitbox/collision tools.
     main::settings().display.stageModel = 0;
@@ -3641,12 +3663,12 @@ TEST(lab_menu, curated_menu_all_nine_flagships_4_tabs_dynamic_solo_and_adv_toler
     CHECK(extra::curatedMenuBlocksSavestates(extra::kCurModeEdgeguard));
     CHECK((extra::curatedMenuIsolationAllow(extra::kCurModeEdgeguard, true) & extra::kCuratedAllowComboTrainer) != 0u);
 
-    // Item Training curated 4-tab layout: 7 Tab-0 rows, focus-aware Glide Toss OSD suppression,
-    // and dynamic Solo (dummy=Off) DI Display hiding.
+    // Item Training curated 4-tab layout: 8 Tab-0 rows (incl. Item Fuse), focus-aware Glide Toss
+    // OSD suppression, and dynamic Solo (dummy=Off) DI Display hiding.
     ui::pages::ItemMenuState* im = ui::pages::itemMenuState();
     memset(im, 0, sizeof(*im));
     CHECK(extra::curatedMenuInstall(extra::kCurModeItemTraining, NULL));
-    CHECK_EQ(7, static_cast<int>(ui::labMenu().pages[extra::kCurPageMain]->count));
+    CHECK_EQ(8, static_cast<int>(ui::labMenu().pages[extra::kCurPageMain]->count));
     CHECK(ui::menuScope()->soloP1Values);
     CHECK((ui::menuScope()->allowedOsdMask & ui::kSugItemThrow) != 0u);
     im->focus = 1; // AGT suppresses redundant Glide Toss / Items OSD
@@ -4380,8 +4402,8 @@ TEST(lab_menu, wave2b_menu_consolidation_empty_slot_skip_and_overlay_reset)
     ui::MenuInput inRight = {0, 0, 0, 1, false, false, false, false};
     ui::MenuInput inLeft = {0, 0, 1, 0, false, false, false, false};
 
-    // 1. Consolidated page & row counts match Lab Savestates subpage addition.
-    CHECK_EQ(28, static_cast<int>(ui::pages::P_COUNT));
+    // 1. Consolidated page & row counts match Lab Savestates + Lab Items subpage additions.
+    CHECK_EQ(29, static_cast<int>(ui::pages::P_COUNT));
     CHECK_EQ(9, static_cast<int>(ui::pages::kFrameEditor.count));
     CHECK_EQ(3, static_cast<int>(menu.utilityCount)); // Reset Settings removed from rail
 

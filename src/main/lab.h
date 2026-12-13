@@ -75,6 +75,8 @@ namespace lab {
     void openTechGuideModal();
     void openWarmupModal();
     bool studyModalAvailable();
+    void labGiveItemPressed();
+    void labClearItemsPressed();
 
     // Savestates: true while the lab is in a transition a save or load must not
     // cut into (menu open, Start during frame advance, the post-pause catch-up,

@@ -76,6 +76,14 @@ namespace lab {
     {
         return main::extraCredits(main::kCreditsAvailable | (1u << 16)) != 0u;
     }
+    void labGiveItemPressed()
+    {
+        main::extraScenarioCall(main::kScenarioLabGiveItem);
+    }
+    void labClearItemsPressed()
+    {
+        main::extraScenarioCall(main::kScenarioLabClearItems);
+    }
     void exitMatch()
     {
     }

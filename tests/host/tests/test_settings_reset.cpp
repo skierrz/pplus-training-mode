@@ -262,6 +262,8 @@ namespace {
         s.stageOptions.fodLeft = main::kFodHidden;
         s.stageOptions.fodRight = main::kFodHighest;
         s.stageOptions.wolfFlashGuide = main::kWolfFlashAlways;
+        s.stageOptions.labItemChoice = main::kLabItemSnakeGrenade;
+        s.stageOptions.labItemFuse = main::kLabItemFuseInfinite;
 
         // Area 15: Combo Trainer
         s.comboTrainer.enabled = 1;
@@ -488,8 +490,9 @@ TEST(settings_reset, reset_settings_page_resets_only_target_page)
     expected.comboTrainer.meterNumbers = defaults.comboTrainer.meterNumbers;
     CHECK_BYTES("P_COMBO_METERS", &expected, &main::settings(), sizeof(Settings));
 
-    // P_STAGE_CAST: resets stageOptions (minus retired wolfFlashGuide compat byte now owned by P_HUD_OVERLAYS),
-    // characterRng, fighterMechanics, and fighterKits (minus olimarShuffleOnReset owned by P_OLIMAR) without touching other pages or scratch.
+    // P_STAGE_CAST: resets stageOptions (minus retired wolfFlashGuide compat byte owned by P_HUD_OVERLAYS
+    // and labItemChoice/labItemFuse owned by P_LAB_ITEMS), characterRng, fighterMechanics, and fighterKits
+    // (minus olimarShuffleOnReset owned by P_OLIMAR and startHoldingItem owned by P_LAB_ITEMS).
     main::settings() = dirty;
     u8 stageScratchBefore[ui::kScratchBytes];
     populateValidScratch(stageScratchBefore);
@@ -497,12 +500,24 @@ TEST(settings_reset, reset_settings_page_resets_only_target_page)
     expected = dirty;
     expected.stageOptions = defaults.stageOptions;
     expected.stageOptions.wolfFlashGuide = dirty.stageOptions.wolfFlashGuide;
+    expected.stageOptions.labItemChoice = dirty.stageOptions.labItemChoice;
+    expected.stageOptions.labItemFuse = dirty.stageOptions.labItemFuse;
     expected.characterRng = defaults.characterRng;
     expected.fighterMechanics = defaults.fighterMechanics;
     expected.fighterKits = defaults.fighterKits;
     expected.fighterKits.olimarShuffleOnReset = dirty.fighterKits.olimarShuffleOnReset;
+    expected.fighterKits.startHoldingItem = dirty.fighterKits.startHoldingItem;
     CHECK_BYTES("P_STAGE_CAST", &expected, &main::settings(), sizeof(Settings));
     CHECK(memcmp(stageScratchBefore, ui::menuScratch(), sizeof(stageScratchBefore)) == 0);
+
+    // P_LAB_ITEMS: resets only labItemChoice, labItemFuse, and startHoldingItem without touching other pages.
+    main::settings() = dirty;
+    CHECK(main::resetSettingsPage(ui::pages::P_LAB_ITEMS));
+    expected = dirty;
+    expected.stageOptions.labItemChoice = defaults.stageOptions.labItemChoice;
+    expected.stageOptions.labItemFuse = defaults.stageOptions.labItemFuse;
+    expected.fighterKits.startHoldingItem = defaults.fighterKits.startHoldingItem;
+    CHECK_BYTES("P_LAB_ITEMS", &expected, &main::settings(), sizeof(Settings));
 
     // P_CPU: resets top-level CPU page rows (incl. inline DI/SDI & Defense) while preserving Counters & Tech subpages.
     main::settings() = dirty;

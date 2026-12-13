@@ -210,7 +210,8 @@ EXTRA2_SHARED_CORE_SRCS := src/extra/anti_crutch.cpp src/extra/combo_trainer.cpp
                            src/extra/pplus_tech_tracker.cpp src/extra/stage_options.cpp \
                            src/extra/theme_ini.cpp src/extra/timing_meter.cpp
 EXTRA2_CHAR_LAB_SRCS    := src/extra/character_rng.cpp src/extra/fighter_kits.cpp \
-                           src/extra/fighter_mechanics.cpp src/extra/olimar_lab.cpp
+                           src/extra/fighter_mechanics.cpp src/extra/item_spawn.cpp \
+                           src/extra/olimar_lab.cpp
 EXTRA2_CURATED_SRCS     := src/extra/curated_isolation.cpp src/extra/curated_menu.cpp \
                            src/extra/hud_draw_curated.cpp
 EXTRA2_LAB_CORE_SRCS    := src/extra/attack_editor.cpp src/extra/hud_draw_lab.cpp \
@@ -219,7 +220,8 @@ EXTRA2_LAB_CORE_SRCS    := src/extra/attack_editor.cpp src/extra/hud_draw_lab.cp
                            src/extra/tms_streamer.cpp src/extra/wave_b_lab.cpp
 EXTRA2_SCEN_CORE_SRCS   := src/extra/scenario_presets.cpp src/extra/move_framedata.cpp
 EXTRA2_DRILLS_CORE_SRCS := src/extra/break_targets.cpp src/extra/drill_hud.cpp \
-                           src/extra/drill_practice_driver.cpp src/extra/item_training.cpp
+                           src/extra/drill_practice_driver.cpp src/extra/item_spawn.cpp \
+                           src/extra/item_training.cpp
 EXTRA2_CHAR_CORE_SRCS   := src/extra/char_training.cpp src/extra/olimar_lab.cpp
 EXTRA2_CORE_SRCS := $(EXTRA2_SHARED_CORE_SRCS) $(EXTRA2_CHAR_LAB_SRCS) $(EXTRA2_CURATED_SRCS) \
                     $(EXTRA2_LAB_CORE_SRCS) $(EXTRA2_SCEN_CORE_SRCS) $(EXTRA2_DRILLS_CORE_SRCS) \

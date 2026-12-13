@@ -1,5 +1,6 @@
 #include "extra/stage_options_logic.h"
 #include "main/extra.h"
+#include "main/lab.h"
 #include "main/ui/pages/fighter_swap.h"
 #include "main/ui/pages/page_strings.h"
 #include "main/ui/pages/pages.h"
@@ -66,6 +67,11 @@ namespace pages {
     TM_LABELS_BEGIN(kIcNanaAi) TM_L("Match AI") TM_L("Hold Spot") TM_LABELS_END
     TM_LABELS_BEGIN(kBowserFire) TM_L("Default") TM_L("Empty") TM_L("Always Ready") TM_LABELS_END
     TM_LABELS_BEGIN(kIkeQd) TM_L("Default") TM_L("Holdable Full") TM_L("Instant Full") TM_LABELS_END
+    TM_LABELS_BEGIN(kLabItemsChoice)
+        TM_L("Auto") TM_L("Banana Peel") TM_L("Peach Turnip") TM_L("Link Bomb") TM_L("Snake Grenade")
+        TM_L("Bob-omb") TM_L("Mr. Saturn") TM_L("Capsule") TM_L("Home-Run Bat")
+    TM_LABELS_END
+    TM_LABELS_BEGIN(kLabItemFuse) TM_L("Normal") TM_L("Infinite") TM_LABELS_END
 
     TM_LABELS_ASSERT(kTurnip, main::kPeachTurnipCount, tm_turnip_labels_match_the_setting);
     TM_LABELS_ASSERT(kPeachSmash, main::kPeachSmashCount, tm_smash_labels_match_the_setting);
@@ -91,6 +97,8 @@ namespace pages {
     TM_LABELS_ASSERT(kIcNanaAi, main::kIcAiCount, tm_ic_nana_ai_labels_match_the_setting);
     TM_LABELS_ASSERT(kBowserFire, main::kBowserFireCount, tm_bowser_fire_labels_match_the_setting);
     TM_LABELS_ASSERT(kIkeQd, main::kIkeQdCount, tm_ike_qd_labels_match_the_setting);
+    TM_LABELS_ASSERT(kLabItemsChoice, main::kLabItemChoiceCount, tm_lab_items_choice_labels_match);
+    TM_LABELS_ASSERT(kLabItemFuse, main::kLabItemFuseCount, tm_lab_item_fuse_labels_match);
 
 #define TM_SROW_P(field, labels, count, name, gate)                                                            \
     TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(field), count, 0,                                \
@@ -107,8 +115,7 @@ namespace pages {
         TM_SROW_P(stageOptions.platformMode, kPlatDefault, main::kStagePlatMaxChoices, "Platforms", main::extraStagePlatformsRow),
         TM_SROW_P(stageOptions.fodLeft, kFodHeight, main::kFodHeightCount, "Left Platform", main::extraStageFodRow),
         TM_SROW_P(stageOptions.fodRight, kFodHeight, main::kFodHeightCount, "Right Platform", main::extraStageFodRow),
-        TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(fighterKits.startHoldingItem), 0, 1, 0,
-               "Start Holding Item", NULL, main::extraCharacterRng, main::extraStartItemRows),
+        TM_MENU("Items", P_LAB_ITEMS),
         TM_FROW(characterRng.peachTurnip, kTurnip, main::kPeachTurnipCount, "Peach Turnip", main::extraPeachRows),
         TM_FROW(characterRng.peachSmash, kPeachSmash, main::kPeachSmashCount, "Peach F-Smash", main::extraPeachRows),
         TM_FROW(fighterMechanics.peachFloat, kUnlimited, main::kMechToggleCount, "Peach Float", main::extraPeachRows),
@@ -155,9 +162,20 @@ namespace pages {
     };
 #undef TM_SROW_P
 #undef TM_FROW
-    TM_STATIC_ASSERT(TM_COUNT(kRows) == kStageCastRowCount, stage_cast_row_count);
+
+    static const Option kLabItemRows[] = {
+        TM_CHOICE_P("Item", stageOptions.labItemChoice, kLabItemsChoice, main::kLabItemChoiceCount,
+                    main::kLabItemAuto, NULL),
+        TM_FUNC("Give Item", lab::labGiveItemPressed),
+        TM_CHOICE_P("Item Fuse", stageOptions.labItemFuse, kLabItemFuse, main::kLabItemFuseCount,
+                    main::kLabItemFuseNormal, NULL),
+        TM_TOGGLE("Start Holding Item", fighterKits.startHoldingItem, 0, main::extraCharacterRng),
+        TM_FUNC("Clear Items", lab::labClearItemsPressed)
+    };
+    TM_STATIC_ASSERT(TM_COUNT(kRows) + TM_COUNT(kLabItemRows) == kStageCastRowCount, stage_cast_row_count);
 
     extern const Page kStageCast = TM_PAGE("Stage & Cast", kRows);
+    extern const Page kLabItems = TM_PAGE("Items", kLabItemRows);
 #else
     static Option* s_stageCastRows = NULL;
 

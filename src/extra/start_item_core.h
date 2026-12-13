@@ -327,10 +327,11 @@ namespace extra {
     }
 
     static inline void startItemCoreStep(StartItemState& st, const StartItemConfig& cfg,
-                                         const StartItemFrameIn& in, StartItemAction& act)
+                                         const StartItemFrameIn& in, StartItemAction& act,
+                                         s16 overrideKind = kStartItemKindNone)
     {
         startItemActionClear(act);
-        const s16 wantKind = startItemKindForFighter(in.ftKind);
+        const s16 wantKind = (overrideKind != kStartItemKindNone) ? overrideKind : startItemKindForFighter(in.ftKind);
         const bool anyEdge = (in.resetEdge != 0) || (in.respawnEdge != 0) || (in.swapEdge != 0);
 
         // Fallback resolution if caller did not explicitly notify after a prior requestSpawn.
