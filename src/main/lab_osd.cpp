@@ -114,21 +114,12 @@ namespace lab {
         {
             int rate = t.b > 0 ? t.a * 100 / t.b : 0;
             bool isAuto = t.flag == game::kLCancelAuto;
-            gfx::Rgba c = t.flag == game::kLCancelHit ? osd::kGreen : osd::kRed;
-            if (t.frame == game::kNoValue)
-            {
-                m = osd::post(t.player, osd::kIdLCancel, osd::kWhite,
-                              isAuto ? "L-Cancel (%d%%)\nMissed (Auto)" : "L-Cancel (%d%%)\nMissed", rate);
-            }
-            else if (isAuto)
-            {
-                m = osd::post(t.player, osd::kIdLCancel, osd::kWhite, "L-Cancel (%d%%)\n%d/7 (Auto)", rate, t.frame);
-            }
-            else
-            {
-                m = osd::post(t.player, osd::kIdLCancel, osd::kWhite, "L-Cancel (%d%%)\nFrame %d/7", rate, t.frame);
-            }
-            osd::lineColor(m, 1, c);
+            m = osd::post(t.player, osd::kIdLCancel, osd::kWhite,
+                          t.frame == game::kNoValue
+                              ? (isAuto ? "L-Cancel (%d%%)\nMissed (Auto)" : "L-Cancel (%d%%)\nMissed")
+                              : (isAuto ? "L-Cancel (%d%%)\n%d/7 (Auto)" : "L-Cancel (%d%%)\nFrame %d/7"),
+                          rate, t.frame);
+            osd::lineColor(m, 1, t.flag == game::kLCancelHit ? osd::kGreen : osd::kRed);
             break;
         }
         case game::kTechActOos:
