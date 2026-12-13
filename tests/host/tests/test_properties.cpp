@@ -32,6 +32,7 @@
 #include "main/storage/storage.h"
 #include "main/ui/lab_menu.h"
 #include "main/ui/menu.h"
+#include "main/ui/suggested_osds.h"
 #include "shared/per_char_bests.h"
 #include "stub/packed_file.h"
 
@@ -1008,7 +1009,53 @@ TEST(prop_shrink, settings_share_code_roundtrip_and_idempotence)
             const u8* rNow = reinterpret_cast<const u8*>(&raw) + off;
             if ((wantApplied & storage::areaBit(a)) != 0u)
             {
-                if (memcmp(dNow, rNow, used) != 0)
+                if (a == storage::kAreaOsd)
+                {
+                    // osd.preset (>= Custom1) is a derived cache over Area 6 (osd), Area 7
+                    // (cpu.options.techTrackerOsd), and Area 17 (osdPresets). Every other byte
+                    // of Area 6 must roundtrip bit-for-bit, and osd.preset must match either
+                    // raw.osd.preset (when all 3 areas applied or preset < Custom1) or the
+                    // exact sanitized preset for the combined dst state on partial applies.
+                    const u32 kOsdDepMask = storage::areaBit(storage::kAreaOsd)
+                                            | storage::areaBit(storage::kAreaCpu)
+                                            | storage::areaBit(storage::kAreaOsdPresets);
+                    const u16 presetOff = static_cast<u16>(offsetof(main::OsdSettings, preset));
+                    for (u16 bi = 0u; bi < used; bi++)
+                    {
+                        if (bi == presetOff)
+                        {
+                            u8 wantPreset = raw.osd.preset;
+                            if ((wantApplied & kOsdDepMask) != kOsdDepMask
+                                && raw.osd.preset >= main::kOsdPresetCustom1)
+                            {
+                                bool validSlot = false;
+                                u32 slotMask = ui::osdPresetMask(raw.osd.preset, dst.osdPresets, &validSlot);
+                                u32 curMask = ui::homeLabOsdMask(dst);
+                                if (!validSlot || slotMask != curMask)
+                                {
+                                    wantPreset = ui::matchOsdPresetForMask(curMask, dst.osdPresets);
+                                }
+                            }
+                            if (dNow[bi] != wantPreset)
+                            {
+                                host::test::fail(__FILE__, __LINE__,
+                                                 "applied area 6 osd.preset mismatch got=%u want=%u on iter %d",
+                                                 static_cast<unsigned>(dNow[bi]),
+                                                 static_cast<unsigned>(wantPreset), it);
+                                return;
+                            }
+                        }
+                        else if (dNow[bi] != rNow[bi])
+                        {
+                            host::test::fail(__FILE__, __LINE__,
+                                             "applied area 6 byte %u did not roundtrip (got=%u want=%u) on iter %d",
+                                             static_cast<unsigned>(bi), static_cast<unsigned>(dNow[bi]),
+                                             static_cast<unsigned>(rNow[bi]), it);
+                            return;
+                        }
+                    }
+                }
+                else if (memcmp(dNow, rNow, used) != 0)
                 {
                     host::test::fail(__FILE__, __LINE__, "applied area %d did not roundtrip bit-for-bit on iter %d",
                                      a, it);
