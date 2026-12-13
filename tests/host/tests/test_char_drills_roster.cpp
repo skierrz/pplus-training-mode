@@ -1,5 +1,5 @@
-// Host unit tests for Wave 2 Character Training pure-C++03 drill cores:
-//   - src/extra/char_drill_common_core.h (Wave 2 catalog + dual-drill helpers)
+// Host unit tests for expanded roster Character Training pure-C++03 drill cores:
+//   - src/extra/char_drill_common_core.h (expanded roster catalog + dual-drill helpers)
 //   - src/extra/char_drill_spacie_shorten_core.h
 //   - src/extra/char_drill_tether_survival_core.h
 //   - src/extra/char_drill_bowser_armor_core.h
@@ -158,11 +158,11 @@ namespace {
     }
 }
 
-TEST(char_drills_w2, catalog_wave2_9_drills_dual_drill_helpers_and_titles)
+TEST(char_drills_roster, catalog_expanded_9_drills_dual_drill_helpers_and_titles)
 {
     CHECK_EQ(20, kCharDrillCount);
 
-    // Verify all 10 newly added Wave 2 fighter IDs and primary drill assignments.
+    // Verify all 10 expanded-roster fighter IDs and primary drill assignments.
     CHECK_EQ(0x00, kCdFtMario);
     CHECK_EQ(0x06, kCdFtFox);
     CHECK_EQ(0x0B, kCdFtBowser);
@@ -235,7 +235,7 @@ TEST(char_drills_w2, catalog_wave2_9_drills_dual_drill_helpers_and_titles)
     CHECK(!charDrillMatchesFighter(kCharDrillGnwJudge, kCdFtMario));
     CHECK(!charDrillMatchesFighter(kCharDrillIcBelay, kCdFtFox));
 
-    // Archetypes & CPU flags for all 9 Wave 2 drills.
+    // Archetypes & CPU flags for all 9 expanded-roster drills.
     CHECK_EQ(kCharArchE2, charDrillMeta(kCharDrillSpacieShorten).archetype);
     CHECK_EQ(kCharArchE1, charDrillMeta(kCharDrillTetherSurvival).archetype);
     CHECK_EQ(kCharArchE3, charDrillMeta(kCharDrillBowserArmor).archetype);
@@ -260,12 +260,12 @@ TEST(char_drills_w2, catalog_wave2_9_drills_dual_drill_helpers_and_titles)
     {
         const CharDrillMeta& m = charDrillMeta(static_cast<CharDrillId>(id));
         CHECK_EQ(id, static_cast<int>(m.id));
-        CHECK_EQ(1u, m.autoPillar2Overlay);
+        CHECK_EQ(1u, m.autoTechOverlay);
         CHECK(isPlainAsciiStr(m.title) && m.title[0] != '\0');
     }
 }
 
-TEST(char_drills_w2, spacie_shorten_distances_tiers_and_fsm_fox_and_falco)
+TEST(char_drills_roster, spacie_shorten_distances_tiers_and_fsm_fox_and_falco)
 {
     // Verified P+ 3.2.1b travel tables (FitFoxMotionEtc / FitFalcoMotionEtc).
     CHECK_NEAR(19.62, spacieExpectedDistance(kSpacieFtFox, false, kSpacieTierShort), 0.01);
@@ -473,7 +473,7 @@ TEST(char_drills_w2, spacie_shorten_distances_tiers_and_fsm_fox_and_falco)
     CHECK_EQ(1u, act.requestWarp);
 }
 
-TEST(char_drills_w2, tether_survival_boxes_hog_pop_mix_yield_and_0x83_fail)
+TEST(char_drills_roster, tether_survival_boxes_hog_pop_mix_yield_and_0x83_fail)
 {
     // Verified P+ 3.2.1b tether ledge-grab boxes (Section 5 corrections).
     // ZSS Side-B / Zair: X[0..57], Y[-10..38].
@@ -657,7 +657,7 @@ TEST(char_drills_w2, tether_survival_boxes_hog_pop_mix_yield_and_0x83_fail)
     CHECK_STR("Too Far", st.panelB.value[1]);
 }
 
-TEST(char_drills_w2, bowser_armor_verified_move_table_live_modes_and_punish)
+TEST(char_drills_roster, bowser_armor_verified_move_table_live_modes_and_punish)
 {
     // Verified Bowser (0x0B) armored moves ONLY:
     CHECK(bowserMoveHasVerifiedArmor(kBowserFtBowser, game::kStatusSquatWait, 0));
@@ -833,7 +833,7 @@ TEST(char_drills_w2, bowser_armor_verified_move_table_live_modes_and_punish)
     CHECK_STR("No Armor", st.panelB.value[0]);
 }
 
-TEST(char_drills_w2, ganon_reflect_window_f3_20_float_bonus_and_return_hit)
+TEST(char_drills_roster, ganon_reflect_window_f3_20_float_bonus_and_return_hit)
 {
     // Exact 18-frame reflect bubble window: f3..f20 only.
     CHECK(!ganonInReflectBubbleWindow(0u));
@@ -1034,7 +1034,7 @@ TEST(char_drills_w2, ganon_reflect_window_f3_20_float_bonus_and_return_hit)
     CHECK_STR("f2 (3-20)", st.panelB.value[1]);
 }
 
-TEST(char_drills_w2, gnw_bucket_brake_060x_cut_vert_lockout_and_full_3_lockout)
+TEST(char_drills_roster, gnw_bucket_brake_060x_cut_vert_lockout_and_full_3_lockout)
 {
     CHECK_NEAR(3.0, gnwBucketExpectedVx(5.0f), 0.01);
     CHECK(gnwBucketVerifyCut(5.0f, 3.0f));
@@ -1182,7 +1182,7 @@ TEST(char_drills_w2, gnw_bucket_brake_060x_cut_vert_lockout_and_full_3_lockout)
     CHECK_STR("Brake", st.panelB.label[1]);
 }
 
-TEST(char_drills_w2, gnw_judge_parity_dots_f16_window_modes_and_nine_hunt)
+TEST(char_drills_roster, gnw_judge_parity_dots_f16_window_modes_and_nine_hunt)
 {
     // Exhaustive verified parity dot check for LA-Basic[67] = 0..8 (#1..#9).
     // {0, 2, 4, 6, 8} (#1, #3, #5, #7, #9) -> 1 dot ODD; {1, 3, 5, 7} (#2, #4, #6, #8) -> 2 dots EVEN.
@@ -1381,7 +1381,7 @@ TEST(char_drills_w2, gnw_judge_parity_dots_f16_window_modes_and_nine_hunt)
     CHECK_STR("#7 Confirm", st.panelB.value[0]);
 }
 
-TEST(char_drills_w2, mario_upb_wall_jump_f16_20_window_bit117_and_bit113_lockout)
+TEST(char_drills_roster, mario_upb_wall_jump_f16_20_window_bit117_and_bit113_lockout)
 {
     // Exact 5-frame Up-B wall jump window: f16..20 only.
     CHECK(!marioInWallJumpWindow(15u));
@@ -1535,7 +1535,7 @@ TEST(char_drills_w2, mario_upb_wall_jump_f16_20_window_bit117_and_bit113_lockout
     CHECK_STR("Need Wall", st.panelB.value[1]);
 }
 
-TEST(char_drills_w2, knuckles_glide_50f_climb_180f_stamina_and_exits)
+TEST(char_drills_roster, knuckles_glide_50f_climb_180f_stamina_and_exits)
 {
     StageGeometry ps2 = makePs2StageW2();
     KnucklesClimbState st;
@@ -1642,7 +1642,7 @@ TEST(char_drills_w2, knuckles_glide_50f_climb_180f_stamina_and_exits)
     CHECK_STR("180/180f", st.panelB.value[1]);
 }
 
-TEST(char_drills_w2, ic_belay_70u_radius_partnered_cliff_pull_solo_fail_and_nana_repair)
+TEST(char_drills_roster, ic_belay_70u_radius_partnered_cliff_pull_solo_fail_and_nana_repair)
 {
     // Verified P+ 3.2.1b Belay radius: strictly < 70.0u (NOT 36.0u!).
     CHECK(icBelayInLinkRange(36.0f));
@@ -1858,9 +1858,9 @@ TEST(char_drills_w2, ic_belay_70u_radius_partnered_cliff_pull_solo_fail_and_nana
     CHECK_EQ(0u, koSt.attempts);
 }
 
-TEST(char_drills_w2, all_9_wave2_cores_panel_b_budget_determinism_and_nan_safety)
+TEST(char_drills_roster, all_9_expanded_cores_panel_b_budget_determinism_and_nan_safety)
 {
-    // 1. Exhaustive Panel B width-budget check across EVERY outcome of ALL 9 Wave 2 drills.
+    // 1. Exhaustive Panel B width-budget check across EVERY outcome of ALL 9 expanded-roster drills.
     {
         SpacieShortenState st;
         spacieShortenReset(st);
@@ -2173,7 +2173,7 @@ TEST(char_drills_w2, all_9_wave2_cores_panel_b_budget_determinism_and_nan_safety
     CHECK(math::isFinitef(iba1.popoWarpX) && math::isFinitef(iba1.nanaWarpX));
 }
 
-TEST(char_drills_w2, lucas_magnet_juggling_all_goals_djc_and_nan_safety)
+TEST(char_drills_roster, lucas_magnet_juggling_all_goals_djc_and_nan_safety)
 {
     StageGeometry bf = makeBattlefieldStageW2();
     LucasMagnetState st;
@@ -2378,7 +2378,7 @@ TEST(char_drills_w2, lucas_magnet_juggling_all_goals_djc_and_nan_safety)
     CHECK(math::isFinitef(la1.hmnWarpX) && math::isFinitef(la1.cpuTargetPct));
 }
 
-TEST(char_drills_w2, w23_regression_guards_spacie_mario_f20_and_ic_handoff)
+TEST(char_drills_roster, regression_guards_spacie_mario_f20_and_ic_handoff)
 {
     // 1. Spacie Shorten: !sawShortenBit ALWAYS classifies as Full even when wall/ledge stops displacement short.
     CHECK_EQ(kSpacieTierFull, spacieClassifyTier(kSpacieFtFox, true, 28.8f, 0u, false));

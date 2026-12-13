@@ -18,7 +18,7 @@
 #include "extra/stage_geom.h"
 #include "extra/study_tools_core.h"
 #include "extra/tech_encyclopedia_core.h"
-#include "extra/wave_b_lab.h"
+#include "extra/lab_aids.h"
 #include "main/game/fighters.h"
 #include "main/game/pad_inmatch.h"
 #include "main/gfx/draw.h"
@@ -170,7 +170,7 @@ namespace extra {
             u8 techCat;
             u8 warmupPresetSel;
             u8 pendingCloseLabMenu;
-            u8 padWaveB;
+            u8 padAids;
         };
 
         StudyToolsNet* s_net = NULL;
@@ -2510,10 +2510,10 @@ namespace extra {
                 return;
             }
 
-            const WarmupPlaylistState& wst = waveBLabWarmupState();
+            const WarmupPlaylistState& wst = labAidsWarmupState();
             if (net.cursor == 1u)
             {
-                waveBLabWarmupStartPreset(net.warmupPresetSel);
+                labAidsWarmupStartPreset(net.warmupPresetSel);
                 ui::menuSound(game::kSoundConfirm);
                 net.openModal = kStudyModalNone;
                 net.pendingCloseLabMenu = 1u;
@@ -2524,8 +2524,8 @@ namespace extra {
             {
                 if (wst.phase == kWarmupRunning || wst.phase == kWarmupAdvancing)
                 {
-                    waveBLabWarmupSkipStage();
-                    if (waveBLabWarmupState().phase == kWarmupComplete)
+                    labAidsWarmupSkipStage();
+                    if (labAidsWarmupState().phase == kWarmupComplete)
                     {
                         net.cursor = 1u;
                     }
@@ -2540,7 +2540,7 @@ namespace extra {
             {
                 if (wst.phase != kWarmupIdle)
                 {
-                    waveBLabWarmupStop();
+                    labAidsWarmupStop();
                     net.cursor = 1u;
                     ui::menuSound(game::kSoundConfirm);
                 }
@@ -2556,7 +2556,7 @@ namespace extra {
             const float pa = alpha >= 0.99f ? 1.0f : (0.25f + 0.75f * alpha);
             drawModalFrame(kStudyFrame, "Warm-Up Playlist", dy, alpha);
 
-            const WarmupPlaylistState& wst = waveBLabWarmupState();
+            const WarmupPlaylistState& wst = labAidsWarmupState();
             const WarmupPlaylistDef& def = warmupPresetDef(net.warmupPresetSel);
             const u8 cb = ui::activeColorblindMode();
             const gfx::Rgba cGood = ui::gradeColor(ui::kGradeGood, cb);
@@ -2908,7 +2908,7 @@ namespace extra {
             {
                 net->openModal = kStudyModalWarmup;
                 net->lastModal = kStudyModalWarmup;
-                const WarmupPlaylistState& wst = waveBLabWarmupState();
+                const WarmupPlaylistState& wst = labAidsWarmupState();
                 if (wst.phase != kWarmupIdle && wst.presetId < kWarmupPresetCount)
                 {
                     net->warmupPresetSel = wst.presetId;

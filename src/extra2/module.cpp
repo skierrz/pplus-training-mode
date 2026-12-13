@@ -68,7 +68,7 @@
 #include "extra/lab_tools.h"
 #include "extra/study_tools.h"
 #include "extra/tms_streamer.h"
-#include "extra/wave_b_lab.h"
+#include "extra/lab_aids.h"
 #include "main/record/hud.h"
 #endif
 #if TM_E2_HAS_CHAR_LAB
@@ -170,7 +170,7 @@ namespace extra2 {
         bool drawTiming = liveTrain && main::settings().osd.timingMeter != main::kTimingMeterOff;
         bool drawCredits = creditsModalVisible();
 #if TM_E2_HAS_LAB
-        drawCredits = drawCredits || studyToolsVisible() || waveBLabWants2dDraw(match) || (liveTrain && match.training);
+        drawCredits = drawCredits || studyToolsVisible() || labAidsWants2dDraw(match) || (liveTrain && match.training);
 #endif
 #if TM_E2_HAS_CHAR
         drawCredits = drawCredits || charTrainingPickerOpen();
@@ -206,7 +206,7 @@ namespace extra2 {
             if (liveTrain && match.training)
             {
                 drawCpuStatusTag(match, lab::menuOpen());
-                waveBLabDraw2d(match);
+                labAidsDraw2d(match);
             }
 #endif
 #if TM_E2_HAS_SCEN
@@ -268,7 +268,7 @@ namespace extra2 {
 #if TM_E2_HAS_LAB
         labItemFrame();
         studyToolsFrame();
-        waveBLabFrame();
+        labAidsFrame();
 #endif
 #if TM_E2_HAS_DRILLS
         breakTargetsFrame();
@@ -296,7 +296,7 @@ namespace extra2 {
         timingMeterReset();
         antiCrutchResetRuntime();
 #if TM_E2_HAS_LAB
-        waveBLabResetTransient();
+        labAidsResetTransient();
 #endif
 #if TM_E2_HAS_DRILLS
         breakTargetsReset();
@@ -315,7 +315,7 @@ namespace extra2 {
 #endif
         ledgePocketDraw3d(match);
 #if TM_E2_HAS_LAB
-        waveBLabDraw3d(match);
+        labAidsDraw3d(match);
 #endif
 #if TM_E2_HAS_SCEN
         scenarioPresetsDraw3d(match);
@@ -393,9 +393,9 @@ namespace extra2 {
         if (phase == 2u)
         {
             const game::MatchState& match = game::matchState();
-            if (waveBLabWants2dDraw(match))
+            if (labAidsWants2dDraw(match))
             {
-                ui::layout::Box wb = waveBLabTopBandBox(match, gfx::widescreen());
+                ui::layout::Box wb = labAidsTopBandBox(match, gfx::widescreen());
                 ui::layout::Box cur = ui::layout::topBand();
                 if (!ui::layout::empty(wb))
                 {
@@ -415,11 +415,11 @@ namespace extra2 {
             }
         }
         u32 bits = main::settings().stageOptions.ledgeGrabBox != 0u ? 8u : 0u;
-        if (waveBLabWants3dDraw())
+        if (labAidsWants3dDraw())
         {
             bits |= 8u;
         }
-        if (waveBLabWantsCpuPreempt())
+        if (labAidsWantsCpuPreempt())
         {
             bits |= 128u;
         }
@@ -431,7 +431,7 @@ namespace extra2 {
     static bool onCpuStep(const cpu::Owner& who, const cpu::View& v, Fighter* f, cpu::Frame& out, u32 lastButtons)
     {
 #if TM_E2_HAS_LAB
-        return waveBLabCpuStep(who, v, f, out, lastButtons);
+        return labAidsCpuStep(who, v, f, out, lastButtons);
 #elif TM_E2_HAS_DRILLS
         return drillPracticeCpuStep(who, v, f, out, lastButtons);
 #elif TM_E2_HAS_CHAR
@@ -476,7 +476,7 @@ namespace extra2 {
             movementFxReset();
 #if TM_E2_HAS_LAB
             studyToolsPrepareSwap();
-            waveBLabResetTransient();
+            labAidsResetTransient();
 #endif
             antiCrutchResetRuntime();
 #if TM_E2_HAS_CHAR_LAB
@@ -611,7 +611,7 @@ namespace extra2 {
 #if TM_E2_HAS_LAB
         else if (call == main::kScenarioSettingsReset)
         {
-            waveBLabDiscardMechIso();
+            labAidsDiscardMechIso();
         }
         else if (call == main::kScenarioLabGiveItem)
         {
@@ -890,7 +890,7 @@ namespace extra2 {
         creditsModalAttach();
 #if TM_E2_HAS_LAB
         studyToolsAttach();
-        waveBLabAttach();
+        labAidsAttach();
 #endif
         ui::settingsModalAttach();
         game::codeMenuMatchAttach();
@@ -910,7 +910,7 @@ namespace extra2 {
         game::trainingDamageRestore();
         game::codeMenuMatchDetach();
 #if TM_E2_HAS_LAB
-        waveBLabDetach();
+        labAidsDetach();
         studyToolsDetach();
 #endif
         creditsModalDetach();

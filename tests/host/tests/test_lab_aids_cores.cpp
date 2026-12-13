@@ -1,4 +1,4 @@
-// Pure C++03 host unit tests for Wave B training backend cores:
+// Pure C++03 host unit tests for General Lab aids and defense backend cores:
 //   1. Techchase Defense FSM + Human-Realistic Chaser AI (techchase_defense_core.h)
 //   2. Threat Range 2D Geometry + Proximity & Ledge-Trap Triggers (threat_range_core.h)
 //   3. Warm-Up Playlists + Anti-Crutch Withdrawal (warmup_playlist_core.h)
@@ -18,7 +18,7 @@
 #include <math.h>
 #include <string.h>
 
-namespace wave_b_unit {
+namespace lab_aids_unit {
 using namespace tm::extra;
 
 namespace {
@@ -101,7 +101,7 @@ namespace {
     }
 }
 
-TEST(wave_b, techchase_def_full_fsm_and_escape_grades)
+TEST(lab_aids, techchase_def_full_fsm_and_escape_grades)
 {
     TechchaseDefState st;
     TechchaseDefConfig cfg;
@@ -250,7 +250,7 @@ TEST(wave_b, techchase_def_full_fsm_and_escape_grades)
     CHECK_STR("Punished", st.panel.rows[0].value);
 }
 
-TEST(wave_b, techchase_def_chaser_ai_reaction_delay_and_styles)
+TEST(lab_aids, techchase_def_chaser_ai_reaction_delay_and_styles)
 {
     // Verify all 6 P1 option classifications.
     CHECK_EQ(kTcdOptInPlace, tcdClassifyP1Option(tm::game::kStatusPassive, -1, 1.0f, 0.0f));
@@ -417,7 +417,7 @@ TEST(wave_b, techchase_def_chaser_ai_reaction_delay_and_styles)
     CHECK(out.chaser.stickY < -0.5f);
 }
 
-TEST(wave_b, threat_range_2d_bubbles_and_facing_symmetry)
+TEST(lab_aids, threat_range_2d_bubbles_and_facing_symmetry)
 {
     ThreatAttackerPhysics rightFox = makeFoxPhys(0.0f, 0.0f, 1.0f);
     ThreatAttackerPhysics leftFox = makeFoxPhys(0.0f, 0.0f, -1.0f);
@@ -468,7 +468,7 @@ TEST(wave_b, threat_range_2d_bubbles_and_facing_symmetry)
     CHECK(!computeThreatBubbles(badPhys, rSet));
 }
 
-TEST(wave_b, threat_range_proximity_hysteresis_delay_and_ledge_trap)
+TEST(lab_aids, threat_range_proximity_hysteresis_delay_and_ledge_trap)
 {
     ThreatTriggerState st;
     ThreatTriggerConfig cfg;
@@ -628,7 +628,7 @@ TEST(wave_b, threat_range_proximity_hysteresis_delay_and_ledge_trap)
     CHECK_EQ(static_cast<u32>(kTrigBtnGrab), out.buttons);
 }
 
-TEST(wave_b, warmup_playlists_and_smooth_stage_advance)
+TEST(lab_aids, warmup_playlists_and_smooth_stage_advance)
 {
     // Verify all 4 built-in presets are plain Smash English with zero slashes.
     for (u8 p = 0u; p < kWarmupPresetCount; p++)
@@ -722,7 +722,7 @@ TEST(wave_b, warmup_playlists_and_smooth_stage_advance)
     CHECK_EQ(0u, st.history[0].completed);
 }
 
-TEST(wave_b, anti_crutch_withdrawal_tiers_and_hysteresis)
+TEST(lab_aids, anti_crutch_withdrawal_tiers_and_hysteresis)
 {
     AntiCrutchState st;
     AntiCrutchConfig cfg;
@@ -820,7 +820,7 @@ TEST(wave_b, anti_crutch_withdrawal_tiers_and_hysteresis)
     CHECK_EQ(1u, badCfg.minRepsPerTier);
 }
 
-TEST(wave_b, tech_encyclopedia_budget_entries_and_filters)
+TEST(lab_aids, tech_encyclopedia_budget_entries_and_filters)
 {
     // Exact <= 4096 B footprint verification.
     const u32 bytes = techEncTableBytes();
@@ -908,7 +908,7 @@ TEST(wave_b, tech_encyclopedia_budget_entries_and_filters)
     CHECK_EQ(kTechEncCount * 4, nulCount);
 }
 
-TEST(wave_b, edge_cases_and_stack_footprint_bounds)
+TEST(lab_aids, edge_cases_and_stack_footprint_bounds)
 {
     // Confirm all pure POD state and I/O structs stay lean for < 1 KB Wii stack ceilings.
     CHECK(sizeof(TechchaseDefState) <= 384u);
@@ -1139,9 +1139,9 @@ TEST(wave_b, edge_cases_and_stack_footprint_bounds)
     }
 }
 
-TEST(wave_b, menu_doors_curated_isolation_pb_slot_and_sanitization)
+TEST(lab_aids, menu_doors_curated_isolation_pb_slot_and_sanitization)
 {
-    // 1. Settings ABI size unchanged and Wave B fields default strictly to 0 (Sensible Defaults).
+    // 1. Settings ABI size unchanged and lab aids fields default strictly to 0 (Sensible Defaults).
     tm::main::Settings s;
     tm::main::resetSettings();
     s = tm::main::settings();
@@ -1150,7 +1150,7 @@ TEST(wave_b, menu_doors_curated_isolation_pb_slot_and_sanitization)
     CHECK_EQ(0u, s.inputViewerOpts.antiCrutch);
     CHECK_EQ(0u, s.inputViewerOpts.threatTrigger);
 
-    // Out-of-range Wave B fields clamp cleanly to their max bounds.
+    // Out-of-range lab aids fields clamp cleanly to their max bounds.
     s.inputViewerOpts.threatRange = 99u;
     s.inputViewerOpts.antiCrutch = 99u;
     s.inputViewerOpts.threatTrigger = 99u;
@@ -1159,7 +1159,7 @@ TEST(wave_b, menu_doors_curated_isolation_pb_slot_and_sanitization)
     CHECK_EQ(static_cast<u8>(tm::main::kAntiCrutchAutoFade), s.inputViewerOpts.antiCrutch);
     CHECK_EQ(static_cast<u8>(tm::main::kThreatTrigLedgeTrap), s.inputViewerOpts.threatTrigger);
 
-    // Valid Wave B values survive sanitization intact.
+    // Valid lab aids values survive sanitization intact.
     s.inputViewerOpts.threatRange = static_cast<u8>(tm::display::kWhoBoth);
     s.inputViewerOpts.antiCrutch = static_cast<u8>(tm::main::kAntiCrutchAutoFade);
     s.inputViewerOpts.threatTrigger = static_cast<u8>(tm::main::kThreatTrigLedgeTrap);

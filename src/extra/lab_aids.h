@@ -10,7 +10,7 @@
 
 class Fighter;
 
-// Wave B General Lab runtime (compiled strictly into extra_lab / XLAB so
+// General Lab aids runtime (compiled strictly into extra_lab / XLAB so
 // match, extra, extra_scen, extra_drills, extra_char, and extra_replay stay at
 // 0 B overhead). Houses:
 //   1. 2D Threat Range crisp GX bubbles (Poke / Burst / Anti-Air)
@@ -33,27 +33,27 @@ namespace extra {
         kWarmupEvEdgeguardHit = 11
     };
 
-    void waveBLabAttach();
-    void waveBLabDetach();
-    void waveBLabResetTransient();
-    void waveBLabFrame();
+    void labAidsAttach();
+    void labAidsDetach();
+    void labAidsResetTransient();
+    void labAidsFrame();
 
-    bool waveBLabWants3dDraw();
-    void waveBLabDraw3d(const game::MatchState& match);
+    bool labAidsWants3dDraw();
+    void labAidsDraw3d(const game::MatchState& match);
 
-    bool waveBLabWants2dDraw(const game::MatchState& match);
-    ui::layout::Box waveBLabTopBandBox(const game::MatchState& match, bool wide);
-    void waveBLabDraw2d(const game::MatchState& match);
+    bool labAidsWants2dDraw(const game::MatchState& match);
+    ui::layout::Box labAidsTopBandBox(const game::MatchState& match, bool wide);
+    void labAidsDraw2d(const game::MatchState& match);
 
-    bool waveBLabWantsCpuPreempt();
-    bool waveBLabCpuStep(const cpu::Owner& who, const cpu::View& v, Fighter* f, cpu::Frame& out, u32 lastButtons);
+    bool labAidsWantsCpuPreempt();
+    bool labAidsCpuStep(const cpu::Owner& who, const cpu::View& v, Fighter* f, cpu::Frame& out, u32 lastButtons);
 
     // Warm-Up Playlist modal & rep-feed hooks.
-    const WarmupPlaylistState& waveBLabWarmupState();
-    void waveBLabWarmupStartPreset(u8 presetId);
-    void waveBLabWarmupSkipStage();
-    void waveBLabWarmupStop();
-    void waveBLabDiscardMechIso();
-    void waveBLabNotifyTechRep(u8 warmupEv, bool passed);
+    const WarmupPlaylistState& labAidsWarmupState();
+    void labAidsWarmupStartPreset(u8 presetId);
+    void labAidsWarmupSkipStage();
+    void labAidsWarmupStop();
+    void labAidsDiscardMechIso();
+    void labAidsNotifyTechRep(u8 warmupEv, bool passed);
 }
 }
