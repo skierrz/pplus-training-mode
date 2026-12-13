@@ -156,7 +156,7 @@ namespace extra {
             {0x4CE6F0ECu, 0x4CE688F0u, 0xFFB848F0u, 0xC89EFFECu}, // Off
             {0xC4FFFFECu, 0x33C4FFF0u, 0xFFE044F0u, 0xE82A74ECu}, // Deuteran
             {0xDCFFFFECu, 0x20C4FFF0u, 0xFFF05AF0u, 0xE07418ECu}, // Protan
-            {0xF4FAFFECu, 0x14E6DCF0u, 0xFF9EC8F0u, 0xF22E3EECu}  // Tritan
+            {0xF4FAFFECu, 0x14E6DCF0u, 0xFF8C3CF0u, 0xA80C1CECu}  // Tritan
         };
         const gfx::Rgba* epal = kLedge3dEdge[ui::clampColorblindMode(cbMode)];
         const gfx::Rgba kPocketEdge = epal[0];

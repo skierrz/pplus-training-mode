@@ -19,7 +19,7 @@ namespace ui {
         TM_STATIC_ASSERT(drills::kDrillIdCount == 21, tm_sug_drill_count_21);
         if (activeDrill == drills::kDrillFloatDjc)
         {
-            return kSugActOoLag | kSugActOoAirborne;
+            return kSugActOoLag;
         }
         if (activeDrill == drills::kDrillItemTraining)
         {
@@ -284,10 +284,6 @@ namespace ui {
                     {
                         sug = suggestedOsdMaskForScenario(static_cast<u8>(i - main::kDrillOsdDrillCount + 1));
                     }
-                    else if (i == main::kDrillOsdDrillCount + main::kDrillOsdScenarioCount)
-                    {
-                        sug = suggestedOsdMaskForDrill(drills::kDrillFootstool);
-                    }
                     if ((sug & b) == 0u)
                     {
                         s.drillOsds.slots[i].mutedMask &= ~b;
@@ -296,10 +292,9 @@ namespace ui {
             }
             return;
         }
-        u32 eff = effectiveOsdMask(s, activeDrill, activeScenario);
         u32 base = homeLabOsdMask(s) | (s.osd.suggestedOsds != 0 ? suggestedOsdMask(activeDrill, activeScenario) : 0u);
         main::DrillOsdSlot& d = s.drillOsds.slots[slot];
-        bool turningOff = (eff & b) != 0u;
+        bool turningOff = ((((base | d.addedMask) & ~d.mutedMask) & b) != 0u);
         d.addedMask = (d.addedMask & ~b) | ((!turningOff && (base & b) == 0u) ? b : 0u);
         d.mutedMask = (d.mutedMask & ~b) | ((turningOff && (base & b) != 0u) ? b : 0u);
     }

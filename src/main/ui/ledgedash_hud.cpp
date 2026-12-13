@@ -269,7 +269,7 @@ namespace ui {
         const float valSc = style::scaleForCap(valCap);
         const float kvGap = (wide ? 4.0f : 3.0f) * xs;
         const float minGap = wide ? (8.0f * xs) : 6.0f;
-        const float leftEdge = bar.x0 + xs;
+        const float leftEdge = bar.x0 + 2.0f * xs;
         const float rightEdge = bar.x1 - 2.0f * xs;
         const float availW = rightEdge - leftEdge;
 
@@ -480,7 +480,7 @@ namespace ui {
             const gfx::Rgba rowCols[3] = {galintCol, style::kHudTextValue, style::kHudTextValue};
             const float kLabelCap = style::kTypeMicro;
             const float kValueCap = 12.0f;
-            const float kInnerGap = 4.5f;
+            const float kInnerGap = 5.5f;
             const float kBlockH = kLabelCap + kInnerGap + kValueCap;
             float lblSc = style::scaleForCap(kLabelCap);
             float valSc = style::scaleForCap(kValueCap);

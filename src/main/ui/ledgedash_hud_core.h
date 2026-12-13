@@ -17,8 +17,8 @@ namespace ui {
     };
 
     enum LedgeHudResultGrade {
-        kLedgeGradeGood = 0,    // >= 6f GALINT (Ice-Aqua matching GALINT cells)
-        kLedgeGradeWarn = 1,    // 1..5f GALINT (CVD-safe Warn Gold)
+        kLedgeGradeGood = 0,    // > 0f GALINT (Ice-Aqua matching GALINT cells in active CVD mode)
+        kLedgeGradeWarn = 1,    // reserved warning grade
         kLedgeGradeBad = 2,     // <= 0f Vuln, No XLU, SD, Tourney Winner (CVD-safe Bad)
         kLedgeGradeNeutral = 3  // Idle / Frame Advance live Step NN / 31
     };
@@ -242,13 +242,9 @@ namespace ui {
         {
             out.resultGrade = kLedgeGradeBad;
         }
-        else if (in.galint >= 6)
-        {
-            out.resultGrade = kLedgeGradeGood;
-        }
         else
         {
-            out.resultGrade = kLedgeGradeWarn;
+            out.resultGrade = kLedgeGradeGood;
         }
     }
 
