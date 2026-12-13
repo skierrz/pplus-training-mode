@@ -237,7 +237,6 @@ namespace style {
     static const gfx::Rgba kHudTextValue = 0xF4F4F4FFu;
     static const gfx::Rgba kHudTroughBg = 0x080808A8u;
     static const gfx::Rgba kHudCellEmpty = 0x1C1C1CB8u;
-    static const gfx::Rgba kHudCellSheen = 0xFFFFFF3Cu;
     static const gfx::Rgba kHudGold = 0xFFD300FFu;
     static const gfx::Rgba kHudYellow = 0xFFE24AFFu;
     static const gfx::Rgba kHudGreen = 0x4CE688FFu;
@@ -313,11 +312,11 @@ namespace style {
     static const float kLabScrollLeft = 585.0f;  // 8 px (F6) right inset to 601
     static const float kLabScrollW = kFibGap;    // 8.0f (F6)
 
-    // Category Rail geometry (unified 34 px header, flush 26 px subpage header at depth > 0).
+    // Category Rail geometry (unified 34 px header, flush 25 px subpage header + 2 px seal at depth > 0).
     static const float kRailHeaderBottom = kLabHeaderBottom;
     static const float kRailBodyTop = kLabBodyTop;
-    static const float kRailSubHdrBottom = 91.0f; // kRailBodyTop (65) + 26 px flat recessed subpage bar
-    static const float kRailSubBodyTop = 92.0f;   // + 1 px pal.divider seal rule
+    static const float kRailSubHdrBottom = 90.0f; // kRailBodyTop (65) + 25 px flat recessed subpage bar
+    static const float kRailSubBodyTop = 92.0f;   // + kFibHair (2 px) pal.divider seal rule (480i CRT floor)
     static const float kRailRight = 195.0f;      // 39..195 (W = 156) + 2 px div (195..197)
     static const float kRailPaneLeft = 197.0f;   // 197..601 (W = 404)
     static const float kRailRowTop = 73.0f;      // kLabBodyTop (65) + kFibGap (8)
@@ -341,7 +340,6 @@ namespace style {
     static const float kRailTextMaxW = 126.0f;
     static const float kRailCap = 11.5f;         // chunky Brawl DisplayFont on Sidebar categories (pre3 look)
     static const gfx::Rgba kRailExitText = 0xF2C468FF; // subtle warm-amber tint on bottom-most Return to Mode Select
-    static const gfx::Rgba kRailExitPip = 0xE8B44CC8;  // warm-gold 3px left accent pip on Return to Mode Select
 
     // Top L/R Tabs geometry (unified 34 px header, 21 px subpage crumb, 5 px gaps).
     static const float kTabsBarBottom = kLabHeaderBottom;

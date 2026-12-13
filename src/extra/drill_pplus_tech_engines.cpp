@@ -411,7 +411,7 @@ namespace extra {
                 }
                 else if (r.outcome == kRarFailWrongAerial)
                 {
-                    msg = osd::post(t.playerNo, osd::kIdRar, osd::kRed, "RAR Wrong Aerial\nTurn %uf | %d%%",
+                    msg = osd::post(t.playerNo, osd::kIdRar, osd::kRed, "RAR Wrong Aerial\nTurn %uf / %d%%",
                                     static_cast<unsigned>(r.turnRunFrames), pct);
                 }
                 else if (r.outcome == kRarFailWalkTurn)

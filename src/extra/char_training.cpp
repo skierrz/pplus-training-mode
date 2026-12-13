@@ -687,7 +687,7 @@ namespace extra {
             TM_CD_SPEC("Bomb", "Bomb Recovery", "Bomb Jump", "Self-hit bomb Up-B refreshes and AGT chains from offstage", "Z-Drop / AGT Bomb -> Self-Hit -> Up-B", kRowsBomb),
             TM_CD_SPEC("PKT2", "PKT2 Recovery", "PKT2", "Aim PKT2 ledge sweetspots and under-stage wall-bonk retries", "Up-B -> Loop thunder into yourself", kRowsPkt2),
             TM_CD_SPEC("DJ Armor", "DJ Armor Counter", "DJ Armor", "Tank hits with Yoshi double-jump armor and DJC counter", "Time Double Jump -> DJC Aerial counter", kRowsYoshi),
-            TM_CD_SPEC("Shorten", "Side-B Shorten", "Shorten", "Hit Fox Illusion and Falco Phantasm shorten lengths on cue", "Side-B -> Tap B on flash for target length", kRowsSpacie),
+            TM_CD_SPEC("Shorten", "Side-B Shorten", "Shorten", "Hit target Side-B shorten lengths on cue", "Side-B -> Tap B on flash for target length", kRowsSpacie),
             TM_CD_SPEC("Tether", "Tether Survival", "Tether", "Recover through tether ledge-hog pops and mixups", "Tether ledge -> Survive hog pop or sweetspot", kRowsTether),
             TM_CD_SPEC("Armor", "Heavy Armor", "Heavy Armor", "Tank incoming swings with Bowser heavy armor and punish", "Time Smash / Nair / Down-B armor -> Punish", kRowsBowser),
             TM_CD_SPEC("Reflect", "Volley Reflect", "Reflect", "Reflect projectiles cleanly with Dead Man's Volley frames 3-20", "Neutral-B (or Air Float -> B) to reflect", kRowsGanon),

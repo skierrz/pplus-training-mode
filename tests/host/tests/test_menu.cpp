@@ -4803,7 +4803,8 @@ TEST(lab_menu, playtest_polish_rail_entry_parked_resume_and_dynamic_footers)
     {
         const host::canvas::Rect& r = host::canvas::rect(i);
         if (r.color == subHdrRuleCol && r.y >= ui::style::kRailSubHdrBottom - 0.5f
-            && r.y <= ui::style::kRailSubHdrBottom + 0.5f && r.height <= 1.5f)
+            && r.y <= ui::style::kRailSubHdrBottom + 0.5f
+            && r.height >= ui::style::kFibHair - 0.5f && r.height <= ui::style::kFibHair + 0.5f)
         {
             sawSubHdrRule = true;
         }
@@ -4850,7 +4851,8 @@ TEST(lab_menu, playtest_polish_rail_entry_parked_resume_and_dynamic_footers)
     {
         const host::canvas::Rect& r = host::canvas::rect(i);
         if (r.color == subHdrRuleCol && r.y >= ui::style::kRailSubHdrBottom - 0.5f
-            && r.y <= ui::style::kRailSubHdrBottom + 0.5f && r.height <= 1.5f)
+            && r.y <= ui::style::kRailSubHdrBottom + 0.5f
+            && r.height >= ui::style::kFibHair - 0.5f && r.height <= ui::style::kFibHair + 0.5f)
         {
             sawDepth0SubRule = true;
         }
@@ -4901,7 +4903,13 @@ TEST(lab_menu, playtest_polish_rail_entry_parked_resume_and_dynamic_footers)
     main::settings().controls.dpadDown = main::kDownPlaceCpu;
     host::canvas::clear();
     ui::menuDraw(menu, st);
-    CHECK(menuCanvasDrew("Position CPU freely (or tap D-Down to Place CPU in front)."));
+    CHECK(menuCanvasDrew("Position CPU freely (or tap D-Pad Down to Place CPU in front)."));
+    // Sideways Wiimote adapts dynamic Frame Advance, Place CPU, and pill labels cleanly.
+    st.controllerType = 2u; // gfPadType::WIIMOTE
+    host::canvas::clear();
+    ui::menuDraw(menu, st);
+    CHECK(menuCanvasDrew("Position CPU freely (or hold - + D-Pad Down to Place CPU)."));
+    st.controllerType = 0u;
     main::settings().controls.dpadDown = main::kDownFrameAdvance;
     host::canvas::clear();
     ui::menuDraw(menu, st);

@@ -147,7 +147,7 @@ namespace modeSelect {
                 "Attack a shielding CPU armed",
                 "with OoS counters, or defend",
                 "via Role: Offense / Defense.",
-                "2P Drill", "Offense / Defense", "D-Pad Left / Right: Spacing"),
+                "2P Drill", "Offense / Defense", "D-Pad Left: Reset  -  Start: Role"),
         TM_LROW(Powershield, "Powershield", kRowSkillDrill, drills::kDrillPowershield,
                 "Practice powershielding",
                 "projectiles and attacks, then",

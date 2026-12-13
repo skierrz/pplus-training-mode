@@ -98,7 +98,7 @@ namespace extra {
 
 #ifndef TM_MODULE_EXTRA
         static const char kSumStr[] =
-            "Off\0Custom\0On\0Default\0Standard\0All Off\0Per-Hit\0Active\0Adaptive\0" // 0..8
+            "Off\0Custom\0On\0Default\0Actionable\0All Off\0Per-Hit\0Active\0Adaptive\0" // 0..8
             "Top Tabs\0Sidebar\0Heatmap\0Grab Boxes\0Ledge Box\0Stage Coll\0"         // 9..14
             "PSA: P1\0PSA: CPU\0Info HUD\0Debug HUD\0"                                // 15..18
             "Invis\0Empty\0D-Pad Pluck\0Presets\0"                                   // 19..22

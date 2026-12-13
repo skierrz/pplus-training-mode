@@ -38,6 +38,10 @@ namespace layout {
         Box b = {x0, y0, x1, y1};
         return b;
     }
+    static Box ledgeBandBox(float y0, float y1, bool wide)
+    {
+        return centeredLedgeBox(wide ? 165.0f : 174.0f, y0, y1, wide);
+    }
 #ifdef __MWERKS__
 #pragma dont_inline reset
 #endif
@@ -64,14 +68,12 @@ namespace layout {
         // Exact EVEN widths so left/right borders sit on whole pixels:
         //  - 16:9 (xs=0.75): 31*9.0 + 30*1.5 + 2*3.0 = 330.0 Wii px (= 440 screen px EVEN)
         //  - 4:3  (xs=1.00): 31*10.0 + 30*1.0 + 2*4.0 = 348.0 px EVEN
-        float half = wide ? 165.0f : 174.0f;
-        return centeredLedgeBox(half, kLedgeBarTop, kLedgeBarBottom, wide);
+        return ledgeBandBox(kLedgeBarTop, kLedgeBarBottom, wide);
     }
 
     Box ledgeLegendBox(bool wide)
     {
-        float half = wide ? 165.0f : 174.0f;
-        return centeredLedgeBox(half, kLedgeBarBottom + 1.0f, kLedgeBarBottom + 17.0f, wide);
+        return ledgeBandBox(kLedgeBarBottom + 1.0f, kLedgeBarBottom + 17.0f, wide);
     }
 
     Box timerRoom(bool wide)
@@ -118,8 +120,10 @@ namespace layout {
 #endif
     float infoTop(const Box& band, float width, bool wide)
     {
-        Box at = {infoLeft(wide), kInfoTop, infoLeft(wide) + width, kInfoTop + 1.0f};
-        return meetsX(at, band) && band.y1 > kInfoTop ? band.y1 + kStepGap : kInfoTop;
+        float x0 = infoLeft(wide);
+        return !empty(band) && width > 0.0f && x0 < band.x1 && band.x0 < x0 + width && band.y1 > kInfoTop
+                   ? band.y1 + kStepGap
+                   : kInfoTop;
     }
 #ifdef TM_MODULE_MAIN
 #pragma force_active reset
@@ -130,8 +134,7 @@ namespace layout {
         Box band = timer ? timerRoom(wide) : none();
         if (ledgeCells > 0)
         {
-            float half = wide ? 165.0f : 174.0f;
-            band = unite(band, centeredLedgeBox(half, kLedgeBarTop, kLedgeBarBottom + 17.0f, wide));
+            band = unite(band, ledgeBandBox(kLedgeBarTop, kLedgeBarBottom + 17.0f, wide));
         }
         return band;
     }
