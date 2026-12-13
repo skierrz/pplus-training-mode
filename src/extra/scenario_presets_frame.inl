@@ -1468,7 +1468,7 @@ namespace extra {
                         const soModuleEnumeration* hm = ff != NULL ? game::fighterModules(ff) : NULL;
                         if (hm != NULL && game::isRam(hm->m_workManageModule))
                         {
-                            hm->m_workManageModule->setInt(6, 0x10000004);
+                            hm->m_workManageModule->setInt(6, 0x10000002); // Int_Cliff_No_Catch_Frame (ft/fighter.h)
                         }
                     }
                 }
