@@ -147,7 +147,7 @@ def menu_scale(xscale):
 
 
 def pause_menu_behind_panel(xscale):
-    """The part of PAUSE_MENU_BOX the lab menu's Draft C rail covers and draws
+    """The part of PAUSE_MENU_BOX the lab menu's Sidebar rail covers and draws
     no text on (empty right gutter of the rail, x 189-194, strictly clear of
     kRailTextX + kRailTextMaxW = 180.0), as fractions of the frame. On 16:9 the
     panel is narrower than the screen, so Training's menu shows beside it;
@@ -161,7 +161,7 @@ def pause_menu_behind_panel(xscale):
 
 # ---- the lab menu's geometry ---------------------------------------------------
 #
-# Expected positions and colours match src/main/ui/style.h (Draft C Category
+# Expected positions and colours match src/main/ui/style.h (Sidebar Category
 # Rail default) in the game's 640x480 2D space. A screenshot is mapped back
 # to that space with style::menuScale() (0.90 on 16:9, 1 on 4:3).
 

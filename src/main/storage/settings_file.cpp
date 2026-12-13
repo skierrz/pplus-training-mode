@@ -429,10 +429,10 @@ namespace storage {
         }
         const AreaEntry* entries =
             reinterpret_cast<const AreaEntry*>(s_file + sizeof(FileHeader) + sizeof(SettingsHead));
-        bool preWave1a = false;
+        bool legacyEnumLayout = false;
         bool preFighterTechOverlay = true;
         u32 areaMask = 0u;
-        static const AreaGenUsed kPreWave1a[] = {
+        static const AreaGenUsed kLegacyEnumCutoff[] = {
             {kAreaGeneral, 1, static_cast<u8>(sizeof(main::GeneralSettings))},
             {kAreaOsd, 1, static_cast<u8>(sizeof(main::OsdSettings))},
             {kAreaOsdPresets, 1, static_cast<u8>(sizeof(main::OsdPresetsSettings))},
@@ -452,13 +452,13 @@ namespace storage {
             {
                 preFighterTechOverlay = false;
             }
-            for (u32 k = 0; k < sizeof(kPreWave1a) / sizeof(kPreWave1a[0]); k++)
+            for (u32 k = 0; k < sizeof(kLegacyEnumCutoff) / sizeof(kLegacyEnumCutoff[0]); k++)
             {
-                if (e.id == kPreWave1a[k].id
-                    && (e.generation < kPreWave1a[k].gen
-                        || (e.generation == kPreWave1a[k].gen && e.used < kPreWave1a[k].used)))
+                if (e.id == kLegacyEnumCutoff[k].id
+                    && (e.generation < kLegacyEnumCutoff[k].gen
+                        || (e.generation == kLegacyEnumCutoff[k].gen && e.used < kLegacyEnumCutoff[k].used)))
                 {
-                    preWave1a = true;
+                    legacyEnumLayout = true;
                     break;
                 }
             }
@@ -467,12 +467,12 @@ namespace storage {
             || s.display.hitboxColorMode == 3u || s.display.hitboxColorMode == 4u
             || (s.display.diVectorMode >= 4u && s.display.diVectorMode <= 9u))
         {
-            preWave1a = true;
+            legacyEnumLayout = true;
         }
         bool enumMigrated = false;
-        if (preWave1a)
+        if (legacyEnumLayout)
         {
-            // Remap pre-Wave-1A v2 enum layouts once before clamp/sanitize.
+            // Remap legacy pre-pre4 v2 enum layouts once before clamp/sanitize.
             static const u8 kOldTimingToNew[5] = {
                 main::kTimingMeterOff, main::kTimingMeterOff, main::kTimingMeterLCancel,
                 main::kTimingMeterWavedash, main::kTimingMeterOff

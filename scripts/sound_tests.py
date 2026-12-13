@@ -2,21 +2,21 @@
 the environment the same way).
 
   test-sounds REL
-      One boot into Training with the Draft B boot launcher open. The plugin
+      One boot into Training with the boot launcher open. The plugin
       logs every sound it asks the game for (`menu: sound N` from the boot
       launcher and the browser, `ui: sound N` from the lab menu) with the
       handle the game's sndSystem::playSE returned. Every action is one
       scripted press; the log lines between the press and a few frames later
       must be exactly the sound of that action, once, with a handle the game
       gave out (not -1):
-        - the Draft B boot launcher ("All Modes", "Offense", "Defense"):
+        - the boot launcher ("All Modes", "Offense", "Defense"):
           nothing when it opens by itself; a move (0) for a new row and for
           L/R section changes, nothing for a move past the top or bottom end;
           a confirm (1) for X (the browser) and for Training Lab; a back (2)
           for B; an open (5) for L+R;
         - the recordings browser, with no recordings on the card: an error (3)
           for A and for X, nothing for the stick, a back (2) for B;
-        - the in-match Draft C Rail lab menu, Menu Open = Start (the default):
+        - the in-match Sidebar lab menu, Menu Open = Start (the default):
           an open (5) for Start, a close (6) for Z (Training's pause opens in
           its place, and closes with Start without a lab sound), a close (6)
           for Start closing it;
@@ -186,7 +186,7 @@ def run(emu, s, state):
     s.expect("ui", "lab menu: Start closes it", lambda: tap(["START"]), [CLOSE])
     emu.advance(20)
 
-    state["step"] = "the Draft C Rail lab menu over Training's pause"
+    state["step"] = "the Sidebar lab menu over Training's pause"
     # With Start always opening the lab menu, entering Training's pause goes
     # through the Left Rail's Brawl Training utility row (Up x3 from Lab -> A).
     s.expect("ui", "lab menu: Start opens before Training's pause", lambda: tap(["START"]), [OPEN])

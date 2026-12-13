@@ -151,7 +151,7 @@ namespace quickSetup {
     static const QuickRow kSubRows[] = {
         TM_QROW("Drill Auto OSDs",     kKindToggle, kSrcOsd,     TM_QOFF(suggestedOsds),         0, 1,              kLblNone, NULL),
         TM_QROW("Max OSDs",            kKindInt,    kSrcOsd,     TM_QOFF(maxMessages),           1, osd::kPerPlayer, kLblNone, NULL),
-        // Round 10 OSD order matching osd_menu.cpp:108-131 (Core 0..9, Defense & Advanced 10..20).
+        // Canonical OSD order matching osd_menu.cpp:108-131 (Core 0..9, Defense & Advanced 10..20).
         TM_QROW("Wavedash",            kKindToggle, kSrcOsd,     TM_QOFF(wavedash),              0, 1,              kLblNone, NULL),
         TM_QROW("L-Cancel",            kKindToggle, kSrcOsd,     TM_QOFF(lCancel),               0, 1,              kLblNone, NULL),
         TM_QROW("Fastfall",            kKindToggle, kSrcOsd,     TM_QOFF(fastfall),              0, 1,              kLblNone, NULL),
@@ -864,7 +864,7 @@ namespace quickSetup {
                             {storage::kAreaOsd, kOsdUsed, &s_data.osd},
                             {storage::kAreaOsdPresets, kOsdPresetsUsed, &s_osdPresets}
                         };
-                        bool preWave1a = false;
+                        bool legacyEnumLayout = false;
                         u32 areaMask = 0u;
                         for (u16 i = 0; i < head->areaCount; i++)
                         {
@@ -884,7 +884,7 @@ namespace quickSetup {
                                 || (e.id == storage::kAreaInputViewer && e.generation == 1
                                     && e.used < offsetof(main::InputViewerSettings, fighterTechOverlay)))
                             {
-                                preWave1a = true;
+                                legacyEnumLayout = true;
                             }
                             if (e.id == storage::kAreaCpu)
                             {
@@ -908,9 +908,9 @@ namespace quickSetup {
                             || s_data.display.hitboxColorMode == 3u || s_data.display.hitboxColorMode == 4u
                             || (s_data.display.diVectorMode >= 4u && s_data.display.diVectorMode <= 9u))
                         {
-                            preWave1a = true;
+                            legacyEnumLayout = true;
                         }
-                        if (preWave1a)
+                        if (legacyEnumLayout)
                         {
                             static const u8 kOldTimingToNew[5] = {
                                 main::kTimingMeterOff, main::kTimingMeterOff, main::kTimingMeterLCancel,

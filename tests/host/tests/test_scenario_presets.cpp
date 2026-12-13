@@ -3643,7 +3643,7 @@ TEST(scenario_presets, curated_layer1_study_prefs_and_tech_osd_survive_all_10_sc
     }
 }
 
-TEST(scenario_presets, wave2b_bucket1_silent_bug_fixes)
+TEST(scenario_presets, scenario_silent_bug_fixes)
 {
     StageGeometry fd = makeFdGeometry();
     u32 rng = 77u;
@@ -3712,7 +3712,7 @@ TEST(scenario_presets, wave2b_bucket1_silent_bug_fixes)
     }
 }
 
-TEST(scenario_presets, wave2e_techchase_custom_pin_anchor_clamp_and_step)
+TEST(scenario_presets, techchase_custom_pin_anchor_clamp_and_step)
 {
     StageGeometry bf = makeBattlefieldGeometry();
     // 1. Asymmetric snap: HMN directly under left platform stays on main floor,

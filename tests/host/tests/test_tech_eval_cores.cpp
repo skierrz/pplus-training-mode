@@ -70,7 +70,7 @@ static void checkNoCountOrUniversal(const FighterTechEvent& ev)
 // 1. L-Cancel Hitlag Splice-at-K Adapter Tests
 // =============================================================================
 
-TEST(wave2d_lcancel, whiff_21_cell_layout_and_pf4_token)
+TEST(lcancel_eval, whiff_21_cell_layout_and_pf4_token)
 {
     LcHitlagAdapterState st;
     lcAdapterResetAll(st);
@@ -111,7 +111,7 @@ TEST(wave2d_lcancel, whiff_21_cell_layout_and_pf4_token)
     for (int i = 14; i < 21; i++) CHECK_EQ(static_cast<int>(kLcCellLate), static_cast<int>(tl.cells[i]));
 }
 
-TEST(wave2d_lcancel, single_hit_k_le_7_extends_window_and_splices_frost_cells)
+TEST(lcancel_eval, single_hit_k_le_7_extends_window_and_splices_frost_cells)
 {
     LcHitlagAdapterState st;
     lcAdapterResetAll(st);
@@ -160,7 +160,7 @@ TEST(wave2d_lcancel, single_hit_k_le_7_extends_window_and_splices_frost_cells)
     CHECK_EQ(10, static_cast<int>(tl.pressCellIndex)); // 14 - pf(4) = 10 (Green Window!)
 }
 
-TEST(wave2d_lcancel, multihit_dair_splices_both_early_and_window_hitlag_runs)
+TEST(lcancel_eval, multihit_dair_splices_both_early_and_window_hitlag_runs)
 {
     LcHitlagAdapterState st;
     lcAdapterResetAll(st);
@@ -204,7 +204,7 @@ TEST(wave2d_lcancel, multihit_dair_splices_both_early_and_window_hitlag_runs)
     CHECK_EQ(11, static_cast<int>(tl.pressCellIndex)); // 14 - pf(3) = 11 (Green Window!)
 }
 
-TEST(wave2d_lcancel, early_hitlag_k_ge_8_adds_zero_valid_frames)
+TEST(lcancel_eval, early_hitlag_k_ge_8_adds_zero_valid_frames)
 {
     LcHitlagAdapterState st;
     lcAdapterResetAll(st);
@@ -237,7 +237,7 @@ TEST(wave2d_lcancel, early_hitlag_k_ge_8_adds_zero_valid_frames)
     CHECK_EQ(7, static_cast<int>(tl.validWindowFrames));
 }
 
-TEST(wave2d_lcancel, sticky_digital_hold_upgrades_7_to_8_while_analog_light_press_does_not)
+TEST(lcancel_eval, sticky_digital_hold_upgrades_7_to_8_while_analog_light_press_does_not)
 {
     // Scenario: hit on frame H=2 with N=4 (P=3 on f3,f4,f5), followed by 7 non-stop frames (f6..f12 landing).
     // Press on H=2: LA-Basic[90] = 7.
@@ -313,7 +313,7 @@ TEST(wave2d_lcancel, sticky_digital_hold_upgrades_7_to_8_while_analog_light_pres
     }
 }
 
-TEST(wave2d_lcancel, autocancel_late_miss_and_p_gt_4_auto_trim_clamp_le_27)
+TEST(lcancel_eval, autocancel_late_miss_and_p_gt_4_auto_trim_clamp_le_27)
 {
     // 1. Autocancel -> "AC"
     {
@@ -393,7 +393,7 @@ TEST(wave2d_lcancel, autocancel_late_miss_and_p_gt_4_auto_trim_clamp_le_27)
 // 2. 45-Fighter Unique Tech Evaluator Tests
 // =============================================================================
 
-TEST(wave2d_fighter_tech, fighter_has_unique_tech_honesty_and_zero_universal_leakage)
+TEST(fighter_tech_eval, fighter_has_unique_tech_honesty_and_zero_universal_leakage)
 {
     // Exact 46 covered ftKinds (all 45 playable P+ 3.2.1b fighters + Nana 0x10).
     const int covered[] = {
@@ -442,7 +442,7 @@ TEST(wave2d_fighter_tech, fighter_has_unique_tech_honesty_and_zero_universal_lea
     }
 }
 
-TEST(wave2d_fighter_tech, spacies_jc_shine_grades_and_multishine_chains)
+TEST(fighter_tech_eval, spacies_jc_shine_grades_and_multishine_chains)
 {
     FighterTechEvalState st;
     fighterTechEvalReset(st);
@@ -492,7 +492,7 @@ TEST(wave2d_fighter_tech, spacies_jc_shine_grades_and_multishine_chains)
     CHECK_STR("JC Shine", e4.title);
 }
 
-TEST(wave2d_fighter_tech, float_hover_and_mewtwo_teleport)
+TEST(fighter_tech_eval, float_hover_and_mewtwo_teleport)
 {
     FighterTechEvalState st;
     fighterTechEvalReset(st);
@@ -553,7 +553,7 @@ TEST(wave2d_fighter_tech, float_hover_and_mewtwo_teleport)
     CHECK_STR("L-Canceled", glcEv.detail);
 }
 
-TEST(wave2d_fighter_tech, djc_yoshi_parry_egg_cancel_and_psi_magnet_pkt2)
+TEST(fighter_tech_eval, djc_yoshi_parry_egg_cancel_and_psi_magnet_pkt2)
 {
     FighterTechEvalState st;
     fighterTechEvalReset(st);
@@ -617,7 +617,7 @@ TEST(wave2d_fighter_tech, djc_yoshi_parry_egg_cancel_and_psi_magnet_pkt2)
     CHECK_STR("Sweetspot", pktEv.detail);
 }
 
-TEST(wave2d_fighter_tech, squirtle_and_samus_archetypes)
+TEST(fighter_tech_eval, squirtle_and_samus_archetypes)
 {
     FighterTechEvalState st;
     fighterTechEvalReset(st);
@@ -683,7 +683,7 @@ TEST(wave2d_fighter_tech, squirtle_and_samus_archetypes)
     CHECK_STR("Tipper", zEv.detail);
 }
 
-TEST(wave2d_fighter_tech, tether_solarbeam_agt_asc_ike_sonic_glide_zs_ics_classic)
+TEST(fighter_tech_eval, tether_solarbeam_agt_asc_ike_sonic_glide_zs_ics_classic)
 {
     FighterTechEvalState st;
 
@@ -860,7 +860,7 @@ TEST(wave2d_fighter_tech, tether_solarbeam_agt_asc_ike_sonic_glide_zs_ics_classi
     checkNoCountOrUniversal(gwEv);
 }
 
-TEST(wave2d_fighter_tech, olimar_pluck_nil_edge_cancel_and_whistle_iasa)
+TEST(fighter_tech_eval, olimar_pluck_nil_edge_cancel_and_whistle_iasa)
 {
     FighterTechEvalState st;
     fighterTechEvalReset(st);
@@ -939,7 +939,7 @@ TEST(wave2d_fighter_tech, olimar_pluck_nil_edge_cancel_and_whistle_iasa)
     CHECK(!fighterTechEvalStep(st, makeFtIn(335, kFtEvalOlimar, kStatusCliffCatch, 0, 1)).fired);
 }
 
-TEST(wave2d_fighter_tech, phase0_22_bugfixes_and_promoted_10_fighters)
+TEST(fighter_tech_eval, phase0_22_bugfixes_and_promoted_10_fighters)
 {
     FighterTechEvalState st;
 
@@ -1117,7 +1117,7 @@ TEST(wave2d_fighter_tech, phase0_22_bugfixes_and_promoted_10_fighters)
 // 3. Slide-Off f1 Timing & Pivot Grab (IC-Basic[23082] = 4f) Tests
 // =============================================================================
 
-TEST(wave2d_slideoff_grab, slideoff_f1_perfect_waveland_and_late_aerial)
+TEST(slideoff_grab_eval, slideoff_f1_perfect_waveland_and_late_aerial)
 {
     SlideOffTimingEval ev;
     ev.reset();
@@ -1165,7 +1165,7 @@ TEST(wave2d_slideoff_grab, slideoff_f1_perfect_waveland_and_late_aerial)
     CHECK_STR("+2f Late", ev.last.detail);
 }
 
-TEST(wave2d_slideoff_grab, pivot_grab_f1_4_precision_jc_grab_and_dash_grab)
+TEST(slideoff_grab_eval, pivot_grab_f1_4_precision_jc_grab_and_dash_grab)
 {
     PivotGrabEval pg;
     pg.reset();

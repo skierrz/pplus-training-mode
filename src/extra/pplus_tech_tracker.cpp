@@ -217,7 +217,7 @@ namespace extra {
                 net->prevHadItem[i] = hasItem;
             }
 
-            // Pillar 3: Pivot Grab precision inside existing JC / Pivot Grab OSD slot (0 new rows).
+            // Pivot Grab precision inside existing JC / Pivot Grab OSD slot (0 new rows).
             if (postJcPivotOsd)
             {
                 PivotGrabInput pgi;
@@ -246,7 +246,7 @@ namespace extra {
                 }
             }
 
-            // Pillar 2: True multi-tech 45-fighter character-specific OSD (zero "Count:" / zero fake universal techs).
+            // Multi-tech 45-fighter character-specific OSD (zero "Count:" / zero fake universal techs).
             const int ftKind = ss.ftKind;
             if (!fighterHasUniqueTech(ftKind))
             {

@@ -1,4 +1,4 @@
-"""Live Dolphin test suite for Draft B Skill Drills launcher section & Native
+"""Live Dolphin test suite for Skill Drills boot launcher section & Native
 Brawl/P+ In-Match Drill HUD + End-Screen Modal (run through emu.py):
 
   test-skill-drills-ui REL [--only NAME ...] [--list] [--keep-going]
@@ -12,7 +12,7 @@ One boot, deterministic single-core with D3D rendering. Captures all 8 required
   hud-lcancel-16x9.png.
 
 Scenarios:
-  boot-menu     Draft B boot launcher navigates to "Skill Drills" (Page 3),
+  boot-menu     Boot launcher navigates to "Skill Drills" (Page 3),
                 steps across all 6 drill rows, and captures 16:9 shot.
   ledgedash-hud Arms Ledgedash (DrillId 1) via controller A -> real CSS & stage
                 select -> verifies "TMDH" RAM telemetry, performs a real FD

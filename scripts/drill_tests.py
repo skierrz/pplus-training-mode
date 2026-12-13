@@ -2,7 +2,7 @@
 select, run through emu.py like the other tests.
 
   test-drills REL [--cycles N]
-      One boot into Training. The Draft B 3-section launcher ("All Modes",
+      One boot into Training. The 3-section boot launcher ("All Modes",
       "Offense", "Defense") must open by itself over the character select with
       Training Lab highlighted, switch sections with L/R, scroll and clamp with
       key repeat, and keep every input from the character select. Training Lab
@@ -1394,7 +1394,7 @@ def run_wii_inmatch(emu, notes, state, taken):
     wait_count(emu, "wii-inmatch: Sideways - + D-pad Left load", r"\] savestate: loaded frame ", n_load + 1, 180)
     notes.append("wii-inmatch: Savestates ok (Classic/Nunchuk bare D-pad; Sideways bare moves, '-' + D-pad saves/loads)")
 
-    # 5. Leave Training Lab via Draft C left rail Return to CSS on Sideways (no Brawl pause).
+    # 5. Leave Training Lab via Sidebar left rail Return to CSS on Sideways (no Brawl pause).
     state["step"] = "wii-inmatch: leave Training Lab via Lab Menu Return to CSS (Sideways)"
     n_paused = count(emu, r"\] match: paused")
     wii_menu_open(emu, sideways, "wii-inmatch: Sideways open Lab Menu for Return to CSS")

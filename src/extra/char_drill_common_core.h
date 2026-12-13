@@ -50,7 +50,7 @@ namespace extra {
         kCharArchE4 = 4  // Stateful Resource, Hidden-RNG & Companion
     };
 
-    // All 18 Wave 1 + Wave 2 Character Training drills across 21 eligible fighters.
+    // All 19 Character Training drills across 21 eligible fighters.
     enum CharDrillId {
         kCharDrillNone = 0,
         kCharDrillSnakeC4 = 1,          // Snake (0x2E), E1
@@ -137,7 +137,7 @@ namespace extra {
         u8 id;                 // CharDrillId
         u8 archetype;          // CharDrillArchetype (E1..E4)
         u8 requiresCpu;        // 1 if drill expects an active CPU target/attacker
-        u8 autoPillar2Overlay; // 1 if adaptive Fighter Tech visual overlay auto-enables
+        u8 autoTechOverlay;    // 1 if adaptive Fighter Tech visual overlay auto-enables
         u8 primaryFtKind;
         u8 secondaryFtKind;    // kCdFtNone if single fighter
         u8 pad[2];

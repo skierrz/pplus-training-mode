@@ -7,7 +7,7 @@
 class Fighter;
 class soModuleEnumeration;
 
-// Runtime backend for Pillar 3B per-fighter sandbox kits and Start Holding Item
+// Runtime backend for per-fighter sandbox kits and Start Holding Item
 // (lives in EXTRA2_CHAR_LAB_SRCS: extra_lab + extra_scen only).
 namespace tm {
 namespace extra {

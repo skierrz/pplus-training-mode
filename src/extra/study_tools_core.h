@@ -9,7 +9,7 @@
 #include "extra/move_framedata_core.h"
 #include "main/storage/share_code.h"
 
-// Pure C++03 core logic for Milestone 3 Study Tools (Move & Kill-% Lab,
+// Pure C++03 core logic for Study Tools (Move & Kill-% Lab,
 // Ripple's In-Game Attack Stat Editor, and Base32 Lab Share Codes).
 // Zero Brawl headers, zero GX, zero heap allocation; 100% host-testable.
 namespace tm {

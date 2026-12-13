@@ -252,7 +252,7 @@ TEST(stage6b_vs, hud_overlays_page_appends_offline_vs_row_and_description)
     CHECK(desc[0] != '\0');
 }
 
-TEST(stage6b_vs, storage_migrates_pre_wave3_general_area_and_roundtrips_offline_vs)
+TEST(offline_vs, storage_migrates_legacy_general_area_and_roundtrips_offline_vs)
 {
     bootStorage();
     CHECK_EQ(0u, main::settings().general.offlineVersus);
@@ -267,7 +267,7 @@ TEST(stage6b_vs, storage_migrates_pre_wave3_general_area_and_roundtrips_offline_
     CHECK(policy::offlineVersusOptIn(host::fakes::block()));
     storage::detach();
 
-    // Truncate kAreaGeneral.used to 13 bytes (pre-Wave-3 layout ending right after
+    // Truncate kAreaGeneral.used to 13 bytes (legacy pre-pre4 layout ending right after
     // playerInfiniteShields): loading must migrate cleanly with offlineVersus = 0.
     const char* newest = newestSettingsFile();
     storage::AreaEntry* area = findAreaEntry(newest, storage::kAreaGeneral);
@@ -534,7 +534,7 @@ TEST(select_rules, strictly_solo_and_2p_drill_classification_is_complete)
     CHECK_EQ(static_cast<int>(drills::kIconEnd),
              static_cast<int>(drills::defaultSoftCpuIcon(drills::kDrillNone, 0u)));
 
-    // Character Training Wave 1 highlights all 11 eligible fighters with 2P CSS enabled.
+    // Character Training highlights all eligible fighters with 2P CSS enabled.
     {
         const drills::SelectRule* r = drills::selectRuleOf(drills::kDrillCharTraining);
         REQUIRE(r != NULL);

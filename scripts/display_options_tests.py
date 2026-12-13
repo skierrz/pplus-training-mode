@@ -1190,8 +1190,8 @@ def sc_together(r):
         raise DisplayError(f"{len(bad)} comparisons failed: " + "; ".join(bad))
 
 
-def sc_wave3_viz(r):
-    """Wave 3A visual tool backends: Multi-Controller Input Viewer (GCC + Wii),
+def sc_display_viz(r):
+    """Visual overlay tool backends: Multi-Controller Input Viewer (GCC + Wii),
     P+-native Hitbox Color Modes (Property + Priority), and Live DI Vector Picker
     (pure-GX 2D unit-circle DI compass + predicted trajectory)."""
     e = r.emu
@@ -1199,22 +1199,22 @@ def sc_wave3_viz(r):
     m_iv = re.findall(r"input_viewer: debug block at ([0-9a-fA-F]{8})", log)
     m_hc = re.findall(r"hitbox_colors: debug block at ([0-9a-fA-F]{8}); shape (ok|off), bubble (ok|off)", log)
     m_dp = re.findall(r"di: trace byte at [0-9a-fA-F]{8}; picker block at ([0-9a-fA-F]{8});", log)
-    r.check(bool(m_iv) and bool(m_hc) and bool(m_dp), "wave3-viz: debug blocks logged",
+    r.check(bool(m_iv) and bool(m_hc) and bool(m_dp), "display-viz: debug blocks logged",
             f"iv={m_iv[-1:] if m_iv else []}, hc={m_hc[-1:] if m_hc else []}, dp={m_dp[-1:] if m_dp else []}")
     iv_addr = int(m_iv[-1], 16)
     hc_addr = int(m_hc[-1][0], 16)
     dp_addr = int(m_dp[-1], 16)
-    r.check(m_hc[-1][1] == "ok" and m_hc[-1][2] == "ok", "wave3-viz: hitbox color shape & bubble hooks ok",
+    r.check(m_hc[-1][1] == "ok" and m_hc[-1][2] == "ok", "display-viz: hitbox color shape & bubble hooks ok",
             f"shape={m_hc[-1][1]}, bubble={m_hc[-1][2]}")
 
     # 1. Input Viewer: GCC live presses + analog stick + trigger bar, plus Wii Classic layout.
     r.load(running=False)
     r.hold()
-    iv_off = r.snap("display-wave3-iv-off")
+    iv_off = r.snap("display-viz-iv-off")
     r.set(S_INPUT_VIEWER, 3)  # Both (P1 + CPU)
     e.hold(0, buttons=["A", "Y", "Z"], stick=(215, 200), cstick=(128, 35), l=120, r=0)
     e.advance(6)
-    iv_gc = r.snap("display-wave3-input-viewer-gc")
+    iv_gc = r.snap("display-viz-input-viewer-gc")
     iv_raw = e.read(iv_addr, 32)
     iv_magic, iv_cards, _ = struct.unpack_from(">III", iv_raw, 0)
     iv_btn0 = struct.unpack_from(">I", iv_raw, 0x0C)[0]
@@ -1226,21 +1226,21 @@ def sc_wave3_viz(r):
     iv_px, _ = changed(iv_off, iv_gc, rect=iv_box)
     r.check(iv_magic == 0x544D4956 and iv_cards == 2 and iv_type0 == 0
             and (iv_btn0 & 0x0910) == 0x0910 and iv_sx0 > 40 and iv_lt0 >= 90 and iv_px > 500,
-            "wave3-viz: Input Viewer GCC live buttons, stick, trigger bar and 2 cards",
+            "display-viz: Input Viewer GCC live buttons, stick, trigger bar and 2 cards",
             f"cards={iv_cards}, type={iv_type0}, btn={iv_btn0:#x}, stick=({iv_sx0},{iv_sy0}), L={iv_lt0}, px={iv_px}")
 
     # Wii Classic Controller layout verification & screenshot (overrideType = 1).
     e.h.call("write_mem", addr=iv_addr + 0x1E, hex="01")
     e.hold(0, buttons=["A", "B", "X", "R"], stick=(45, 205), cstick=(210, 128), l=0, r=150)
     e.advance(4)
-    iv_wii = r.snap("display-wave3-input-viewer-wii")
+    iv_wii = r.snap("display-viz-input-viewer-wii")
     iv_wii_type = e.u8(iv_addr + 0x1C)
     wii_px, _ = changed(iv_gc, iv_wii, rect=iv_box)
     e.h.call("write_mem", addr=iv_addr + 0x1E, hex="ff")
     e.neutral(0)
     r.set(S_INPUT_VIEWER, 0)
     r.unhold()
-    r.check(iv_wii_type == 1 and wii_px > 200, "wave3-viz: Input Viewer Wii Classic layout renders cleanly",
+    r.check(iv_wii_type == 1 and wii_px > 200, "display-viz: Input Viewer Wii Classic layout renders cleanly",
             f"type={iv_wii_type}, diff_vs_gc={wii_px} px")
 
     # 2. Hitbox Color Modes: Mario's multi-part F-Smash (Sweetspot vs Sourspot in Property; ID 0..2 in Priority).
@@ -1248,15 +1248,15 @@ def sc_wave3_viz(r):
     r.hold()
     r.set(S_HITBOXES, 3)  # Both fighters so GX state restore across fighter loop is verified too!
     r.set(S_HITBOX_COLORS, 0)
-    hc_def = r.snap("display-wave3-hitbox-default")
+    hc_def = r.snap("display-viz-hitbox-default")
     r.set(S_HITBOX_COLORS, 1)  # Property
-    hc_prop = r.snap("display-wave3-hitbox-property")
+    hc_prop = r.snap("display-viz-hitbox-property")
     hc_raw_p = e.read(hc_addr, 0x3C)
     hc_parts_p = struct.unpack_from(">I", hc_raw_p, 0x10)[0]
     hc_cols_p = list(struct.unpack_from(">8I", hc_raw_p, 0x1C))[:min(hc_parts_p, 8)]
 
     r.set(S_HITBOX_COLORS, 2)  # Priority
-    hc_prio = r.snap("display-wave3-hitbox-priority")
+    hc_prio = r.snap("display-viz-hitbox-priority")
     hc_raw_r = e.read(hc_addr, 0x3C)
     hc_parts_r = struct.unpack_from(">I", hc_raw_r, 0x10)[0]
     hc_cols_r = list(struct.unpack_from(">8I", hc_raw_r, 0x1C))[:min(hc_parts_r, 8)]
@@ -1264,23 +1264,23 @@ def sc_wave3_viz(r):
     prop_diff, _ = changed(hc_def, hc_prop, rect=FIGHTERS)
     prio_diff, _ = changed(hc_prop, hc_prio, rect=FIGHTERS)
     r.check(hc_parts_p >= 2 and len(set(hc_cols_p)) >= 2 and prop_diff > 150,
-            "wave3-viz: Hitbox Colors Property distinguishes multi-part attack hitboxes",
+            "display-viz: Hitbox Colors Property distinguishes multi-part attack hitboxes",
             f"frame={at}, parts={hc_parts_p}, colors={[hex(c) for c in hc_cols_p]}, diff={prop_diff} px")
     r.check(hc_parts_r >= 2 and len(set(hc_cols_r)) >= 2 and prio_diff > 100,
-            "wave3-viz: Hitbox Colors Priority assigns distinct colors per priority ID",
+            "display-viz: Hitbox Colors Priority assigns distinct colors per priority ID",
             f"parts={hc_parts_r}, colors={[hex(c) for c in hc_cols_r]}, diff={prio_diff} px")
 
     # 3. Live DI Display + retired corner compass + in-menu DI Vector Picker octagon.
     r.set(S_HITBOXES, 0)
     r.set(S_HITBOX_COLORS, 0)
-    di_off = r.snap("display-wave3-di-off")
+    di_off = r.snap("display-viz-di-off")
     r.set(S_DI, 1)
     r.set(S_DI_VECTOR, 0)  # Off (live arc only)
-    di_none = r.snap("display-wave3-di-none")
+    di_none = r.snap("display-viz-di-none")
     r.set(S_DI_VECTOR, 3)  # All + No-DI (Survival + Combo + No-DI guides)
     e.hold(0, stick=(210, 60))
     e.advance(4)
-    di_surv = r.snap("display-wave3-di-picker")
+    di_surv = r.snap("display-viz-di-picker")
     dp_raw = e.read(dp_addr, 32)
     dp_magic, dp_drawn = struct.unpack_from(">II", dp_raw, 0)
     compass_box = (518, 20, 612, 112)
@@ -1298,11 +1298,11 @@ def sc_wave3_viz(r):
     for _ in range(9):
         r.lab.tap(stick=LT.RIGHT)
     r.lab.menu_nav_to("CPU > Pick DI Angle")
-    di_menu_idle = r.snap("display-wave3-di-menu-idle")
+    di_menu_idle = r.snap("display-viz-di-menu-idle")
     r.lab.tap(["A"])
     e.hold(0, stick=(215, 200))
     e.advance(6)
-    di_menu_pick = r.snap("display-wave3-di-picker-menu")
+    di_menu_pick = r.snap("display-viz-di-picker-menu")
     e.neutral(0)
     r.lab.tap(["B"])
     r.lab.back_to_main(r.lab.read_menu_state()["depth"])
@@ -1311,12 +1311,12 @@ def sc_wave3_viz(r):
     picker_px, _ = changed(di_menu_idle, di_menu_pick, rect=(160, 210, 480, 355))
 
     r.check(dp_magic == 0x544D4450 and dp_drawn == 0 and compass_px < 10 and arc_px > 40 and picker_px > 100,
-            "wave3-viz: DI Survival trajectory active, corner compass retired, and menu DI picker aims live",
+            "display-viz: DI Survival trajectory active, corner compass retired, and menu DI picker aims live",
             f"drawn={dp_drawn}, compass_px={compass_px}, arc_px={arc_px}, picker_px={picker_px}")
 
 
 SCENARIOS = ["layers", "effects", "hitboxes", "overlay-sound", "collision", "models",
-             "staling", "speed", "camera", "wave3-viz", "together", "four", "restore"]
+             "staling", "speed", "camera", "display-viz", "together", "four", "restore"]
 
 
 def make_base(r, states, aspect=None):
@@ -1371,7 +1371,7 @@ def cmd_test_display(rest):
     fns = {"layers": sc_layers, "effects": sc_effects, "hitboxes": sc_hitboxes,
            "overlay-sound": sc_overlay_sound, "collision": sc_collision,
            "models": sc_models, "staling": sc_staling, "speed": sc_speed, "camera": sc_camera,
-           "wave3-viz": sc_wave3_viz, "together": sc_together, "four": sc_four, "restore": sc_restore}
+           "display-viz": sc_display_viz, "together": sc_together, "four": sc_four, "restore": sc_restore}
     try:
         with E.harness_run(backend, E.DETERMINISTIC_ARGS) as (proc, emu):
             log_path = emu.log_path
