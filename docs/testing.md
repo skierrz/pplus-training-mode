@@ -121,7 +121,7 @@ Most suites accept a per-target `*_ARGS` variable (shown in parentheses below) s
 | `make test-frames` | Compare PSA frame data (`Act In` and shield advantage lookahead) against actual actionable frames (`FRAMES_ARGS`) |
 | `make test-savestate` | Save/load determinism, replays, D-Pad bindings, refusals, and multi-character sweeps (`SAVESTATE_ARGS`) |
 | `make test-charges` | Verify fighter charge and resource preservation across savestates (`CHARGES_ARGS`) |
-| `make test-record` | Recording, playback, slot weights, mirrored playback, Alter Inputs, and Frame Rewind (`RECORD_ARGS`) |
+| `make test-record` | Recording, playback, slot weights, mirrored playback, Edit Frame Inputs, and Frame Rewind (`RECORD_ARGS`) |
 | `make test-rng` | Peach turnip/forward smash, Mr. Game & Watch Judge, and Luigi Misfire (`RNG_ARGS`) |
 | `make test-fighter-mechanics` | Per-fighter charge, resource, float, Waddle Toss, Olimar Lab Kit (`FIGHTER_MECH_ARGS="--only olimar-lab"`), and Wolf Flash overrides (`FIGHTER_MECH_ARGS`) |
 | `make test-stage-options` | Live hazards, platform freeze/presets, and Fountain of Dreams heights (`STAGE_OPTIONS_ARGS`) |
@@ -142,7 +142,7 @@ Most suites accept a per-target `*_ARGS` variable (shown in parentheses below) s
 | `make test-hud-theme-meter` | `Controls > Menu Accent` presets and Custom SD `.ini` Themes (`/Project+/tm/themes/custom.ini`), Input Timing Bar (`TMTM`), and 16:9 / 4:3 multi-HUD stress layouts (`HUD_THEME_METER_ARGS`) |
 | `make test-char-training` | Character Training (`XCHR`): filtered CSS rebuild, 21-fighter / 19-drill suite via `TMCX`, 1-tap Drill Picker, `Start -> Z` retry, `D-Pad Left` reset, mid-match Fighter Swap rebind, dual-drill switching (G&W, Ice Climbers, Lucas), and clean LIFO unload (`CHAR_TRAINING_ARGS`) |
 | `make test-study-tools` | Study Tools (`TMSM`: Move & Kill % Lab, Attack Stat Editor live MEM2 patch + undo, Share Setup Code), Lab Aids (`TMWB`/`TMAF`: Tech Guide, Warm-Up Playlist, Fade Aids on Streak, Threat Range, Proximity Trigger), and Techchase Defense (`TMSC`) (`STUDY_TOOLS_ARGS`) |
-| `make test-heatmap-cc` | Start On Input, CC hitstun, and Hitbox Heatmap (`HEATMAP_CC_ARGS`) |
+| `make test-heatmap-cc` | Record on First Input, CC hitstun, and Hitbox Heatmap (`HEATMAP_CC_ARGS`) |
 | `make test-cpu-ledge-adaptive` | On-Ledge options, clatter escape, Adaptive CPU, and 45-fighter Tech Tracker (`CPU_LEDGE_ADAPTIVE_ARGS`) |
 | `make test-ledge-wall-ics` | Ledge 5-grab limit, walljump/cling info rows, and Ice Climbers Nana Throw (`LEDGE_WALL_ICS_ARGS`) |
 | `make test-drill-engines` | Skill drill backend engine verification across `core`, `hover-ps`, and `pplus-tech` groups (`DRILL_ENGINES_ARGS`, e.g. `--group core`) |
