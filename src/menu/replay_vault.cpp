@@ -1710,11 +1710,11 @@ namespace replayVault {
         float fy = kFootTop + dy + kFibHair + (inBot - (kFootTop + dy + kFibHair)) * 0.5f;
         float fx = cx(inL43 + kFibPad);
         BtnGlyphs g = btnGlyphs(s_v->controllerType);
-        bool isWiiBasic = (s_v->controllerType == gfPadType::WIIMOTE || s_v->controllerType == gfPadType::NUNCHUK);
+        bool isWiimote = (s_v->controllerType == gfPadType::WIIMOTE);
         bool isClassic = (s_v->controllerType == gfPadType::WII_CLASSIC);
-        const char* zGlyph = isWiiBasic ? "-" : (isClassic ? "ZL/ZR" : "Z");
-        gfx::Rgba zCol = (isWiiBasic || isClassic) ? kBtnLight : kBtnZ;
-        u32 zFlags = isWiiBasic ? kBadgeRound : 0u;
+        const char* zGlyph = isWiimote ? "A" : (isClassic ? "ZL/ZR" : "Z");
+        gfx::Rgba zCol = (isWiimote || isClassic) ? kBtnLight : kBtnZ;
+        u32 zFlags = isWiimote ? kBadgeRound : 0u;
         const char* tkText = s_v->takeoverOn ? "Takeover: On" : "Takeover: Off";
         gfx::Rgba tkCol = s_v->takeoverOn ? kLabFocusGold : kLabMutedText;
         FooterBadgeItem foot[4];
@@ -1970,9 +1970,9 @@ namespace replayVault {
                 s_v->controllerType = pad.m_controllerType;
             }
             const game::PadMap& map = menuPadMap(pad.m_controllerType);
-            bool isWiiBasic =
-                (pad.m_controllerType == gfPadType::WIIMOTE || pad.m_controllerType == gfPadType::NUNCHUK);
-            u32 zMask = isWiiBasic ? game::kPadWiiMinus : game::kPadZ;
+            // Sideways Wiimote uses `-` for Page Prev (`map.pagePrev`), so bind
+            // Takeover toggle to the free Wii `A` button; Nunchuk uses native `Z`.
+            u32 zMask = (pad.m_controllerType == gfPadType::WIIMOTE) ? game::kPadWiiA : game::kPadZ;
             if ((held & map.up) != 0u || pad.m_stickY > kStickDeadZone) upHeld = true;
             if ((held & map.down) != 0u || pad.m_stickY < -kStickDeadZone) dnHeld = true;
             if ((edge & map.back) != 0u) backEdge = 1u;

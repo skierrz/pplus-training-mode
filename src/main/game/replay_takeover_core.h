@@ -1292,7 +1292,8 @@ namespace game {
                                                 const bool portConnected[kReplayMaxPorts], int fighterCount,
                                                 int& outTargetPlayer, int& outLivePort,
                                                 const u32 portChordHold[kReplayMaxPorts] = NULL,
-                                                u8 occupiedMask = 0u)
+                                                u8 occupiedMask = 0u,
+                                                const u8 portControllerTypes[kReplayMaxPorts] = NULL)
     {
         ReplayAction action = kReplayActNone;
         bool anyRHeld = false;
@@ -1355,7 +1356,14 @@ namespace game {
                 }
                 else if (core.phase == kReplayActive && port == static_cast<int>(core.livePort))
                 {
-                    if ((pressed & kReplayChordDUp) != 0u)
+                    const bool isWiimote = (portControllerTypes != NULL && portControllerTypes[port] == 2u);
+                    if (isWiimote && (pressed & 0x0001u) != 0u)
+                    {
+                        // Sideways Wiimote uses bare D-Pad Left to walk: require `- + D-Left` for Retry.
+                        outLivePort = port;
+                        action = kReplayActRetry;
+                    }
+                    else if ((pressed & kReplayChordDUp) != 0u)
                     {
                         action = kReplayActCycleOppMode;
                     }
@@ -1368,8 +1376,9 @@ namespace game {
             }
             if (core.phase == kReplayActive && (cur & chordHold) == 0u && port == static_cast<int>(core.livePort))
             {
-                // Live Takeover: bare D-Pad Left -> Instant Retry.
-                if ((pressed & 0x0001u) != 0u)
+                const bool isWiimote = (portControllerTypes != NULL && portControllerTypes[port] == 2u);
+                // Live Takeover: bare D-Pad Left -> Instant Retry (non-Wiimote only).
+                if (!isWiimote && (pressed & 0x0001u) != 0u)
                 {
                     outLivePort = port;
                     action = kReplayActRetry;

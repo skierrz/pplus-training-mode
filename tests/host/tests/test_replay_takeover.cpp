@@ -888,3 +888,37 @@ TEST(replay_takeover, short_replay_browser_filter_and_settings_default)
     CHECK_EQ(2, hidden);
     CHECK_EQ(0, row);
 }
+
+TEST(replay_takeover, sideways_wiimote_bare_dleft_walks_and_minus_dleft_retries)
+{
+    game::ReplayTakeoverCore core;
+    game::replayCoreReset(core, true, game::kReplaySrcSdBrep);
+    CHECK(game::replayCoreActivate(core, 0, 4, game::kReplayOppLabCpu, 300u, 2));
+
+    u32 btns[game::kReplayMaxPorts];
+    u32 holds[game::kReplayMaxPorts];
+    u8 ctypes[game::kReplayMaxPorts];
+    bool conn[game::kReplayMaxPorts];
+    memset(btns, 0, sizeof(btns));
+    memset(holds, 0, sizeof(holds));
+    memset(ctypes, 0, sizeof(ctypes));
+    memset(conn, 0, sizeof(conn));
+    conn[4] = true;
+    holds[4] = game::kReplayChordHoldWiimote;
+    ctypes[4] = 2u; // gfPadType::WIIMOTE
+
+    int target = -1, port = -1;
+    // Bare D-Pad Left on Sideways Wiimote must NOT trigger Retry (walks left).
+    btns[4] = 0x0001u;
+    CHECK_EQ(static_cast<int>(game::kReplayActNone),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port, holds, 0u, ctypes)));
+
+    // Release, then hold Minus + D-Pad Left -> triggers Instant Retry.
+    btns[4] = game::kReplayChordHoldWiimote;
+    CHECK_EQ(static_cast<int>(game::kReplayActNone),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port, holds, 0u, ctypes)));
+    btns[4] = game::kReplayChordHoldWiimote | 0x0001u;
+    CHECK_EQ(static_cast<int>(game::kReplayActRetry),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port, holds, 0u, ctypes)));
+    CHECK_EQ(4, port);
+}

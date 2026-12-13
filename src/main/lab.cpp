@@ -400,33 +400,13 @@ namespace lab {
         bool spaceOn = spacingShortcutActive(preset);
         bool rightBound = spaceOn || preset == ui::pages::kPresetTechchase || preset == ui::pages::kPresetEdgeguard;
         u32 dMask = rightBound ? (kDpadLeft | kDpadRight) : (resetLeftPreset(preset) ? kDpadLeft : 0u);
-        // Frozen Frame-Advance CPU micro-positioning: B+D-pad (or bare D-pad while Move CPU is active)
-        // claims D-pad cleanly so savestates never fire during precision spacing nudges.
-        if (frameAdvanceOn(m) && !comboOn && !olimarDpadActive(m))
-        {
-            const bool moveActive = cpu::moveCpuActive();
-            for (int i = 0; i < kPorts; i++)
-            {
-                if (!game::padConnectedInMatch(i, pads[i]))
-                {
-                    continue;
-                }
-                u32 cur = pads[i].m_buttonsCurrentFrame.bits;
-                u32 anyD = cur | pads[i].m_buttonsPressedThisFrame.bits;
-                if ((anyD & kDpadAll) == 0u)
-                {
-                    continue;
-                }
-                if (moveActive || (cur & kButtonB) != 0u)
-                {
-                    return true;
-                }
-            }
-        }
-        if (!comboOn && dMask == 0)
+        const bool allowMinus = !minusBoundToFrameAdvance(m);
+        const bool faNudge = frameAdvanceOn(m) && !comboOn && !olimarDpadActive(m);
+        if (!faNudge && !comboOn && dMask == 0u)
         {
             return false;
         }
+        const bool moveActive = faNudge && cpu::moveCpuActive();
         for (int i = 0; i < kPorts; i++)
         {
             if (!game::padConnectedInMatch(i, pads[i]))
@@ -444,8 +424,15 @@ namespace lab {
                     return true;
                 }
             }
-            bool dpadOk = game::dpadModifierReady(type, cur, !minusBoundToFrameAdvance(m));
-            if (dpadOk && (anyD & dMask) != 0 && (rightBound || (anyD & kDpadRight) == 0))
+            if ((anyD & kDpadAll) == 0u || !game::dpadModifierReady(type, cur, allowMinus))
+            {
+                continue;
+            }
+            if (faNudge && (moveActive || (cur & kButtonB) != 0u))
+            {
+                return true;
+            }
+            if ((anyD & dMask) != 0u && (rightBound || (anyD & kDpadRight) == 0u))
             {
                 return true;
             }
@@ -708,9 +695,11 @@ namespace lab {
                 u32 heldB = 0u;
                 u32 dpHeld = 0u;
                 u32 dpEdge = 0u;
+                const bool allowMinus = !minusBoundToFrameAdvance(m);
                 for (int i = 0; i < kPorts; i++)
                 {
-                    if (!st.sys[i].connected)
+                    if (!st.sys[i].connected
+                        || !game::dpadModifierReady(st.sys[i].controllerType, st.sys[i].held, allowMinus))
                     {
                         continue;
                     }
@@ -1431,7 +1420,8 @@ namespace lab {
         bool hud = ro || display::hudShown();
         int ledgeH = main::extraLedgeHud(false);
         setLayout(hud, ledgeH);
-        bool drillHud = !ro && liveView && (main::extraDrill(2, NULL) & 1u) != 0u;
+        u32 drillBits = (!ro && liveView) ? main::extraDrill(2, NULL) : 0u;
+        bool drillHud = (drillBits & 1u) != 0u;
         bool ledgeVisible = ledgeH > 0;
         bool ledge = liveView && !drillHud && ledgeVisible;
         // Training leaves Brawl's own timer off: it is turned on here instead
@@ -1548,7 +1538,7 @@ namespace lab {
                         }
                         main::extraPsaInspectorDraw(m, st.open);
                     }
-                    if (hud && !ro && !modal && !st.open && !multiPlayerCornerOccupied())
+                    if (hud && !ro && !modal && (drillBits & 2u) == 0u && !st.open && !multiPlayerCornerOccupied())
                     {
                         TM_PERF_SCOPE(kWatermark);
                         ui::drawWatermark();
