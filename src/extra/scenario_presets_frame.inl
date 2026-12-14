@@ -973,6 +973,163 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static bool findScenarioFighters(game::FighterRef& hmnRef, game::FighterRef& cpuRef, bool& haveHmn, bool& haveCpu)
+    {
+        game::FighterRef refs[game::kMaxFighters];
+        int n = game::listFighters(refs, game::kMaxFighters);
+        return findHmnAndCpu(refs, n, hmnRef, cpuRef, haveHmn, haveCpu);
+    }
+
+    static void gatherScenarioInputs(ScenarioNet* net, const ScenarioConfig& cfg, const game::FighterRef& hmnRef,
+                                     const game::FighterRef& cpuRef, const soModuleEnumeration* hm,
+                                     const soModuleEnumeration* cm, const game::FighterState& hmnFs,
+                                     const game::FighterState& cpuFs, int hmnFtKind, int cpuFtKind,
+                                     bool hmnOnRevivalPlat, ScenarioStepInput& in)
+    {
+        game::Body hmnBody;
+        bool haveHmnBody = game::readBody(hmnRef.fighter, hmnBody);
+        cpu::View hmnView;
+        bool haveHmnView = cpu::readView(hmnRef.fighter, hmnView);
+        game::Body cpuBody;
+        bool haveCpuBody = game::readBody(cpuRef.fighter, cpuBody);
+
+        memset(&in, 0, sizeof(in));
+        in.hmnStatus = hmnFs.status;
+        in.hmnHitlag = readFighterHitlag(hm);
+        in.hmnDamageHitlag = in.hmnHitlag > 0 && game::isRam(hm->m_stopModule) && hm->m_stopModule->isDamage();
+        in.hmnHitstun = hmnFs.hitstun;
+        in.hmnShieldStun = hmnFs.shieldStun;
+        in.hmnX = hmnFs.x;
+        in.hmnY = hmnFs.y;
+        in.hmnVx = haveHmnView ? hmnView.vx : 0.0f;
+        in.hmnVy = haveHmnView ? hmnView.vy : (haveHmnBody ? hmnBody.vy : 0.0f);
+        if (haveHmnBody)
+        {
+            in.hmnStickX = hmnBody.stickX;
+            in.hmnStickY = hmnBody.stickY;
+            in.hmnButtons = hmnBody.buttons;
+            in.hmnTriggerButtons = hmnBody.triggerButtons;
+        }
+        if (in.hmnDamageHitlag)
+        {
+            game::SdiSample smp;
+            if (game::readSdiSample(hmnRef.fighter, smp))
+            {
+                in.sdiGroundDx = smp.groundDx;
+                in.sdiGroundDy = smp.groundDy;
+                in.sdiFloorDx = smp.floorDx;
+                in.sdiFloorDy = smp.floorDy;
+                in.sdiFlickX = smp.flickX;
+                in.sdiFlickY = smp.flickY;
+                in.sdiFlickNoResetX = smp.flickNoResetX;
+                in.sdiSampleValid = smp.valid;
+            }
+        }
+        in.hmnFtKind = hmnFtKind;
+        u8 techPrev = 0u, techCount = 0u;
+        if (cpu::techTriggerState(hmnRef.fighter, techPrev, techCount))
+        {
+            in.hmnTechPrev = techPrev;
+            in.hmnTechCount = techCount;
+            in.hmnTechValid = 1u;
+        }
+        in.hmnAir = isFighterAir(hm);
+        in.hmnTouchWall = game::isRam(hm->m_groundModule)
+                          && hm->m_groundModule->isTouch(
+                              static_cast<grCollStatus::TouchMask>(grCollStatus::TOUCH_MASK_LEFT
+                                                                   | grCollStatus::TOUCH_MASK_RIGHT),
+                              0);
+        in.hmnOutOfPlay = hmnOnRevivalPlat ? false : game::outOfPlay(hmnFs.status, true);
+        in.hmnActionable = haveHmnView ? cpu::canAct(hmnView) : (in.hmnHitlag == 0 && in.hmnHitstun == 0);
+        in.hmnAttackActive = fighterHasActiveHitbox(hmnRef.fighter)
+                             || (hmnFs.status >= game::kStatusCatch && hmnFs.status <= game::kStatusCatchTurn);
+        enrichScenarioInput(net, cfg, hmnRef, hm, hmnFs, hmnBody, haveHmnBody, in);
+
+        in.cpuStatus = cpuFs.status;
+        in.cpuHitlag = readFighterHitlag(cm);
+        in.cpuHitstun = cpuFs.hitstun;
+        in.cpuShieldStun = cpuFs.shieldStun;
+        in.cpuFtKind = cpuFtKind;
+        in.cpuTechDist = game::techDistinguishable(in.cpuFtKind);
+        in.cpuX = cpuFs.x;
+        in.cpuY = cpuFs.y;
+        in.cpuVy = haveCpuBody ? cpuBody.vy : 0.0f;
+        in.cpuLr = fighterFacing(cm);
+        in.cpuAir = isFighterAir(cm);
+        in.cpuOutOfPlay = game::outOfPlay(cpuFs.status, true);
+        in.cpuActionable = readCanAct(cpuRef.fighter, in.cpuHitlag, in.cpuHitstun);
+        in.cpuIntangible = haveCpuBody && cpuBody.intangible != 0;
+        if (const game::Advantage* adv = game::lastAdvantage())
+        {
+            if (adv->shield != 0u && adv->attackerPlayer == hmnRef.playerNo)
+            {
+                in.lastAdvValue = adv->value;
+                in.lastAdvShield = 1u;
+                in.lastAdvFrame = adv->hitFrame;
+            }
+        }
+        s16 predAdv = 0;
+        s32 predFrame = -1;
+        if (frameDataLastShieldPrediction(hmnRef.playerNo, predAdv, predFrame)
+            && (in.lastAdvShield == 0u || predFrame > in.lastAdvFrame))
+        {
+            in.lastAdvValue = predAdv;
+            in.lastAdvShield = 1u;
+            in.lastAdvFrame = predFrame;
+        }
+    }
+
+    static void stepScenarioSlideOff(ScenarioNet* net, ScenarioState& s_state, const ScenarioStepInput& in,
+                                     const game::FighterRef& hmnRef, u8 prevPreset, u32 prevResets, u32 prevAutoDone)
+    {
+        if (prevPreset != kScenarioSlideOff || s_state.resetCount != prevResets
+            || s_state.autoResetRepDone != prevAutoDone)
+        {
+            net->slideEval.reset();
+            return;
+        }
+        SlideOffTimingInput soi;
+        memset(&soi, 0, sizeof(soi));
+        soi.frame = game::trackerFrame();
+        soi.status = static_cast<s16>(in.hmnStatus);
+        soi.hitlag = static_cast<s16>(in.hmnHitlag);
+        soi.hitstun = static_cast<s16>(in.hmnHitstun);
+        soi.airborne = in.hmnAir ? 1 : 0;
+        soi.onPlatform = (s_state.hasPlatform && !in.hmnAir
+                          && math::absf(in.hmnY - s_state.slideTargetPlatY) <= 4.0f) ? 1 : 0;
+        soi.actionable = in.hmnActionable ? 1 : 0;
+        soi.outOfPlay = in.hmnOutOfPlay ? 1 : 0;
+        soi.vx = in.hmnVx;
+        soi.vy = in.hmnVy;
+        const game::Tracked* ht = game::trackedEntry(hmnRef.entryId);
+        if (ht != NULL)
+        {
+            u8 evN = ht->eventCount < kSogMaxEvents ? static_cast<u8>(ht->eventCount)
+                                                    : static_cast<u8>(kSogMaxEvents);
+            soi.eventCount = evN;
+            for (u8 k = 0; k < evN; k++)
+            {
+                soi.events[k].status = ht->events[k].status;
+                soi.events[k].prev = ht->events[k].prev;
+            }
+        }
+        if (net->slideEval.step(soi))
+        {
+            const SlideOffTimingResult& sr = net->slideEval.last;
+            if (sr.outcome == kSoEvalPerfect || sr.outcome == kSoEvalLate)
+            {
+                s_state.slideEvalOutcome = sr.outcome;
+                s_state.slideEvalWasted = sr.wastedFrames;
+            }
+        }
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
     void scenarioPresetsFrame()
     {
         ScenarioNet* net = s_net;
@@ -998,13 +1155,11 @@ namespace extra {
             return;
         }
 
-        game::FighterRef refs[game::kMaxFighters];
-        int n = game::listFighters(refs, game::kMaxFighters);
         game::FighterRef hmnRef;
         game::FighterRef cpuRef;
         bool haveHmn = false;
         bool haveCpu = false;
-        if (!findHmnAndCpu(refs, n, hmnRef, cpuRef, haveHmn, haveCpu))
+        if (!findScenarioFighters(hmnRef, cpuRef, haveHmn, haveCpu))
         {
             applyConfigAndPercents(s_state, &cfg);
             syncDebugBlock(haveHmn ? hmnRef.fighter : NULL, haveCpu ? cpuRef.fighter : NULL);
@@ -1092,13 +1247,6 @@ namespace extra {
             setTechFlashTint(cpuRef.fighter, false);
         }
 
-        game::Body hmnBody;
-        bool haveHmnBody = game::readBody(hmnRef.fighter, hmnBody);
-        cpu::View hmnView;
-        bool haveHmnView = cpu::readView(hmnRef.fighter, hmnView);
-        game::Body cpuBody;
-        bool haveCpuBody = game::readBody(cpuRef.fighter, cpuBody);
-
         // Fox U-Throw -> U-Air: lock P1 grab breakout while held so throw delay never breaks early.
         if (s_state.activePreset == kScenarioMultiHitSdi && cfg.sdiPreset == kSdiPresetFoxUthrow
             && hmnFs.status >= game::kStatusCapturePulled && hmnFs.status <= game::kStatusCaptureDamage
@@ -1146,90 +1294,8 @@ namespace extra {
         }
 
         ScenarioStepInput& in = net->scratchIn;
-        memset(&in, 0, sizeof(in));
-        in.hmnStatus = hmnFs.status;
-        in.hmnHitlag = readFighterHitlag(hm);
-        in.hmnDamageHitlag = in.hmnHitlag > 0 && game::isRam(hm->m_stopModule) && hm->m_stopModule->isDamage();
-        in.hmnHitstun = hmnFs.hitstun;
-        in.hmnShieldStun = hmnFs.shieldStun;
-        in.hmnX = hmnFs.x;
-        in.hmnY = hmnFs.y;
-        in.hmnVx = haveHmnView ? hmnView.vx : 0.0f;
-        in.hmnVy = haveHmnView ? hmnView.vy : (haveHmnBody ? hmnBody.vy : 0.0f);
-        if (haveHmnBody)
-        {
-            in.hmnStickX = hmnBody.stickX;
-            in.hmnStickY = hmnBody.stickY;
-            in.hmnButtons = hmnBody.buttons;
-            in.hmnTriggerButtons = hmnBody.triggerButtons;
-        }
-        if (in.hmnDamageHitlag)
-        {
-            game::SdiSample smp;
-            if (game::readSdiSample(hmnRef.fighter, smp))
-            {
-                in.sdiGroundDx = smp.groundDx;
-                in.sdiGroundDy = smp.groundDy;
-                in.sdiFloorDx = smp.floorDx;
-                in.sdiFloorDy = smp.floorDy;
-                in.sdiFlickX = smp.flickX;
-                in.sdiFlickY = smp.flickY;
-                in.sdiFlickNoResetX = smp.flickNoResetX;
-                in.sdiSampleValid = smp.valid;
-            }
-        }
-        in.hmnFtKind = hmnFtKind;
-        u8 techPrev = 0u, techCount = 0u;
-        if (cpu::techTriggerState(hmnRef.fighter, techPrev, techCount))
-        {
-            in.hmnTechPrev = techPrev;
-            in.hmnTechCount = techCount;
-            in.hmnTechValid = 1u;
-        }
-        in.hmnAir = isFighterAir(hm);
-        in.hmnTouchWall = game::isRam(hm->m_groundModule)
-                          && hm->m_groundModule->isTouch(
-                              static_cast<grCollStatus::TouchMask>(grCollStatus::TOUCH_MASK_LEFT
-                                                                   | grCollStatus::TOUCH_MASK_RIGHT),
-                              0);
-        in.hmnOutOfPlay = hmnOnRevivalPlat ? false : game::outOfPlay(hmnFs.status, true);
-        in.hmnActionable = haveHmnView ? cpu::canAct(hmnView) : (in.hmnHitlag == 0 && in.hmnHitstun == 0);
-        in.hmnAttackActive = fighterHasActiveHitbox(hmnRef.fighter)
-                             || (hmnFs.status >= game::kStatusCatch && hmnFs.status <= game::kStatusCatchTurn);
-        enrichScenarioInput(net, cfg, hmnRef, hm, hmnFs, hmnBody, haveHmnBody, in);
-
-        in.cpuStatus = cpuFs.status;
-        in.cpuHitlag = readFighterHitlag(cm);
-        in.cpuHitstun = cpuFs.hitstun;
-        in.cpuShieldStun = cpuFs.shieldStun;
-        in.cpuFtKind = cpuFtKind;
-        in.cpuTechDist = game::techDistinguishable(in.cpuFtKind);
-        in.cpuX = cpuFs.x;
-        in.cpuY = cpuFs.y;
-        in.cpuVy = haveCpuBody ? cpuBody.vy : 0.0f;
-        in.cpuLr = fighterFacing(cm);
-        in.cpuAir = isFighterAir(cm);
-        in.cpuOutOfPlay = game::outOfPlay(cpuFs.status, true);
-        in.cpuActionable = readCanAct(cpuRef.fighter, in.cpuHitlag, in.cpuHitstun);
-        in.cpuIntangible = haveCpuBody && cpuBody.intangible != 0;
-        if (const game::Advantage* adv = game::lastAdvantage())
-        {
-            if (adv->shield != 0u && adv->attackerPlayer == hmnRef.playerNo)
-            {
-                in.lastAdvValue = adv->value;
-                in.lastAdvShield = 1u;
-                in.lastAdvFrame = adv->hitFrame;
-            }
-        }
-        s16 predAdv = 0;
-        s32 predFrame = -1;
-        if (frameDataLastShieldPrediction(hmnRef.playerNo, predAdv, predFrame)
-            && (in.lastAdvShield == 0u || predFrame > in.lastAdvFrame))
-        {
-            in.lastAdvValue = predAdv;
-            in.lastAdvShield = 1u;
-            in.lastAdvFrame = predFrame;
-        }
+        gatherScenarioInputs(net, cfg, hmnRef, cpuRef, hm, cm, hmnFs, cpuFs, hmnFtKind, cpuFtKind,
+                             hmnOnRevivalPlat, in);
 
         u32 pMask = (1u << cfg.preset) | (1u << s_state.activePreset);
         bool needFreshGeom = s_state.pendingReset || cfg.preset != s_state.activePreset
@@ -1365,48 +1431,7 @@ namespace extra {
         }
         if (s_state.activePreset == kScenarioSlideOff)
         {
-            if (prevPreset != kScenarioSlideOff || s_state.resetCount != prevResets
-                || s_state.autoResetRepDone != prevAutoDone)
-            {
-                net->slideEval.reset();
-            }
-            else
-            {
-                SlideOffTimingInput soi;
-                memset(&soi, 0, sizeof(soi));
-                soi.frame = game::trackerFrame();
-                soi.status = static_cast<s16>(in.hmnStatus);
-                soi.hitlag = static_cast<s16>(in.hmnHitlag);
-                soi.hitstun = static_cast<s16>(in.hmnHitstun);
-                soi.airborne = in.hmnAir ? 1 : 0;
-                soi.onPlatform = (s_state.hasPlatform && !in.hmnAir
-                                  && math::absf(in.hmnY - s_state.slideTargetPlatY) <= 4.0f) ? 1 : 0;
-                soi.actionable = in.hmnActionable ? 1 : 0;
-                soi.outOfPlay = in.hmnOutOfPlay ? 1 : 0;
-                soi.vx = in.hmnVx;
-                soi.vy = in.hmnVy;
-                const game::Tracked* ht = game::trackedEntry(hmnRef.entryId);
-                if (ht != NULL)
-                {
-                    u8 evN = ht->eventCount < kSogMaxEvents ? static_cast<u8>(ht->eventCount)
-                                                            : static_cast<u8>(kSogMaxEvents);
-                    soi.eventCount = evN;
-                    for (u8 k = 0; k < evN; k++)
-                    {
-                        soi.events[k].status = ht->events[k].status;
-                        soi.events[k].prev = ht->events[k].prev;
-                    }
-                }
-                if (net->slideEval.step(soi))
-                {
-                    const SlideOffTimingResult& sr = net->slideEval.last;
-                    if (sr.outcome == kSoEvalPerfect || sr.outcome == kSoEvalLate)
-                    {
-                        s_state.slideEvalOutcome = sr.outcome;
-                        s_state.slideEvalWasted = sr.wastedFrames;
-                    }
-                }
-            }
+            stepScenarioSlideOff(net, s_state, in, hmnRef, prevPreset, prevResets, prevAutoDone);
         }
         if ((prevPreset != kScenarioOff && s_state.activePreset == kScenarioOff)
             || (net->pendingRevivalExit && s_state.activePreset == kScenarioOff))

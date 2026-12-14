@@ -7,6 +7,7 @@
 #include "main/cpu/actions.h"
 #include "main/cpu/cpu_settings.h"
 #include "shared/math_util.h"
+#include "shared/version.h"
 
 // Pure host-testable adaptive CPU backend (zero Brawl headers,
 // zero heap allocation - static/stack storage only).
@@ -384,7 +385,8 @@ namespace extra {
 #endif
         void calcWeight(int actionType)
         {
-            int offsets[kMovHistoryLen];
+            TM_STATIC_ASSERT(kMovHistoryLen <= 256, adaptive_mov_history_fits_u8);
+            u8 offsets[kMovHistoryLen];
             int offsetCount = 0;
             int tracker = static_cast<int>(idx_);
             for (int i = 0; i < kMovHistoryLen; i++)
@@ -399,7 +401,7 @@ namespace extra {
                 }
                 if (action_[tracker] == actionType && tracker != static_cast<int>(idx_))
                 {
-                    offsets[offsetCount++] = tracker;
+                    offsets[offsetCount++] = static_cast<u8>(tracker);
                 }
                 tracker--;
             }
@@ -417,7 +419,7 @@ namespace extra {
                 {
                     startTracker--;
                 }
-                int offsetTracker = offsets[i] - 1;
+                int offsetTracker = static_cast<int>(offsets[i]) - 1;
                 if (offsetTracker < 0) offsetTracker = kMovHistoryLen - 1;
                 int looked = 0;
                 float scoreMult = 1.0f;

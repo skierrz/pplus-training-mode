@@ -1425,8 +1425,37 @@ def analyze_cross_module(modules, exports_path=None, top_n=10):
     for u in nodes:
         adj[u].sort(key=lambda e: (e["dst"], e["kind"]))
 
-    sccs, scc_id, scc_sets, cyclic_nodes, cycles = _compute_sccs_and_cycles(nodes, adj)
-    depths = _solve_max_depths(nodes, frames, adj, scc_id, scc_sets, cyclic_nodes)
+    # Slot-2 modules are mutually exclusive on Wii hardware (at most one
+    # resident at a time). Evaluate each valid resident configuration separately
+    # so cross-module chains and cycles never mix two Slot-2 modules.
+    present_slot2 = [m for m in slot2_mods if m in modules]
+    if len(present_slot2) <= 1:
+        sccs, scc_id, scc_sets, cyclic_nodes, cycles = _compute_sccs_and_cycles(nodes, adj)
+        depths = _solve_max_depths(nodes, frames, adj, scc_id, scc_sets, cyclic_nodes)
+    else:
+        slot2_set = set(slot2_mods)
+        base_mods = {m for m in modules if m not in slot2_set}
+        depths = {}
+        cycles = []
+        seen_cycles = set()
+        for active_s2 in present_slot2:
+            allowed_mods = base_mods | {active_s2}
+            sub_nodes = [u for u in nodes if u[0] in allowed_mods]
+            sub_adj = {
+                u: [e for e in adj[u] if e["dst"][0] in allowed_mods]
+                for u in sub_nodes
+            }
+            _sccs, scc_id, scc_sets, cyclic_nodes, sub_cycles = _compute_sccs_and_cycles(sub_nodes, sub_adj)
+            sub_depths = _solve_max_depths(sub_nodes, frames, sub_adj, scc_id, scc_sets, cyclic_nodes)
+            for u, val in sub_depths.items():
+                prev = depths.get(u)
+                if prev is None or val[0] > prev[0] or (val[0] == prev[0] and len(val[1]) < len(prev[1])):
+                    depths[u] = val
+            for cyc in sub_cycles:
+                key = tuple(cyc)
+                if key not in seen_cycles:
+                    seen_cycles.add(key)
+                    cycles.append(cyc)
 
     # Evaluate known entry points (first match per label wins).
     entry_reports = []
