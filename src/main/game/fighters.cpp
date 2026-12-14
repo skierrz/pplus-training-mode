@@ -346,11 +346,29 @@ namespace game {
         return isRam(ref.owner) ? ref.owner->getDamage() : 0.0f;
     }
 
+    float partnerDamage(const FighterRef& ref)
+    {
+        if (ref.partner == NULL || ref.partner == ref.fighter)
+        {
+            return -1.0f;
+        }
+        const soModuleEnumeration* pm = fighterModules(ref.partner);
+        return (pm != NULL && isRam(pm->m_damageModule)) ? pm->m_damageModule->getDamage(0) : -1.0f;
+    }
+
     void setDamage(const FighterRef& ref, float percent)
     {
         if (isRam(ref.owner))
         {
             ref.owner->setDamage(percent, false);
+        }
+        if (ref.partner != NULL && ref.partner != ref.fighter)
+        {
+            const soModuleEnumeration* pm = fighterModules(ref.partner);
+            if (pm != NULL && isRam(pm->m_damageModule))
+            {
+                pm->m_damageModule->initDamage(percent);
+            }
         }
     }
 }

@@ -518,6 +518,11 @@ namespace lab {
             {
                 dpad |= kDpadUp;
             }
+            if (frameAdvanceOn(m) && game::frozen()
+                && (cpu::moveCpuActive() || (pad.m_buttonsCurrentFrame.bits & kButtonB) != 0u))
+            {
+                dpad |= kDpadAll;
+            }
         }
         if (settings().controls.allowCodeMenu != 0
             && game::codeMenuChordHeld(type, pad.m_buttonsCurrentFrame.bits))
@@ -547,6 +552,17 @@ namespace lab {
     }
 #pragma dont_inline reset
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static s8 stepSnapback(game::SnapbackAxis& ax, s8 raw)
+    {
+        return game::snapbackStepAxis(ax, raw);
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
     // A fighter's controls come from the port's system pad (P+ reads it, the
     // pad thread writes it: stub's pad_hooks.cpp), so the lab's buttons are
     // taken out of the game's copy here, one by one: whatever is held with them
@@ -554,6 +570,25 @@ namespace lab {
     void onFighterPad(u32 port, gfPadStatus* pad)
     {
         TM_PERF_SCOPE(kFighterPadLab);
+        if (detail::s_net != NULL && port < 4u)
+        {
+            LabNet& net = *detail::s_net;
+            if (!net.vsReadOnly && net.prevRan && !net.st.open && !net.st.exiting
+                && settings().controls.snapbackFilter != 0
+                && pad->m_controllerType == gfPadType::GCC
+                && game::padConnectedInMatch(static_cast<int>(port), *pad))
+            {
+                u8 bit = static_cast<u8>(1u << port);
+                if ((net.snapbackSteppedMask & bit) == 0u)
+                {
+                    net.snapbackSteppedMask |= bit;
+                    net.snapbackOutX[port] = stepSnapback(net.snapback[port].x, static_cast<s8>(pad->m_stickX));
+                    net.snapbackOutY[port] = stepSnapback(net.snapback[port].y, static_cast<s8>(pad->m_stickY));
+                }
+                pad->m_stickX = net.snapbackOutX[port];
+                pad->m_stickY = net.snapbackOutY[port];
+            }
+        }
         display::inputFighterPad(port, pad);
         hidePort(*pad, port, game::matchState(), true);
     }
@@ -717,7 +752,7 @@ namespace lab {
                 u32 allowedMask = kDpadAll;
                 if (!fullNudge)
                 {
-                    allowedMask = kDpadUp;
+                    allowedMask = (cfg.controls.dpadUp == main::kUpNone) ? kDpadUp : 0u;
                     if (cfg.controls.dpadLeft == savestate::kLeftNone) allowedMask |= kDpadLeft;
                     if (cfg.controls.dpadRight == savestate::kRightNone) allowedMask |= kDpadRight;
                     if (cfg.controls.dpadDown == main::kDownNone && !placeCpuActive()
@@ -799,7 +834,8 @@ namespace lab {
                     if ((dp & kDpadDown) != 0)
                     {
                         bool allowDownFa = (ui::menuScope() == NULL || !ui::menuScope()->blockDpadDownFa);
-                        if (allowDownFa && cfg.controls.dpadDown == main::kDownFrameAdvance)
+                        if (p != ui::pages::kPresetTechchase && allowDownFa
+                            && cfg.controls.dpadDown == main::kDownFrameAdvance)
                         {
                             cfg.general.frameAdvance ^= 1;
                             frameAdvanceChanged();
@@ -892,9 +928,16 @@ namespace lab {
         {
             int side = refs[i].cpu ? main::kSideCpu : main::kSideHuman;
             u16 percent = main::percentSetting(side);
-            if (main::lockSetting(side) && game::damage(refs[i]) != game::i2f(percent))
+            float target = game::i2f(percent);
+            if (main::lockSetting(side))
             {
-                game::setDamage(refs[i], percent);
+                bool mainDiff = game::damage(refs[i]) != target;
+                float pDmg = game::partnerDamage(refs[i]);
+                bool partnerDiff = pDmg >= 0.0f && pDmg != target;
+                if (mainDiff || partnerDiff)
+                {
+                    game::setDamage(refs[i], percent);
+                }
             }
         }
     }
@@ -1036,17 +1079,6 @@ namespace lab {
         }
     }
 
-#ifdef __MWERKS__
-#pragma dont_inline on
-#endif
-    static s8 stepSnapback(game::SnapbackAxis& ax, s8 raw)
-    {
-        return game::snapbackStepAxis(ax, raw);
-    }
-#ifdef __MWERKS__
-#pragma dont_inline reset
-#endif
-
     static void onGamePads(gfPadStatus* pads)
     {
         LabNet& net = *detail::s_net;
@@ -1176,18 +1208,8 @@ namespace lab {
             main::extraOlimarAction(main::kOlimarPreStep, dpadBits(st.sys, m, true), 0u);
         }
         logFighters(m);
-        if (!net.vsReadOnly && net.prevRan && !st.open && !st.exiting && settings().controls.snapbackFilter != 0)
-        {
-            for (int p = 0; p < 4; p++)
-            {
-                if (game::padConnectedInMatch(p, pads[p]) && pads[p].m_controllerType == gfPadType::GCC)
-                {
-                    pads[p].m_stickX = stepSnapback(net.snapback[p].x, static_cast<s8>(pads[p].m_stickX));
-                    pads[p].m_stickY = stepSnapback(net.snapback[p].y, static_cast<s8>(pads[p].m_stickY));
-                }
-            }
-        }
-        else if (st.open || m.paused || !m.running || settings().controls.snapbackFilter == 0)
+        net.snapbackSteppedMask = 0u;
+        if (net.vsReadOnly || st.open || m.paused || !m.running || settings().controls.snapbackFilter == 0)
         {
             memset(net.snapback, 0, sizeof(net.snapback));
         }
@@ -1425,6 +1447,36 @@ namespace lab {
         int ledgeH = main::extraLedgeHud(false);
         setLayout(hud, ledgeH);
         u32 drillBits = (!ro && liveView) ? main::extraDrill(2, NULL) : 0u;
+        if (ro && liveView && cfg.general.frameMeter != main::kFrameMeterOff)
+        {
+            int maxP = 2;
+            for (int i = 0; i < game::kMaxTracked; i++)
+            {
+                const game::Tracked* t = game::tracked(i);
+                if (t != NULL && t->used && !t->partner && t->playerNo + 1 > maxP)
+                {
+                    maxP = t->playerNo + 1;
+                }
+            }
+            if (maxP > 2)
+            {
+                ui::layout::Box cur = ui::layout::topBand();
+                ui::layout::Box strip = ui::layout::frameMeterBox(gfx::widescreen(), maxP, true);
+                ui::layout::Box merged = cur;
+                if (merged.x1 <= merged.x0 || merged.y1 <= merged.y0)
+                {
+                    merged = strip;
+                }
+                else
+                {
+                    if (strip.x0 < merged.x0) merged.x0 = strip.x0;
+                    if (strip.y0 < merged.y0) merged.y0 = strip.y0;
+                    if (strip.x1 > merged.x1) merged.x1 = strip.x1;
+                    if (strip.y1 > merged.y1) merged.y1 = strip.y1;
+                }
+                ui::layout::setLabBand(merged);
+            }
+        }
         bool drillHud = (drillBits & 1u) != 0u;
         bool ledgeVisible = ledgeH > 0;
         bool ledge = liveView && !drillHud && ledgeVisible;
@@ -1477,6 +1529,12 @@ namespace lab {
                     main::extraComboDraw(m);
                     display::debugDrawEnd();
                 }
+            }
+            else if (!m.paused && cfg.inputViewerOpts.fighterTechOverlay != 0u && main::extraLoaded())
+            {
+                display::debugDrawBegin();
+                main::extraTimingBarDraw(m);
+                display::debugDrawEnd();
             }
             bool draw2d = !ro || (replaySess && !m.paused && !replayModal) || messages || info || ledge
                           || (!m.paused && !st.open && !replayModal && cfg.display.psaInspector != 0);
@@ -1600,6 +1658,7 @@ namespace lab {
         {
             memset(detail::s_net->playerShieldHit, 0, sizeof(detail::s_net->playerShieldHit));
             memset(detail::s_net->snapback, 0, sizeof(detail::s_net->snapback));
+            detail::s_net->snapbackSteppedMask = 0u;
             detail::s_net->st.hold = 0;
         }
     }
@@ -1928,6 +1987,14 @@ namespace lab {
     {
         main::resetSettings();
         storage::settingsReset();
+        if (cpu::moveCpuActive())
+        {
+            cpu::moveCpuToggle();
+        }
+        if (cpu::freezeCpuActive())
+        {
+            cpu::freezeCpuToggle();
+        }
         detail::onSettingsUpgraded();
         main::extraScenarioCall(main::kScenarioSettingsReset);
         if (detail::s_net != NULL)
