@@ -20,6 +20,7 @@
 #include "main/game/body.h"
 #include "main/game/freeze.h"
 #include "main/game/motion.h"
+#include "main/game/replay_takeover.h"
 #include "main/game/tracker.h"
 #include "main/gfx/draw.h"
 #include "main/gfx/text.h"
@@ -338,6 +339,7 @@ namespace extra {
         const game::Tracked* p2 = NULL;
         u8 slot = 0xFF;
         bool wantCpu = (mode == main::kFrameMeterCpu);
+        int replayPrimary = game::replayPrimaryPlayer();
         for (int i = 0; i < game::kMaxTracked; i++)
         {
             const game::Tracked* t = game::tracked(i);
@@ -345,15 +347,16 @@ namespace extra {
             {
                 continue;
             }
-            if (p1 == NULL && !t->cpu)
+            bool tCpu = (replayPrimary >= 0) ? (t->playerNo != replayPrimary) : t->cpu;
+            if (p1 == NULL && !tCpu)
             {
                 p1 = t;
             }
-            else if (p2 == NULL && (t->cpu || t != p1))
+            else if (p2 == NULL && (tCpu || t != p1))
             {
                 p2 = t;
             }
-            if (slot == 0xFF && t->cpu == wantCpu)
+            if (slot == 0xFF && tCpu == wantCpu)
             {
                 slot = static_cast<u8>(i);
 #if TM_TEST_TELEMETRY
@@ -447,7 +450,9 @@ namespace extra {
         // collapses to a compact right-anchored 1-row P1 strip with no dead CPU row or "--".
         const bool solo = drillPracticeCpuInStandby();
         const bool inFrameAdv =
-            match.training && (main::settings().general.frameAdvance != 0u || game::heldByOthers() || game::otherStopBits() != 0u);
+            (match.training
+             && (main::settings().general.frameAdvance != 0u || game::heldByOthers() || game::otherStopBits() != 0u))
+            || (game::replaySession() && game::replayWatchPaused());
         const bool hasCard = net->moveCard.valid != 0u
                              && main::studyDisplayActive(main::settings().inputViewerOpts.moveFrameData, inFrameAdv);
         const int rowCount = solo ? 1 : 2;

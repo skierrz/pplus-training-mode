@@ -83,6 +83,15 @@ namespace extra_replay {
         {
             game::replayOnFighterInput(static_cast<const iface::FighterInput*>(ptr));
         }
+        else if (op == 23u)
+        {
+            int p = game::replayPrimaryPlayer();
+            return (p >= 0 && p < 4) ? static_cast<u32>(p + 1) : 0u;
+        }
+        else if (op == 24u)
+        {
+            return game::replayWatchPaused() ? 1u : 0u;
+        }
         return 0u;
     }
 

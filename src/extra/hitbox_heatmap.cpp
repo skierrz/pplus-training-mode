@@ -310,7 +310,8 @@ namespace extra {
                 continue;
             }
             CollFighterSlot& info = slots[p];
-            bool wanted = !(cpuStandby && refs[i].cpu) && whoMatches(d.heatmap, refs[i].cpu);
+            bool isCpu = display::cpuPlayer(refs[i]);
+            bool wanted = !(cpuStandby && isCpu) && whoMatches(d.heatmap, isCpu);
             collFillFighterSlot(info, refs[i], wanted);
             net->playerWanted[p] = info.wanted;
 

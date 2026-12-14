@@ -28,6 +28,7 @@
 #include "main/game/body.h"
 #include "main/game/fighters.h"
 #include "main/game/motion.h"
+#include "main/game/replay_takeover.h"
 #include "main/game/status_names.h"
 #include "main/game/tracker.h"
 #include "main/gfx/draw.h"
@@ -68,6 +69,43 @@ namespace ui {
     static StatusClock s_clock[main::kSideCount];
     static bool s_clockInit = false;
 
+    static bool findInfoFighter(int side, game::FighterRef& ref)
+    {
+        int rp = game::replayPrimaryPlayer();
+        if (rp >= 0)
+        {
+            game::FighterRef refs[game::kMaxFighters];
+            int n = game::listFighters(refs, game::kMaxFighters);
+            if (side == main::kSideHuman)
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    if (refs[i].playerNo == rp)
+                    {
+                        ref = refs[i];
+                        return true;
+                    }
+                }
+                return false;
+            }
+            int bestIdx = -1;
+            for (int i = 0; i < n; i++)
+            {
+                if (refs[i].playerNo != rp && (bestIdx < 0 || refs[i].playerNo < refs[bestIdx].playerNo))
+                {
+                    bestIdx = i;
+                }
+            }
+            if (bestIdx >= 0)
+            {
+                ref = refs[bestIdx];
+                return true;
+            }
+            return false;
+        }
+        return game::findFighter(side == main::kSideCpu, ref);
+    }
+
     void infoStep(bool previousRan)
     {
         if (!s_clockInit)
@@ -79,7 +117,7 @@ namespace ui {
             game::FighterRef ref;
             game::FighterState st;
             StatusClock& c = s_clock[side];
-            if (!game::findFighter(side == main::kSideCpu, ref) || !game::readState(ref, st))
+            if (!findInfoFighter(side, ref) || !game::readState(ref, st))
             {
                 c.entryId = -1;
                 continue;
@@ -858,7 +896,7 @@ namespace ui {
         game::FighterRef ref;
         game::FighterState st;
         if (rows == 0 || (side == main::kSideCpu && main::extraCpuInStandby())
-            || !game::findFighter(side == main::kSideCpu, ref) || !game::readState(ref, st))
+            || !findInfoFighter(side, ref) || !game::readState(ref, st))
         {
             return top;
         }

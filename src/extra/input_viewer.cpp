@@ -18,6 +18,7 @@
 #include "main/display/input_display.h"
 #include "main/game/fighters.h"
 #include "main/game/freeze.h"
+#include "main/game/replay_takeover.h"
 #include "main/gfx/draw.h"
 #include "main/gfx/text.h"
 #include "main/settings.h"
@@ -144,7 +145,8 @@ namespace extra {
             memset(&out, 0, sizeof(out));
             ftEntry* entry = extraEntry(ref.entryId);
             int slot = game::isRam(entry) ? entry->m_slotIndex : -1;
-            bool isHumanPad = !ref.cpu && !(slot >= 0 && cpu::controlled(slot));
+            bool isHumanPad = !display::cpuPlayer(ref) && !(slot >= 0 && cpu::controlled(slot))
+                              && !(game::replaySession() && !game::replayActive());
             display::ViewerPad rawPad;
             memset(&rawPad, 0, sizeof(rawPad));
             bool hasRaw = isHumanPad && display::inputViewerPad(extraHumanPort(ref), rawPad) && rawPad.connected != 0;

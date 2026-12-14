@@ -674,12 +674,19 @@ namespace main {
 
 #ifdef __MWERKS__
 namespace game {
+#pragma force_active on
     void replayAttach(bool inSqReplay) { main::callBackend(6u, inSqReplay ? 1u : 0u, NULL); }
     void replayDetach() { main::callBackend(7u, 0u, NULL); }
     bool replaySession() { return main::callBackendBool(8u, 0u); }
     bool replayActive() { return main::callBackendBool(9u, 0u); }
     bool replayIsLabCpu(int playerNo) { return main::callBackendBool(10u, static_cast<u32>(playerNo)); }
     bool replayModalOpen() { return main::callBackendBool(11u, 0u); }
+    int replayPrimaryPlayer()
+    {
+        u32 v = main::callBackend(23u, 0u, NULL);
+        return (v >= 1u && v <= 4u) ? static_cast<int>(v - 1u) : -1;
+    }
+    bool replayWatchPaused() { return main::callBackendBool(24u, 0u); }
     void replayStepPads(u32 phase, gfPadStatus* pads, const MatchState& match)
     {
         if (main::s_hooks != NULL && main::s_hooks->replayStepPads != NULL)
@@ -688,6 +695,7 @@ namespace game {
         }
     }
     void replayOnFighterInput(const iface::FighterInput* call) { main::callBackend(12u, 0u, call); }
+#pragma force_active reset
 
     void trainingControllerSuppress(u32 owner, bool on) { main::callBackend(on ? 17u : 18u, owner, NULL); }
     u32 trainingControllerOwners() { return main::callBackend(19u, 0u, NULL); }

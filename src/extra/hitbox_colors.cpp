@@ -14,6 +14,7 @@
 #include "main/display/display.h"
 #include "main/game/fighters.h"
 #include "main/game/freeze.h"
+#include "main/game/replay_takeover.h"
 #include "main/gfx/draw.h"
 #include "main/settings.h"
 #include "shared/game/mem.h"
@@ -162,7 +163,9 @@ namespace extra {
         const main::DisplaySettings& d = set.display;
         const u8 mode = d.hitboxColorMode;
         const bool inFrameAdv =
-            game::matchState().training && (set.general.frameAdvance != 0u || game::heldByOthers() || game::otherStopBits() != 0u);
+            (game::matchState().training
+             && (set.general.frameAdvance != 0u || game::heldByOthers() || game::otherStopBits() != 0u))
+            || (game::replaySession() && game::replayWatchPaused());
         const bool wantBubbles = mode != main::kHitboxColorDefault && s_bubbleOk;
         const bool wantArrows = main::studyDisplayActive(set.inputViewerOpts.hitboxArrows, inFrameAdv);
         if ((!wantBubbles && !wantArrows) || !s_shapeOk)

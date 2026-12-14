@@ -448,12 +448,13 @@ namespace extra {
                 outlinedText(x, txtY, "Menu", kColTextBright, kColOutline, scLead, xs);
                 return;
             }
-            float dLeftW = gfx::textWidth("D-Left", scPill) + 12.0f * xs;
+            const char* retryGlyph = (ct == 2u) ? "- + D-Left" : "D-Left";
+            float dLeftW = gfx::textWidth(retryGlyph, scPill) + 12.0f * xs;
             float retryW = gfx::textWidth("Retry", scLead);
             float totalW = dLeftW + gap + retryW + airGap + startW + gap + menuW;
             float x = snapPx(608.0f - totalW);
 
-            FooterBadgeItem dlItem = {"D-Left", "", kBtnLight, kBadgeTightGap | kBadgeDense, kColTextBright};
+            FooterBadgeItem dlItem = {retryGlyph, "", kBtnLight, kBadgeTightGap | kBadgeDense, kColTextBright};
             drawFooterBadges(x, pillCy, badgeH, &dlItem, 1);
             x += dLeftW + gap;
             x = outlinedText(x, txtY, "Retry", kColTextBright, kColOutline, scLead, xs);
@@ -475,21 +476,7 @@ namespace extra {
                     float a = core.whisperTimer >= 25u ? 1.0f : (static_cast<float>(core.whisperTimer) / 25.0f);
                     drawFeatheredWash(140.0f, 434.0f, 360.0f, 22.0f, scaleAlpha(kColWashWhisper, a));
                     float sc = scaleForCap(kTypeMicro);
-                    display::ViewerPad vpad;
-                    bool isWii = (core.livePort < display::kPortPads
-                                  && display::inputViewerPad(core.livePort, vpad) && vpad.connected != 0
-                                  && vpad.controllerType == game::kPadTypeWiimote);
-                    if (!isWii)
-                    {
-                        for (int p = 0; p < display::kPortPads; p++)
-                        {
-                            if (display::inputViewerPad(p, vpad) && vpad.connected != 0)
-                            {
-                                isWii = (vpad.controllerType == game::kPadTypeWiimote);
-                                break;
-                            }
-                        }
-                    }
+                    bool isWii = (game::replayViewerControllerType() == game::kPadTypeWiimote);
                     const char* msg = rhStr(isWii ? 11u : 10u);
                     float tw = gfx::textWidth(msg, sc);
                     float ty = textYForCap(441.0f, sc);

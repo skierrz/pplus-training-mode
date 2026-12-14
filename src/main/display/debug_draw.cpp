@@ -6,6 +6,7 @@
 #include "main/game/fighters.h"
 #include "main/game/freeze.h"
 #include "main/game/match.h"
+#include "main/game/replay_takeover.h"
 #include "main/gfx/draw.h"
 #include "main/settings.h"
 #include "shared/game/code_probe.h"
@@ -197,7 +198,9 @@ namespace display {
             const main::Settings& set = main::settings();
             bool wantColored = set.display.hitboxColorMode != main::kHitboxColorDefault;
             bool inFrameAdv =
-                game::matchState().training && (set.general.frameAdvance != 0u || game::heldByOthers() || game::otherStopBits() != 0u);
+                (game::matchState().training
+                 && (set.general.frameAdvance != 0u || game::heldByOthers() || game::otherStopBits() != 0u))
+                || (game::replaySession() && game::replayWatchPaused());
             bool wantArrows = main::studyDisplayActive(set.inputViewerOpts.hitboxArrows, inFrameAdv);
             bool colored = wantColored && main::extraDrawColoredHitboxes(fighter);
             if (!colored)

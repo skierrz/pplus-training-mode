@@ -662,6 +662,21 @@ namespace game {
         return (s_net != NULL && s_net->core.phase == kReplayActive) ? static_cast<int>(s_net->core.targetPlayer) : -1;
     }
 
+    int replayPrimaryPlayer()
+    {
+        if (s_net == NULL || s_net->core.phase == kReplayOff)
+        {
+            return -1;
+        }
+        const ReplayTakeoverCore& core = s_net->core;
+        return static_cast<int>(core.phase == kReplayActive ? core.targetPlayer : core.armedPlayer);
+    }
+
+    bool replayWatchPaused()
+    {
+        return s_net != NULL && s_net->core.phase == kReplayWatching && s_net->core.watchPaused != 0u;
+    }
+
     u8 replayViewerControllerType()
     {
 #ifdef __MWERKS__
@@ -1909,9 +1924,14 @@ namespace game {
                 {
                     clearPadBits(*pads, startBits);
                 }
-                if (p == static_cast<u32>(core.livePort) && (cur & kPadDLeft) != 0u && (cur & chordHold) == 0u)
+                if (p == static_cast<u32>(core.livePort) && (cur & kPadDLeft) != 0u)
                 {
-                    clearPadBits(*pads, kPadDLeft);
+                    bool retryStrip =
+                        ctype == gfPadType::WIIMOTE ? ((cur & kPadWiiMinus) != 0u) : ((cur & chordHold) == 0u);
+                    if (retryStrip)
+                    {
+                        clearPadBits(*pads, kPadDLeft);
+                    }
                 }
             }
 #endif

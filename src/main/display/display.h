@@ -12,6 +12,9 @@ struct gfPadStatus;
 // Move Staling. Every game change is put back when its option goes off, while
 // Training's pause menu needs it, and at detach.
 namespace tm {
+namespace game {
+    int replayPrimaryPlayer();
+}
 namespace display {
     // Whose fighters an option applies to, in the menu's order.
     enum Who {
@@ -63,11 +66,16 @@ namespace display {
     // Inside the 2D pass (gfx::begin()/end()).
     void render2d(const game::MatchState& m, bool menuOpen);
 
-    // Whether the fighter's player is a CPU in the match setup. A CPU with its
-    // AI off (Training's Control, the lab's CPU control) is operated like a
-    // human (ftManager's operation type), but keeps the CPU's options.
+    // Whether the fighter's player is a CPU in the match setup (or a non-primary
+    // player in a PvP replay session). A CPU with its AI off (Training's Control,
+    // the lab's CPU control) is operated like a human, but keeps the CPU's options.
     inline bool cpuPlayer(const game::FighterRef& ref)
     {
+        int rp = game::replayPrimaryPlayer();
+        if (rp >= 0)
+        {
+            return ref.playerNo != rp;
+        }
         return ref.cpu;
     }
 

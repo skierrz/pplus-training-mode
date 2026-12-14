@@ -181,8 +181,8 @@ namespace main {
             TM_PERF_SCOPE(kExtraRender);
             extraRender(call, match);
         }
-        // after everything that asks for the match timer
-        if (s_sessionMode == kSessionTraining)
+        // after everything that asks for the match timer or damage HUD hiding
+        if (s_sessionMode == kSessionTraining || s_sessionMode == kSessionReplay)
         {
             TM_PERF_SCOPE(kMatchHud);
             extraMatchHud(3u, 0, &match);
@@ -335,6 +335,10 @@ namespace main {
         }
         game::MatchState m = game::matchState();
         game::replayStepPads(phase, pads, m);
+        if (phase == iface::kPadsGame)
+        {
+            display::step(m, game::replayModalOpen());
+        }
         if (game::replayModalOpen())
         {
             return;
@@ -435,7 +439,7 @@ namespace main {
             loadSettings(block);
             storage::attach(block);
             game::replayAttach(true);
-            lab::attach();
+            lab::attach(true);
             savestate::attach(true);
             cpu::moduleAttach(iface);
             s_cpuInput = iface->callbacks.fighterInput;

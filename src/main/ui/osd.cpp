@@ -16,6 +16,7 @@
 #include "main/extra.h"
 #include "main/game/fighters.h"
 #include "main/game/freeze.h"
+#include "main/game/replay_takeover.h"
 #include "main/game/tracker.h"
 #include "main/gfx/text.h"
 #include "main/record/record.h"
@@ -289,7 +290,9 @@ namespace osd {
             return NULL;
         }
         const main::Settings& st = main::settings();
-        if (st.size != 0 && game::cpuPlayer(player, false) && (st.osdPresets.flags & main::kOsdFlagShowCpu) == 0u)
+        int replayPrimary = game::replayPrimaryPlayer();
+        bool isOther = (replayPrimary >= 0) ? (player != replayPrimary) : game::cpuPlayer(player, false);
+        if (st.size != 0 && isOther && (st.osdPresets.flags & main::kOsdFlagShowCpu) == 0u)
         {
             return NULL;
         }

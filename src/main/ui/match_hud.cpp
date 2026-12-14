@@ -531,7 +531,8 @@ namespace ui {
 #else
         (void)m;
 #endif
-        if (manager != NULL)
+        u8* anyManager = *reinterpret_cast<u8**>(kIfMngr);
+        if (game::isRam(anyManager))
         {
             u8 activeMask = static_cast<u8>(s_wantHideMask | s_hiddenMask);
             for (int p = 0; p < 4; p++)
@@ -541,7 +542,7 @@ namespace ui {
                 {
                     // Re-apply every frame while requested so Brawl animations/respawns
                     // never flash P2's 0% back, and clear immediately once unrequested.
-                    applyPlayerDamageHudHidden(manager, p, (s_wantHideMask & bit) != 0u);
+                    applyPlayerDamageHudHidden(anyManager, p, (s_wantHideMask & bit) != 0u);
                 }
             }
             s_hiddenMask = s_wantHideMask;
