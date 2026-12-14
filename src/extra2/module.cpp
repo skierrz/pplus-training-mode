@@ -49,7 +49,7 @@
 
 #define TM_E2_HAS_CURATED (TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS || TM_E2_HAS_CHAR)
 
-#include "extra/anti_crutch.h"
+#include "extra/auto_fade.h"
 #include "extra/combo_trainer.h"
 #include "extra/credits_modal.h"
 #include "extra/extra2_bridge.h"
@@ -264,7 +264,7 @@ namespace extra2 {
         techTrackerFrame();
         movementFxFrame();
         timingMeterFrame();
-        antiCrutchFrame();
+        autoFadeFrame();
 #if TM_E2_HAS_LAB
         labItemFrame();
         studyToolsFrame();
@@ -294,7 +294,7 @@ namespace extra2 {
         techTrackerReset();
         movementFxReset();
         timingMeterReset();
-        antiCrutchResetRuntime();
+        autoFadeResetRuntime();
 #if TM_E2_HAS_LAB
         labAidsResetTransient();
 #endif
@@ -478,7 +478,7 @@ namespace extra2 {
             studyToolsPrepareSwap();
             labAidsResetTransient();
 #endif
-            antiCrutchResetRuntime();
+            autoFadeResetRuntime();
 #if TM_E2_HAS_CHAR_LAB
             characterRngPrepareSwap();
             labItemPrepareSwap();
@@ -875,7 +875,7 @@ namespace extra2 {
         movementFxAttach();
         themeIniAttach();
         timingMeterAttach();
-        antiCrutchAttach();
+        autoFadeAttach();
         fighterSwapAttach();
 #if TM_E2_HAS_DRILLS
         itemTrainingAttach();
@@ -925,7 +925,7 @@ namespace extra2 {
         olimarLabDetach();
 #endif
         fighterSwapDetach();
-        antiCrutchDetach();
+        autoFadeDetach();
         timingMeterDetach();
 #if TM_E2_HAS_LAB
         tmsStreamerDetach();

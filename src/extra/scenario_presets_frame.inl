@@ -849,8 +849,8 @@ namespace extra {
             if (g == kTcdGradeEscapedClean || g == kTcdGradeEscapedTight)
             {
                 s_state.completionCount++;
-                antiCrutchNotifyRep(true);
-                if (antiCrutchCurrentFlags().playCue)
+                autoFadeNotifyRep(true);
+                if (autoFadeCurrentFlags().playCue)
                 {
                     game::playDrillSuccessCue(s.controls.drillSuccessSound);
                 }
@@ -864,8 +864,8 @@ namespace extra {
             }
             else if (g == kTcdGradeReGrabbed || g == kTcdGradePunished)
             {
-                antiCrutchNotifyRep(false);
-                if (antiCrutchCurrentFlags().playCue)
+                autoFadeNotifyRep(false);
+                if (autoFadeCurrentFlags().playCue)
                 {
                     game::playDrillMissCue(s.controls.drillMissSound);
                 }
@@ -1424,13 +1424,13 @@ namespace extra {
                     {
                         if (s_state.egLastOutcome == kEgOutRecovered || s_state.egLastOutcome == kEgOutLedge)
                         {
-                            antiCrutchNotifyRep(true);
-                            if (antiCrutchCurrentFlags().playCue) game::playDrillSuccessCue(cs.drillSuccessSound);
+                            autoFadeNotifyRep(true);
+                            if (autoFadeCurrentFlags().playCue) game::playDrillSuccessCue(cs.drillSuccessSound);
                         }
                         else if (s_state.egLastOutcome == kEgOutKoFail)
                         {
-                            antiCrutchNotifyRep(false);
-                            if (antiCrutchCurrentFlags().playCue) game::playDrillMissCue(cs.drillMissSound);
+                            autoFadeNotifyRep(false);
+                            if (autoFadeCurrentFlags().playCue) game::playDrillMissCue(cs.drillMissSound);
                         }
                     }
                 }
@@ -1443,13 +1443,13 @@ namespace extra {
                         if (r == kSpOffOutStuffed || r == kSpOffOutShieldBreak
                             || r == kSpOffOutCrossUp || r == kSpOffOutSafe)
                         {
-                            antiCrutchNotifyRep(true);
-                            if (antiCrutchCurrentFlags().playCue) game::playDrillSuccessCue(cs.drillSuccessSound);
+                            autoFadeNotifyRep(true);
+                            if (autoFadeCurrentFlags().playCue) game::playDrillSuccessCue(cs.drillSuccessSound);
                         }
                         else if (r == kSpOffOutPunished || r == kSpOffOutEscaped)
                         {
-                            antiCrutchNotifyRep(false);
-                            if (antiCrutchCurrentFlags().playCue) game::playDrillMissCue(cs.drillMissSound);
+                            autoFadeNotifyRep(false);
+                            if (autoFadeCurrentFlags().playCue) game::playDrillMissCue(cs.drillMissSound);
                         }
                     }
                     else if (cfg.shieldRole == kShieldRoleDefense
@@ -1458,13 +1458,13 @@ namespace extra {
                         u8 r = s_state.oosLastResult;
                         if (r == kOosOutPunished)
                         {
-                            antiCrutchNotifyRep(true);
-                            if (antiCrutchCurrentFlags().playCue) game::playDrillSuccessCue(cs.drillSuccessSound);
+                            autoFadeNotifyRep(true);
+                            if (autoFadeCurrentFlags().playCue) game::playDrillSuccessCue(cs.drillSuccessSound);
                         }
                         else if (r == kOosOutHit || r == kOosOutLate || r == kOosOutBlocked)
                         {
-                            antiCrutchNotifyRep(false);
-                            if (antiCrutchCurrentFlags().playCue) game::playDrillMissCue(cs.drillMissSound);
+                            autoFadeNotifyRep(false);
+                            if (autoFadeCurrentFlags().playCue) game::playDrillMissCue(cs.drillMissSound);
                         }
                     }
                 }
@@ -1472,16 +1472,16 @@ namespace extra {
                 {
                     if (s_state.techStreak > prevTechStreak)
                     {
-                        antiCrutchNotifyRep(true);
-                        if (antiCrutchCurrentFlags().playCue) game::playDrillSuccessCue(cs.drillSuccessSound);
+                        autoFadeNotifyRep(true);
+                        if (autoFadeCurrentFlags().playCue) game::playDrillSuccessCue(cs.drillSuccessSound);
                     }
                     else if ((prevTcPhase != kTcMissed && s_state.tcPhase == kTcMissed)
                              || (!wasManualReset && prevTcPhase != kTcCovered && prevTcPhase != kTcMissed
                                  && prevTcPhase != kTcWaitDrop
                                  && (s_state.resetCount > prevResets || s_state.tcPhase == kTcWaitDrop)))
                     {
-                        antiCrutchNotifyRep(false);
-                        if (antiCrutchCurrentFlags().playCue) game::playDrillMissCue(cs.drillMissSound);
+                        autoFadeNotifyRep(false);
+                        if (autoFadeCurrentFlags().playCue) game::playDrillMissCue(cs.drillMissSound);
                     }
                 }
                 else if (scenarioUsesPassFailStreak(s_state.activePreset))
@@ -1489,14 +1489,14 @@ namespace extra {
                     bool repEnded = (s_state.resetCount > prevResets) || (s_state.autoResetRepDone > prevAutoDone);
                     if (s_state.completionCount > prevCompletions)
                     {
-                        antiCrutchNotifyRep(true);
-                        if (antiCrutchCurrentFlags().playCue) game::playDrillSuccessCue(cs.drillSuccessSound);
+                        autoFadeNotifyRep(true);
+                        if (autoFadeCurrentFlags().playCue) game::playDrillSuccessCue(cs.drillSuccessSound);
                     }
                     else if (!wasManualReset && repEnded && s_state.scenarioRepArmed
                              && !s_state.scenarioRepCleared && !s_state.sdiNoContest)
                     {
-                        antiCrutchNotifyRep(false);
-                        if (antiCrutchCurrentFlags().playCue) game::playDrillMissCue(cs.drillMissSound);
+                        autoFadeNotifyRep(false);
+                        if (autoFadeCurrentFlags().playCue) game::playDrillMissCue(cs.drillMissSound);
                     }
                 }
             }

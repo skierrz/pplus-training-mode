@@ -9,7 +9,6 @@
 #endif
 #include <string.h>
 
-#include "extra/anti_crutch.h"
 #include "extra/attack_editor.h"
 #include "extra/drill_frame_snapshot.h"
 #include "extra/fighter_swap.h"

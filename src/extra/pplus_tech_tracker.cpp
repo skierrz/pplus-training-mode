@@ -6,7 +6,7 @@
 #include <so/work/so_work_manage_module_impl.h>
 #include <string.h>
 
-#include "extra/anti_crutch.h"
+#include "extra/auto_fade.h"
 #include "extra/drill_frame_snapshot.h"
 #include "extra/fighter_tech_eval.h"
 #include "extra/menu_descriptions.h"
@@ -446,9 +446,9 @@ namespace extra {
                 {
                     if (!t->cpu)
                     {
-                        antiCrutchNotifyRep(passed);
+                        autoFadeNotifyRep(passed);
                     }
-                    if (antiCrutchCurrentFlags().showOsd
+                    if (autoFadeCurrentFlags().showOsd
                         && !(missesOnly && ev.grade == kFtTechGradeEmerald))
                     {
                         osd::post(t->playerNo, osd::kIdPPlusTech, gradeToOsdColor(ev.grade), "%s\n%s",

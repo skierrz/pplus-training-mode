@@ -5,7 +5,7 @@
 #include <so/so_module_accesser.h>
 #include <string.h>
 
-#include "extra/anti_crutch.h"
+#include "extra/auto_fade.h"
 #include "extra/combo_trainer.h"
 #include "extra/drill_core_engines.h"
 #include "extra/drill_frame_snapshot.h"
@@ -242,7 +242,7 @@ namespace extra {
             tmStepSlot(net->slots[p], in);
             if (!t->cpu && net->slots[p].eventCount != prevEvCnt)
             {
-                antiCrutchNotifyRep(net->slots[p].lastOutcome == kTmOutcomeHit);
+                autoFadeNotifyRep(net->slots[p].lastOutcome == kTmOutcomeHit);
             }
             syncDebugSlot(*net, p, in.actIn);
         }
@@ -268,7 +268,7 @@ namespace extra {
         const bool topHudActive = false;
 #endif
         if (net == NULL || !match.running || match.paused || mode == main::kTimingMeterOff
-            || gfx::lineHeight(0.5f) <= 0.0f || topHudActive || !antiCrutchCurrentFlags().showTimingBar)
+            || gfx::lineHeight(0.5f) <= 0.0f || topHudActive || !autoFadeCurrentFlags().showTimingBar)
         {
             return;
         }

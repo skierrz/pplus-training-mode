@@ -347,7 +347,7 @@ namespace extra {
                 // Drill Auto OSDs and Auto-Fade Aids are Training-only; hide in Replay.
                 return (o.flags & ui::kFlagScratch) == 0
                        && (o.offset == static_cast<u16>(offsetof(main::Settings, osd.suggestedOsds))
-                           || o.offset == static_cast<u16>(offsetof(main::Settings, inputViewerOpts.antiCrutch)));
+                           || o.offset == static_cast<u16>(offsetof(main::Settings, inputViewerOpts.autoFade)));
             }
             if (pageId == ui::pages::P_OSD_INDIVIDUAL)
             {
