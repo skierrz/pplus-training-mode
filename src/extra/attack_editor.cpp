@@ -276,7 +276,9 @@ namespace extra {
         {
             return 0;
         }
-        return atkResetMove(s_net->core, subId, flushArg);
+        HitboxRef refs[kAtkMaxSubHitboxes];
+        int refCount = attackEditorScanSubaction(subId, refs, kAtkMaxSubHitboxes);
+        return atkResetMove(s_net->core, subId, flushArg, refs, refCount);
     }
 
     int attackEditorResetAll()
@@ -304,17 +306,9 @@ namespace extra {
         {
             return 0u;
         }
-        u16 n = 0u;
-        for (u16 i = 0u; i < s_net->core.patchCount; i++)
-        {
-            const PatchEntry& pe = s_net->core.patches[i];
-            if (pe.subId == subId && pe.addr != NULL
-                && (pe.addr[0] != pe.origType || pe.addr[1] != pe.origData))
-            {
-                n++;
-            }
-        }
-        return n;
+        HitboxRef refs[kAtkMaxSubHitboxes];
+        int refCount = attackEditorScanSubaction(subId, refs, kAtkMaxSubHitboxes);
+        return atkMoveDirtyCount(s_net->core, subId, refs, refCount);
     }
 
     bool attackEditorFieldDirty(const HitboxRef& ref, AtkField field)

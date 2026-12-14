@@ -1219,4 +1219,79 @@ TEST(lab_aids, menu_doors_curated_isolation_pb_slot_and_sanitization)
     host::fakes::reset();
 }
 
+TEST(lab_aids, proximity_shield_yield_jumpsquat_upair_and_hvh_hot_rim)
+{
+    // 1. Proximity Trigger MUST yield during GuardOn/Guard/GuardDamage/GuardOff so
+    //    CPU Behavior: Shield never drops into 15f Guard_Off lag or burns cooldown.
+    CHECK(threatCpuShouldYield(tm::game::kStatusGuardOn, false, false, 0, 0));
+    CHECK(threatCpuShouldYield(tm::game::kStatusGuard, false, false, 0, 0));
+    CHECK(threatCpuShouldYield(tm::game::kStatusGuardDamage, false, false, 0, 0));
+    CHECK(threatCpuShouldYield(tm::game::kStatusGuardOff, false, false, 0, 0));
+    CHECK(threatCpuShouldYield(tm::game::kStatusDead, false, false, 0, 0));
+    CHECK(threatCpuShouldYield(tm::game::kStatusWait, false, true, 0, 0));
+    CHECK(threatCpuShouldYield(tm::game::kStatusWait, false, false, 12, 0));
+    CHECK(threatCpuShouldYield(tm::game::kStatusWait, false, false, 0, 6));
+    CHECK(!threatCpuShouldYield(tm::game::kStatusWait, false, false, 0, 0));
+    CHECK(!threatCpuShouldYield(tm::game::kStatusWalk, false, false, 0, 0));
+    CHECK(!threatCpuShouldYield(tm::game::kStatusDash, false, false, 0, 0));
+
+    // 2. Anti-Air Jump / Ledge Trap Jump follow-up waits for actual `air == true`
+    //    across 3f, 5f, 6f, and 8f jumpsquats without ever firing a grounded Up-Smash.
+    static const int kJumpSquats[4] = { 3, 5, 6, 8 };
+    for (int qi = 0; qi < 4; qi++)
+    {
+        int jsFrames = kJumpSquats[qi];
+        u8 followFrames = kThreatJumpFollowMaxFrames;
+        u8 followAction = kTrigActAntiAir;
+        float ox = 0.0f, oy = 0.0f;
+        u32 btns = 0u;
+        for (int f = 0; f < jsFrames; f++)
+        {
+            CHECK(followFrames > 0u);
+            followFrames--;
+            threatStepJumpFollowUp(followFrames, followAction, 1.0f, false, tm::game::kStatusJumpSquat,
+                                   ox, oy, btns, 0x01u);
+            CHECK_EQ(0u, btns);
+            CHECK_NEAR(0.0f, oy, 1e-4f);
+            CHECK_NEAR(0.45f, ox, 1e-4f);
+            CHECK_EQ(static_cast<u8>(kTrigActAntiAir), followAction);
+        }
+        // First airborne frame fires rising Up-Air cleanly and clears follow state.
+        CHECK(followFrames > 0u);
+        followFrames--;
+        threatStepJumpFollowUp(followFrames, followAction, 1.0f, true, tm::game::kStatusJump,
+                               ox, oy, btns, 0x01u);
+        CHECK_EQ(0x01u, btns);
+        CHECK_NEAR(0.85f, oy, 1e-4f);
+        CHECK_EQ(0u, followFrames);
+        CHECK_EQ(static_cast<u8>(kTrigActNone), followAction);
+    }
+
+    // Blocked jump (never leaves ground / exits JumpSquat) aborts cleanly without grounded Up-Smash.
+    {
+        u8 followFrames = kThreatJumpFollowMaxFrames;
+        u8 followAction = kTrigActCoverLedgeJump;
+        float ox = 0.0f, oy = 0.0f;
+        u32 btns = 0u;
+        for (int f = 0; f < 6 && followFrames > 0u; f++)
+        {
+            followFrames--;
+            threatStepJumpFollowUp(followFrames, followAction, -1.0f, false, tm::game::kStatusWait,
+                                   ox, oy, btns, 0x01u);
+            CHECK_EQ(0u, btns);
+            CHECK_NEAR(0.0f, oy, 1e-4f);
+        }
+        CHECK_EQ(0u, followFrames);
+        CHECK_EQ(static_cast<u8>(kTrigActNone), followAction);
+    }
+
+    // 3. Threat Range hot-rim opponent predicate works in Human vs Human (FFA / Local VS),
+    //    Human vs CPU, and Team Battle (skipping same-team allies only when isTeams == true).
+    CHECK(!threatIsOpponent(0, 0, true, false, -1, -1));  // self
+    CHECK(!threatIsOpponent(0, 1, false, false, -1, -1)); // invalid/out-of-play
+    CHECK(threatIsOpponent(0, 1, true, false, -1, -1));   // Human vs Human or Human vs CPU
+    CHECK(!threatIsOpponent(0, 1, true, true, 0, 0));     // Teams: same-team ally excluded
+    CHECK(threatIsOpponent(0, 2, true, true, 0, 1));      // Teams: enemy team included
+}
+
 }

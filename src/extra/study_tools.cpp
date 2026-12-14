@@ -18,6 +18,8 @@
 #include "extra/study_tools_core.h"
 #include "extra/tech_encyclopedia_core.h"
 #include "extra/lab_aids.h"
+#include "main/cpu/options.h"
+#include "main/extra.h"
 #include "main/game/fighters.h"
 #include "main/game/pad_inmatch.h"
 #include "main/gfx/draw.h"
@@ -297,22 +299,15 @@ namespace extra {
         storage::ShareCodeResult applyStudyShareCode(StudyToolsNet& net, const char* code,
                                                      storage::ShareCodeStats& stats)
         {
-            // Preserve user-local system toggles across import and pass current settings
-            // as areaDefaults so shorter payloads keep existing fields instead of zero-filling.
-            const u8 prevOfflineVs = main::settings().general.offlineVersus;
-            const u8 prevFrameAdv = main::settings().general.frameAdvance;
-            net.settingsBackup = main::settings();
-            storage::ShareCodeResult ar = storage::applyShareCode(
-                code, main::settings(), kStudyShareAllowedMask, net.shareScratch, &stats, &net.settingsBackup);
-            main::settings().general.offlineVersus = prevOfflineVs;
-            main::settings().general.frameAdvance = prevFrameAdv;
-            if (ar == storage::kShareOk && stats.appliedMask != 0u)
-            {
-                lab::applyPercent(main::kSideHuman);
-                lab::applyPercent(main::kSideCpu);
-                lab::osdSettingsChanged();
-            }
-            return ar;
+            StudyShareApplyHooks hooks;
+            hooks.applyPercent = lab::applyPercent;
+            hooks.osdSettingsChanged = lab::osdSettingsChanged;
+            hooks.controlledByChanged = cpu::controlledByChanged;
+            hooks.stageOptionsChanged = main::extraStageOptionsChanged;
+            hooks.characterLabChanged = main::extraCharacterLab;
+            hooks.codeMenuSync = main::extraCodeMenuSync;
+            return studyApplyShareCodeWithSync(code, main::settings(), net.settingsBackup,
+                                               net.shareScratch, stats, hooks);
         }
 
         void finishSdJob(StudyToolsNet& net, bool waitNow)

@@ -625,6 +625,7 @@ namespace extra2 {
         else if (call == main::kScenarioSettingsReset)
         {
             labAidsDiscardMechIso();
+            labAidsResetTransient();
         }
         else if (call == main::kScenarioLabGiveItem)
         {

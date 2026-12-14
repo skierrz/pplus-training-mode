@@ -435,3 +435,108 @@ TEST(attack_editor, atkdiff_formatting_and_buffer_truncation)
     CHECK_EQ('\0', tiny[15]);
     CHECK_EQ(0x5A, tiny[16]);
 }
+
+TEST(attack_editor, shared_subroutine_reset_move_and_dirty_count_prevent_orphan_history)
+{
+    g_ftCommonDataAccesser.reset();
+    host::fakes::clearCacheOps();
+
+    // Shared PSA subroutine containing one hitbox (dmg 10) called by BOTH sub0 and sub1,
+    // plus an unrelated sub2 hitbox (dmg 5).
+    PsaRawCmd* hbShared = makeHitboxCmd(false, 2u, 0u, 0u, 10, 45, 0u, 100u, 0, 30u, 4.0f, 0u);
+    PsaRawCmd* subShared = static_cast<PsaRawCmd*>(host::mem::alloc(sizeof(PsaRawCmd) * 2u, 8));
+    subShared[0] = hbShared[0];
+    subShared[1].header = kAtkCmdReturn;
+    subShared[1].args = NULL;
+
+    PsaRawArg* callArgA = static_cast<PsaRawArg*>(host::mem::alloc(sizeof(PsaRawArg), 8));
+    callArgA->argType = kAtkArgPtr;
+    callArgA->data = reinterpret_cast<u32>(subShared);
+    PsaRawCmd* scriptA = static_cast<PsaRawCmd*>(host::mem::alloc(sizeof(PsaRawCmd) * 2u, 8));
+    scriptA[0].header = kAtkCmdCall;
+    scriptA[0].args = callArgA;
+    scriptA[1].header = kAtkCmdEnd;
+    scriptA[1].args = NULL;
+
+    PsaRawArg* callArgB = static_cast<PsaRawArg*>(host::mem::alloc(sizeof(PsaRawArg), 8));
+    callArgB->argType = kAtkArgPtr;
+    callArgB->data = reinterpret_cast<u32>(subShared);
+    PsaRawCmd* scriptB = static_cast<PsaRawCmd*>(host::mem::alloc(sizeof(PsaRawCmd) * 2u, 8));
+    scriptB[0].header = kAtkCmdCall;
+    scriptB[0].args = callArgB;
+    scriptB[1].header = kAtkCmdEnd;
+    scriptB[1].args = NULL;
+
+    PsaRawCmd* scriptC = makeHitboxCmd(false, 3u, 0u, 1u, 5, 60, 0u, 90u, 0, 20u, 3.0f, 0u);
+
+    u8* ftData = static_cast<u8*>(host::mem::alloc(0x40, 8));
+    memset(ftData, 0, 0x40);
+    u32* subTable = static_cast<u32*>(host::mem::alloc(sizeof(u32) * 4u, 8));
+    subTable[0] = reinterpret_cast<u32>(scriptA);
+    subTable[1] = reinterpret_cast<u32>(scriptB);
+    subTable[2] = reinterpret_cast<u32>(scriptC);
+    u32 subMainAddr = reinterpret_cast<u32>(subTable);
+    u32 subGfxAddr = reinterpret_cast<u32>(&subTable[3]);
+    memcpy(ftData + 0x30, &subMainAddr, 4);
+    memcpy(ftData + 0x34, &subGfxAddr, 4);
+    g_ftCommonDataAccesser.setData(Fighter_Mario, ftData);
+
+    attackEditorAttach();
+    CHECK(attackEditorBindFighter(Fighter_Mario));
+
+    HitboxRef refsA[kAtkMaxSubHitboxes];
+    HitboxRef refsB[kAtkMaxSubHitboxes];
+    HitboxRef refsC[kAtkMaxSubHitboxes];
+    CHECK_EQ(1, attackEditorScanSubaction(0u, refsA, kAtkMaxSubHitboxes));
+    CHECK_EQ(1, attackEditorScanSubaction(1u, refsB, kAtkMaxSubHitboxes));
+    CHECK_EQ(1, attackEditorScanSubaction(2u, refsC, kAtkMaxSubHitboxes));
+    CHECK_EQ(refsA[0].cmd, refsB[0].cmd);
+
+    // Edit shared hitbox under sub0 (10 -> 15): BOTH sub0 and sub1 must report 1 dirty field!
+    CHECK_EQ(kAtkOk, attackEditorPatchInt(refsA[0], kFieldDamage, 15));
+    CHECK_EQ(1u, attackEditorMoveDirtyCount(0u));
+    CHECK_EQ(1u, attackEditorMoveDirtyCount(1u));
+    CHECK_EQ(0u, attackEditorMoveDirtyCount(2u));
+
+    // Edit shared hitbox again under sub1 (15 -> 20) and unrelated sub2 (5 -> 9).
+    CHECK_EQ(kAtkOk, attackEditorPatchInt(refsB[0], kFieldDamage, 20));
+    CHECK_EQ(kAtkOk, attackEditorPatchInt(refsC[0], kFieldDamage, 9));
+    CHECK_EQ(2u, attackEditorDirtyCount());
+    CHECK_EQ(1u, attackEditorMoveDirtyCount(0u));
+    CHECK_EQ(1u, attackEditorMoveDirtyCount(1u));
+    CHECK_EQ(1u, attackEditorMoveDirtyCount(2u));
+
+    // Reset Move on sub1 (the second sharer): restores shared hitbox to 10, prunes ALL
+    // history steps for the shared address (zero orphans), and preserves sub2's edit + undo!
+    CHECK_EQ(1, attackEditorResetMove(1u));
+    CHECK_EQ(10u, subShared[0].args[1].data);
+    CHECK_EQ(9u, scriptC[0].args[1].data);
+    CHECK_EQ(0u, attackEditorMoveDirtyCount(0u));
+    CHECK_EQ(0u, attackEditorMoveDirtyCount(1u));
+    CHECK_EQ(1u, attackEditorMoveDirtyCount(2u));
+    CHECK_EQ(1u, attackEditorDirtyCount());
+
+    // Undo now undoes ONLY sub2 (9 -> 5) and stops; shared hitbox MUST stay 10!
+    CHECK(attackEditorUndo());
+    CHECK_EQ(5u, scriptC[0].args[1].data);
+    CHECK_EQ(10u, subShared[0].args[1].data);
+    CHECK(!attackEditorUndo());
+    CHECK_EQ(0u, attackEditorDirtyCount());
+
+    // Pure core: editing shared cmd under subA then subB, then resetting subA must leave
+    // zero orphaned subB undo steps that would re-dirty MEM2 without a PatchEntry.
+    AttackEditorCore core;
+    atkCoreReset(core);
+    CHECK_EQ(kAtkOk, atkPatchFieldInt(core, &subShared[0], 0x062u, 0u, kFieldDamage, 14, false));
+    CHECK_EQ(kAtkOk, atkPatchFieldInt(core, &subShared[0], 0x063u, 0u, kFieldDamage, 22, false));
+    CHECK_EQ(1, atkResetMove(core, 0x062u));
+    CHECK_EQ(10u, subShared[0].args[1].data);
+    CHECK_EQ(0u, core.patchCount);
+    CHECK_EQ(0u, core.historyLen);
+    CHECK_EQ(0u, core.historyCursor);
+    CHECK(!atkUndo(core));
+    CHECK_EQ(10u, subShared[0].args[1].data);
+
+    attackEditorDetach();
+    g_ftCommonDataAccesser.reset();
+}

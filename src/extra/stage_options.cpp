@@ -823,8 +823,13 @@ namespace extra {
             }
             if (!live.initialized || live.stage != stage)
             {
+                int prevPreset = live.initialized ? live.preset : kPresetNone;
                 restoreGlobalHazardOff(live);
                 detectStage(live);
+                if (prevPreset != kPresetNone && live.preset != prevPreset)
+                {
+                    stageOptionsResetPerStage(main::settings().stageOptions);
+                }
             }
         }
 
@@ -894,6 +899,7 @@ namespace extra {
     {
         freeNetPtr(s_live);
         s_live = allocNetArray<LiveStage>(1);
+        stageOptionsResetPerStage(main::settings().stageOptions);
         main::setStagePlatformRowPreset(kPresetNone);
     }
 
@@ -904,6 +910,7 @@ namespace extra {
             restoreGlobalHazardOff(*s_live);
             freeNetPtr(s_live);
         }
+        stageOptionsResetPerStage(main::settings().stageOptions);
         main::setStagePlatformRowPreset(kPresetNone);
     }
 

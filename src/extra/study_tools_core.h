@@ -726,5 +726,46 @@ namespace extra {
         }
         return count;
     }
+
+    struct StudyShareApplyHooks {
+        void (*applyPercent)(int side);
+        void (*osdSettingsChanged)();
+        void (*controlledByChanged)();
+        void (*stageOptionsChanged)();
+        void (*characterLabChanged)();
+        void (*codeMenuSync)();
+    };
+
+    // Imports a Lab Share Code into `live` (preserving user-local offlineVersus
+    // and frameAdvance toggles) and invokes every live runtime sync hook when
+    // one or more sections applied cleanly.
+    inline storage::ShareCodeResult studyApplyShareCodeWithSync(const char* code, main::Settings& live,
+                                                                main::Settings& backup,
+                                                                storage::ShareCodeScratch& scratch,
+                                                                storage::ShareCodeStats& stats,
+                                                                const StudyShareApplyHooks& hooks)
+    {
+        const u8 prevOfflineVs = live.general.offlineVersus;
+        const u8 prevFrameAdv = live.general.frameAdvance;
+        backup = live;
+        storage::ShareCodeResult ar = storage::applyShareCode(
+            code, live, kStudyShareAllowedMask, scratch, &stats, &backup);
+        live.general.offlineVersus = prevOfflineVs;
+        live.general.frameAdvance = prevFrameAdv;
+        if (ar == storage::kShareOk && stats.appliedMask != 0u)
+        {
+            if (hooks.applyPercent != NULL)
+            {
+                hooks.applyPercent(main::kSideHuman);
+                hooks.applyPercent(main::kSideCpu);
+            }
+            if (hooks.osdSettingsChanged != NULL) hooks.osdSettingsChanged();
+            if (hooks.controlledByChanged != NULL) hooks.controlledByChanged();
+            if (hooks.stageOptionsChanged != NULL) hooks.stageOptionsChanged();
+            if (hooks.characterLabChanged != NULL) hooks.characterLabChanged();
+            if (hooks.codeMenuSync != NULL) hooks.codeMenuSync();
+        }
+        return ar;
+    }
 }
 }

@@ -3,6 +3,7 @@
 #include <string.h>
 #include <types.h>
 
+#include "shared/game/status_ids.h"
 #include "shared/math_util.h"
 
 // Pure host-testable Project+ 3.2.1b 2D Threat Range geometry evaluator and
@@ -342,7 +343,8 @@ namespace extra {
         kTrigReactionMax = 20,
         kTrigDefaultReaction = 6,
         kTrigDefaultCooldown = 30,
-        kTrigMaxCooldown = 180
+        kTrigMaxCooldown = 180,
+        kThreatJumpFollowMaxFrames = 12
     };
 
     struct ThreatTriggerConfig {
@@ -671,6 +673,70 @@ namespace extra {
                 out.pending = 1u;
                 out.action = st.pendingAction;
             }
+        }
+    }
+
+    // True when `otherIdx` is a valid opponent of `selfIdx` for Threat Range
+    // hot-rim highlighting (works in Human vs CPU, Human vs Human, FFA, and
+    // Team Battle without filtering out same-control-type opponents).
+    static inline bool threatIsOpponent(int selfIdx, int otherIdx, bool otherValid,
+                                        bool isTeams, s8 selfTeam, s8 otherTeam)
+    {
+        if (otherIdx == selfIdx || !otherValid)
+        {
+            return false;
+        }
+        if (isTeams && selfTeam >= 0 && otherTeam == selfTeam)
+        {
+            return false;
+        }
+        return true;
+    }
+
+    // True when Proximity Trigger must yield to Brawl/Brain instead of
+    // hijacking hitstun, hitlag, guard/shieldstun, grab, clatter, tumble,
+    // knockdown/tech, or ledge states. Yielding on Guard/GuardOn/GuardOff
+    // avoids dropping CPU Behavior: Shield into 15f Guard_Off lag.
+    static inline bool threatCpuShouldYield(int status, bool air, bool damageHitlag, int hitstun, int shieldStun)
+    {
+        bool outOfPlay = (status == game::kStatusDead || status == game::kStatusRebirth
+                          || status == game::kStatusStandby || status == game::kStatusEntry);
+        bool guarding = (status == game::kStatusGuardOn || status == game::kStatusGuard
+                         || status == game::kStatusGuardDamage || status == game::kStatusGuardOff);
+        bool clatter = (status >= game::kStatusFuraFuraStand && status <= game::kStatusBind)
+                       || (status >= game::kStatusBury && status <= game::kStatusIceJump);
+        bool grabbed = (status >= game::kStatusCapturePulled && status <= game::kStatusCaptureThrown)
+                       || (status >= game::kStatusCapturePulledYoshi
+                           && status <= game::kStatusCaptureDamageYoshi);
+        bool airTumble = air && (status >= game::kStatusDamageFly && status <= game::kStatusDamageFall);
+        bool downTechLedge = (status >= game::kStatusDown && status <= game::kStatusDownStandAttack)
+                             || (status >= game::kStatusPassive && status <= game::kStatusPassiveFb)
+                             || (status >= game::kStatusCliffCatchMove && status <= game::kStatusCliffJump2);
+        return outOfPlay || damageHitlag || hitstun > 0 || shieldStun > 0 || guarding || grabbed || clatter
+               || airTumble || downTechLedge;
+    }
+
+    // Steps a Jump -> Up-Air follow-up burst (Anti-Air Jump / Ledge Trap Jump).
+    // Waits for actual `air == true` before pressing Up + Attack so fighters
+    // with >= 5f jumpsquat never cancel jumpsquat into a grounded Up-Smash.
+    static inline void threatStepJumpFollowUp(u8& followFrames, u8& followAction, float toward, bool air, int status,
+                                              float& outX, float& outY, u32& outButtons, u32 attackBtn)
+    {
+        outX = toward * 0.45f;
+        outY = 0.0f;
+        outButtons = 0u;
+        if (air)
+        {
+            outY = 0.85f;
+            outButtons = attackBtn;
+            followFrames = 0u;
+            followAction = kTrigActNone;
+        }
+        else if (status != game::kStatusJumpSquat && followFrames <= (kThreatJumpFollowMaxFrames - 4u))
+        {
+            // Jump was blocked or never took off: abort cleanly without a grounded attack.
+            followFrames = 0u;
+            followAction = kTrigActNone;
         }
     }
 }

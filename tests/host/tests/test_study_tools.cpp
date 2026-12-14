@@ -13,6 +13,25 @@ using namespace tm;
 using namespace tm::extra;
 
 static u32 s_lastStudyOp = 0u;
+static int s_syncPctHmn = 0;
+static int s_syncPctCpu = 0;
+static int s_syncOsd = 0;
+static int s_syncCtrlBy = 0;
+static int s_syncStage = 0;
+static int s_syncCharLab = 0;
+static int s_syncCodeMenu = 0;
+
+static void fakeSyncPercent(int side)
+{
+    if (side == main::kSideHuman) s_syncPctHmn++;
+    else if (side == main::kSideCpu) s_syncPctCpu++;
+}
+static void fakeSyncOsd() { s_syncOsd++; }
+static void fakeSyncCtrlBy() { s_syncCtrlBy++; }
+static void fakeSyncStage() { s_syncStage++; }
+static void fakeSyncCharLab() { s_syncCharLab++; }
+static void fakeSyncCodeMenu() { s_syncCodeMenu++; }
+
 static u32 fakeLabCreditsHook(u32 op, const main::MenuPad*)
 {
     s_lastStudyOp = op;
@@ -253,6 +272,38 @@ TEST(study_tools, share_code_keypad_and_roundtrip)
     CHECK_EQ(0, static_cast<int>(dst.general.moveStaling));
     CHECK_EQ(static_cast<int>(cpu::kTechToLedge), static_cast<int>(dst.cpu.options.tech));
     CHECK_EQ(static_cast<int>(cpu::kGetupToCenter), static_cast<int>(dst.cpu.options.getup));
+
+    // Share code import sync invokes all 6 live runtime sync hooks and preserves
+    // user-local offlineVersus / frameAdvance toggles; invalid codes invoke none.
+    StudyShareApplyHooks syncHooks;
+    syncHooks.applyPercent = fakeSyncPercent;
+    syncHooks.osdSettingsChanged = fakeSyncOsd;
+    syncHooks.controlledByChanged = fakeSyncCtrlBy;
+    syncHooks.stageOptionsChanged = fakeSyncStage;
+    syncHooks.characterLabChanged = fakeSyncCharLab;
+    syncHooks.codeMenuSync = fakeSyncCodeMenu;
+
+    s_syncPctHmn = s_syncPctCpu = s_syncOsd = s_syncCtrlBy = s_syncStage = s_syncCharLab = s_syncCodeMenu = 0;
+    main::resetSettings();
+    main::Settings live = main::settings();
+    live.general.offlineVersus = 1u;
+    live.general.frameAdvance = 1u;
+    CHECK_EQ(storage::kShareOk, studyApplyShareCodeWithSync(code, live, backup, scratch, appSt, syncHooks));
+    CHECK_EQ(1u, live.general.offlineVersus);
+    CHECK_EQ(1u, live.general.frameAdvance);
+    CHECK_EQ(1, s_syncPctHmn);
+    CHECK_EQ(1, s_syncPctCpu);
+    CHECK_EQ(1, s_syncOsd);
+    CHECK_EQ(1, s_syncCtrlBy);
+    CHECK_EQ(1, s_syncStage);
+    CHECK_EQ(1, s_syncCharLab);
+    CHECK_EQ(1, s_syncCodeMenu);
+
+    CHECK(studyApplyShareCodeWithSync("INVALID-CODE", live, backup, scratch, appSt, syncHooks) != storage::kShareOk);
+    CHECK_EQ(1, s_syncCtrlBy);
+    CHECK_EQ(1, s_syncStage);
+    CHECK_EQ(1, s_syncCharLab);
+    CHECK_EQ(1, s_syncCodeMenu);
 }
 
 TEST(study_tools, menu_doors_hidden_outside_lab_and_route_modal_kinds)

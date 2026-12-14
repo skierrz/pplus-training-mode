@@ -4,6 +4,7 @@
 #include <GX/GXTypes.h>
 #include <cstdio>
 #include <ft/fighter.h>
+#include <gm/gm_global.h>
 #include <so/posture/so_posture_module_impl.h>
 #include <so/so_module_accesser.h>
 #include <so/work/so_work_manage_module_impl.h>
@@ -53,7 +54,7 @@ namespace extra {
             kRaBitReflectPs = 0x2200000Au, // RA-Bit[10]: P+ projectile powershield reflect
             kLedgeRecentWindow = 45u,
             kWarmupCompleteHold = 240u,
-            kCpuFollowMaxFrames = 7u
+            kCpuFollowMaxFrames = kThreatJumpFollowMaxFrames
         };
 
 #if TM_TEST_TELEMETRY
@@ -100,6 +101,7 @@ namespace extra {
             s16 prevCpuDamage;
             s16 padS16;
             float cpuFollowToward[game::kMaxFighters];
+            s32 cpuFollowLastFrame[game::kMaxFighters];
             StageGeometry cachedGeom;
             u8 geomValid;
             u8 pad2[3];
@@ -584,6 +586,7 @@ namespace extra {
                 net.cpuFollowFrames[i] = 0u;
                 net.cpuFollowAction[i] = kTrigActNone;
                 net.cpuFollowToward[i] = 1.0f;
+                net.cpuFollowLastFrame[i] = -1000;
             }
         }
     }
@@ -727,6 +730,17 @@ namespace extra {
             return;
         }
 
+        const gmGlobalModeMelee* mm =
+            (game::isRam(g_GameGlobal) && game::isRam(g_GameGlobal->m_modeMelee)) ? g_GameGlobal->m_modeMelee : NULL;
+        const bool isTeams = mm != NULL && mm->m_meleeInitData.m_isTeams;
+        s8 teams[game::kMaxFighters];
+        for (int i = 0; i < n; i++)
+        {
+            teams[i] = (isTeams && refs[i].playerNo >= 0 && refs[i].playerNo < MAX_PLAYERS)
+                           ? mm->m_playersInitData[refs[i].playerNo].m_teamNo
+                           : static_cast<s8>(-1);
+        }
+
         const u8 cbMode = ui::activeColorblindMode();
         const gfx::Rgba basePoke = ui::stateColor(ui::kStateColorStrike, cbMode);
         const gfx::Rgba baseBurst = ui::stateColor(ui::kStateColorStun, cbMode);
@@ -760,7 +774,7 @@ namespace extra {
             u32 oppMask = 0u;
             for (int j = 0; j < n; j++)
             {
-                if (j == i || !valid[j] || refs[j].cpu == refs[i].cpu)
+                if (!threatIsOpponent(i, j, valid[j], isTeams, teams[i], teams[j]))
                 {
                     continue;
                 }
@@ -1027,21 +1041,25 @@ namespace extra {
             return false;
         }
         const int slot = who.playerNo;
-        // Never hijack hitstun, hitlag, shieldstun, grab, clatter, knockdown/tech, ledge, or offstage recovery.
-        bool cpuClatter = (v.status >= game::kStatusFuraFuraStand && v.status <= game::kStatusBind)
-                          || (v.status >= game::kStatusBury && v.status <= game::kStatusIceJump);
-        bool cpuGrabbed = (v.status >= game::kStatusCapturePulled && v.status <= game::kStatusCaptureThrown)
-                          || (v.status >= game::kStatusCapturePulledYoshi
-                              && v.status <= game::kStatusCaptureDamageYoshi);
-        bool cpuAirTumble = v.air && (v.status >= game::kStatusDamageFly && v.status <= game::kStatusDamageFall);
-        bool cpuDownTechLedge = (v.status >= game::kStatusDown && v.status <= game::kStatusDownStandAttack)
-                                || (v.status >= game::kStatusPassive && v.status <= game::kStatusPassiveFb)
-                                || (v.status >= game::kStatusCliffCatchMove && v.status <= game::kStatusCliffJump2);
-        if (isFighterOutOfPlay(v.status) || v.damageHitlag || v.hitstun > 0 || v.shieldStun > 0 || cpuGrabbed
-            || cpuClatter || cpuAirTumble || cpuDownTechLedge)
+        // If Brain preempted us on a prior frame (hit/counter/delay/recording/cue)
+        // or the match paused/reloaded, drop any stale burst or pending reaction.
+        const s32 now = game::trackerFrame();
+        if (net->cpuFollowLastFrame[slot] != now - 1)
         {
             net->cpuFollowFrames[slot] = 0u;
             net->cpuFollowAction[slot] = kTrigActNone;
+            net->trigState[slot].pendingAction = kTrigActNone;
+            net->trigState[slot].delayLeft = 0u;
+        }
+        net->cpuFollowLastFrame[slot] = now;
+
+        // Never hijack hitstun, hitlag, guard/shieldstun, grab, clatter, knockdown/tech, ledge, or offstage recovery.
+        if (threatCpuShouldYield(v.status, v.air, v.damageHitlag, v.hitstun, v.shieldStun))
+        {
+            net->cpuFollowFrames[slot] = 0u;
+            net->cpuFollowAction[slot] = kTrigActNone;
+            net->trigState[slot].pendingAction = kTrigActNone;
+            net->trigState[slot].delayLeft = 0u;
             return false;
         }
 
@@ -1091,13 +1109,9 @@ namespace extra {
             }
             else if (act == kTrigActAntiAir || act == kTrigActCoverLedgeJump)
             {
-                out.x = net->cpuFollowToward[slot] * 0.45f;
-                if (v.air || net->cpuFollowFrames[slot] <= 2u)
-                {
-                    out.y = 0.85f;
-                    out.buttons = cpu::button::kAttack;
-                    net->cpuFollowFrames[slot] = 0u;
-                }
+                threatStepJumpFollowUp(net->cpuFollowFrames[slot], net->cpuFollowAction[slot],
+                                       net->cpuFollowToward[slot], v.air, v.status,
+                                       out.x, out.y, out.buttons, cpu::button::kAttack);
             }
             return true;
         }
@@ -1279,6 +1293,11 @@ namespace extra {
         if (s_net != NULL)
         {
             warmupMechIsolateDiscard(s_net->warmupMechIso);
+            warmupReset(s_net->warmup);
+            s_net->warmupCompleteTimer = 0u;
+#if TM_TEST_TELEMETRY
+            syncLabAidsDebug(*s_net);
+#endif
         }
     }
 

@@ -578,16 +578,76 @@ namespace extra {
         return true;
     }
 
-    inline int atkResetMove(AttackEditorCore& core, u16 subId, AtkFlushFn flushFn = NULL)
+    inline bool atkAddrInHitboxRefs(const u32* addr, const HitboxRef* refs, int refCount)
+    {
+        if (addr == NULL || refs == NULL || refCount <= 0)
+        {
+            return false;
+        }
+        for (int i = 0; i < refCount; i++)
+        {
+            const PsaRawCmd* cmd = refs[i].cmd;
+            if (cmd == NULL || cmd->args == NULL)
+            {
+                continue;
+            }
+            u8 argc = refs[i].isSpecial != 0u ? 15u : 13u;
+            for (u8 a = 0u; a < argc; a++)
+            {
+                if (addr == reinterpret_cast<const u32*>(&cmd->args[a]))
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    inline bool atkHistoryHasSubAddr(const AttackEditorCore& core, u16 subId, const u32* addr)
+    {
+        for (u16 i = 0u; i < core.historyLen; i++)
+        {
+            if (core.history[i].subId == subId && core.history[i].addr == addr)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    inline u16 atkMoveDirtyCount(const AttackEditorCore& core, u16 subId,
+                                 const HitboxRef* refs = NULL, int refCount = 0)
+    {
+        u16 n = 0u;
+        for (u16 i = 0u; i < core.patchCount; i++)
+        {
+            const PatchEntry& pe = core.patches[i];
+            if (pe.addr == NULL || (pe.addr[0] == pe.origType && pe.addr[1] == pe.origData))
+            {
+                continue;
+            }
+            if (pe.subId == subId || atkAddrInHitboxRefs(pe.addr, refs, refCount)
+                || atkHistoryHasSubAddr(core, subId, pe.addr))
+            {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    inline int atkResetMove(AttackEditorCore& core, u16 subId, AtkFlushFn flushFn = NULL,
+                            const HitboxRef* refs = NULL, int refCount = 0)
     {
         int restored = 0;
         for (int i = static_cast<int>(core.patchCount) - 1; i >= 0; i--)
         {
-            if (core.patches[i].subId == subId)
+            const PatchEntry& pe = core.patches[i];
+            if (pe.subId == subId || atkAddrInHitboxRefs(pe.addr, refs, refCount)
+                || atkHistoryHasSubAddr(core, subId, pe.addr))
             {
-                if (core.patches[i].addr != NULL)
+                if (pe.addr != NULL)
                 {
-                    atkWriteRaw(core.patches[i].addr, core.patches[i].origType, core.patches[i].origData, flushFn);
+                    atkWriteRaw(pe.addr, pe.origType, pe.origData, flushFn);
                 }
                 atkRemovePatchAt(core, i);
                 restored++;
@@ -597,7 +657,11 @@ namespace extra {
         u16 newCursor = core.historyCursor;
         for (u16 i = 0u; i < core.historyLen; i++)
         {
-            if (core.history[i].subId == subId)
+            const UndoStep& st = core.history[i];
+            // Drop every step for `subId` AND any step whose baseline was just
+            // restored & removed (e.g. a shared subroutine hitbox edited via
+            // another subaction) so Undo/Redo never orphans a live MEM2 patch.
+            if (st.subId == subId || (st.addr != NULL && atkFindPatch(core, st.addr) < 0))
             {
                 if (i < core.historyCursor && newCursor > 0u)
                 {
