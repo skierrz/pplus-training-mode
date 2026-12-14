@@ -4,6 +4,7 @@
 #include <so/work/so_work_manage_module_impl.h>
 #include <string.h>
 
+#include "extra/drill_core_engines.h"
 #include "extra/drill_frame_snapshot.h"
 #include "extra/net_alloc.h"
 #include "extra/tech_osd_bridge.h"
@@ -209,6 +210,7 @@ namespace extra {
             fdIn.actionable = t->cur.actionable;
             fdIn.y = haveBody ? body.y : 0.0f;
             fdIn.vy = haveBody ? body.vy : 0.0f;
+            fdIn.autoLCancelActive = coreDrillAutoLCancelActive() ? 1 : 0;
 
             if (work != NULL)
             {

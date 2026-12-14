@@ -46,6 +46,7 @@
 #include "main/ui/style.h"
 #include "main/ui/suggested_osds.h"
 #include "main/ui/watermark.h"
+#include "shared/drill_session.h"
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
 #include "shared/game/menu_sound.h"
@@ -468,7 +469,9 @@ namespace lab {
         const main::ControlSettings& c = settings().controls;
         u8 p = detail::activeScenarioPreset();
         bool spaceOn = spacingShortcutActive(p);
-        u32 up = (c.dpadUp != main::kUpTaunt || p == ui::pages::kPresetShieldDrop || p == ui::pages::kPresetTechchase)
+        const bool footstoolDrill = (ui::pages::practiceMenuState()->activeDrill == drills::kDrillFootstool);
+        u32 up = (!footstoolDrill
+                  && (c.dpadUp != main::kUpTaunt || p == ui::pages::kPresetShieldDrop || p == ui::pages::kPresetTechchase))
                      ? kDpadUp
                      : 0;
         // Mask D-Pad Down whenever bound to a training shortcut (Place CPU or
@@ -820,6 +823,7 @@ namespace lab {
                         if (p == ui::pages::kPresetShieldDrop) call = main::kScenarioCyclePlatform;
                         else if (p == ui::pages::kPresetTechchase) call = main::kScenarioStepPosUp;
                         else if (p == ui::pages::kPresetOff && cfg.controls.dpadUp == main::kUpGiveItem
+                                 && ui::pages::practiceMenuState()->activeDrill != drills::kDrillFootstool
                                  && (main::extraDrill(0, NULL) & 64u) == 0u
                                  && dpadAxisCleanTap(st.sys, m, kDpadUp))
                         {

@@ -474,9 +474,10 @@ namespace extra {
             float toward = dx >= 0.0f ? 1.0f : -1.0f;
             float absDx = dx < 0.0f ? -dx : dx;
             float physRange = psPhysicalJabRange(in.cpuFtKind);
+            float stallRange = physRange + 7.0f;
             float d = absDx - (prof != NULL ? static_cast<float>(prof->spacing) : (physRange - 16.0f));
             float move = 0.0f;
-            bool stallJab = (prof == NULL && absDx <= 15.0f && st.timer >= 14u);
+            bool stallJab = (prof == NULL && absDx <= stallRange && st.timer >= 14u);
             if (!stallJab && d > 26.0f)
             {
                 move = 1.0f;
@@ -497,7 +498,7 @@ namespace extra {
             if (move != 0.0f)
             {
                 sx = toward * move;
-                if (prof == NULL && absDx <= 15.0f && st.timer < 30u)
+                if (prof == NULL && absDx <= stallRange && st.timer < 30u)
                 {
                     st.timer++;
                 }

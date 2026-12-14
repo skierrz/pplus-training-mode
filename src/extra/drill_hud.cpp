@@ -92,6 +92,7 @@ namespace extra {
             FloatDjcResult latchedFd;
             u8 latchedFdKind;     // 0=none, 1=FC/HC/DMF, 2=DJC (calmly held across mid-air DJC)
             u8 latchedFdTechKind; // FcTechKind for latched FC/HC/DMF
+            u8 pendingRestartWarp;
             int latchedFdFtKind;  // active fighter kind for Fighter Swap clearing
         };
 
@@ -448,7 +449,22 @@ namespace extra {
                 lbl0 = liveStr(11);
                 lbl1 = liveStr(27);
                 LcSpliceBarInfo lcInfo;
-                if (st.totalAtt > 0u && slot >= 0 && coreDrillFillLcSpliceBar(slot, false, cbMode, cells, fx, lcInfo))
+                const LcCoreState* lcState = slot >= 0 ? coreDrillLCancelState(slot) : NULL;
+                if (st.alcNotice != 0u)
+                {
+                    gfx::Rgba cWin = ui::timingTerrainColor(ui::kTimingWindow, cbMode);
+                    cellCount = 21;
+                    for (int i = 0; i < 21; i++)
+                    {
+                        cells[i] = (i >= 7 && i <= 13) ? cWin : cbBad;
+                    }
+                    capStr = liveStr(5);
+                    v0 = liveStr(5);
+                    col0 = cbOkay;
+                    lbl1 = NULL;
+                    v1 = NULL;
+                }
+                else if (st.totalAtt > 0u && slot >= 0 && coreDrillFillLcSpliceBar(slot, false, cbMode, cells, fx, lcInfo))
                 {
                     cellCount = 21;
                     ptrCell = static_cast<int>(lcInfo.pressCell);
@@ -485,8 +501,14 @@ namespace extra {
                     {
                         cells[i] = (i >= 7 && i <= 13) ? cWin : cbBad;
                     }
-                    capStr = liveStr(24);
-                    v0 = liveStr(21);
+                    bool sawAc = (lcState != NULL && lcState->stats.autoCanceled > 0u
+                                  && lcState->last.outcome == kLcAutoCanceled);
+                    capStr = sawAc ? liveStr(28) : liveStr(24);
+                    v0 = sawAc ? liveStr(28) : liveStr(21);
+                    if (sawAc)
+                    {
+                        col0 = cbOkay;
+                    }
                     lbl1 = NULL;
                     v1 = NULL;
                 }
@@ -1187,8 +1209,32 @@ namespace extra {
         {
             if (activeDrill == drills::kDrillLedgedash)
             {
+                if (s_rtPtr != NULL) s_rtPtr->pendingRestartWarp = 0u;
                 return;
             }
+            game::FighterRef refs[game::kMaxFighters];
+            int n = game::listFighters(refs, game::kMaxFighters);
+            game::FighterRef hmnRef, cpuRef;
+            bool haveHmn = false, haveCpu = false;
+            findHmnAndCpu(refs, n, hmnRef, cpuRef, haveHmn, haveCpu);
+            if (!haveHmn)
+            {
+                return;
+            }
+            const bool resetCpu =
+                haveCpu
+                && (activeDrill == drills::kDrillFootstool
+                    || (activeDrill == drills::kDrillItemTraining && ui::pages::itemMenuState()->dummyMode != 0u));
+            game::FighterState hfs, cfs;
+            if (!game::readState(hmnRef, hfs) || hfs.status == game::kStatusDead || hfs.status == game::kStatusStandby
+                || (resetCpu && (!game::readState(cpuRef, cfs) || cfs.status == game::kStatusDead
+                                 || cfs.status == game::kStatusStandby)))
+            {
+                if (s_rtPtr != NULL) s_rtPtr->pendingRestartWarp = 1u;
+                return;
+            }
+            if (s_rtPtr != NULL) s_rtPtr->pendingRestartWarp = 0u;
+
             StageGeometry geom;
             float sx = 0.0f;
             float sy = 0.0f;
@@ -1202,13 +1248,25 @@ namespace extra {
             {
                 sy = hitY;
             }
-            game::FighterRef refs[game::kMaxFighters];
-            int n = game::listFighters(refs, game::kMaxFighters);
-            game::FighterRef hmnRef, cpuRef;
-            bool haveHmn = false, haveCpu = false;
-            if (findHmnAndCpu(refs, n, hmnRef, cpuRef, haveHmn, haveCpu) && haveHmn)
+            float hmnX = resetCpu ? (sx - 10.0f) : sx;
+            if (geom.floor.valid)
             {
-                warpGroundClean(hmnRef, sx, sy, i2f(main::settings().general.playerPercent), 1.0f, true);
+                hmnX = math::clampf(hmnX, geom.floor.leftX + 10.0f, geom.floor.rightX - 10.0f);
+            }
+            warpGroundClean(hmnRef, hmnX, sy, i2f(main::settings().general.playerPercent), 1.0f, true);
+            if (resetCpu)
+            {
+                float cpuX = sx + 10.0f;
+                if (geom.floor.valid)
+                {
+                    cpuX = math::clampf(cpuX, geom.floor.leftX + 10.0f, geom.floor.rightX - 10.0f);
+                }
+                float cpuY = sy;
+                if (rayCheckGround(cpuX, sy + 12.0f, 40.0f, hitY, false))
+                {
+                    cpuY = hitY;
+                }
+                placeCpuStanding(cpuRef, cpuX, cpuY, -1.0f, true);
             }
         }
 #ifdef __MWERKS__
@@ -1261,6 +1319,8 @@ namespace extra {
                 else if (im->dummyMode == 3u)
                 {
                     s.cpu.options.behavior = cpu::kBehaviorStand;
+                    s.cpu.options.tdi = cpu::kTdiNone;
+                    s.cpu.options.tech = cpu::kTechNone;
                     s.cpu.options.recovery = cpu::kRecoveryPPlusAi;
                     s.comboTrainer.enabled = 1u;
                     s.comboTrainer.fixPosition = 1u;
@@ -1541,8 +1601,13 @@ namespace extra {
         u8 d = st.activeDrill;
         if (!isValidSkillDrill(d))
         {
+            s_rt.pendingRestartWarp = 0u;
             syncDebug();
             return;
+        }
+        if (s_rt.pendingRestartWarp != 0u)
+        {
+            warpDrillHumanClean(d);
         }
         int gmKind = drills::liveHumanGmKind();
         if (s_rt.sess != NULL && s_rt.sess->resetBestsPending != 0u && st.sessionBest > 0u

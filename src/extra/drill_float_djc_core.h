@@ -103,6 +103,7 @@ namespace extra {
         u8 hoverActive;   // Mewtwo LA-Bit[97] (or 0 for others)
         u8 floatUsed;     // Peach LA-Bit[62] / Mewtwo LA-Bit[115]
         u8 djcBit;        // P+ RA-Bit[33]
+        u8 autoLCancelActive; // P+ Auto L-Cancel rule active
         s32 floatRem;     // RA-Basic[2] frames remaining
         float y;
         float vy;
@@ -536,12 +537,12 @@ namespace extra {
                         // with no float-cancel; landing in 0x18 succeeds if L-canceled and misses otherwise.
                         if (in.ftKind == kDrillFtGanondorf)
                         {
-                            bool lc = e.lCancel > 0;
+                            bool lc = e.lCancel > 0 || in.autoLCancelActive != 0u;
                             recordFcOutcome(st, lc ? kFcSuccess : kFcMissLCancel, f, lc);
                         }
                         else
                         {
-                            recordFcOutcome(st, kFcMissFullLag, f, e.lCancel > 0);
+                            recordFcOutcome(st, kFcMissFullLag, f, e.lCancel > 0 || in.autoLCancelActive != 0u);
                         }
                         clearFloatFlight(st);
                     }
@@ -591,7 +592,7 @@ namespace extra {
                     }
                     else if (s == game::kStatusLandingAttackAir)
                     {
-                        bool ok = e.lCancel > 0;
+                        bool ok = e.lCancel > 0 || in.autoLCancelActive != 0u;
                         st.last.djcLandOutcome = ok ? kDjcLandLCancelOk : kDjcLandLCancelMiss;
                         st.last.djcLandedClean = ok ? 1 : 0;
                         st.djcLandingArmed = false;
