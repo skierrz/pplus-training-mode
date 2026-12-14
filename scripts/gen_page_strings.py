@@ -868,9 +868,11 @@ def _emit_standard_tu(
     all_rows = [r for _, rows in page_specs for r in rows]
     pool.add(names_sym, _pack_strings([r.name for r in all_rows]))
 
+    extra2_page_vars = {"kScenarios", "kOlimar", "kRecording", "kRecordingSlots", "kFrameEditor", "kSlotOdds"}
     lines = [f"#ifdef {guard}"]
     for pvar, _ in page_specs:
-        lines.append(f"    extern Page {pvar} = {{NULL, NULL, 0, {{0, 0, 0}}}};")
+        if pvar not in extra2_page_vars:
+            lines.append(f"    extern Page {pvar} = {{NULL, NULL, 0, {{0, 0, 0}}}};")
     lines.append("")
     lines.append(f"    Option* {init_fn}(Option* buf)")
     lines.append("    {")
@@ -1340,7 +1342,6 @@ def _emit_slot_odds(
 
     lines = [
         "#ifdef TM_PAGE_GEN_SLOT_ODDS",
-        "    extern Page kSlotOdds = {NULL, NULL, 0, {0, 0, 0}};",
         "",
         "    Option* initSlotOddsPages(Option* buf)",
         "    {",

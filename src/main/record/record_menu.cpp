@@ -95,6 +95,9 @@ namespace record {
         return true;
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     void saveOrRestore()
     {
         if (positionsSaved())
@@ -215,6 +218,9 @@ namespace record {
         g_deletePosLabel[0] = '\0';
         deletePositions();
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     void deletePositions()
     {
@@ -314,6 +320,9 @@ namespace record {
         }
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     void hmnModeChanged()
     {
         modeChanged(kHmn);
@@ -466,6 +475,9 @@ namespace record {
         g_deleteSlotLabel[0] = '\0';
         deleteManagedSlot();
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     void deleteManagedSlot()
     {

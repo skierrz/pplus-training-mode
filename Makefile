@@ -155,9 +155,9 @@ MENU_BUDGET ?= 143360
 # are on. Mode-family Slot-2 modules co-locate after extra and unload strictly LIFO.
 EXTRA_BUDGET        ?= 335872
 EXTRA_REPLAY_BUDGET ?= 73728
-EXTRA_LAB_BUDGET    ?= 344064
+EXTRA_LAB_BUDGET    ?= 356352
 EXTRA_SCEN_BUDGET   ?= 335872
-EXTRA_DRILLS_BUDGET ?= 270336
+EXTRA_DRILLS_BUDGET ?= 278528
 EXTRA_CHAR_BUDGET   ?= 352256
 # Peak split-stream relocation tail buffer during OSLinkFixed (current peak is
 # ~35 KiB across Normal/PERF=1/TELEMETRY=0; 64 KiB cap catches any split-stream
@@ -189,8 +189,12 @@ EXTRA_REPLAY_MAIN_SRCS := src/main/game/replay_takeover.cpp
 EXTRA_REPLAY_CORE_SRCS := src/extra/brep_player.cpp src/extra/brep_tramp_install.cpp src/extra/replay_hud.cpp src/extra/replay_menu.cpp
 EXTRA2_SHARED_MAIN_SRCS := src/main/lab_menu_driver.cpp src/main/ui/settings_modal.cpp \
                            src/main/game/code_menu.cpp src/main/game/training_controller.cpp \
-                           src/main/game/training_damage.cpp src/main/game/overlays.cpp
-EXTRA2_LAB_MAIN_SRCS := src/main/record/hud.cpp src/main/savestate/snapshot_tms.cpp
+                           src/main/game/training_damage.cpp src/main/game/overlays.cpp \
+                           src/main/ui/pages/scenarios.cpp
+EXTRA2_LAB_MAIN_SRCS := src/main/record/hud.cpp src/main/savestate/snapshot_tms.cpp \
+                        src/main/ui/pages/recording.cpp src/main/ui/pages/olimar.cpp \
+                        src/main/ui/pages/slot_odds.cpp src/main/ui/pages/recording_slots.cpp \
+                        src/main/ui/pages/frame_editor.cpp
 EXTRA2_MAIN_SRCS := $(EXTRA2_SHARED_MAIN_SRCS) $(EXTRA2_LAB_MAIN_SRCS)
 MAIN_MOVED_SRCS :=
 MAIN_SRCS   := $(filter-out $(INFO_EXTRA_SRCS) $(EXTRA_REPLAY_MAIN_SRCS) $(EXTRA2_MAIN_SRCS),$(sort $(call rwildcard,src/main,*.cpp))) $(MAIN_MOVED_SRCS) \

@@ -593,17 +593,17 @@ namespace ui {
     {
         if (id == pages::P_OLIMAR)
         {
-            pages::olimarSyncFromSettings();
+            pages::syncLabPage(0u);
         }
         else if (id == pages::P_SLOT_ODDS)
         {
             if (state.depth > 0 && state.stack[state.depth - 1] == pages::P_RECORDING)
             {
-                pages::autoSelectSlotOddsSide();
+                pages::syncLabPage(1u);
             }
             else
             {
-                pages::syncSlotOddsSide();
+                pages::syncLabPage(2u);
             }
         }
         g_menuCore.rail = isRailStyle(def);

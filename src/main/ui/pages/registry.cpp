@@ -1,3 +1,4 @@
+#include "main/ui/pages/olimar.h"
 #include "main/ui/pages/page_strings.h"
 #include "main/ui/pages/pages.h"
 #ifdef __MWERKS__
@@ -26,6 +27,17 @@ namespace pages {
     static const char* s_pageStrBuf = NULL;
     static u32 s_pageStrLen = 0u;
     static Option* s_dynRows = NULL;
+    static Option* s_scenRows = NULL;
+    static Option* s_labRows = NULL;
+    static void (*s_labPageSync)(u32) = NULL;
+
+#pragma force_active on
+    extern Page kScenarios = {NULL, NULL, 0, {0, 0, 0}};
+    extern Page kOlimar = {NULL, NULL, 0, {0, 0, 0}};
+    extern Page kRecording = {NULL, NULL, 0, {0, 0, 0}};
+    extern Page kRecordingSlots = {NULL, NULL, 0, {0, 0, 0}};
+    extern Page kFrameEditor = {NULL, NULL, 0, {0, 0, 0}};
+    extern Page kSlotOdds = {NULL, NULL, 0, {0, 0, 0}};
 
     bool pageStringsReady()
     {
@@ -36,6 +48,21 @@ namespace pages {
     {
         static const char kEmpty[1] = {0};
         return (s_pageStrBuf != NULL && static_cast<u32>(offset) < s_pageStrLen) ? (s_pageStrBuf + offset) : kEmpty;
+    }
+
+    Option* extra2ScenRowsBase()
+    {
+        return s_scenRows;
+    }
+
+    Option* extra2LabRowsBase()
+    {
+        return s_labRows;
+    }
+
+    void setLabPageSync(void (*fn)(u32))
+    {
+        s_labPageSync = fn;
     }
 
     Option* fillPageRows(Page& page, Option* buf, int count, const RowSpec* specs, u16 namesOff,
@@ -77,6 +104,15 @@ namespace pages {
         page.count = static_cast<u8>(count);
         return buf + count;
     }
+#pragma force_active reset
+
+    void syncLabPage(u32 op)
+    {
+        if (s_labPageSync != NULL)
+        {
+            s_labPageSync(op);
+        }
+    }
 
     static bool bindAllPages()
     {
@@ -102,17 +138,15 @@ namespace pages {
         p = initOverlayPages(p);
         p = initInfoPages(p);
         p = initStageCastPage(p);
-        p = initScenariosPage(p);
+        s_scenRows = p;
+        p += kScenariosRowCount;
         p = initDisplayPages(p);
         p = initOsdMenuPage(p);
         p = initTechOptionsPage(p);
-        p = initRecordingPage(p);
         p = initGeneralPage(p);
         p = initControlsPage(p);
-        p = initFrameEditorPage(p);
-        p = initRecordingSlotsPage(p);
-        p = initSlotOddsPages(p);
-        p = initOlimarPage(p);
+        s_labRows = p;
+        p += kRecordingRowCount + kFrameEditorRowCount + kRecordingSlotsRowCount + kSlotOddsRowCount + kOlimarRowCount;
         if (p != s_dynRows + kDynRowTotal)
         {
             TM_LOG("pages: row slice mismatch (%d vs %d)\n", static_cast<int>(p - s_dynRows), kDynRowTotal);
@@ -152,12 +186,12 @@ namespace pages {
     {
         s_pageStrBuf = NULL;
         s_pageStrLen = 0u;
+        s_scenRows = NULL;
+        s_labRows = NULL;
+        s_labPageSync = NULL;
         detachCpuPages();
         detachStageCastPage();
-        detachRecordingPage();
         detachOsdMenuPage();
-        detachFrameEditorPage();
-        detachSlotOddsPage();
         game::freeNetworkSlot(reinterpret_cast<void**>(&s_dynRows));
         for (int i = 0; i < P_COUNT; i++)
         {
@@ -168,6 +202,22 @@ namespace pages {
                 pg->options = NULL;
                 pg->count = 0;
             }
+        }
+    }
+#else
+    void syncLabPage(u32 op)
+    {
+        if (op == 0u)
+        {
+            olimarSyncFromSettings();
+        }
+        else if (op == 1u)
+        {
+            autoSelectSlotOddsSide();
+        }
+        else if (op == 2u)
+        {
+            syncSlotOddsSide();
         }
     }
 #endif

@@ -593,6 +593,9 @@ namespace pages {
     static const char* const s_poolCatPtrs[3] = {s_poolCatBuf[0], s_poolCatBuf[1], s_poolCatBuf[2]};
     static u8 s_pendingPoolCat = 0xFFu;
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     void primePoolCategory(u8 cat)
     {
         s_pendingPoolCat = cat;
@@ -605,6 +608,9 @@ namespace pages {
             s_pendingPoolCat = 0xFFu;
         }
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     static int activePoolCat()
     {

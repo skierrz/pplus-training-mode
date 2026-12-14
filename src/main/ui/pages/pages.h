@@ -106,8 +106,12 @@ namespace pages {
     void clearCounterPoolConfirm();
     void syncSlotOddsSide();
     void autoSelectSlotOddsSide();
+    void syncLabPage(u32 op);
 
 #ifdef __MWERKS__
+    Option* extra2ScenRowsBase();
+    Option* extra2LabRowsBase();
+    void setLabPageSync(void (*fn)(u32));
     struct RowSpec {
         u8 kind;
         u8 flags;

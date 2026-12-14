@@ -162,7 +162,7 @@ namespace lab {
         int shown = ui::currentPage(net.menu);
         if (shown == ui::pages::P_OLIMAR)
         {
-            ui::pages::olimarSyncFromSettings();
+            ui::pages::syncLabPage(0u);
         }
         TM_LOG("lab: menu opened by port %d (%s) on page %d (%s) row %d, depth %d, main row %d, rail %d\n", port + 1,
                start ? "Start" : "Z in pause", shown, ui::labMenu().pages[shown]->title, net.menu.cursor[shown],

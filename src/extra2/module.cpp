@@ -113,6 +113,8 @@
 #include "main/services.h"
 #include "main/settings.h"
 #include "main/ui/hud_layout.h"
+#include "main/ui/pages/olimar.h"
+#include "main/ui/pages/pages.h"
 #include "main/ui/pages/scenarios.h"
 #include "main/ui/settings_modal.h"
 #include "shared/game/scene.h"
@@ -865,6 +867,30 @@ namespace extra2 {
 
     static void detach();
 
+#if TM_E2_HAS_LAB
+    static void onLabPageSync(u32 op)
+    {
+        if (op == 0u)
+        {
+            ui::pages::olimarSyncFromSettings();
+        }
+        else if (op == 1u)
+        {
+            ui::pages::autoSelectSlotOddsSide();
+        }
+        else if (op == 2u)
+        {
+            ui::pages::syncSlotOddsSide();
+        }
+    }
+#endif
+
+    static void clearPageRows(ui::Page& pg)
+    {
+        pg.options = NULL;
+        pg.count = 0;
+    }
+
     static bool attach(iface::Interface* iface)
     {
         if (iface->version != iface::kVersion || main::kModule.magic != iface::kModuleMagic
@@ -873,6 +899,23 @@ namespace extra2 {
             return false;
         }
         menuDescBindBacking(reinterpret_cast<u8*>(s_menuDescBacking), static_cast<u32>(sizeof(s_menuDescBacking)));
+        if (ui::Option* scenBuf = ui::pages::extra2ScenRowsBase())
+        {
+            ui::pages::initScenariosPage(scenBuf);
+        }
+#if TM_E2_HAS_LAB
+        if (ui::Option* labBuf = ui::pages::extra2LabRowsBase())
+        {
+            ui::Option* p = labBuf;
+            p = ui::pages::initRecordingPage(p);
+            p = ui::pages::initFrameEditorPage(p);
+            p = ui::pages::initRecordingSlotsPage(p);
+            p = ui::pages::initSlotOddsPages(p);
+            p = ui::pages::initOlimarPage(p);
+            (void)p;
+            ui::pages::setLabPageSync(onLabPageSync);
+        }
+#endif
         game::overlaysAttach();
         comboLabAttach();
         techTrackerAttach();
@@ -962,6 +1005,18 @@ namespace extra2 {
         stageOptionsDetach();
         comboLabDetach();
         game::overlaysDetach();
+#if TM_E2_HAS_LAB
+        ui::pages::setLabPageSync(NULL);
+        ui::pages::detachRecordingPage();
+        ui::pages::detachFrameEditorPage();
+        ui::pages::detachSlotOddsPage();
+        clearPageRows(ui::pages::kRecording);
+        clearPageRows(ui::pages::kFrameEditor);
+        clearPageRows(ui::pages::kRecordingSlots);
+        clearPageRows(ui::pages::kSlotOdds);
+        clearPageRows(ui::pages::kOlimar);
+#endif
+        clearPageRows(ui::pages::kScenarios);
         menuDescUnbindBacking();
         TM_LOG(TM_E2_TAG ": detaching\n");
     }

@@ -381,6 +381,9 @@ namespace main {
             TM_ADEF(kAreaCpu, cpu.options.autoLCancel, 1),
             TM_ADEF(kAreaRecording, recording.hmnSlot, 1),
             TM_ADEF(kAreaRecording, recording.cpuSlot, 1),
+            TM_ADEF(kAreaRecording, recording.cpuCounter, 1),
+            TM_ADEF(kAreaRecording, recording.startOnFirstInput, 1),
+            TM_ADEF(kAreaComboTrainer, comboTrainer.resetDelay, kComboDelay30),
         };
 #undef TM_ADEF
         u8* raw = reinterpret_cast<u8*>(&s);

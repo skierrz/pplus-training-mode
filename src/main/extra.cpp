@@ -213,8 +213,14 @@ namespace main {
         }
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     bool extraAlterRow() { return callBool(offsetof(ExtraHooks, alterRow)); }
     void extraAlterEdited() { callVoid(offsetof(ExtraHooks, alterEdited)); }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
     bool extraLoaded() { return s_hooks != NULL; }
     bool extraHasLedgeHud() { return s_hooks != NULL && s_hooks->ledgeHud != NULL; }
     bool extraHasSettingsModal() { return s_hooks != NULL && s_hooks->settingsModal != NULL; }
@@ -380,8 +386,14 @@ namespace main {
     }
 
     void extraAdaptiveReset() { callVoid(offsetof(ExtraHooks, adaptiveReset)); }
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     void extraScenarioChanged() { extraScenarioCall(kScenarioChanged); }
     void extraScenarioResetNow() { extraScenarioCall(kScenarioResetNow); }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     bool extraScenarioCpuStep(const cpu::Owner& who, const cpu::View& v, Fighter* f, cpu::Frame& out, u32 lastButtons)
     {
@@ -592,8 +604,14 @@ namespace main {
 #endif
 
     void extraRecordingUpdate() { callRecordingFile(0u); }
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     void extraExportRecording() { callRecordingFile(1u); }
     bool extraExportAvailable() { return callRecordingFile(2u) != 0u; }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     void extraScriptClaim(const cpu::Owner& who) { callBackend(5u, 0u, &who); }
     u32 extraFighterSwapGrid(u32 op, const MenuPad* pad) { return callBackend(16u, op, pad); }
