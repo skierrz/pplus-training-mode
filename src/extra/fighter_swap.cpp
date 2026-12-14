@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <ft/ft_manager.h>
 #include <gm/gm_global.h>
+#include <so/posture/so_posture_module_impl.h>
 #include <sr/sr_common.h>
 #include <string.h>
 
@@ -16,6 +17,7 @@
 #include "extra/menu_descriptions.h"
 #include "extra/mini_css_core.h"
 #include "extra/net_alloc.h"
+#include "extra/stage_geom.h"
 #include "extra/ui_assets.h"
 #include "main/cpu/driver.h"
 #include "main/cpu/options.h"
@@ -106,7 +108,11 @@ namespace extra {
         struct PendingSlot {
             bool active;
             bool hadSel;
+            bool hasPrePos;
             int oldEntryId;
+            float preX;
+            float preY;
+            float preLr;
             u8 wantKind;
             u8 wantColorFile;
             u8 oldKind;
@@ -636,8 +642,11 @@ namespace extra {
                 net.debug.inProgress = 0;
                 net.debug.completedCount++;
 #endif
+                PendingSlot donePending[game::kMaxFighters];
+                memcpy(donePending, net.pending, sizeof(donePending));
                 memset(net.pending, 0, sizeof(net.pending));
                 TM_LOG("swap: complete after %u frames\n", net.waitFrames);
+                bool hadScenario = net.hadActiveScenario;
                 if (net.hadActiveScenario)
                 {
                     net.hadActiveScenario = false;
@@ -651,6 +660,8 @@ namespace extra {
                 bool didP1 = net.p1Swapped;
                 net.p1Swapped = false;
                 extra2SwapOp(kE2PostSwapDone, didP1 ? &net : NULL, NULL);
+                bool generalLabSwap = !hadScenario && !drillActive() && !extra2BreakTargetsActive()
+                                      && extra2DrillHudActiveId() == 0;
 #else
                 if (net.p1Swapped)
                 {
@@ -662,7 +673,23 @@ namespace extra {
                 {
                     drillPracticeReset();
                 }
+                bool generalLabSwap = !hadScenario && !drillActive() && !breakTargetsActive()
+                                      && drillHudActiveId() == 0;
 #endif
+                if (generalLabSwap)
+                {
+                    game::FighterRef refs[game::kMaxFighters];
+                    int n = game::listFighters(refs, game::kMaxFighters);
+                    for (int i = 0; i < n; i++)
+                    {
+                        int p = refs[i].playerNo;
+                        if (p >= 0 && p < game::kMaxFighters && donePending[p].active && donePending[p].hasPrePos)
+                        {
+                            warpGroundClean(refs[i], donePending[p].preX, donePending[p].preY, game::damage(refs[i]),
+                                            donePending[p].preLr, true);
+                        }
+                    }
+                }
             }
         }
         else
@@ -871,6 +898,26 @@ namespace extra {
 
             // ---- 2. Write gmPlayerInitData / gmSelCharData for every changed player ----
             memset(net.pending, 0, sizeof(net.pending));
+            game::FighterRef preRefs[game::kMaxFighters];
+            int preCount = game::listFighters(preRefs, game::kMaxFighters);
+            for (int i = 0; i < preCount; i++)
+            {
+                int p = preRefs[i].playerNo;
+                if (p < 0 || p >= game::kMaxFighters || !wantChange[p])
+                {
+                    continue;
+                }
+                const soModuleEnumeration* pm = game::fighterModules(preRefs[i].fighter);
+                if (pm != NULL && game::isRam(pm->m_postureModule)
+                    && !game::outOfPlay(game::fighterStatus(pm), false))
+                {
+                    Vec3f curPos = pm->m_postureModule->getPos();
+                    s_pending[p].hasPrePos = true;
+                    s_pending[p].preX = curPos.m_x;
+                    s_pending[p].preY = curPos.m_y;
+                    s_pending[p].preLr = fighterFacing(pm);
+                }
+            }
             u8 allowMask = 0u;
             for (int p = 0; p < game::kMaxFighters; p++)
             {

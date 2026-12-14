@@ -7,6 +7,7 @@
 #include <so/collision/so_collision_hit_module_impl.h>
 #include <so/controller/so_controller_module_impl.h>
 #include <so/damage/so_damage_module_impl.h>
+#include <so/effect/so_effect_module_impl.h>
 #include <so/ground/so_ground_module_impl.h>
 #include <so/ground/so_ground_shape_impl.h>
 #include <so/kinetic/so_kinetic_module_impl.h>
@@ -561,8 +562,18 @@ namespace extra {
         if (game::isRam(m->m_workManageModule))
         {
             m->m_workManageModule->setInt(0, kHitstunLaBasic);
+            if (game::fighterStatus(m) == game::kStatusRebirth)
+            {
+                enum { kLaBitRebirthNoInv = 0x12000023, kRaBasicRebirthEf = 0x20000003 };
+                int handle = m->m_workManageModule->getInt(kRaBasicRebirthEf);
+                if (handle != 0 && game::isRam(m->m_effectModule))
+                {
+                    m->m_effectModule->kill(handle, true, true);
+                    m->m_workManageModule->setInt(0, kRaBasicRebirthEf);
+                }
+                m->m_workManageModule->onFlag(kLaBitRebirthNoInv);
+            }
         }
-        clearWarpIntangSingle(f);
 
         float useLr = lr != 0.0f ? lr : fighterFacing(m);
         soGroundModule* gm = game::isRam(m->m_groundModule) ? m->m_groundModule : NULL;
@@ -602,6 +613,18 @@ namespace extra {
         if (game::isRam(m->m_statusModule) && game::isRam(f->m_moduleAccesser))
         {
             m->m_statusModule->changeStatusForce(effStatus, f->m_moduleAccesser);
+        }
+        // Clear global XLU/invincibility AFTER changeStatusForce so leaving
+        // Rebirth/Entry cannot leak respawn invulnerability frames.
+        clearWarpIntangSingle(f);
+        if (game::isRam(m->m_workManageModule))
+        {
+            enum { kLaBitRebirthNoInv = 0x12000023 };
+            m->m_workManageModule->offFlag(kLaBitRebirthNoInv);
+        }
+        if (game::isRam(m->m_cameraModule))
+        {
+            m->m_cameraModule->setWhole(true);
         }
         if (gm != NULL)
         {
