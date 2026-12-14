@@ -406,7 +406,7 @@ namespace extra {
         static const char* const kDjLabels[3] = {"Available", "Spent", "Random"};
         static const char* const kAutoResetLabels[2] = {"Off", "On"};
         static const char* const kDepthLabels[4] = {"Mid", "Deep", "Corner", "Random"};
-        static const char* const kPktZoneLabels[5] = {"High", "Mid", "Low Corner", "Wall Bonk", "Random"};
+        static const char* const kPktZoneLabels[5] = {"High", "Mid", "Low Corner", "Steep Low", "Random"};
         static const char* const kPktPctLabels[3] = {"0%", "60%", "100%"};
         static const char* const kSnakePctLabels[3] = {"0%", "40%", "80%"};
         static const char* const kBombPctLabels[5] = {"0%", "35%", "70%", "105%", "Random"};
@@ -590,7 +590,7 @@ namespace extra {
             {5, 1, 1, 0, "Auto-Reset", kAutoResetLabels, "Warp to a new offstage spot after recovering or KO"}
         };
         static const CharRowSpec kRowsPkt2[] = {
-            {0, 4, kPktZoneMid, 0, "Spawn Zone", kPktZoneLabels, "Offstage pocket including under-stage wall-bonk setups"},
+            {0, 4, kPktZoneMid, 0, "Spawn Zone", kPktZoneLabels, "Offstage pocket including steep below-ledge setups"},
             {1, 2, kCharDjNo, 0, "Double Jump", kDjLabels, "Whether Ness or Lucas starts with a double jump"},
             {2, 2, kCharSideRandom, 0, "Side", kSideLabels, "Which side of the stage each recovery starts on"},
             {3, 2, kPktPct0, 0, "Start %", kPktPctLabels, "Starting percent for recovery reps"},
@@ -1224,24 +1224,32 @@ namespace extra {
             if (math::isFinitef(spd.m_y)) outVy = spd.m_y;
         }
 
-        // Reads Brawl/P+ Control (id2) kinetic velocity directly for G&W Bucket Brake (0x119
-        // multiplies id2 Control vx by 0.60x while leaving id4 Damage velocity intact).
-        static void readControlSpeed(const soModuleEnumeration* m, float& outVx, float& outVy)
+        // Reads a specific Brawl kinetic energy slot (id 2 = Control, id 3 = Stop/PKT2).
+        static void readKineticSlotSpeed(const soModuleEnumeration* m, int slotId, float& outVx, float& outVy)
         {
             readSumSpeed(m, outVx, outVy);
 #ifdef __MWERKS__
-            if (m != NULL && game::isRam(m->m_kineticModule) && m->m_kineticModule->isContain(2))
+            if (m != NULL && game::isRam(m->m_kineticModule) && m->m_kineticModule->isContain(slotId))
             {
-                soKineticEnergy* e = m->m_kineticModule->getEnergy(2);
+                soKineticEnergy* e = m->m_kineticModule->getEnergy(slotId);
                 u32 ea = reinterpret_cast<u32>(e);
                 if (game::isRamSpan(ea + kEnergySpeedOff, 8u))
                 {
                     const float* spd = reinterpret_cast<const float*>(ea + kEnergySpeedOff);
-                    if (math::isFinitef(spd[0])) outVx = spd[0];
-                    if (math::isFinitef(spd[1])) outVy = spd[1];
+                    if (math::isFinitef(spd[0]) && math::isFinitef(spd[1])
+                        && (spd[0] * spd[0] + spd[1] * spd[1]) > 0.04f)
+                    {
+                        outVx = spd[0];
+                        outVy = spd[1];
+                    }
                 }
             }
 #endif
+        }
+
+        static void readControlSpeed(const soModuleEnumeration* m, float& outVx, float& outVy)
+        {
+            readKineticSlotSpeed(m, 2, outVx, outVy);
         }
 
         static u32 activeAttempts(const CharTrainingNet& net)
@@ -1862,7 +1870,15 @@ namespace extra {
             in.manualReset = net.manualResetPending;
             in.x = net.hmnState.x;
             in.y = net.hmnState.y;
-            readSumSpeed(hm, in.vx, in.vy);
+            if (in.status == kPktStRocket)
+            {
+                // Verified FT_NESS.REL 0x11f5c / FT_LUCAS.REL 0x11588: energy[3] holds exact 0x11C launch velocity.
+                readKineticSlotSpeed(hm, 3, in.vx, in.vy);
+            }
+            else
+            {
+                readSumSpeed(hm, in.vx, in.vy);
+            }
 #ifdef __MWERKS__
             float px = 0.0f, py = 0.0f;
             if (readArticlePos(hm, kPktArticleId, px, py))
@@ -3289,7 +3305,15 @@ namespace extra {
             in.manualReset = net.manualResetPending;
             in.x = net.hmnState.x;
             in.y = net.hmnState.y;
-            readSumSpeed(hm, in.vx, in.vy);
+            if (in.status == kPktStRocket)
+            {
+                // Verified FT_NESS.REL 0x11f5c / FT_LUCAS.REL 0x11588: energy[3] holds exact 0x11C launch velocity.
+                readKineticSlotSpeed(hm, 3, in.vx, in.vy);
+            }
+            else
+            {
+                readSumSpeed(hm, in.vx, in.vy);
+            }
             if (hm != NULL && game::isRam(hm->m_workManageModule))
             {
                 in.raBasic0 = hm->m_workManageModule->getInt(kSpacieVarPhase);

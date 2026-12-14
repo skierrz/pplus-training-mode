@@ -71,9 +71,12 @@ namespace extra {
         u8 colKind;
         u8 tickCount;
         u8 hasLip;
+        u8 arcCount; // 0 = straight line (ox,oy)->(ex,ey); >=2 = curved polyline arcX/Y[0..arcCount-1]
         float ox, oy, ex, ey, endR;
         float tickFrac[4];
         float lipX0, lipX1, lipY;
+        float arcX[9];
+        float arcY[9];
     };
 
     struct TechReachGuide {
@@ -217,7 +220,7 @@ namespace extra {
         memset(&s, 0, sizeof(s));
         s.lastFtKind = -1;
         s.lastStatus = -1;
-        s.ivyTethersLeft = 2u;
+        s.ivyTethersLeft = 3u;
         wolfFlashResetSlot(s.wolf);
     }
 
@@ -555,8 +558,8 @@ namespace extra {
 
         if (ft == kFtEvalIvysaur)
         {
-            int used = in.workInt0 < 0 ? 0 : (in.workInt0 > 2 ? 2 : in.workInt0);
-            s.ivyTethersLeft = static_cast<u8>(2 - used);
+            int used = in.workInt0 < 0 ? 0 : (in.workInt0 > 3 ? 3 : in.workInt0);
+            s.ivyTethersLeft = static_cast<u8>(3 - used);
         }
         if (ft == kFtEvalKnuckles || ft == kFtEvalSamus)
         {
@@ -623,12 +626,51 @@ namespace extra {
         {
             if (st == kFteStPsiPktHold && in.hasArticle)
             {
-                float dx = chestX - in.artX, dy = chestY - in.artY;
+                // Verified P+ 3.2.1b FT_NESS.REL 0x11950 / FT_LUCAS.REL 0x10F7C launch center (pos.y + 5.0f)
+                // and exact 0x11C thrust + decel + gravity curve.
+                const float origX = in.x;
+                const float origY = in.y + 5.0f;
+                float dx = origX - in.artX, dy = origY - in.artY;
                 float d2 = dx * dx + dy * dy;
                 if (d2 > 0.25f)
                 {
-                    float inv = kFtoPkt2RayLen / wolfSqrtf(d2);
-                    ftoSetRay(out.ray, chestX, chestY, chestX + dx * inv, chestY + dy * inv, 3.8f, kFtoColGood);
+                    const float inv = 1.0f / wolfSqrtf(d2);
+                    const float ux = dx * inv;
+                    const float uy = dy * inv;
+                    const bool isLucas = (ft == kFtEvalLucas);
+                    const float v0 = isLucas ? 3.70f : 4.10f;
+                    const float decel = isLucas ? 0.080f : 0.072f;
+                    const float grav = isLucas ? 0.125f : 0.090f;
+                    const float maxFall = isLucas ? 2.30f : 1.83f;
+                    const int gravStartF = isLucas ? 12 : 7;
+                    const int maxF = isLucas ? 39 : 42;
+                    float px = origX, py = origY, gVy = 0.0f;
+                    out.ray.arcX[0] = px;
+                    out.ray.arcY[0] = py;
+                    u8 pts = 1u;
+                    for (int f = 0; f < maxF; f++)
+                    {
+                        float spd = v0 - decel * static_cast<float>(f);
+                        if (spd < 0.0f) spd = 0.0f;
+                        if (f >= gravStartF)
+                        {
+                            gVy += grav;
+                            if (gVy > maxFall) gVy = maxFall;
+                        }
+                        px += ux * spd;
+                        py += uy * spd - gVy;
+                        if (pts < 8u && ((f + 1) * 8) >= (static_cast<int>(pts) * maxF))
+                        {
+                            out.ray.arcX[pts] = px;
+                            out.ray.arcY[pts] = py;
+                            pts++;
+                        }
+                    }
+                    out.ray.arcX[pts] = px;
+                    out.ray.arcY[pts] = py;
+                    pts++;
+                    ftoSetRay(out.ray, origX, origY, px, py, 3.8f, kFtoColGood);
+                    out.ray.arcCount = pts;
                 }
             }
             if (ft == kFtEvalLucas && (st == game::kStatusAirLasso || st == game::kStatusAirLassoHang || (in.offstage && in.airborne)))
@@ -693,7 +735,7 @@ namespace extra {
             // FitPokeFushigisou.pac ledgegrab[2] @0x17980: x=-10, y=-15, w=60, h=65 -> X[-10..+50], Y[-15..+50].
             u8 col = s.ivyTethersLeft > 0u ? kFtoColGood : kFtoColBad;
             ftoSetBox(out.reach, in.x - in.lrSign * 10.0f, in.x + in.lrSign * 50.0f, in.y - 15.0f, in.y + 50.0f, col);
-            ftoSetPips(out.crown, 2u, static_cast<int>(s.ivyTethersLeft), col);
+            ftoSetPips(out.crown, 3u, static_cast<int>(s.ivyTethersLeft), col);
         }
         else if ((ft == kFtEvalLink || ft == kFtEvalToonLink) && in.hasArticle)
         {
