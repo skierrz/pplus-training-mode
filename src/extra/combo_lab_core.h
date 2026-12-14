@@ -374,13 +374,9 @@ namespace extra {
             }
             else if (cfg.fixPosition && !cfg.recoveryTrainer && st.comboPhase != kCrIdle)
             {
-                if (in.status == 0xBD)
-                {
-                    if (st.koResetTimer == 0) st.koResetTimer = kComboKoResetFrames;
-                    if (st.koResetTimer > 1) st.koResetTimer--;
-                    else emitComboWarp(cfg, st, act, false, in.hasQuickSavestate);
-                }
-                else if (in.status == 0xBE)
+                // Never warp out of Dead (0xBD) or Standby (0x10B): wait for Brawl's KO
+                // sequence to finish into Rebirth (0xBE) before warping cleanly to anchors.
+                if (in.status == 0xBE)
                 {
                     emitComboWarp(cfg, st, act, false, in.hasQuickSavestate);
                 }

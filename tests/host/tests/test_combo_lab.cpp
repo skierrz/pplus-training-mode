@@ -774,7 +774,8 @@ TEST(combo_lab, pplus_escape_triggered_combo_lab_pauses_extensions_offstage_and_
     CHECK(act.doWarp);
     CHECK_EQ(2u, st.resetCount);
 
-    // KO (0xBD Dead, outOfPlay=true) holds a brief 15f celebratory beat, then resets cleanly.
+    // KO (0xBD Dead / 0x10B Standby, outOfPlay=true) defers warp until Rebirth (0xBE)
+    // so Brawl's KO coroutine finishes cleanly and never strands CPU on angel platform.
     in = baseInput();
     in.status = 0x45;
     in.hitstun = 10;
@@ -782,11 +783,15 @@ TEST(combo_lab, pplus_escape_triggered_combo_lab_pauses_extensions_offstage_and_
     in.status = 0xBD;
     in.hitstun = 0;
     in.outOfPlay = true;
-    for (int f = 0; f < kComboKoResetFrames - 1; f++)
+    for (int f = 0; f < kComboKoResetFrames + 10; f++)
     {
         stepComboTrainer(cfg, in, st, act);
         CHECK(!act.doWarp);
     }
+    in.status = 0x10B; // Standby
+    stepComboTrainer(cfg, in, st, act);
+    CHECK(!act.doWarp);
+    in.status = 0xBE; // Rebirth -> fires warp immediately on frame 1
     stepComboTrainer(cfg, in, st, act);
     CHECK(act.doWarp);
     CHECK_EQ(3u, st.resetCount);

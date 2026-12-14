@@ -1078,6 +1078,12 @@ namespace extra {
         }
         if (net->tcdOut.requestLaunch != 0u && net->tcdLaunchApplied == 0u)
         {
+            if (!tcdCanWarp)
+            {
+                net->tcdState.phase = kTcdReset;
+                net->tcdState.phaseTimer = 0u;
+                return;
+            }
             // Authentic P+ knockdown launch: DamageFly with brief downward hitstun
             // so pressing L/R before floor contact buffers a real 20f P+ Tech
             // instead of accidentally airdodging out of 0-hitstun DamageFall.
@@ -1640,7 +1646,8 @@ namespace extra {
                              || cfg.slideOffPreset != s_state.lastCfg.slideOffPreset
                              || cfg.ccPreset != s_state.lastCfg.ccPreset;
         bool needPlatforms =
-            (pMask & ((1u << kScenarioShieldDrop) | (1u << kScenarioSlideOff) | (1u << kScenarioTechchase))) != 0;
+            (pMask & ((1u << kScenarioShieldDrop) | (1u << kScenarioSlideOff) | (1u << kScenarioTechchase))) != 0
+            || (s_state.activePreset == kScenarioEdgeguard && s_state.egCustomHmn.valid);
         liveGeometry(in.geom, needFreshGeom, needPlatforms);
 
         // Stir RNG with live frame counter so random choices vary cleanly across warps.
@@ -1986,7 +1993,9 @@ namespace extra {
         setSlideNoPass(net, cm, wantNoPass);
 
         const ScenarioSpawns& sp = act.spawns;
-        float hmnDmg = act.useExplicitHmnDmg ? act.hmnDmg : i2f(s.general.playerPercent);
+        const bool ccKeepLiveDmg =
+            (s_state.activePreset == kScenarioCrouchCancel && cfg.ccPercent == kCcPctCurrent && !act.useExplicitHmnDmg);
+        float hmnDmg = act.useExplicitHmnDmg ? act.hmnDmg : (ccKeepLiveDmg ? -1.0f : i2f(s.general.playerPercent));
         float cpuDmg = act.useExplicitCpuDmg ? act.cpuDmg : i2f(s.cpu.percent);
         if (act.warpHmn || act.warpCpu)
         {
@@ -2391,13 +2400,19 @@ namespace extra {
             bool haveHmn = false, haveCpu = false;
             if (findHmnAndCpu(refs, n, hmnRef, cpuRef, haveHmn, haveCpu) && haveHmn)
             {
-                // Always reset HMN cleanly on BOTH KO and fail/CPU recovery so HMN is never
-                // stranded offstage, honoring saved ledge-relative spot and Random Spacing.
-                float hx = 0.0f, hy = 0.0f, hlr = 1.0f;
-                resolveEdgeguardHmnSpawn(geom, st.resolvedSide, cfg.variance, &st.egCustomHmn, rng, hx, hy, hlr);
-                float hmnDmg = i2f(main::settings().general.playerPercent);
-                warpGroundClean(hmnRef, hx, hy, hmnDmg, hlr);
-                st.lastCorrectWritten[0] = kCorrectGroundCliffStop;
+                game::FighterState hmnFs;
+                if (!game::readState(hmnRef, hmnFs)
+                    || (hmnFs.status != game::kStatusDead && hmnFs.status != game::kStatusStandby))
+                {
+                    // Always reset HMN cleanly on BOTH KO and fail/CPU recovery so HMN is never
+                    // stranded offstage, honoring saved ledge-relative spot and Random Spacing.
+                    float hx = 0.0f, hy = 0.0f, hlr = 1.0f;
+                    resolveEdgeguardHmnSpawn(geom, st.resolvedSide, cfg.variance, &st.egCustomHmn, rng, hx, hy, hlr);
+                    float hmnDmg = i2f(main::settings().general.playerPercent);
+                    bool hmnOnPlat = !geom.floor.valid || hy > geom.floor.centerY + 2.0f;
+                    warpGroundClean(hmnRef, hx, hy, hmnDmg, hlr, false, -1, hmnOnPlat);
+                    st.lastCorrectWritten[0] = kCorrectGroundCliffStop;
+                }
             }
         }
         return spawned;
@@ -2412,9 +2427,20 @@ namespace extra {
         }
         ScenarioConfig cfg;
         readMenuConfigInto(cfg);
-        if (cfg.side != kScenarioSideAlternate && cfg.side != kScenarioSideRandom
-            && cfg.variance == kScenarioVarOff && cfg.randomPercent == kScenarioVarOff)
+        const bool moveAnchors =
+            (cfg.side == kScenarioSideAlternate || cfg.side == kScenarioSideRandom || cfg.variance != kScenarioVarOff);
+        if (!moveAnchors && cfg.randomPercent == kScenarioVarOff)
         {
+            return false;
+        }
+        if (cfg.randomPercent != kScenarioVarOff)
+        {
+            float baseDmg = cpuDmg >= 0.0f ? cpuDmg : i2f(main::settings().cpu.percent);
+            cpuDmg = applyScenarioPercentVariance(cfg.randomPercent, baseDmg, rng);
+        }
+        if (!moveAnchors)
+        {
+            // Preserve custom Place CPU anchors when only Random % is active.
             return false;
         }
         ScenarioState& st = s_net->state;
@@ -2432,11 +2458,6 @@ namespace extra {
         hmnY = sp.hmnY;
         cpuX = sp.cpuX;
         cpuY = sp.cpuY;
-        if (cfg.randomPercent != kScenarioVarOff)
-        {
-            float baseDmg = cpuDmg >= 0.0f ? cpuDmg : i2f(main::settings().cpu.percent);
-            cpuDmg = applyScenarioPercentVariance(cfg.randomPercent, baseDmg, rng);
-        }
         return true;
     }
 }

@@ -167,7 +167,7 @@ TEST(lab_aids, techchase_def_full_fsm_and_escape_grades)
     in.stageReady = 1u;
     techchaseDefStep(st, cfg, in, out);
     CHECK_EQ(kTcdStage, out.phase);
-    CHECK_EQ(1u, out.requestReset);
+    CHECK_EQ(0u, out.requestReset); // single-pulse reset fired on Result -> Reset entry above
     // Panel B remains frozen across Reset -> Stage.
     CHECK(techchaseDefPanelFrozen(st));
     CHECK_STR("Escaped (Clean)", st.panel.rows[0].value);

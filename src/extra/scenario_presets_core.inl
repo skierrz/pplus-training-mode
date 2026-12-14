@@ -1105,17 +1105,13 @@ namespace extra {
 
     void reapplyActiveScenarioOverrides(const ScenarioState& st, const ScenarioConfig& rawCfg, main::Settings& s)
     {
-        if (st.activePreset == kScenarioOff)
+        if (st.activePreset == kScenarioOff || st.activePreset == kScenarioComboLab)
         {
             return;
         }
         ScenarioConfig cfg;
         sanitizeScenarioConfigInto(rawCfg, cfg);
         cfg.preset = st.activePreset;
-        if (st.snapshotActive)
-        {
-            copySnapshotTo(st, s);
-        }
         applyPresetOverrides(cfg, s);
     }
 
@@ -1164,16 +1160,25 @@ namespace extra {
                     s.comboTrainer.fixPosition = cfg.autoReset != 0 ? 1 : 0;
                 }
             }
+            bool roleOrPresetModeChanged =
+                (cfg.preset == kScenarioShieldPressure && cfg.shieldRole != prev.shieldRole)
+                || (cfg.preset == kScenarioEdgeguard && cfg.edgeguardRole != prev.edgeguardRole)
+                || (cfg.preset == kScenarioTechchase && cfg.techchaseRole != prev.techchaseRole)
+                || (cfg.preset == kScenarioMultiHitSdi && cfg.sdiPreset != prev.sdiPreset)
+                || (cfg.preset == kScenarioSlideOff && cfg.slideOffPreset != prev.slideOffPreset)
+                || (cfg.preset == kScenarioCrouchCancel && (cfg.ccPreset != prev.ccPreset || cfg.ccPercent != prev.ccPercent))
+                || (cfg.preset == kScenarioGrabDefense && (cfg.grabAction != prev.grabAction || cfg.grabPctMode != prev.grabPctMode));
             bool needReapply =
-                (extChanged && cfg.preset != kScenarioComboLab)
-                || (cfg.preset == kScenarioShieldPressure && (cfg.oosAction != prev.oosAction || cfg.shieldRole != prev.shieldRole))
+                roleOrPresetModeChanged
+                || (cfg.preset == kScenarioShieldPressure && cfg.oosAction != prev.oosAction)
                 || (cfg.preset == kScenarioTechchase && techOptsChanged)
                 || (cfg.preset == kScenarioShieldDrop && cfg.shieldDropAttack != prev.shieldDropAttack)
-                || (cfg.preset == kScenarioEdgeguard && (edgeMixupChanged || edgeAutoChanged))
-                || (cfg.preset == kScenarioGrabDefense && (cfg.grabAction != prev.grabAction || cfg.grabPctMode != prev.grabPctMode));
+                || (cfg.preset == kScenarioEdgeguard && (edgeMixupChanged || edgeAutoChanged));
             if (needReapply)
             {
-                if (st.snapshotActive) copySnapshotTo(st, s);
+                // Restore snapshot only on major role/preset transitions so toggling Random %,
+                // Auto-Reset, or sub-knobs never wipes user-edited percents, Ledge Option, or Mixup Weights.
+                if (roleOrPresetModeChanged && st.snapshotActive) copySnapshotTo(st, s);
                 applyPresetOverrides(cfg, s);
             }
             if (extChanged || (cfg.preset == kScenarioShieldPressure && cfg.shieldRole != prev.shieldRole)
