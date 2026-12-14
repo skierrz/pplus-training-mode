@@ -829,3 +829,27 @@ TEST(brep_and_bin, fill_missing_setup_from_key_alts_pad_index_and_wii_hash)
     brep::fillMissingSetupFromKey(sk, trunc);
     CHECK_EQ(0u, static_cast<u32>(trunc.players[0].present));
 }
+
+TEST(brep_and_bin, pad_to_record_input_honors_custom_gc_layout)
+{
+    // Custom layout: L=Jump(0x02), R=Shield(0x03), Z=Jump(0x02), X=Grab(0x04), C-Stick=Tilt(0x0C).
+    u8 layout[12] = {0x02u, 0x03u, 0x02u, 0x0Au, 0x0Bu, 0x0Cu, 0x00u, 0x01u, 0x0Cu, 0x02u, 0x04u, 0x80u};
+    u8 pad[brep::kPadBytes];
+    memset(pad, 0, sizeof(pad));
+    // Press L (0x0040) + X (0x0400) with analog L=150 and C-Stick right (cx=+60).
+    pad[2] = 0x04u;
+    pad[3] = 0x40u;
+    pad[0x32] = 60u;
+    pad[0x34] = 150u;
+    bool prevC = false;
+    float prevL = 0.0f, prevR = 0.0f;
+    brep::BrepRecordInput bi;
+    brep::brepPadToRecordInput(pad, prevC, prevL, prevR, bi, layout);
+    // L -> Jump (0x0004), X -> Grab (0x0009), C-Stick Tilt -> Attack (0x0001), no C-Smash 0x0100.
+    CHECK((bi.buttons & 0x0004u) != 0u);
+    CHECK((bi.buttons & 0x0009u) == 0x0009u);
+    CHECK((bi.buttons & 0x0100u) == 0u);
+    // L was remapped away from Shield -> analog L shield float must stay 0.0f.
+    CHECK(bi.l == 0.0f);
+    CHECK(bi.cx > 0.7f);
+}

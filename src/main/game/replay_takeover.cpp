@@ -13,6 +13,7 @@
 #include <gf/gf_pad_status.h>
 #include <gf/gf_pad_system.h>
 #include <gf/gf_scene.h>
+#include <gm/gm_global.h>
 #include <so/color/so_color_blend_module_impl.h>
 #include <so/so_module_accesser.h>
 #include <sr/sr_common.h>
@@ -67,6 +68,13 @@ namespace game {
         kFighterInputStickXOff = 0x10u,
         kFighterInputStickYOff = 0x14u,
         kFighterInputButtonsOff = 0x0Cu,
+        kWorkInstanceOff = 0x20u,
+        kWorkIntsOff = 0x0Cu,
+        kWorkIntCountOff = 0x10u,
+        kWorkFloatsOff = 0x14u,
+        kWorkFloatCountOff = 0x18u,
+        kPpCStickX = 34u,
+        kPpPress = 77u,
         kSndSeVolOff = 0x70Cu,
         kModalRepeatStart = 18u,
         kModalRepeatEvery = 5u,
@@ -119,6 +127,7 @@ namespace game {
         u8 pendingTakeoverTicks;
         u8 pendingTakeoverTarget;
         u8 pendingTakeoverPort;
+        u16 seekBurstRemaining;
         bool desyncWasOpen;
         u8 viewerControllerType;
         u8 quickExitPrevMask;
@@ -899,6 +908,98 @@ namespace game {
         return true;
     }
 
+    static bool replayPpVars(int entryId, float*& floats, s32*& ints)
+    {
+        ftEntryManager* entries = g_ftEntryManager;
+        if (!isRam(entries))
+        {
+            return false;
+        }
+        ftEntry* ent = entries->getEntity(entryId);
+        if (!isRam(ent) || ent->m_activeInstanceIndex < 0 || ent->m_activeInstanceIndex >= 4)
+        {
+            return false;
+        }
+        const soModuleEnumeration* m = fighterModules(ent->m_instances[ent->m_activeInstanceIndex].m_fighter);
+        if (m == NULL || !isRam(m->m_workManageModule))
+        {
+            return false;
+        }
+        const void* work = reinterpret_cast<const void*>(wordAt(m->m_workManageModule, kWorkInstanceOff));
+        if (!isRam(work) || wordAt(work, kWorkFloatCountOff) <= kPpCStickX + 3u
+            || wordAt(work, kWorkIntCountOff) <= kPpPress)
+        {
+            return false;
+        }
+        floats = reinterpret_cast<float*>(wordAt(work, kWorkFloatsOff));
+        ints = reinterpret_cast<s32*>(wordAt(work, kWorkIntsOff));
+        return isRam(floats) && isRam(ints);
+    }
+
+    static void dropOlderWatchKeyframes(ReplayTakeoverCore& core)
+    {
+        if (s_net == NULL)
+        {
+            return;
+        }
+        for (int i = 0; i < kReplayKeyframeCount; i++)
+        {
+            if (i != s_net->lastWatchCursorIdx && core.keyframes.entries[i].valid != 0u)
+            {
+                savestate::dropDirectSlot(core.keyframes.entries[i].savestateSlot);
+                core.keyframes.entries[i].valid = 0u;
+                s_net->brepKfFileOff[i] = 0u;
+                s_net->brepKfReplayIdx[i] = 0u;
+                if (s_net->watchCursor != NULL)
+                {
+                    replayCursorReset(s_net->watchCursor[i]);
+                }
+            }
+        }
+    }
+
+    static void latchTakeoverActionButtons(int livePort)
+    {
+        if (s_net == NULL || livePort < 0 || livePort >= iface::kPadCount)
+        {
+            return;
+        }
+        gfPadSystem* ps = g_gfPadSystem;
+        if (!isRam(ps))
+        {
+            return;
+        }
+        u32 held = ps->m_systemPads[livePort].m_buttonsCurrentFrame.bits;
+        s_net->closeReleaseMask[livePort] |=
+            (held & (kPadA | kPadB | kPadX | kPadY | kPadZ | 0x00020000u | 0x00040000u));
+    }
+
+    static void abortPendingTakeoverTransition()
+    {
+        if (s_net == NULL)
+        {
+            return;
+        }
+        ReplayTakeoverCore& core = s_net->core;
+        s_net->pendingTakeoverTicks = 0u;
+        s_net->seekBurstRemaining = 0u;
+        if (core.phase == kReplayCaptureSlice)
+        {
+            setReplaySfxMuted(false);
+            forgetPadFrames();
+            savestate::restoreDirect(savestate::kSlotRecording);
+            savestate::dropDirectSlot(savestate::kSlotRecording);
+            releaseSliceStorageIfMine();
+            returnToWatch(core.watchFrame);
+        }
+        else if (core.phase == kReplayPrerollBurst || core.phase == kReplayPrerollCountdown)
+        {
+            setReplaySfxMuted(false);
+            forgetPadFrames();
+            returnToWatch(core.watchFrame);
+        }
+    }
+
     static bool startMethodB2SliceCapture(int targetPlayer, int livePort, int opponentPlayer)
     {
         if (s_net == NULL) return false;
@@ -921,6 +1022,7 @@ namespace game {
         memset(s_net->sliceExpect, 0, sizeof(s_net->sliceExpect));
         if (!replaySliceBeginCapture(core, targetPlayer, livePort, opponentPlayer, kReplayDefaultSliceFrames))
         {
+            savestate::dropDirectSlot(savestate::kSlotRecording);
             releaseSliceStorageIfMine();
             return false;
         }
@@ -941,10 +1043,13 @@ namespace game {
             TM_LOG("replay: Method B2 restore failed; falling back to Lab CPU\n");
             core.slice.capturedFrames = 0u;
         }
+        savestate::dropDirectSlot(savestate::kSlotRecording);
         u16 captured = core.slice.capturedFrames;
         ReplayOpponentMode mode = captured > 0u ? kReplayOppReplaySlice : kReplayOppLabCpu;
         if (applyWiiTakeover(core.targetPlayer, core.livePort, mode, true))
         {
+            dropOlderWatchKeyframes(core);
+            latchTakeoverActionButtons(core.livePort);
             u32 frame = *reinterpret_cast<const u32*>(addrs::dol::kGameFrameCounter);
             replayCoreActivate(core, core.targetPlayer, core.livePort, mode, frame, fighterCount);
             if (captured > 0u)
@@ -1103,10 +1208,19 @@ namespace game {
         ReplayTakeoverCore& core = s_net->core;
         setReplaySfxMuted(false);
         setModalFreeze(false);
+        s_net->seekBurstRemaining = 0u;
+        if (core.phase == kReplayActive && static_cast<int>(core.targetPlayer) != targetPlayer)
+        {
+            // Switching target mid-takeover invalidates any pre-takeover opponent slice.
+            core.slice.capturing = 0u;
+            core.slice.active = 0u;
+            core.slice.capturedFrames = 0u;
+            core.slice.playCursor = 0u;
+        }
         if (core.sourceKind == kReplaySrcSdBrep)
         {
             extra::brepPlayerSetWatching(false);
-            if (oppMode == kReplayOppReplaySlice && opponentPlayer >= 0)
+            if (core.phase != kReplayActive && oppMode == kReplayOppReplaySlice && opponentPlayer >= 0)
             {
                 bool hadStorage = record::storageReady();
                 if (!hadStorage && record::storageAllocate(true))
@@ -1122,6 +1236,18 @@ namespace game {
                                                                     kReplayMaxSliceFrames);
                     core.slice.opponentPlayer = static_cast<u8>(opponentPlayer);
                     core.slice.capturedFrames = filled;
+                    if (filled > 0u)
+                    {
+                        FighterRef oppRef;
+                        FighterState fs;
+                        if (findFighterByPlayer(opponentPlayer, oppRef) && readState(oppRef, fs))
+                        {
+                            s_net->sliceExpect[0].x = fs.x;
+                            s_net->sliceExpect[0].y = fs.y;
+                            s_net->sliceExpect[0].status = static_cast<s16>(fs.status);
+                            s_net->sliceExpect[0].valid = 1u;
+                        }
+                    }
                 }
             }
         }
@@ -1149,20 +1275,8 @@ namespace game {
         }
         // Free older Watch keyframe slots (keeping only the latest Return-to-Watch anchor)
         // so Takeover's initial Retry checkpoint (slot 0) always fits inside the 12.5 MB bank.
-        for (int i = 0; i < kReplayKeyframeCount; i++)
-        {
-            if (i != s_net->lastWatchCursorIdx && core.keyframes.entries[i].valid != 0u)
-            {
-                savestate::dropDirectSlot(core.keyframes.entries[i].savestateSlot);
-                core.keyframes.entries[i].valid = 0u;
-                s_net->brepKfFileOff[i] = 0u;
-                s_net->brepKfReplayIdx[i] = 0u;
-                if (s_net->watchCursor != NULL)
-                {
-                    replayCursorReset(s_net->watchCursor[i]);
-                }
-            }
-        }
+        dropOlderWatchKeyframes(core);
+        latchTakeoverActionButtons(livePort);
         u32 frame = (core.sourceKind == kReplaySrcExternalBridge)
                         ? core.watchFrame
                         : (core.sourceKind == kReplaySrcSdBrep
@@ -1305,11 +1419,15 @@ namespace game {
         }
         else
         {
-            if (core.slice.capturedFrames > 0u)
+            record::Slot* dst = record::slotAt(1, 0);
+            if (dst != NULL)
+            {
+                record::slotClear(*dst);
+            }
+            if (core.slice.capturedFrames > 0u && dst != NULL)
             {
                 const record::Slot* src = record::runLogSlot(1);
-                record::Slot* dst = record::slotAt(1, 0);
-                if (src != NULL && dst != NULL && !record::slotEmpty(*src))
+                if (src != NULL && !record::slotEmpty(*src))
                 {
                     record::slotCopy(*dst, *src);
                 }
@@ -1332,7 +1450,7 @@ namespace game {
 
     bool replayTriggerTakeover(int targetPlayer, int livePort, ReplayOpponentMode oppMode, const MatchState& match)
     {
-        if (s_net == NULL)
+        if (s_net == NULL || main::settings().controls.replayTakeover == 0u)
         {
             return false;
         }
@@ -1467,6 +1585,16 @@ namespace game {
                 in.x = *reinterpret_cast<const float*>(reinterpret_cast<u32>(call->input) + kFighterInputStickXOff);
                 in.y = *reinterpret_cast<const float*>(reinterpret_cast<u32>(call->input) + kFighterInputStickYOff);
                 in.buttons = *reinterpret_cast<const u32*>(reinterpret_cast<u32>(call->input) + kFighterInputButtonsOff);
+                float* ppF = NULL;
+                s32* ppI = NULL;
+                if (replayPpVars(who.entryId, ppF, ppI))
+                {
+                    in.cx = ppF[kPpCStickX];
+                    in.cy = ppF[kPpCStickX + 1u];
+                    in.l = ppF[kPpCStickX + 2u];
+                    in.r = ppF[kPpCStickX + 3u];
+                    in.press = static_cast<u8>(ppI[kPpPress]);
+                }
                 record::runLogWrite(1, static_cast<int>(idx), in);
                 if (idx < kReplayMaxSliceFrames)
                 {
@@ -1498,6 +1626,7 @@ namespace game {
             FighterRef refs[kMaxFighters];
             int n = listFighters(refs, kMaxFighters);
             int st = -1;
+            int shStun = 0;
             float curX = 0.0f, curY = 0.0f;
             bool haveState = false;
             for (int i = 0; i < n; i++)
@@ -1508,6 +1637,7 @@ namespace game {
                     if (readState(refs[i], fs))
                     {
                         st = fs.status;
+                        shStun = fs.shieldStun;
                         curX = fs.x;
                         curY = fs.y;
                         haveState = true;
@@ -1515,7 +1645,7 @@ namespace game {
                     break;
                 }
             }
-            bool oppHit = (st >= 0x43 && st <= 0x4B);
+            bool oppHit = (st >= 0x43 && st <= 0x4B) || (st >= 0xDB && st <= 0xE0) || shStun > 0;
             if (!oppHit && haveState && core.slice.playCursor < kReplayMaxSliceFrames)
             {
                 const ReplaySliceExpect& exp = s_net->sliceExpect[core.slice.playCursor];
@@ -1533,6 +1663,16 @@ namespace game {
                 *reinterpret_cast<float*>(reinterpret_cast<u32>(call->input) + kFighterInputStickXOff) = in.x;
                 *reinterpret_cast<float*>(reinterpret_cast<u32>(call->input) + kFighterInputStickYOff) = in.y;
                 *reinterpret_cast<u32*>(reinterpret_cast<u32>(call->input) + kFighterInputButtonsOff) = in.buttons;
+                float* ppF = NULL;
+                s32* ppI = NULL;
+                if (replayPpVars(who.entryId, ppF, ppI))
+                {
+                    ppF[kPpCStickX] = in.cx;
+                    ppF[kPpCStickX + 1u] = in.cy;
+                    ppF[kPpCStickX + 2u] = in.l;
+                    ppF[kPpCStickX + 3u] = in.r;
+                    ppI[kPpPress] = in.press;
+                }
             }
         }
 #else
@@ -1717,6 +1857,21 @@ namespace game {
             }
             if (!match.running || match.paused)
             {
+                // Keep startPrevMask in sync while paused so exiting Brawl Pause
+                // with Start never immediately triggers our 3-Tab Replay Menu.
+                for (int p = 0; p < iface::kPadCount; p++)
+                {
+                    if (!padConnectedInMatch(p, viewerPads[p]))
+                    {
+                        s_net->startPrevMask &= ~(1u << p);
+                        continue;
+                    }
+                    u32 ctype = static_cast<u32>(viewerPads[p].m_controllerType);
+                    u32 startBits = inMatchPad(ctype).start;
+                    u32 cur = viewerPads[p].m_buttonsCurrentFrame.bits | rawSiStartBits(p, ctype, startBits);
+                    if ((cur & startBits) != 0u) s_net->startPrevMask |= (1u << p);
+                    else s_net->startPrevMask &= ~(1u << p);
+                }
                 return;
             }
             for (int p = 0; p < iface::kPadCount; p++)
@@ -1803,6 +1958,7 @@ namespace game {
         }
         else if (core.sourceKind == kReplaySrcSdBrep)
         {
+            u32 curFrame = extra::brepPlayerCurFrame();
             u8 bestIdx = 0u;
             bool found = false;
             u32 bestFrame = 0u;
@@ -1817,9 +1973,16 @@ namespace game {
                     bestIdx = static_cast<u8>(i);
                 }
             }
-            if (found && savestate::restoreDirect(core.keyframes.entries[bestIdx].savestateSlot)
-                && extra::brepPlayerRestoreCursor(s_net->brepKfFileOff[bestIdx], s_net->brepKfReplayIdx[bestIdx]))
+            if (targetFrame > curFrame && (!found || bestFrame <= curFrame))
             {
+                u32 delta = targetFrame - curFrame;
+                s_net->seekBurstRemaining = static_cast<u16>(delta < 1200u ? delta : 1200u);
+                sought = true;
+            }
+            else if (found && savestate::restoreDirect(core.keyframes.entries[bestIdx].savestateSlot)
+                     && extra::brepPlayerRestoreCursor(s_net->brepKfFileOff[bestIdx], s_net->brepKfReplayIdx[bestIdx]))
+            {
+                s_net->seekBurstRemaining = 0u;
                 core.watchFrame = bestFrame;
                 core.keyframes.lastCaptureFrame = bestFrame;
                 s_net->lastWatchCursorIdx = static_cast<int>(bestIdx);
@@ -1828,6 +1991,7 @@ namespace game {
         }
         else if (s_net->watchCursor != NULL)
         {
+            u32 curFrame = *reinterpret_cast<const u32*>(addrs::dol::kGameFrameCounter);
             u8 bestIdx = 0u;
             bool found = false;
             u32 bestFrame = 0u;
@@ -1843,9 +2007,16 @@ namespace game {
                     bestIdx = static_cast<u8>(i);
                 }
             }
-            if (found && savestate::restoreDirect(core.keyframes.entries[bestIdx].savestateSlot)
-                && restoreReplayCursor(s_net->watchCursor[bestIdx]))
+            if (targetFrame > curFrame && (!found || bestFrame <= curFrame))
             {
+                u32 delta = targetFrame - curFrame;
+                s_net->seekBurstRemaining = static_cast<u16>(delta < 1200u ? delta : 1200u);
+                sought = true;
+            }
+            else if (found && savestate::restoreDirect(core.keyframes.entries[bestIdx].savestateSlot)
+                     && restoreReplayCursor(s_net->watchCursor[bestIdx]))
+            {
+                s_net->seekBurstRemaining = 0u;
                 core.watchFrame = bestFrame;
                 core.keyframes.lastCaptureFrame = bestFrame;
                 s_net->lastWatchCursorIdx = static_cast<int>(bestIdx);
@@ -2189,6 +2360,10 @@ namespace game {
                 }
                 u32 c = pads[p].m_buttonsCurrentFrame.bits;
                 preBtns[p] = c;
+                if (c != 0u)
+                {
+                    s_net->viewerControllerType = pads[p].m_controllerType;
+                }
                 if (pads[p].m_stickY > 40) c |= kPadDUp;
                 else if (pads[p].m_stickY < -40) c |= kPadDDown;
                 if (pads[p].m_stickX < -40) c |= kPadDLeft;
@@ -2219,7 +2394,7 @@ namespace game {
                 s_net->swallowGameOnce = true;
                 s_net->swallowFighterMask = 0xFFu;
                 latchModalCloseRelease(preBtns, pads);
-                setModalFreeze(false);
+                setModalFreeze(core.phase == kReplayWatching && core.watchPaused != 0u);
                 playMenuSound(kSoundConfirm);
             }
             else if (dcmd == kReplayDesyncCmdExit)
@@ -2295,6 +2470,7 @@ namespace game {
 
         // Auto-mute choppy SFX during FF, Watch Pause, or silent burst; restore at 1x/Live/Modal.
         bool wantMute = (core.phase == kReplayPrerollBurst || core.phase == kReplayCaptureSlice
+                         || s_net->seekBurstRemaining > 0u
                          || (core.phase == kReplayWatching
                              && (core.watchPaused != 0u || core.fastForwardMult > 1u || core.ffHoldActive != 0u)));
         setReplaySfxMuted(wantMute);
@@ -2314,6 +2490,11 @@ namespace game {
             }
         }
         s_net->lastPassTick = nowTick;
+
+        if (main::settings().controls.replayTakeover == 0u)
+        {
+            abortPendingTakeoverTransition();
+        }
 
         // Handle queued menu Take Over deferred while async SD/DVD I/O (e.g. settings save) finishes.
         if (s_net->pendingTakeoverTicks > 0u)
@@ -2399,6 +2580,23 @@ namespace game {
             return;
         }
 
+        if (core.phase == kReplayWatching && s_net->seekBurstRemaining > 0u && match.running && !match.paused)
+        {
+            bool stillPlaying = replayPlaybackActive(core);
+            if (stillPlaying)
+            {
+                u32 burstN = s_net->seekBurstRemaining < 30u ? s_net->seekBurstRemaining : 30u;
+                s_net->seekBurstRemaining = static_cast<u16>(s_net->seekBurstRemaining - burstN);
+                setModalFreeze(false);
+                forgetPadFrames();
+                setStepBudget(burstN);
+                return;
+            }
+            s_net->seekBurstRemaining = 0u;
+            forgetPadFrames();
+            setModalFreeze(core.watchPaused != 0u);
+        }
+
         if (core.phase == kReplayWatching && match.running && !match.paused && !savestate::loadingFiles())
         {
             bool steppedOne = (core.stepOneFrame != 0u);
@@ -2426,7 +2624,7 @@ namespace game {
                 }
             }
             if (core.watchPaused == 0u && core.sourceKind == kReplaySrcSdBrep && extra::brepPlayerWatching()
-                && fighterCount == 2
+                && replaySavestateAllowed(core, fighterCount)
                 && (core.keyframes.entries[0].valid != 0u || (curFrame & 7u) == 0u)
                 && replayShouldCaptureKeyframe(core.keyframes, curFrame, kReplayKeyframeInterval))
             {
@@ -2441,9 +2639,10 @@ namespace game {
                     s_net->lastWatchCursorIdx = static_cast<int>(idx);
                 }
             }
-            else if (core.watchPaused == 0u && core.sourceKind == kReplaySrcSqReplay && fighterCount == 2
-                && (core.keyframes.entries[0].valid != 0u || (curFrame & 7u) == 0u)
-                && replayShouldCaptureKeyframe(core.keyframes, curFrame, kReplayKeyframeInterval))
+            else if (core.watchPaused == 0u && core.sourceKind == kReplaySrcSqReplay
+                     && replaySavestateAllowed(core, fighterCount)
+                     && (core.keyframes.entries[0].valid != 0u || (curFrame & 7u) == 0u)
+                     && replayShouldCaptureKeyframe(core.keyframes, curFrame, kReplayKeyframeInterval))
             {
                 u8 idx = core.keyframes.writeIdx % kReplayKeyframeCount;
                 u8 slot = core.keyframes.entries[idx].savestateSlot;
@@ -2563,6 +2762,7 @@ namespace game {
         if (act == kReplayActStepOneFrame && core.phase == kReplayWatching && core.watchPaused != 0u)
         {
             core.stepOneFrame = 1u;
+            forgetPadFrames();
             setModalFreeze(false);
         }
         else if (act == kReplayActRetry && core.phase == kReplayActive)
@@ -2731,11 +2931,26 @@ namespace game {
         if (s_net == NULL) return;
         ReplayTakeoverCore& core = s_net->core;
         core.modal.open = 0u;
+#ifdef __MWERKS__
+        bool allowPause = true;
+        if (isRam(g_GameGlobal) && isRam(g_GameGlobal->m_modeMelee))
+        {
+            allowPause = g_GameGlobal->m_modeMelee->m_meleeInitData.m_allowPause;
+        }
+        if (!allowPause)
+        {
+            s_net->menuActionCloseHandled = true;
+            setModalFreeze(core.phase == kReplayWatching && core.watchPaused != 0u);
+            playMenuSound(kSoundError);
+            return;
+        }
         core.watchPaused = 0u;
         core.modal.vanillaPauseInject = 1u;
-#ifdef __MWERKS__
         s_net->menuActionCloseHandled = true;
         setModalFreeze(false);
+#else
+        core.watchPaused = 0u;
+        core.modal.vanillaPauseInject = 1u;
 #endif
     }
 
@@ -2804,8 +3019,24 @@ namespace game {
                     shouldClose = true;
 #endif
                 }
+                else if (core.phase == kReplayPrerollBurst || core.phase == kReplayPrerollCountdown
+                         || core.phase == kReplayCaptureSlice)
+                {
+#ifdef __MWERKS__
+                    abortPendingTakeoverTransition();
+                    s_net->menuActionCloseHandled = true;
+                    setModalFreeze(false);
+#else
+                    returnToWatch(core.watchFrame);
+#endif
+                    shouldClose = true;
+                }
                 if (allowOff)
                 {
+#ifdef __MWERKS__
+                    s_net->pendingTakeoverTicks = 0u;
+                    s_net->seekBurstRemaining = 0u;
+#endif
                     main::settings().controls.replayTakeover = 0u;
                     core.hudHidden = 1u;
                     core.whisperTimer = 0u;

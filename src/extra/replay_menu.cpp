@@ -98,7 +98,7 @@ namespace extra {
         static const char* const kReplayRowDescs[kReplayMainRowCount] = {
             "Leave live Takeover and resume watching the replay.",
             "Pick a player with Left/Right, then press A to take live control.",
-            "Show or hide Takeover controls and HUD during this replay.",
+            "Enable or disable Takeover controls and HUD (saved to SD).",
             "Original Inputs replays the opponent's moves, then hands off to Training CPU.",
             "Rewind and play a brief visual lead-in before handing you control.",
             "Choose whether a live try resets manually or auto-retries.",
@@ -129,13 +129,15 @@ namespace extra {
             ui::Option visualRows[kReplayVisRowCount];
             ui::MenuAction railUtils[kReplayUtilCount];
             ui::MenuState state;
-            char takeOverBuf[game::kReplayMaxPlayers][20];
+            char takeOverBuf[game::kReplayMaxPlayers][24];
             const char* takeOverLabels[game::kReplayMaxPlayers];
             u8 occupiedPlayerNo[game::kReplayMaxPlayers];
             u8 occupiedCount;
             char bookmarkLabel[16];
             u8 ownerPort;
             u8 closingTicks;
+            u8 nextCatHold;
+            bool nextCatUsedFast;
             bool open;
             bool installed;
             bool fresh;
@@ -181,6 +183,16 @@ namespace extra {
             return s_rm != NULL && s_rm->occupiedCount > 0u;
         }
 
+        static bool isTakeoverEnabled()
+        {
+            return main::settings().controls.replayTakeover != 0;
+        }
+
+        static bool canTakeOverRow()
+        {
+            return isTakeoverEnabled() && hasOccupiedFighters();
+        }
+
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
@@ -192,7 +204,7 @@ namespace extra {
             int n = game::listFighters(refs, game::kMaxFighters);
             u8 count = 0u;
             u8 selIdx = 0u;
-            u8 curTarget = (core.phase == game::kReplayActive) ? core.targetPlayer : core.armedPlayer;
+            u8 curTarget = core.armedPlayer;
             for (int p = 0; p < game::kReplayMaxPlayers; p++)
             {
                 bool found = false;
@@ -357,8 +369,10 @@ namespace extra {
             }
             if (pageId == ui::pages::P_HUD_OVERLAYS)
             {
-                // Input Timing Bar, Movement FX, Effect Style, and Fighter Bars live in extra2 (Training-only).
-                if (o.kind == ui::kKindMenu && o.max == ui::pages::P_COMBO_METERS)
+                // Action Overlays, Input Timing Bar, Movement FX, Effect Style, and Fighter Bars are Training-only.
+                if (o.kind == ui::kKindMenu
+                    && (o.max == ui::pages::P_COMBO_METERS || o.max == ui::pages::P_P1_OVERLAYS
+                        || o.max == ui::pages::P_CPU_OVERLAYS))
                 {
                     return true;
                 }
@@ -377,9 +391,19 @@ namespace extra {
             }
             if (pageId == ui::pages::P_DEBUG)
             {
-                // Stage-option Ledge-Grab Box is Training-only.
-                return (o.flags & ui::kFlagScratch) == 0
-                       && o.offset == static_cast<u16>(offsetof(main::Settings, stageOptions.ledgeGrabBox));
+                // Ledge-Grab Box, Hitbox Heatmap, Heatmap Bounds, and Fighter Models are Training-only.
+                if ((o.flags & ui::kFlagScratch) == 0)
+                {
+                    u16 off = o.offset;
+                    if (off == static_cast<u16>(offsetof(main::Settings, stageOptions.ledgeGrabBox))
+                        || off == static_cast<u16>(offsetof(main::Settings, display.heatmap))
+                        || off == static_cast<u16>(offsetof(main::Settings, display.heatmapBounds))
+                        || off == static_cast<u16>(offsetof(main::Settings, display.models)))
+                    {
+                        return true;
+                    }
+                }
+                return false;
             }
             return false;
         }
@@ -429,31 +453,31 @@ namespace extra {
             // 1: Take Over (dynamic occupied ports; Left/Right picks port, A engages immediately)
             {
                 ui::Option r = TM_ROW(ui::kKindChoice, ui::kFlagScratch, ui::kReplayTargetScratchOffset, 0, 0, 0,
-                                      "Take Over", net.takeOverLabels, onTargetMoved, hasOccupiedFighters);
+                                      "Take Over", net.takeOverLabels, onTargetMoved, canTakeOverRow);
                 net.mainRows[kRmTakeOver] = r;
             }
             // 2: Replay Takeover (On / Off mid-replay toggle)
             {
-                ui::Option r = TM_ROW(ui::kKindToggle, ui::kFlagScratch, ui::kReplayToggleScratchOffset, 0, 1, 0,
+                ui::Option r = TM_ROW(ui::kKindToggle, ui::kFlagScratch, ui::kReplayToggleScratchOffset, 0, 1, 1,
                                       "Replay Takeover", NULL, onSettingsChanged, NULL);
                 net.mainRows[kRmToggleTakeover] = r;
             }
             // 3: Opponent (Original Inputs / Training CPU / Match AI / Stand)
             {
                 ui::Option r = TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kReplayOppScratchOffset, 4, 0, "Opponent",
-                                               kOppLabels, onSettingsChanged, NULL);
+                                               kOppLabels, onSettingsChanged, isTakeoverEnabled);
                 net.mainRows[kRmOpponent] = r;
             }
             // 4: Lead-In (Off / 15f / 30f / 60f)
             {
                 ui::Option r = TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kReplayLeadInScratchOffset, 4, 2, "Lead-In",
-                                               kLeadInLabels, onSettingsChanged, NULL);
+                                               kLeadInLabels, onSettingsChanged, isTakeoverEnabled);
                 net.mainRows[kRmLeadIn] = r;
             }
             // 5: Auto-Retry (Manual / Combo Ends / 10s / 20s)
             {
                 ui::Option r = TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kReplayAutoRetryScratchOffset, 4, 0, "Auto-Retry",
-                                               kAutoRetryLabels, onSettingsChanged, NULL);
+                                               kAutoRetryLabels, onSettingsChanged, isTakeoverEnabled);
                 net.mainRows[kRmAutoRetry] = r;
             }
             // 6: Playback Speed (1x / 2x / 4x / 8x)
@@ -609,10 +633,19 @@ namespace extra {
             TM_LOG("replay menu: open blocked (not installed)\n");
             return false;
         }
+        {
+            const game::ReplayTakeoverCore& core = game::replayCoreState();
+            if (core.phase == game::kReplayActive)
+            {
+                game::replayMenuSetArmedPlayer(core.targetPlayer);
+            }
+        }
         syncScratchFromCore();
         s_rm->ownerPort = static_cast<u8>(ownerPort >= 0 && ownerPort < iface::kPadCount ? ownerPort : 0);
         s_rm->open = true;
         s_rm->closePending = false;
+        s_rm->nextCatHold = 0u;
+        s_rm->nextCatUsedFast = false;
         s_rm->lastMatch = match;
         memset(s_rm->repeat, 0, sizeof(s_rm->repeat));
         memset(s_rm->cRepeat, 0, sizeof(s_rm->cRepeat));
@@ -752,33 +785,80 @@ namespace extra {
         bool down = (held[op] & game::kPadDDown) != 0u || pad.m_stickY < -kStickDeadZone;
         bool left = (held[op] & game::kPadDLeft) != 0u || pad.m_stickX < -kStickDeadZone;
         bool right = (held[op] & game::kPadDRight) != 0u || pad.m_stickX > kStickDeadZone;
-        bool fast = (held[op] & map.fastRepeat) != 0u;
+        bool anyDir = up || down || left || right;
+        bool fast = (held[op] & map.fastRepeat) != 0u
+                    || game::analogTriggerHeld(pad.m_controllerType, pad.m_rTriggerAnalog);
         bool tabs = (main::settings().controls.menuStyle == main::kMenuStyleTabs);
 
         ui::MenuInput mi;
         memset(&mi, 0, sizeof(mi));
-        mi.up = stepRepeat(s_rm->repeat[0], up, false);
-        mi.down = stepRepeat(s_rm->repeat[1], down, false);
-        mi.left = stepRepeat(s_rm->repeat[2], left, fast);
-        mi.right = stepRepeat(s_rm->repeat[3], right, fast);
+        mi.up = stepRepeat(s_rm->repeat[0], up && !down, false);
+        mi.down = stepRepeat(s_rm->repeat[1], down && !up, false);
+        mi.left = stepRepeat(s_rm->repeat[2], left && !right, fast);
+        mi.right = stepRepeat(s_rm->repeat[3], right && !left, fast);
         mi.a = (pressed[op] & game::kPadA) != 0u;
         mi.b = (pressed[op] & game::kPadB) != 0u;
-        mi.upHeld = up;
-        mi.downHeld = down;
+        mi.upHeld = up && !down;
+        mi.downHeld = down && !up;
         mi.fastStep = fast;
-        if (tabs)
+        mi.prevCat = tabs && (pressed[op] & map.prevCat) != 0u;
+        if (tabs && map.nextCat != 0u)
         {
-            mi.prevCat = (pressed[op] & map.prevCat) != 0u;
-            mi.nextCat = (pressed[op] & map.nextCat) != 0u;
+            if ((map.nextCat & map.fastRepeat) == 0u)
+            {
+                mi.nextCat = (pressed[op] & map.nextCat) != 0u;
+                s_rm->nextCatHold = 0u;
+                s_rm->nextCatUsedFast = false;
+            }
+            else
+            {
+                bool nextHeld = (held[op] & map.nextCat) != 0u;
+                if (nextHeld)
+                {
+                    if (s_rm->nextCatHold == 0u)
+                    {
+                        if ((pressed[op] & map.nextCat) != 0u)
+                        {
+                            s_rm->nextCatHold = 1u;
+                            s_rm->nextCatUsedFast = anyDir || mi.prevCat;
+                        }
+                    }
+                    else
+                    {
+                        if (anyDir || mi.prevCat)
+                        {
+                            s_rm->nextCatUsedFast = true;
+                        }
+                        if (s_rm->nextCatHold < 255u)
+                        {
+                            s_rm->nextCatHold++;
+                        }
+                    }
+                }
+                else if (s_rm->nextCatHold > 0u)
+                {
+                    if (!s_rm->nextCatUsedFast && s_rm->nextCatHold <= ui::style::kRepeatStart)
+                    {
+                        mi.nextCat = true;
+                    }
+                    s_rm->nextCatHold = 0u;
+                    s_rm->nextCatUsedFast = false;
+                }
+            }
+        }
+        else
+        {
+            s_rm->nextCatHold = 0u;
+            s_rm->nextCatUsedFast = false;
         }
         bool cUp = pad.m_subStickY > kStickDeadZone;
         bool cDn = pad.m_subStickY < -kStickDeadZone;
-        if (stepRepeat(s_rm->cRepeat[0], cUp, false) != 0) mi.pageStep = -1;
-        else if (stepRepeat(s_rm->cRepeat[1], cDn, false) != 0) mi.pageStep = 1;
+        if (stepRepeat(s_rm->cRepeat[0], cUp && !cDn, false) != 0) mi.pageStep = -1;
+        else if (stepRepeat(s_rm->cRepeat[1], cDn && !cUp, false) != 0) mi.pageStep = 1;
 
         // Intercept A on the Take Over row: engage Takeover immediately on the selected port!
         if (mi.a && !s_rm->state.railFocus && ui::currentPage(s_rm->state) == kReplayPageMain
-            && s_rm->state.cursor[kReplayPageMain] == kRmTakeOver && s_rm->occupiedCount > 0u)
+            && s_rm->state.cursor[kReplayPageMain] == kRmTakeOver && canTakeOverRow())
         {
             u8 idx = ui::menuScratch()[ui::kReplayTargetScratchOffset];
             int targetP = (idx < s_rm->occupiedCount) ? static_cast<int>(s_rm->occupiedPlayerNo[idx]) : 0;
@@ -792,7 +872,8 @@ namespace extra {
             return false;
         }
 
-        if (!ui::menuStep(ui::labMenu(), s_rm->state, mi))
+        bool prevRail = s_rm->state.railFocus;
+        if (!ui::menuStep(ui::labMenu(), s_rm->state, mi) && (!s_rm->state.openStart || prevRail))
         {
             replayMenuClose(true);
             return false;

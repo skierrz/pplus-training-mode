@@ -955,3 +955,43 @@ TEST(replay_takeover, mid_takeover_target_switch_invalidates_stale_opponent_slic
     CHECK(nextMode != game::kReplayOppReplaySlice);
     CHECK_EQ(0u, core.slice.active);
 }
+
+TEST(replay_takeover, heavy_hits_never_evict_stocks_or_bookmarks_and_bookmark_count_tracks_eviction)
+{
+    game::ReplayMarkerRing ring;
+    memset(&ring, 0, sizeof(ring));
+
+    // Seed 2 bookmarks + 2 stock losses, then flood with 40 heavy hits.
+    CHECK(game::replayRecordMarker(ring, 100u, game::kReplayMarkBookmark, 0u));
+    CHECK(game::replayRecordMarker(ring, 200u, game::kReplayMarkStock, 1u));
+    CHECK(game::replayRecordMarker(ring, 300u, game::kReplayMarkBookmark, 0u));
+    CHECK(game::replayRecordMarker(ring, 400u, game::kReplayMarkStock, 0u));
+    CHECK_EQ(2u, ring.bookmarkCount);
+    for (u32 i = 0u; i < 40u; i++)
+    {
+        game::replayRecordMarker(ring, 500u + i * 30u, game::kReplayMarkHeavyHit, 0u);
+    }
+    int stocks = 0;
+    int bookmarks = 0;
+    for (int i = 0; i < static_cast<int>(ring.count); i++)
+    {
+        if (ring.items[i].kind == static_cast<u8>(game::kReplayMarkStock)) stocks++;
+        if (ring.items[i].kind == static_cast<u8>(game::kReplayMarkBookmark)) bookmarks++;
+    }
+    CHECK_EQ(2, stocks);
+    CHECK_EQ(2, bookmarks);
+    CHECK_EQ(2u, ring.bookmarkCount);
+
+    // Fill all 16 slots with bookmarks -> heavy hits are dropped, and a 17th bookmark
+    // evicts one bookmark while keeping bookmarkCount exact at 16.
+    memset(&ring, 0, sizeof(ring));
+    for (u32 i = 0u; i < game::kReplayMaxMarkers; i++)
+    {
+        CHECK(game::replayRecordMarker(ring, 100u + i * 60u, game::kReplayMarkBookmark, 0u));
+    }
+    CHECK_EQ(static_cast<u8>(game::kReplayMaxMarkers), ring.bookmarkCount);
+    CHECK(!game::replayRecordMarker(ring, 5000u, game::kReplayMarkHeavyHit, 0u));
+    CHECK_EQ(static_cast<u8>(game::kReplayMaxMarkers), ring.bookmarkCount);
+    CHECK(game::replayRecordMarker(ring, 6000u, game::kReplayMarkStock, 1u));
+    CHECK_EQ(static_cast<u8>(game::kReplayMaxMarkers - 1u), ring.bookmarkCount);
+}
