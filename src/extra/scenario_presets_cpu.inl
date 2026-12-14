@@ -1167,10 +1167,35 @@ namespace extra {
             }
             if (st.phase == 2) { st.phase = 0; st.delay = 0; st.cooldown = 30; st.flags = 0; return; }
             if (tickCooldown(st) || cpuWaitDelay(st, in.rng, 10, 14)) return;
-            if (cpuGndAct && !cpuApproachOrFace(in, absDx, toward, 7.5f, 0.65f, true, out))
+            // Heavy/wide-pushbox fighters (DK, Bowser, Ganondorf, Charizard, Dedede, Ike, ROB, Giga Bowser)
+            // physically stop at 10..13u pushbox contact; also grab if stalled at contact for >= 16f.
+            float grabRange = 8.5f;
+            {
+                static const u8 kHeavyGrab[8] = {0x01, 0x0B, 0x14, 0x1D, 0x20, 0x22, 0x23, 0x30};
+                for (int hi = 0; hi < 8; hi++)
+                {
+                    if (in.cpuFtKind == kHeavyGrab[hi])
+                    {
+                        grabRange = 13.5f;
+                        break;
+                    }
+                }
+            }
+            bool stallGrab = (absDx <= grabRange + 5.5f && st.timer >= 16u && (in.cpuLr * toward) >= 0.0f);
+            if (cpuGndAct && (stallGrab || !cpuApproachOrFace(in, absDx, toward, grabRange, 0.65f, true, out)))
             {
                 out.buttons = cpu::button::kAttack | cpu::button::kGuard;
+                out.stickX = 0.0f;
+                st.timer = 0;
                 st.cooldown = 20;
+            }
+            else if (cpuGndAct && absDx <= grabRange + 5.5f && st.timer < 30u)
+            {
+                st.timer++;
+            }
+            else
+            {
+                st.timer = 0;
             }
             break;
         }

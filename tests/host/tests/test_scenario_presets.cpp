@@ -4990,3 +4990,128 @@ TEST(scenario_presets, crouch_cancel_situations_cutoff_grab_delay_random_pct_and
         CHECK(out.stickX > 0.5f); // backs away (+X away from hmnX=-14)
     }
 }
+
+TEST(scenario_presets, regression_combo_lab_grab_defense_and_techchase_fixes)
+{
+    StageGeometry fd = makeFdGeometry();
+
+    // 1. Combo Lab honors Auto-Reset: Off and preserves user-tuned trainer/CPU knobs across Random % changes.
+    {
+        main::Settings s;
+        memset(&s, 0, sizeof(s));
+        ScenarioState st;
+        scenarioStateInit(st);
+        ScenarioConfig cfg = makeCfg(kScenarioComboLab);
+        cfg.autoReset = 0;
+        CHECK(applyScenarioConfig(st, cfg, s));
+        CHECK_EQ(0u, s.comboTrainer.fixPosition);
+
+        s.comboTrainer.resetDelay = main::kComboDelay60;
+        s.cpu.options.tdi = cpu::kTdiSurvival;
+        cfg.randomPercent = kScenarioVarMed;
+        applyScenarioConfig(st, cfg, s);
+        CHECK_EQ(static_cast<u8>(main::kComboDelay60), s.comboTrainer.resetDelay);
+        CHECK_EQ(static_cast<u8>(cpu::kTdiSurvival), s.cpu.options.tdi);
+        CHECK_EQ(0u, s.comboTrainer.fixPosition);
+
+        cfg.autoReset = 1;
+        applyScenarioConfig(st, cfg, s);
+        CHECK_EQ(1u, s.comboTrainer.fixPosition);
+        CHECK_EQ(static_cast<u8>(main::kComboDelay60), s.comboTrainer.resetDelay);
+    }
+
+    // 2. Grab Defense: heavy CPU (DK 0x01) grabs at wide pushbox contact (~12u), Back-Throw Away DI uses
+    //    launch velocity direction, vertical Survival DI accepts full horizontal, and mash-out shows escape on Panel B.
+    {
+        ScenarioCpuState cs;
+        ScenarioCpuInput ci;
+        ScenarioCpuOutput co;
+        scenarioCpuStateReset(cs);
+        memset(&ci, 0, sizeof(ci));
+        ci.preset = kScenarioGrabDefense;
+        ci.grabAction = kGrabActFThrow;
+        ci.cpuFtKind = 0x01; // Donkey Kong (heavy pushbox)
+        ci.cpuStatus = game::kStatusWait;
+        ci.cpuCanAct = true;
+        ci.cpuLr = -1.0f;
+        ci.hmnX = 0.0f;
+        ci.cpuX = 12.0f;
+        ci.rng = 0x13579BDFu;
+        bool grabbed = false;
+        for (int f = 0; f < 30; f++)
+        {
+            stepScenarioCpu(ci, cs, co);
+            if ((co.buttons & (cpu::button::kAttack | cpu::button::kGuard))
+                == (cpu::button::kAttack | cpu::button::kGuard))
+            {
+                grabbed = true;
+                break;
+            }
+        }
+        CHECK(grabbed);
+
+        // Back-Throw launches LEFT (kbVx=-1.5, kbVy=1.2) while hmnX=20 > cpuX=14: DI Left-Down (-0.62, -0.78) is Away!
+        CHECK_EQ(static_cast<int>(kGrabDiGood),
+                 static_cast<int>(gradeGrabThrowDi(-1.5f, 1.2f, -0.62f, -0.78f, 20.0f, 14.0f, 0.0f, 30.0f, kGrabDiAway)));
+        // Pure vertical up-throw under explicit Survival: full horizontal L/R grades Good DI.
+        CHECK_EQ(static_cast<int>(kGrabDiGood),
+                 static_cast<int>(gradeGrabThrowDi(0.0f, 2.0f, -0.95f, 0.0f, 10.0f, 10.0f, 0.0f, 95.0f, kGrabDiSurvival)));
+
+        // Mash-out in a Throw mode displays escape frames instead of "Throw DI: Ready".
+        ScenarioState st;
+        scenarioStateInit(st);
+        st.activePreset = kScenarioGrabDefense;
+        st.resetCount = 1;
+        st.gdPhase = kGdResolved;
+        st.sawGrabEscape = true;
+        st.grabDiGrade = kGrabDiNone;
+        st.grabEscapeFrames = 18;
+        ScenarioConfig grCfg = makeCfg(kScenarioGrabDefense);
+        grCfg.grabAction = kGrabActFThrow;
+        ScenarioHudPlate plate;
+        CHECK(formatScenarioStatPlate(st, grCfg, plate));
+        CHECK(strcmp(plate.rows[0].value, "18f Out") == 0);
+    }
+
+    // 3. Techchase Offense: Free Hit non-knockdown light hit does NOT flash or wipe streak; pre-started swing grades Late.
+    {
+        main::Settings s;
+        memset(&s, 0, sizeof(s));
+        ScenarioState st;
+        scenarioStateInit(st);
+        ScenarioConfig tcCfg = makeCfg(kScenarioTechchase);
+        tcCfg.techSetup = kTechSetupFreeHit;
+        tcCfg.techEscape = kTechEscIntangFlash;
+        ScenarioStepInput in = makeIdleInput(fd);
+        ScenarioStepAction act;
+        stepScenario(st, tcCfg, in, s, act);
+        st.techStreak = 4;
+
+        // Brief DamageFly followed by grounded neutral without knockdown/tech -> calm WaitDrop, streak preserved, no flash.
+        in.cpuAir = true;
+        in.cpuStatus = game::kStatusDamageFly;
+        in.cpuHitstun = 10;
+        in.cpuActionable = false;
+        stepScenario(st, tcCfg, in, s, act);
+        CHECK_EQ(kTcAirborne, st.tcPhase);
+        in.cpuAir = false;
+        in.cpuStatus = game::kStatusWait;
+        in.cpuHitstun = 0;
+        in.cpuActionable = true;
+        stepScenario(st, tcCfg, in, s, act);
+        CHECK(!act.techFlashCpu);
+        CHECK_EQ(4u, st.techStreak);
+        CHECK_EQ(kTcWaitDrop, st.tcPhase);
+
+        // Pre-started attack already in Attack status on CPU's first actionable frame grades Late!
+        in.cpuStatus = game::kStatusPassive;
+        in.cpuActionable = false;
+        in.hmnStatus = game::kStatusAttackS4;
+        stepScenario(st, tcCfg, in, s, act); // enters kTcTechWindow while P1 already mid-swing
+        in.cpuStatus = game::kStatusWait;
+        in.cpuActionable = true;
+        stepScenario(st, tcCfg, in, s, act);
+        CHECK_EQ(kTcMissed, st.tcPhase);
+        CHECK_EQ(kTechResLate, st.techResult);
+    }
+}

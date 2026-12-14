@@ -2345,6 +2345,7 @@ namespace extra {
             if (st.gdPhase != kGdResolved)
             {
                 st.sawGrabEscape = true;
+                st.grabDiGrade = kGrabDiNone;
                 st.gdPhase = kGdResolved;
                 st.gdResolveTimer = 0u;
                 u32 x = st.activeGrabFrames > 0 ? st.activeGrabFrames : 1u;
@@ -2381,8 +2382,9 @@ namespace extra {
                 float kx = (math::absf(in.hmnKbVx) + math::absf(in.hmnKbVy)) > 0.05f ? in.hmnKbVx : in.hmnVx;
                 float ky = (math::absf(in.hmnKbVx) + math::absf(in.hmnKbVy)) > 0.05f ? in.hmnKbVy : in.hmnVy;
                 float cx = in.geom.floor.valid ? 0.5f * (in.geom.floor.leftX + in.geom.floor.rightX) : 0.0f;
+                float livePct = in.hmnDamage > 0.0f ? in.hmnDamage : i2f(s.general.playerPercent);
                 u8 grade = gradeGrabThrowDi(kx, ky, st.grabSavedStickX, st.grabSavedStickY, in.hmnX, in.cpuX,
-                                            cx, i2f(s.general.playerPercent), cfg.grabDiGoal);
+                                            cx, livePct, cfg.grabDiGoal);
                 st.grabDiGrade = grade;
                 st.gdPhase = kGdResolved;
                 st.gdResolveTimer = 0u;
@@ -2712,7 +2714,8 @@ namespace extra {
             bool inTechOrDown = isDownOrTechStatus(in.cpuStatus);
             bool inTumble = in.cpuAir && isTumbleStatus(in.cpuStatus);
             bool cpuStruck = !cpuFree || isCaptureHoldStatus(in.cpuStatus) || in.cpuStatus == game::kStatusCaptureThrown;
-            bool hmnSwungNow = isAttackOrSpecial(in.hmnStatus) && !isAttackOrSpecial(st.prevHmnStatus);
+            bool hmnSwungNow = (isAttackOrSpecial(in.hmnStatus) && !isAttackOrSpecial(st.prevHmnStatus))
+                               || (st.techActFrames == 0 && isAttackOrSpecial(in.hmnStatus));
 
             if (st.tcPhase != kTcWaitDrop && cpuStruck)
             {
@@ -2795,12 +2798,22 @@ namespace extra {
                                   && (in.cpuActionable || isAirEscapeStatus(in.cpuStatus) || isLedgeStatus(in.cpuStatus));
                 if (groundedSettled || airEscaped)
                 {
+                    if (st.tcPhase == kTcAirborne && st.techFrames == 0 && groundedSettled
+                        && cfg.techSetup == kTechSetupFreeHit)
+                    {
+                        // Light non-knockdown hit in Free Hit ended grounded without entering knockdown/tech:
+                        // return calmly to WaitDrop without flashing or wiping streak.
+                        st.tcPhase = kTcWaitDrop;
+                        resetTechCounters(st);
+                        break;
+                    }
+                    const bool sawTechWin = (st.tcPhase == kTcTechWindow || st.tcPhase == kTcMissed);
                     if (st.techActFrames < 600) st.techActFrames++;
-                    if (st.techActFrames == 1 && st.tcPhase != kTcCovered && cfg.techEscape == kTechEscIntangFlash)
+                    if (st.techActFrames == 1 && sawTechWin && cfg.techEscape == kTechEscIntangFlash)
                     {
                         act.techFlashCpu = true;
                     }
-                    if (st.tcPhase != kTcCovered && st.tcPhase != kTcMissed && hmnSwungNow)
+                    if (st.tcPhase == kTcTechWindow && hmnSwungNow)
                     {
                         st.tcPhase = kTcMissed;
                         st.techResult = kTechResLate;
@@ -2811,7 +2824,7 @@ namespace extra {
                     if (st.graceFrames == 0) st.completionCount++;
                     if (tickGrace(st, autoReset, specGrace))
                     {
-                        if (st.tcPhase != kTcCovered && st.tcPhase != kTcMissed)
+                        if (st.tcPhase == kTcTechWindow)
                         {
                             if (st.techEarlyFrames > 0)
                             {
@@ -2831,7 +2844,7 @@ namespace extra {
                     }
                     else if (!autoReset && st.graceFrames >= specGrace)
                     {
-                        if (st.tcPhase != kTcCovered && st.tcPhase != kTcMissed)
+                        if (st.tcPhase == kTcTechWindow)
                         {
                             if (st.techEarlyFrames > 0)
                             {
