@@ -300,6 +300,76 @@ TEST(offline_vs, storage_migrates_legacy_general_area_and_roundtrips_offline_vs)
     storage::detach();
 }
 
+TEST(offline_vs, cold_boot_settings_file_probe_handles_dual_slot_corruption_and_versions)
+{
+    // Verify GeneralSettings offset invariant used by stub cold-boot parser.
+    CHECK_EQ(8u, static_cast<u32>(offsetof(Settings, general)));
+    CHECK_EQ(13u, static_cast<u32>(offsetof(main::GeneralSettings, offlineVersus)));
+    CHECK_EQ(static_cast<u32>(block::kOfflineVersusOffset),
+             static_cast<u32>(offsetof(Settings, general.offlineVersus)));
+
+    // Missing/empty buffers return false.
+    CHECK(!policy::probeOfflineVsFromBuffers(NULL, 0u, 0u, NULL, 0u, 0u));
+
+    // Save #1 (slot A): offlineVersus = 1.
+    bootStorage();
+    main::settings().general.offlineVersus = 1;
+    closeAndFlush();
+    storage::detach();
+
+    REQUIRE(host::card::has(kFileA));
+    CHECK(policy::probeOfflineVsFromBuffers(host::card::data(kFileA), host::card::size(kFileA),
+                                            host::card::size(kFileA), host::card::data(kFileB),
+                                            host::card::size(kFileB), host::card::size(kFileB)));
+
+    // Save #2 (slot B): offlineVersus = 0 -> newer sequence wins and disables opt-in.
+    bootStorage();
+    main::settings().general.offlineVersus = 0;
+    closeAndFlush();
+    storage::detach();
+
+    REQUIRE(host::card::has(kFileA) && host::card::has(kFileB));
+    CHECK(!policy::probeOfflineVsFromBuffers(host::card::data(kFileA), host::card::size(kFileA),
+                                             host::card::size(kFileA), host::card::data(kFileB),
+                                             host::card::size(kFileB), host::card::size(kFileB)));
+
+    // Corrupting the newer slot B falls back to valid older slot A (offlineVersus = 1).
+    u8* dataB = host::card::data(kFileB);
+    REQUIRE(dataB != NULL);
+    dataB[storage::kChecksumFrom] ^= 0xFFu;
+    CHECK(policy::probeOfflineVsFromBuffers(host::card::data(kFileA), host::card::size(kFileA),
+                                            host::card::size(kFileA), dataB, host::card::size(kFileB),
+                                            host::card::size(kFileB)));
+    dataB[storage::kChecksumFrom] ^= 0xFFu;
+
+    // A newer format (> 1) in slot B with higher sequence disables opt-in rather
+    // than falling back to older slot A.
+    storage::FileHeader* hdrB = reinterpret_cast<storage::FileHeader*>(dataB);
+    hdrB->format = storage::kSettingsFormat + 1u;
+    resealFile(kFileB);
+    CHECK(!policy::probeOfflineVsFromBuffers(host::card::data(kFileA), host::card::size(kFileA),
+                                             host::card::size(kFileA), dataB, host::card::size(kFileB),
+                                             host::card::size(kFileB)));
+
+    // Restoring format = 1 and downgrading slot B layout to v1 also disables opt-in.
+    hdrB->format = storage::kSettingsFormat;
+    storage::SettingsHead* headB = reinterpret_cast<storage::SettingsHead*>(dataB + sizeof(storage::FileHeader));
+    headB->layout = 1u;
+    resealFile(kFileB);
+    CHECK(!policy::probeOfflineVsFromBuffers(host::card::data(kFileA), host::card::size(kFileA),
+                                             host::card::size(kFileA), dataB, host::card::size(kFileB),
+                                             host::card::size(kFileB)));
+
+    // Legacy General area truncated before offlineVersus (used == 13) yields false.
+    headB->layout = main::kSettingsVersion;
+    storage::AreaEntry* areaB = findAreaEntry(kFileB, storage::kAreaGeneral);
+    REQUIRE(areaB != NULL);
+    areaB->used = 13u;
+    resealFile(kFileB);
+    CHECK(!policy::probeOfflineVsFromBuffers(NULL, 0u, 0u, dataB, host::card::size(kFileB),
+                                             host::card::size(kFileB)));
+}
+
 namespace {
     u8* stage6bSettingsBlock()
     {

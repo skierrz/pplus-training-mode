@@ -116,12 +116,12 @@ namespace replay {
 #if defined(__MWERKS__) && defined(TM_MODULE_STUB)
 }
 namespace packed {
-    u32 checksum(const void* data, u32 size, u32 seed = 0x811C9DC5u);
+    u32 checksum(const void* data, u32 size, u32 seed);
 }
 namespace replay {
     static inline u32 bridgeFnvWords(const u32* words, u32 count)
     {
-        return packed::checksum(words, count * 4u);
+        return packed::checksum(words, count * 4u, 0x811C9DC5u);
     }
 #else
     static inline u32 bridgeFnvWords(const u32* words, u32 count)

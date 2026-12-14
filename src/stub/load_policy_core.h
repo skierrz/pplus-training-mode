@@ -107,6 +107,136 @@ namespace policy {
         return settingsHeaderValid(b) && b[block::kOfflineVersusOffset] != 0;
     }
 
+    // Pure parser for a raw tm/settings-{a,b}.bin image read on cold boot
+    // before `main` has initialized the resident settings block. Mirrors
+    // storage::checkHeader() and storage::validAreas() without pulling storage
+    // headers into the stub. Returns true for a valid settings file (with
+    // outOptIn = false for newer formats or older layouts so a newer save
+    // still wins dual-slot sequence selection).
+    struct SettingsFileHeaderRaw {
+        u32 magic;
+        u16 format;
+        u16 headerSize;
+        u32 size;
+        u32 checksum;
+        u32 sequence;
+        u8 reserved[12];
+    };
+
+    struct SettingsFileHeadRaw {
+        u16 areaCount;
+        u16 layout;
+        u32 reserved;
+    };
+
+    struct SettingsAreaEntryRaw {
+        u8 id;
+        u8 generation;
+        u16 used;
+        u32 offset;
+    };
+
+    static inline u32 settingsFileFnv1a(const u8* p, u32 size)
+    {
+#if defined(__MWERKS__) && defined(TM_MODULE_STUB)
+        return packed::checksum(p, size, 0x811C9DC5u);
+#else
+        u32 h = 0x811C9DC5u;
+        for (u32 i = 0; i < size; i++)
+        {
+            h = (h ^ p[i]) * 0x01000193u;
+        }
+        return h;
+#endif
+    }
+
+    static inline bool parseSettingsFileOfflineVs(const u8* buf, u32 readLen, u32 fileBytes, u32& outSeq,
+                                                  bool& outOptIn)
+    {
+        enum {
+            kSettingsFileMagic = 0x544D5346, // "TMSF"
+            kSettingsFileFormat = 1,
+            kHeaderBytes = 32,
+            kHeadBytes = 8,
+            kAreaEntryBytes = 8,
+            kChecksumFrom = 16,
+            kMaxAreas = 31,
+            kAreaGeneralId = 1,
+            kAreaGeneralGen = 1,
+            // Settings header is 8 bytes (magic, version, size) before GeneralSettings.
+            kGeneralOfflineVsIdx = block::kOfflineVersusOffset - 8
+        };
+        outSeq = 0u;
+        outOptIn = false;
+        if (buf == NULL || readLen < kHeaderBytes || fileBytes < kHeaderBytes)
+        {
+            return false;
+        }
+        const SettingsFileHeaderRaw* hdr = reinterpret_cast<const SettingsFileHeaderRaw*>(buf);
+        u32 size = hdr->size;
+        u32 headOff = hdr->headerSize;
+        if (hdr->magic != static_cast<u32>(kSettingsFileMagic) || headOff < kHeaderBytes || (headOff & 3u) != 0u
+            || size < headOff || size > fileBytes || hdr->format < kSettingsFileFormat)
+        {
+            return false;
+        }
+        if (size <= readLen && settingsFileFnv1a(buf + kChecksumFrom, size - kChecksumFrom) != hdr->checksum)
+        {
+            return false;
+        }
+        outSeq = hdr->sequence;
+        if (hdr->format > kSettingsFileFormat)
+        {
+            return true;
+        }
+        u32 tableOff = headOff + kHeadBytes;
+        if (size < tableOff || size > readLen)
+        {
+            return false;
+        }
+        const SettingsFileHeadRaw* head = reinterpret_cast<const SettingsFileHeadRaw*>(buf + headOff);
+        u32 count = head->areaCount;
+        if (count > kMaxAreas || count * kAreaEntryBytes > size - tableOff)
+        {
+            return false;
+        }
+        const SettingsAreaEntryRaw* entries = reinterpret_cast<const SettingsAreaEntryRaw*>(buf + tableOff);
+        bool v2 = (head->layout == block::kSettingsVersion);
+        bool optIn = false;
+        for (u32 i = 0; i < count; i++)
+        {
+            u32 off = entries[i].offset;
+            u32 used = entries[i].used;
+            if (off > size || used > size - off)
+            {
+                return false;
+            }
+            if (v2 && entries[i].id == kAreaGeneralId && entries[i].generation == kAreaGeneralGen
+                && used > kGeneralOfflineVsIdx)
+            {
+                optIn = (buf[off + kGeneralOfflineVsIdx] != 0u);
+            }
+        }
+        outOptIn = optIn;
+        return true;
+    }
+
+    static inline bool probeOfflineVsFromBuffers(const u8* bufA, u32 readA, u32 fileA, const u8* bufB, u32 readB,
+                                                 u32 fileB)
+    {
+        u32 seqA = 0u;
+        u32 seqB = 0u;
+        bool optA = false;
+        bool optB = false;
+        bool okA = parseSettingsFileOfflineVs(bufA, readA, fileA, seqA, optA);
+        bool okB = parseSettingsFileOfflineVs(bufB, readB, fileB, seqB, optB);
+        if (okA && okB)
+        {
+            return static_cast<s32>(seqB - seqA) > 0 ? optB : optA;
+        }
+        return okA ? optA : (okB ? optB : false);
+    }
+
     // True when Replay Takeover is enabled for sqReplay: defaults ON before
     // Settings are initialized (first-boot Vault -> Replays) and honors
     // controls.replayTakeover once the Settings block is valid.

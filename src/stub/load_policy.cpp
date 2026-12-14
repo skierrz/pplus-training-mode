@@ -13,6 +13,7 @@
 #include "shared/interface.h"
 #include "stub/dispatch.h"
 #include "stub/load_policy_core.h"
+#include "stub/loader.h"
 
 namespace tm {
 namespace policy {
@@ -163,8 +164,12 @@ namespace policy {
                 setExtraFallback(out[2]);
                 return kPlanMatchExtraAndExtra2;
             }
-            if (!vsMode || !isOfflineVsSequence(seq, "sqVsMelee" + 4) || !setOk
-                || block[block::kOfflineVersusOffset] == 0)
+            if (!vsMode || !isOfflineVsSequence(seq, "sqVsMelee" + 4))
+            {
+                return kPlanNone;
+            }
+            bool optIn = setOk ? (block[block::kOfflineVersusOffset] != 0) : loader::probeColdOfflineVs();
+            if (!optIn)
             {
                 return kPlanNone;
             }

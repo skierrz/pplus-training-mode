@@ -29,5 +29,9 @@ namespace loader {
 
     // True while the extra module is loaded for the current scene.
     bool hasExtra();
+
+    // Cold-boot SD probe for persisted GeneralSettings::offlineVersus when
+    // entering local Offline VS before Training Mode has initialized settings.
+    bool probeColdOfflineVs();
 }
 }

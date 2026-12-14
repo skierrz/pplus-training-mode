@@ -29,6 +29,7 @@
 #include "main/savestate/savestate.h"
 #include "main/services.h"
 #include "main/settings.h"
+#include "main/storage/notice.h"
 #include "main/storage/storage.h"
 #include "main/ui/lab_menu.h"
 #include "main/ui/match_hud.h"
@@ -456,6 +457,20 @@ namespace main {
         }
         if (s_sessionMode == kSessionVsReadOnly)
         {
+            const Settings& s = settings();
+            if (s.magic != kSettingsMagic || s.version != kSettingsVersion || s.size != sizeof(Settings))
+            {
+#ifdef __MWERKS__
+                ui::pages::pagesAttach();
+#endif
+                loadSettings(block);
+                storage::attach(block);
+                storage::detach();
+                storage::noticeClear();
+#ifdef __MWERKS__
+                ui::pages::pagesDetach();
+#endif
+            }
             sanitizeSettings(settings());
             lab::attach();
             iface->callbacks.render = onRender;

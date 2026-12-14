@@ -28,6 +28,7 @@
 #include "shared/log.h"
 #include "stub/dispatch.h"
 #include "stub/load_policy.h"
+#include "stub/load_policy_core.h"
 #include "stub/packed_file.h"
 #include "stub/ppc.h"
 
@@ -49,6 +50,8 @@ namespace loader {
     // does not tell a plugin its file name, so the name is fixed.
     static const char kPfPath[] = "pf/plugins/" TM_PLUGIN_NAME ".rel";
     static const char* const kPath = kPfPath + 3;
+    static const char kSettingsRel[] = "tm/settings-a.bin";
+    TM_STATIC_ASSERT(sizeof(kSettingsRel) <= sizeof(kPfPath), tm_settings_rel_fits_sd_path);
 
     // Block and .bss both start 32-byte aligned (the header check limits a
     // module's own alignment to 32).
@@ -82,6 +85,7 @@ namespace loader {
     static Loaded s_mods[policy::kMaxPlacements];
     static u32 s_loadedCount = 0;
     static const gfScene* s_loadedScene = NULL;
+    static s8 s_coldOfflineVs = -1;
 #if !defined(TM_TEST_TELEMETRY) || (TM_TEST_TELEMETRY != 0)
     static bool s_otherAllocationLogged = false;
     static u8 s_sharedMask = 0u;
@@ -132,16 +136,15 @@ namespace loader {
         }
     }
 
-    // "sd:" + MOD_PATCH_DIR ("/Project+/" or custom "/REX_/") + "pf/" + kPath:
-    // the file P+'s file patch serves for kPath, named on the SD card itself.
-    // Appends a trailing '/' if MOD_PATCH_DIR omits one. False if MOD_PATCH_DIR
-    // does not start with '/' or is not null-terminated.
+    // "sd:" + MOD_PATCH_DIR ("/Project+/" or custom "/REX_/") + rel:
+    // returns the offset where `rel` was written, or 0 if MOD_PATCH_DIR does
+    // not start with '/' or is not null-terminated.
     static const u32 kSdPathMax = 3 + sizeof(MOD_PATCH_DIR) + 1 + sizeof(kPfPath);
-    static bool sdPath(char* out)
+    static u32 sdPathFor(char* out, const char* rel, u32 relSize)
     {
         if (MOD_PATCH_DIR[0] != '/')
         {
-            return false;
+            return 0u;
         }
         out[0] = 's';
         out[1] = 'd';
@@ -153,7 +156,7 @@ namespace loader {
         }
         if (at == 3 || at == 3 + sizeof(MOD_PATCH_DIR))
         {
-            return false;
+            return 0u;
         }
         // Strip trailing '/' and "/." padding (e.g. FPC REDUX "/rex_/././" -> "/rex_/").
         while (at > 3 && (out[at - 1] == '/' || (out[at - 1] == '.' && out[at - 2] == '/')))
@@ -161,8 +164,13 @@ namespace loader {
             at--;
         }
         out[at++] = '/';
-        memcpy(out + at, kPfPath, sizeof(kPfPath));
-        return true;
+        memcpy(out + at, rel, relSize);
+        return at;
+    }
+
+    static bool sdPath(char* out)
+    {
+        return sdPathFor(out, kPfPath, sizeof(kPfPath)) != 0u;
     }
 
     // The plugin file's size on the SD card right now, as FAFstat gives it
@@ -631,7 +639,7 @@ namespace loader {
         u32 startTick = 0u;
 #endif
         char path[kSdPathMax];
-        const char* sd = s_imageCount != 0 && sdPath(path) ? path : NULL;
+        const char* sd = s_imageCount != 0 && sdPathFor(path, kPfPath, sizeof(kPfPath)) != 0u ? path : NULL;
         u32 fileSize = sd != NULL ? fileSizeNow(sd) : 0;
         // Each module may depend on the ones before it, so everything stops
         // at the first one that cannot be loaded.
@@ -678,6 +686,66 @@ namespace loader {
     {
         return s_loadedCount >= 2u;
     }
+
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    bool probeColdOfflineVs()
+    {
+        if (s_coldOfflineVs >= 0)
+        {
+            return s_coldOfflineVs != 0;
+        }
+        if (s_imageCount == 0u)
+        {
+            return false;
+        }
+        char path[kSdPathMax];
+        u32 relAt = sdPathFor(path, kSettingsRel, sizeof(kSettingsRel));
+        if (relAt == 0u)
+        {
+            return false;
+        }
+        bool hasBest = false;
+        bool ioErr = false;
+        u32 bestSeq = 0u;
+        bool bestOptIn = false;
+        enum { kSettingsCap = 1024, kSlotCharOffset = 12 };
+        for (int slot = 0; slot < 2; slot++)
+        {
+            path[relAt + kSlotCharOffset] = static_cast<char>('a' + slot);
+            u32 fileBytes = fileSizeNow(path);
+            if (fileBytes < 32u)
+            {
+                continue;
+            }
+            u32 readLen = fileBytes <= kSettingsCap ? fileBytes : static_cast<u32>(kSettingsCap);
+            u8* buf = allocAndRead(path, 0u, readLen, kTempHeap, align32(readLen), iface::kKindMatch);
+            if (buf == NULL)
+            {
+                ioErr = true;
+                continue;
+            }
+            u32 seq = 0u;
+            bool optIn = false;
+            bool ok = policy::parseSettingsFileOfflineVs(buf, readLen, fileBytes, seq, optIn);
+            free(buf);
+            if (ok && (!hasBest || static_cast<s32>(seq - bestSeq) > 0))
+            {
+                hasBest = true;
+                bestSeq = seq;
+                bestOptIn = optIn;
+            }
+        }
+        if (!ioErr)
+        {
+            s_coldOfflineVs = bestOptIn ? 1 : 0;
+        }
+        return bestOptIn;
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     void checkScene()
     {
