@@ -364,6 +364,7 @@ namespace extra {
         EdgeguardLaunchParams lp;
         computeEdgeguardLaunch(strengthMode, ledge, outward, rng, lp);
         applyEdgeguardLaunchVariance(variance, outward, rng, lp);
+        clampEdgeguardLaunchToRecovery(game::fighterKind(ref.entryId, false), ledge, outward, lp);
         clampEdgeguardLaunchToBlast(geom, outward, lp);
 
         warpAirClean(ref, lp.startX, lp.startY, damage, -outward, true, false);

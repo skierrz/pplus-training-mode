@@ -5,11 +5,13 @@
 #include <string.h>
 
 #include "extra/net_alloc.h"
+#include "extra/pplus_recovery_core.h"
 #ifdef TM_MODULE_EXTRA
 #include "extra/menu_descriptions.h"
 #endif
 #include "main/cpu/fighter_input.h"
 #include "shared/game/status_ids.h"
+#include "shared/game/stick.h"
 #include "shared/math_util.h"
 
 namespace tm {
@@ -840,6 +842,53 @@ namespace extra {
         {
             lp.startY = clampf(lp.startY, minY, maxY);
         }
+    }
+
+    void clampEdgeguardLaunchToRecovery(int ftKind, const LedgeInfo& ledge, float outward, EdgeguardLaunchParams& lp)
+    {
+        if (ftKind < 0)
+        {
+            return;
+        }
+        const FighterRecoverySpec& spec = recoverySpec(ftKind);
+        float upX = i2f(spec.upBX);
+        float sideX = i2f(spec.sideBX);
+        float bestSpecialX = upX;
+        if (ftKind == 0x11 || ftKind == 0x27)
+        {
+            bestSpecialX = upX + 28.0f;
+        }
+        else if (spec.family == kFamSpacie || spec.sideBY <= 4)
+        {
+            bestSpecialX = maxf(upX, sideX * 0.72f);
+        }
+        else
+        {
+            bestSpecialX = maxf(upX, sideX);
+        }
+        float bonus = (spec.family == kFamMultiJump || (spec.flags & kRfFloat) != 0) ? 45.0f : 22.0f;
+        float maxReach = clampf(bestSpecialX + bonus, 68.0f, 135.0f);
+
+        // Brawl/P+ knockback decays by 0.051 u/f each frame of hitstun.
+        float absKbX = math::absf(lp.kbX);
+        int h = lp.hitstun > 0 ? lp.hitstun : 1;
+        int decaySteps = absKbX > 0.051f ? f2i(absKbX / 0.051f) : 0;
+        int n = decaySteps < h ? decaySteps : h;
+        float flightDx = i2f(n) * absKbX - 0.051f * i2f(n * (n - 1)) * 0.5f;
+        float startOut = (lp.startX - ledge.x) * outward;
+        float endOut = startOut + flightDx;
+        if (endOut <= maxReach || flightDx <= 1.0f)
+        {
+            return;
+        }
+        float availDx = maxf(24.0f, maxReach - startOut);
+        float ratio = clampf(availDx / flightDx, 0.30f, 1.0f);
+        float scale = clampf(game::stickRoot(ratio), 0.58f, 1.0f);
+        lp.kbX *= scale;
+        lp.kbY *= scale;
+        lp.speed *= scale;
+        int scaledStun = f2i(i2f(lp.hitstun) * scale + 0.5f);
+        lp.hitstun = scaledStun < 18 ? 18 : scaledStun;
     }
 
     // Complete P+ 3.2.1 per-fighter multi-hit SDI table verified directly from

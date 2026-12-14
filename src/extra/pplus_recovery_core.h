@@ -163,6 +163,7 @@ namespace extra {
         bool wallAhead;
         float wallDist;
         bool floorBelow;
+        bool floorAhead;
         float yDistFloor;
         bool laFlag;
         int laInt;

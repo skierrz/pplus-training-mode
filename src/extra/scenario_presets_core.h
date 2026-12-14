@@ -1222,6 +1222,7 @@ namespace extra {
                                 EdgeguardLaunchParams& out);
     void applyEdgeguardLaunchVariance(u8 variance, float outward, u32& rng, EdgeguardLaunchParams& lp);
     void clampEdgeguardLaunchToBlast(const StageGeometry& geom, float outward, EdgeguardLaunchParams& lp);
+    void clampEdgeguardLaunchToRecovery(int ftKind, const LedgeInfo& ledge, float outward, EdgeguardLaunchParams& lp);
 
     // True when Ledgetech Hold Active should freeze the CPU's attack animation
     // on its active hitbox frame (motionRate = 0).
