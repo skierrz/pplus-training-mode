@@ -40,7 +40,7 @@ namespace extra {
         kPracticeDrillReactionLab = 11,
         kPracticeDrillTechchaseEscape = 12,
         kPracticeDrillRecoverySweetspot = 13,
-        kPracticeDrillFloorhug = 14,
+        kPracticeDrillCrouchCancel = 14,
         kPracticeDrillSnakeRecovery = 15,
         kPracticeDrillCount = 16
     };

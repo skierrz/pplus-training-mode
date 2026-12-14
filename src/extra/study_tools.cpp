@@ -1691,7 +1691,7 @@ namespace extra {
                 studyFormatCutoff(net.cutRes.ccTumblePct, net.cutRes.hasCcTumble, valBuf, sizeof(valBuf));
                 drawKvRow(334.0f, 588.0f, kvTop + 3.0f * kvStep, "CC Tumble", valBuf, kLabFocusGold, pa);
 
-                studyFormatCutoff(net.cutRes.floorhugTumblePct, net.cutRes.hasFloorhugTumble, valBuf, sizeof(valBuf));
+                studyFormatCutoff(net.cutRes.asdiDownTumblePct, net.cutRes.hasAsdiDownTumble, valBuf, sizeof(valBuf));
                 drawKvRow(334.0f, 588.0f, kvTop + 4.0f * kvStep, "Floorhug", valBuf, kText, pa);
 
                 studyFormatCutoff(net.cutRes.asdiDownBreakPct, net.cutRes.hasAsdiDownBreak, valBuf, sizeof(valBuf));
@@ -1893,7 +1893,7 @@ namespace extra {
                 studyFormatCutoff(net.atkCutRes.ccTumblePct, net.atkCutRes.hasCcTumble, valBuf, sizeof(valBuf));
                 drawKvRow(386.0f, 588.0f, rTop + 3.0f * rStep, "CC Tumble", valBuf, kLabFocusGold, pa);
 
-                studyFormatCutoff(net.atkCutRes.floorhugTumblePct, net.atkCutRes.hasFloorhugTumble, valBuf, sizeof(valBuf));
+                studyFormatCutoff(net.atkCutRes.asdiDownTumblePct, net.atkCutRes.hasAsdiDownTumble, valBuf, sizeof(valBuf));
                 drawKvRow(386.0f, 588.0f, rTop + 4.0f * rStep, "Floorhug", valBuf, kText, pa);
 
                 studyFormatCutoff(net.atkCutRes.asdiDownBreakPct, net.atkCutRes.hasAsdiDownBreak, valBuf, sizeof(valBuf));

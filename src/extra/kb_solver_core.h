@@ -166,10 +166,10 @@ namespace extra {
     // Output of CC / Floorhug / ASDI-down break percent solver.
     struct KbCutoffResult {
         float ccTumblePct;       // Grounded Squat CC (2/3 KB) crosses 80.0 (-1 if never)
-        float floorhugTumblePct; // Grounded standing KB crosses 80.0 (-1 if never)
+        float asdiDownTumblePct; // Grounded standing KB crosses 80.0 (-1 if never)
         float asdiDownBreakPct;  // Standing frame-1 vertical launch exceeds ASDI-down sink (-1 if never)
         bool hasCcTumble;
-        bool hasFloorhugTumble;
+        bool hasAsdiDownTumble;
         bool hasAsdiDownBreak;
     };
 
@@ -1204,7 +1204,7 @@ namespace extra {
     {
         KbCutoffResult res;
         res.hasCcTumble = kbSearchCutoff(hit, def, 0, precision, res.ccTumblePct);
-        res.hasFloorhugTumble = kbSearchCutoff(hit, def, 1, precision, res.floorhugTumblePct);
+        res.hasAsdiDownTumble = kbSearchCutoff(hit, def, 1, precision, res.asdiDownTumblePct);
         res.hasAsdiDownBreak = kbSearchCutoff(hit, def, 2, precision, res.asdiDownBreakPct);
         return res;
     }

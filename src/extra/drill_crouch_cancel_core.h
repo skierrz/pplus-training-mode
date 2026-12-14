@@ -23,35 +23,35 @@
 namespace tm {
 namespace extra {
 
-    enum FloorhugOutcome {
-        kFhNone = 0,
-        kFhCcFloorhugCancel = 1,       // wasCrouching && 0x44 -> 0x16 with hitstun > 0
-        kFhStandingFloorhugCancel = 2, // !wasCrouching && 0x44 -> 0x16 with hitstun > 0
-        kFhGroundedCc = 3,             // wasCrouching && 0x43 without 0x44
-        kFhAsdiDownGroundTech = 4,     // (0x45 || 0x46) && asdiDown && Passive (0x60/0x61)
-        kFhBrokenTumble = 5,           // (0x45 || 0x46) without ground tech
-        kFhMissedFloorhug = 6          // 0x44 without frame-1 cancel into 0x16
+    enum CrouchCancelOutcome {
+        kCcDetNone = 0,
+        kCcDetCrouchCancel = 1,       // wasCrouching && 0x44 -> 0x16 with hitstun > 0
+        kCcDetStandingAsdiDown = 2, // !wasCrouching && 0x44 -> 0x16 with hitstun > 0
+        kCcDetGroundedCc = 3,             // wasCrouching && 0x43 without 0x44
+        kCcDetAsdiDownGroundTech = 4,     // (0x45 || 0x46) && asdiDown && Passive (0x60/0x61)
+        kCcDetBrokenTumble = 5,           // (0x45 || 0x46) without ground tech
+        kCcDetMissedAsdiDown = 6          // 0x44 without frame-1 cancel into 0x16
     };
 
-    enum FloorhugPhase {
-        kFhPhaseIdle = 0,
-        kFhPhaseInHit = 1,      // waiting for hitlag end + outcome classification
-        kFhPhasePunishWatch = 2 // watching post-Landing / post-Damage counter-action & true punish
+    enum CrouchCancelDetPhase {
+        kCcDetPhaseIdle = 0,
+        kCcDetPhaseInHit = 1,      // waiting for hitlag end + outcome classification
+        kCcDetPhasePunishWatch = 2 // watching post-Landing / post-Damage counter-action & true punish
     };
 
     enum {
-        kFhMaxEvents = 8,
-        kFhMaxAttackers = 8,
-        kFhTumbleTechWindow = 6,
-        kFhPunishWatchTimeout = 45
+        kCcDetMaxEvents = 8,
+        kCcDetMaxAttackers = 8,
+        kCcDetTumbleTechWindow = 6,
+        kCcDetPunishWatchTimeout = 45
     };
 
-    struct FhEvent {
+    struct CcDetEvent {
         s16 status;
         s16 prev;
     };
 
-    struct FhAttackerView {
+    struct CcDetAttackerView {
         s8 slot;
         s16 status;
         s16 hitlag;
@@ -60,7 +60,7 @@ namespace extra {
         u8 outOfPlay;
     };
 
-    struct FloorhugFrameInput {
+    struct CrouchCancelFrameInput {
         s32 frame;
         s16 status;
         s16 hitlag;
@@ -84,9 +84,9 @@ namespace extra {
         float motionRate;   // soMotionModule::getRate()
         float landingFrame; // IC-Basic[3074] Customize_Param_Float_Landing_Frame
         u8 eventCount;
-        FhEvent events[kFhMaxEvents];
+        CcDetEvent events[kCcDetMaxEvents];
         u8 attackerCount;
-        FhAttackerView attackers[kFhMaxAttackers];
+        CcDetAttackerView attackers[kCcDetMaxAttackers];
     };
 
     struct AsdiEval {
@@ -97,8 +97,8 @@ namespace extra {
         float effY;
     };
 
-    struct FloorhugResult {
-        u8 outcome;           // FloorhugOutcome
+    struct CrouchCancelResult {
+        u8 outcome;           // CrouchCancelOutcome
         u8 wasCrouching;      // Squat (0x11) or Squat_Wait (0x12) before hit
         u8 asdiDown;          // 1 if effective ASDI Y < 0 on last hitlag frame
         u8 asdiFromCStick;    // 1 if C-Stick won priority (>= 0.7 radius)
@@ -112,7 +112,7 @@ namespace extra {
         s32 frame;
     };
 
-    struct FloorhugState {
+    struct CrouchCancelState {
         u8 phase;
         s16 prevFrameStatus;
         // Per-hit transient tracking.
@@ -136,10 +136,10 @@ namespace extra {
         u32 cancelCount;
         u32 truePunishCount;
         u8 completedThisFrame;
-        FloorhugResult last;
+        CrouchCancelResult last;
     };
 
-    inline s32 fhFloorInt(float v)
+    inline s32 ccDetFloorInt(float v)
     {
         if (!(v >= -1000000.0f && v <= 1000000.0f))
         {
@@ -149,12 +149,12 @@ namespace extra {
         return (v < 0.0f && static_cast<float>(i) != v) ? (i - 1) : i;
     }
 
-    inline bool fhDamageStatus(s16 s)
+    inline bool ccDetDamageStatus(s16 s)
     {
         return s >= game::kStatusDamage && s <= game::kStatusDamageFlyRoll;
     }
 
-    inline bool fhCrouchStatus(s16 s)
+    inline bool ccDetCrouchStatus(s16 s)
     {
         return s == game::kStatusSquat || s == game::kStatusSquatWait;
     }
@@ -162,7 +162,7 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-    inline bool fhCounterActionStatus(s16 s)
+    inline bool ccDetCounterActionStatus(s16 s)
     {
         return s == game::kStatusDash || s == game::kStatusTurnDash || s == game::kStatusJumpSquat
                || s == game::kStatusJumpAerial || s == game::kStatusFly || s == game::kStatusGuardOn
@@ -173,7 +173,7 @@ namespace extra {
 
     // Exact P+ 3.2.1 ASDI stick evaluation (DirectionalInfluence.asm:52-88):
     // C-Stick takes priority over Control Stick if cX^2 + cY^2 >= 0.49 (0.7^2).
-    static inline AsdiEval fhEvalAsdi(float cStickX, float cStickY, float stickX, float stickY, float lr)
+    static inline AsdiEval ccDetEvalAsdi(float cStickX, float cStickY, float stickX, float stickY, float lr)
     {
         const float kThresholdSq = 0.49f; // 0.7f * 0.7f (IC-Basic[3173])
         AsdiEval out;
@@ -201,13 +201,13 @@ namespace extra {
         return out;
     }
 
-    inline s16 fhComputeHitstunSaved(s16 hitstunAtLanding, float landingFrame)
+    inline s16 ccDetComputeHitstunSaved(s16 hitstunAtLanding, float landingFrame)
     {
         if (hitstunAtLanding <= 0)
         {
             return 0;
         }
-        s32 lagFrames = fhFloorInt(landingFrame) + 1;
+        s32 lagFrames = ccDetFloorInt(landingFrame) + 1;
         if (lagFrames < 1)
         {
             lagFrames = 1;
@@ -216,13 +216,13 @@ namespace extra {
         return saved > 0 ? static_cast<s16>(saved) : 0;
     }
 
-    inline const FhAttackerView* fhFindAttacker(const FloorhugFrameInput& in, s8 slot)
+    inline const CcDetAttackerView* ccDetFindAttacker(const CrouchCancelFrameInput& in, s8 slot)
     {
         if (slot < 0)
         {
             return NULL;
         }
-        const int n = in.attackerCount < kFhMaxAttackers ? in.attackerCount : kFhMaxAttackers;
+        const int n = in.attackerCount < kCcDetMaxAttackers ? in.attackerCount : kCcDetMaxAttackers;
         for (int i = 0; i < n; i++)
         {
             if (in.attackers[i].slot == slot)
@@ -233,7 +233,7 @@ namespace extra {
         return NULL;
     }
 
-    inline void floorhugReset(FloorhugState& st)
+    inline void crouchCancelReset(CrouchCancelState& st)
     {
         memset(&st, 0, sizeof(st));
         st.prevFrameStatus = -1;
@@ -244,11 +244,11 @@ namespace extra {
         st.last.frame = -1;
     }
 
-    inline void fhEmitOutcome(FloorhugState& st, u8 outcome, s16 hitstunAtLand, float landingFrame, s32 frame,
+    inline void ccDetEmitOutcome(CrouchCancelState& st, u8 outcome, s16 hitstunAtLand, float landingFrame, s32 frame,
                               bool startPunishWatch, bool sourceLanding)
     {
         st.hitCount++;
-        if (outcome == kFhCcFloorhugCancel || outcome == kFhStandingFloorhugCancel)
+        if (outcome == kCcDetCrouchCancel || outcome == kCcDetStandingAsdiDown)
         {
             st.cancelCount++;
         }
@@ -260,8 +260,8 @@ namespace extra {
         st.last.trueCounterPunish = 0;
         st.last.hitstunAtLanding = hitstunAtLand;
         st.last.hitstunSaved =
-            (outcome == kFhCcFloorhugCancel || outcome == kFhStandingFloorhugCancel)
-                ? fhComputeHitstunSaved(hitstunAtLand, landingFrame)
+            (outcome == kCcDetCrouchCancel || outcome == kCcDetStandingAsdiDown)
+                ? ccDetComputeHitstunSaved(hitstunAtLand, landingFrame)
                 : 0;
         st.last.punishActFrame = 0;
         st.last.effectiveAsdiX = st.asdi.effX;
@@ -271,7 +271,7 @@ namespace extra {
 
         if (startPunishWatch)
         {
-            st.phase = kFhPhasePunishWatch;
+            st.phase = kCcDetPhasePunishWatch;
             st.punishSourceLanding = sourceLanding ? 1 : 0;
             st.firstActionableFrame = -1;
             st.counterActionStarted = 0;
@@ -279,24 +279,24 @@ namespace extra {
         }
         else
         {
-            st.phase = kFhPhaseIdle;
+            st.phase = kCcDetPhaseIdle;
         }
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
 #endif
 
-    inline bool floorhugStep(FloorhugState& st, const FloorhugFrameInput& in)
+    inline bool crouchCancelStep(CrouchCancelState& st, const CrouchCancelFrameInput& in)
     {
         st.completedThisFrame = 0;
         if (in.outOfPlay)
         {
-            st.phase = kFhPhaseIdle;
+            st.phase = kCcDetPhaseIdle;
             st.prevFrameStatus = in.status;
             return false;
         }
 
-        const int evCount = in.eventCount < kFhMaxEvents ? in.eventCount : kFhMaxEvents;
+        const int evCount = in.eventCount < kCcDetMaxEvents ? in.eventCount : kCcDetMaxEvents;
 
         // Start a fresh hit cycle on every unshielded hit received.
         if (in.hitReceived && !in.shieldReceived)
@@ -304,15 +304,15 @@ namespace extra {
             s16 preSt = st.prevFrameStatus;
             for (int k = 0; k < evCount; k++)
             {
-                if (fhDamageStatus(in.events[k].status))
+                if (ccDetDamageStatus(in.events[k].status))
                 {
                     preSt = in.events[k].prev;
                     break;
                 }
             }
-            st.phase = kFhPhaseInHit;
+            st.phase = kCcDetPhaseInHit;
             st.preHitStatus = preSt;
-            st.wasCrouching = fhCrouchStatus(preSt) ? 1 : 0;
+            st.wasCrouching = ccDetCrouchStatus(preSt) ? 1 : 0;
             st.sawDamage43 = 0;
             st.sawDamage44 = 0;
             st.sawTumble = 0;
@@ -325,10 +325,10 @@ namespace extra {
             st.counterActionStarted = 0;
         }
 
-        if (st.phase == kFhPhaseInHit)
+        if (st.phase == kCcDetPhaseInHit)
         {
             // Track attacker actionability across hitlag/endlag so trueCounterPunish is accurate.
-            const FhAttackerView* atk = fhFindAttacker(in, st.attackerSlot);
+            const CcDetAttackerView* atk = ccDetFindAttacker(in, st.attackerSlot);
             if (atk != NULL && atk->actionable && atk->hitlag == 0 && atk->hitstun == 0)
             {
                 st.attackerBecameActionable = 1;
@@ -382,7 +382,7 @@ namespace extra {
             // yet sampled.
             if (in.hitlag == 1 || in.prevHitlag == 1)
             {
-                AsdiEval ev = fhEvalAsdi(in.cStickX, in.cStickY, in.stickX, in.stickY, in.lr);
+                AsdiEval ev = ccDetEvalAsdi(in.cStickX, in.cStickY, in.stickX, in.stickY, in.lr);
                 if (!st.asdiSampled || ev.hasAsdi || in.hitlag == 1)
                 {
                     st.asdi = ev;
@@ -391,7 +391,7 @@ namespace extra {
             }
             else if (!st.asdiSampled && in.hitlag == 0)
             {
-                st.asdi = fhEvalAsdi(in.cStickX, in.cStickY, in.stickX, in.stickY, in.lr);
+                st.asdi = ccDetEvalAsdi(in.cStickX, in.cStickY, in.stickX, in.stickY, in.lr);
                 st.asdiSampled = 1;
             }
 
@@ -403,13 +403,13 @@ namespace extra {
                 {
                     if (sawPassive && st.asdi.asdiDown)
                     {
-                        fhEmitOutcome(st, kFhAsdiDownGroundTech, 0, in.landingFrame, in.frame, false, false);
+                        ccDetEmitOutcome(st, kCcDetAsdiDownGroundTech, 0, in.landingFrame, in.frame, false, false);
                     }
                     else if (in.status == game::kStatusDown || in.status == game::kStatusDamageFall
-                             || st.postHitlagFrames >= kFhTumbleTechWindow
+                             || st.postHitlagFrames >= kCcDetTumbleTechWindow
                              || (in.hitstun == 0 && !sawPassive))
                     {
-                        fhEmitOutcome(st, kFhBrokenTumble, 0, in.landingFrame, in.frame, false, false);
+                        ccDetEmitOutcome(st, kCcDetBrokenTumble, 0, in.landingFrame, in.frame, false, false);
                     }
                 }
                 else if (st.sawDamage44)
@@ -417,36 +417,36 @@ namespace extra {
                     s16 hsAtLand = in.hitstun > 0 ? in.hitstun : in.prevHitstun;
                     if (saw44To16 && hsAtLand > 0)
                     {
-                        u8 outcome = st.wasCrouching ? static_cast<u8>(kFhCcFloorhugCancel)
-                                                     : static_cast<u8>(kFhStandingFloorhugCancel);
-                        fhEmitOutcome(st, outcome, hsAtLand, in.landingFrame, in.frame, true, true);
+                        u8 outcome = st.wasCrouching ? static_cast<u8>(kCcDetCrouchCancel)
+                                                     : static_cast<u8>(kCcDetStandingAsdiDown);
+                        ccDetEmitOutcome(st, outcome, hsAtLand, in.landingFrame, in.frame, true, true);
                     }
                     else if (st.postHitlagFrames >= 2 || (in.status != game::kStatusDamageAir && !saw44To16))
                     {
-                        fhEmitOutcome(st, kFhMissedFloorhug, 0, in.landingFrame, in.frame, false, false);
+                        ccDetEmitOutcome(st, kCcDetMissedAsdiDown, 0, in.landingFrame, in.frame, false, false);
                     }
                 }
                 else if (st.sawDamage43)
                 {
                     if (st.wasCrouching)
                     {
-                        fhEmitOutcome(st, kFhGroundedCc, in.hitstun, in.landingFrame, in.frame, true, false);
+                        ccDetEmitOutcome(st, kCcDetGroundedCc, in.hitstun, in.landingFrame, in.frame, true, false);
                     }
                     else
                     {
                         // Standing grounded Damage (0x43) without crouch: missed CC/Floorhug.
-                        fhEmitOutcome(st, kFhMissedFloorhug, 0, in.landingFrame, in.frame, false, false);
+                        ccDetEmitOutcome(st, kCcDetMissedAsdiDown, 0, in.landingFrame, in.frame, false, false);
                     }
                 }
                 else
                 {
-                    st.phase = kFhPhaseIdle;
+                    st.phase = kCcDetPhaseIdle;
                 }
             }
         }
 
         // Punish execution grading after CC Floorhug, Standing Floorhug, or Grounded CC.
-        if (st.phase == kFhPhasePunishWatch)
+        if (st.phase == kCcDetPhasePunishWatch)
         {
             // Detect whether defender started a counter-action on this frame.
             bool startedAction = false;
@@ -454,7 +454,7 @@ namespace extra {
             for (int k = 0; k < evCount; k++)
             {
                 const s16 s = in.events[k].status;
-                if (fhCounterActionStatus(s))
+                if (ccDetCounterActionStatus(s))
                 {
                     startedAction = true;
                 }
@@ -515,14 +515,14 @@ namespace extra {
 
             // True Counter-Punish: defender's counter-attack/grab connects BEFORE attacker
             // becomes actionable again after the initiating attack!
-            const FhAttackerView* atk = fhFindAttacker(in, st.attackerSlot);
+            const CcDetAttackerView* atk = ccDetFindAttacker(in, st.attackerSlot);
             bool hitConnected = (in.hitDealt && (st.attackerSlot < 0 || in.hitDealtTarget == st.attackerSlot))
                                 || grabPulled;
             if (hitConnected && !st.attackerBecameActionable)
             {
                 st.last.trueCounterPunish = 1;
                 st.truePunishCount++;
-                st.phase = kFhPhaseIdle;
+                st.phase = kCcDetPhaseIdle;
             }
             else
             {
@@ -530,14 +530,14 @@ namespace extra {
                 {
                     st.attackerBecameActionable = 1;
                 }
-                if (in.frame - st.punishWatchStart >= kFhPunishWatchTimeout)
+                if (in.frame - st.punishWatchStart >= kCcDetPunishWatchTimeout)
                 {
-                    st.phase = kFhPhaseIdle;
+                    st.phase = kCcDetPhaseIdle;
                 }
                 else if (st.attackerBecameActionable && st.counterActionStarted
                          && in.frame - st.punishWatchStart >= 15)
                 {
-                    st.phase = kFhPhaseIdle;
+                    st.phase = kCcDetPhaseIdle;
                 }
             }
         }

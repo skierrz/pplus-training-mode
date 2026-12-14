@@ -658,7 +658,7 @@ TEST(osd_theme, suggested_osds_mask_non_destructive_across_drills_and_scenarios)
     CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillLCancel, ui::pages::kPresetOff));
     CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillPowershield, ui::pages::kPresetOff));
     CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillDacus, ui::pages::kPresetOff));
-    CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillFloorhug, ui::pages::kPresetOff));
+    CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillCrouchCancel, ui::pages::kPresetOff));
     CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillBreakTargets, ui::pages::kPresetOff));
     CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillSnakeRecovery, ui::pages::kPresetOff));
 

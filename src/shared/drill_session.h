@@ -32,7 +32,7 @@ namespace drills {
         kDrillReactionLab = 11,
         kDrillTechchaseEscape = 12,
         kDrillRecoverySweetspot = 13,
-        kDrillFloorhug = 14,
+        kDrillCrouchCancel = 14,
         kDrillSnakeRecovery = 15,
         // Slot 16 is occupied by scenario_presets_core.h (kTechBestSlot = 16).
         // Reserved enum ID for Combo-Break Rush (attached into Challenges at merge).

@@ -4,7 +4,7 @@
 
 #include "extra/drill_breverse_core.h"
 #include "extra/drill_dacus_core.h"
-#include "extra/drill_floorhug_core.h"
+#include "extra/drill_crouch_cancel_core.h"
 #include "extra/drill_footstool_agt_core.h"
 #include "extra/drill_rar_core.h"
 #include "shared/telemetry.h"
@@ -77,7 +77,7 @@ namespace extra {
         u32 footstoolFailLockoutCount;
 
         // Engine 5: Floorhug / ASDI-Down & Crouch-Cancel (0x74 .. 0x97, 36 bytes)
-        u32 fhHitCount;
+        u32 ccDetHitCount;
         u32 fhCancelCount;
         u32 fhTruePunishCount;
         u8 fhOutcome;
@@ -108,7 +108,7 @@ namespace extra {
     void pplusTechFrame();
 
     const FootstoolAgtState* pplusTechFootstoolAgt(int trackedSlot);
-    const FloorhugState* pplusTechFloorhug(int trackedSlot);
+    const CrouchCancelState* pplusTechCrouchCancel(int trackedSlot);
 #if TM_TEST_TELEMETRY
     const PPlusTechDebugBlock* pplusTechDebugBlock();
 #endif

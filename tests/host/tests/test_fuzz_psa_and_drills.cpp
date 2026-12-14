@@ -44,7 +44,7 @@
 #include "extra/drill_breverse_core.h"
 #include "extra/drill_dacus_core.h"
 #include "extra/drill_float_djc_core.h"
-#include "extra/drill_floorhug_core.h"
+#include "extra/drill_crouch_cancel_core.h"
 #include "extra/drill_footstool_agt_core.h"
 #include "extra/drill_hud_core.h"
 #include "extra/drill_lcancel_core.h"
@@ -761,20 +761,20 @@ namespace {
         }
     };
 
-    struct FloorhugPred {
+    struct CrouchCancelPred {
         u32 failStep;
         char reason[160];
-        extra::FloorhugState finalSt;
+        extra::CrouchCancelState finalSt;
 
-        bool operator()(const extra::FloorhugFrameInput* seq, int len)
+        bool operator()(const extra::CrouchCancelFrameInput* seq, int len)
         {
             failStep = 0;
             reason[0] = '\0';
-            extra::floorhugReset(finalSt);
+            extra::crouchCancelReset(finalSt);
             for (int i = 0; i < len; i++)
             {
-                extra::floorhugStep(finalSt, seq[i]);
-                if (finalSt.phase > extra::kFhPhasePunishWatch || finalSt.last.outcome > extra::kFhMissedFloorhug
+                extra::crouchCancelStep(finalSt, seq[i]);
+                if (finalSt.phase > extra::kCcDetPhasePunishWatch || finalSt.last.outcome > extra::kCcDetMissedAsdiDown
                     || finalSt.cancelCount > finalSt.hitCount || finalSt.last.hitstunSaved < 0
                     || finalSt.last.punishActFrame < 0 || !isFiniteFloat(finalSt.last.effectiveAsdiX)
                     || !isFiniteFloat(finalSt.last.effectiveAsdiY) || !isFiniteFloat(finalSt.last.landingFrame))
@@ -1816,7 +1816,7 @@ TEST(fuzz_drills, defense_and_item_cores_floorhug_footstool_agt)
             float sx = hrng.coin(10u) ? makeNaN() : pickStickFloat(hrng);
             float sy = hrng.coin(10u) ? makeNaN() : pickStickFloat(hrng);
             float lr = hrng.coin(50u) ? 1.0f : -1.0f;
-            extra::AsdiEval ev = extra::fhEvalAsdi(cx, cy, sx, sy, lr);
+            extra::AsdiEval ev = extra::ccDetEvalAsdi(cx, cy, sx, sy, lr);
             CHECK(ev.hasAsdi <= 1 && ev.fromCStick <= 1 && ev.asdiDown <= 1);
             if (ev.hasAsdi != 0)
             {
@@ -1824,7 +1824,7 @@ TEST(fuzz_drills, defense_and_item_cores_floorhug_footstool_agt)
             }
             s16 hs = static_cast<s16>(hrng.intRange(-20, 120));
             float lf = hrng.floatRange(-10.0f, 40.0f);
-            s16 saved = extra::fhComputeHitstunSaved(hs, lf);
+            s16 saved = extra::ccDetComputeHitstunSaved(hs, lf);
             CHECK(saved >= 0);
             if (hs > 0)
             {
@@ -1833,12 +1833,12 @@ TEST(fuzz_drills, defense_and_item_cores_floorhug_footstool_agt)
         }
     }
 
-    // 9. drill_floorhug_core.h
+    // 9. drill_crouch_cancel_core.h
     for (int s = 0; s < kSeeds; s++)
     {
         u32 seed = 0xD9F41000u + static_cast<u32>(s) * 0x121u;
         Rng rng(seed);
-        extra::FloorhugFrameInput trace[kSteps];
+        extra::CrouchCancelFrameInput trace[kSteps];
         memset(trace, 0, sizeof(trace));
         s32 f = rng.intRange(0, 10000);
         s16 prevSt = game::kStatusSquatWait;
@@ -1846,7 +1846,7 @@ TEST(fuzz_drills, defense_and_item_cores_floorhug_footstool_agt)
         for (int i = 0; i < kSteps; i++)
         {
             f += 1;
-            extra::FloorhugFrameInput& in = trace[i];
+            extra::CrouchCancelFrameInput& in = trace[i];
             in.frame = f;
             in.status = pickDrillStatus(rng);
             in.hitlag = static_cast<s16>(rng.intRange(0, 8));
@@ -1870,8 +1870,8 @@ TEST(fuzz_drills, defense_and_item_cores_floorhug_footstool_agt)
             in.motionRate = rng.floatRange(0.0f, 3.0f);
             in.landingFrame = rng.floatRange(1.0f, 15.0f);
             in.attackerCount = static_cast<u8>(rng.u32Range(0u, 10u));
-            int aLim = in.attackerCount < extra::kFhMaxAttackers ? static_cast<int>(in.attackerCount)
-                                                                 : extra::kFhMaxAttackers;
+            int aLim = in.attackerCount < extra::kCcDetMaxAttackers ? static_cast<int>(in.attackerCount)
+                                                                 : extra::kCcDetMaxAttackers;
             for (int a = 0; a < aLim; a++)
             {
                 in.attackers[a].slot = static_cast<s8>(a);
@@ -1896,7 +1896,7 @@ TEST(fuzz_drills, defense_and_item_cores_floorhug_footstool_agt)
             else
             {
                 in.eventCount = static_cast<u8>(rng.u32Range(0u, 10u));
-                int lim = in.eventCount < extra::kFhMaxEvents ? static_cast<int>(in.eventCount) : extra::kFhMaxEvents;
+                int lim = in.eventCount < extra::kCcDetMaxEvents ? static_cast<int>(in.eventCount) : extra::kCcDetMaxEvents;
                 s16 cur = prevSt;
                 for (int k = 0; k < lim; k++)
                 {
@@ -1907,16 +1907,16 @@ TEST(fuzz_drills, defense_and_item_cores_floorhug_footstool_agt)
             }
             prevSt = in.status;
         }
-        FloorhugPred pred;
-        if (!verifyWithShrink("drill_floorhug", seed, trace, kSteps, pred))
+        CrouchCancelPred pred;
+        if (!verifyWithShrink("drill_crouch_cancel", seed, trace, kSteps, pred))
         {
             break;
         }
         totalFrames += kSteps;
-        extra::FloorhugState fresh;
-        extra::floorhugReset(fresh);
-        extra::floorhugReset(pred.finalSt);
-        CHECK_EQ(0, memcmp(&fresh, &pred.finalSt, sizeof(extra::FloorhugState)));
+        extra::CrouchCancelState fresh;
+        extra::crouchCancelReset(fresh);
+        extra::crouchCancelReset(pred.finalSt);
+        CHECK_EQ(0, memcmp(&fresh, &pred.finalSt, sizeof(extra::CrouchCancelState)));
     }
 
     // 10. drill_footstool_agt_core.h

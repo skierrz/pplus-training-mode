@@ -609,7 +609,7 @@ TEST(tech_practice, solo_cpu_standby_rules_and_transitions)
     CHECK(!shouldCpuStandby(kPracticeDrillNone, cfg));
     CHECK(!shouldCpuStandby(kPracticeDrillReactionLab, cfg));
     CHECK(!shouldCpuStandby(kPracticeDrillTechchaseEscape, cfg));
-    CHECK(!shouldCpuStandby(kPracticeDrillFloorhug, cfg));
+    CHECK(!shouldCpuStandby(kPracticeDrillCrouchCancel, cfg));
 
     // Practice drill ID clamp accepts 0..15 and clamps out-of-range IDs to None (0).
     for (u8 id = 0; id < kPracticeDrillCount; id++)
@@ -710,7 +710,7 @@ TEST(tech_practice, shared_solo_standby_for_break_the_targets_and_human_shield_r
     CHECK(!shouldRefillHumanShield(kPracticeDrillReactionLab));
     CHECK(!shouldRefillHumanShield(kPracticeDrillTechchaseEscape));
     CHECK(!shouldRefillHumanShield(kPracticeDrillRecoverySweetspot));
-    CHECK(!shouldRefillHumanShield(kPracticeDrillFloorhug));
+    CHECK(!shouldRefillHumanShield(kPracticeDrillCrouchCancel));
     CHECK(!shouldRefillHumanShield(kPracticeDrillSnakeRecovery));
 }
 

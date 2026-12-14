@@ -124,7 +124,7 @@ namespace drills {
             kBestSlotSlideOff,    // 7: Slide-Off
             kBestSlotGrabDefense, // 8: Grab Defense / Throw DI
             kBestSlotMultiHitSdi, // 9: SDI Training
-            kDrillFloorhug        // 10: CC / ASDI-Down (preserves legacy slot 14 PBs)
+            kDrillCrouchCancel        // 10: CC / ASDI-Down (preserves legacy slot 14 PBs)
         };
         return scenarioPreset < 11u ? static_cast<int>(kMap[scenarioPreset]) : -1;
     }

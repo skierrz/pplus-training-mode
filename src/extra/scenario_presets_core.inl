@@ -1636,7 +1636,7 @@ namespace extra {
             if (st.ccOutcome == kCcOutPunished) setRowI(out.rows[0], 10, 159, kScenarioPlateGreen);
             else if (st.ccOutcome == kCcOutGoodRead) setRowI(out.rows[0], 10, 162, kScenarioPlateGreen);
             else if (st.ccOutcome == kCcOutAsdiTech) setRowI(out.rows[0], 10, 164, kScenarioPlateGreen);
-            else if (st.ccOutcome == kCcOutCcOnly || st.ccOutcome == kCcOutCc || st.ccOutcome == kCcOutFloorhug)
+            else if (st.ccOutcome == kCcOutCcOnly || st.ccOutcome == kCcOutCc || st.ccOutcome == kCcOutAsdiDown)
             {
                 setRowI(out.rows[0], 10, 160, kScenarioPlateAmber);
             }
