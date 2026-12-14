@@ -1303,6 +1303,8 @@ namespace extra {
             if (im->dummyMode == 0u)
             {
                 drillPracticeSetExternalStandby(true);
+                s.comboTrainer.enabled = 0u;
+                s.comboTrainer.fixPosition = 0u;
             }
             else
             {

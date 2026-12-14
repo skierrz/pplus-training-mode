@@ -193,6 +193,7 @@ namespace extra {
                 net->hmnAnchors[p].y = hmnY;
                 net->hmnAnchors[p].lr = lr;
                 net->hmnAnchors[p].valid = true;
+                net->hmnAnchors[p].pendingWarp = 0u;
             }
         }
     }
@@ -267,6 +268,7 @@ namespace extra {
                 net->hmnAnchors[hp].y = hmnFs.y;
                 net->hmnAnchors[hp].lr = lr;
                 net->hmnAnchors[hp].valid = true;
+                net->hmnAnchors[hp].pendingWarp = 0u;
             }
         }
 #if !defined(TM_MODULE_EXTRA2) || defined(TM_MODULE_EXTRA_DRILLS)
@@ -391,6 +393,7 @@ namespace extra {
             for (int p = 0; p < game::kMaxFighters; p++)
             {
                 net->hmnAnchors[p].valid = false;
+                net->hmnAnchors[p].pendingWarp = 0u;
                 comboSlotClearMeters(net->slots[p]);
 #if TM_TEST_TELEMETRY
                 ComboDebugSlot& d = net->debug.slots[p];
@@ -420,6 +423,7 @@ namespace extra {
             if (!trainerOn)
             {
                 net->hmnAnchors[p].valid = false;
+                net->hmnAnchors[p].pendingWarp = 0u;
             }
             else if (!refs[i].cpu && !net->hmnAnchors[p].valid)
             {
@@ -432,6 +436,7 @@ namespace extra {
                     net->hmnAnchors[p].y = hfs.y;
                     net->hmnAnchors[p].lr = fighterFacing(hm);
                     net->hmnAnchors[p].valid = true;
+                    net->hmnAnchors[p].pendingWarp = 0u;
                 }
             }
         }

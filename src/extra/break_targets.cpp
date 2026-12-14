@@ -1164,6 +1164,10 @@ namespace extra {
         {
             float wsx = 0.0f, wsy = 0.0f;
             warpP1ToRegularSpawn(net, wsx, wsy);
+            if (net.pendingSpawnWarp != 0u)
+            {
+                return;
+            }
         }
 
         bool needSpawnGeom = false;

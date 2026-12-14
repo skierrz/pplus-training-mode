@@ -513,9 +513,9 @@ namespace extra {
                                   drills::sessionIn(main::services().settings()), drills::liveHumanGmKind());
         ui::pages::ScenarioMenuState* m = ui::pages::scenarioMenuState();
         bool wasActive = s_state.activePreset != kScenarioOff || m->preset != kScenarioOff || s_state.snapshotActive;
-        // Suspend rep stepping without clearing m->preset, fromBootMenu, curatedMenu,
-        // or curatedIsolation so a mid-swap state change can never drop to Training Lab.
-        net->swapSuspended = true;
+        // Suspend rep stepping only when a scenario is actually active (matching
+        // fighter_swap.cpp's hadActiveScenario so Lab swaps never wedge swapSuspended).
+        net->swapSuspended = (m->preset != kScenarioOff);
         ScenarioConfig offCfg;
         memset(&offCfg, 0, sizeof(offCfg));
         offCfg.preset = kScenarioOff;

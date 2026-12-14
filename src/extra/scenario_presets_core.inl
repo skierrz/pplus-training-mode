@@ -1164,6 +1164,7 @@ namespace extra {
                 (cfg.preset == kScenarioShieldPressure && cfg.shieldRole != prev.shieldRole)
                 || (cfg.preset == kScenarioEdgeguard && cfg.edgeguardRole != prev.edgeguardRole)
                 || (cfg.preset == kScenarioTechchase && cfg.techchaseRole != prev.techchaseRole)
+                || (cfg.preset == kScenarioLedgetech && cfg.ledgetechMode != prev.ledgetechMode)
                 || (cfg.preset == kScenarioMultiHitSdi && cfg.sdiPreset != prev.sdiPreset)
                 || (cfg.preset == kScenarioSlideOff && cfg.slideOffPreset != prev.slideOffPreset)
                 || (cfg.preset == kScenarioCrouchCancel && (cfg.ccPreset != prev.ccPreset || cfg.ccPercent != prev.ccPercent))
@@ -1172,6 +1173,8 @@ namespace extra {
                 roleOrPresetModeChanged
                 || (cfg.preset == kScenarioShieldPressure && cfg.oosAction != prev.oosAction)
                 || (cfg.preset == kScenarioTechchase && techOptsChanged)
+                || (cfg.preset == kScenarioLedgetech && cfg.leniency != prev.leniency)
+                || (cfg.preset == kScenarioMultiHitSdi && cfg.leniency != prev.leniency)
                 || (cfg.preset == kScenarioShieldDrop && cfg.shieldDropAttack != prev.shieldDropAttack)
                 || (cfg.preset == kScenarioEdgeguard && (edgeMixupChanged || edgeAutoChanged));
             if (needReapply)
