@@ -488,25 +488,38 @@ namespace extra {
         void drawRayPrimitive3d(const TechRayGuide& ray, u8 cbMode)
         {
             gfx::Rgba col = resolveCol(ray.colKind, cbMode, 224u);
-            float dx = ray.ex - ray.ox, dy = ray.ey - ray.oy;
-            float lenSq = dx * dx + dy * dy;
-            float px = 0.0f, py = 1.0f;
-            if (lenSq > 0.0001f)
+            if (ray.arcCount >= 2u)
             {
-                float inv = 1.0f / wolfSqrtf(lenSq);
-                px = -dy * inv;
-                py = dx * inv;
+                u8 n = ray.arcCount <= 9u ? ray.arcCount : 9u;
+                gfx::lineBegin(GX_LINES, static_cast<u16>((n - 1u) * 2u), 15);
+                for (u8 i = 0u; i + 1u < n; i++)
+                {
+                    emitLine3d(ray.arcX[i], ray.arcY[i], ray.arcX[i + 1u], ray.arcY[i + 1u], col);
+                }
+                GXEnd();
             }
-            u8 ticks = ray.tickCount <= 4u ? ray.tickCount : 4u;
-            gfx::lineBegin(GX_LINES, static_cast<u16>(2u + ticks * 2u), 15);
-            emitLine3d(ray.ox, ray.oy, ray.ex, ray.ey, col);
-            for (u8 i = 0u; i < ticks; i++)
+            else
             {
-                float tx = ray.ox + dx * ray.tickFrac[i];
-                float ty = ray.oy + dy * ray.tickFrac[i];
-                emitLine3d(tx - px * 2.1f, ty - py * 2.1f, tx + px * 2.1f, ty + py * 2.1f, col);
+                float dx = ray.ex - ray.ox, dy = ray.ey - ray.oy;
+                float lenSq = dx * dx + dy * dy;
+                float px = 0.0f, py = 1.0f;
+                if (lenSq > 0.0001f)
+                {
+                    float inv = 1.0f / wolfSqrtf(lenSq);
+                    px = -dy * inv;
+                    py = dx * inv;
+                }
+                u8 ticks = ray.tickCount <= 4u ? ray.tickCount : 4u;
+                gfx::lineBegin(GX_LINES, static_cast<u16>(2u + ticks * 2u), 15);
+                emitLine3d(ray.ox, ray.oy, ray.ex, ray.ey, col);
+                for (u8 i = 0u; i < ticks; i++)
+                {
+                    float tx = ray.ox + dx * ray.tickFrac[i];
+                    float ty = ray.oy + dy * ray.tickFrac[i];
+                    emitLine3d(tx - px * 2.1f, ty - py * 2.1f, tx + px * 2.1f, ty + py * 2.1f, col);
+                }
+                GXEnd();
             }
-            GXEnd();
             if (ray.endR > 0.5f) drawRing3d(ray.ex, ray.ey, ray.endR, col, 0.24f);
             if (ray.hasLip != 0u)
             {

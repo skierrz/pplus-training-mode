@@ -6,16 +6,18 @@
 
 #include "extra/char_drill_common_core.h"
 
-// Pure C++03 core engine for Ness & Lucas PKT2 & Wall-Bonk Recovery drill
-// (Engine E1).
-// Verified Project+ 3.2.1b FitNess.pac & FitLucas.pac facts:
-//  - ftKind = 0x0A (Ness, ~78u PKT2 launch reach) & 0x1A (Lucas, ~82u reach).
+// Pure C++03 core engine for Ness & Lucas PKT2 Recovery drill (Engine E1).
+// Verified Project+ 3.2.1b FitNess.pac, FitLucas.pac, ft_ness.rel & ft_lucas.rel facts:
+//  - ftKind = 0x0A (Ness: v0=4.10, decel=0.072, 42f, grav=0.090 from f7, maxFall=1.83)
+//  - ftKind = 0x1A (Lucas: v0=3.70, decel=0.080, 39f, grav=0.125 from f12, maxFall=2.30)
+//    (Lucas PKT2 is shorter than Ness PKT2 in P+ 3.2.1b.)
 //  - PK Thunder action progression:
-//      0x114 SpecialHiStart / SpecialAirHiStart (PKT1 startup)
+//      0x114 SpecialHiStart / SpecialAirHiStart (PKT1 startup; Ness 20f, Lucas 10f)
 //      0x11A SpecialHiHold  / SpecialAirHiHold  (PKT1 steering loop)
 //      0x11B SpecialHiEnd   / SpecialAirHiEnd   (subaction 0x1DA/0x1DD end/fizzle)
 //      0x11C SpecialAirHi   (subaction 0x1DE: actual PKT2 rocket launch)
-//      0x11D DamageFall     (subaction 0x1DF: wall-bonk recoil -> 0x0E Fall refresh)
+//      0x11E SpecialAirHiBlend (Lucas ONLY; 0x11E is Ness PSI Magnet Hold!)
+//  - Both ft_ness.rel (sec1+0x12628) and ft_lucas.rel (sec1+0x11B54) bypass 0x11D wall-bonk.
 namespace tm {
 namespace extra {
     enum Pkt2Const {
@@ -26,14 +28,12 @@ namespace extra {
         kPktStHold = 0x11A,
         kPktStEnd = 0x11B,
         kPktStRocket = 0x11C,
-        kPktStWallBonk = 0x11D,
         kPktStLucasBlend = 0x11E,
 
         kPktSubRocket = 0x1DE,
-        kPktSubWallBonk = 0x1DF,
 
-        kPktReachNessU = 78,
-        kPktReachLucasU = 82,
+        kPktReachNessU = 92,
+        kPktReachLucasU = 72,
         kPktCleanAimDeg = 14
     };
 
@@ -41,7 +41,7 @@ namespace extra {
         kPktZoneHigh = 0,
         kPktZoneMid = 1,
         kPktZoneLowCorner = 2,
-        kPktZoneWallBonk = 3,
+        kPktZoneDeepLow = 3,
         kPktZoneRandom = 4,
         kPktZoneCount = 5
     };
@@ -55,7 +55,6 @@ namespace extra {
 
     enum Pkt2Outcome {
         kPktOutNone = 0,
-        kPktOutWallBonk2nd = 1,   // Wall bonk -> 0x0E -> 2nd PKT2 recovery (PASS)
         kPktOutLedgeSweetspot = 2,// PKT2 direct ledge grab (PASS)
         kPktOutStageRecover = 3,  // Recovered onto stage surface or non-PKT2 ledge (PASS)
         kPktOutSd = 4             // Blast-zone KO / SD (FAIL)
@@ -111,11 +110,8 @@ namespace extra {
         u8 sawOffstage;
         u8 sawPkt1;
         u8 inRocket;
+        u8 launchVecCaptured;
         u8 pkt1Fizzled;
-        u8 sawWallBonk;
-        u8 wallBonkFallReady;
-        u8 wallBonkRetried;
-        u8 wallBonkSecondLaunch;
         u8 launchCount;
         u8 lastInReach;
         u8 lastAligned;
@@ -125,7 +121,6 @@ namespace extra {
         u32 attempts;
         u32 hits;
         u32 totalLaunches;
-        u32 totalWallBonkRefreshes;
         float lastAimDeltaDeg;
         float lastLaunchDist;
         u32 rng;
@@ -187,8 +182,62 @@ namespace extra {
         st.rng = seed != 0u ? seed : 0x504B5432u;
     }
 
-    // Computes signed aim delta (degrees) and ledge distance for a PKT2 launch.
-    // Positive aimDeltaDeg = aimed higher than ledge pocket on both left and right sides.
+    // Solves the exact gravity-compensated PKT2 launch angle (in the stage-inward
+    // frame: +X toward ledge, +Y upward) and true reachability from real P+ 3.2.1b
+    // FitNess.pac / FitLucas.pac 0x11C thrust, decel, and gravity parameters.
+    static inline void pkt2SolveGravityAim(int ftKind, float toInwardX, float toY,
+                                           float& outTargetDeg, u8& outInReach)
+    {
+        const bool isLucas = (ftKind == kPktFtLucas);
+        const float v0 = isLucas ? 3.70f : 4.10f;
+        const float decel = isLucas ? 0.080f : 0.072f;
+        const float grav = isLucas ? 0.125f : 0.090f;
+        const float maxFall = isLucas ? 2.30f : 1.83f;
+        const int gravStartF = isLucas ? 12 : 7;
+        const int maxF = isLucas ? 39 : 42;
+
+        float thrustS = 0.0f;
+        float gVy = 0.0f;
+        float gDrop = 0.0f;
+        float bestShortfall = 1e9f;
+        float bestDeg = charDrillAtan2Deg(toY, toInwardX);
+        u8 reachable = 0u;
+
+        for (int f = 0; f < maxF; f++)
+        {
+            float spd = v0 - decel * static_cast<float>(f);
+            if (spd > 0.0f)
+            {
+                thrustS += spd;
+            }
+            if (f >= gravStartF)
+            {
+                gVy += grav;
+                if (gVy > maxFall) gVy = maxFall;
+                gDrop += gVy;
+            }
+            const float reqY = toY + gDrop;
+            const float reqDist = charDrillSqrtf(toInwardX * toInwardX + reqY * reqY);
+            if (thrustS >= reqDist)
+            {
+                outTargetDeg = charDrillAtan2Deg(reqY, toInwardX);
+                outInReach = 1u;
+                return;
+            }
+            const float sf = reqDist - thrustS;
+            if (sf < bestShortfall)
+            {
+                bestShortfall = sf;
+                bestDeg = charDrillAtan2Deg(reqY, toInwardX);
+            }
+        }
+        outTargetDeg = bestDeg;
+        outInReach = reachable;
+    }
+
+    // Computes signed gravity-compensated aim delta (degrees) and ledge distance
+    // for a PKT2 launch. Positive aimDeltaDeg = aimed higher than the true
+    // gravity-compensated ledge sweetspot arc on both left and right sides.
     static inline bool pkt2EvalLaunchVector(const StageGeometry& geom, int ftKind,
                                             float fx, float fy, float vx, float vy,
                                             u8 hasPkt, float pktX, float pktY,
@@ -210,12 +259,16 @@ namespace extra {
         const float toX = useLeft ? dlx : drx;
         const float toY = useLeft ? dly : dry;
         const float dist = charDrillSqrtf(toX * toX + toY * toY);
-        const float reach = pkt2ReachForFighter(ftKind);
 
         outDist = dist;
-        outInReach = (dist <= reach) ? 1u : 0u;
 
-        // Determine launch velocity vector (prefer live velocity; fallback to fighter-minus-PKT vector).
+        // Solve exact gravity-compensated sweetspot angle and true reachability.
+        const float inwardX = (toX >= 0.0f) ? 1.0f : -1.0f;
+        float tgtDeg = 0.0f;
+        pkt2SolveGravityAim(ftKind, toX * inwardX, toY, tgtDeg, outInReach);
+
+        // Determine launch velocity vector (prefer live energy[3]/sum velocity;
+        // fallback to verified pos.y + 5.0f minus PKT1 position).
         float lvx = charDrillSanitize(vx, 0.0f);
         float lvy = charDrillSanitize(vy, 0.0f);
         if ((lvx * lvx + lvy * lvy) <= 0.04f)
@@ -225,7 +278,7 @@ namespace extra {
                 const float px = charDrillSanitize(pktX, sx);
                 const float py = charDrillSanitize(pktY, sy);
                 lvx = sx - px;
-                lvy = (sy + 7.0f) - py;
+                lvy = (sy + 5.0f) - py;
             }
             if ((lvx * lvx + lvy * lvy) <= 0.04f)
             {
@@ -235,9 +288,6 @@ namespace extra {
             }
         }
 
-        // Project into stage-inward frame (+X toward ledge, +Y upward) so +deg is always "higher".
-        const float inwardX = (toX >= 0.0f) ? 1.0f : -1.0f;
-        const float tgtDeg = charDrillAtan2Deg(toY, toX * inwardX);
         const float lchDeg = charDrillAtan2Deg(lvy, lvx * inwardX);
         const float delta = charDrillWrapSigned180(lchDeg - tgtDeg);
 
@@ -257,10 +307,6 @@ namespace extra {
 
         switch (st.lastOutcome)
         {
-        case kPktOutWallBonk2nd:
-            snprintf(val0, sizeof(val0), "Wall Bonk!");
-            g0 = kCharGradeEmerald;
-            break;
         case kPktOutLedgeSweetspot:
             snprintf(val0, sizeof(val0), "Sweetspot!");
             g0 = kCharGradeEmerald;
@@ -278,7 +324,7 @@ namespace extra {
             break;
         }
 
-        if (st.launchCount > 0u)
+        if (st.launchCount > 0u && st.launchVecCaptured != 0u)
         {
             const float rounded = st.lastAimDeltaDeg >= 0.0f ? (st.lastAimDeltaDeg + 0.5f)
                                                              : (st.lastAimDeltaDeg - 0.5f);
@@ -368,11 +414,8 @@ namespace extra {
         st.sawOffstage = 0u;
         st.sawPkt1 = 0u;
         st.inRocket = 0u;
+        st.launchVecCaptured = 0u;
         st.pkt1Fizzled = 0u;
-        st.sawWallBonk = 0u;
-        st.wallBonkFallReady = 0u;
-        st.wallBonkRetried = 0u;
-        st.wallBonkSecondLaunch = 0u;
         st.launchCount = 0u;
         st.lastInReach = 0u;
         st.lastAligned = 0u;
@@ -380,70 +423,56 @@ namespace extra {
         st.lastLaunchDist = 0.0f;
 
         const bool rightSide = (st.activeSide == kCharSideRight);
-        const int wallSide = rightSide ? 1 : 0;
+        const bool isLucas = (ftKind == kPktFtLucas);
+        const bool spendDj = !charDrillResolveDj(cfg.doubleJump, st.rng);
         const float ledgeX = rightSide ? b.rightX : b.leftX;
         const float ledgeY = rightSide ? b.rightY : b.leftY;
         const float outward = rightSide ? 1.0f : -1.0f;
-        const float reachScale = pkt2ReachForFighter(ftKind) * (1.0f / 78.0f);
+        // Lucas PKT2 is shorter than Ness (v0 3.70 vs 4.10, decel 0.080 vs 0.072);
+        // Ness falls further during PKT1 (RA-Basic[2] = 30f -> 20f startup + 10f grav-off).
+        const float reachScale = isLucas ? 0.78f : 1.0f;
         const float padX = 22.0f;
-        const float padB = 26.0f;
+        const float padB = (!isLucas && spendDj) ? 62.0f : (spendDj ? 44.0f : 34.0f);
         const float padT = 28.0f;
 
-        float spawnX = ledgeX + outward * 48.0f;
-        float spawnY = ledgeY - 24.0f;
-
-        if (st.resolvedZone == kPktZoneWallBonk)
+        // Offstage boxes relative to ledge (dxMin, dxMax, dyMin, dyMax):
+        // High, Mid, Low Corner, Steep Low (below-ledge steep upward recovery).
+        static const float kBoxes[4][4] = {
+            {34.0f, 52.0f,  -4.0f,  18.0f}, // High
+            {40.0f, 60.0f, -22.0f,  -4.0f}, // Mid
+            {42.0f, 60.0f, -34.0f, -16.0f}, // Low Corner
+            {18.0f, 36.0f, -38.0f, -20.0f}  // Steep Low
+        };
+        const u8 zIdx = st.resolvedZone < 4u ? st.resolvedZone : 1u;
+        float spawnX = ledgeX + outward * (44.0f * reachScale);
+        const float avail = rightSide ? (b.blastR - ledgeX - padX) : (ledgeX - b.blastL - padX);
+        if (avail >= 12.0f)
         {
-            // Under-stage wall-bonk pocket: hug wall when present, else tight under-lip pocket.
-            float wallLoY = b.hasWall[wallSide] != 0u
-                                ? math::maxf(b.wallBottomY[wallSide] + 4.0f, ledgeY - 46.0f)
-                                : (ledgeY - 44.0f);
-            float loY = math::maxf(b.blastB + padB, wallLoY);
-            float hiY = math::minf(b.blastT - padT, ledgeY - 22.0f);
-            if (hiY <= loY)
-            {
-                loY = b.blastB + padB;
-                hiY = math::maxf(loY + 4.0f, ledgeY - 12.0f);
-            }
-            spawnY = math::clampf(charDrillRandRange(st.rng, loY, hiY), b.blastB + padB, b.blastT - padT);
-
-            const float baseX = b.hasWall[wallSide] != 0u ? pkt2InterpWallX(b, wallSide, spawnY) : ledgeX;
-            const float avail = rightSide ? (b.blastR - baseX - padX) : (baseX - b.blastL - padX);
-            const float hiD = math::minf(b.hasWall[wallSide] != 0u ? 26.0f : 34.0f, math::maxf(avail, 12.0f));
-            const float loD = math::minf(b.hasWall[wallSide] != 0u ? 14.0f : 18.0f, hiD * 0.72f);
-            spawnX = math::clampf(baseX + outward * charDrillRandRange(st.rng, loD, hiD),
-                                  b.blastL + padX, b.blastR - padX);
+            const float hiD = math::minf(kBoxes[zIdx][1] * reachScale, avail);
+            const float loD = math::minf(kBoxes[zIdx][0] * reachScale, hiD * 0.74f);
+            spawnX = ledgeX + outward * charDrillRandRange(st.rng, loD, hiD);
         }
-        else
+        spawnX = math::clampf(spawnX, b.blastL + padX, b.blastR - padX);
+
+        float dyLo = kBoxes[zIdx][2];
+        float dyHi = kBoxes[zIdx][3];
+        if (isLucas && zIdx == kPktZoneLowCorner)
         {
-            // Offstage boxes relative to ledge (dxMin, dxMax, dyMin, dyMax).
-            static const float kBoxes[3][4] = {
-                {42.0f, 62.0f,  -8.0f,  20.0f}, // High
-                {46.0f, 68.0f, -34.0f, -10.0f}, // Mid
-                {50.0f, 70.0f, -54.0f, -30.0f}  // Low Corner
-            };
-            const u8 zIdx = st.resolvedZone < 3u ? st.resolvedZone : 1u;
-            const float avail = rightSide ? (b.blastR - ledgeX - padX) : (ledgeX - b.blastL - padX);
-            if (avail >= 12.0f)
-            {
-                const float hiD = math::minf(kBoxes[zIdx][1] * reachScale, avail);
-                const float loD = math::minf(kBoxes[zIdx][0] * reachScale, hiD * 0.74f);
-                spawnX = ledgeX + outward * charDrillRandRange(st.rng, loD, hiD);
-            }
-            spawnX = math::clampf(spawnX, b.blastL + padX, b.blastR - padX);
-
-            float loY = math::maxf(b.blastB + padB, ledgeY + kBoxes[zIdx][2]);
-            float hiY = math::minf(b.blastT - padT, ledgeY + kBoxes[zIdx][3]);
-            if (hiY <= loY)
-            {
-                loY = b.blastB + padB;
-                hiY = math::maxf(loY + 4.0f, ledgeY);
-            }
-            spawnY = math::clampf(charDrillRandRange(st.rng, loY, hiY), b.blastB + padB, b.blastT - padT);
+            dyLo -= 6.0f;
+            dyHi -= 4.0f;
         }
+        float minY = math::minf(b.blastT - padT - 4.0f, b.blastB + padB);
+        float loY = math::maxf(minY, ledgeY + dyLo);
+        float hiY = math::minf(b.blastT - padT, ledgeY + dyHi);
+        if (hiY <= loY)
+        {
+            loY = minY;
+            hiY = math::maxf(loY + 4.0f, ledgeY);
+        }
+        float spawnY = math::clampf(charDrillRandRange(st.rng, loY, hiY), minY, b.blastT - padT);
 
         act.requestWarp = 1u;
-        act.spendDoubleJump = charDrillResolveDj(cfg.doubleJump, st.rng) ? 0u : 1u;
+        act.spendDoubleJump = spendDj ? 1u : 0u;
         act.applyPercent = 1u;
         act.targetPct = pkt2RollStartPct(cfg.startPct);
         act.warpX = spawnX;
@@ -538,11 +567,8 @@ namespace extra {
                     st.sawOffstage = 0u;
                     st.sawPkt1 = 0u;
                     st.inRocket = 0u;
+                    st.launchVecCaptured = 0u;
                     st.pkt1Fizzled = 0u;
-                    st.sawWallBonk = 0u;
-                    st.wallBonkFallReady = 0u;
-                    st.wallBonkRetried = 0u;
-                    st.wallBonkSecondLaunch = 0u;
                     st.launchCount = 0u;
                     st.lastInReach = 0u;
                     st.lastAligned = 0u;
@@ -593,43 +619,37 @@ namespace extra {
                               || (in.motionKind == kPktSubRocket)
                               || charDrillHasEvent(in.events, in.eventCount, kPktStRocket)
                               || pkt2HasMotionEvent(in.events, in.eventCount, kPktSubRocket);
-        const bool inWallBonk = (in.status == kPktStWallBonk)
-                                || (in.motionKind == kPktSubWallBonk)
-                                || charDrillHasEvent(in.events, in.eventCount, kPktStWallBonk)
-                                || pkt2HasMotionEvent(in.events, in.eventCount, kPktSubWallBonk);
-        const bool inFallRefresh = (in.status == game::kStatusFall)
-                                   || charDrillHasEvent(in.events, in.eventCount, game::kStatusFall);
 
-        // 1. Track PKT1 startup / steering (and 2nd attempt after wall bonk -> 0x0E).
+        // 1. Track PKT1 startup / steering.
         if (inStart || inHold)
         {
             st.sawPkt1 = 1u;
-            if (st.wallBonkFallReady != 0u)
-            {
-                st.wallBonkRetried = 1u;
-            }
         }
 
         // 2. Track real PKT2 rocket launch (0x11C / subaction 0x1DE).
+        // Re-sample velocity until energy[3] / live speed settles so frame-1 0-speed
+        // never latches a bogus +0 reading.
         if (inRocket)
         {
             if (st.inRocket == 0u)
             {
                 st.inRocket = 1u;
+                st.launchVecCaptured = 0u;
                 if (st.launchCount < 255u)
                 {
                     st.launchCount++;
                 }
                 st.totalLaunches++;
                 st.pkt1Fizzled = 0u;
-                pkt2EvalLaunchVector(geom, in.ftKind, in.x, in.y, in.vx, in.vy,
-                                     in.hasPkt, in.pktX, in.pktY,
-                                     st.lastAimDeltaDeg, st.lastLaunchDist,
-                                     st.lastInReach, st.lastAligned);
-                if (st.wallBonkFallReady != 0u || st.wallBonkRetried != 0u)
+            }
+            if (st.launchVecCaptured == 0u)
+            {
+                if (pkt2EvalLaunchVector(geom, in.ftKind, in.x, in.y, in.vx, in.vy,
+                                         in.hasPkt, in.pktX, in.pktY,
+                                         st.lastAimDeltaDeg, st.lastLaunchDist,
+                                         st.lastInReach, st.lastAligned))
                 {
-                    st.wallBonkSecondLaunch = 1u;
-                    st.totalWallBonkRefreshes++;
+                    st.launchVecCaptured = 1u;
                 }
             }
         }
@@ -642,31 +662,13 @@ namespace extra {
             }
         }
 
-        // 3. Track under-stage wall bonk (0x11D / 0x1DF) -> 0x0E Fall refresh.
-        if (inWallBonk)
-        {
-            st.sawWallBonk = 1u;
-            st.inRocket = 0u;
-        }
-        if (st.sawWallBonk != 0u && inFallRefresh)
-        {
-            st.wallBonkFallReady = 1u;
-        }
-
-        // 4. Resolve recovery success on ledge grab or safe onstage landing.
+        // 3. Resolve recovery success on ledge grab or safe onstage landing.
         const bool landedSafe = (st.sawOffstage != 0u) && charDrillIsOnStageSafe(geom, in.x, in.y, in.airborne)
                                 && in.hitstun <= 0 && !charDrillIsDamageStatus(in.status);
         if (grabbed || landedSafe)
         {
-            u8 outcome = kPktOutStageRecover;
-            if (st.wallBonkSecondLaunch != 0u)
-            {
-                outcome = kPktOutWallBonk2nd;
-            }
-            else if (grabbed && st.launchCount > 0u)
-            {
-                outcome = kPktOutLedgeSweetspot;
-            }
+            u8 outcome = (grabbed && st.launchCount > 0u) ? static_cast<u8>(kPktOutLedgeSweetspot)
+                                                          : static_cast<u8>(kPktOutStageRecover);
             pkt2CommitOutcome(st, outcome, act);
             return true;
         }

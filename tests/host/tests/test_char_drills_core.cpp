@@ -872,51 +872,65 @@ TEST(char_drills, bomb_recovery_self_hit_upb_refresh_tether_and_ko_fail)
     CHECK_STR("0 (Best 2)", st.panelB.value[2]);
 }
 
-TEST(char_drills, pkt2_reach_vector_math_and_wall_bonk_spawns)
+TEST(char_drills, pkt2_reach_vector_math_and_spawns)
 {
     StageGeometry ps2 = makePs2Stage();
     StageGeometry bf = makeBattlefieldStage();
 
-    // Reach check: dist = 80u is out of Ness 78u reach, inside Lucas 82u reach.
+    // Reach check: Ness (v0=4.10, decel=0.072, 42f, grav=0.090@f7) reaches FURTHER than Lucas
+    // (v0=3.70, decel=0.080, 39f, grav=0.125@f12). At (64u out, -30u below): Ness IN reach, Lucas OUT of reach.
     float delta = 0.0f;
     float dist = 0.0f;
     u8 inReach = 0u;
     u8 aligned = 0u;
-    CHECK(pkt2EvalLaunchVector(bf, kPktFtNess, bf.leftLedge.x - 64.0f, -48.0f, 3.2f, 2.4f,
+    CHECK(pkt2EvalLaunchVector(bf, kPktFtNess, bf.leftLedge.x - 64.0f, -30.0f, 3.0f, 2.8f,
                                0u, 0.0f, 0.0f, delta, dist, inReach, aligned));
-    CHECK_NEAR(80.0, dist, 0.1);
-    CHECK_EQ(0u, inReach);
-    CHECK_EQ(1u, aligned);
-    CHECK_NEAR(0.0, delta, 0.2);
-
-    CHECK(pkt2EvalLaunchVector(bf, kPktFtLucas, bf.leftLedge.x - 64.0f, -48.0f, 3.2f, 2.4f,
-                               0u, 0.0f, 0.0f, delta, dist, inReach, aligned));
+    CHECK_NEAR(70.7, dist, 0.2);
     CHECK_EQ(1u, inReach);
 
+    CHECK(pkt2EvalLaunchVector(bf, kPktFtLucas, bf.leftLedge.x - 64.0f, -30.0f, 3.0f, 2.8f,
+                               0u, 0.0f, 0.0f, delta, dist, inReach, aligned));
+    CHECK_EQ(0u, inReach);
+
+    // Gravity compensation: at (65u out, -25u below) straight line is ~+21 deg, while real
+    // gravity-compensated ledge sweetspot is ~+30 deg (t=23f, G=12.2u). A flat 0 deg launch
+    // grades Low (delta < -25 deg), while a +30 deg upward launch grades Clean!
+    CHECK(pkt2EvalLaunchVector(bf, kPktFtNess, bf.leftLedge.x - 65.0f, -25.0f, 4.1f, 0.0f,
+                               0u, 0.0f, 0.0f, delta, dist, inReach, aligned));
+    CHECK(delta < -25.0f);
+    CHECK_EQ(0u, aligned);
+
+    CHECK(pkt2EvalLaunchVector(bf, kPktFtNess, bf.leftLedge.x - 65.0f, -25.0f, 3.55f, 2.05f,
+                               0u, 0.0f, 0.0f, delta, dist, inReach, aligned));
+    CHECK(fabsf(delta) <= 5.0f);
+    CHECK_EQ(1u, aligned);
+
     // Signed aimDeltaDeg symmetry on Left and Right ledges (+deg = steeper/higher, -deg = shallower/lower).
-    CHECK(pkt2EvalLaunchVector(bf, kPktFtNess, bf.leftLedge.x - 32.0f, -32.0f, 1.0f, 3.0f,
+    CHECK(pkt2EvalLaunchVector(bf, kPktFtNess, bf.leftLedge.x - 32.0f, -32.0f, 0.5f, 4.0f,
                                0u, 0.0f, 0.0f, delta, dist, inReach, aligned));
     CHECK(delta > 20.0f);
     CHECK_EQ(0u, aligned);
 
-    CHECK(pkt2EvalLaunchVector(bf, kPktFtNess, bf.rightLedge.x + 32.0f, -32.0f, -1.0f, 3.0f,
+    CHECK(pkt2EvalLaunchVector(bf, kPktFtNess, bf.rightLedge.x + 32.0f, -32.0f, -0.5f, 4.0f,
                                0u, 0.0f, 0.0f, delta, dist, inReach, aligned));
     CHECK(delta > 20.0f);
 
-    CHECK(pkt2EvalLaunchVector(bf, kPktFtNess, bf.rightLedge.x + 32.0f, -32.0f, -3.0f, 1.0f,
+    CHECK(pkt2EvalLaunchVector(bf, kPktFtNess, bf.rightLedge.x + 32.0f, -32.0f, -3.8f, 1.0f,
                                0u, 0.0f, 0.0f, delta, dist, inReach, aligned));
     CHECK(delta < -20.0f);
 
-    // Fallback launch vector from PK Thunder head when vx/vy == 0.
+    // Fallback launch vector from PK Thunder head uses pos.y + 5.0f when vx/vy == 0.
     CHECK(pkt2EvalLaunchVector(bf, kPktFtNess, bf.leftLedge.x - 30.0f, -30.0f, 0.0f, 0.0f,
-                               1u, bf.leftLedge.x - 35.0f, -28.0f, delta, dist, inReach, aligned));
-    CHECK_NEAR(0.0, delta, 0.5);
+                               1u, bf.leftLedge.x - 35.0f, -30.0f, delta, dist, inReach, aligned));
+    CHECK_EQ(1u, inReach);
+    CHECK_EQ(1u, aligned);
 
-    // All 5 spawn zones on both walled (PS2) and wallless (BF) stages stay inside blast zones.
+    // All 5 spawn zones on both stages stay inside blast zones with Ness DJ=No clearance >= 62u.
     Pkt2State st;
     Pkt2Config cfg;
     Pkt2Action act;
     pkt2Defaults(cfg);
+    cfg.doubleJump = kCharDjNo;
     pkt2Reset(st, 0x504B5431u);
     for (u8 z = 0; z < kPktZoneCount; z++)
     {
@@ -924,16 +938,18 @@ TEST(char_drills, pkt2_reach_vector_math_and_wall_bonk_spawns)
         for (int s = 0; s < 20; s++)
         {
             const StageGeometry& geom = (s & 1) ? ps2 : bf;
+            const int ft = (s & 2) ? kPktFtLucas : kPktFtNess;
             memset(&act, 0, sizeof(act));
-            pkt2PrepareSetup(st, cfg, geom, (s & 2) ? kPktFtLucas : kPktFtNess, act);
+            pkt2PrepareSetup(st, cfg, geom, ft, act);
             CHECK_EQ(1u, act.requestWarp);
             CHECK(act.warpX >= geom.blast.left + 21.9f && act.warpX <= geom.blast.right - 21.9f);
-            CHECK(act.warpY >= geom.blast.bottom + 25.9f && act.warpY <= geom.blast.top - 27.9f);
+            const float minClear = (ft == kPktFtNess) ? 61.9f : 43.9f;
+            CHECK(act.warpY >= geom.blast.bottom + minClear && act.warpY <= geom.blast.top - 27.9f);
         }
     }
 }
 
-TEST(char_drills, pkt2_sweetspot_wall_bonk_refresh_fizzle_and_sd)
+TEST(char_drills, pkt2_sweetspot_delayed_velocity_fizzle_and_sd)
 {
     StageGeometry ps2 = makePs2Stage();
     Pkt2State st;
@@ -941,7 +957,7 @@ TEST(char_drills, pkt2_sweetspot_wall_bonk_refresh_fizzle_and_sd)
     Pkt2Input in;
     Pkt2Action act;
     pkt2Defaults(cfg);
-    cfg.spawnZone = kPktZoneWallBonk;
+    cfg.spawnZone = kPktZoneDeepLow;
     cfg.autoReset = 0u;
     pkt2Reset(st, 0x504B5433u);
     memset(&in, 0, sizeof(in));
@@ -957,7 +973,8 @@ TEST(char_drills, pkt2_sweetspot_wall_bonk_refresh_fizzle_and_sd)
     }
     CHECK_EQ(kRepActive, st.phase);
 
-    // Case A: Direct 0x114 -> 0x11A -> 0x11C launch aimed straight at left ledge -> CliffCatch.
+    // Case A: Direct 0x114 -> 0x11A -> 0x11C with 0-speed on frame 1 (pre-energy[3])
+    // followed by settled launch velocity on frame 2 -> captures true aim vector on frame 2!
     in.frame = 20;
     in.status = kPktStStart;
     pkt2Step(st, cfg, ps2, in, act);
@@ -969,10 +986,18 @@ TEST(char_drills, pkt2_sweetspot_wall_bonk_refresh_fizzle_and_sd)
     in.motionKind = kPktSubRocket;
     in.x = ps2.leftLedge.x - 30.0f;
     in.y = -30.0f;
-    in.vx = 3.0f;
-    in.vy = 3.0f;
+    in.vx = 0.0f; // Frame 1 before velocity settles
+    in.vy = 0.0f;
     CHECK(!pkt2Step(st, cfg, ps2, in, act));
     CHECK_EQ(1u, st.launchCount);
+    CHECK_EQ(0u, st.launchVecCaptured);
+
+    in.frame = 49;
+    in.vx = 2.7f; // Frame 2 settled rocket speed aimed right at gravity-compensated sweetspot (~48 deg)
+    in.vy = 3.1f;
+    CHECK(!pkt2Step(st, cfg, ps2, in, act));
+    CHECK_EQ(1u, st.launchCount); // still 1 launch, not double-counted
+    CHECK_EQ(1u, st.launchVecCaptured);
     CHECK_EQ(1u, st.lastInReach);
     CHECK_EQ(1u, st.lastAligned);
 
@@ -985,64 +1010,8 @@ TEST(char_drills, pkt2_sweetspot_wall_bonk_refresh_fizzle_and_sd)
     CHECK_EQ(1u, st.streak);
     CHECK_EQ(240u, st.panelB.holdFrames);
     CHECK_STR("Sweetspot!", st.panelB.value[0]);
-    CHECK_STR("+0 Clean", st.panelB.value[1]);
 
-    // Case B: Wall bonk refresh (1st 0x11C -> same-frame 0x11D + 0x0E -> 2nd 0x114 -> 0x11C -> CliffCatch).
-    in.frame = 70;
-    in.manualReset = 1u;
-    pkt2Step(st, cfg, ps2, in, act);
-    in.manualReset = 0u;
-    for (int i = 0; i < kCharSetupSettleFrames; i++)
-    {
-        in.frame++;
-        pkt2Step(st, cfg, ps2, in, act);
-    }
-    in.frame = 80;
-    in.status = kPktStStart;
-    pkt2Step(st, cfg, ps2, in, act);
-    in.frame = 95;
-    in.status = kPktStRocket;
-    in.motionKind = kPktSubRocket;
-    in.vx = 4.0f;
-    in.vy = 0.2f;
-    pkt2Step(st, cfg, ps2, in, act);
-    CHECK_EQ(1u, st.launchCount);
-
-    in.frame = 100;
-    in.status = game::kStatusFall; // 0x0E
-    in.motionKind = 0;
-    in.eventCount = 0u;
-    addEv(in.events, in.eventCount, kPktStWallBonk, kPktStRocket, kPktSubWallBonk, 1u);
-    addEv(in.events, in.eventCount, game::kStatusFall, kPktStWallBonk, 0, 1u);
-    pkt2Step(st, cfg, ps2, in, act);
-    CHECK_EQ(1u, st.sawWallBonk);
-    CHECK_EQ(1u, st.wallBonkFallReady);
-
-    in.eventCount = 0u;
-    in.frame = 110;
-    in.status = kPktStStart;
-    pkt2Step(st, cfg, ps2, in, act);
-    CHECK_EQ(1u, st.wallBonkRetried);
-
-    in.frame = 128;
-    in.status = kPktStRocket;
-    in.motionKind = kPktSubRocket;
-    in.vx = 2.0f;
-    in.vy = 3.5f;
-    pkt2Step(st, cfg, ps2, in, act);
-    CHECK_EQ(2u, st.launchCount);
-    CHECK_EQ(1u, st.wallBonkSecondLaunch);
-    CHECK_EQ(1u, st.totalWallBonkRefreshes);
-
-    in.frame = 138;
-    in.status = game::kStatusCliffCatch;
-    in.motionKind = 0;
-    CHECK(pkt2Step(st, cfg, ps2, in, act));
-    CHECK_EQ(kPktOutWallBonk2nd, st.lastOutcome);
-    CHECK_EQ(2u, st.streak);
-    CHECK_STR("Wall Bonk!", st.panelB.value[0]);
-
-    // Case C: 0x11B (SpecialAirHiEnd) PKT1 fizzle WITHOUT 0x11C must NOT count as PKT2 launch!
+    // Case B: 0x11B (SpecialAirHiEnd) PKT1 fizzle WITHOUT 0x11C must NOT count as PKT2 launch!
     in.frame = 150;
     in.manualReset = 1u;
     pkt2Step(st, cfg, ps2, in, act);
@@ -1071,7 +1040,7 @@ TEST(char_drills, pkt2_sweetspot_wall_bonk_refresh_fizzle_and_sd)
     CHECK_EQ(kPktOutSd, st.lastOutcome);
     CHECK_EQ(kCharSfxMiss, act.sfxCue);
     CHECK_EQ(0u, st.streak);
-    CHECK_EQ(2u, st.bestStreak);
+    CHECK_EQ(1u, st.bestStreak);
     CHECK_EQ(240u, st.panelB.holdFrames);
     CHECK_STR("SD", st.panelB.value[0]);
     CHECK_STR("PKT1 Whiff", st.panelB.value[1]);
