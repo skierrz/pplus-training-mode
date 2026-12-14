@@ -860,11 +860,8 @@ namespace extra {
         const bool cpuGndAct = !in.cpuAir && in.cpuCanAct;
 
         // Idle-input reset gate: keep CPU neutral until P1 releases stick/buttons
-        // (Fox U-Throw -> U-Air still grabs on Phase 0 and gates the throw in Phase 1;
-        // Shield Pressure Defense uses its own explicit WaitShield -> Windup -> Attack FSM
-        // so holding L/R Shield across reset enters Windup immediately with zero extra stall).
+        // (Fox U-Throw -> U-Air still grabs on Phase 0 and gates the throw in Phase 1).
         bool bypassIdleGate = (in.preset == kScenarioMultiHitSdi && in.sdiPreset == kSdiPresetFoxUthrow)
-                              || (in.preset == kScenarioShieldPressure && in.shieldRole == kShieldRoleDefense)
                               || (in.preset == kScenarioEdgeguard && in.edgeguardRole == kEgRoleDefense);
         if (in.idleGateActive && !bypassIdleGate)
         {

@@ -714,7 +714,7 @@ namespace extra {
         bool activeCpuScenario = cfg.preset == kScenarioMultiHitSdi || cfg.preset == kScenarioLedgetech
                                  || cfg.preset == kScenarioSlideOff || cfg.preset == kScenarioGrabDefense
                                  || cfg.preset == kScenarioShieldDrop || cfg.preset == kScenarioCrouchCancel
-                                 || (cfg.preset == kScenarioShieldPressure && cfg.shieldRole == kShieldRoleDefense);
+                                 || cfg.preset == kScenarioShieldPressure;
         st.idleGatePending = activeCpuScenario && !sp.hmnRevivalPlat;
         st.idleGateFrames = 0;
 
@@ -1747,7 +1747,7 @@ namespace extra {
         case kSpDefWaitShield:
             st.spDefFlashed = false;
             st.spDefCpuActFrames = 0u;
-            if (hmnHoldingShield)
+            if (hmnHoldingShield && !st.idleGatePending)
             {
                 st.spDefPhase = kSpDefWindup;
                 st.spDefTimer = cfg.shieldDefRandomDelay != 0u
