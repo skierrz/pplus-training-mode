@@ -702,7 +702,7 @@ namespace extra {
             TM_CD_SPEC("Misfire", "Misfire Store", "Misfire", "React to Luigi's green prime flash and shield-store misfire", "Hold Side-B -> Shield on green flash", kRowsLuigi),
             TM_CD_SPEC("Handoffs", "Handoff Loop", "Handoffs", "Loop Popo and Nana handoffs across the stage edge zone", "Grab -> Throw -> Regrab with partner", kRowsIcHandoff),
             TM_CD_SPEC("Bomb", "Bomb Recovery", "Bomb Jump", "Self-hit bomb Up-B refreshes and AGT chains from offstage", "Z-Drop / AGT Bomb -> Self-Hit -> Up-B", kRowsBomb),
-            TM_CD_SPEC("PKT2", "PKT2 Recovery", "PKT2", "Aim PKT2 ledge sweetspots and under-stage wall-bonk retries", "Up-B -> Loop thunder into yourself", kRowsPkt2),
+            TM_CD_SPEC("PKT2", "PKT2 Recovery", "PKT2", "Aim PKT2 ledge sweetspots and steep low recovery angles", "Up-B -> Loop thunder into yourself", kRowsPkt2),
             TM_CD_SPEC("DJ Armor", "DJ Armor Counter", "DJ Armor", "Tank hits with Yoshi double-jump armor and DJC counter", "Time Double Jump -> DJC Aerial counter", kRowsYoshi),
             TM_CD_SPEC("Shorten", "Side-B Shorten", "Shorten", "Hit target Side-B shorten lengths on cue", "Side-B -> Tap B on flash for target length", kRowsSpacie),
             TM_CD_SPEC("Tether", "Tether Survival", "Tether", "Recover through tether ledge-hog pops and mixups", "Tether ledge -> Survive hog pop or sweetspot", kRowsTether),
@@ -1316,9 +1316,10 @@ namespace extra {
         }
 
         // Reads a specific Brawl kinetic energy slot (id 2 = Control, id 3 = Stop/PKT2).
+        // Returns the slot's exact finite velocity (even when <= 0.20 u/f) so damage or
+        // drift energies never contaminate low-speed Bucket Brake or frame-1 PKT2 reads.
         static void readKineticSlotSpeed(const soModuleEnumeration* m, int slotId, float& outVx, float& outVy)
         {
-            readSumSpeed(m, outVx, outVy);
 #ifdef __MWERKS__
             if (m != NULL && game::isRam(m->m_kineticModule) && m->m_kineticModule->isContain(slotId))
             {
@@ -1327,15 +1328,16 @@ namespace extra {
                 if (game::isRamSpan(ea + kEnergySpeedOff, 8u))
                 {
                     const float* spd = reinterpret_cast<const float*>(ea + kEnergySpeedOff);
-                    if (math::isFinitef(spd[0]) && math::isFinitef(spd[1])
-                        && (spd[0] * spd[0] + spd[1] * spd[1]) > 0.04f)
+                    if (math::isFinitef(spd[0]) && math::isFinitef(spd[1]))
                     {
                         outVx = spd[0];
                         outVy = spd[1];
+                        return;
                     }
                 }
             }
 #endif
+            readSumSpeed(m, outVx, outVy);
         }
 
         static void readControlSpeed(const soModuleEnumeration* m, float& outVx, float& outVy)
@@ -4636,7 +4638,10 @@ namespace extra {
                 {
                     net.readyFrames = 0u;
                     net.readyPinNana = 0u;
-                    net.readySkipSettle = 1u;
+                    if (net.nanaRepairPending == 0u)
+                    {
+                        net.readySkipSettle = 1u;
+                    }
                 }
                 else
                 {
