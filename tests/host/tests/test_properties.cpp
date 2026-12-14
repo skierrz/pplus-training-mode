@@ -1865,12 +1865,12 @@ namespace {
         drills::initPerCharBests(pcb);
         drills::setPerCharBests(sess, &pcb);
         int curCharIdx = 0;
-        u8 curMode = static_cast<u8>(extra::kRushTimed60);
+        u8 curMode = static_cast<u8>(extra::kBttTimed60);
         u32 oracleBest[3][2];
         memset(oracleBest, 0, sizeof(oracleBest));
 
-        extra::ComboBreakState rush;
-        extra::rushInit(rush, curMode, 0u, 0x13579BDFu);
+        extra::BttState rush;
+        extra::bttInit(rush, curMode, 0u, 0x13579BDFu);
 
         for (int i = 0; i < n; i++)
         {
@@ -1978,30 +1978,30 @@ namespace {
             else if (op.kind == 10u)
             {
                 // Switch BTT mode (Timed 30s / Timed 60s / Infinite) saving current fighter's PB first.
-                int oldSlot = extra::rushBestSlotForMode(curMode);
+                int oldSlot = extra::bttBestSlotForMode(curMode);
                 if (oldSlot >= 0 && rush.bestScore > 0u)
                 {
                     u16 pk = drills::packBreakTargetsBest(rush.bestScore);
                     drills::recordPerCharBest(&sess, oldSlot, kFighters[curCharIdx], pk);
-                    int oi = (oldSlot == extra::kRushBestSlot) ? 0 : 1;
+                    int oi = (oldSlot == extra::kBttBestSlot) ? 0 : 1;
                     u32 un = drills::unpackBestDisplayValue(oldSlot, pk);
                     if (un > oracleBest[curCharIdx][oi]) oracleBest[curCharIdx][oi] = un;
                 }
                 curMode = static_cast<u8>(1u + (op.arg % 3u)); // 1=30s, 2=60s, 3=Free
-                int newSlot = extra::rushBestSlotForMode(curMode);
+                int newSlot = extra::bttBestSlotForMode(curMode);
                 u32 loadedBest = 0u;
                 if (newSlot >= 0)
                 {
                     loadedBest = drills::unpackBestDisplayValue(
                         newSlot, drills::getPerCharBest(&sess, newSlot, kFighters[curCharIdx]));
-                    int ni = (newSlot == extra::kRushBestSlot) ? 0 : 1;
+                    int ni = (newSlot == extra::kBttBestSlot) ? 0 : 1;
                     if (loadedBest != oracleBest[curCharIdx][ni])
                     {
                         return false;
                     }
                 }
-                extra::rushInit(rush, curMode, loadedBest, 0x9E3779B9u ^ static_cast<u32>(i));
-                if (curMode == extra::kRushFree && rush.bestScore != 0u)
+                extra::bttInit(rush, curMode, loadedBest, 0x9E3779B9u ^ static_cast<u32>(i));
+                if (curMode == extra::kBttFree && rush.bestScore != 0u)
                 {
                     return false;
                 }
@@ -2013,11 +2013,11 @@ namespace {
                 u32 gain = (1u + static_cast<u32>(op.arg % 8u)) * 100u;
                 rush.score += gain;
                 rush.breaks++;
-                if (curMode != extra::kRushFree && rush.score > rush.bestScore)
+                if (curMode != extra::kBttFree && rush.score > rush.bestScore)
                 {
                     rush.bestScore = rush.score;
                     rush.newBest = 1u;
-                    int slot = extra::rushBestSlotForMode(curMode);
+                    int slot = extra::bttBestSlotForMode(curMode);
                     u16 pk = drills::packBreakTargetsBest(rush.bestScore);
                     u32 un = drills::unpackBestDisplayValue(slot, pk);
                     if (un != rush.bestScore && rush.bestScore <= 6553500u)
@@ -2025,10 +2025,10 @@ namespace {
                         return false;
                     }
                     drills::recordPerCharBest(&sess, slot, kFighters[curCharIdx], pk);
-                    int oi = (slot == extra::kRushBestSlot) ? 0 : 1;
+                    int oi = (slot == extra::kBttBestSlot) ? 0 : 1;
                     if (un > oracleBest[curCharIdx][oi]) oracleBest[curCharIdx][oi] = un;
                 }
-                if (curMode == extra::kRushFree && rush.bestScore != 0u)
+                if (curMode == extra::kBttFree && rush.bestScore != 0u)
                 {
                     return false;
                 }
@@ -2036,12 +2036,12 @@ namespace {
             else
             {
                 // Mid-match Fighter Swap: save old fighter's PB BEFORE switching, then load new fighter's PB!
-                int slot = extra::rushBestSlotForMode(curMode);
+                int slot = extra::bttBestSlotForMode(curMode);
                 if (slot >= 0 && rush.bestScore > 0u)
                 {
                     u16 pk = drills::packBreakTargetsBest(rush.bestScore);
                     drills::recordPerCharBest(&sess, slot, kFighters[curCharIdx], pk);
-                    int oi = (slot == extra::kRushBestSlot) ? 0 : 1;
+                    int oi = (slot == extra::kBttBestSlot) ? 0 : 1;
                     u32 un = drills::unpackBestDisplayValue(slot, pk);
                     if (un > oracleBest[curCharIdx][oi]) oracleBest[curCharIdx][oi] = un;
                 }
@@ -2051,13 +2051,13 @@ namespace {
                 {
                     loadedBest = drills::unpackBestDisplayValue(
                         slot, drills::getPerCharBest(&sess, slot, kFighters[curCharIdx]));
-                    int ni = (slot == extra::kRushBestSlot) ? 0 : 1;
+                    int ni = (slot == extra::kBttBestSlot) ? 0 : 1;
                     if (loadedBest != oracleBest[curCharIdx][ni])
                     {
                         return false;
                     }
                 }
-                extra::rushInit(rush, curMode, loadedBest, 0xA5A5A5A5u ^ static_cast<u32>(i));
+                extra::bttInit(rush, curMode, loadedBest, 0xA5A5A5A5u ^ static_cast<u32>(i));
                 if (cov) cov->bttSwaps++;
             }
         }

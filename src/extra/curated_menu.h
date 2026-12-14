@@ -112,7 +112,7 @@ namespace extra {
     };
 
     struct BttMenuCallbacks {
-        void (*onModeChanged)(u8 rushMode);   // 1 = Timed 30s, 2 = Timed 60s, 3 = Infinite
+        void (*onModeChanged)(u8 bttMode);   // 1 = Timed 30s, 2 = Timed 60s, 3 = Infinite
         void (*onCameraChanged)(u8 camMode);  // 0 = Targets, 1 = Follow P1
         void (*onRestartRun)();               // fast in-place restart (no Ready... Go!)
         void (*onResetSettings)();            // scoped BTT reset (keeps Home Lab & PBs)
@@ -153,9 +153,9 @@ namespace extra {
     u8 curatedModeForScenario(u8 scenarioId);
 
     // Break the Targets! compatibility wrappers (hosted on the shared engine).
-    bool bttMenuInstall(const BttMenuCallbacks* callbacks, u8 rushMode, u8 camMode);
+    bool bttMenuInstall(const BttMenuCallbacks* callbacks, u8 bttMode, u8 camMode);
     bool bttMenuUninstall();
-    void bttMenuSyncState(u8 rushMode, u8 camMode);
+    void bttMenuSyncState(u8 bttMode, u8 camMode);
     bool bttMenuInstalled();
     const ui::MenuScope& curatedMenuScope();
     void curatedMenuClearResetConfirm();

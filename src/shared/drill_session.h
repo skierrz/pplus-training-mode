@@ -35,7 +35,7 @@ namespace drills {
         kDrillCrouchCancel = 14,
         kDrillSnakeRecovery = 15,
         // Slot 16 is occupied by scenario_presets_core.h (kTechBestSlot = 16).
-        // Reserved enum ID for Combo-Break Rush (attached into Challenges at merge).
+        // Break the Targets drill best-slot ID (stable SD layout).
         kDrillBreakTargets = 17,
         kDrillFootstool = 18,
         kDrillItemTraining = 19,

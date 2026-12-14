@@ -929,7 +929,7 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, osd.infoBgAlpha) == 114, tm_settings_osd_info_bg_alpha_at_114);
     TM_STATIC_ASSERT(offsetof(Settings, osd.timingBar) == 115, tm_settings_osd_timing_bar_at_115);
     TM_STATIC_ASSERT(offsetof(Settings, osd.preset) == 116, tm_settings_osd_preset_at_116);
-    TM_STATIC_ASSERT(offsetof(Settings, osd.movementFx) == 117, tm_settings_osd_tech_sparkle_at_117);
+    TM_STATIC_ASSERT(offsetof(Settings, osd.movementFx) == 117, tm_settings_osd_movement_fx_at_117);
     TM_STATIC_ASSERT(offsetof(Settings, osd.colorblindMode) == 118, tm_settings_osd_colorblind_at_118);
     TM_STATIC_ASSERT(offsetof(Settings, osd.suggestedOsds) == 119, tm_settings_osd_suggested_at_119);
     TM_STATIC_ASSERT(offsetof(Settings, general.playerInfiniteShields) == 20, tm_settings_player_infinite_shields_at_20);
@@ -978,7 +978,7 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, fighterMechanics.olimarStartLineup) == 460, tm_settings_olimar_start_at_460);
     TM_STATIC_ASSERT(offsetof(Settings, fighterMechanics.olimarDpadPresets) == 462, tm_settings_olimar_presets_at_462);
     TM_STATIC_ASSERT(offsetof(Settings, osdPresets) == 464, tm_settings_osd_presets_at_464);
-    TM_STATIC_ASSERT(offsetof(Settings, osdPresets.movementFxStyle) == 476, tm_settings_sparkle_style_at_476);
+    TM_STATIC_ASSERT(offsetof(Settings, osdPresets.movementFxStyle) == 476, tm_settings_movement_fx_style_at_476);
     TM_STATIC_ASSERT(offsetof(Settings, osdPresets.rarOsd) == 477, tm_settings_rar_osd_at_477);
     TM_STATIC_ASSERT(offsetof(Settings, osdPresets.bReverseOsd) == 478, tm_settings_breverse_osd_at_478);
     TM_STATIC_ASSERT(offsetof(Settings, osdPresets.flags) == 479, tm_settings_osd_flags_at_479);

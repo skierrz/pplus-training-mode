@@ -152,11 +152,11 @@ namespace extra2 {
     {
 #if TM_E2_HAS_DRILLS
         bool drawDrill = !modalUp && (drillHudHook(0, NULL) & 1u) != 0u;
-        bool drawRush = liveTrain && breakTargetsActive();
+        bool drawBtt = liveTrain && breakTargetsActive();
 #else
         (void)modalUp;
         bool drawDrill = false;
-        bool drawRush = false;
+        bool drawBtt = false;
 #endif
 #if TM_E2_HAS_SCEN
         bool drawScen = liveTrain && scenarioPresetsWantsDraw(match);
@@ -175,7 +175,7 @@ namespace extra2 {
 #if TM_E2_HAS_CHAR
         drawCredits = drawCredits || charTrainingPickerOpen();
 #endif
-        return drawDrill || drawScen || drawRush || drawMeters || drawTiming || drawCredits;
+        return drawDrill || drawScen || drawBtt || drawMeters || drawTiming || drawCredits;
     }
 
     static void onRender2d(const game::MatchState& match, bool modalUp, bool liveTrain, u32 layer)
@@ -330,8 +330,8 @@ namespace extra2 {
 #if TM_E2_HAS_DRILLS
         if (pads != NULL)
         {
-            u32 rushBits = breakTargetsHook(phase, pads);
-            return rushBits | drillHudHook(phase, pads);
+            u32 bttBits = breakTargetsHook(phase, pads);
+            return bttBits | drillHudHook(phase, pads);
         }
         u32 bits = drillHudHook(phase, pads);
         if (main::settings().stageOptions.ledgeGrabBox != 0u)
@@ -342,7 +342,7 @@ namespace extra2 {
         {
             if (phase == 2u && !breakTargetsModalOpen())
             {
-                ui::layout::setLabBand(ui::layout::comboBreakHudBox(gfx::widescreen()));
+                ui::layout::setLabBand(ui::layout::breakTargetsHudBox(gfx::widescreen()));
             }
             bits |= 1u | 8u;
             if (breakTargetsModalOpen())

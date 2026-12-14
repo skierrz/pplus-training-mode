@@ -2118,20 +2118,20 @@ namespace extra {
         return s_activeMode;
     }
 
-    void bttMenuSyncState(u8 rushMode, u8 camMode)
+    void bttMenuSyncState(u8 bttMode, u8 camMode)
     {
-        u8 idx = (rushMode >= 1u && rushMode <= 3u) ? static_cast<u8>(rushMode - 1u)
+        u8 idx = (bttMode >= 1u && bttMode <= 3u) ? static_cast<u8>(bttMode - 1u)
                                                     : static_cast<u8>(kBttModeScratchTimed60);
         ui::menuScratch()[ui::kBttModeScratchOffset] = idx;
         ui::menuScratch()[ui::kBttCameraScratchOffset] = camMode != 0u ? 1u : 0u;
     }
 
-    bool bttMenuInstall(const BttMenuCallbacks* callbacks, u8 rushMode, u8 camMode)
+    bool bttMenuInstall(const BttMenuCallbacks* callbacks, u8 bttMode, u8 camMode)
     {
         s_bttCb = callbacks;
-        bttMenuSyncState(rushMode, camMode);
+        bttMenuSyncState(bttMode, camMode);
         bool newly = curatedMenuInstall(kCurModeBtt, NULL);
-        bttMenuSyncState(rushMode, camMode);
+        bttMenuSyncState(bttMode, camMode);
         return newly;
     }
 
