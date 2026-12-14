@@ -1238,13 +1238,13 @@ TEST(wii_lab, stick_and_cstick_release_waits_survive_apply_hiding)
     // 3. Grounded reset guard (includeMoveAndShield=true) also suppresses carried-over
     //    L/R Shield (digital + analog) and Main Stick until neutral release.
     setPad(pads[0], game::kPadL, 80, 0);
-    pads[0].m_lTriggerAnalog = 180;
+    pads[0].m_lTriggerAnalog = 120;
     stepBoth(pads);
     lab_uut::latchResetActionGuard(0, true);
     for (int f = 0; f < 3; f++)
     {
         setPad(pads[0], game::kPadL, 80, 0);
-        pads[0].m_lTriggerAnalog = 180;
+        pads[0].m_lTriggerAnalog = 120;
         lab_uut::onPads(iface::kPadsSystem, pads);
         CHECK_EQ(0u, pads[0].m_buttonsCurrentFrame.bits & game::kPadL);
         CHECK_EQ(0, static_cast<int>(pads[0].m_lTriggerAnalog));
@@ -1255,7 +1255,7 @@ TEST(wii_lab, stick_and_cstick_release_waits_survive_apply_hiding)
     pads[0].m_lTriggerAnalog = 0;
     stepBoth(pads);
     setPad(pads[0], game::kPadL, 80, 0);
-    pads[0].m_lTriggerAnalog = 180;
+    pads[0].m_lTriggerAnalog = 120;
     lab_uut::onPads(iface::kPadsSystem, pads);
     CHECK((pads[0].m_buttonsCurrentFrame.bits & game::kPadL) != 0u);
     CHECK_EQ(80, static_cast<int>(pads[0].m_stickX));

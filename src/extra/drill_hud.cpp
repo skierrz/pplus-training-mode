@@ -1192,7 +1192,7 @@ namespace extra {
             StageGeometry geom;
             float sx = 0.0f;
             float sy = 0.0f;
-            if (liveGeometry(geom, false, false) && geom.floor.valid)
+            if (liveGeometry(geom, true, false) && geom.floor.valid)
             {
                 sx = 0.5f * (geom.floor.leftX + geom.floor.rightX);
                 sy = geom.floor.centerY;

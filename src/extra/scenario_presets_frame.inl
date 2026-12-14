@@ -1698,8 +1698,9 @@ namespace extra {
             }
             else
             {
+                bool hmnOnPlat = s_state.hasPlatform && (!in.geom.floor.valid || sp.hmnY > in.geom.floor.centerY + 2.0f);
                 warpGroundClean(hmnRef, sp.hmnX, sp.hmnY, hmnDmg, sp.hmnLr, false,
-                                sp.hmnDownWait ? static_cast<int>(game::kStatusDownWait) : -1);
+                                sp.hmnDownWait ? static_cast<int>(game::kStatusDownWait) : -1, hmnOnPlat);
             }
             s_placedPlayer[0] = static_cast<s8>(hmnRef.playerNo);
 
@@ -1735,8 +1736,9 @@ namespace extra {
             }
             else
             {
+                bool cpuOnPlat = s_state.hasPlatform && (!in.geom.floor.valid || sp.cpuY > in.geom.floor.centerY + 2.0f);
                 warpGroundClean(cpuRef, sp.cpuX, sp.cpuY, cpuDmg, sp.cpuLr, false,
-                                act.cpuDownWait ? static_cast<int>(game::kStatusDownWait) : -1);
+                                act.cpuDownWait ? static_cast<int>(game::kStatusDownWait) : -1, cpuOnPlat);
             }
             s_placedPlayer[1] = static_cast<s8>(cpuRef.playerNo);
         }

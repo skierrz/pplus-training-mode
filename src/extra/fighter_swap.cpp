@@ -686,7 +686,7 @@ namespace extra {
                         if (p >= 0 && p < game::kMaxFighters && donePending[p].active && donePending[p].hasPrePos)
                         {
                             warpGroundClean(refs[i], donePending[p].preX, donePending[p].preY, game::damage(refs[i]),
-                                            donePending[p].preLr, true);
+                                            donePending[p].preLr, true, -1, true);
                         }
                     }
                 }

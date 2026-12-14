@@ -65,9 +65,9 @@ namespace extra {
     void warpAirClean(const game::FighterRef& ref, float x, float y, float dmg, float lr, bool refreshAir,
                       bool spendDj, int targetStatus = -1);
     void warpGroundClean(const game::FighterRef& ref, float x, float y, float dmg, float lr,
-                         bool fallIfNoGround = false, int targetStatus = -1);
+                         bool fallIfNoGround = false, int targetStatus = -1, bool allowPassThrough = false);
     void warpGroundCleanPartner(const game::FighterRef& ref, float x, float y, float partnerX, float dmg, float lr,
-                                bool fallIfNoGround = false, int targetStatus = -1);
+                                bool fallIfNoGround = false, int targetStatus = -1, bool allowPassThrough = false);
     void warpPartnerStanding(const game::FighterRef& ref, float x, float y, float lr);
     bool findHmnAndCpu(const game::FighterRef* refs, int n, game::FighterRef& hmnRef, game::FighterRef& cpuRef,
                        bool& haveHmn, bool& haveCpu);

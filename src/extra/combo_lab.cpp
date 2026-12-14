@@ -271,7 +271,7 @@ namespace extra {
         }
 #endif
         const float cpuDmg = comboActive ? i2f(main::settings().cpu.percent) : -1.0f;
-        warpGroundCleanPartner(cpuRef, targetX, targetY, partnerX, cpuDmg, cpuLr, true);
+        warpGroundCleanPartner(cpuRef, targetX, targetY, partnerX, cpuDmg, cpuLr, true, -1, true);
         if (p >= 0 && p < game::kMaxFighters)
         {
             cpu::optionsResetSlot(p);
@@ -597,7 +597,7 @@ namespace extra {
                         }
                         else
                         {
-                            warpGroundClean(ref, wx, wy, dmg, 0.0f, true);
+                            warpGroundClean(ref, wx, wy, dmg, 0.0f, true, -1, true);
                         }
                         cpu::optionsResetSlot(p);
                     }
@@ -616,7 +616,7 @@ namespace extra {
                             }
                             HmnAnchor& anc = net->hmnAnchors[hp];
                             float hlr = wx >= anc.x ? 1.0f : -1.0f;
-                            warpGroundClean(refs[h], anc.x, anc.y, hmnDmg, hlr, true);
+                            warpGroundClean(refs[h], anc.x, anc.y, hmnDmg, hlr, true, -1, true);
                         }
                     }
 #if !defined(TM_MODULE_EXTRA2) || defined(TM_MODULE_EXTRA_LAB)
