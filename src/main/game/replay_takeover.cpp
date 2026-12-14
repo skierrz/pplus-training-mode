@@ -2624,7 +2624,7 @@ namespace game {
                 }
             }
             if (core.watchPaused == 0u && core.sourceKind == kReplaySrcSdBrep && extra::brepPlayerWatching()
-                && replaySavestateAllowed(core, fighterCount)
+                && (fighterCount == 2 || fighterCount == 3)
                 && (core.keyframes.entries[0].valid != 0u || (curFrame & 7u) == 0u)
                 && replayShouldCaptureKeyframe(core.keyframes, curFrame, kReplayKeyframeInterval))
             {
@@ -2640,7 +2640,7 @@ namespace game {
                 }
             }
             else if (core.watchPaused == 0u && core.sourceKind == kReplaySrcSqReplay
-                     && replaySavestateAllowed(core, fighterCount)
+                     && (fighterCount == 2 || fighterCount == 3)
                      && (core.keyframes.entries[0].valid != 0u || (curFrame & 7u) == 0u)
                      && replayShouldCaptureKeyframe(core.keyframes, curFrame, kReplayKeyframeInterval))
             {
