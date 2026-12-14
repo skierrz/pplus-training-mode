@@ -74,7 +74,12 @@ namespace pages {
 
     static bool frameMeterChildEnabled()
     {
-        return dispChildGate(TM_FIELD(general.frameMeter), false);
+        if (!main::extraLoaded())
+        {
+            return false;
+        }
+        u8 val = main::settings().general.frameMeter;
+        return isSoloDisplayScope() ? (val == main::kFrameMeterOn) : (val != 0);
     }
 
     static bool inputViewerChildEnabled()

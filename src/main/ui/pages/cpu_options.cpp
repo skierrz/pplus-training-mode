@@ -352,6 +352,12 @@ namespace pages {
         return ctrModeIn(static_cast<u8>(~1u), false);
     }
 
+    static bool counterOosTimingRow()
+    {
+        return counterNonOff()
+               && (activeCounterMode() != kCtrModeSingle || main::settings().cpu.options.counterShield != 0);
+    }
+
     static bool counterPoolRow()
     {
         return ctrModeIn(static_cast<u8>(1u << kCtrModePool), false);
@@ -546,7 +552,7 @@ namespace pages {
                TM_FIELD(cpu.options.counterShield), TM_CHOICE_LO, kCounterShieldSize - 1, 1,
                "Shield Counter", kCounterShield, NULL, counterSingleRows),
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.shieldTiming), 2,
-                        cpu::kShieldTimingFullMove, "OoS Counter Timing", kShieldTiming, NULL, counterNonOff),
+                        cpu::kShieldTimingFullMove, "OoS Counter Timing", kShieldTiming, NULL, counterOosTimingRow),
         TM_ROW(::tm::ui::kKindInt, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.counterDelay), 0, 99, 0,
                "Counter Delay", "%df", NULL, counterNonOff),
         TM_ROW(::tm::ui::kKindMenu, ::tm::ui::kFlagHideWhenDisabled, 0, 0, P_COUNTER_POOL, 0, "Edit Counter Mix",
@@ -646,8 +652,35 @@ namespace pages {
         return true;
     }
 
+    static u8 s_poolConfirmArmed = 0; // 0 = idle, 1 = Reset Mix, 2 = Clear Mix
+    static char s_poolConfirmLabels[2][12];
+
+    void clearCounterPoolConfirm()
+    {
+        s_poolConfirmArmed = 0;
+        s_poolConfirmLabels[0][0] = '\0';
+        s_poolConfirmLabels[1][0] = '\0';
+    }
+
+    static bool armOrFirePoolConfirm(int idx)
+    {
+        if (s_poolConfirmArmed != static_cast<u8>(idx + 1))
+        {
+            clearCounterPoolConfirm();
+            s_poolConfirmArmed = static_cast<u8>(idx + 1);
+            strcpy(s_poolConfirmLabels[idx], "A: Confirm");
+            return false;
+        }
+        clearCounterPoolConfirm();
+        return true;
+    }
+
     static void resetActivePool()
     {
+        if (!armOrFirePoolConfirm(0))
+        {
+            return;
+        }
         int cat = activePoolCat();
         cpu::poolDefaults(cat, main::settings().cpuTables.poolBits[cat]);
         main::settings().cpuTables.poolReady = 1;
@@ -655,6 +688,10 @@ namespace pages {
 
     static void clearActivePool()
     {
+        if (!armOrFirePoolConfirm(1))
+        {
+            return;
+        }
         int cat = activePoolCat();
         memset(main::settings().cpuTables.poolBits[cat], 0, 8);
         main::settings().cpuTables.poolReady = 1;
@@ -683,8 +720,8 @@ namespace pages {
     static const Option kPoolRows[] = {
         TM_ROW(::tm::ui::kKindChoice, ::tm::ui::kFlagScratch, kPoolCatScratchOffset, 0, 2, 0,
                "Category", s_poolCatPtrs, NULL, poolPageActive),
-        TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Reset Mix", "Reset", resetActivePool, poolPageActive),
-        TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Clear Mix", "Clear", clearActivePool, poolPageActive),
+        TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Reset Mix", s_poolConfirmLabels[0], resetActivePool, poolPageActive),
+        TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Clear Mix", s_poolConfirmLabels[1], clearActivePool, poolPageActive),
         // Ground Pool (52 entries; indices match kGround in actions.cpp)
         TM_POOL_BIT(0, 0, 0, "Do Nothing", poolCat0),
         TM_POOL_BIT(0, 1, 1, "Spotdodge", poolCat0),

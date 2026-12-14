@@ -1810,9 +1810,9 @@ TEST(lab_menu, progressive_disclosure_hides_child_rows_until_parent_enabled)
     ui::menuStep(menu, st, inDown);
     CHECK_EQ(7, static_cast<int>(st.cursor[ui::pages::P_CPU]));
 
-    // 3. Recording (Zero-Lockout): before positions saved, 6 live rows stay open
-    //    (Save Positions, P1 Mode, P1 Slot, CPU Mode, CPU Slot, Record on First Input);
-    //    post-save rows (After Playback..Delete Positions) fold away cleanly.
+    // 3. Recording (Zero-Lockout): before positions saved, 4 base rows stay open
+    //    (Save Positions, P1 Mode, CPU Mode, Record on First Input) while P1/CPU Slot
+    //    appear once their modes are active and post-save rows stay hidden.
     host::fakes::recording().positions = false;
     host::fakes::recording().rows = false;
     const u8 recPath[] = {ui::pages::P_RECORDING};
@@ -1820,8 +1820,10 @@ TEST(lab_menu, progressive_disclosure_hides_child_rows_until_parent_enabled)
     CHECK_EQ(0, static_cast<int>(st.cursor[ui::pages::P_RECORDING]));
     ui::menuStep(menu, st, inDown);
     CHECK_EQ(1, static_cast<int>(st.cursor[ui::pages::P_RECORDING])); // P1 Mode live pre-save
-    for (int k = 0; k < 4; k++) ui::menuStep(menu, st, inDown);
-    CHECK_EQ(10, static_cast<int>(st.cursor[ui::pages::P_RECORDING])); // Record on First Input (row 10, bottom of 6 pre-save rows)
+    ui::menuStep(menu, st, inDown);
+    CHECK_EQ(3, static_cast<int>(st.cursor[ui::pages::P_RECORDING])); // P1 Slot hidden while P1 Mode == Off
+    ui::menuStep(menu, st, inDown);
+    CHECK_EQ(10, static_cast<int>(st.cursor[ui::pages::P_RECORDING])); // CPU Slot hidden while CPU Mode == Off
     ui::menuStep(menu, st, inDown);
     CHECK_EQ(10, static_cast<int>(st.cursor[ui::pages::P_RECORDING])); // post-save rows 11..16 stay hidden
 
@@ -2525,7 +2527,14 @@ TEST(lab_menu, active_override_highlights_x_reset_gating_and_parent_override_dot
     ui::menuDraw(menu, st);
     CHECK(!rowPillIsGreen(2)); // Timing OSDs = All (default neutral)
     CHECK(!rowPillIsGreen(3)); // Show CPU OSDs = Off (default neutral)
-    CHECK(!rowPillIsGreen(4)); // Drill Auto OSDs = On (default neutral)
+    CHECK(rowPillIsGreen(4));  // Drill Auto OSDs = On (active aid highlighted)
+    main::settings().osd.suggestedOsds = 0;
+    host::canvas::clear();
+    ui::menuDraw(menu, st);
+    CHECK(!rowPillIsGreen(4)); // Drill Auto OSDs = Off (neutral)
+    main::settings().osd.suggestedOsds = 1;
+    host::canvas::clear();
+    ui::menuDraw(menu, st);
     CHECK(!rowPillIsGreen(5)); // OSD Stacking = Pinned (default neutral)
     CHECK(!rowPillIsGreen(6)); // OSD Position = Sides (default)
     CHECK(!rowPillIsGreen(7)); // OSD Style = Smoked (default)
@@ -3018,8 +3027,8 @@ TEST(lab_menu, commit5_ux_flow_slide_recording_preview_and_drill_rail)
     }
     CHECK_EQ(0, host::canvas::scissorPushes());
 
-    // 2. Recording before Save Positions: Zero-Lockout shows 6 live rows upfront
-    //    with no grey lock wall; post-save rows stay hidden until Save Positions.
+    // 2. Recording before Save Positions: Zero-Lockout shows 4 base rows upfront
+    //    (P1/CPU Slot appear once their mode is active); post-save rows stay hidden.
     host::fakes::recording().positions = false;
     host::fakes::recording().rows = false;
     const u8 recPath[] = {ui::pages::P_RECORDING};
@@ -3028,12 +3037,24 @@ TEST(lab_menu, commit5_ux_flow_slide_recording_preview_and_drill_rail)
     ui::menuDraw(menu, st);
     CHECK(menuCanvasDrew("Save Positions"));
     CHECK(menuCanvasDrew("P1 Mode"));
-    CHECK(menuCanvasDrew("P1 Slot"));
+    CHECK(!menuCanvasDrew("P1 Slot"));
     CHECK(menuCanvasDrew("CPU Mode"));
-    CHECK(menuCanvasDrew("CPU Slot"));
+    CHECK(!menuCanvasDrew("CPU Slot"));
     CHECK(menuCanvasDrew("Record on First Input"));
     CHECK(!menuCanvasDrew("After Playback"));
     CHECK(!menuCanvasDrew("Slots"));
+    main::settings().recording.hmnMode = 1; // Record -> P1 Slot appears
+    main::settings().recording.cpuMode = 1; // Control -> CPU Slot stays hidden
+    host::canvas::clear();
+    ui::menuDraw(menu, st);
+    CHECK(menuCanvasDrew("P1 Slot"));
+    CHECK(!menuCanvasDrew("CPU Slot"));
+    main::settings().recording.cpuMode = 2; // Record -> CPU Slot appears
+    host::canvas::clear();
+    ui::menuDraw(menu, st);
+    CHECK(menuCanvasDrew("CPU Slot"));
+    main::settings().recording.hmnMode = 0;
+    main::settings().recording.cpuMode = 0;
     CHECK(strstr(extra::optionDesc(ui::pages::P_RECORDING, 0), "Save starting positions") != NULL);
 
     // 3. Internal backing page P_SCENARIOS hides Preset [0] when a drill is active.
@@ -5026,5 +5047,322 @@ TEST(lab_menu, savestates_subpage_navigation_slot_stepper_rng_and_curated_hide)
     REQUIRE(sum != NULL);
     CHECK_STR("Slot 1 (Saved)", sum);
 
+    storage::detach();
+}
+
+static bool alwaysFalseGate() { return false; }
+
+TEST(lab_menu, signed_min_fast_step_and_confirm_and_highlights)
+{
+    bootLab();
+    main::setExtraHooks(&kNoHooks);
+    const ui::MenuDef& menu = ui::labMenu();
+    ui::MenuState st;
+    ui::menuReset(menu, st);
+    st.railFocus = false;
+
+    // 1. Signed u8 min (-80 stored as 176 on Wii) must sign-extend so span is 160 >= 30
+    //    for both Hold R +/-10 stepping and the [R] Hold +/-10 footer badge.
+    static s16 signedVal = 0;
+    static const ui::Option kSignedOpt = {
+        ui::kKindInt, ui::kFlagHalf | ui::kFlagSigned, 0,
+        static_cast<u8>(-80), 80, 0, 0, "Stick X", NULL, "%d", NULL, NULL
+    };
+    CHECK_EQ(-80, ui::menu_detail::intOptionMin(kSignedOpt));
+    CHECK(ui::menu_detail::isWideIntOption(kSignedOpt));
+
+    static const ui::Page kSignedPage = {"Signed", &kSignedOpt, 1, {0, 0, 0}};
+    static const ui::Page* const kSignedPages[1] = {&kSignedPage};
+    struct LocalVals {
+        static u8* ptr() { return reinterpret_cast<u8*>(&signedVal); }
+    };
+    ui::MenuDef signedDef = {kSignedPages, 1, LocalVals::ptr, 0, NULL, NULL, 0, NULL};
+    ui::MenuState signedSt;
+    ui::menuReset(signedDef, signedSt);
+    signedSt.railFocus = false;
+    signedVal = -3;
+    ui::MenuInput inFastRight = {0, 0, 0, 1, false, false, false, false, false, false, true, 0};
+    ui::MenuInput inFastLeft = {0, 0, 1, 0, false, false, false, false, false, false, true, 0};
+    CHECK(ui::menuStep(signedDef, signedSt, inFastRight));
+    CHECK_EQ(0, static_cast<int>(signedVal));
+    CHECK(ui::menuStep(signedDef, signedSt, inFastLeft));
+    CHECK_EQ(-10, static_cast<int>(signedVal));
+    host::canvas::clear();
+    ui::menuDraw(signedDef, signedSt);
+    CHECK(menuCanvasDrewInFooter("Hold +/-10"));
+
+    // Real Frame Editor Stick X/Y & C-Stick X/Y rows (1..4) must also qualify as wide ints.
+    const ui::Page& fe = *menu.pages[ui::pages::P_FRAME_EDITOR];
+    for (int r = 1; r <= 4; r++)
+    {
+        CHECK(ui::menu_detail::isWideIntOption(fe.options[r]));
+    }
+
+    // 2. Edit Counter Mix: Reset Mix and Clear Mix require 2-tap A: Confirm and disarm on move.
+    main::settings().cpu.options.counterGround = static_cast<u8>(cpu::customPoolIndex(cpu::kListGround));
+    main::settings().cpu.options.counterAir = static_cast<u8>(cpu::customPoolIndex(cpu::kListAir));
+    main::settings().cpu.options.counterShield = static_cast<u8>(cpu::customPoolIndex(cpu::kListShield));
+    const u8 poolPath[] = {ui::pages::P_CPU, ui::pages::P_CPU_COUNTERS, ui::pages::P_COUNTER_POOL};
+    REQUIRE(ui::menuJump(menu, st, poolPath, 3));
+    const ui::Page& pool = *menu.pages[ui::pages::P_COUNTER_POOL];
+    u8 savedBits[8];
+    memcpy(savedBits, main::settings().cpuTables.poolBits[0], 8);
+    main::settings().cpuTables.poolBits[0][0] = 0x55u;
+    st.cursor[ui::pages::P_COUNTER_POOL] = 2; // Clear Mix
+    ui::MenuInput inA = {0, 0, 0, 0, true, false, false, false};
+    ui::MenuInput inUp = {1, 0, 0, 0, false, false, false, false};
+    ui::MenuInput inDown = {0, 1, 0, 0, false, false, false, false};
+    CHECK(ui::menuStep(menu, st, inA));
+    CHECK_EQ(0x55u, static_cast<unsigned>(main::settings().cpuTables.poolBits[0][0])); // 1st tap arms only
+    CHECK_STR("A: Confirm", static_cast<const char*>(pool.options[2].data));
+    CHECK(ui::menuStep(menu, st, inUp)); // move disarms
+    CHECK_STR("", static_cast<const char*>(pool.options[2].data));
+    CHECK(ui::menuStep(menu, st, inDown));
+    CHECK(ui::menuStep(menu, st, inA)); // arm Clear Mix
+    CHECK(ui::menuStep(menu, st, inA)); // 2nd tap clears
+    CHECK_EQ(0u, static_cast<unsigned>(main::settings().cpuTables.poolBits[0][0]));
+    CHECK_STR("", static_cast<const char*>(pool.options[2].data));
+    CHECK(ui::menuStep(menu, st, inUp)); // Reset Mix (row 1)
+    CHECK(ui::menuStep(menu, st, inA)); // 1st tap arms Reset Mix
+    CHECK_EQ(0u, static_cast<unsigned>(main::settings().cpuTables.poolBits[0][0]));
+    CHECK_STR("A: Confirm", static_cast<const char*>(pool.options[1].data));
+    CHECK(ui::menuStep(menu, st, inA)); // 2nd tap restores defaults
+    CHECK(memcmp(main::settings().cpuTables.poolBits[0], savedBits, 8) == 0);
+
+    // 3. Selector rows never highlight green; vanilla/Off values stay neutral while active aids highlight green.
+    ui::menuScratch()[ui::kPoolCatScratchOffset] = 2; // Shield category
+    CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_COUNTER_POOL, pool.options[0]));
+    main::settings().cpu.options.advHit = 4;
+    CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_ADVANCED_COUNTER,
+                                              menu.pages[ui::pages::P_ADVANCED_COUNTER]->options[0]));
+    ui::menuScratch()[ui::kRecHmnSlotScratchOffset] = 5;
+    ui::menuScratch()[ui::kRecCpuSlotScratchOffset] = 6;
+    CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_RECORDING,
+                                              menu.pages[ui::pages::P_RECORDING]->options[2]));
+    CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_RECORDING,
+                                              menu.pages[ui::pages::P_RECORDING]->options[4]));
+    main::settings().recording.manageSide = 1;
+    main::settings().recording.manageSlot = 3;
+    main::settings().recording.manageCopyTo = 4;
+    for (int r = 0; r < 3; r++)
+    {
+        CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_SLOTS,
+                                                  menu.pages[ui::pages::P_SLOTS]->options[r]));
+    }
+    CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_SLOT_ODDS,
+                                              menu.pages[ui::pages::P_SLOT_ODDS]->options[0]));
+    ui::menuScratch()[0] = 10;
+    CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_FRAME_EDITOR, fe.options[0]));
+
+    // Active-aid highlights: vanilla/Off -> neutral; active -> green.
+    const ui::Page& cpuPg = *menu.pages[ui::pages::P_CPU];
+    const ui::Page& ctrlPg = *menu.pages[ui::pages::P_CONTROLS];
+    const ui::Page& recPg = *menu.pages[ui::pages::P_RECORDING];
+    main::settings().cpu.options.control = cpu::kControlTraining;
+    CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_CPU, cpuPg.options[23]));
+    main::settings().cpu.options.control = cpu::kControlLab;
+    CHECK(ui::menu_detail::optionHighlighted(menu, ui::pages::P_CPU, cpuPg.options[23]));
+    main::settings().cpu.options.recovery = cpu::kRecoveryGame;
+    CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_CPU, cpuPg.options[15]));
+    main::settings().cpu.options.recovery = cpu::kRecoveryPPlusAi;
+    CHECK(ui::menu_detail::optionHighlighted(menu, ui::pages::P_CPU, cpuPg.options[15]));
+    main::settings().controls.drillSuccessSound = 0;
+    main::settings().controls.drillMissSound = 0;
+    main::settings().controls.replayTakeover = 0;
+    main::settings().controls.hideShortReplays = 0;
+    CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_CONTROLS, ctrlPg.options[8]));
+    CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_CONTROLS, ctrlPg.options[9]));
+    CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_CONTROLS, ctrlPg.options[11]));
+    CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_CONTROLS, ctrlPg.options[12]));
+    main::settings().controls.drillSuccessSound = 1;
+    main::settings().controls.drillMissSound = 1;
+    main::settings().controls.replayTakeover = 1;
+    main::settings().controls.hideShortReplays = 1;
+    CHECK(ui::menu_detail::optionHighlighted(menu, ui::pages::P_CONTROLS, ctrlPg.options[8]));
+    CHECK(ui::menu_detail::optionHighlighted(menu, ui::pages::P_CONTROLS, ctrlPg.options[9]));
+    CHECK(ui::menu_detail::optionHighlighted(menu, ui::pages::P_CONTROLS, ctrlPg.options[11]));
+    CHECK(ui::menu_detail::optionHighlighted(menu, ui::pages::P_CONTROLS, ctrlPg.options[12]));
+    main::settings().recording.startOnFirstInput = 0;
+    main::settings().recording.cpuCounter = 0;
+    ui::menuScratch()[ui::kRecTakeoverScratchOffset] = 0;
+    CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_RECORDING, recPg.options[10]));
+    CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_RECORDING, recPg.options[7]));
+    CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_RECORDING, recPg.options[9]));
+    main::settings().recording.startOnFirstInput = 1;
+    main::settings().recording.cpuCounter = 1;
+    ui::menuScratch()[ui::kRecTakeoverScratchOffset] = 1;
+    CHECK(ui::menu_detail::optionHighlighted(menu, ui::pages::P_RECORDING, recPg.options[10]));
+    CHECK(ui::menu_detail::optionHighlighted(menu, ui::pages::P_RECORDING, recPg.options[7]));
+    CHECK(ui::menu_detail::optionHighlighted(menu, ui::pages::P_RECORDING, recPg.options[9]));
+
+    // 4. Color Overlays: manual cycling skips Custom (4), and summaries recognize Audio Cues & Movement.
+    const u8 ovPath[] = {ui::pages::P_DISPLAY, ui::pages::P_HUD_OVERLAYS, ui::pages::P_P1_OVERLAYS};
+    REQUIRE(ui::menuJump(menu, st, ovPath, 3));
+    st.cursor[ui::pages::P_P1_OVERLAYS] = 0;
+    ui::MenuInput inRight = {0, 0, 0, 1, false, false, false, false};
+    ui::MenuInput inLeft = {0, 0, 1, 0, false, false, false, false};
+    main::settings().overlay[0].preset = 0;
+    CHECK(ui::menuStep(menu, st, inRight)); // 1: Actionable
+    CHECK(ui::menuStep(menu, st, inRight)); // 2: Audio Cues
+    char sumBuf[32];
+    CHECK_STR("Audio Cues", extra::menuSubmenuSummary(ui::pages::P_P1_OVERLAYS, sumBuf, sizeof(sumBuf)));
+    CHECK(ui::menuStep(menu, st, inRight)); // 3: Movement
+    CHECK_STR("Movement", extra::menuSubmenuSummary(ui::pages::P_P1_OVERLAYS, sumBuf, sizeof(sumBuf)));
+    CHECK(ui::menuStep(menu, st, inRight)); // wall-tap: skips Custom (4)
+    CHECK_EQ(3, static_cast<int>(main::settings().overlay[0].preset));
+    CHECK(ui::menuStep(menu, st, inA)); // A wraps 3 -> 0 (Off), skipping Custom
+    CHECK_EQ(0, static_cast<int>(main::settings().overlay[0].preset));
+
+    // 5. Z-in-Pause footer never renders both [B] Close and [Z] Close.
+    main::settings().controls.menuStyle = main::kMenuStyleTabs;
+    ui::menuReset(menu, st);
+    st.openStart = false;
+    st.railFocus = false;
+    host::canvas::clear();
+    ui::menuDraw(menu, st);
+    int closeHits = 0;
+    for (int i = 0; i < host::canvas::runs(); i++)
+    {
+        const host::canvas::Run& t = host::canvas::run(i);
+        if (t.y >= ui::style::kLabFooterTop && strcmp(t.text, "Close") == 0)
+        {
+            closeHits++;
+        }
+    }
+    CHECK_EQ(1, closeHits);
+
+    // 6. All-hidden page does not leak hidden row 0's description.
+    static const ui::Option kHiddenOpt = {
+        ui::kKindToggle, ui::kFlagHideWhenDisabled, 0, 0, 1, 0, 0,
+        "Hidden Row", "SECRET_HIDDEN_DESC", NULL, NULL, alwaysFalseGate
+    };
+    static const ui::Page kHiddenPage = {"Empty", &kHiddenOpt, 1, {0, 0, 0}};
+    static const ui::Page* const kHiddenPages[1] = {&kHiddenPage};
+    ui::MenuDef hiddenDef = {kHiddenPages, 1, LocalVals::ptr, 0, NULL, NULL, 0, NULL};
+    ui::MenuState hiddenSt;
+    ui::menuReset(hiddenDef, hiddenSt);
+    hiddenSt.railFocus = false;
+    host::canvas::clear();
+    ui::menuDraw(hiddenDef, hiddenSt);
+    CHECK(!menuCanvasDrew("SECRET_HIDDEN_DESC"));
+
+    main::setExtraHooks(NULL);
+    storage::detach();
+}
+
+TEST(lab_menu, visibility_gates_solo_summaries_and_curated_dpad_scoping)
+{
+    bootLab();
+    main::setExtraHooks(&kNoHooks);
+    const ui::MenuDef& menu = ui::labMenu();
+    ui::MenuState st;
+    ui::menuReset(menu, st);
+    char sumBuf[32];
+
+    // 1. Fighter Bars summary counts grouped rows (Stun & Hitlag = 1 Active, not 3 Active).
+    main::settings().comboTrainer.enabledMeters =
+        static_cast<u8>(main::kMeterHitstun | main::kMeterHitlag | main::kMeterShieldstun);
+    CHECK_STR("1 Active", extra::menuSubmenuSummary(ui::pages::P_COMBO_METERS, sumBuf, sizeof(sumBuf)));
+    main::settings().comboTrainer.enabledMeters |= static_cast<u8>(main::kMeterIntang | main::kMeterLedgeIntang);
+    CHECK_STR("2 Active", extra::menuSubmenuSummary(ui::pages::P_COMBO_METERS, sumBuf, sizeof(sumBuf)));
+
+    // 2. Solo scope hides hidden 2P fields from Fighter Bars, Overlays & Bars, P1 Overlays, and Debug summaries,
+    //    and hides Move Frame Data when Frame Meter == kFrameMeterCpu (2).
+    CHECK(extra::curatedMenuInstall(extra::kCurModeWavedash, NULL));
+    CHECK(ui::menuScope()->soloP1Values);
+    CHECK_STR("All Off", extra::menuSubmenuSummary(ui::pages::P_COMBO_METERS, sumBuf, sizeof(sumBuf)));
+    main::settings().overlay[0].preset = 4;
+    main::settings().overlay[0].groups[game::kGroupHitstun] = 2;
+    main::settings().overlay[1].groups[game::kGroupActionable] = 2;
+    main::settings().general.ledgeHud = 1; // hidden on Wavedash (no kCmAllowLedgeHud)
+    main::settings().inputViewerOpts.threatRange = 1; // hidden in curated modes
+    CHECK_STR("Off", extra::menuSubmenuSummary(ui::pages::P_P1_OVERLAYS, sumBuf, sizeof(sumBuf)));
+    CHECK_STR("All Off", extra::menuSubmenuSummary(ui::pages::P_HUD_OVERLAYS, sumBuf, sizeof(sumBuf)));
+    main::settings().display.grabVisualizer = 1;
+    main::settings().inputViewerOpts.hitboxArrows = main::kStudyAlways;
+    main::settings().display.psaInspector = main::kPsaCpu;
+    main::settings().display.models = display::kWhoHuman; // P1 visible -> On in Solo
+    main::settings().info[1].rows[0] = 1;
+    CHECK_STR("Off", extra::menuSubmenuSummary(ui::pages::P_DEBUG, sumBuf, sizeof(sumBuf)));
+
+    main::settings().general.frameMeter = main::kFrameMeterCpu;
+    CHECK(!menu.pages[ui::pages::P_DISPLAY]->options[9].enabled()); // Move Frame Data hidden in Solo when CPU-only
+    main::settings().general.frameMeter = main::kFrameMeterOn;
+    CHECK(menu.pages[ui::pages::P_DISPLAY]->options[9].enabled());
+
+    // 3. Curated Preferences D-Pad Down / D-Pad Up choice filtering:
+    //    Solo hides Place CPU and Give Item while keeping Home Lab's Place CPU stored untouched.
+    main::settings().controls.dpadDown = main::kDownPlaceCpu;
+    main::settings().controls.dpadUp = main::kUpGiveItem;
+    const ui::Option& dpUp = ui::pages::kControls.options[2];
+    const ui::Option& dpDown = ui::pages::kControls.options[3];
+    CHECK_EQ(static_cast<int>(main::kUpNone), ui::menu_detail::scopedChoiceValue(menu, dpUp, main::kUpGiveItem));
+    CHECK_EQ(static_cast<int>(main::kDownNone), ui::menu_detail::scopedChoiceValue(menu, dpDown, main::kDownPlaceCpu));
+    bool atMin = false, atMax = false;
+    ui::menu_detail::optionAtEdges(menu, dpDown, atMin, atMax);
+    CHECK(!atMin && atMax); // Left -> Frame Advance, Right -> wall-tap (Give Item hidden)
+
+    // Footstool caps CPU Behavior to Stand / Shield / Crouch / Jump (max = 3).
+    CHECK(extra::curatedMenuInstall(extra::kCurModeFootstool, NULL));
+    CHECK_EQ(3, static_cast<int>(ui::labMenu().pages[extra::kCurPageMain]->options[0].max));
+
+    // Techchase drops D-Pad Down from Preferences, blocks blockDpadDownFa, and keeps cpuLabControl on Mixup Weights.
+    CHECK(extra::curatedMenuInstall(extra::kCurModeTechchase, NULL));
+    CHECK(ui::menuScope()->blockDpadDownFa);
+    ui::pages::techchaseDefMenuState()->role = 0; // Offense
+    main::settings().cpu.options.control = cpu::kControlTraining;
+    CHECK(!ui::labMenu().pages[extra::kCurPageSub]->options[11].enabled()); // Mixup Weights gated on cpuLabControl
+    main::settings().cpu.options.control = cpu::kControlLab;
+    CHECK(ui::labMenu().pages[extra::kCurPageSub]->options[11].enabled());
+    CHECK(extra::curatedMenuUninstall());
+
+    // 4. Lab page child gates: Stage & Cast, Tech & Getup, CPU Counters, Recording After Playback.
+    main::resetSettings();
+    const ui::Page& sc = *menu.pages[ui::pages::P_STAGE_CAST];
+    const ui::Page& items = *menu.pages[ui::pages::P_LAB_ITEMS];
+    main::settings().stageOptions.labItemChoice = main::kLabItemBanana;
+    CHECK(!items.options[2].enabled()); // Item Fuse hidden for Banana Peel
+    main::settings().stageOptions.labItemChoice = main::kLabItemSnakeGrenade;
+    CHECK(items.options[2].enabled());  // Item Fuse visible for Snake Grenade
+    main::settings().characterRng.luigiMisfire = main::kMisfireNever;
+    CHECK(!sc.options[10].enabled()); // Luigi Misfire Power hidden when Never
+    main::settings().fighterMechanics.gnwBucket = main::kBucketEmpty;
+    CHECK(!sc.options[14].enabled()); // G&W Bucket Power hidden when Empty
+    main::settings().fighterKits.icNanaState = main::kIcNanaSoloPopo;
+    CHECK(!sc.options[36].enabled()); // Nana Throw hidden when Solo Popo
+    CHECK(!sc.options[38].enabled()); // Nana Start Offset hidden when Solo Popo
+    CHECK(!sc.options[39].enabled()); // Nana AI hidden when Solo Popo
+
+    const ui::Page& tech = *menu.pages[ui::pages::P_TECH];
+    const ui::Page& tw = *menu.pages[ui::pages::P_TECH_WEIGHTS];
+    main::settings().cpu.options.control = cpu::kControlTraining;
+    main::settings().techInvis.mode = main::kTechInvisCpu;
+    CHECK(!tech.options[2].enabled()); // Tech Invisibility gated on cpuLabControl
+    CHECK(!tech.options[3].enabled()); // Invisibility Delay gated on cpuLabControl
+    main::settings().cpu.options.control = cpu::kControlLab;
+    main::settings().cpu.options.tech = cpu::kTechInPlace;
+    CHECK(!tw.options[8].enabled()); // Knockdown Wait % hidden when CPU never misses tech
+    main::settings().cpu.options.tech = cpu::kTechRandom;
+    main::settings().cpu.options.techChance[3] = 0;
+    CHECK(!tw.options[8].enabled());
+    main::settings().cpu.options.techChance[3] = 25;
+    CHECK(tw.options[8].enabled());
+
+    const ui::Page& ctrs = *menu.pages[ui::pages::P_CPU_COUNTERS];
+    main::settings().cpu.options.counterGround = cpu::kGroundSpotdodge;
+    main::settings().cpu.options.counterShield = 0; // None
+    CHECK(!ctrs.options[4].enabled()); // OoS Counter Timing hidden in Single Action when Shield Counter == None
+    main::settings().cpu.options.counterShield = cpu::kShieldGrab;
+    CHECK(ctrs.options[4].enabled());
+
+    host::fakes::recording().positions = true;
+    host::fakes::recording().rows = true;
+    main::settings().recording.hmnMode = 0;
+    main::settings().recording.cpuMode = 0;
+    CHECK(!menu.pages[ui::pages::P_RECORDING]->options[5].enabled()); // After Playback hidden when both modes Off
+    main::settings().recording.hmnMode = 2; // Playback
+    CHECK(menu.pages[ui::pages::P_RECORDING]->options[5].enabled());
+
+    main::setExtraHooks(NULL);
     storage::detach();
 }

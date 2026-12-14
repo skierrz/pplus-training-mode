@@ -102,6 +102,8 @@ namespace pages {
         atMax = (count <= 1 || sel + 1 >= count);
     }
     void clearResetDataConfirm();
+    void clearResetDataConfirmOnly();
+    void clearCounterPoolConfirm();
     void syncSlotOddsSide();
     void autoSelectSlotOddsSide();
 

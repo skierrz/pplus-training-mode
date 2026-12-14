@@ -96,7 +96,18 @@ namespace menu_detail {
                        && o.offset == offsetof(main::Settings, cpu.percent)));
     }
 
+    static inline int intOptionMin(const Option& o)
+    {
+        return (o.flags & kFlagSigned) ? static_cast<int>(static_cast<s8>(o.min)) : static_cast<int>(o.min);
+    }
+
+    static inline bool isWideIntOption(const Option& o)
+    {
+        return o.kind == kKindInt && (static_cast<int>(o.max) - intOptionMin(o)) >= 30;
+    }
+
     SoloChoiceKind soloChoiceKind(const MenuDef& def, const Option& o);
+    int scopedChoiceValue(const MenuDef& def, const Option& o, int rawV);
     int clampTo(const Option& o, int v);
     const char* choiceLabel(const Option& o, int idx);
     bool hidden(const Option& o);

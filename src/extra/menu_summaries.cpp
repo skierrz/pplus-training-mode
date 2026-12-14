@@ -11,9 +11,11 @@
 #include "main/cpu/view.h"
 #include "main/display/display.h"
 #include "main/game/fighters.h"
+#include "main/game/overlays.h"
 #include "main/record/record.h"
 #include "main/savestate/savestate.h"
 #include "main/settings.h"
+#include "main/ui/lab_menu.h"
 #include "main/ui/pages/pages.h"
 #include "main/ui/suggested_osds.h"
 
@@ -61,11 +63,58 @@ namespace extra {
             return countBits32(ui::activeEffectiveOsdMask(s));
         }
 
-        int countOverlayActive(const main::OverlaySettings& ov)
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+        u32 pageVisibleMask(u8 pageId)
+        {
+            const ui::MenuScope* sc = ui::menuScope();
+            if (sc == NULL)
+            {
+                return 0xFFFFFFFFu;
+            }
+            const ui::MenuDef& def = ui::labMenu();
+            if (pageId >= def.pageCount || def.pages[pageId] == NULL)
+            {
+                return 0u;
+            }
+            const ui::Page& p = *def.pages[pageId];
+            u32 vis = 0u;
+            for (int r = 0; r < p.count; r++)
+            {
+                const ui::Option& o = p.options[r];
+                if ((o.kind == ui::kKindMenu && (sc->hiddenPagesLo & (1u << o.max)) != 0u)
+                    || (sc->hideOption != NULL && sc->hideOption(pageId, o)))
+                {
+                    continue;
+                }
+                vis |= (1u << r);
+            }
+            return vis;
+        }
+
+        int countVisibleFighterBars(const main::Settings& s)
+        {
+            u8 m = s.comboTrainer.enabledMeters;
+            u32 active = ((m & (main::kMeterHitstun | main::kMeterHitlag | main::kMeterShieldstun)) ? 1u : 0u)
+                         | ((m & main::kMeterIasa) ? 2u : 0u)
+                         | ((m & (main::kMeterIntang | main::kMeterLedgeIntang)) ? 4u : 0u)
+                         | ((m & main::kMeterDi) ? 8u : 0u);
+            return countBits32(active & pageVisibleMask(ui::pages::P_COMBO_METERS));
+        }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
+        int countOverlayActive(const main::OverlaySettings& ov, bool solo)
         {
             int n = 0;
             for (int g = 0; g < main::kOverlayGroups; g++)
             {
+                if (solo && (g == game::kGroupHitstun || g == game::kGroupShieldStun || g == game::kGroupJumps))
+                {
+                    continue;
+                }
                 if (ov.groups[g] != 0) n++;
             }
             return n;
@@ -104,7 +153,8 @@ namespace extra {
             "Invis\0Empty\0D-Pad Pluck\0Presets\0"                                   // 19..22
             "Infinite Fuse\0Start Hold\0"                                            // 23..24
             "Banana Peel\0Peach Turnip\0Link Bomb\0Snake Grenade\0"                  // 25..28
-            "Bob-omb\0Mr. Saturn\0Capsule\0Home-Run Bat";                            // 29..32
+            "Bob-omb\0Mr. Saturn\0Capsule\0Home-Run Bat\0"                          // 29..32
+            "Audio Cues\0Movement\0Basic\0Ledge\0Combat\0Frame Data";               // 33..38
 #endif
 
 #ifdef __MWERKS__
@@ -122,18 +172,22 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
-        const char* summarizeOverlays(const main::OverlaySettings& ov, char* buf, u32 cap)
+        const char* summarizeOverlays(const main::OverlaySettings& ov, bool solo, char* buf, u32 cap)
         {
-            if (ov.preset == 1)
+            int active = countOverlayActive(ov, solo);
+            if (active <= 0)
             {
-                return copyStr(buf, cap, sumStr(4));
+                return copyStr(buf, cap, sumStr(0));
             }
-            return activeOrOff(buf, cap, countOverlayActive(ov), sumStr(0));
+            if (ov.preset >= 1 && ov.preset <= 3)
+            {
+                return copyStr(buf, cap, sumStr(ov.preset == 1 ? 4 : (31 + ov.preset)));
+            }
+            return activeOrOff(buf, cap, active, sumStr(0));
         }
 
         const char* summarizeInfo(const main::InfoSettings& info, char* buf, u32 cap)
         {
-            static const char kPresets[] = "Basic\0Ledge\0Combat\0Frame Data";
             int rows = countInfoRows(info);
             if (rows <= 0)
             {
@@ -141,7 +195,7 @@ namespace extra {
             }
             if (info.preset > 0 && info.preset < 5)
             {
-                return copyStr(buf, cap, nthStr(kPresets, info.preset - 1));
+                return copyStr(buf, cap, sumStr(34 + info.preset));
             }
             snprintf(buf, cap, "%d Rows", rows);
             return buf;
@@ -149,15 +203,18 @@ namespace extra {
 
         const char* summarizeHudOverlays(const main::Settings& s, char* buf, u32 cap)
         {
+            const ui::MenuScope* sc = ui::menuScope();
+            bool solo = sc != NULL && sc->soloP1Values;
+            u32 vis = pageVisibleMask(ui::pages::P_HUD_OVERLAYS);
             int n = 0;
-            if (countOverlayActive(s.overlay[0]) > 0) n++;
-            if (countOverlayActive(s.overlay[1]) > 0) n++;
-            if (s.osd.timingBar != main::kTimingBarOff) n++;
-            if (s.osd.movementFx != main::kMovementFxOff) n++;
-            if ((s.comboTrainer.enabledMeters & main::kMeterAll) != 0) n++;
-            if (s.general.ledgeHud != 0) n++;
-            if (s.inputViewerOpts.fighterTechOverlay != 0) n++;
-            if (s.inputViewerOpts.threatRange != 0) n++;
+            if ((vis & (1u << 0)) != 0u && countOverlayActive(s.overlay[0], solo) > 0) n++;
+            if ((vis & (1u << 1)) != 0u && countOverlayActive(s.overlay[1], false) > 0) n++;
+            if ((vis & (1u << 2)) != 0u && s.osd.timingBar != main::kTimingBarOff) n++;
+            if ((vis & (1u << 3)) != 0u && s.osd.movementFx != main::kMovementFxOff) n++;
+            if ((vis & (1u << 5)) != 0u && countVisibleFighterBars(s) > 0) n++;
+            if ((vis & (1u << 6)) != 0u && s.general.ledgeHud != 0) n++;
+            if ((vis & (1u << 8)) != 0u && s.inputViewerOpts.fighterTechOverlay != 0) n++;
+            if ((vis & (1u << 9)) != 0u && s.inputViewerOpts.threatRange != 0) n++;
             return activeOrOff(buf, cap, n, sumStr(5));
         }
 
@@ -238,47 +295,55 @@ namespace extra {
         {
             const cpu::CpuOptions& c = s.cpu.options;
             const char* lit = NULL;
+            int litIdx = -1;
             if (targetPageId == ui::pages::P_CONTROLS)
             {
-                lit = sumStr(s.controls.menuStyle == main::kMenuStyleTabs ? 9 : 10);
+                litIdx = s.controls.menuStyle == main::kMenuStyleTabs ? 9 : 10;
             }
             else if (targetPageId == ui::pages::P_DEBUG)
             {
-                bool arrows = s.inputViewerOpts.hitboxArrows != main::kStudyOff;
-                bool heat = s.display.heatmap != 0;
-                bool grab = s.display.grabVisualizer != 0;
-                bool ledge = s.stageOptions.ledgeGrabBox != 0;
-                bool env = s.display.envCollision != 0;
-                bool psa = s.display.psaInspector != 0;
-                bool info = countInfoRows(s.info[0]) > 0 || countInfoRows(s.info[1]) > 0;
-                bool dbg = s.display.debugOverlay != 0;
-                bool hid = s.display.models != display::kWhoBoth || s.display.stageModel == 0 || s.display.effects == 0;
-                int n = (arrows ? 1 : 0) + (heat ? 1 : 0) + (grab ? 1 : 0) + (ledge ? 1 : 0)
-                        + (env ? 1 : 0) + (psa ? 1 : 0) + (info ? 1 : 0) + (dbg ? 1 : 0) + (hid ? 1 : 0);
+                const ui::MenuScope* sc = ui::menuScope();
+                bool solo = sc != NULL && sc->soloP1Values;
+                u8 whoMask = solo ? 1u : 3u;
+                u32 vis = pageVisibleMask(ui::pages::P_DEBUG);
+                const bool conds[9] = {
+                    (vis & (1u << 0)) != 0u && s.inputViewerOpts.hitboxArrows != main::kStudyOff,
+                    ((vis & (1u << 6)) != 0u && (s.display.models & whoMask) != whoMask)
+                        || ((vis & (1u << 7)) != 0u && s.display.stageModel == 0)
+                        || ((vis & (1u << 8)) != 0u && s.display.effects == 0),
+                    (vis & (1u << 5)) != 0u && s.display.envCollision != 0,
+                    (vis & (1u << 4)) != 0u && (s.stageOptions.ledgeGrabBox & whoMask) != 0,
+                    (vis & (1u << 3)) != 0u && (s.display.grabVisualizer & whoMask) != 0,
+                    (vis & (1u << 1)) != 0u && (s.display.heatmap & whoMask) != 0,
+                    (vis & (1u << 14)) != 0u && s.display.debugOverlay != 0,
+                    ((vis & (1u << 10)) != 0u && countInfoRows(s.info[0]) > 0)
+                        || ((vis & (1u << 11)) != 0u && countInfoRows(s.info[1]) > 0),
+                    (vis & (1u << 9)) != 0u
+                        && (solo ? (s.display.psaInspector == main::kPsaP1) : (s.display.psaInspector != 0))
+                };
+                static const u8 kDbgIdx[9] = {7, 7, 14, 13, 12, 11, 18, 17, 15};
+                int n = 0;
+                int hit = 0;
+                for (int i = 0; i < 9; i++)
+                {
+                    if (conds[i])
+                    {
+                        n++;
+                        hit = kDbgIdx[i];
+                    }
+                }
                 if (n > 1) return activeOrOff(buf, cap, n, sumStr(0));
-                if (psa) lit = sumStr(s.display.psaInspector == main::kPsaP1 ? 15 : 16);
-                else if (info) lit = sumStr(17);
-                else if (dbg) lit = sumStr(18);
-                else if (heat) lit = sumStr(11);
-                else if (grab) lit = sumStr(12);
-                else if (ledge) lit = sumStr(13);
-                else if (env) lit = sumStr(14);
-                else if (arrows || hid) lit = sumStr(7);
-                else lit = sumStr(0);
+                litIdx = (hit == 15 && s.display.psaInspector != main::kPsaP1) ? 16 : hit;
             }
             else if (targetPageId == ui::pages::P_TECH)
             {
                 static const char kTech[] = "Random\0In Place\0Away\0Toward\0Miss\0To Center\0To Ledge";
                 u8 t = c.tech < cpu::kTechCount ? c.tech : 0;
-                bool extras = c.getup != cpu::kGetupRandom || s.techInvis.mode != 0 || c.techSound != 0
-                              || c.techTrap != cpu::kTrapOff || s.techInvis.preTechDrift != 0 || techWeightsCustom(c);
-                if (t == cpu::kTechRandom && extras)
+                bool other = c.getup != cpu::kGetupRandom || c.techSound != 0
+                             || c.techTrap != cpu::kTrapOff || s.techInvis.preTechDrift != 0 || techWeightsCustom(c);
+                if (t == cpu::kTechRandom && (other || s.techInvis.mode != 0))
                 {
-                    lit = sumStr((s.techInvis.mode != 0 && c.getup == cpu::kGetupRandom && c.techSound == 0
-                                  && c.techTrap == cpu::kTrapOff && s.techInvis.preTechDrift == 0
-                                  && !techWeightsCustom(c))
-                                     ? 19
-                                     : 1);
+                    litIdx = other ? 1 : 19;
                 }
                 else
                 {
@@ -306,7 +371,7 @@ namespace extra {
                 }
                 if (used <= 0)
                 {
-                    lit = sumStr(20);
+                    litIdx = 20;
                 }
                 else
                 {
@@ -314,28 +379,29 @@ namespace extra {
                     return buf;
                 }
             }
+            if (litIdx >= 0) lit = sumStr(litIdx);
             return lit != NULL ? copyStr(buf, cap, lit) : NULL;
         }
 
         const char* summarizeLatePageB(u8 targetPageId, const main::Settings& s, char* buf, u32 cap)
         {
             const cpu::CpuOptions& c = s.cpu.options;
-            const char* lit = NULL;
+            int litIdx = -1;
             if (targetPageId == ui::pages::P_OLIMAR)
             {
                 const main::FighterMechanicsSettings& fm = s.fighterMechanics;
                 u8 mode = olimarDpadMode(fm);
-                if (mode == main::kOlimarDpadPluck) lit = sumStr(21);
-                else if (mode == main::kOlimarDpadPresets) lit = sumStr(22);
+                if (mode == main::kOlimarDpadPluck) litIdx = 21;
+                else if (mode == main::kOlimarDpadPresets) litIdx = 22;
                 else if (olimarEffectivePullMask(fm) != main::kOlimarPullPoolAll || olimarWhistleColor(fm) != 0u
                          || fm.olimarMaturity != 0 || (fm.olimarColorMatAndMode & 0x03FFu) != 0u
                          || (fm.olimarStartLineup & 0x0FFFu) != 0u || s.fighterKits.olimarShuffleOnReset != 0)
                 {
-                    lit = sumStr(1);
+                    litIdx = 1;
                 }
                 else
                 {
-                    lit = sumStr(3);
+                    litIdx = 3;
                 }
             }
             else if (targetPageId == ui::pages::P_OSD_INDIVIDUAL)
@@ -344,12 +410,11 @@ namespace extra {
             }
             else if (targetPageId == ui::pages::P_TECH_WEIGHTS)
             {
-                lit = sumStr(techWeightsCustom(c) ? 1 : 3);
+                litIdx = techWeightsCustom(c) ? 1 : 3;
             }
             else if (targetPageId == ui::pages::P_COMBO_METERS)
             {
-                int n = countBits32(static_cast<u32>(s.comboTrainer.enabledMeters & main::kMeterAll));
-                return activeOrOff(buf, cap, n, sumStr(5));
+                return activeOrOff(buf, cap, countVisibleFighterBars(s), sumStr(5));
             }
             else if (targetPageId == ui::pages::P_HUD_OVERLAYS)
             {
@@ -376,22 +441,22 @@ namespace extra {
                 if (s.stageOptions.labItemChoice > main::kLabItemAuto
                     && s.stageOptions.labItemChoice < main::kLabItemChoiceCount)
                 {
-                    lit = sumStr(24 + static_cast<int>(s.stageOptions.labItemChoice));
+                    litIdx = 24 + static_cast<int>(s.stageOptions.labItemChoice);
                 }
                 else if (s.stageOptions.labItemFuse != main::kLabItemFuseNormal)
                 {
-                    lit = sumStr(23);
+                    litIdx = 23;
                 }
                 else if (s.fighterKits.startHoldingItem != 0)
                 {
-                    lit = sumStr(24);
+                    litIdx = 24;
                 }
                 else
                 {
-                    lit = sumStr(3);
+                    litIdx = 3;
                 }
             }
-            return lit != NULL ? copyStr(buf, cap, lit) : NULL;
+            return litIdx >= 0 ? copyStr(buf, cap, sumStr(litIdx)) : NULL;
         }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -413,7 +478,9 @@ namespace extra {
         }
         if (targetPageId == ui::pages::P_P1_OVERLAYS || targetPageId == ui::pages::P_CPU_OVERLAYS)
         {
-            return summarizeOverlays(s.overlay[targetPageId - ui::pages::P_P1_OVERLAYS], buf, cap);
+            const ui::MenuScope* sc = ui::menuScope();
+            bool solo = targetPageId == ui::pages::P_P1_OVERLAYS && sc != NULL && sc->soloP1Values;
+            return summarizeOverlays(s.overlay[targetPageId - ui::pages::P_P1_OVERLAYS], solo, buf, cap);
         }
         if (targetPageId == ui::pages::P_P1_INFO || targetPageId == ui::pages::P_CPU_INFO)
         {

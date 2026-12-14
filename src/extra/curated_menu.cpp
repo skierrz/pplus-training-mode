@@ -694,12 +694,12 @@ namespace extra {
              kCurModeComboLab, kCurVisSandbox, 11, 10,
              17, 18, 19, 20, 8, 19, 23, 24, 32, 0},
 
-            // 8: Techchase
+            // 8: Techchase (D-Pad Up/Down hard-bound to step Position -> omit kCmKeepDpadUp/Down)
             {kOsdMaskTechchase, kOsdMaskTechchase,
              kCuratedAllowStageOptions | kCuratedAllowGameSpeed | kCuratedAllowCpuOptions
                  | kCuratedResetLayer2,
              0u, kHideLo2p,
-             kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadDown
+             kCmShowSuggested | kCmBlockSavestates | kCmBlockDpadDownAlways
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
              227, 67,
              kCurModeTechchase, kCurVisFocused, 10, 18,
@@ -1001,6 +1001,11 @@ namespace extra {
         {
             return techchaseOffenseEnabled()
                    && ui::pages::scenarioMenuState()->techInvisMode == main::kTechInvisCpu;
+        }
+
+        bool techchaseOffenseMixupWeightsEnabled()
+        {
+            return techchaseOffenseEnabled() && ui::pages::cpuLabControl();
         }
 
         bool techchaseDefenseEnabled()
@@ -1529,6 +1534,10 @@ namespace extra {
                         o.flags |= ui::kFlagHideWhenDisabled;
                         o.enabled = techchaseOffenseEnabled;
                     }
+                    if (s_activeMode == kCurModeFootstool && rr.page == ui::pages::P_CPU && rr.row == 3)
+                    {
+                        o.max = 3; // Stand / Shield / Crouch / Jump
+                    }
                     net.mainOpts[i] = o;
                 }
                 net.mainPage.title = curStr(d.titleStrIdx);
@@ -1575,7 +1584,9 @@ namespace extra {
                         o.flags |= ui::kFlagHideWhenDisabled;
                         o.enabled = (rr.page == ui::pages::P_SCENARIOS && rr.row == 15)
                                         ? techchaseOffenseInvisDelayEnabled
-                                        : techchaseOffenseEnabled;
+                                        : ((rr.page == ui::pages::P_TECH && rr.row == 7)
+                                               ? techchaseOffenseMixupWeightsEnabled
+                                               : techchaseOffenseEnabled);
                     }
                 }
                 if (s_activeMode == kCurModeCc && rr.page == kSynthPage && rr.row == kSynthRandomPercent)

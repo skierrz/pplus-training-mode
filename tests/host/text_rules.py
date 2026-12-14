@@ -249,6 +249,8 @@ NUMBERS = {
     ("replay_hud.cpp", "%u:%02u.%02u"): ["9", "59", "59"],
     ("replay_menu.cpp", "%u saved"): ["99"],
     ("replay_menu.cpp", "P%d %s"): ["4", "Zero Suit Samus"],
+    ("replay_menu.cpp", "%d Active"): ["21"],
+    ("replay_menu.cpp", "%d Rows"): ["8"],
     ("scenario_presets_draw.inl", "%df React"): ["99"],
     ("scenario_presets_draw.inl", "%df Early"): ["99"],
     ("scenario_presets_draw.inl", "%df Late"): ["99"],
@@ -750,6 +752,9 @@ FILE_RULES = {
              kind="menu-value", buf=20.0, expand=2),
         Rule(lambda l: l.func == "syncScratchFromCore" and l.name == "snprintf" and l.arg == 2,
              kind="menu-value", buf=16.0, expand=2),
+        _take_rule(lambda l: l.func == "replayMenuSubmenuSummary" and l.name == "snprintf" and l.arg == 2 and l.text == "%s"),
+        Rule(lambda l: l.func == "replayMenuSubmenuSummary",
+             kind="menu-value", buf=24.0, expand=2),
         _fit_rule(lambda l: True, 9.0, 140.0),
     ],
     "extra/curated_menu.cpp": [
@@ -966,6 +971,8 @@ FILE_RULES = {
         _take_rule(lambda l: bool(re.search(r"char g_\w+Label\[\d+\] =$", l.stmt))),
     ],
     "main/ui/pages/cpu_options.cpp": [
+        Rule(lambda l: l.name == "strcpy" and "s_poolConfirmLabels" in l.first,
+             kind="menu-value", buf=12.0),
         Rule(lambda l: l.func in ("stripMarker", "revEnabled") or "s_revSlot1Label" in l.stmt,
              kind="menu-value", buf=28.0),
         Rule(lambda l: l.func == "poolPageActive" or "s_poolCatBuf" in l.stmt or "s_poolStatusLabel" in l.stmt,

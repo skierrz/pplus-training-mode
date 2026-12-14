@@ -1,5 +1,6 @@
 #include "extra/stage_options_logic.h"
 #include "main/extra.h"
+#include "main/game/fighters.h"
 #include "main/lab.h"
 #include "main/ui/pages/fighter_swap.h"
 #include "main/ui/pages/page_strings.h"
@@ -10,6 +11,33 @@
 namespace tm {
 namespace ui {
 namespace pages {
+    static bool luigiMisfirePowerRow()
+    {
+        return main::extraLuigiRows() && main::settings().characterRng.luigiMisfire != main::kMisfireNever;
+    }
+
+    static bool gnwBucketPowerRow()
+    {
+        return main::extraGameWatchRows() && main::settings().fighterMechanics.gnwBucket != main::kBucketEmpty;
+    }
+
+    static bool icNanaActiveRows()
+    {
+        return main::extraIceClimbersRows() && main::settings().fighterKits.icNanaState != main::kIcNanaSoloPopo;
+    }
+
+    static bool labItemFuseRow()
+    {
+        u8 ic = main::settings().stageOptions.labItemChoice;
+        if (ic == main::kLabItemAuto)
+        {
+            game::FighterRef hRef;
+            int fk = game::findFighter(false, hRef) ? game::fighterKind(hRef.entryId, false) : -1;
+            return fk == 0x02 || fk == 0x29 || fk == 0x2E;
+        }
+        return ic == main::kLabItemLinkBomb || ic == main::kLabItemSnakeGrenade || ic == main::kLabItemBobOmb;
+    }
+
 #ifndef __MWERKS__
 #define NA TM_UNAVAILABLE_LABEL
     // Stage Options choice tables.
@@ -120,11 +148,11 @@ namespace pages {
         TM_FROW(characterRng.peachSmash, kPeachSmash, main::kPeachSmashCount, "Peach F-Smash", main::extraPeachRows),
         TM_FROW(fighterMechanics.peachFloat, kUnlimited, main::kMechToggleCount, "Peach Float", main::extraPeachRows),
         TM_FROW(characterRng.luigiMisfire, kMisfire, main::kLuigiMisfireCount, "Luigi Misfire", main::extraLuigiRows),
-        TM_FROW(fighterKits.luigiMisfirePower, kMisfirePower, main::kLuigiPowerCount, "Luigi Misfire Power", main::extraLuigiRows),
+        TM_FROW(fighterKits.luigiMisfirePower, kMisfirePower, main::kLuigiPowerCount, "Luigi Misfire Power", luigiMisfirePowerRow),
         TM_FROW(fighterKits.luigiCyclone, kCharged, main::kMechToggleCount, "Luigi Cyclone", main::extraLuigiRows),
         TM_FROW(characterRng.gnwHammer, kHammer, main::kGnwHammerCount, "G&W Judge", main::extraGameWatchRows),
         TM_FROW(fighterMechanics.gnwBucket, kGnwBucket, main::kGnwBucketCount, "G&W Oil Panic", main::extraGameWatchRows),
-        TM_FROW(fighterKits.gnwBucketPower, kGnwBucketPower, main::kGnwPowerCount, "G&W Bucket Power", main::extraGameWatchRows),
+        TM_FROW(fighterKits.gnwBucketPower, kGnwBucketPower, main::kGnwPowerCount, "G&W Bucket Power", gnwBucketPowerRow),
         TM_FROW(fighterMechanics.samusCharge, kCharge3, main::kCharge3Count, "Samus Charge", main::extraSamusRows),
         TM_FROW(fighterMechanics.samusBeam, kSamusBeam, main::kSamusBeamCount, "Samus Beam", main::extraSamusRows),
         TM_FROW(fighterMechanics.samusAirBombs, kUnlimited, main::kMechToggleCount, "Samus Air Bombs", main::extraSamusRows),
@@ -146,10 +174,10 @@ namespace pages {
         TM_FROW(fighterMechanics.snakeTranq, kUnlimited, main::kMechToggleCount, "Snake Tranq Ammo", main::extraSnakeRows),
         TM_FROW(fighterMechanics.snakeCypher, kSnakeCypher, main::kSnakeCypherCount, "Snake Cypher", main::extraSnakeRows),
         TM_FROW(fighterMechanics.ganonFloat, kUnlimited, main::kMechToggleCount, "Ganon Float", main::extraGanondorfRows),
-        TM_FROW(fighterMechanics.nanaThrow, kNanaThrow, main::kNanaThrowCount, "Nana Throw", main::extraIceClimbersRows),
+        TM_FROW(fighterMechanics.nanaThrow, kNanaThrow, main::kNanaThrowCount, "Nana Throw", icNanaActiveRows),
         TM_FROW(fighterKits.icNanaState, kIcNanaState, main::kIcNanaStateCount, "Nana State", main::extraIceClimbersRows),
-        TM_FROW(fighterKits.icNanaOffset, kIcNanaOffset, main::kIcOffsetCount, "Nana Start Offset", main::extraIceClimbersRows),
-        TM_FROW(fighterKits.icNanaAi, kIcNanaAi, main::kIcAiCount, "Nana AI", main::extraIceClimbersRows),
+        TM_FROW(fighterKits.icNanaOffset, kIcNanaOffset, main::kIcOffsetCount, "Nana Start Offset", icNanaActiveRows),
+        TM_FROW(fighterKits.icNanaAi, kIcNanaAi, main::kIcAiCount, "Nana AI", icNanaActiveRows),
         TM_FROW(fighterKits.bowserFireball, kBowserFire, main::kBowserFireCount, "Bowser Fire Breath", main::extraBowserRows),
         TM_FROW(fighterKits.zssFlipJump, kUnlimited, main::kMechToggleCount, "ZSS Flip Jump", main::extraZssRows),
         TM_FROW(fighterKits.ikeQdCharge, kIkeQd, main::kIkeQdCount, "Ike Quick Draw", main::extraIkeRows),
@@ -167,8 +195,9 @@ namespace pages {
         TM_CHOICE_P("Item", stageOptions.labItemChoice, kLabItemsChoice, main::kLabItemChoiceCount,
                     main::kLabItemAuto, NULL),
         TM_FUNC("Give Item", lab::labGiveItemPressed),
-        TM_CHOICE_P("Item Fuse", stageOptions.labItemFuse, kLabItemFuse, main::kLabItemFuseCount,
-                    main::kLabItemFuseNormal, NULL),
+        TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(stageOptions.labItemFuse),
+                        main::kLabItemFuseCount, main::kLabItemFuseNormal, "Item Fuse", kLabItemFuse, NULL,
+                        labItemFuseRow),
         TM_TOGGLE("Start Holding Item", fighterKits.startHoldingItem, 0, main::extraCharacterLab),
         TM_FUNC("Clear Items", lab::labClearItemsPressed)
     };

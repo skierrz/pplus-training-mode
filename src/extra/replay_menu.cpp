@@ -21,6 +21,7 @@
 #include "main/ui/pages/pages.h"
 #include "main/ui/scratch_layout.h"
 #include "main/ui/style.h"
+#include "main/ui/suggested_osds.h"
 #include "shared/game/menu_sound.h"
 #include "shared/interface.h"
 #include "shared/log.h"
@@ -442,73 +443,29 @@ namespace extra {
             net.pages[kReplayPageMain] = &net.mainPage;
             net.pages[kReplayPageVisuals] = &net.visualPage;
 
-            memset(net.mainRows, 0, sizeof(net.mainRows));
-            // 0: Return to Watch (Row 0 during Live Takeover; hidden in Watch mode)
-            {
-                ui::Option r = TM_FUNC("Return to Watch", onReturnToWatch);
-                r.flags = ui::kFlagHideWhenDisabled;
-                r.enabled = isTakeoverActive;
-                net.mainRows[kRmReturnWatch] = r;
-            }
-            // 1: Take Over (dynamic occupied ports; Left/Right picks port, A engages immediately)
-            {
-                ui::Option r = TM_ROW(ui::kKindChoice, ui::kFlagScratch, ui::kReplayTargetScratchOffset, 0, 0, 0,
-                                      "Take Over", net.takeOverLabels, onTargetMoved, canTakeOverRow);
-                net.mainRows[kRmTakeOver] = r;
-            }
-            // 2: Replay Takeover (On / Off mid-replay toggle)
-            {
-                ui::Option r = TM_ROW(ui::kKindToggle, ui::kFlagScratch, ui::kReplayToggleScratchOffset, 0, 1, 1,
-                                      "Replay Takeover", NULL, onSettingsChanged, NULL);
-                net.mainRows[kRmToggleTakeover] = r;
-            }
-            // 3: Opponent (Original Inputs / Training CPU / Match AI / Stand)
-            {
-                ui::Option r = TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kReplayOppScratchOffset, 4, 0, "Opponent",
-                                               kOppLabels, onSettingsChanged, isTakeoverEnabled);
-                net.mainRows[kRmOpponent] = r;
-            }
-            // 4: Lead-In (Off / 15f / 30f / 60f)
-            {
-                ui::Option r = TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kReplayLeadInScratchOffset, 4, 2, "Lead-In",
-                                               kLeadInLabels, onSettingsChanged, isTakeoverEnabled);
-                net.mainRows[kRmLeadIn] = r;
-            }
-            // 5: Auto-Retry (Manual / Combo Ends / 10s / 20s)
-            {
-                ui::Option r = TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kReplayAutoRetryScratchOffset, 4, 0, "Auto-Retry",
-                                               kAutoRetryLabels, onSettingsChanged, isTakeoverEnabled);
-                net.mainRows[kRmAutoRetry] = r;
-            }
-            // 6: Playback Speed (1x / 2x / 4x / 8x)
-            {
-                ui::Option r = TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kReplaySpeedScratchOffset, 4, 0, "Playback Speed",
-                                               kSpeedLabels, onSettingsChanged, isWatchPhase);
-                net.mainRows[kRmSpeed] = r;
-            }
-            // 7: Bookmark Frame
-            {
-                ui::Option r = TM_FUNC("Bookmark Frame", onBookmark);
-                r.data = net.bookmarkLabel;
-                net.mainRows[kRmBookmark] = r;
-            }
-            // 8: Export Moment (.tmr)
-            {
-                ui::Option r = TM_FUNC("Export Moment (.tmr)", onExportMoment);
-                r.enabled = isTakeoverActive;
-                net.mainRows[kRmExportMoment] = r;
-            }
-            // 9..10: Top-Tabs-only fallback rows for bottom rail utilities
-            {
-                ui::Option r = TM_FUNC("Brawl Pause", onBrawlPause);
-                r.flags = ui::kFlagTabsOnly;
-                net.mainRows[kRmBrawlPause] = r;
-            }
-            {
-                ui::Option r = TM_FUNC("Return to Vault", onReturnVault);
-                r.flags = ui::kFlagTabsOnly;
-                net.mainRows[kRmReturnVault] = r;
-            }
+            static const ui::Option kMainRowTemplates[kReplayMainRowCount] = {
+                TM_ROW(ui::kKindFunc, ui::kFlagHideWhenDisabled, 0, 0, 0, 0,
+                       "Return to Watch", NULL, onReturnToWatch, isTakeoverActive),
+                TM_ROW(ui::kKindChoice, ui::kFlagScratch, ui::kReplayTargetScratchOffset, 0, 0, 0,
+                       "Take Over", NULL, onTargetMoved, canTakeOverRow),
+                TM_ROW(ui::kKindToggle, ui::kFlagScratch, ui::kReplayToggleScratchOffset, 0, 1, 1,
+                       "Replay Takeover", NULL, onSettingsChanged, NULL),
+                TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kReplayOppScratchOffset, 4, 0, "Opponent",
+                                kOppLabels, onSettingsChanged, isTakeoverEnabled),
+                TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kReplayLeadInScratchOffset, 4, 2, "Lead-In",
+                                kLeadInLabels, onSettingsChanged, isTakeoverEnabled),
+                TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kReplayAutoRetryScratchOffset, 4, 0, "Auto-Retry",
+                                kAutoRetryLabels, onSettingsChanged, isTakeoverEnabled),
+                TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kReplaySpeedScratchOffset, 4, 0, "Playback Speed",
+                                kSpeedLabels, onSettingsChanged, isWatchPhase),
+                TM_FUNC("Bookmark Frame", onBookmark),
+                TM_ROW(ui::kKindFunc, 0, 0, 0, 0, 0, "Export Moment (.tmr)", NULL, onExportMoment, isTakeoverActive),
+                TM_ROW(ui::kKindFunc, ui::kFlagTabsOnly, 0, 0, 0, 0, "Brawl Pause", NULL, onBrawlPause, NULL),
+                TM_ROW(ui::kKindFunc, ui::kFlagTabsOnly, 0, 0, 0, 0, "Return to Vault", NULL, onReturnVault, NULL)
+            };
+            memcpy(net.mainRows, kMainRowTemplates, sizeof(net.mainRows));
+            net.mainRows[kRmTakeOver].data = net.takeOverLabels;
+            net.mainRows[kRmBookmark].data = net.bookmarkLabel;
 
             net.mainPage.title = "Replay";
             net.mainPage.options = net.mainRows;
@@ -912,5 +869,93 @@ namespace extra {
     {
         return s_rm != NULL && s_rm->installed && (s_rm->open || s_rm->closingTicks > 0u);
     }
+
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static int countReplayInfoRows(const main::InfoSettings& info)
+    {
+        int n = 0;
+        for (int r = 0; r < main::kInfoRows; r++)
+        {
+            if (info.rows[r] != 0) n++;
+        }
+        return n;
+    }
+
+    bool replayMenuSubmenuSummary(u8 targetPageId, char* buf, u32 cap)
+    {
+        if (buf == NULL || cap == 0u)
+        {
+            return false;
+        }
+        const main::Settings& s = main::settings();
+        int strIdx = -1;
+        int n = 0;
+        bool rowsFmt = false;
+        if (targetPageId == ui::pages::P_HUD_OVERLAYS)
+        {
+            n = (s.general.ledgeHud != 0) + (s.inputViewerOpts.fighterTechOverlay != 0);
+            if (n <= 0) strIdx = 5;
+        }
+        else if (targetPageId == ui::pages::P_P1_INFO || targetPageId == ui::pages::P_CPU_INFO)
+        {
+            const main::InfoSettings& info = s.info[targetPageId - ui::pages::P_P1_INFO];
+            n = countReplayInfoRows(info);
+            if (n <= 0) strIdx = 0;
+            else if (info.preset > 0 && info.preset < 5) strIdx = 34 + info.preset;
+            else rowsFmt = true;
+        }
+        else if (targetPageId == ui::pages::P_OSD_INDIVIDUAL)
+        {
+            for (u32 m = ui::activeEffectiveOsdMask(s) & ~ui::kSugTechTracker; m != 0u; m >>= 1)
+            {
+                n += static_cast<int>(m & 1u);
+            }
+            if (n <= 0) strIdx = 5;
+        }
+        else if (targetPageId == ui::pages::P_DEBUG)
+        {
+            const bool conds[7] = {
+                s.inputViewerOpts.hitboxArrows != main::kStudyOff,
+                s.display.stageModel == 0 || s.display.effects == 0,
+                s.display.envCollision != 0,
+                s.display.grabVisualizer != 0,
+                s.display.debugOverlay != 0,
+                countReplayInfoRows(s.info[0]) > 0 || countReplayInfoRows(s.info[1]) > 0,
+                s.display.psaInspector != 0
+            };
+            static const u8 kIdx[7] = {7, 7, 14, 12, 18, 17, 15};
+            int hit = 0;
+            for (int i = 0; i < 7; i++)
+            {
+                if (conds[i])
+                {
+                    n++;
+                    hit = kIdx[i];
+                }
+            }
+            if (n <= 1)
+            {
+                strIdx = (hit == 15 && s.display.psaInspector != main::kPsaP1) ? 16 : hit;
+            }
+        }
+        else
+        {
+            return false;
+        }
+        if (strIdx >= 0)
+        {
+            snprintf(buf, cap, "%s", extraString(kExtraStrSummaries, static_cast<u8>(strIdx)));
+        }
+        else
+        {
+            snprintf(buf, cap, rowsFmt ? "%d Rows" : "%d Active", n);
+        }
+        return true;
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 }
 }

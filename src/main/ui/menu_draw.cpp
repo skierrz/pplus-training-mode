@@ -111,7 +111,7 @@ namespace ui {
             return v ? "On" : "Off";
         case kKindChoice:
         {
-            int idx = clampTo(o, v);
+            int idx = clampTo(o, scopedChoiceValue(def, o, v));
             if (def.pages == labMenu().pages)
             {
                 if ((o.flags & kFlagScratch) != 0
@@ -426,7 +426,7 @@ namespace ui {
 #endif
             }
         }
-        else if (p.count > 0 && cur < p.count)
+        else if (p.count > 0 && cur < p.count && !hidden(p.options[cur]))
         {
             bool stopRow = (pageId == pages::P_GENERAL && ui::hasStopEscapeRow());
             if (stopRow && cur == 0)
@@ -481,7 +481,7 @@ namespace ui {
             desc = "Use D-Pad or Stick to select and adjust lab options.";
         }
         char dynDesc[128];
-        if (!state.railFocus && p.count > 0 && cur < p.count)
+        if (!state.railFocus && p.count > 0 && cur < p.count && !hidden(p.options[cur]))
         {
             const Option& oo = p.options[cur];
             if (oo.kind == kKindToggle && (oo.flags & kFlagScratch) == 0
@@ -555,7 +555,7 @@ namespace ui {
         {
             pushFooter(fl, 0x80u, cs.txtA, "Select");
             pushFooter(fl, 0x81u, cs.txtB, "Cancel");
-            pushFooter(fl, static_cast<u8>(2u | ((cs.roundBits & 4) ? 0x80u : 0u)), cs.txtCostume, "Costume");
+            pushFooter(fl, static_cast<u8>(2u | ((cs.roundBits & 0x20) ? 0x80u : 0u)), cs.txtCostume, "Costume");
         }
         else
         {
@@ -620,7 +620,7 @@ namespace ui {
                 pushFooter(fl, static_cast<u8>(2u | ((cs.roundBits & 1) ? 0x80u : 0u)), cs.txtStart, "Close");
             }
             u8 zStyle = static_cast<u8>(((cs.roundBits & 0x10) ? 3u : 2u) | ((cs.roundBits & 2) ? 0x80u : 0u));
-            if (!state.openStart)
+            if (!state.openStart && !bIsClose)
             {
                 pushFooter(fl, zStyle, cs.txtZ, "Close");
             }
@@ -632,8 +632,8 @@ namespace ui {
             {
                 pushFooter(fl, static_cast<u8>(2u | ((cs.roundBits & 4) ? 0x80u : 0u)), cs.txtCat, "Tab");
             }
-            if (!(railMode && state.railFocus) && p.count > 0 && cur < p.count && active(p.options[cur])
-                && p.options[cur].kind == kKindInt && (p.options[cur].max - p.options[cur].min) >= 30 && fl.n < 8)
+            if (!(railMode && state.railFocus) && p.count > 0 && cur < p.count && !hidden(p.options[cur])
+                && active(p.options[cur]) && isWideIntOption(p.options[cur]) && fl.n < 8)
             {
                 const char* fastKey = state.controllerType == gfPadType::WIIMOTE
                                           ? "B"

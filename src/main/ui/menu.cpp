@@ -246,7 +246,7 @@ namespace ui {
         {
             if (o.kind == kKindInt)
             {
-                lo = (o.flags & kFlagSigned) ? static_cast<int>(static_cast<s8>(o.min)) : static_cast<int>(o.min);
+                lo = intOptionMin(o);
             }
             if (o.kind != kKindToggle)
             {
@@ -1062,17 +1062,29 @@ namespace ui {
             bool on = soloValueOn(sk, v);
             return sk == kSoloModels ? !on : on;
         }
-        if (pageId == pages::P_FIGHTER_SWAP)
+        if (pageId == pages::P_FIGHTER_SWAP || pageId == pages::P_SLOTS)
         {
             return false;
         }
         if ((o.flags & kFlagScratch) != 0)
         {
-            if (o.offset == kReplayTargetScratchOffset)
+            if (o.offset == kReplayTargetScratchOffset || o.offset == kPoolCatScratchOffset
+                || o.offset == kRecHmnSlotScratchOffset || o.offset == kRecCpuSlotScratchOffset
+                || (pageId == pages::P_FRAME_EDITOR && o.offset == 0))
             {
                 return false;
             }
-            return (pageId == pages::P_CPU_COUNTERS && o.offset == kCounterModeScratchOffset) ? (v != 0) : (v != o.def);
+            if ((pageId == pages::P_CPU_COUNTERS && o.offset == kCounterModeScratchOffset)
+                || o.offset == kRecTakeoverScratchOffset || o.offset == kReplayToggleScratchOffset)
+            {
+                return v != 0;
+            }
+            return v != o.def;
+        }
+        if (o.offset == static_cast<u16>(offsetof(main::Settings, cpu.options.advHit))
+            || o.offset == static_cast<u16>(offsetof(main::Settings, recording.manageSide)))
+        {
+            return false;
         }
         if ((pageId == pages::P_OSD_INDIVIDUAL || pageId == pages::P_COUNTER_POOL)
             && o.kind == kKindToggle)
@@ -1109,10 +1121,19 @@ namespace ui {
             static_cast<u16>(offsetof(main::Settings, general.ledgeGalint)),
             static_cast<u16>(offsetof(main::Settings, general.ledgePanel)),
             static_cast<u16>(offsetof(main::Settings, cpu.options.infiniteShields)),
+            static_cast<u16>(offsetof(main::Settings, cpu.options.control)),
+            static_cast<u16>(offsetof(main::Settings, cpu.options.recovery)),
             static_cast<u16>(offsetof(main::Settings, cpu.options.counterGround)),
             static_cast<u16>(offsetof(main::Settings, cpu.options.counterAir)),
             static_cast<u16>(offsetof(main::Settings, cpu.options.counterShield)),
-            static_cast<u16>(offsetof(main::Settings, osd.movementFx))
+            static_cast<u16>(offsetof(main::Settings, osd.movementFx)),
+            static_cast<u16>(offsetof(main::Settings, osd.suggestedOsds)),
+            static_cast<u16>(offsetof(main::Settings, controls.drillSuccessSound)),
+            static_cast<u16>(offsetof(main::Settings, controls.drillMissSound)),
+            static_cast<u16>(offsetof(main::Settings, controls.replayTakeover)),
+            static_cast<u16>(offsetof(main::Settings, controls.hideShortReplays)),
+            static_cast<u16>(offsetof(main::Settings, recording.startOnFirstInput)),
+            static_cast<u16>(offsetof(main::Settings, recording.cpuCounter))
         };
         for (u32 i = 0; i < sizeof(kActiveAidOffs) / sizeof(kActiveAidOffs[0]); i++)
         {
@@ -1170,6 +1191,25 @@ namespace ui {
         return -1;
     }
 
+    int menu_detail::scopedChoiceValue(const MenuDef& def, const Option& o, int rawV)
+    {
+        if (isLabMenu(def) && g_menuCore.scope != NULL && o.kind == kKindChoice && (o.flags & kFlagScratch) == 0)
+        {
+            if (o.offset == static_cast<u16>(offsetof(main::Settings, controls.dpadUp))
+                && rawV == main::kUpGiveItem)
+            {
+                return main::kUpNone;
+            }
+            if (o.offset == static_cast<u16>(offsetof(main::Settings, controls.dpadDown))
+                && (rawV == main::kDownGiveItem
+                    || (g_menuCore.scope->soloP1Values && rawV == main::kDownPlaceCpu)))
+            {
+                return main::kDownNone;
+            }
+        }
+        return rawV;
+    }
+
     static bool choiceSkipped(const MenuDef& def, const Option& o, int idx)
     {
         if (isOsdPresetOption(def, o))
@@ -1195,6 +1235,26 @@ namespace ui {
         {
             if ((o.flags & kFlagScratch) == 0)
             {
+                if ((o.offset == static_cast<u16>(offsetof(main::Settings, overlay[0].preset))
+                     || o.offset == static_cast<u16>(offsetof(main::Settings, overlay[1].preset)))
+                    && idx == 4)
+                {
+                    return true;
+                }
+                if (g_menuCore.scope != NULL)
+                {
+                    if (o.offset == static_cast<u16>(offsetof(main::Settings, controls.dpadUp))
+                        && idx == main::kUpGiveItem)
+                    {
+                        return true;
+                    }
+                    if (o.offset == static_cast<u16>(offsetof(main::Settings, controls.dpadDown))
+                        && (idx == main::kDownGiveItem
+                            || (g_menuCore.scope->soloP1Values && idx == main::kDownPlaceCpu)))
+                    {
+                        return true;
+                    }
+                }
                 if (o.offset == static_cast<u16>(offsetof(main::Settings, recording.hmnMode)))
                 {
                     if (!record::positionsSaved() && idx >= 2)
@@ -1319,15 +1379,16 @@ namespace ui {
         }
         if (o.kind == kKindInt)
         {
-            int loVal = (o.flags & kFlagSigned) ? static_cast<s8>(o.min) : o.min;
+            int loVal = intOptionMin(o);
             atMin = (v <= loVal);
             atMax = (v >= o.max);
             return;
         }
         if (o.kind == kKindChoice)
         {
+            int ev = scopedChoiceValue(def, o, v);
             bool foundL = false;
-            for (int c = v - 1; c >= 0; c--)
+            for (int c = ev - 1; c >= 0; c--)
             {
                 if (!choiceSkipped(def, o, c))
                 {
@@ -1336,7 +1397,7 @@ namespace ui {
                 }
             }
             bool foundR = false;
-            for (int c = v + 1; c <= o.max; c++)
+            for (int c = ev + 1; c <= o.max; c++)
             {
                 if (!choiceSkipped(def, o, c))
                 {
@@ -1445,17 +1506,18 @@ namespace ui {
             return optionValue(def, o) != v;
         }
         int v = optionValue(def, o);
-        int baseV = o.kind == kKindChoice ? clampTo(o, v) : v;
+        int ev = (o.kind == kKindChoice) ? scopedChoiceValue(def, o, v) : v;
+        int baseV = o.kind == kKindChoice ? clampTo(o, ev) : v;
         int next = o.kind == kKindToggle ? (wrap ? (!v ? 1 : 0) : (delta > 0 ? 1 : 0)) : clampTo(o, baseV + delta);
         if (o.kind == kKindChoice)
         {
             if (wrap)
             {
                 int count = o.max + 1;
-                next = v;
+                next = ev;
                 if (count > 1)
                 {
-                    int base = (v >= 0 && v < count) ? v : 0;
+                    int base = (ev >= 0 && ev < count) ? ev : 0;
                     for (int s = 1; s < count; s++)
                     {
                         int cand = (base + s) % count;
@@ -1471,11 +1533,15 @@ namespace ui {
             {
                 // Step over unavailable choices and empty recording slots on counter wheels.
                 int step = delta > 0 ? 1 : -1;
-                while (next != v && choiceSkipped(def, o, next))
+                while (next != ev && choiceSkipped(def, o, next))
                 {
                     int further = clampTo(o, next + step);
-                    next = further == next ? v : further;
+                    next = further == next ? ev : further;
                 }
+            }
+            if (next == ev)
+            {
+                return false;
             }
         }
         if (next != v)
@@ -1673,10 +1739,14 @@ namespace ui {
         }
 
         u8 pageId = state.stack[state.depth];
-        if (pageId != pages::P_RESET_DATA || in.up != 0 || in.down != 0 || in.left != 0 || in.right != 0
-            || in.pageStep != 0 || in.b)
+        bool navMove = in.up != 0 || in.down != 0 || in.left != 0 || in.right != 0 || in.pageStep != 0 || in.b;
+        if (pageId != pages::P_RESET_DATA || navMove)
         {
-            pages::clearResetDataConfirm();
+            pages::clearResetDataConfirmOnly();
+        }
+        if (pageId != pages::P_COUNTER_POOL || navMove)
+        {
+            pages::clearCounterPoolConfirm();
         }
         g_menuCore.pageId = pageId;
         g_menuCore.allowShowInactive = allowShowInactive(def, pageId);
@@ -1734,7 +1804,7 @@ namespace ui {
             bool on = active(o);
             int delta = in.right - in.left;
             int stepDelta = delta;
-            if (delta != 0 && on && o.kind == kKindInt && in.fastStep && (o.max - o.min) >= 30)
+            if (delta != 0 && on && in.fastStep && isWideIntOption(o))
             {
                 int curV = optionValue(def, o);
                 int mod = ((curV % 10) + 10) % 10;

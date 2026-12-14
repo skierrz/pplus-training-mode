@@ -92,6 +92,12 @@ namespace extra_replay {
         {
             return game::replayWatchPaused() ? 1u : 0u;
         }
+        else if (op == 25u)
+        {
+            u8 pageId = static_cast<u8>(arg & 0xFFu);
+            u32 cap = arg >> 8;
+            return replayMenuSubmenuSummary(pageId, static_cast<char*>(const_cast<void*>(ptr)), cap) ? 1u : 0u;
+        }
         return 0u;
     }
 

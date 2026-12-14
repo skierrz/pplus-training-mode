@@ -26,7 +26,14 @@ namespace pages {
 
     static bool techInvisDelayActive()
     {
-        return main::settings().techInvis.mode == main::kTechInvisCpu;
+        return cpuLabControl() && main::settings().techInvis.mode == main::kTechInvisCpu;
+    }
+
+    static bool techCanMiss()
+    {
+        const cpu::CpuOptions& c = main::settings().cpu.options;
+        return cpuLabControl()
+               && (c.tech == cpu::kTechNone || (c.tech == cpu::kTechRandom && c.techChance[3] > 0));
     }
 
     static bool techNotMiss()
@@ -72,7 +79,7 @@ namespace pages {
     static const Option kRows[] = {
         TM_CPU_CHOICE_P("Tech", cpu.options.tech, kTech, cpu::kTechCount, 0),
         TM_CPU_CHOICE_P("Getup", cpu.options.getup, kGetUp, cpu::kGetupCount, 0),
-        TM_CHOICE_P("Tech Invisibility", techInvis.mode, kTechInvisLabels, 4, 0, NULL),
+        TM_CPU_CHOICE_P("Tech Invisibility", techInvis.mode, kTechInvisLabels, 4, 0),
         TM_ROW(::tm::ui::kKindInt, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(techInvis.delay), 0, 15, 0,
                "Invisibility Delay", "%df", NULL, techInvisDelayActive),
         TM_ROW(::tm::ui::kKindToggle, 0, TM_FIELD(cpu.options.techSound), 0, 1, 0, "Tech Sound Cue", NULL,
@@ -92,7 +99,8 @@ namespace pages {
         TM_CHANCE("Roll Away %", cpu.options.getupChance[1], rebalanceRow, getupRandom),
         TM_CHANCE("Roll Toward %", cpu.options.getupChance[2], rebalanceRow, getupRandom),
         TM_CHANCE("Getup Attack %", cpu.options.getupChance[3], rebalanceRow, getupRandom),
-        TM_CPU_INT("Knockdown Wait %", cpu.options.missTechWait, 0, 100, 0, "%d%%")
+        TM_ROW(::tm::ui::kKindInt, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.missTechWait), 0, 100, 0,
+               "Knockdown Wait %", "%d%%", NULL, techCanMiss)
     };
 #undef TM_CHANCE
     TM_STATIC_ASSERT(TM_COUNT(kRows) + TM_COUNT(kWeightRows) == kTechOptionsRowCount, tech_options_row_count);

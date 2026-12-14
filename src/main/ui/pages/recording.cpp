@@ -52,7 +52,8 @@ namespace pages {
     static bool afterPlaybackGate()
     {
         menuScratch()[kRecAfterPlayScratchOffset] = deriveAfterPlayback();
-        return record::loopRowsAvailable();
+        const main::RecordingSettings& r = main::settings().recording;
+        return record::loopRowsAvailable() && (r.hmnMode != 0 || r.cpuMode >= 2);
     }
 
     static void afterPlaybackChanged()
@@ -66,7 +67,7 @@ namespace pages {
     static bool hmnSlotRowGate()
     {
         menuScratch()[kRecHmnSlotScratchOffset] = record::slotStoredToUi(main::settings().recording.hmnSlot);
-        return record::modeRowsAvailable();
+        return record::modeRowsAvailable() && main::settings().recording.hmnMode != 0;
     }
 
     static void hmnSlotChanged()
@@ -78,7 +79,7 @@ namespace pages {
     static bool cpuSlotRowGate()
     {
         menuScratch()[kRecCpuSlotScratchOffset] = record::slotStoredToUi(main::settings().recording.cpuSlot);
-        return record::cpuRowsAvailable();
+        return record::cpuRowsAvailable() && main::settings().recording.cpuMode >= 2;
     }
 
     static void cpuSlotChanged()
@@ -145,14 +146,14 @@ namespace pages {
 
 #ifndef __MWERKS__
     // Non-const so row 0 switches between Save Positions and Restore Positions.
-    // Pre-save displays 6 live rows (0..4 + 10); post-save unlocks all 17 rows.
+    // Pre-save displays 4 live rows (0, 1, 3, 10) and unfolds P1/CPU Slot when active.
     static Option kRows[] = {
         TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Save Positions", NULL, record::saveOrRestore, saveRow),
         TM_REC_TOP_CHOICE("P1 Mode", recording.hmnMode, kHmnMode, 4, 0, record::hmnModeChanged, record::modeRowsAvailable),
-        TM_ROW_CHOICE_P(::tm::ui::kFlagScratch, kRecHmnSlotScratchOffset, 13, 0,
+        TM_ROW_CHOICE_P(::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled, kRecHmnSlotScratchOffset, 13, 0,
                         "P1 Slot", kSlot, hmnSlotChanged, hmnSlotRowGate),
         TM_REC_TOP_CHOICE("CPU Mode", recording.cpuMode, kCpuMode, 5, 0, record::cpuModeChanged, record::cpuRowsAvailable),
-        TM_ROW_CHOICE_P(::tm::ui::kFlagScratch, kRecCpuSlotScratchOffset, 13, 0,
+        TM_ROW_CHOICE_P(::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled, kRecCpuSlotScratchOffset, 13, 0,
                         "CPU Slot", kSlot, cpuSlotChanged, cpuSlotRowGate),
         TM_ROW_CHOICE_P(::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled, kRecAfterPlayScratchOffset,
                         kAfterPlayCount, kAfterPlayStop, "After Playback", kAfterPlayback,

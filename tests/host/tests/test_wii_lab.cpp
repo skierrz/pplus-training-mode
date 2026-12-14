@@ -694,8 +694,8 @@ TEST(wii_lab, sideways_a_cycles_tabs_and_draws_badges)
     stepBoth(pads);
     CHECK_EQ(0, static_cast<int>(lab_uut::s_menu.category));
 
-    // In Top Tabs Z-in-Pause mode, footer omits dead [+] Close, labels [-] and [1] Close,
-    // and Sideways 1 closes directly (no rail focus step).
+    // In Top Tabs Z-in-Pause mode, footer omits dead [+] Close and duplicate [-] Close,
+    // showing only [1] Close, and Sideways 1 closes directly (no rail focus step).
     setPad(pads[4], 0);
     stepBoth(pads);
     setPad(pads[4], game::kPadStart);
@@ -712,7 +712,7 @@ TEST(wii_lab, sideways_a_cycles_tabs_and_draws_badges)
     lab_uut::onRender(0, host::fakes::match());
     CHECK(!canvasDrew("+"));
     CHECK(!canvasDrewInFooter("Brawl Training"));
-    CHECK(canvasDrew("-"));
+    CHECK(!canvasDrew("-"));
     CHECK(canvasDrew("1"));
     CHECK(canvasDrew("Close"));
     setPad(pads[4], 0);

@@ -15,7 +15,7 @@ namespace pages {
     static u8 s_resetDataArmed = 0; // 0 = idle, 1..3 = row 0..2 armed for confirm
     static char s_resetDataLabels[3][12];
 
-    void clearResetDataConfirm()
+    void clearResetDataConfirmOnly()
     {
         s_resetDataArmed = 0;
         s_resetDataLabels[0][0] = '\0';
@@ -23,16 +23,22 @@ namespace pages {
         s_resetDataLabels[2][0] = '\0';
     }
 
+    void clearResetDataConfirm()
+    {
+        clearResetDataConfirmOnly();
+        clearCounterPoolConfirm();
+    }
+
     static bool armOrFireResetData(int idx)
     {
         if (s_resetDataArmed != static_cast<u8>(idx + 1))
         {
-            clearResetDataConfirm();
+            clearResetDataConfirmOnly();
             s_resetDataArmed = static_cast<u8>(idx + 1);
             strcpy(s_resetDataLabels[idx], "A: Confirm");
             return false;
         }
-        clearResetDataConfirm();
+        clearResetDataConfirmOnly();
         return true;
     }
 
