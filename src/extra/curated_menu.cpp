@@ -815,7 +815,7 @@ namespace extra {
                  | kCmHasSub | kCmSanitizeCpuInit,
              0, 0,
              kCurModeCharTraining, kCurVisFocused, 0, 6,
-             61, 61, 25, 7, 8, 54, 22, 24, 32, 0}
+             61, 61, 25, 7, 8, 10, 22, 24, 32, 0}
         };
 
         // Dynamic runtime page/option buffers hosted in Heaps::Network on Wii
@@ -1511,11 +1511,11 @@ namespace extra {
                         o.flags &= static_cast<u8>(~ui::kFlagHideWhenDisabled);
                         o.enabled = isFreeOrInfiniteMode;
                     }
-                    if (s_activeMode == kCurModePowershield && rr.page == ui::pages::P_SCENARIOS && rr.row == 46)
+                    else if (s_activeMode == kCurModePowershield && rr.page == ui::pages::P_SCENARIOS && rr.row == 46)
                     {
                         o.enabled = psShotHeightEnabled;
                     }
-                    if (s_activeMode == kCurModeEdgeguard && rr.page == ui::pages::P_SCENARIOS)
+                    else if (s_activeMode == kCurModeEdgeguard && rr.page == ui::pages::P_SCENARIOS)
                     {
                         if (rr.row == 22)
                         {
@@ -1528,13 +1528,13 @@ namespace extra {
                             o.enabled = edgeguardOffenseEnabled;
                         }
                     }
-                    if (s_activeMode == kCurModeTechchase && rr.page == ui::pages::P_SCENARIOS
-                        && (rr.row == 10 || rr.row == 11 || rr.row == 12 || rr.row == 18))
+                    else if (s_activeMode == kCurModeTechchase && rr.page == ui::pages::P_SCENARIOS
+                             && (rr.row == 10 || rr.row == 11 || rr.row == 12 || rr.row == 18))
                     {
                         o.flags |= ui::kFlagHideWhenDisabled;
                         o.enabled = techchaseOffenseEnabled;
                     }
-                    if (s_activeMode == kCurModeFootstool && rr.page == ui::pages::P_CPU && rr.row == 3)
+                    else if (s_activeMode == kCurModeFootstool && rr.page == ui::pages::P_CPU && rr.row == 3)
                     {
                         o.max = 3; // Stand / Shield / Crouch / Jump
                     }
@@ -1916,7 +1916,7 @@ namespace extra {
                     if (s_activeMode == kCurModeComboLab) return curDesc(52);
                     if (s_activeMode == kCurModeTechchase)
                     {
-                        return techchaseDefenseEnabled() ? curDesc(64) : curDesc(53);
+                        return techchaseDefenseEnabled() ? curDesc(9) : curDesc(53);
                     }
                     if (s_activeMode == kCurModeLedgedash || s_activeMode == kCurModePowershield
                         || s_activeMode == kCurModeFootstool)

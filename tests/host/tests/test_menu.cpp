@@ -5366,3 +5366,71 @@ TEST(lab_menu, visibility_gates_solo_summaries_and_curated_dpad_scoping)
     main::setExtraHooks(NULL);
     storage::detach();
 }
+
+TEST(lab_menu, factual_menu_descriptions_match_live_options_and_scope)
+{
+    bootLab();
+    main::setExtraHooks(&kNoHooks);
+
+    // 1. Skill drill Tab-0 descriptions omit removed Practice mode; Footstool mentions CPU behavior.
+    const u8 kDrills[6] = {
+        extra::kCurModeLedgedash, extra::kCurModeWavedash, extra::kCurModeLCancel,
+        extra::kCurModeFloatDjc, extra::kCurModePowershield, extra::kCurModeFootstool
+    };
+    for (int i = 0; i < 6; i++)
+    {
+        CHECK(extra::curatedMenuInstall(kDrills[i], NULL));
+        const char* d = ui::menuScope()->optionDesc(0xFFu, 0, NULL);
+        REQUIRE(d != NULL);
+        CHECK(strstr(d, "Practice mode") == NULL);
+        if (kDrills[i] == extra::kCurModeFootstool)
+        {
+            CHECK(strstr(d, "CPU behavior") != NULL);
+        }
+    }
+
+    // 2. Visuals & Debug descriptions stay accurate in Solo without promising CPU targets,
+    //    and D-Pad Up/Down descriptions qualify Lab/2P-only options honestly.
+    CHECK(extra::curatedMenuInstall(extra::kCurModeWavedash, NULL));
+    CHECK(ui::menuScope()->soloP1Values);
+    const char* soloHb = ui::menuScope()->optionDesc(extra::kCurPageVisuals, 0, NULL);
+    const char* soloFm = ui::menuScope()->optionDesc(extra::kCurPageVisuals, 6, NULL);
+    const char* soloMod = extra::optionDesc(ui::pages::P_DEBUG, 6);
+    const char* dpUp = extra::optionDesc(ui::pages::P_CONTROLS, 2);
+    const char* dpDown = extra::optionDesc(ui::pages::P_CONTROLS, 3);
+    REQUIRE(soloHb != NULL && soloFm != NULL && soloMod != NULL && dpUp != NULL && dpDown != NULL);
+    CHECK(strstr(soloHb, "CPU") == NULL);
+    CHECK(strstr(soloFm, "CPU") == NULL);
+    CHECK(strstr(soloMod, "CPU") == NULL);
+    CHECK(strstr(dpUp, "(Lab)") != NULL);
+    CHECK(strstr(dpDown, "(2P)") != NULL && strstr(dpDown, "(Lab)") != NULL);
+
+    // 3. Techchase Defense Stage & Rules omits hidden Random Spacing / Random %.
+    CHECK(extra::curatedMenuInstall(extra::kCurModeTechchase, NULL));
+    ui::pages::techchaseDefMenuState()->role = 1; // Defense
+    const char* tcSub = ui::menuScope()->optionDesc(extra::kCurPageMain, 7, NULL);
+    REQUIRE(tcSub != NULL);
+    CHECK(strstr(tcSub, "Random Spacing") == NULL && strstr(tcSub, "Random %") == NULL);
+
+    // 4. Character Training fallback desc no longer points at Item Training.
+    CHECK(extra::curatedMenuInstall(extra::kCurModeCharTraining, NULL));
+    const char* charDesc = ui::menuScope()->optionDesc(0xFFu, 0, NULL);
+    REQUIRE(charDesc != NULL);
+    CHECK(strstr(charDesc, "fuse timer") == NULL);
+    CHECK(extra::curatedMenuUninstall());
+
+    // 5. Direct page descriptions match actual choice labels.
+    CHECK(strstr(extra::optionDesc(ui::pages::P_SCENARIOS, 11), "Custom") != NULL);
+    const char* tcEsc = extra::optionDesc(ui::pages::P_SCENARIOS, 12);
+    CHECK(strstr(tcEsc, "Spotdodge") != NULL && strstr(tcEsc, "Jab") != NULL && strstr(tcEsc, "Attack") == NULL);
+    CHECK(strstr(extra::optionDesc(ui::pages::P_SCENARIOS, 41), "Current P1 %") == NULL);
+    const char* shSz = extra::optionDesc(ui::pages::P_CPU, 13);
+    CHECK(strstr(shSz, "25%") != NULL && strstr(shSz, "Small") == NULL);
+    const char* dpL = extra::optionDesc(ui::pages::P_CONTROLS, 4);
+    const char* dpR = extra::optionDesc(ui::pages::P_CONTROLS, 5);
+    CHECK(strstr(dpL, "None") != NULL && strstr(dpL, "Off") == NULL);
+    CHECK(strstr(dpR, "None") != NULL && strstr(dpR, "Off") == NULL);
+
+    main::setExtraHooks(NULL);
+    storage::detach();
+}
