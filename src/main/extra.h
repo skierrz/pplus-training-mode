@@ -92,7 +92,7 @@ namespace main {
         // PPlusAI offstage recovery engine (extra/pplus_recovery.h).
         bool (*pplusRecovery)(const cpu::Owner& who, const cpu::View& v, Fighter* f, cpu::Frame& out, u32 lastButtons);
         void (*pplusRecoveryReset)(int slot);
-        // Combo Trainer backend (extra/combo_trainer.h).
+        // Combo Trainer backend (extra/combo_lab.h).
         void (*comboDraw)(const game::MatchState& match);
         void (*comboReset)();
         // Hitbox Heatmap (extra/hitbox_heatmap.h).

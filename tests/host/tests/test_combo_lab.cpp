@@ -1,10 +1,10 @@
 // Host unit tests for the Combo Trainer core
-// (src/extra/combo_trainer_core.h): 1-frame Correct_None -> Correct_Air
+// (src/extra/combo_lab_core.h): 1-frame Correct_None -> Correct_Air
 // restore, comboTimerAdjustment, recoveryTrainer loop, and 7-meter ratios.
 #include <math.h>
 #include <string.h>
 
-#include "extra/combo_trainer_core.h"
+#include "extra/combo_lab_core.h"
 #include "host/test.h"
 
 using namespace tm;
@@ -31,7 +31,7 @@ namespace {
     }
 }
 
-TEST(combo_trainer, noclip_sets_correct_none_on_reset_and_restores_grounded_correct_next_frame)
+TEST(combo_lab, noclip_sets_correct_none_on_reset_and_restores_grounded_correct_next_frame)
 {
     main::ComboTrainerSettings cfg = defaultCfg();
     cfg.fixPosition = 1;
@@ -71,7 +71,7 @@ TEST(combo_trainer, noclip_sets_correct_none_on_reset_and_restores_grounded_corr
     CHECK_EQ(static_cast<int>(kCorrectGroundCliffStop), static_cast<int>(st.lastCorrectWritten));
 }
 
-TEST(combo_trainer, combo_timer_adjustment_negative_and_positive)
+TEST(combo_lab, combo_timer_adjustment_negative_and_positive)
 {
     // Negative adjustment (-5): resets 5 frames BEFORE hitstun hits 0.
     main::ComboTrainerSettings cfg = defaultCfg();
@@ -121,7 +121,7 @@ TEST(combo_trainer, combo_timer_adjustment_negative_and_positive)
     CHECK_EQ(1u, st.resetCount);
 }
 
-TEST(combo_trainer, recovery_trainer_loops_offstage_and_restores_correct)
+TEST(combo_lab, recovery_trainer_loops_offstage_and_restores_correct)
 {
     main::ComboTrainerSettings cfg = defaultCfg();
     cfg.recoveryTrainer = 1;
@@ -157,7 +157,7 @@ TEST(combo_trainer, recovery_trainer_loops_offstage_and_restores_correct)
     CHECK_EQ(2u, st.recoveryResets);
 }
 
-TEST(combo_trainer, seven_floating_meters_compute_exact_ratios_and_mask)
+TEST(combo_lab, seven_floating_meters_compute_exact_ratios_and_mask)
 {
     ComboSlotState st;
     comboSlotReset(st);
@@ -233,7 +233,7 @@ TEST(combo_trainer, seven_floating_meters_compute_exact_ratios_and_mask)
     CHECK_EQ(0u, static_cast<unsigned>(mv.activeMask));
 }
 
-TEST(combo_trainer, post_hitstun_delay_frame_trap_cancel_ko_reset_and_reset_p1)
+TEST(combo_lab, post_hitstun_delay_frame_trap_cancel_ko_reset_and_reset_p1)
 {
     main::ComboTrainerSettings cfg = defaultCfg();
     cfg.fixPosition = 1;
@@ -304,7 +304,7 @@ TEST(combo_trainer, post_hitstun_delay_frame_trap_cancel_ko_reset_and_reset_p1)
     CHECK(isDownOrGrabStatus(0x10A));
 }
 
-TEST(combo_trainer, edgeguard_landed_safe_rejects_landing_lag_accepts_teeter_and_uses_grace)
+TEST(combo_lab, edgeguard_landed_safe_rejects_landing_lag_accepts_teeter_and_uses_grace)
 {
     // Landing (0x16..0x18) and LandingFallSpecial (0x19) must NEVER count as landed safe.
     for (int st = 0x16; st <= 0x19; st++)
@@ -387,7 +387,7 @@ TEST(combo_trainer, edgeguard_landed_safe_rejects_landing_lag_accepts_teeter_and
     CHECK_EQ(3u, st.recoveryResets);
 }
 
-TEST(combo_trainer, edgeguard_ledge_trap_continuity_waits_for_stage_safe)
+TEST(combo_lab, edgeguard_ledge_trap_continuity_waits_for_stage_safe)
 {
     main::ComboTrainerSettings cfg = defaultCfg();
     cfg.recoveryTrainer = 1;
@@ -465,7 +465,7 @@ TEST(combo_trainer, edgeguard_ledge_trap_continuity_waits_for_stage_safe)
     CHECK_EQ(2u, st.recoveryResets);
 
     // Rep 1 placed directly offstage by Edgeguard scenario (recoveryResets == 0 after
-    // comboTrainerReset, recoveryAirFrames >= 12): ledge grab with ignoreLedgeReset must
+    // comboLabReset, recoveryAirFrames >= 12): ledge grab with ignoreLedgeReset must
     // NOT fire initialPlace or reset on ledge, and must wait for onstage safe + grace.
     comboSlotReset(st);
     in = baseInput();
@@ -497,7 +497,7 @@ TEST(combo_trainer, edgeguard_ledge_trap_continuity_waits_for_stage_safe)
     CHECK_EQ(1u, st.recoveryResets);
 }
 
-TEST(combo_trainer, reset_target_both_cpu_only_savestate_fallback_and_no_reload_loop)
+TEST(combo_lab, reset_target_both_cpu_only_savestate_fallback_and_no_reload_loop)
 {
     // 1. P1 + CPU (default = 0): warps both P1 and CPU directly to Correct_Ground_Cliff_Stop.
     main::ComboTrainerSettings cfg = defaultCfg();
@@ -565,7 +565,7 @@ TEST(combo_trainer, reset_target_both_cpu_only_savestate_fallback_and_no_reload_
     CHECK(!act.requestSavestateLoad);
     CHECK(!act.doWarp);
 
-    // Simulate lab::savestateLoaded() -> comboTrainerReset() completing:
+    // Simulate lab::savestateLoaded() -> comboLabReset() completing:
     // neutral frames AND Rebirth (0xBE) frames must NOT trigger a reload loop!
     comboSlotReset(st);
     for (int f = 0; f < 10; f++)
@@ -614,7 +614,7 @@ TEST(combo_trainer, reset_target_both_cpu_only_savestate_fallback_and_no_reload_
     CHECK(!act.doWarp);
 }
 
-TEST(combo_trainer, meter_toggle_off_clears_ledge_intang_and_peaks)
+TEST(combo_lab, meter_toggle_off_clears_ledge_intang_and_peaks)
 {
     ComboSlotState st;
     comboSlotReset(st);
@@ -659,7 +659,7 @@ TEST(combo_trainer, meter_toggle_off_clears_ledge_intang_and_peaks)
     CHECK_EQ(60, static_cast<int>(mv.intangFrames));
 }
 
-TEST(combo_trainer, pplus_escape_triggered_combo_lab_pauses_extensions_offstage_and_ko_beat)
+TEST(combo_lab, pplus_escape_triggered_combo_lab_pauses_extensions_offstage_and_ko_beat)
 {
     main::ComboTrainerSettings cfg = defaultCfg();
     cfg.fixPosition = 1;
@@ -792,7 +792,7 @@ TEST(combo_trainer, pplus_escape_triggered_combo_lab_pauses_extensions_offstage_
     CHECK_EQ(3u, st.resetCount);
 }
 
-TEST(combo_trainer, ness_high_dj_pkt2_safe_landing_and_lip_never_wedge_edgeguard)
+TEST(combo_lab, ness_high_dj_pkt2_safe_landing_and_lip_never_wedge_edgeguard)
 {
     main::ComboTrainerSettings cfg = defaultCfg();
     cfg.recoveryTrainer = 1;

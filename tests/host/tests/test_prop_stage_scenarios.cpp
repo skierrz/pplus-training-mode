@@ -6,7 +6,7 @@
 #include <string.h>
 
 #include "extra/break_targets_core.h"
-#include "extra/combo_trainer_core.h"
+#include "extra/combo_lab_core.h"
 #include "extra/scenario_presets_core.h"
 #include "extra/stage_geom_math.h"
 #include "host/fakes.h"

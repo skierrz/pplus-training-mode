@@ -657,7 +657,7 @@ namespace main {
         kComboResetTargetCount
     };
 
-    // Combo Trainer backend settings (src/extra/combo_trainer.*).
+    // Combo Trainer backend settings (src/extra/combo_lab.*).
     struct ComboTrainerSettings {
         u8 enabled;              // 0/1
         u8 resetTarget;          // ComboResetTarget (default 0 = P1 + CPU)

@@ -27,7 +27,7 @@
 
 #include "extra/curated_menu.h"
 #include "extra/break_targets.h"
-#include "extra/combo_trainer.h"
+#include "extra/combo_lab.h"
 #include "extra/curated_isolation.h"
 #include "extra/curated_isolation_core.h"
 #include "extra/drill_core_engines.h"
@@ -1660,10 +1660,10 @@ namespace extra {
         }
         if (act.resetComboTrainer)
         {
-            comboTrainerReset();
+            comboLabReset();
             if (s_state.activePreset == kScenarioComboLab && act.warpHmn && act.warpCpu)
             {
-                comboTrainerSetAnchors(sp.hmnX, sp.hmnY, sp.hmnLr, sp.cpuX, sp.cpuY);
+                comboLabSetAnchors(sp.hmnX, sp.hmnY, sp.hmnLr, sp.cpuX, sp.cpuY);
             }
             coreDrillEnginesRepReset();
             floatPsResetTransient();

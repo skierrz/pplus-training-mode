@@ -4,7 +4,7 @@
 #include <string.h>
 #include <types.h>
 
-#include "extra/combo_trainer_core.h"
+#include "extra/combo_lab_core.h"
 #include "extra/stage_geom_math.h"
 #include "main/cpu/actions.h"
 #include "main/cpu/cpu_settings.h"

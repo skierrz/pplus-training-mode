@@ -770,8 +770,8 @@ FILE_RULES = {
         _fit_rule(lambda l: l.name == "snprintf" and l.arg == 2, 9.0, 180.0, buf=36.0, expand=2),
         _fit_rule(lambda l: l.name != "storage::notice", 9.0, 180.0),
     ],
-    "extra/combo_trainer.cpp": [
-        _fit_rule(lambda l: l.func == "comboTrainerDraw2d", 8.0, 48.0, buf=10.0),
+    "extra/combo_lab.cpp": [
+        _fit_rule(lambda l: l.func == "comboLabDraw2d", 8.0, 48.0, buf=10.0),
     ],
     "extra/input_timing_bar.cpp": [
         _fit_rule(lambda l: l.func == "inputTimingBarDraw2d", 9.0, 260.0, buf=36.0),

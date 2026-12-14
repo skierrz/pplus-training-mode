@@ -854,7 +854,7 @@ namespace extra {
             extraFrameSnapshotReset();
             frameMeterReset();
             diReset();
-            comboTrainerReset();
+            comboLabReset();
             coreDrillEnginesSavestateReset();
             floatPsResetTransient();
             pplusTechReset();
