@@ -604,20 +604,20 @@ def check_fighter_table_parity(errors):
                     f"!= host=({h_ft},{h_kind},{h_pa.strip()},{h_pb.strip()},{h_la},{h_lbl!r})"
                 )
 
-    # 3. character_rng.cpp kKinds[] vs main/extra.h CharacterRngCall & fighter_mechanics_logic.h.
-    rng_cpp = read_text("src/extra/character_rng.cpp")
+    # 3. character_lab.cpp kKinds[] vs main/extra.h CharacterLabCall & fighter_mechanics_logic.h.
+    rng_cpp = read_text("src/extra/character_lab.cpp")
     extra_h = read_text("src/main/extra.h")
     mech_h = read_text("src/extra/fighter_mechanics_logic.h")
     m_ck = re.search(r"static const u8 kKinds\[\]\s*=\s*\{(.*?)\};", rng_cpp, re.S)
-    m_rc = re.search(r"enum CharacterRngCall\s*\{(.*?)\};", extra_h, re.S)
+    m_rc = re.search(r"enum CharacterLabCall\s*\{(.*?)\};", extra_h, re.S)
     ck_items = [s.strip() for s in m_ck.group(1).split(",") if s.strip()] if m_ck else []
-    rc_names = re.findall(r"\b(kRng[A-Za-z0-9_]+)\b", m_rc.group(1)) if m_rc else []
-    if "kRngPeach" in rc_names and "kRngCharizard" in rc_names:
-        rc_tail = rc_names[rc_names.index("kRngPeach"):rc_names.index("kRngCharizard") + 1]
+    rc_names = re.findall(r"\b(kCharLab[A-Za-z0-9_]+)\b", m_rc.group(1)) if m_rc else []
+    if "kCharLabPeach" in rc_names and "kCharLabCharizard" in rc_names:
+        rc_tail = rc_names[rc_names.index("kCharLabPeach"):rc_names.index("kCharLabCharizard") + 1]
     else:
         rc_tail = []
     if len(ck_items) != len(rc_tail) or len(ck_items) != 26:
-        errors.append(f"fighter-parity: character_rng kKinds ({len(ck_items)}) vs CharacterRngCall tail ({len(rc_tail)})")
+        errors.append(f"fighter-parity: character_lab kKinds ({len(ck_items)}) vs CharacterLabCall tail ({len(rc_tail)})")
     else:
         ft_vals = {n: int(v, 16) for n, v in re.findall(r"\b(kFt[A-Za-z0-9_]+)\s*=\s*(0x[0-9A-Fa-f]+)", mech_h)}
         m_lo = re.search(r"kLo\s*=\s*(.*?);", mech_h, re.S)
@@ -627,11 +627,11 @@ def check_fighter_table_parity(errors):
         if mech_fts != rng_fts or len(rng_fts) != 25:
             errors.append(
                 f"fighter-parity: fighterHasMechanicsRow set ({sorted(mech_fts)}) "
-                f"!= character_rng kKinds set ({sorted(rng_fts)})"
+                f"!= character_lab kKinds set ({sorted(rng_fts)})"
             )
         for name in rng_fts:
             if name not in ft_vals:
-                errors.append(f"fighter-parity: unknown ftKind constant {name} in character_rng.cpp")
+                errors.append(f"fighter-parity: unknown ftKind constant {name} in character_lab.cpp")
 
 
 def check_vs_readonly_hooks(errors):
@@ -963,7 +963,7 @@ GUARDRAIL_HINTS = {
     "ppc-stack": "Run `py -3.10 scripts/analyze_ppc_stack.py --top 15` to inspect the offending call chain and reduce stack usage.",
     "pragma-balance": "Pair every #pragma force_active on / #pragma dont_inline on with a matching reset in the same file.",
     "rel24": "Rebuild with `make` so scripts/pack-rel.py --far-calls extra rewrites external calls into 16 B far-call trampolines.",
-    "fighter-parity": "Sync the #ifdef __MWERKS__ shadow table with its host counterpart in fighter_swap / tech_tracker / character_rng.",
+    "fighter-parity": "Sync the #ifdef __MWERKS__ shadow table with its host counterpart in fighter_swap / tech_tracker / character_lab.",
     "vs-readonly-hooks": "Keep mutating training-only slots NULL in kVsReadOnlyHooks (src/extra/module.cpp) so VS and sqReplay stay read-only.",
     "weak-local": "Mark header helper functions `static inline` or hoist static/float constants inside member functions to namespace-scope `static const`.",
     "mem2-ceiling": "Broadway MEM2 ends at 0x93600000 (0x93600000..0x93FFFFFF is Starlet IOP); use game::isRam / game::isRamSpan.",

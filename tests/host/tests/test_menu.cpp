@@ -827,7 +827,7 @@ namespace {
     }
     bool yesNoContextualCall(int call)
     {
-        return call != main::kRngFloatDjcP1;
+        return call != main::kCharLabFloatDjcP1;
     }
 
     bool noRecovery(const cpu::Owner&, const cpu::View&, Fighter*, cpu::Frame&, u32)
@@ -861,7 +861,7 @@ namespace {
         h.frameData = nothing;
         h.advantageMeasured = noAdvantage;
         h.shieldHoldFullMove = noShieldHold;
-        h.characterRng = yesCall;
+        h.characterLab = yesCall;
         h.stageOptions = yesCall;
         h.pplusRecovery = noRecovery;
         h.pplusRecoveryReset = noSlot;
@@ -1173,12 +1173,12 @@ namespace {
     }
     bool peachOnlyRng(int call)
     {
-        return call == main::kRngAny || call == main::kRngPeach;
+        return call == main::kCharLabAny || call == main::kCharLabPeach;
     }
     main::ExtraHooks makeSmashvillePeachHooks()
     {
         main::ExtraHooks h = makeNoHooks();
-        h.characterRng = peachOnlyRng;
+        h.characterLab = peachOnlyRng;
         h.stageOptions = smashvilleStage;
         return h;
     }
@@ -2202,7 +2202,7 @@ TEST(lab_menu, stream1_combo_lab_inline_rows_on_scenarios)
 {
     bootLab();
     main::ExtraHooks noCtxHooks = kNoHooks;
-    noCtxHooks.characterRng = yesNoContextualCall;
+    noCtxHooks.characterLab = yesNoContextualCall;
     main::setExtraHooks(&noCtxHooks);
     const ui::MenuDef& menu = ui::labMenu();
     ui::MenuState st;
@@ -3387,7 +3387,7 @@ TEST(lab_menu, btt_draft1_curated_menu_four_categories_presets_and_isolation)
     hooks.submenuSummary = extra::menuSubmenuSummary;
     hooks.fighterSwapRow = yes;
     hooks.stageOptions = bttYesCall;
-    hooks.characterRng = bttYesCall;
+    hooks.characterLab = bttYesCall;
     main::setExtraHooks(&hooks);
     extra::menuDescAttach();
 
@@ -3569,7 +3569,7 @@ TEST(lab_menu, phase2a_scoped_page_reset_preserves_hidden_inactive_rows)
     hooks.submenuSummary = extra::menuSubmenuSummary;
     hooks.fighterSwapRow = yes;
     hooks.stageOptions = bttYesCall;
-    hooks.characterRng = NULL;
+    hooks.characterLab = NULL;
     main::setExtraHooks(&hooks);
     extra::menuDescAttach();
 

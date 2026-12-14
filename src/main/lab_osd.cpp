@@ -274,7 +274,7 @@ namespace lab {
         {
             {
                 TM_PERF_SCOPE(kCharacterRng);
-                main::extraCharacterRng();
+                main::extraCharacterLab();
             }
             main::extraStageOptionsTick();
         }

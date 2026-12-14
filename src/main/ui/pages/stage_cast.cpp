@@ -105,7 +105,7 @@ namespace pages {
                     name, labels, main::extraStageOptionsChanged, gate)
 #define TM_FROW(field, labels, count, name, gate)                                                              \
     TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(field), count, 0,                                \
-                    name, labels, main::extraCharacterRng, gate)
+                    name, labels, main::extraCharacterLab, gate)
 
     // Non-const so extra/stage_options.cpp can swap row 2 (Platforms) labels
     // and max index to match the active stage.
@@ -169,7 +169,7 @@ namespace pages {
         TM_FUNC("Give Item", lab::labGiveItemPressed),
         TM_CHOICE_P("Item Fuse", stageOptions.labItemFuse, kLabItemFuse, main::kLabItemFuseCount,
                     main::kLabItemFuseNormal, NULL),
-        TM_TOGGLE("Start Holding Item", fighterKits.startHoldingItem, 0, main::extraCharacterRng),
+        TM_TOGGLE("Start Holding Item", fighterKits.startHoldingItem, 0, main::extraCharacterLab),
         TM_FUNC("Clear Items", lab::labClearItemsPressed)
     };
     TM_STATIC_ASSERT(TM_COUNT(kRows) + TM_COUNT(kLabItemRows) == kStageCastRowCount, stage_cast_row_count);

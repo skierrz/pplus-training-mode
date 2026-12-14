@@ -1,14 +1,12 @@
-// Character RNG (character_rng.h): Peach's forward-smash weapon, her
-// down-special pull and the turnip's face, for every Peach in the match,
-// Luigi's side-special misfire, for every Luigi, and Game & Watch's Judge
-// number, for every Game & Watch.
-// Game state: her smash flags; the pull odds in her fighter data and the
-// turnip's draw weights in the loaded item file (both put back at detach);
-// Luigi's misfire count; G&W's two Judge history ints.
+// Character Lab dispatcher (character_lab.h): Peach's forward-smash weapon,
+// her down-special pull and turnip face for every Peach in the match, plus
+// dispatch into fighter_mechanics, fighter_kits (incl. Luigi/G&W), and olimar_lab.
+// Game state: Peach's smash flags, pull odds in her fighter data, and the
+// turnip's draw weights in the loaded item file (restored on swap/detach).
 // Read from game memory with a Peach in the match (ft_peach, FitPeach.pac,
 // the item file); scripts/rng_tests.py measures what is marked "measured".
 // Long form: docs/internals-extra.md, "Character RNG: Peach".
-#include "extra/character_rng.h"
+#include "extra/character_lab.h"
 
 #include <ft/ft_common_data_accesser.h>
 #include <ft/ft_entry_manager.h>
@@ -61,24 +59,9 @@
 //    face's damage (Brawl: 30). Only the chosen face's weight is left
 //    (measured: that face from the pull's first frame). The item files stay
 //    loaded from boot (put back at detach: measured after leaving Training).
-//  - Judge (status 0x113, ft_gamewatch.rel 0x11AE0 in the running module): the
-//    number played is LA-Basic[67] (0-8 for 1-9) when the status starts; the
-//    start draws the next one avoiding int 67 and int 68 into 67 and copies the
-//    active number into int 68, which ft_gamewatch.rel 0x0B9D0 -> 0x1AB3C reads
-//    on frame 15 to set wnGameWatchPanel's visible sign digit. Outside 0x113,
-//    int 68 is set to choice % 9 so 0x11AE0 never sees 67 == 68; during 0x113,
-//    int 68 is left untouched so the visible sign matches the hitbox, while
-//    int 67 stays choice - 1 for P+'s 1-dot/2-dot parity indicator.
-//  - Misfire (FitLuigi.pac, action 0x118's entry): a misfire unless instance
-//    int 91 is below 7 or flag 113 (the misfire stored, set while charging)
-//    is on. A side special that does not misfire adds 1 to int 91 while it is
-//    below 7; a misfire, and every frame of his Wait subaction while int 53
-//    is 0, set it to a random 0 to 7 (and the misfire's damage, int 92, to
-//    27). Always and Never move the counter across 7; Default leaves it alone.
 namespace tm {
 namespace extra {
     enum {
-        kStatusJudge = game::kStatusSpecialS,
         kStatusPull = game::kStatusSpecialLw,
         // The script's weapon flags, as its commands name them.
         kFlagGolfClub = 0x20000068,
@@ -105,14 +88,7 @@ namespace extra {
         kArgScalar = 1,
         kArgVariable = 5,
         kScalarOne = 60000,
-        kFaces = 8,
-        // Game & Watch's Judge history: the next number, the one before.
-        kJudgeNext = 0x10000043,
-        kJudgeBefore = 0x10000044,
-        // Luigi's misfire count, and the count from which side special
-        // misfires.
-        kMisfireCount = 0x1000005B,
-        kMisfireAt = 7
+        kFaces = 8
     };
 
     // The draw's weights in P+'s file (scalars, x kScalarOne), /58: Smile,
@@ -176,15 +152,15 @@ namespace extra {
 
     static bool matchesQuery(int call, int kind, bool hasPartner)
     {
-        if (call == main::kRngAny)
+        if (call == main::kCharLabAny)
         {
             return fighterHasMechanicsRow(kind) || (kind == kFtPopo && hasPartner) || startItemFighterSupported(kind);
         }
-        if (call == main::kRngIceClimbers)
+        if (call == main::kCharLabIceClimbers)
         {
             return kind == kFtPopo && hasPartner;
         }
-        if (call == main::kRngStartItem)
+        if (call == main::kCharLabStartItem)
         {
             return startItemFighterSupported(kind);
         }
@@ -193,7 +169,7 @@ namespace extra {
             kFtIvysaur, kFtRob, kFtLucas, kFtSquirtle, kFtSheik, kFtDedede, kFtSnake, kFtGanondorf, 0xFF, kFtOlimar,
             kFtBowser, kFtWarioMan, kFtZss, kFtIke, kFtKnuckles, kFtMetaKnight, kFtPit, kFtCharizard
         };
-        int idx = call - main::kRngPeach;
+        int idx = call - main::kCharLabPeach;
         return idx >= 0 && idx < static_cast<int>(sizeof(kKinds)) && kind == static_cast<int>(kKinds[idx]);
     }
 
@@ -448,7 +424,7 @@ namespace extra {
 
     static bool s_attached = false;
 
-    void characterRngAttach()
+    void characterLabAttach()
     {
         s_attached = true;
         clearOddsCache();
@@ -477,7 +453,7 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
-    void characterRngPrepareSwap()
+    void characterLabPrepareSwap()
     {
         fighterKitsPrepareSwap();
         fighterMechanicsPrepareSwap();
@@ -485,7 +461,7 @@ namespace extra {
         s_smashWas = main::kSmashDefault;
     }
 
-    void characterRngDetach()
+    void characterLabDetach()
     {
         s_attached = false;
         fighterKitsDetach();
@@ -504,17 +480,17 @@ namespace extra {
         s_draw = NULL;
     }
 
-    bool characterRng(int call)
+    bool characterLab(int call)
     {
         if (!s_attached)
         {
             return false;
         }
-        if (call == main::kRngApply && fighterSwapBusy())
+        if (call == main::kCharLabApply && fighterSwapBusy())
         {
             return false;
         }
-        if (call == main::kRngApply)
+        if (call == main::kCharLabApply)
         {
             syncOddsCache();
             fighterMechanicsSync();
@@ -543,7 +519,7 @@ namespace extra {
             {
                 continue;
             }
-            if (call == main::kRngOlimarP1)
+            if (call == main::kCharLabOlimarP1)
             {
                 if (!refs[i].cpu && kind == kFtOlimar)
                 {
@@ -551,7 +527,7 @@ namespace extra {
                 }
                 continue;
             }
-            if (call == main::kRngFloatDjcP1)
+            if (call == main::kCharLabFloatDjcP1)
             {
                 if (!refs[i].cpu
                     && (kind == kFtPeach || kind == kFtMewtwo || kind == kFtGanondorf
@@ -561,7 +537,7 @@ namespace extra {
                 }
                 continue;
             }
-            if (call != main::kRngApply && matchesQuery(call, kind, hasPartnerInstance(refs[i])))
+            if (call != main::kCharLabApply && matchesQuery(call, kind, hasPartnerInstance(refs[i])))
             {
                 matched = true;
             }
@@ -574,7 +550,7 @@ namespace extra {
                 olimar = true;
             }
             const soModuleEnumeration* m = game::fighterModules(refs[i].fighter);
-            if (call != main::kRngApply || m == NULL || !game::isRam(m->m_workManageModule))
+            if (call != main::kCharLabApply || m == NULL || !game::isRam(m->m_workManageModule))
             {
                 continue;
             }
@@ -589,7 +565,7 @@ namespace extra {
             fighterMechanicsApplyFighter(refs[i].fighter, m, kind, status, refs[i].playerNo, refs[i].cpu);
             fighterKitsApplyFighter(refs[i], m, kind, status);
         }
-        if (call == main::kRngApply)
+        if (call == main::kCharLabApply)
         {
             if (!olimar)
             {

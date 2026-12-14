@@ -34,7 +34,7 @@
 // gfCamera::setGX (0x80018DE4) calls it at 0x80018EA4.
 801f51dc:GXLoadPosMtxImm
 
-// The Character RNG page (src/extra/character_rng.cpp): from the same
+// The Character RNG page (src/extra/character_lab.cpp): from the same
 // symbol map (sora_melee .text and .bss offsets).
 27,1,00145478:getData__20ftCommonDataAccesserCF6ftKind
 27,6,0000320C:g_ftCommonDataAccesser

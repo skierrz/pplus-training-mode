@@ -218,7 +218,7 @@ namespace main {
     bool extraLoaded() { return s_hooks != NULL; }
     bool extraHasSettingsModal() { return s_hooks != NULL && s_hooks->settingsModal != NULL; }
 
-    static bool rngCall(int call) { return callBoolInt(offsetof(ExtraHooks, characterRng), call); }
+    static bool rngCall(int call) { return callBoolInt(offsetof(ExtraHooks, characterLab), call); }
     static bool stageCall(int call) { return callBoolInt(offsetof(ExtraHooks, stageOptions), call); }
 
     static void callInt(u32 off, int arg)
@@ -252,36 +252,36 @@ namespace main {
 #pragma dont_inline reset
 #endif
 
-    void extraCharacterRng() { rngCall(kRngApply); }
-    bool extraPeachRows() { return rngCall(kRngPeach); }
-    bool extraGameWatchRows() { return rngCall(kRngGameWatch); }
-    bool extraLuigiRows() { return rngCall(kRngLuigi); }
-    bool extraSamusRows() { return rngCall(kRngSamus); }
-    bool extraMewtwoRows() { return rngCall(kRngMewtwo); }
-    bool extraLucarioRows() { return rngCall(kRngLucario); }
-    bool extraWarioRows() { return rngCall(kRngWario); }
-    bool extraDonkeyKongRows() { return rngCall(kRngDonkeyKong); }
-    bool extraIvysaurRows() { return rngCall(kRngIvysaur); }
-    bool extraRobRows() { return rngCall(kRngRob); }
-    bool extraLucasRows() { return rngCall(kRngLucas); }
-    bool extraSquirtleRows() { return rngCall(kRngSquirtle); }
-    bool extraSheikRows() { return rngCall(kRngSheik); }
-    bool extraDededeRows() { return rngCall(kRngDedede); }
-    bool extraSnakeRows() { return rngCall(kRngSnake); }
-    bool extraGanondorfRows() { return rngCall(kRngGanondorf); }
-    bool extraIceClimbersRows() { return rngCall(kRngIceClimbers); }
-    bool extraOlimarRows() { return rngCall(kRngOlimar); }
-    bool extraOlimarP1() { return rngCall(kRngOlimarP1); }
-    bool extraFloatDjcP1() { return rngCall(kRngFloatDjcP1); }
-    bool extraBowserRows() { return rngCall(kRngBowser); }
-    bool extraWarioManRows() { return rngCall(kRngWarioMan); }
-    bool extraZssRows() { return rngCall(kRngZss); }
-    bool extraIkeRows() { return rngCall(kRngIke); }
-    bool extraKnucklesRows() { return rngCall(kRngKnuckles); }
-    bool extraMetaKnightRows() { return rngCall(kRngMetaKnight); }
-    bool extraPitRows() { return rngCall(kRngPit); }
-    bool extraCharizardRows() { return rngCall(kRngCharizard); }
-    bool extraStartItemRows() { return rngCall(kRngStartItem); }
+    void extraCharacterLab() { rngCall(kCharLabApply); }
+    bool extraPeachRows() { return rngCall(kCharLabPeach); }
+    bool extraGameWatchRows() { return rngCall(kCharLabGameWatch); }
+    bool extraLuigiRows() { return rngCall(kCharLabLuigi); }
+    bool extraSamusRows() { return rngCall(kCharLabSamus); }
+    bool extraMewtwoRows() { return rngCall(kCharLabMewtwo); }
+    bool extraLucarioRows() { return rngCall(kCharLabLucario); }
+    bool extraWarioRows() { return rngCall(kCharLabWario); }
+    bool extraDonkeyKongRows() { return rngCall(kCharLabDonkeyKong); }
+    bool extraIvysaurRows() { return rngCall(kCharLabIvysaur); }
+    bool extraRobRows() { return rngCall(kCharLabRob); }
+    bool extraLucasRows() { return rngCall(kCharLabLucas); }
+    bool extraSquirtleRows() { return rngCall(kCharLabSquirtle); }
+    bool extraSheikRows() { return rngCall(kCharLabSheik); }
+    bool extraDededeRows() { return rngCall(kCharLabDedede); }
+    bool extraSnakeRows() { return rngCall(kCharLabSnake); }
+    bool extraGanondorfRows() { return rngCall(kCharLabGanondorf); }
+    bool extraIceClimbersRows() { return rngCall(kCharLabIceClimbers); }
+    bool extraOlimarRows() { return rngCall(kCharLabOlimar); }
+    bool extraOlimarP1() { return rngCall(kCharLabOlimarP1); }
+    bool extraFloatDjcP1() { return rngCall(kCharLabFloatDjcP1); }
+    bool extraBowserRows() { return rngCall(kCharLabBowser); }
+    bool extraWarioManRows() { return rngCall(kCharLabWarioMan); }
+    bool extraZssRows() { return rngCall(kCharLabZss); }
+    bool extraIkeRows() { return rngCall(kCharLabIke); }
+    bool extraKnucklesRows() { return rngCall(kCharLabKnuckles); }
+    bool extraMetaKnightRows() { return rngCall(kCharLabMetaKnight); }
+    bool extraPitRows() { return rngCall(kCharLabPit); }
+    bool extraCharizardRows() { return rngCall(kCharLabCharizard); }
+    bool extraStartItemRows() { return rngCall(kCharLabStartItem); }
     void extraOlimarAction(u32 action, u32 dpadHeld, u32 dpadPressed)
     {
         if (s_hooks != NULL && s_hooks->olimarAction != NULL)
@@ -299,7 +299,7 @@ namespace main {
         return s_hooks->submenuSummary(targetPageId, buf, cap);
     }
 #pragma force_active reset
-    bool extraCharacterRngPage() { return rngCall(kRngAny); }
+    bool extraCharacterLabPage() { return rngCall(kCharLabAny); }
 
     void extraStageOptionsTick() { stageCall(kStageTick); }
     void extraStageOptionsChanged() { stageCall(kStageChanged); }

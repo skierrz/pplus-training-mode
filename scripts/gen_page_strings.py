@@ -1037,14 +1037,14 @@ def _emit_stage_cast(
     while cast_start < main_count and not (
         rows[cast_start].kind == "kKindChoice"
         and rows[cast_start].flags == "kFlagHideWhenDisabled"
-        and rows[cast_start].on_change == "main::extraCharacterRng"
+        and rows[cast_start].on_change == "main::extraCharacterLab"
     ):
         cast_start += 1
     cast_end = cast_start
     while cast_end < main_count and (
         rows[cast_end].kind == "kKindChoice"
         and rows[cast_end].flags == "kFlagHideWhenDisabled"
-        and rows[cast_end].on_change == "main::extraCharacterRng"
+        and rows[cast_end].on_change == "main::extraCharacterLab"
         and rows[cast_end].default == "0"
     ):
         cast_end += 1
@@ -1135,7 +1135,7 @@ def _emit_stage_cast(
         "            o.max = static_cast<s16>(sp.count - 1);",
         "            o.name = nm;",
         "            o.data = pageStr(kCastLblOffs[sp.labelIdx]);",
-        "            o.onChange = main::extraCharacterRng;",
+        "            o.onChange = main::extraCharacterLab;",
         "            o.enabled = kCastGates[sp.gateIdx];",
         "            if (pageStringsReady()) { while (*nm++ != '\\0') {} }",
         "        }",

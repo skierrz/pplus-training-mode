@@ -72,7 +72,7 @@
 #include "main/record/hud.h"
 #endif
 #if TM_E2_HAS_CHAR_LAB
-#include "extra/character_rng.h"
+#include "extra/character_lab.h"
 #include "extra/fighter_kits.h"
 #include "extra/fighter_mechanics.h"
 #include "extra/item_spawn.h"
@@ -480,7 +480,7 @@ namespace extra2 {
 #endif
             autoFadeResetRuntime();
 #if TM_E2_HAS_CHAR_LAB
-            characterRngPrepareSwap();
+            characterLabPrepareSwap();
             labItemPrepareSwap();
 #endif
             inputTimingBarReset();
@@ -793,7 +793,7 @@ namespace extra2 {
         NULL,
 #endif
 #if TM_E2_HAS_CHAR_LAB
-        characterRng,
+        characterLab,
 #else
         NULL,
 #endif
@@ -869,7 +869,7 @@ namespace extra2 {
 #endif
         stageOptionsAttach();
 #if TM_E2_HAS_CHAR_LAB
-        characterRngAttach();
+        characterLabAttach();
         labItemAttach();
 #endif
         movementFxAttach();
@@ -942,7 +942,7 @@ namespace extra2 {
 #endif
 #if TM_E2_HAS_CHAR_LAB
         labItemDetach();
-        characterRngDetach();
+        characterLabDetach();
 #endif
         stageOptionsDetach();
         comboTrainerDetach();

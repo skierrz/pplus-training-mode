@@ -1,8 +1,9 @@
-// Character RNG swap safety (src/extra/character_rng.cpp): cached Peach odds
+// Character RNG swap safety (src/extra/character_lab.cpp): cached Peach odds
 // pointer is tied to live g_ftCommonDataAccesser data, never written after
 // FitPeach.pac unloads, and re-found when Peach swaps back in.
 #define TM_MODULE_EXTRA 1
-#include "extra/character_rng.cpp"
+#include "extra/fighter_kits_core.h"
+#include "extra/character_lab.cpp"
 
 #include "host/fakes.h"
 #include "host/mem.h"
@@ -91,7 +92,7 @@ namespace {
         main::loadSettings(host::fakes::block());
         main::settings().characterRng.peachTurnip = main::kTurnipStitchFace;
         main::settings().characterRng.peachSmash = main::kSmashFryingPan;
-        extra::characterRngAttach();
+        extra::characterLabAttach();
         // Host heapUsage leaves heap.start/end at 0; skip ItmCommonParam scan.
         extra::s_drawTried = true;
     }
@@ -106,7 +107,7 @@ namespace extra {
 }
 }
 
-TEST(character_rng, swap_out_peach_never_writes_freed_odds_on_detach)
+TEST(character_lab, swap_out_peach_never_writes_freed_odds_on_detach)
 {
     setupRngWorld();
     PeachDataBlock* peachPac1 = makePeachData(80);
@@ -114,7 +115,7 @@ TEST(character_rng, swap_out_peach_never_writes_freed_odds_on_detach)
     addEntry(0, 0, 0x10000, Fighter_Peach, 80);
     addEntry(1, 1, 0x20001, Fighter_Fox, 0);
 
-    CHECK(extra::characterRng(main::kRngApply));
+    CHECK(extra::characterLab(main::kCharLabApply));
     CHECK_EQ(-1, peachPac1->odds);
 
     // Swap Peach out: ftDataProvider::remove zeroes getData(Fighter_Peach),
@@ -125,17 +126,17 @@ TEST(character_rng, swap_out_peach_never_writes_freed_odds_on_detach)
     addEntry(0, 0, 0x30000, Fighter_Mario, 0);
 
     // Case A: detach immediately without another characterRng frame.
-    extra::characterRngDetach();
+    extra::characterLabDetach();
     CHECK_EQ(0x11010A00, peachPac1->odds);
 }
 
-TEST(character_rng, swap_back_to_peach_re_finds_new_and_same_address)
+TEST(character_lab, swap_back_to_peach_re_finds_new_and_same_address)
 {
     setupRngWorld();
     PeachDataBlock* peachPac1 = makePeachData(80);
     g_ftCommonDataAccesser.setData(Fighter_Peach, peachPac1->header);
     addEntry(0, 0, 0x10000, Fighter_Peach, 80);
-    CHECK(extra::characterRng(main::kRngApply));
+    CHECK(extra::characterLab(main::kCharLabApply));
     CHECK_EQ(-1, peachPac1->odds);
 
     // Swap Peach out -> Mario occupies old address.
@@ -143,7 +144,7 @@ TEST(character_rng, swap_back_to_peach_re_finds_new_and_same_address)
     g_ftCommonDataAccesser.setData(Fighter_Peach, NULL);
     peachPac1->odds = 0x11010A00;
     addEntry(0, 0, 0x20000, Fighter_Mario, 0);
-    CHECK(!extra::characterRng(main::kRngApply));
+    CHECK(!extra::characterLab(main::kCharLabApply));
     CHECK_EQ(0x11010A00, peachPac1->odds);
 
     // Swap back to Peach at a DIFFERENT address (peachPac2): must re-find
@@ -152,41 +153,41 @@ TEST(character_rng, swap_back_to_peach_re_finds_new_and_same_address)
     g_ftEntryManager->setSlot(0, NULL);
     g_ftCommonDataAccesser.setData(Fighter_Peach, peachPac2->header);
     addEntry(0, 0, 0x30000, Fighter_Peach, 80);
-    CHECK(extra::characterRng(main::kRngApply));
+    CHECK(extra::characterLab(main::kCharLabApply));
     CHECK_EQ(-1, peachPac2->odds);
     CHECK_EQ(0x11010A00, peachPac1->odds);
 
     // Detach while Peach #2 is still resident: restores peachPac2 only.
-    extra::characterRngDetach();
+    extra::characterLabDetach();
     CHECK_EQ(80, peachPac2->odds);
     CHECK_EQ(0x11010A00, peachPac1->odds);
 }
 
-TEST(character_rng, swap_back_at_same_address_re_finds_and_applies)
+TEST(character_lab, swap_back_at_same_address_re_finds_and_applies)
 {
     setupRngWorld();
     PeachDataBlock* peachPac = makePeachData(80);
     g_ftCommonDataAccesser.setData(Fighter_Peach, peachPac->header);
     addEntry(0, 0, 0x10000, Fighter_Peach, 80);
-    CHECK(extra::characterRng(main::kRngApply));
+    CHECK(extra::characterLab(main::kCharLabApply));
     CHECK_EQ(-1, peachPac->odds);
 
     // Unload Peach -> Mario frame -> reload Peach at the exact same address.
     g_ftEntryManager->setSlot(0, NULL);
     g_ftCommonDataAccesser.setData(Fighter_Peach, NULL);
-    CHECK(!extra::characterRng(main::kRngApply));
+    CHECK(!extra::characterLab(main::kCharLabApply));
 
     peachPac->odds = 80;
     g_ftCommonDataAccesser.setData(Fighter_Peach, peachPac->header);
     addEntry(0, 0, 0x20000, Fighter_Peach, 80);
-    CHECK(extra::characterRng(main::kRngApply));
+    CHECK(extra::characterLab(main::kCharLabApply));
     CHECK_EQ(-1, peachPac->odds);
 
-    extra::characterRngDetach();
+    extra::characterLabDetach();
     CHECK_EQ(80, peachPac->odds);
 }
 
-TEST(character_rng, mid_swap_busy_skips_apply_and_resumes_after_swap)
+TEST(character_lab, mid_swap_busy_skips_apply_and_resumes_after_swap)
 {
     setupRngWorld();
     main::settings().fighterMechanics.dededeWaddle = main::kWaddleGordo;
@@ -199,7 +200,7 @@ TEST(character_rng, mid_swap_busy_skips_apply_and_resumes_after_swap)
     addEntry(1, 1, 0x20001, extra::kFtDedede, 0);
 
     // Baseline apply patches both Peach and Dedede tables.
-    CHECK(extra::characterRng(main::kRngApply));
+    CHECK(extra::characterLab(main::kCharLabApply));
     CHECK_EQ(-1, peachPac->odds);
     CHECK_NEAR(0.0f, dededePac->table[6], 0.001f);
     CHECK_NEAR(0.0f, dededePac->table[7], 0.001f);
@@ -208,7 +209,7 @@ TEST(character_rng, mid_swap_busy_skips_apply_and_resumes_after_swap)
 
     // Pre-swap cleanup restores both tables, then fighterSwapBusy() stays true
     // while stLoaderPlayer transitions out the old fighters.
-    extra::characterRngPrepareSwap();
+    extra::characterLabPrepareSwap();
     CHECK_EQ(80, peachPac->odds);
     CHECK_NEAR(35.0f, dededePac->table[6], 0.001f);
     CHECK_NEAR(10.0f, dededePac->table[7], 0.001f);
@@ -216,8 +217,8 @@ TEST(character_rng, mid_swap_busy_skips_apply_and_resumes_after_swap)
     CHECK_NEAR(0.0f, dededePac->table[9], 0.001f);
 
     s_fakeSwapBusy = true;
-    CHECK(!extra::characterRng(main::kRngApply));
-    CHECK(!extra::characterRng(main::kRngApply));
+    CHECK(!extra::characterLab(main::kCharLabApply));
+    CHECK(!extra::characterLab(main::kCharLabApply));
     CHECK_EQ(80, peachPac->odds);
     CHECK_NEAR(35.0f, dededePac->table[6], 0.001f);
     CHECK_NEAR(10.0f, dededePac->table[7], 0.001f);
@@ -225,20 +226,20 @@ TEST(character_rng, mid_swap_busy_skips_apply_and_resumes_after_swap)
     CHECK_NEAR(0.0f, dededePac->table[9], 0.001f);
 
     // Menu visibility queries still work while swap is in flight.
-    CHECK(extra::characterRng(main::kRngPeach));
-    CHECK(extra::characterRng(main::kRngDedede));
-    CHECK(extra::characterRng(main::kRngAny));
+    CHECK(extra::characterLab(main::kCharLabPeach));
+    CHECK(extra::characterLab(main::kCharLabDedede));
+    CHECK(extra::characterLab(main::kCharLabAny));
 
-    // Once swap settles, kRngApply resumes patching both tables cleanly.
+    // Once swap settles, kCharLabApply resumes patching both tables cleanly.
     s_fakeSwapBusy = false;
-    CHECK(extra::characterRng(main::kRngApply));
+    CHECK(extra::characterLab(main::kCharLabApply));
     CHECK_EQ(-1, peachPac->odds);
     CHECK_NEAR(0.0f, dededePac->table[6], 0.001f);
     CHECK_NEAR(0.0f, dededePac->table[7], 0.001f);
     CHECK_NEAR(100.0f, dededePac->table[8], 0.001f);
     CHECK_NEAR(0.0f, dededePac->table[9], 0.001f);
 
-    extra::characterRngDetach();
+    extra::characterLabDetach();
     CHECK_EQ(80, peachPac->odds);
     CHECK_NEAR(35.0f, dededePac->table[6], 0.001f);
     CHECK_NEAR(10.0f, dededePac->table[7], 0.001f);
@@ -246,7 +247,7 @@ TEST(character_rng, mid_swap_busy_skips_apply_and_resumes_after_swap)
     CHECK_NEAR(0.0f, dededePac->table[9], 0.001f);
 }
 
-TEST(character_rng, gnw_judge_preserves_visible_digit_during_status_0x113)
+TEST(character_lab, gnw_judge_preserves_visible_digit_during_status_0x113)
 {
     setupRngWorld();
     main::settings().characterRng.peachTurnip = main::kTurnipDefault;
@@ -259,13 +260,13 @@ TEST(character_rng, gnw_judge_preserves_visible_digit_during_status_0x113)
 
     // Default leaves LA-Basic[67] and LA-Basic[68] untouched in idle and Judge.
     main::settings().characterRng.gnwHammer = main::kHammerDefault;
-    work->setInt(2, extra::kJudgeNext);
-    work->setInt(5, extra::kJudgeBefore);
+    work->setInt(2, extra::kKitVarGnwJudgeNext);
+    work->setInt(5, extra::kKitVarGnwJudgeBefore);
     ff.status = 0;
     st->m_statusKind = 0;
-    extra::characterRng(main::kRngApply);
-    CHECK_EQ(2, work->getInt(extra::kJudgeNext));
-    CHECK_EQ(5, work->getInt(extra::kJudgeBefore));
+    extra::characterLab(main::kCharLabApply);
+    CHECK_EQ(2, work->getInt(extra::kKitVarGnwJudgeNext));
+    CHECK_EQ(5, work->getInt(extra::kKitVarGnwJudgeBefore));
 
     // For every forced Judge 1..9:
     // - Outside status 0x113: sets kJudgeNext = choice - 1 and kJudgeBefore = choice % 9 (distinct).
@@ -277,20 +278,20 @@ TEST(character_rng, gnw_judge_preserves_visible_digit_during_status_0x113)
         main::settings().characterRng.gnwHammer = static_cast<u8>(choice);
         ff.status = 0;
         st->m_statusKind = 0;
-        extra::characterRng(main::kRngApply);
-        CHECK_EQ(choice - 1, work->getInt(extra::kJudgeNext));
-        CHECK_EQ(choice % 9, work->getInt(extra::kJudgeBefore));
-        CHECK(work->getInt(extra::kJudgeNext) != work->getInt(extra::kJudgeBefore));
+        extra::characterLab(main::kCharLabApply);
+        CHECK_EQ(choice - 1, work->getInt(extra::kKitVarGnwJudgeNext));
+        CHECK_EQ(choice % 9, work->getInt(extra::kKitVarGnwJudgeBefore));
+        CHECK(work->getInt(extra::kKitVarGnwJudgeNext) != work->getInt(extra::kKitVarGnwJudgeBefore));
 
         // Simulate ft_gamewatch 0x11AE0 entering status 0x113: active number copied to kJudgeBefore,
         // random next placed in kJudgeNext.
-        ff.status = extra::kStatusJudge;
-        st->m_statusKind = extra::kStatusJudge;
-        work->setInt((choice + 3) % 9, extra::kJudgeNext);
-        work->setInt(choice - 1, extra::kJudgeBefore);
-        extra::characterRng(main::kRngApply);
-        CHECK_EQ(choice - 1, work->getInt(extra::kJudgeNext));
-        CHECK_EQ(choice - 1, work->getInt(extra::kJudgeBefore));
+        ff.status = game::kStatusSpecialS;
+        st->m_statusKind = game::kStatusSpecialS;
+        work->setInt((choice + 3) % 9, extra::kKitVarGnwJudgeNext);
+        work->setInt(choice - 1, extra::kKitVarGnwJudgeBefore);
+        extra::characterLab(main::kCharLabApply);
+        CHECK_EQ(choice - 1, work->getInt(extra::kKitVarGnwJudgeNext));
+        CHECK_EQ(choice - 1, work->getInt(extra::kKitVarGnwJudgeBefore));
     }
 }
 
@@ -301,7 +302,7 @@ namespace {
     }
 }
 
-TEST(character_rng, solo_standby_ignores_parked_cpu_fighter)
+TEST(character_lab, solo_standby_ignores_parked_cpu_fighter)
 {
     setupRngWorld();
     PeachDataBlock* peachPac = makePeachData(80);
@@ -315,24 +316,24 @@ TEST(character_rng, solo_standby_ignores_parked_cpu_fighter)
     hooks.drillHook = fakeStandbyDrillHook;
     CHECK(main::setExtraHooks(&hooks));
 
-    CHECK(!extra::characterRng(main::kRngPeach));
-    CHECK(!extra::characterRng(main::kRngAny));
-    CHECK(!extra::characterRng(main::kRngApply));
+    CHECK(!extra::characterLab(main::kCharLabPeach));
+    CHECK(!extra::characterLab(main::kCharLabAny));
+    CHECK(!extra::characterLab(main::kCharLabApply));
     CHECK_EQ(80, peachPac->odds);
 
     main::setExtraHooks(NULL);
-    CHECK(extra::characterRng(main::kRngPeach));
-    CHECK(extra::characterRng(main::kRngAny));
-    CHECK(extra::characterRng(main::kRngApply));
+    CHECK(extra::characterLab(main::kCharLabPeach));
+    CHECK(extra::characterLab(main::kCharLabAny));
+    CHECK(extra::characterLab(main::kCharLabApply));
     CHECK_EQ(-1, peachPac->odds);
-    extra::characterRngDetach();
+    extra::characterLabDetach();
 }
 
-TEST(character_rng, unattached_apply_never_mutates_persistent_peach_tables)
+TEST(character_lab, unattached_apply_never_mutates_persistent_peach_tables)
 {
     setupRngWorld();
-    // Simulate read-only VS / sqReplay where characterRngAttach() is never active.
-    extra::characterRngDetach();
+    // Simulate read-only VS / sqReplay where characterLabAttach() is never active.
+    extra::characterLabDetach();
 
     PeachDataBlock* peachPac = makePeachData(80);
     g_ftCommonDataAccesser.setData(Fighter_Peach, peachPac->header);
@@ -340,11 +341,11 @@ TEST(character_rng, unattached_apply_never_mutates_persistent_peach_tables)
     addEntry(1, 1, 0x20001, Fighter_Fox, 0);
 
     main::settings().characterRng.peachTurnip = main::kTurnipStitchFace;
-    CHECK(!extra::characterRng(main::kRngApply));
+    CHECK(!extra::characterLab(main::kCharLabApply));
     CHECK_EQ(80, peachPac->odds);
 }
 
-TEST(character_rng, multi_cpu_4p_applies_across_all_human_and_cpu_fighters)
+TEST(character_lab, multi_cpu_4p_applies_across_all_human_and_cpu_fighters)
 {
     setupRngWorld();
     PeachDataBlock* peachPac = makePeachData(80);
@@ -362,36 +363,36 @@ TEST(character_rng, multi_cpu_4p_applies_across_all_human_and_cpu_fighters)
     soWorkManageModule* wC1 = cpu1Peach->m_instances[0].m_fighter->m_moduleAccesser->m_enumerationStart->m_workManageModule;
     soWorkManageModule* wC2 = cpu2Gnw->m_instances[0].m_fighter->m_moduleAccesser->m_enumerationStart->m_workManageModule;
     soWorkManageModule* wC3 = cpu3Luigi->m_instances[0].m_fighter->m_moduleAccesser->m_enumerationStart->m_workManageModule;
-    wC3->setInt(0, extra::kMisfireCount);
+    wC3->setInt(0, extra::kKitVarLuigiMisfireCount);
 
     main::settings().characterRng.peachTurnip = main::kTurnipStitchFace;
     main::settings().characterRng.peachSmash = main::kSmashFryingPan;
     main::settings().characterRng.gnwHammer = 9;
     main::settings().characterRng.luigiMisfire = main::kMisfireAlways;
 
-    CHECK(extra::characterRng(main::kRngPeach));
-    CHECK(extra::characterRng(main::kRngGameWatch));
-    CHECK(extra::characterRng(main::kRngLuigi));
-    CHECK(extra::characterRng(main::kRngAny));
-    CHECK(extra::characterRng(main::kRngApply));
+    CHECK(extra::characterLab(main::kCharLabPeach));
+    CHECK(extra::characterLab(main::kCharLabGameWatch));
+    CHECK(extra::characterLab(main::kCharLabLuigi));
+    CHECK(extra::characterLab(main::kCharLabAny));
+    CHECK(extra::characterLab(main::kCharLabApply));
 
     CHECK_EQ(-1, peachPac->odds);
     CHECK(wP1->isFlag(extra::kFlagGolfClub));
     CHECK(!wP1->isFlag(extra::kFlagFryingPan));
     CHECK(wC1->isFlag(extra::kFlagGolfClub));
     CHECK(!wC1->isFlag(extra::kFlagFryingPan));
-    CHECK_EQ(8, wC2->getInt(extra::kJudgeNext));
-    CHECK_EQ(0, wC2->getInt(extra::kJudgeBefore));
-    CHECK_EQ(static_cast<int>(extra::kMisfireAt), wC3->getInt(extra::kMisfireCount));
+    CHECK_EQ(8, wC2->getInt(extra::kKitVarGnwJudgeNext));
+    CHECK_EQ(0, wC2->getInt(extra::kKitVarGnwJudgeBefore));
+    CHECK_EQ(static_cast<int>(7), wC3->getInt(extra::kKitVarLuigiMisfireCount));
 
     // Switch Luigi to Never Misfire and G&W to Judge 5; verify all 3 CPUs update.
     main::settings().characterRng.gnwHammer = 5;
     main::settings().characterRng.luigiMisfire = main::kMisfireNever;
-    CHECK(extra::characterRng(main::kRngApply));
-    CHECK_EQ(4, wC2->getInt(extra::kJudgeNext));
-    CHECK_EQ(5, wC2->getInt(extra::kJudgeBefore));
-    CHECK_EQ(static_cast<int>(extra::kMisfireAt - 1), wC3->getInt(extra::kMisfireCount));
+    CHECK(extra::characterLab(main::kCharLabApply));
+    CHECK_EQ(4, wC2->getInt(extra::kKitVarGnwJudgeNext));
+    CHECK_EQ(5, wC2->getInt(extra::kKitVarGnwJudgeBefore));
+    CHECK_EQ(static_cast<int>(7 - 1), wC3->getInt(extra::kKitVarLuigiMisfireCount));
 
-    extra::characterRngDetach();
+    extra::characterLabDetach();
     CHECK_EQ(80, peachPac->odds);
 }

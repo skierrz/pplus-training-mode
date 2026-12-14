@@ -44,7 +44,7 @@ Concept adapted from fudgepop01's SuperTraining / FudgeMenu (with permission) an
 
 ## Character RNG, Fighter Mechanics, and Olimar Lab Kit
 
-- **Character RNG (`src/extra/character_rng.cpp`):**
+- **Character RNG (`src/extra/character_lab.cpp`):**
   - **Peach:** Forces Forward Smash predecessor status flags `104`..`106`, overrides down-special param `24001` (`-1` turnip, `1` Mr. Saturn, `80` default restored on detach), and overrides `ItmPeachDaikonParam` face weights (restored on detach) with a held-turnip backstop.
   - **Luigi:** Writes LA-Int `91` (`7` Always, `6` Never) after each step without disturbing stored misfire flag `113`.
   - **Mr. Game & Watch:** Sets LA-Int `67` (current Judge `0..8`) and a distinct LA-Int `68` after each step.

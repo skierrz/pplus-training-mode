@@ -167,7 +167,7 @@ namespace {
         hooks.actIn = crmActIn;
         hooks.frameData = crmVoid;
         hooks.advantageMeasured = crmAdv;
-        hooks.characterRng = crmRng;
+        hooks.characterLab = crmRng;
         hooks.drillHook = crmDrillHook;
         hooks.labMenuStep = lab_crm_uut::detail::stepMenuHook;
         main::setExtraHooks(&hooks);

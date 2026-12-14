@@ -24,7 +24,7 @@ ftManager* g_ftManager = NULL;
 namespace tm {
 namespace game {
     // Minimal implementations of fighters.cpp / body.cpp helpers needed by
-    // tracker.cpp and character_rng.cpp in PC host tests.
+    // tracker.cpp and character_lab.cpp in PC host tests.
     int listFighters(FighterRef* out, int max)
     {
         if (g_ftEntryManager == NULL)
