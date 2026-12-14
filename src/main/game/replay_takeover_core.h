@@ -750,6 +750,18 @@ namespace game {
         core.targetPlayer = static_cast<u8>(targetPlayer);
         core.armedPlayer = static_cast<u8>(targetPlayer);
         core.livePort = static_cast<u8>(livePort);
+        if (core.slice.capturedFrames > 0u && static_cast<int>(core.slice.opponentPlayer) == targetPlayer)
+        {
+            // Never let a stale opponent slice hijack the newly selected Human fighter.
+            core.slice.capturing = 0u;
+            core.slice.active = 0u;
+            core.slice.capturedFrames = 0u;
+            core.slice.playCursor = 0u;
+            if (oppMode == kReplayOppReplaySlice)
+            {
+                oppMode = kReplayOppLabCpu;
+            }
+        }
         core.opponentMode = static_cast<u8>(oppMode);
         core.takeoverFrame = frame;
         core.fastForwardMult = 1u;
@@ -800,14 +812,23 @@ namespace game {
         return true;
     }
 
+    static inline bool replaySliceValidForTarget(const ReplayTakeoverCore& core, int targetPlayer)
+    {
+        return core.slice.capturedFrames > 0u && core.slice.opponentPlayer < kReplayMaxPlayers
+               && static_cast<int>(core.slice.opponentPlayer) != targetPlayer;
+    }
+
     static inline ReplayOpponentMode replayCoreCycleOpponentMode(ReplayTakeoverCore& core, bool hasReplaySlice,
                                                                  int delta = 1)
     {
+        const bool sliceUsable =
+            hasReplaySlice
+            && (core.phase != kReplayActive || replaySliceValidForTarget(core, core.targetPlayer));
         int cur = static_cast<int>(core.opponentMode);
         for (int tries = 0; tries < kReplayOppModeCount; tries++)
         {
             cur = (cur + delta + kReplayOppModeCount) % kReplayOppModeCount;
-            if (cur == static_cast<int>(kReplayOppReplaySlice) && !hasReplaySlice
+            if (cur == static_cast<int>(kReplayOppReplaySlice) && !sliceUsable
                 && core.phase == kReplayActive)
             {
                 continue;
@@ -815,7 +836,7 @@ namespace game {
             break;
         }
         core.opponentMode = static_cast<u8>(cur);
-        core.slice.active = (cur == static_cast<int>(kReplayOppReplaySlice) && hasReplaySlice) ? 1u : 0u;
+        core.slice.active = (cur == static_cast<int>(kReplayOppReplaySlice) && sliceUsable) ? 1u : 0u;
         if (core.slice.active != 0u)
         {
             core.slice.playCursor = 0u;
@@ -1052,7 +1073,7 @@ namespace game {
 
     static inline bool replaySliceStartPlayback(ReplayTakeoverCore& core)
     {
-        if (core.slice.capturedFrames == 0u)
+        if (!replaySliceValidForTarget(core, core.targetPlayer))
         {
             core.slice.active = 0u;
             core.opponentMode = static_cast<u8>(kReplayOppLabCpu);
@@ -1068,7 +1089,8 @@ namespace game {
     static inline bool replaySliceAdvancePlayback(ReplayTakeoverCore& core, bool opponentHit, u16& outSlotFrame)
     {
         outSlotFrame = 0u;
-        if (core.phase != kReplayActive || core.opponentMode != kReplayOppReplaySlice || core.slice.active == 0u)
+        if (core.phase != kReplayActive || core.opponentMode != kReplayOppReplaySlice || core.slice.active == 0u
+            || !replaySliceValidForTarget(core, core.targetPlayer))
         {
             return false;
         }

@@ -36,6 +36,8 @@ namespace extra {
             kColLiveRed = 0xFF3B48FFu,
             kColP1Red = 0xFF3B48FFu,
             kColP2Blue = 0x2E90FFFFu,
+            kColP3Yellow = 0xFFD438FFu,
+            kColP4Green = 0x38D468FFu,
             kColSeekCyan = 0x38E8FFFFu,
             kColShadow = 0x05080DE8u,
             kColOutline = 0x05080DF2u,
@@ -643,9 +645,12 @@ namespace extra {
                         continue;
                     }
                     float mx = snapPx(barX + barW * (static_cast<float>(mk.frame) / static_cast<float>(span)));
+                    static const gfx::Rgba kPlayerCols[4] = {
+                        kColP1Red, kColP2Blue, kColP3Yellow, kColP4Green
+                    };
                     gfx::Rgba mc = (mk.kind == game::kReplayMarkBookmark)
                                        ? kColSoloGold
-                                       : (mk.playerNo == 0u ? kColP1Red : kColP2Blue);
+                                       : kPlayerCols[mk.playerNo & 3u];
                     gfx::fillRect(mx - xs, ty - 4.5f, 2.2f * xs, 9.0f, mc);
                 }
                 if (core.pendingSeekTimer > 0u && core.pendingSeekFrame <= span)

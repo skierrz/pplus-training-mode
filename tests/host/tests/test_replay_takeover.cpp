@@ -922,3 +922,36 @@ TEST(replay_takeover, sideways_wiimote_bare_dleft_walks_and_minus_dleft_retries)
              static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port, holds, 0u, ctypes)));
     CHECK_EQ(4, port);
 }
+
+TEST(replay_takeover, mid_takeover_target_switch_invalidates_stale_opponent_slice)
+{
+    game::ReplayTakeoverCore core;
+    game::replayCoreReset(core, true, game::kReplaySrcSqReplay);
+    // Start active takeover on P1 with a captured slice belonging to opponent P2 (player 1).
+    core.slice.opponentPlayer = 1u;
+    core.slice.capturedFrames = 90u;
+    CHECK(game::replayCoreActivate(core, 0, 0, game::kReplayOppReplaySlice, 200u, 2));
+    CHECK(game::replaySliceStartPlayback(core));
+    CHECK_EQ(1u, core.slice.active);
+    CHECK(game::replaySliceValidForTarget(core, 0));
+
+    // Switch active Human target to P2 (player 1): stale P2 slice must be cleared and
+    // opponentMode downgraded to Lab CPU so P2 is never hijacked by its own old slice.
+    CHECK(game::replayCoreActivate(core, 1, 0, game::kReplayOppReplaySlice, 200u, 2));
+    CHECK_EQ(0u, core.slice.capturedFrames);
+    CHECK_EQ(0u, core.slice.active);
+    CHECK_EQ(static_cast<int>(game::kReplayOppLabCpu), static_cast<int>(core.opponentMode));
+    CHECK(!game::replaySliceStartPlayback(core));
+
+    // Even if a stale slice somehow remains with opponentPlayer == targetPlayer,
+    // cycling opponentMode skips ReplaySlice and advancePlayback refuses to run.
+    core.slice.opponentPlayer = 1u;
+    core.slice.capturedFrames = 60u;
+    core.slice.active = 1u;
+    core.opponentMode = static_cast<u8>(game::kReplayOppReplaySlice);
+    u16 frameOut = 0u;
+    CHECK(!game::replaySliceAdvancePlayback(core, false, frameOut));
+    game::ReplayOpponentMode nextMode = game::replayCoreCycleOpponentMode(core, true, 1);
+    CHECK(nextMode != game::kReplayOppReplaySlice);
+    CHECK_EQ(0u, core.slice.active);
+}
