@@ -1865,7 +1865,7 @@ def run_cat7(rel):
 
         # Exit Ledgedash cleanly via Start -> Up -> A (Return to Mode Select).
         emu.press(0, ["START"], frames=4, after=10)
-        emu.press(0, ["D_UP"], frames=3, after=8)
+        emu.press(0, ["DUP"], frames=3, after=8)
         emu.press(0, ["A"], frames=4, after=12)
         emu.wait_for("cat7d Ledgedash exit -> CSS", lambda: nav.scene(emu)[0] == "scSelctCharacter", 600, every=5)
         emu.advance(15)
@@ -1879,7 +1879,7 @@ def run_cat7(rel):
         emu.advance(6)
         emu.press(0, ["L"], frames=2, after=4)
         emu.press(0, ["START"], frames=4, after=10)
-        emu.press(0, ["D_UP"], frames=3, after=8)
+        emu.press(0, ["DUP"], frames=3, after=8)
         emu.press(0, ["A"], frames=4, after=12)
         emu.wait_for("cat7d Wavedash FA exit -> CSS", lambda: nav.scene(emu)[0] == "scSelctCharacter", 600, every=5)
         emu.advance(15)

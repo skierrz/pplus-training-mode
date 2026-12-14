@@ -531,7 +531,7 @@ def run_lcancel_shield(t):
     e.h.call("resume")
     e.neutral(0)
     e.press(0, ["START"], frames=4, after=10)
-    e.press(0, ["D_UP"], frames=3, after=8)
+    e.press(0, ["DUP"], frames=3, after=8)
     e.press(0, ["A"], frames=4, after=8)
     e.wait_for("lcancel Return to Mode Select -> CSS", lambda: nav.scene(e)[0] == "scSelctCharacter", 600, every=5)
     e.advance(10)
