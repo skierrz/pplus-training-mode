@@ -444,6 +444,7 @@ namespace main {
         finishReset(done != 0);
         return done;
     }
+#pragma force_active reset
 
     bool resetSettingsPage(int pageId)
     {
@@ -464,7 +465,6 @@ namespace main {
         }
         return finishReset(ok);
     }
-#pragma force_active reset
 
     bool resetSettingsArea(int areaId)
     {

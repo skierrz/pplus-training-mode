@@ -10,6 +10,7 @@
 #include <so/so_module_accesser.h>
 #include <so/status/so_status_module_impl.h>
 #include <so/stop/so_stop_module_impl.h>
+#include <string.h>
 
 #include "main/cpu/view.h"
 #include "main/game/body.h"
@@ -218,8 +219,8 @@ namespace record {
                 why = "both fighters must be in the match";
                 return false;
             }
-            side[0] = hmn;
-            side[1] = cpu;
+            memcpy(&side[0], &hmn, sizeof(Saved));
+            memcpy(&side[1], &cpu, sizeof(Saved));
             extraCount = 0;
             game::FighterRef refs[game::kMaxFighters];
             int n = game::listFighters(refs, game::kMaxFighters);
@@ -349,8 +350,7 @@ namespace record {
             next[i].air = false;
             next[i].jumpsUsed = 0;
         }
-        s_lite.side[0] = next[0];
-        s_lite.side[1] = next[1];
+        memcpy(s_lite.side, next, sizeof(s_lite.side));
         s_lite.extraCount = 0;
         s_lite.have = true;
         return true;

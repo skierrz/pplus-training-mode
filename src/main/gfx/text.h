@@ -11,18 +11,13 @@ namespace gfx {
     // The same with separate x and y scales (before the widescreen squeeze).
     float text(float x, float y, const char* text, Rgba color, float scaleX, float scaleY);
     // Draws 4-way outlined text (offsets +/-ox, +/-oy in outlineColor then fill
-    // in color), squeezing X when width exceeds maxW (> 0). Pixel-identical to
-    // textWidth() + 5x text() with a single glyph/sheet scan on Wii.
-    float textOutlinedFit(float x, float y, float maxW, const char* text, Rgba color, Rgba outlineColor, float scale,
-                          float ox, float oy);
+    // in color). Pixel-identical to 5x text() with a single glyph/sheet scan on Wii.
     float textOutlined(float x, float y, const char* text, Rgba color, Rgba outlineColor, float scaleX, float scaleY,
                        float ox, float oy);
-    // Single-pass drop-shadow text (and fit-to-maxW variant): pixel-identical
-    // to shadow text() + foreground text() in one glyph/sheet scan on Wii.
+    // Single-pass drop-shadow text: pixel-identical to shadow text() + foreground
+    // text() in one glyph/sheet scan on Wii.
     float textShadow(float x, float y, const char* text, Rgba color, Rgba shadowColor, float scaleX, float scaleY,
                      float shDx, float shDy);
-    float textShadowFit(float x, float y, float maxW, const char* text, Rgba color, Rgba shadowColor, float scale,
-                        float shDx, float shDy);
     // The width `text` would take at `scale`, measured by printing it
     // transparent off screen; 0 while the font is not usable.
     float textWidth(const char* text, float scale);

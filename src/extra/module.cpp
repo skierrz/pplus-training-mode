@@ -134,11 +134,6 @@ namespace extra {
         return (s_extra2 != NULL && s_extra2->query != NULL) ? static_cast<int>(s_extra2->query(kE2DrillHudId, NULL)) : 0;
     }
 
-    bool extra2ScenarioWantsDraw(const game::MatchState& match)
-    {
-        return s_extra2 != NULL && s_extra2->query != NULL && s_extra2->query(kE2ScenarioWantsDraw, &match) != 0u;
-    }
-
     int extra2ScenarioPlateRows(const game::MatchState& match)
     {
         return (s_extra2 != NULL && s_extra2->query != NULL)
@@ -652,7 +647,7 @@ namespace extra {
         {
             s_mode = kModeTraining;
             s_extra2 = NULL;
-            s_trainHooks = kHooks;
+            memcpy(&s_trainHooks, &kHooks, sizeof(s_trainHooks));
             main::setSlot2Exclusion(0u);
             TM_LOG("extra: extra2 detached\n");
             return true;
@@ -667,7 +662,7 @@ namespace extra {
             return false;
         }
         s_extra2 = bridge;
-        s_trainHooks = kHooks;
+        memcpy(&s_trainHooks, &kHooks, sizeof(s_trainHooks));
         s_trainHooks.alterRow = bridge->alterRow;
         s_trainHooks.alterEdited = bridge->alterEdited;
         s_trainHooks.characterLab = bridge->characterLab;
@@ -725,7 +720,7 @@ namespace extra {
 
     static void fillReplayWatchHooks(main::ExtraHooks& dst)
     {
-        dst = kVsReadOnlyHooks;
+        memcpy(&dst, &kVsReadOnlyHooks, sizeof(dst));
         dst.optionDesc = onOptionDesc;
         dst.ledgeHud = onLedgeHud;
         dst.matchHud = onMatchHud;
@@ -934,7 +929,7 @@ namespace extra {
 #if TM_TEST_TELEMETRY
         cpu::scriptAttach();
 #endif
-        s_trainHooks = kHooks;
+        memcpy(&s_trainHooks, &kHooks, sizeof(s_trainHooks));
         if (!main::setExtraHooks(&s_trainHooks))
         {
             detach();

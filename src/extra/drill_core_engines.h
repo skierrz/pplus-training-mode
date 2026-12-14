@@ -154,6 +154,5 @@ namespace extra {
     bool coreDrillFillLcSpliceBar(int trackedOrPlayer, bool byPlayer, u8 cbMode, u32* cells,
                                   TimingBarFx& fx, LcSpliceBarInfo& out);
     bool coreDrillAutoLCancelActive();
-    bool coreDrillInputBuffer3fActive();
 }
 }

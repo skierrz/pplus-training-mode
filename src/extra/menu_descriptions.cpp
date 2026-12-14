@@ -10,6 +10,7 @@
 #include "extra/net_alloc.h"
 #endif
 #include "main/ui/pages/pages.h"
+#include "shared/version.h"
 
 namespace tm {
 namespace extra {
@@ -21,11 +22,13 @@ namespace extra {
     };
 
 #include "menu_descriptions_data.inc"
+#include "menu_descriptions_size.inc"
 
     struct MenuDescNet {
         char text[kRawBytes];
         u16 offsets[kRowCount];
     };
+    TM_STATIC_ASSERT(kMenuDescBackingBytes >= sizeof(MenuDescNet), menu_desc_backing_fits);
 
 #ifdef __MWERKS__
     static MenuDescNet* s_net = NULL;

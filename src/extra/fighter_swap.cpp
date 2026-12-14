@@ -1120,9 +1120,6 @@ namespace extra {
                     p1Slot, cpuSlot, cpuChanged, newCpuKind, true);
     }
 
-#ifdef __MWERKS__
-#pragma force_active on
-#endif
     bool fighterSwapRequestCpu(u8 gmKind, bool closeMenu)
     {
         if (s_net == NULL || drillPracticeCpuInStandby())
@@ -1172,9 +1169,6 @@ namespace extra {
     {
         s_castFilter = filter;
     }
-#ifdef __MWERKS__
-#pragma force_active reset
-#endif
 
     FighterSwapAllowFn fighterSwapCastFilter()
     {

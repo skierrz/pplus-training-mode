@@ -248,12 +248,18 @@ namespace extra {
     }
 #pragma dont_inline reset
 
-    static float findPlatformEdge(float startX, float platY, float stepSign, float limitX)
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
+    static inline float findPlatformEdge(float startX, float platY, float stepSign, float limitX)
     {
         float ex = startX, ey = platY;
         findEdge(true, startX, platY, stepSign, limitX, ex, ey);
         return ex;
     }
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
 
 #pragma dont_inline on
     static bool platformOverlaps(const StageGeometry& g, float y, float xLo, float xHi, float pad)
@@ -773,39 +779,6 @@ namespace extra {
         }
     }
 
-    void setAirJumpStateOnly(const game::FighterRef& ref, bool spendDoubleJump, bool applyCliffLockout)
-    {
-        for (int i = 0; i < 2; i++)
-        {
-            Fighter* f = pairFighter(ref, i);
-            if (f == NULL) continue;
-            const soModuleEnumeration* m = game::fighterModules(f);
-            if (m == NULL || !game::isRam(m->m_workManageModule)) continue;
-            soWorkManageModule* w = m->m_workManageModule;
-            int maxJumps = 2;
-            soModuleAccesser* acc = f->m_moduleAccesser;
-            if (game::isRam(acc))
-            {
-                int v = extraConstInt(acc, kIcJumpCountMax);
-                if (v >= 2 && v <= 10) maxJumps = v;
-            }
-            if (spendDoubleJump)
-            {
-                w->setInt(maxJumps, kLaBasicBase + 1);
-            }
-            else if (w->getInt(kLaBasicBase + 1) < 1)
-            {
-                // Exiting Rebirth into Fall leaves LA-Basic[1]==0; clamp to 1 so Available gives
-                // normal single double-jump rather than an unintended bonus midair jump.
-                w->setInt(1, kLaBasicBase + 1);
-            }
-            if (applyCliffLockout)
-            {
-                w->setInt(6, kLaBasicBase + 4);
-            }
-        }
-    }
-
     static void resetWarpAiInputs(const game::FighterRef& ref);
 
     static void placePairAt(const game::FighterRef& ref, float x, float y, float partnerX, float partnerY,
@@ -900,15 +873,6 @@ namespace extra {
         }
     }
 
-    void placeStanding(const game::FighterRef& ref, float x, float y, float damage, float lr, bool fallIfNoGround,
-                       int targetStatus)
-    {
-        placePairAt(ref, x, y, x, y, false, fallIfNoGround, targetStatus, damage, lr, false, false);
-    }
-
-#ifdef __MWERKS__
-#pragma force_active on
-#endif
     void warpPartnerStanding(const game::FighterRef& ref, float x, float y, float lr)
     {
         Fighter* nana = pairFighter(ref, 1);
@@ -919,26 +883,11 @@ namespace extra {
         warpSingle(nana, game::fighterKind(ref.entryId, true), x, y, false, true, -1, lr, true, false, false);
         resetWarpAiInputs(ref);
     }
-#ifdef __MWERKS__
-#pragma force_active reset
-#endif
 
     void placeFalling(const game::FighterRef& ref, float x, float y, float damage, float lr, bool refreshAir,
                       bool spendDj, int targetStatus)
     {
         placePairAt(ref, x, y, x, y, true, false, targetStatus, damage, lr, refreshAir, spendDj);
-    }
-
-    void setFighterFacing(const game::FighterRef& ref, float lr)
-    {
-        for (int i = 0; i < 2; i++)
-        {
-            Fighter* f = pairFighter(ref, i);
-            if (f != NULL)
-            {
-                setFacingSingle(f, lr);
-            }
-        }
     }
 
     void clearWarpIntang(const game::FighterRef& ref)
