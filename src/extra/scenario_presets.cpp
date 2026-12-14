@@ -40,6 +40,7 @@
 #include "extra/fighter_swap.h"
 #include "extra/hud_draw.h"
 #include "extra/net_alloc.h"
+#include "extra/pplus_collision.h"
 #include "extra/pplus_recovery.h"
 #include "extra/scenario_presets_core.h"
 #include "extra/stage_geom.h"

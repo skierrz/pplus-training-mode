@@ -127,6 +127,15 @@ namespace extra {
         u8 ccCacheAtk;
         u8 ccCacheValid;
         u8 ccCachePct;
+        // Crouch Cancel live attack capsule reach cache (per fighter + attack).
+        s16 ccMeasFtKind;
+        u8 ccMeasAtk;
+        bool ccMeasValid;
+        bool ccSwingActive;
+        float ccSwingStartX;
+        float ccSwingLr;
+        float ccMeasXMin;
+        float ccMeasXMax;
         bool lucasOffenseForced;
         bool swapSuspended;
     };

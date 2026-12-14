@@ -4854,4 +4854,87 @@ TEST(scenario_presets, crouch_cancel_situations_cutoff_grab_delay_random_pct_and
         }
         CHECK(maxD - minD >= 12u);
     }
+
+    // 7. Run-Up CC pokes NEVER press Attack in Dash (0x03) / Run (0x04) / RunBrake (0x05),
+    //    initiate crouch-brake (0, -0.8) in Run/RunBrake, and fire exact pokes on Squat (0x11).
+    {
+        ScenarioCpuState cpuSt;
+        ScenarioCpuInput cin;
+        ScenarioCpuOutput out;
+        memset(&cin, 0, sizeof(cin));
+        cin.preset = kScenarioCrouchCancel;
+        cin.ccPreset = kCcSitRunUp;
+        cin.ccMove = kCcAtkDTilt;
+        cin.ccResolvedAtk = kCcResDTilt;
+        cin.hmnX = -14.0f;
+        cin.cpuX = 2.0f; // absDx = 16
+        cin.cpuLr = -1.0f;
+        cin.cpuVx = -1.8f;
+        cin.cpuCanAct = true;
+
+        // Dash (0x03) inside reach: must NOT press A (would emit AttackDash).
+        scenarioCpuStateReset(cpuSt);
+        cpuSt.phase = 1;
+        cin.cpuStatus = game::kStatusDash;
+        cin.cpuX = -6.0f; // absDx = 8 < reach(11.2)
+        stepScenarioCpu(cin, cpuSt, out);
+        CHECK_EQ(0u, out.buttons & cpu::button::kAttack);
+
+        // Run (0x04) within brakeDist (11.2 + 1.8*3.5 = 17.5): initiates crouch-brake (0, -0.80), no A.
+        scenarioCpuStateReset(cpuSt);
+        cpuSt.phase = 1;
+        cin.cpuStatus = game::kStatusRun;
+        cin.cpuX = 2.0f; // absDx = 16 <= 17.5
+        stepScenarioCpu(cin, cpuSt, out);
+        CHECK_EQ(0u, out.buttons);
+        CHECK(fabsf(out.stickX) < 0.01f);
+        CHECK(out.stickY <= -0.75f);
+
+        // RunBrake (0x05): holds crouch-brake (0, -0.80), no A.
+        cin.cpuStatus = game::kStatusRunBrake;
+        stepScenarioCpu(cin, cpuSt, out);
+        CHECK_EQ(0u, out.buttons);
+        CHECK(out.stickY <= -0.75f);
+
+        // Squat (0x11): fires D-Tilt immediately (kAttack + stickY = -0.70).
+        cin.cpuStatus = game::kStatusSquat;
+        cin.cpuX = -4.0f; // absDx = 10
+        stepScenarioCpu(cin, cpuSt, out);
+        CHECK((out.buttons & cpu::button::kAttack) != 0u);
+        CHECK(out.stickY <= -0.65f);
+
+        // Squat (0x11) for F-Tilt: fires kAttack + stickX toward + stickY = -0.25 (not D-Tilt!).
+        scenarioCpuStateReset(cpuSt);
+        cpuSt.phase = 1;
+        cin.ccResolvedAtk = kCcResFTilt;
+        stepScenarioCpu(cin, cpuSt, out);
+        CHECK((out.buttons & cpu::button::kAttack) != 0u);
+        CHECK(out.stickX < -0.5f);
+        CHECK(out.stickY > -0.4f);
+
+        // Dash Attack (kCcResDash): never fires while facing away; respects live ccAttackReach & backs off below minReach.
+        scenarioCpuStateReset(cpuSt);
+        cpuSt.phase = 1;
+        cin.ccResolvedAtk = kCcResDash;
+        cin.ccAttackReach = 22.0f;
+        cin.ccAttackMinReach = 12.0f;
+        cin.cpuStatus = game::kStatusDash;
+        cin.cpuX = 5.0f; // absDx = 19 <= 22
+        cin.cpuLr = 1.0f; // facing AWAY from hmnX (-14)
+        stepScenarioCpu(cin, cpuSt, out);
+        CHECK_EQ(0u, out.buttons & cpu::button::kAttack);
+
+        cin.cpuLr = -1.0f; // facing hmnX (-14), absDx = 19 <= 22 -> fires Dash Attack!
+        stepScenarioCpu(cin, cpuSt, out);
+        CHECK((out.buttons & cpu::button::kAttack) != 0u);
+
+        // Too close in neutral (< ccAttackMinReach = 12): backs off away from P1 before dashing in.
+        scenarioCpuStateReset(cpuSt);
+        cpuSt.phase = 1;
+        cin.cpuStatus = game::kStatusWait;
+        cin.cpuX = -6.0f; // absDx = 8 < 12
+        stepScenarioCpu(cin, cpuSt, out);
+        CHECK_EQ(0u, out.buttons);
+        CHECK(out.stickX > 0.5f); // backs away (+X away from hmnX=-14)
+    }
 }
