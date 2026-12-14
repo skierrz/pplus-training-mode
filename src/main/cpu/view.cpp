@@ -1174,7 +1174,7 @@ namespace cpu {
             }
             const void* attack = m->m_collisionAttackModule;
             const void* vtable = reinterpret_cast<const void*>(game::wordAt(attack, 0));
-            if (!game::isRam(vtable) || game::wordAt(vtable, kSlotRenderDebug) != meleeTextAddr(kAttackRenderDebug)
+            if (!game::isRamWord(vtable, kSlotRenderDebug) || game::wordAt(vtable, kSlotRenderDebug) != meleeTextAddr(kAttackRenderDebug)
                 || (game::wordAt(attack, kAttackFlags) & kAttackAsleep) != 0)
             {
                 return false;

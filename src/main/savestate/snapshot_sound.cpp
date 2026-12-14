@@ -68,7 +68,7 @@ namespace savestate {
         if (game::isRam(mgr))
         {
             soArrayListUnit<itArchive*, s8>* units = mgr->m_itArchiveArrayList.getUnits();
-            if (game::isRam(units))
+            if (game::isRamSpan(reinterpret_cast<u32>(units), 128u * sizeof(*units)))
             {
                 for (u32 i = 0; i < 128u; i++)
                 {

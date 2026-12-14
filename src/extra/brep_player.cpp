@@ -42,11 +42,9 @@ namespace extra {
             bool simStarted;
             bool eofReached;
             bool padsSwapped;
-            bool irqHeld;
             bool injectedValid;
             bool wasFrozen;
             bool crcSuppressed;
-            int savedIrq;
             u32 curReplayIdx;
             u32 preStepFc;
             u32 savedFc;
@@ -574,15 +572,6 @@ namespace extra {
                              reinterpret_cast<u8*>(addrs::dol::kPadSysBuffers + 4u * brep::kPadBytes), pads);
         }
 
-        static void releaseIrqOnly(BrepRuntime* bp)
-        {
-            if (bp != NULL && bp->irqHeld)
-            {
-                bp->irqHeld = false;
-                OSRestoreInterrupts(bp->savedIrq);
-            }
-        }
-
         static void onAfterUpdateLow()
         {
             int irq = OSDisableInterrupts();
@@ -610,19 +599,14 @@ namespace extra {
             {
                 return;
             }
+            int irq = OSDisableInterrupts();
             if (bp->padsSwapped)
             {
-                int irq = bp->irqHeld ? bp->savedIrq : OSDisableInterrupts();
                 memcpy(reinterpret_cast<void*>(addrs::dol::kPadGcBuffers), bp->savedRawPads, sizeof(bp->savedRawPads));
                 memcpy(reinterpret_cast<void*>(addrs::dol::kPadSysBuffers), bp->savedSysPads, sizeof(bp->savedSysPads));
                 bp->padsSwapped = false;
-                bp->irqHeld = false;
-                OSRestoreInterrupts(irq);
             }
-            else
-            {
-                releaseIrqOnly(bp);
-            }
+            OSRestoreInterrupts(irq);
         }
 
         static void onBeforeUpdateGame()
@@ -734,11 +718,10 @@ namespace extra {
             }
 
             setPadSystemUseQueue(false);
-            if (!bp->irqHeld)
-            {
-                bp->savedIrq = OSDisableInterrupts();
-                bp->irqHeld = true;
-            }
+            // Bounded local IRQ-off critical section: never return into Brawl with MSR[EE]=0.
+            // onAfterUpdateLow() re-asserts injectedRawPads under its own local critical section
+            // if the async PAD OSThread polls before brepPlayerPostStep() restores live pads.
+            int irq = OSDisableInterrupts();
             if (!bp->padsSwapped)
             {
                 memcpy(bp->savedRawPads, reinterpret_cast<const void*>(addrs::dol::kPadGcBuffers),
@@ -750,6 +733,7 @@ namespace extra {
             injectFourPads(framePads);
             memcpy(bp->injectedRawPads, reinterpret_cast<const void*>(addrs::dol::kPadGcBuffers),
                    sizeof(bp->injectedRawPads));
+            OSRestoreInterrupts(irq);
         }
 
         static bool computeLiveFrameChecksum(u32& outCrc, u32& outFc, u32 outRng[3], u32& outFcrc)
@@ -893,7 +877,7 @@ namespace extra {
         u32 stCtorAddr =
             game::code_probe::relAddr(addrs::rel::kModSoraMelee, addrs::rel::kSoraMeleeText, addrs::rel::kStMeleeCtorSite);
         bool stageOk = game::brepInstallStageCreateHook(stCtorAddr, ho->matchSeeds);
-        bool updOk = game::brepInstallUpdateGameHook(onBeforeUpdateGame, brepPlayerAfterUpdateGame, onAfterUpdateLow);
+        bool updOk = game::brepInstallUpdateGameHook(onBeforeUpdateGame, NULL, onAfterUpdateLow);
         if (!stageOk || !updOk)
         {
             TM_LOG("brep: hook install failed (stage=%d upd=%d)\n", stageOk ? 1 : 0, updOk ? 1 : 0);
@@ -976,13 +960,6 @@ namespace extra {
         }
 #else
         (void)watching;
-#endif
-    }
-
-    void brepPlayerAfterUpdateGame()
-    {
-#ifdef __MWERKS__
-        releaseIrqOnly(s_bp);
 #endif
     }
 

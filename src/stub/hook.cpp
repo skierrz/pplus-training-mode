@@ -135,9 +135,9 @@ namespace hook {
 
     bool installInline(const Site& site, void (*entry)())
     {
-        if (site.count == 0u || entry == NULL
+        if (site.count == 0u || site.count > 0x1000u || entry == NULL
 #ifdef __MWERKS__
-            || !game::code_probe::inMem1Code(site.address, 4u)
+            || !game::code_probe::inMem1Code(site.address, site.count * 4u)
 #else
             || (site.address & 3u) != 0u
 #endif

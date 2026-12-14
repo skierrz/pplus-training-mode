@@ -7,6 +7,7 @@
 #endif
 #include <types.h>
 
+#include "shared/game/code_menu.h"
 #include "shared/game/mem.h"
 #include "shared/pplus_addrs.h"
 #include "shared/replay_bridge.h"
@@ -48,7 +49,10 @@ namespace extra {
                 rec[0x838u] = ho->savedAspectByte;
             }
         }
-        *reinterpret_cast<u16*>(addrs::pplus::kAslButtons) = ho->savedAslButtons;
+        if (ho->savedAslAddr != 0u && game::isRamSpan(ho->savedAslAddr, 2u))
+        {
+            *reinterpret_cast<volatile u16*>(ho->savedAslAddr) = ho->savedAslButtons;
+        }
         for (int i = 0; i < 4; i++)
         {
             *reinterpret_cast<volatile u32*>(addrs::pplus::kAltCostumeWords + i * 0x5Cu) = ho->savedAltCostumes[i];
@@ -60,14 +64,17 @@ namespace extra {
         {
             reinterpret_cast<SetAspectFn>(addrs::dol::kScreenMgrSetAspect)(sm, ho->savedAspectWide != 0u ? 0 : 1);
         }
-        u32 nCm = ho->savedCodeMenuCount <= replay::kSdBrepCodeMenuMax ? ho->savedCodeMenuCount
-                                                                       : replay::kSdBrepCodeMenuMax;
-        for (u32 i = 0u; i < nCm; i++)
+        if (game::codeMenuLoaded())
         {
-            u32 addr = ho->savedCodeMenuAddr[i];
-            if (addr >= addrs::pplus::kCodeMenuBase && addr < addrs::pplus::kCodeMenuBase + 0x2520u)
+            u32 nCm = ho->savedCodeMenuCount <= replay::kSdBrepCodeMenuMax ? ho->savedCodeMenuCount
+                                                                           : replay::kSdBrepCodeMenuMax;
+            for (u32 i = 0u; i < nCm; i++)
             {
-                *reinterpret_cast<u32*>(addr + 8u) = ho->savedCodeMenuVal[i];
+                u32 addr = ho->savedCodeMenuAddr[i];
+                if (addr >= addrs::pplus::kCodeMenuBase && addr < addrs::pplus::kCodeMenuBase + 0x2520u)
+                {
+                    *reinterpret_cast<u32*>(addr + 8u) = ho->savedCodeMenuVal[i];
+                }
             }
         }
 #else

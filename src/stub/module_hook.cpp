@@ -31,7 +31,8 @@ namespace hook {
                 continue;
             }
             u32 text = header->getTextSectionAddr();
-            if (!game::code_probe::inMem1Code(text, ms->offset + 4u))
+            if (ms->count == 0u || ms->count > 0x1000u || ms->offset > 0x01800000u - ms->count * 4u
+                || !game::code_probe::inMem1Code(text, ms->offset + ms->count * 4u))
             {
                 continue;
             }

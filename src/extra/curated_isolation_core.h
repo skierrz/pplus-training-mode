@@ -351,6 +351,7 @@ namespace extra {
             return;
         }
         CuratedGlobalPrefs prefs;
+        memset(&prefs, 0, sizeof(prefs));
         curatedIsolationSaveGlobalPrefs(prefs, out);
         memcpy(&out, &iso.homeSnapshot, sizeof(out));
         curatedIsolationApplyGlobalPrefs(out, prefs);
@@ -365,6 +366,7 @@ namespace extra {
             return;
         }
         CuratedGlobalPrefs prefs;
+        memset(&prefs, 0, sizeof(prefs));
         curatedIsolationSaveGlobalPrefs(prefs, live);
         memcpy(&live, &iso.homeSnapshot, sizeof(live));
         curatedIsolationApplyGlobalPrefs(live, prefs);

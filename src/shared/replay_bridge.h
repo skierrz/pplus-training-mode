@@ -260,6 +260,7 @@ namespace replay {
         // Viewer's pre-launch state restored cleanly on scMelee exit.
         u8 savedSelChar[kSdBrepSelCharBytes];
         u32 savedAltCostumes[4];
+        u32 savedAslAddr;
         u16 savedAslButtons;
         u8 savedSelTeams;
         u8 savedHazardByte;

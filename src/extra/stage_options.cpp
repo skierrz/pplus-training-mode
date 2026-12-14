@@ -190,7 +190,7 @@ namespace extra {
         static void* vtableSlot(const void* obj, u32 offset)
         {
             u32 vt = game::wordAt(obj, 0x3C); // gfTask/Ground vtable pointer is at +0x3C
-            if (!game::isRam(reinterpret_cast<void*>(vt)))
+            if (!game::isRamWord(reinterpret_cast<const void*>(vt), offset))
             {
                 return NULL;
             }

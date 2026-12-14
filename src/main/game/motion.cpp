@@ -21,6 +21,10 @@ namespace game {
     {
         for (int i = 0; i < 32; i++)
         {
+            if (!isRam(s + i))
+            {
+                return false;
+            }
             char c = s[i];
             if (c == '\0')
             {

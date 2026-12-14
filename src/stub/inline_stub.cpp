@@ -2,6 +2,10 @@
 // restore order of the 3.2.1 build's stubs.
 #include "stub/inline_stub.h"
 
+#ifdef __MWERKS__
+#include <OS/OSInterrupt.h>
+#endif
+
 #include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
@@ -205,11 +209,17 @@ namespace inline_stub {
             return kUnknown;
         }
 
-        // The hook has not run yet (we are still in _prolog), so nothing can
-        // be executing these words while they change.
+        // Patch and flush atomically with IRQs disabled so runtime module-load
+        // hooks match boot-time DOL installs.
+#ifdef __MWERKS__
+        BOOL irq = OSDisableInterrupts();
+#endif
         stub[7] = loadLr;
         stub[9] = loadR0;
         ppc::flushCode(&stub[7], 3 * sizeof(u32));
+#ifdef __MWERKS__
+        OSRestoreInterrupts(irq);
+#endif
 #ifdef __MWERKS__
         return kFixed;
 #else

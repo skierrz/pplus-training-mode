@@ -79,9 +79,10 @@ namespace extra {
         // Primary: CameraController + 0x158 (verified in cpu/options.cpp:790
         // and extra/di_display.cpp:730).
         void* camera = display::cameraController();
-        if (camera != NULL)
+        u32 camAddr = reinterpret_cast<u32>(camera);
+        if ((camAddr & 3u) == 0u && game::isRamSpan(camAddr, 0x168u))
         {
-            const float* z = reinterpret_cast<const float*>(reinterpret_cast<u32>(camera) + 0x158);
+            const float* z = reinterpret_cast<const float*>(camAddr + 0x158u);
             if (z[0] < z[1] && z[3] < z[2] && z[0] > -2000.0f && z[1] < 2000.0f && z[3] > -2000.0f && z[2] < 2000.0f)
             {
                 out.left = z[0];

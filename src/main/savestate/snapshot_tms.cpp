@@ -285,7 +285,7 @@ namespace savestate {
             return kTmsErrBadPayloadCrc;
         }
         slot.tailChunk = dstC;
-        slot.tailPos = dstPos;
+        slot.tailPos = slot.hi[dstC];
         u32 pos = dstPos;
         while (pos + kRecordHeader <= slot.hi[dstC])
         {

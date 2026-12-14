@@ -28,6 +28,7 @@
 #include "shared/block_layout.h"
 #include "shared/brep_core.h"
 #include "shared/brep_inflate.h"
+#include "shared/game/code_menu.h"
 #include "shared/game/code_probe.h"
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
@@ -1064,10 +1065,14 @@ namespace replayVault {
 
         // Up-front same-build check against live Code Menu (81 lines in P+ 3.2.1).
         brep::SetpData& setp = s_v->setpWork;
-        const u32* slotColorPtrs = reinterpret_cast<const u32*>(addrs::pplus::kCodeMenuSlotColourLines);
-        u32 liveCmCount = brep::scanCodeMenuLines(
-            reinterpret_cast<const u8*>(addrs::pplus::kCodeMenuBase), addrs::pplus::kCodeMenuBase,
-            kCodeMenuRegionSize, slotColorPtrs, s_v->cmLines, brep::kMaxCodeMenuLines);
+        u32 liveCmCount = 0u;
+        if (game::codeMenuLoaded())
+        {
+            const u32* slotColorPtrs = reinterpret_cast<const u32*>(addrs::pplus::kCodeMenuSlotColourLines);
+            liveCmCount = brep::scanCodeMenuLines(
+                reinterpret_cast<const u8*>(addrs::pplus::kCodeMenuBase), addrs::pplus::kCodeMenuBase,
+                kCodeMenuRegionSize, slotColorPtrs, s_v->cmLines, brep::kMaxCodeMenuLines);
+        }
         brep::SetupKeyInfo skInfo;
         if (setp.sim < 1u || setp.sim > 4u
             || !brep::parseSetupKey(setp.setupKey, setp.setupKeyLen, liveCmCount, skInfo))
@@ -1080,6 +1085,16 @@ namespace replayVault {
         if (setp.stageKind == 0u || setp.stageKind >= 0x80u)
         {
             setNotice("Unsupported .brep stage.", true);
+            return false;
+        }
+        const bool isSpecial = (skInfo.extraTailBytes >= 84u);
+        u32 sceneBase = game::code_probe::moduleTextBase(addrs::rel::kModSoraScene, 0u);
+        u32 setupOff = (isSpecial ? addrs::rel::kSqSpMeleeSetup : addrs::rel::kSqVsMeleeSetup)
+                       - addrs::rel::kSoraSceneText;
+        u32 setupAddr = (sceneBase != 0u && sceneBase <= 0xFFFFFFFFu - setupOff) ? (sceneBase + setupOff) : 0u;
+        if (!game::code_probe::inMem1Code(setupAddr, 4u))
+        {
+            setNotice("Different P+ version.", true);
             return false;
         }
 
@@ -1147,7 +1162,9 @@ namespace replayVault {
         ho->savedHazardByte = selStage[0x25u];
         ho->savedAspectByte = globRec[0x838u];
         ho->savedAspectWide = (ho->savedAspectByte & 0xC0u) != 0u ? 1u : 0u;
-        ho->savedAslButtons = *reinterpret_cast<const u16*>(addrs::pplus::kAslButtons);
+        u32 aslAddr = game::code_probe::resolveAslButtons();
+        ho->savedAslAddr = aslAddr;
+        ho->savedAslButtons = aslAddr != 0u ? *reinterpret_cast<const volatile u16*>(aslAddr) : 0u;
         for (int i = 0; i < 4; i++)
         {
             ho->savedAltCostumes[i] = *reinterpret_cast<const volatile u32*>(addrs::pplus::kAltCostumeWords + i * 0x5Cu);
@@ -1208,7 +1225,10 @@ namespace replayVault {
             *reinterpret_cast<volatile u32*>(addrs::pplus::kAltCostumeWords + i * 0x5Cu) = altWord;
         }
         selChar[0x33u] = skInfo.isTeams != 0u ? 1u : 0u;
-        *reinterpret_cast<u16*>(addrs::pplus::kAslButtons) = setp.aslButtons;
+        if (aslAddr != 0u)
+        {
+            *reinterpret_cast<volatile u16*>(aslAddr) = setp.aslButtons;
+        }
         memcpy(rule, setp.setupKey + skInfo.ruleOff, 16u);
         memset(rule + 0x18u, 0, 8u);
         // Match Brawl Online's gmMenuRecord item settings so sqVsMeleeSetup and
@@ -1256,10 +1276,10 @@ namespace replayVault {
             }
         }
 
-        // Invoke Brawl's sqVsMelee / sqSpMelee setup helper, then patch exact SETP.init & setup_key fields.
+        // Invoke Brawl's sqVsMelee / sqSpMelee setup helper via relocated sora_scene.rel base,
+        // then patch exact SETP.init & setup_key fields.
         typedef void (*VsSetupFn)(void*, int);
-        VsSetupFn setupFn = reinterpret_cast<VsSetupFn>(
-            ho->isSpecial != 0u ? addrs::rel::kSqSpMeleeSetup : addrs::rel::kSqVsMeleeSetup);
+        VsSetupFn setupFn = reinterpret_cast<VsSetupFn>(setupAddr);
         setupFn(NULL, static_cast<int>(setp.stageKind));
 
         u8* mm = reinterpret_cast<u8*>(g_GameGlobal->m_modeMelee);
@@ -1775,7 +1795,10 @@ namespace replayVault {
                 rec[0x838u] = ho->savedAspectByte;
             }
         }
-        *reinterpret_cast<u16*>(addrs::pplus::kAslButtons) = ho->savedAslButtons;
+        if (ho->savedAslAddr != 0u && game::isRamSpan(ho->savedAslAddr, 2u))
+        {
+            *reinterpret_cast<volatile u16*>(ho->savedAslAddr) = ho->savedAslButtons;
+        }
         for (int i = 0; i < 4; i++)
         {
             *reinterpret_cast<volatile u32*>(addrs::pplus::kAltCostumeWords + i * 0x5Cu) = ho->savedAltCostumes[i];
@@ -1787,14 +1810,17 @@ namespace replayVault {
         {
             reinterpret_cast<SetAspectFn>(addrs::dol::kScreenMgrSetAspect)(sm, ho->savedAspectWide != 0u ? 0 : 1);
         }
-        u32 nCm = ho->savedCodeMenuCount <= replay::kSdBrepCodeMenuMax ? ho->savedCodeMenuCount
-                                                                       : replay::kSdBrepCodeMenuMax;
-        for (u32 i = 0u; i < nCm; i++)
+        if (game::codeMenuLoaded())
         {
-            u32 addr = ho->savedCodeMenuAddr[i];
-            if (addr >= addrs::pplus::kCodeMenuBase && addr < addrs::pplus::kCodeMenuBase + kCodeMenuRegionSize)
+            u32 nCm = ho->savedCodeMenuCount <= replay::kSdBrepCodeMenuMax ? ho->savedCodeMenuCount
+                                                                           : replay::kSdBrepCodeMenuMax;
+            for (u32 i = 0u; i < nCm; i++)
             {
-                *reinterpret_cast<u32*>(addr + 8u) = ho->savedCodeMenuVal[i];
+                u32 addr = ho->savedCodeMenuAddr[i];
+                if (addr >= addrs::pplus::kCodeMenuBase && addr < addrs::pplus::kCodeMenuBase + kCodeMenuRegionSize)
+                {
+                    *reinterpret_cast<u32*>(addr + 8u) = ho->savedCodeMenuVal[i];
+                }
             }
         }
     }
