@@ -86,6 +86,9 @@ namespace drills {
     PerCharBests* perCharBestsOf(const Session* s);
     void setPerCharBests(Session& s, PerCharBests* t);
     int liveHumanGmKind();
+#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA)
+    int liveTransformGmKind(int ftKind);
+#endif
     u16 getOverallBest(const Session* s, int slot);
     u16 recordPerCharBest(Session* s, int slot, int gmKind, u16 candidate);
     void resetAllBests(Session* s);

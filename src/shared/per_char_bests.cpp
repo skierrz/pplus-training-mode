@@ -161,6 +161,22 @@ namespace drills {
 #endif
     }
 
+#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA)
+    int liveTransformGmKind(int fk)
+    {
+        switch (fk)
+        {
+            case Fighter_Samus: return 0x03;
+            case Fighter_SZeroSuit: return 0x04;
+            case Fighter_Zelda: return 0x0E;
+            case Fighter_Sheik: return 0x0F;
+            case Fighter_GigaBowser: return 0x2C;
+            case Fighter_WarioMan: return 0x2D;
+            default: return -1;
+        }
+    }
+#endif
+
 #if defined(TM_MODULE_EXTRA) || !defined(__MWERKS__)
     int liveHumanGmKind()
     {
@@ -168,16 +184,10 @@ namespace drills {
         game::FighterRef hmn;
         if (game::findFighter(false, hmn))
         {
-            int fk = game::fighterKind(hmn.entryId, false);
-            switch (fk)
+            int gm = liveTransformGmKind(game::fighterKind(hmn.entryId, false));
+            if (gm >= 0)
             {
-                case Fighter_Samus: return 0x03;
-                case Fighter_SZeroSuit: return 0x04;
-                case Fighter_Zelda: return 0x0E;
-                case Fighter_Sheik: return 0x0F;
-                case Fighter_GigaBowser: return 0x2C;
-                case Fighter_WarioMan: return 0x2D;
-                default: break;
+                return gm;
             }
         }
         GameGlobal* g = g_GameGlobal;

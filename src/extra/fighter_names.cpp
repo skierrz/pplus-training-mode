@@ -7,6 +7,7 @@
 #include "extra/menu_descriptions.h"
 #include "main/game/fighters.h"
 #include "shared/game/mem.h"
+#include "shared/per_char_bests.h"
 
 namespace tm {
 namespace extra {
@@ -61,16 +62,10 @@ namespace extra {
         game::FighterRef ref;
         if (game::findFighterByPlayer(playerNo, ref))
         {
-            int fk = game::fighterKind(ref.entryId, false);
-            switch (fk)
+            int gm = drills::liveTransformGmKind(game::fighterKind(ref.entryId, false));
+            if (gm >= 0)
             {
-                case Fighter_Samus: return fighterNameForKind(0x03);
-                case Fighter_SZeroSuit: return fighterNameForKind(0x04);
-                case Fighter_Zelda: return fighterNameForKind(0x0E);
-                case Fighter_Sheik: return fighterNameForKind(0x0F);
-                case Fighter_GigaBowser: return fighterNameForKind(0x2C);
-                case Fighter_WarioMan: return fighterNameForKind(0x2D);
-                default: break;
+                return fighterNameForKind(static_cast<u8>(gm));
             }
         }
         u8* players = modePlayers();
