@@ -235,14 +235,48 @@ namespace cpu {
         }
     }
 
-    static void clearTools(bool clearLabels)
+    void clearTools(bool clearLabels)
     {
         s_moving = false;
+        s_mover.playerNo = -1;
+        s_moveX = s_moveY = 0.0f;
         s_freezeRequest = false;
         if (clearLabels)
         {
             g_moveCpuLabel[0] = g_freezeCpuLabel[0] = '\0';
         }
+    }
+
+    void syncMoveTarget(const Fighter* fighter, float x, float y)
+    {
+        if (!s_moving || s_brains == NULL || fighter == NULL)
+        {
+            return;
+        }
+        for (int i = 0; i < kMaxSlots; i++)
+        {
+            if (s_brains[i].placed && s_brains[i].f == fighter)
+            {
+                s_brains[i].moveX = x;
+                s_brains[i].moveY = y;
+            }
+        }
+    }
+
+    static bool anyBrainControlled()
+    {
+        if (s_brains == NULL)
+        {
+            return false;
+        }
+        for (int i = 0; i < kMaxSlots; i++)
+        {
+            if (sourceOf(i) == &s_brains[i])
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     static void clearAuxSlot(int i)
@@ -332,6 +366,10 @@ namespace cpu {
         unfreeze(who);
         reset();
         player = -1;
+        if (opts().control != kControlLab || !anyBrainControlled())
+        {
+            clearTools(true);
+        }
     }
 
     void Brain::noReactionOn(const Owner& who, bool on)
@@ -1011,15 +1049,23 @@ namespace cpu {
                 }
             }
 
-            if (c.infiniteShields == kShieldsOn || (c.infiniteShields == kShieldsUntilHit && hits == 0))
+            if (stepCpuShield(c.infiniteShields, v.status, shieldHit, guardReentry))
             {
-                float health = c.shieldHealth;
-                setShieldHealth(f, health);
-                Fighter* nana = fighterOf(who.entryId, true);
-                if (nana != NULL && nana != f)
+                setShieldHealth(f, c.shieldHealth);
+            }
+            Fighter* nana = (c.infiniteShields != kShieldsOff) ? fighterOf(who.entryId, true) : NULL;
+            if (nana != NULL && nana != f)
+            {
+                View nv;
+                int nanaStatus = readView(nana, nv) ? nv.status : v.status;
+                if (stepCpuShield(c.infiniteShields, nanaStatus, nanaShieldHit, false))
                 {
-                    setShieldHealth(nana, health);
+                    setShieldHealth(nana, c.shieldHealth);
                 }
+            }
+            else if (c.infiniteShields == kShieldsOff)
+            {
+                nanaShieldHit = false;
             }
             if (c.intangible == kIntangiblePassThrough)
             {
@@ -1029,9 +1075,12 @@ namespace cpu {
 
             // Active Tech Practice drivers and Scenario Presets preempt Lab
             // recovery, ledge, knockdown, and counter behaviors while they
-            // claim the CPU, still flowing through Auto L-Cancel below.
+            // claim the CPU; General Lab proximity triggers yield while Brain
+            // has active hit/shield/counter/delay/script/recording/cue work.
             bool playingRec = false;
-            if ((main::extraDrill(0, NULL) & (1u | 128u)) != 0u && main::extraScenarioCpuStep(who, v, f, out, prevBtns))
+            if (cpuCanPreemptForExtra(main::extraDrill(0, NULL), state == kIdle, script != NULL, pending != NULL,
+                                      playSlot, q.state, q.hold, recovering)
+                && main::extraScenarioCpuStep(who, v, f, out, prevBtns))
             {
                 clearAction(kIdle);
                 if (recovering)
@@ -1611,7 +1660,8 @@ namespace cpu {
         }
         p.hits++;
         // Continue playback through a hit whose counter is disabled.
-        if (p.hits <= kAdvancedHits && advancedHit(p.hits).logic == kLogicDisable)
+        u8 hitLogic = (p.hits >= 1 && p.hits <= kAdvancedHits) ? advancedHit(p.hits).logic : static_cast<u8>(0);
+        if (cpuPlaybackHitCounterDisabled(opts().multiReversal, p.hits, hitLogic))
         {
             TM_LOG("cpu: P%d playback hit %d: counter disabled, playback goes on\n", playerNo + 1, p.hits);
             return false;

@@ -26,6 +26,7 @@
 #include <st/st_utility.h>
 #include <string.h>
 
+#include "main/cpu/options.h"
 #include "main/cpu/shield_timing_logic.h"
 #include "main/extra.h"
 #include "main/game/fighters.h"
@@ -617,6 +618,7 @@ namespace cpu {
         else if (ny > 250.0f) ny = 250.0f;
         pos[0] = prev[0] = nx;
         pos[1] = prev[1] = ny;
+        syncMoveTarget(fighter, nx, ny);
     }
 
     void requestStatus(Fighter* fighter, int status)

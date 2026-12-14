@@ -353,37 +353,53 @@ namespace cpu {
             s.nanaReady = false;
             return;
         }
-        if (s.source != NULL && s.nanaReady && s.who.entryId == who.entryId)
+        const bool mirrorNana = (s.source != NULL && s.nanaReady && s.who.entryId == who.entryId);
+        Frame mirrored;
+        mirrored.buttons = 0u;
+        mirrored.x = 0.0f;
+        mirrored.y = 0.0f;
+        bool mirroredStill = false;
+        if (mirrorNana)
         {
-            writeFrame(input, s.nana);
-            if (s.nanaStill)
-            {
-                holdStickStill(who.entryId, true, s.nana);
-            }
+            mirrored = s.nana;
+            mirroredStill = s.nanaStill;
             s.nanaReady = false;
-            return;
         }
-        if (!liveTrain)
+        else if (!liveTrain)
         {
             return;
         }
-        u8 mode = st.fighterMechanics.nanaThrow;
-        if (mode == main::kNanaThrowDefault)
+
+        const u8 mode = liveTrain ? st.fighterMechanics.nanaThrow : static_cast<u8>(main::kNanaThrowDefault);
+        if (mode != main::kNanaThrowDefault)
         {
-            return;
+            Fighter* nana = fighterOf(who.entryId, true);
+            View v;
+            if (nana != NULL && readView(nana, v) && v.status == game::kStatusCatchWait)
+            {
+                Frame aiProduced;
+                readFrame(input, aiProduced);
+                Frame out;
+                bool outStill = false;
+                if (resolveNanaSubFrame(liveTrain, mode, mirrorNana, mirrored, mirroredStill, v.status, v.lr,
+                                        aiProduced, out, outStill))
+                {
+                    writeFrame(input, out);
+                    if (outStill)
+                    {
+                        holdStickStill(who.entryId, true, out);
+                    }
+                }
+                return;
+            }
         }
-        Fighter* nana = fighterOf(who.entryId, true);
-        View v;
-        if (nana == NULL || !readView(nana, v) || v.status != game::kStatusCatchWait)
+        if (mirrorNana)
         {
-            return;
-        }
-        Frame produced;
-        readFrame(input, produced);
-        Frame out = produced;
-        if (applyNanaThrowOverride(mode, v.status, v.lr, produced, out))
-        {
-            writeFrame(input, out);
+            writeFrame(input, mirrored);
+            if (mirroredStill)
+            {
+                holdStickStill(who.entryId, true, mirrored);
+            }
         }
     }
 

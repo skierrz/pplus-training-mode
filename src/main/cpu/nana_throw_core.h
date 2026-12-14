@@ -50,5 +50,29 @@ namespace cpu {
             return false;
         }
     }
+
+    // Resolves Nana's final sub-fighter frame when either mirroring Popo's
+    // driven frame (kWithNana under CPU Lab / Recording) or letting Nana's own
+    // AI run. Returns true if the caller must write `out` back to `input`.
+    inline bool resolveNanaSubFrame(bool liveTrain, u8 mode, bool mirrorNana, const Frame& mirrored,
+                                    bool mirroredStill, int nanaStatus, float nanaLr, const Frame& aiProduced,
+                                    Frame& out, bool& outStill)
+    {
+        out = mirrorNana ? mirrored : aiProduced;
+        outStill = mirrorNana && mirroredStill;
+        if (!liveTrain || mode == main::kNanaThrowDefault || nanaStatus != game::kStatusCatchWait)
+        {
+            return mirrorNana;
+        }
+        Frame overridden = out;
+        if ((mirrorNana && applyNanaThrowOverride(mode, nanaStatus, nanaLr, mirrored, overridden))
+            || applyNanaThrowOverride(mode, nanaStatus, nanaLr, aiProduced, overridden))
+        {
+            out = overridden;
+            outStill = false;
+            return true;
+        }
+        return mirrorNana;
+    }
 }
 }

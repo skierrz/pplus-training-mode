@@ -12,6 +12,7 @@
 #include "main/cpu/cpu_settings.h"
 #include "main/cpu/di_logic.h"
 #include "main/cpu/fighter_input.h"
+#include "main/cpu/nana_throw_core.h"
 #include "main/cpu/shield_timing_logic.h"
 #include "main/cpu/tech_logic.h"
 #include "main/game/status_ids.h"
@@ -608,4 +609,112 @@ TEST(cpu_ai_hardening, verified_pplus_recovery_archetype_bugfixes)
     }
     CHECK(sawCancelAt60);
     CHECK(!sawCancelAt59);
+}
+
+TEST(cpu_ai_hardening, infinite_shield_until_hit_persists_until_guard_release)
+{
+    bool hit = false;
+
+    // Off never refills.
+    CHECK(!stepCpuShield(kShieldsOff, game::kStatusGuard, hit));
+    CHECK(!stepCpuShield(kShieldsOff, game::kStatusGuardDamage, hit));
+    CHECK(hit);
+
+    // Until Hit: refills before hit, stops on Guard_Damage, stays stopped across
+    // return to Guard (e.g. kAfter -> enterIdle while holding shield), and only
+    // resumes refilling once guard is actually released (!inGuard).
+    hit = false;
+    CHECK(stepCpuShield(kShieldsUntilHit, game::kStatusWait, hit));
+    CHECK(stepCpuShield(kShieldsUntilHit, game::kStatusGuardOn, hit));
+    CHECK(stepCpuShield(kShieldsUntilHit, game::kStatusGuard, hit));
+    CHECK(!hit);
+    CHECK(!stepCpuShield(kShieldsUntilHit, game::kStatusGuardDamage, hit));
+    CHECK(hit);
+    // Shieldstun ends back to Guard while still holding shield: MUST NOT refill!
+    CHECK(!stepCpuShield(kShieldsUntilHit, game::kStatusGuard, hit));
+    CHECK(!stepCpuShield(kShieldsUntilHit, game::kStatusGuard, hit));
+    // Re-entering Guard_Damage keeps hit latched.
+    CHECK(!stepCpuShield(kShieldsUntilHit, game::kStatusGuardDamage, hit));
+    CHECK(!stepCpuShield(kShieldsUntilHit, game::kStatusGuard, hit));
+    // Dropping guard (Guard_Off / JumpSquat / Wait) clears hit and restores fresh shield refill.
+    CHECK(stepCpuShield(kShieldsUntilHit, game::kStatusGuardOff, hit));
+    CHECK(!hit);
+    CHECK(stepCpuShield(kShieldsUntilHit, game::kStatusGuardOn, hit));
+    CHECK(stepCpuShield(kShieldsUntilHit, game::kStatusGuard, hit));
+
+    // guardHit flag latches even on a 0-shieldstun reentry while in Guard.
+    CHECK(!stepCpuShield(kShieldsUntilHit, game::kStatusGuard, hit, true));
+    CHECK(hit);
+    CHECK(!stepCpuShield(kShieldsUntilHit, game::kStatusGuard, hit, false));
+
+    // Always On always refills even after Guard_Damage.
+    CHECK(stepCpuShield(kShieldsOn, game::kStatusGuardDamage, hit));
+    CHECK(stepCpuShield(kShieldsOn, game::kStatusGuard, hit));
+}
+
+TEST(cpu_ai_hardening, nana_throw_override_works_under_kWithNana_lab_and_recording)
+{
+    Frame zero = {0u, 0.0f, 0.0f};
+    Frame aiUp = {0u, 0.0f, 1.0f};
+    Frame recBack = {0u, -1.0f, 0.0f};
+    Frame out = zero;
+    bool outStill = false;
+
+    // 1. CPU ICs under CPU AI: Lab (mirrorNana = true, mirrored = neutral, Nana AI throws Up):
+    //    nanaThrow = Forward overrides to +lr and clears holdStickStill.
+    CHECK(resolveNanaSubFrame(true, main::kNanaThrowForward, true, zero, true,
+                              game::kStatusCatchWait, 1.0f, aiUp, out, outStill));
+    CHECK_NEAR(1.0f, out.x, 1e-4f);
+    CHECK_NEAR(0.0f, out.y, 1e-4f);
+    CHECK_EQ(0u, out.buttons);
+    CHECK(!outStill);
+
+    // 2. CPU ICs under Recording (mirrorNana = true, mirrored frame has throw stick, AI neutral):
+    //    nanaThrow = Down overrides mirrored frame cleanly.
+    CHECK(resolveNanaSubFrame(true, main::kNanaThrowDown, true, recBack, true,
+                              game::kStatusCatchWait, -1.0f, zero, out, outStill));
+    CHECK_NEAR(0.0f, out.x, 1e-4f);
+    CHECK_NEAR(-1.0f, out.y, 1e-4f);
+    CHECK(!outStill);
+
+    // 3. Outside Catch_Wait, mirrored frame & still flag pass through untouched.
+    CHECK(resolveNanaSubFrame(true, main::kNanaThrowForward, true, recBack, true,
+                              game::kStatusWait, 1.0f, aiUp, out, outStill));
+    CHECK_NEAR(-1.0f, out.x, 1e-4f);
+    CHECK(outStill);
+
+    // 4. Non-mirrored (Vanilla / Human ICs) with no trigger returns false (do not overwrite input).
+    CHECK(!resolveNanaSubFrame(true, main::kNanaThrowBack, false, zero, false,
+                               game::kStatusCatchWait, 1.0f, zero, out, outStill));
+    // Non-mirrored with Nana AI trigger overrides cleanly.
+    CHECK(resolveNanaSubFrame(true, main::kNanaThrowBack, false, zero, false,
+                              game::kStatusCatchWait, 1.0f, aiUp, out, outStill));
+    CHECK_NEAR(-1.0f, out.x, 1e-4f);
+    CHECK_NEAR(0.0f, out.y, 1e-4f);
+}
+
+TEST(cpu_ai_hardening, proximity_preempt_yields_to_active_brain_and_multirev_playback_counter)
+{
+    // Curated bit 1 always preempts regardless of Brain state.
+    CHECK(cpuCanPreemptForExtra(1u, false, true, true, 2, kCueRunning, true, true));
+
+    // Proximity trigger bit 128 runs ONLY when Brain is cleanly idle with no active
+    // counter/delay/script/pending/recording/cue/hold/recovery work.
+    CHECK(cpuCanPreemptForExtra(128u, true, false, false, -1, kCueNone, false, false));
+    CHECK(!cpuCanPreemptForExtra(128u, false, false, false, -1, kCueNone, false, false)); // kHit/kCounter/kAfter/etc.
+    CHECK(!cpuCanPreemptForExtra(128u, true, true, false, -1, kCueNone, false, false));   // active script
+    CHECK(!cpuCanPreemptForExtra(128u, true, false, true, -1, kCueNone, false, false));   // pending retry
+    CHECK(!cpuCanPreemptForExtra(128u, true, false, false, 0, kCueNone, false, false));   // Play Slot N recording
+    CHECK(!cpuCanPreemptForExtra(128u, true, false, false, -1, kCueWaiting, false, false));
+    CHECK(!cpuCanPreemptForExtra(128u, true, false, false, -1, kCueNone, true, false));   // held input
+    CHECK(!cpuCanPreemptForExtra(128u, true, false, false, -1, kCueNone, false, true));   // recovering
+    CHECK(!cpuCanPreemptForExtra(0u, true, false, false, -1, kCueNone, false, false));    // neither bit set
+
+    // Recording > CPU Counter: On CPU Hit must ignore Advanced Counter Disable when Multi-Reversal != 0.
+    CHECK(cpuPlaybackHitCounterDisabled(0u, 1, kLogicDisable));
+    CHECK(!cpuPlaybackHitCounterDisabled(0u, 1, kLogicCustom));
+    CHECK(!cpuPlaybackHitCounterDisabled(0u, 0, kLogicDisable));
+    CHECK(!cpuPlaybackHitCounterDisabled(0u, kAdvancedHits + 1, kLogicDisable));
+    CHECK(!cpuPlaybackHitCounterDisabled(1u, 1, kLogicDisable)); // Multi-Reversal On -> never disabled!
+    CHECK(!cpuPlaybackHitCounterDisabled(2u, 2, kLogicDisable));
 }

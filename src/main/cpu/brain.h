@@ -112,6 +112,50 @@ namespace cpu {
         return inCounterState && (!air || hitlag > 0 || hitstun > 0 || hasScript || hasPending || playSlot >= 0);
     }
 
+    // Per-frame CPU shield upkeep decision matching HMN stepPlayerShield:
+    // once a shield hit lands (Guard_Damage), Until Hit stops refilling until
+    // the fighter actually drops guard (!inGuard), never refilling mid-hold
+    // when kAfter returns to kIdle while Guard stays held.
+    static inline bool stepCpuShield(u8 mode, int status, bool& shieldHit, bool guardHit = false)
+    {
+        bool inGuard = status == game::kStatusGuardOn || status == game::kStatusGuard
+                       || status == game::kStatusGuardDamage;
+        if (!inGuard)
+        {
+            shieldHit = false;
+        }
+        else if (status == game::kStatusGuardDamage || guardHit)
+        {
+            shieldHit = true;
+        }
+        return mode == kShieldsOn || (mode == kShieldsUntilHit && !shieldHit);
+    }
+
+    // True when a curated mode (drillBits & 1) or General Lab proximity aid
+    // (drillBits & 128) may drive the CPU this frame. Curated modes always
+    // preempt; General Lab proximity triggers yield while Brain has active
+    // hit/shield/grab/tech/counter/delay/script/recording/cue/recovery work.
+    static inline bool cpuCanPreemptForExtra(u32 drillBits, bool isIdle, bool hasScript, bool hasPending,
+                                             int playSlot, u8 cueState, bool cueHold, bool recovering)
+    {
+        if ((drillBits & 1u) != 0u)
+        {
+            return true;
+        }
+        if ((drillBits & 128u) == 0u)
+        {
+            return false;
+        }
+        return isIdle && !hasScript && !hasPending && playSlot < 0 && cueState == kCueNone && !cueHold && !recovering;
+    }
+
+    // Matches Brain::counterChoice: Advanced Counter hit logic only disables a
+    // playback handover hit when Multi-Reversal is Off.
+    static inline bool cpuPlaybackHitCounterDisabled(u8 multiReversal, int hits, u8 hitLogic)
+    {
+        return multiReversal == 0 && hits >= 1 && hits <= kAdvancedHits && hitLogic == kLogicDisable;
+    }
+
     struct OpponentCandidate {
         int entryId;
         int playerNo;
@@ -414,8 +458,10 @@ namespace cpu {
         u8 revAction;
         u8 revDelay;
         int state;
-        bool shieldKind; // the counter follows a hit on shield
-        int hits;        // hits taken since the CPU was last idle
+        bool shieldKind;    // the counter follows a hit on shield
+        bool shieldHit;     // main fighter's shield was hit since guard was last dropped
+        bool nanaShieldHit; // partner's shield was hit since guard was last dropped
+        int hits;           // hits taken since the CPU was last idle
         bool havePrev;
         int prevHitlag, prevHitstun, prevShieldStun, prevStatus;
         bool prevDamageHitlag;
@@ -483,6 +529,7 @@ namespace cpu {
         friend void optionsPrepareSwap(bool, int);
         friend void optionsResetSlot(int);
         friend void optionsResetAll();
+        friend void syncMoveTarget(const Fighter*, float, float);
         friend void cueReset(int);
         friend s32 techReady(int);
         friend void cueCancel(int);

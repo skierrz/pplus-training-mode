@@ -2,6 +2,8 @@
 
 #include "main/cpu/fighter_input.h"
 
+class Fighter;
+
 // The lab's CPU Options: every CPU is driven by a state machine (idle -> hit ->
 // smash DI, trajectory DI -> tech or get-up -> counter action after N
 // actionable frames -> idle; a shield variant and grab escape), reading the
@@ -49,6 +51,8 @@ namespace cpu {
     bool freezeCpuActive();
     void moveCpuToggle();
     void freezeCpuToggle();
+    void clearTools(bool clearLabels);
+    void syncMoveTarget(const Fighter* fighter, float x, float y);
     void controlledByChanged();
 
     // Advanced Counter Options: Hit Number changed (load that hit), or one of
