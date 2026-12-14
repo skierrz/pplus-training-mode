@@ -3,7 +3,7 @@
 #include <string.h>
 #include <types.h>
 
-#include "extra/challenge_common_core.h"
+#include "extra/tech_frame_core.h"
 #include "extra/stage_geom_math.h"
 #include "shared/game/status_ids.h"
 
@@ -38,7 +38,7 @@ namespace extra {
         kSnkStGrenadeThrow = 0x12D
     };
 
-    // 32-byte naturally aligned telemetry block mirrored directly into "TM4X".
+    // 32-byte naturally aligned Snake recovery stats block.
     struct SnakeRecoveryStats {
         u32 refreshCount;
         u32 completedRecoveries;
@@ -90,8 +90,8 @@ namespace extra {
         st.refreshedThisFrame = 0;
         st.prevDamage = 0.0f;
         st.selfHitStartY = 0.0f;
-        st.lastC4DetonateFrame = kChallengeNoFrame;
-        st.lastGrenadeFrame = kChallengeNoFrame;
+        st.lastC4DetonateFrame = kTechNoFrame;
+        st.lastGrenadeFrame = kTechNoFrame;
     }
 
     inline void snakeRecoveryResetAll(SnakeRecoveryState& st)
@@ -100,7 +100,7 @@ namespace extra {
         snakeRecoveryResetTransient(st);
     }
 
-    inline bool snakeRecoveryStep(SnakeRecoveryState& st, const StageGeometry& g, const ChallengeFrame& in)
+    inline bool snakeRecoveryStep(SnakeRecoveryState& st, const StageGeometry& g, const TechFrame& in)
     {
         st.refreshedThisFrame = 0;
         if (in.ftKind != kSnkFtSnake || in.outOfPlay || in.status == game::kStatusDead)
@@ -112,10 +112,10 @@ namespace extra {
         st.out.cypherStacks = snkClampStacks(in.cypherStacks);
         st.out.cypherLockout = in.cypherLockout ? 1 : 0;
 
-        const int evN = in.eventCount < kChallengeMaxEvents ? static_cast<int>(in.eventCount) : kChallengeMaxEvents;
+        const int evN = in.eventCount < kTechMaxEvents ? static_cast<int>(in.eventCount) : kTechMaxEvents;
         bool enteredCypher = false;
         bool enteredAirDmg = false;
-        bool grabbed = chInRange(in.status, game::kStatusCliffCatchMove, game::kStatusCliffWait);
+        bool grabbed = techInRange(in.status, game::kStatusCliffCatchMove, game::kStatusCliffWait);
 
         for (int k = 0; k < evN; k++)
         {
@@ -132,11 +132,11 @@ namespace extra {
             {
                 st.lastGrenadeFrame = in.frame;
             }
-            else if (chInRange(s, game::kStatusDamageAir, game::kStatusDamageFlyRoll))
+            else if (techInRange(s, game::kStatusDamageAir, game::kStatusDamageFlyRoll))
             {
                 enteredAirDmg = true;
             }
-            else if (chInRange(s, game::kStatusCliffCatchMove, game::kStatusCliffWait))
+            else if (techInRange(s, game::kStatusCliffCatchMove, game::kStatusCliffWait))
             {
                 grabbed = true;
             }
@@ -151,7 +151,7 @@ namespace extra {
             st.out.offstage = 1;
         }
         float alt = in.y - st.selfHitStartY;
-        if (st.out.loopChain && (in.status == kSnkStCypherStart || chInRange(in.status, kSnkStCypherHang, kSnkStCypherCut))
+        if (st.out.loopChain && (in.status == kSnkStCypherStart || techInRange(in.status, kSnkStCypherHang, kSnkStCypherCut))
             && alt > st.out.altitudeRecovered)
         {
             st.out.altitudeRecovered = alt;
@@ -169,10 +169,10 @@ namespace extra {
             && (st.prevLockout || st.out.cypherStacks || st.out.offstage))
         {
             u8 kind = kSnakeSelfHitOther;
-            bool c4Win = st.lastC4DetonateFrame != kChallengeNoFrame && in.frame >= st.lastC4DetonateFrame
+            bool c4Win = st.lastC4DetonateFrame != kTechNoFrame && in.frame >= st.lastC4DetonateFrame
                          && (static_cast<u32>(in.frame) - static_cast<u32>(st.lastC4DetonateFrame))
                                 <= static_cast<u32>(kSnkDetonateWindow);
-            bool grWin = st.lastGrenadeFrame != kChallengeNoFrame && in.frame >= st.lastGrenadeFrame
+            bool grWin = st.lastGrenadeFrame != kTechNoFrame && in.frame >= st.lastGrenadeFrame
                          && (static_cast<u32>(in.frame) - static_cast<u32>(st.lastGrenadeFrame))
                                 <= static_cast<u32>(kSnkGrenadeWindow);
             if (c4Win || (dm >= 14 && dm <= 17))
@@ -184,7 +184,7 @@ namespace extra {
                 kind = kSnakeSelfHitGrenade;
             }
             st.out.refreshCount++;
-            chBumpStreak(st.out.loopChain, st.out.bestLoopChain);
+            techBumpStreak(st.out.loopChain, st.out.bestLoopChain);
             st.out.lastSelfHitKind = kind;
             st.out.lastSelfHitDamage = (dm > 0 && math::isFinitef(dmgDelta)) ? math::clampf(dmgDelta, 0.0f, 999.0f) : 0.0f;
             st.out.totalSelfDamage += st.out.lastSelfHitDamage;
@@ -192,7 +192,7 @@ namespace extra {
             st.refreshedThisFrame = 1;
         }
 
-        if (grabbed || (!in.airborne && in.hitstun == 0 && !chInRange(in.status, game::kStatusDamageAir, game::kStatusDamageFlyRoll)))
+        if (grabbed || (!in.airborne && in.hitstun == 0 && !techInRange(in.status, game::kStatusDamageAir, game::kStatusDamageFlyRoll)))
         {
             if (st.out.loopChain)
             {

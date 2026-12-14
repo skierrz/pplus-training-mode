@@ -13,8 +13,8 @@
 #include "extra/action_log_core.h"
 #include "extra/adaptive_cpu_core.h"
 #include "extra/attack_editor_core.h"
-#include "extra/challenge_reaction_techchase_core.h"
-#include "extra/challenge_snake_recovery_core.h"
+#include "extra/reaction_techchase_core.h"
+#include "extra/char_drill_snake_recovery_core.h"
 #include "extra/curated_isolation_core.h"
 #include "extra/di_cstick_core.h"
 #include "extra/di_picker_core.h"
@@ -584,7 +584,7 @@ TEST(fuzz_godmode, timing_meter_and_drills_wraparound_torture)
         u16 ring[extra::kReactionRingCap];
         extra::reactionTechchaseResetAll(st, ring, extra::kReactionRingCap);
         extra::reactionTechchaseStep(st, NULL, 2, 0);
-        extra::ChallengeFrame cf[2];
+        extra::TechFrame cf[2];
         memset(cf, 0, sizeof(cf));
         extra::reactionTechchaseStep(st, cf, 2, -1);
         extra::reactionTechchaseStep(st, cf, 2, 2);
@@ -606,7 +606,7 @@ TEST(fuzz_godmode, timing_meter_and_drills_wraparound_torture)
         g.floor.valid = 1;
         g.floor.leftX = -68.0f;
         g.floor.rightX = 68.0f;
-        extra::ChallengeFrame cf;
+        extra::TechFrame cf;
         memset(&cf, 0, sizeof(cf));
         cf.frame = 500;
         cf.airborne = 1;

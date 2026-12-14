@@ -28,7 +28,7 @@
 #endif
 #include <string.h>
 
-#include "extra/challenge_snake_recovery_core.h"
+#include "extra/char_drill_snake_recovery_core.h"
 #include "extra/char_drill_bomb_recovery_core.h"
 #include "extra/char_drill_bowser_armor_core.h"
 #include "extra/auto_fade.h"
@@ -46,7 +46,7 @@
 #include "extra/char_drill_yoshi_armor_core.h"
 #include "extra/curated_isolation.h"
 #include "extra/curated_menu.h"
-#include "extra/drill_lucario_asc_core.h"
+#include "extra/char_drill_lucario_asc_core.h"
 #include "extra/drill_practice_core.h"
 #include "extra/fighter_swap.h"
 #include "extra/hud_draw.h"
@@ -328,7 +328,7 @@ namespace extra {
                 } luigi;
                 struct {
                     SnakeDrillState st;
-                    ChallengeFrame in;
+                    TechFrame in;
                 } snake;
                 OlimarDrillState olimar;
                 struct {
@@ -2223,7 +2223,7 @@ namespace extra {
         }
 
         // =========================================================================
-        // Drill 6: Snake C4 Recovery (E1, Solo, backed by challenge_snake_recovery_core.h)
+        // Drill 6: Snake C4 Recovery (E1, Solo, backed by char_drill_snake_recovery_core.h)
         // =========================================================================
         static void formatSnakePanelB(SnakeDrillState& st)
         {
@@ -2372,7 +2372,7 @@ namespace extra {
             }
 
             // kRepActive
-            ChallengeFrame& cf = net.u.snake.in;
+            TechFrame& cf = net.u.snake.in;
             memset(&cf, 0, sizeof(cf));
             cf.frame = frame;
             cf.ftKind = ftKind;
@@ -2390,7 +2390,7 @@ namespace extra {
             }
             if (hmnTr != NULL)
             {
-                u8 evN = hmnTr->eventCount > kChallengeMaxEvents ? static_cast<u8>(kChallengeMaxEvents) : hmnTr->eventCount;
+                u8 evN = hmnTr->eventCount > kTechMaxEvents ? static_cast<u8>(kTechMaxEvents) : hmnTr->eventCount;
                 cf.eventCount = evN;
                 for (u8 i = 0u; i < evN; i++)
                 {
@@ -3008,7 +3008,7 @@ namespace extra {
         }
 
         // =========================================================================
-        // Drill 9: Lucario Aura Sphere Cancel Lab (E4, 2P, backed by drill_lucario_asc_core.h)
+        // Drill 9: Lucario Aura Sphere Cancel Lab (E4, 2P, backed by char_drill_lucario_asc_core.h)
         // =========================================================================
         static void formatLucarioPanelB(LucarioDrillState& st)
         {

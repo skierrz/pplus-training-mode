@@ -1,8 +1,8 @@
 // Host unit tests for Lucario's Aura Sphere Cancel (ASC) pure core engine
-// (src/extra/drill_lucario_asc_core.h).
+// (src/extra/char_drill_lucario_asc_core.h).
 #include <string.h>
 
-#include "extra/drill_lucario_asc_core.h"
+#include "extra/char_drill_lucario_asc_core.h"
 #include "host/test.h"
 
 using namespace tm;

@@ -42,7 +42,7 @@ namespace {
 
     void addTcdEv(TechchaseDefInput& in, s16 prev, s16 st, s16 mk = -1)
     {
-        if (in.hmnEventCount < kChallengeMaxEvents)
+        if (in.hmnEventCount < kTechMaxEvents)
         {
             in.hmnEvents[in.hmnEventCount].prev = prev;
             in.hmnEvents[in.hmnEventCount].status = st;

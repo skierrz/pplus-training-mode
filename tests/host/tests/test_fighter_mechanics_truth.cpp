@@ -4,9 +4,9 @@
 // cross-subsystem work-var constants, and live mem1.bin tables.
 #include <string.h>
 
-#include "extra/challenge_snake_recovery_core.h"
+#include "extra/char_drill_snake_recovery_core.h"
 #include "extra/drill_float_djc_core.h"
-#include "extra/drill_lucario_asc_core.h"
+#include "extra/char_drill_lucario_asc_core.h"
 #include "extra/drill_practice_core.h"
 #include "extra/fighter_mechanics_logic.h"
 #include "extra/fighter_swap_core.h"

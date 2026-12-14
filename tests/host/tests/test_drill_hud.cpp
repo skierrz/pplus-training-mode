@@ -3,8 +3,8 @@
 // (src/shared/drill_session.h).
 #include <string.h>
 
-#include "extra/challenge_reaction_techchase_core.h"
-#include "extra/challenge_snake_recovery_core.h"
+#include "extra/reaction_techchase_core.h"
+#include "extra/char_drill_snake_recovery_core.h"
 #include "extra/drill_common_core.h"
 #include "extra/drill_core_engines.h"
 #include "extra/drill_float_ps_engines.h"

@@ -3,7 +3,7 @@
 #include <string.h>
 #include <types.h>
 
-#include "extra/challenge_common_core.h"
+#include "extra/tech_frame_core.h"
 #include "shared/game/status_ids.h"
 
 // Pure host-testable Project+ 3.2.1 Situational Reaction Lab & Universal
@@ -52,7 +52,7 @@ namespace extra {
         kRtMotPassiveStandB = 0xC0
     };
 
-    // 48-byte naturally aligned combined telemetry block mirrored into "TM4X".
+    // 48-byte naturally aligned combined reaction and techchase stats block.
     struct ReactionTechchaseStats {
         u32 rlCount;
         u16 rlMinFrames;
@@ -110,13 +110,13 @@ namespace extra {
         };
         for (int i = 0; i < 8; i++)
         {
-            if (chInRange(s, kRanges[i].lo, kRanges[i].hi))
+            if (techInRange(s, kRanges[i].lo, kRanges[i].hi))
             {
                 return kRanges[i].tool;
             }
         }
         if (s == game::kStatusCatch || s == game::kStatusCatchDash
-            || chInRange(s, game::kStatusSpecialN, static_cast<s16>(game::kStatusFinal - 1)))
+            || techInRange(s, game::kStatusSpecialN, static_cast<s16>(game::kStatusFinal - 1)))
         {
             return kTcToolAttack;
         }
@@ -125,21 +125,21 @@ namespace extra {
 
     static inline bool tcIsKnockdownOrTech(s16 s)
     {
-        return chInRange(s, game::kStatusDown, game::kStatusDownWaitContinue)
-               || chInRange(s, game::kStatusDownStand, game::kStatusDownStandAttack)
-               || chInRange(s, game::kStatusPassive, game::kStatusPassiveFb);
+        return techInRange(s, game::kStatusDown, game::kStatusDownWaitContinue)
+               || techInRange(s, game::kStatusDownStand, game::kStatusDownStandAttack)
+               || techInRange(s, game::kStatusPassive, game::kStatusPassiveFb);
     }
 
     static inline bool tcIsReCatchStatus(s16 s)
     {
-        return chInRange(s, game::kStatusCapturePulled, game::kStatusCaptureThrown)
-               || chInRange(s, game::kStatusDamage, game::kStatusDamageFlyRoll)
+        return techInRange(s, game::kStatusCapturePulled, game::kStatusCaptureThrown)
+               || techInRange(s, game::kStatusDamage, game::kStatusDamageFlyRoll)
                || s == game::kStatusDownDamage;
     }
 
     static inline bool tcIsVulnerableStatus(s16 s)
     {
-        return chInRange(s, game::kStatusCapturePulled, game::kStatusCaptureThrown)
+        return techInRange(s, game::kStatusCapturePulled, game::kStatusCaptureThrown)
                || s == game::kStatusDamageFall
                || tcIsKnockdownOrTech(s);
     }
@@ -159,11 +159,11 @@ namespace extra {
         {
             return kCueGetupAttack;
         }
-        if (chInRange(s, game::kStatusDownStand, game::kStatusDownStandFb))
+        if (techInRange(s, game::kStatusDownStand, game::kStatusDownStandFb))
         {
             return kCueGetupRoll;
         }
-        if (chInRange(s, game::kStatusCliffAttack, game::kStatusCliffJump2) || (prev == game::kStatusCliffWait && s == game::kStatusFall))
+        if (techInRange(s, game::kStatusCliffAttack, game::kStatusCliffJump2) || (prev == game::kStatusCliffWait && s == game::kStatusFall))
         {
             return kCueLedgeOption;
         }
@@ -177,8 +177,8 @@ namespace extra {
         st.cueKind = kCueNone;
         st.sampledThisFrame = 0;
         st.tcCompletedThisFrame = 0;
-        st.cueFrame = kChallengeNoFrame;
-        st.firstActionableFrame = kChallengeNoFrame;
+        st.cueFrame = kTechNoFrame;
+        st.firstActionableFrame = kTechNoFrame;
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -247,7 +247,7 @@ namespace extra {
         st.out.rlMedianFrames = 0.5f * static_cast<float>(static_cast<u32>(sorted[(n - 1) >> 1]) + sorted[n >> 1]);
     }
 
-    inline void reactionTechchaseStep(ReactionTechchaseState& st, const ChallengeFrame* frames, int count, int selfIdx)
+    inline void reactionTechchaseStep(ReactionTechchaseState& st, const TechFrame* frames, int count, int selfIdx)
     {
         st.sampledThisFrame = 0;
         st.tcCompletedThisFrame = 0;
@@ -255,14 +255,14 @@ namespace extra {
         {
             return;
         }
-        const ChallengeFrame& in = frames[selfIdx];
+        const TechFrame& in = frames[selfIdx];
         if (in.outOfPlay)
         {
             reactionTechchaseResetTransient(st);
             return;
         }
 
-        const int evN = in.eventCount < kChallengeMaxEvents ? static_cast<int>(in.eventCount) : kChallengeMaxEvents;
+        const int evN = in.eventCount < kTechMaxEvents ? static_cast<int>(in.eventCount) : kTechMaxEvents;
 
         // --- Part A: Reaction Lab ---
         if (in.hitstun > 0)
@@ -277,8 +277,8 @@ namespace extra {
                 {
                     continue;
                 }
-                const ChallengeFrame& ov = frames[j];
-                const int oevN = ov.eventCount < kChallengeMaxEvents ? static_cast<int>(ov.eventCount) : kChallengeMaxEvents;
+                const TechFrame& ov = frames[j];
+                const int oevN = ov.eventCount < kTechMaxEvents ? static_cast<int>(ov.eventCount) : kTechMaxEvents;
                 for (int k = 0; k < oevN; k++)
                 {
                     // StatusEvent::motionKind is captured before Brawl sets the
@@ -361,7 +361,7 @@ namespace extra {
         if (st.out.tcPhase == kTcPhaseIdle && enteredVuln)
         {
             st.out.tcPhase = kTcPhaseVulnerable;
-            st.firstActionableFrame = kChallengeNoFrame;
+            st.firstActionableFrame = kTechNoFrame;
             return;
         }
         if (st.out.tcPhase == kTcPhaseVulnerable && in.hitstun == 0 && (!tcIsVulnerableStatus(in.status) || in.actionable))
@@ -377,7 +377,7 @@ namespace extra {
                 // Landing from Damage_Fall into Down/Passive without being
                 // hit or grabbed returns cleanly to Vulnerable (not caught).
                 st.out.tcPhase = kTcPhaseVulnerable;
-                st.firstActionableFrame = kChallengeNoFrame;
+                st.firstActionableFrame = kTechNoFrame;
                 return;
             }
             if (!caught && tool == kTcToolNone)
@@ -395,7 +395,7 @@ namespace extra {
                 {
                     st.out.tcPerfectEscapes++;
                 }
-                chBumpStreak(st.out.tcStreak, st.out.tcBestStreak);
+                techBumpStreak(st.out.tcStreak, st.out.tcBestStreak);
                 st.out.tcLastTool = tool;
                 st.out.tcLastTightness = tf;
                 if (!st.hasBestTightness || tf < st.out.tcBestTightness)
@@ -419,7 +419,7 @@ namespace extra {
             }
             if (st.tcCompletedThisFrame)
             {
-                st.firstActionableFrame = kChallengeNoFrame;
+                st.firstActionableFrame = kTechNoFrame;
             }
         }
     }

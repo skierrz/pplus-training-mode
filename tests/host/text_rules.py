@@ -282,8 +282,8 @@ NUMBERS = {
     ("scenario_presets_core.inl", "Over %u%%"): ["201"],
     ("scenario_presets_core.inl", "Under %u%%"): ["201"],
     ("scenario_presets.cpp", "Edge Distance: %d"): ["14"],
-    ("drill_lucario_asc_core.h", "Late (+%df)"): ["15"],
-    ("drill_lucario_asc_core.h", "Early (-%df)"): ["15"],
+    ("char_drill_lucario_asc_core.h", "Late (+%df)"): ["15"],
+    ("char_drill_lucario_asc_core.h", "Early (-%df)"): ["15"],
     ("techchase_defense_core.h", "%s +%uf"): ["Spotdodge", "12"],
     ("techchase_defense_core.h", "%u (Best %u)"): ["99", "999"],
     ("techchase_defense_core.h", "%u"): ["99"],
@@ -831,7 +831,7 @@ FILE_RULES = {
         _squeeze_rule(lambda l: l.name == "snprintf" and l.arg == 2, 12.0, 102.0, buf=32.0, expand=2),
         _squeeze_rule(lambda l: l.name == "charDrillPanelSetRow", 8.5, 102.0, buf=20.0),
     ],
-    "extra/drill_lucario_asc_core.h": [
+    "extra/char_drill_lucario_asc_core.h": [
         _squeeze_rule(lambda l: l.name == "snprintf" and l.arg == 2, 12.0, 102.0, buf=24.0, expand=2),
     ],
     "extra/char_drill_luigi_misfire_core.h": [

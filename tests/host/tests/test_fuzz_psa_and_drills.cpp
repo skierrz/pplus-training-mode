@@ -39,8 +39,8 @@
 #undef frameDataDetach
 #undef frameDataAttach
 
-#include "extra/challenge_reaction_techchase_core.h"
-#include "extra/challenge_snake_recovery_core.h"
+#include "extra/reaction_techchase_core.h"
+#include "extra/char_drill_snake_recovery_core.h"
 #include "extra/drill_breverse_core.h"
 #include "extra/drill_dacus_core.h"
 #include "extra/drill_float_djc_core.h"
@@ -816,7 +816,7 @@ namespace {
     };
 
     struct RtStepEv {
-        extra::ChallengeFrame frames[2];
+        extra::TechFrame frames[2];
     };
 
     struct ReactionPred {
@@ -873,7 +873,7 @@ namespace {
         extra::StageGeometry bad;
         extra::SnakeRecoveryState finalSt;
 
-        bool operator()(const extra::ChallengeFrame* seq, int len)
+        bool operator()(const extra::TechFrame* seq, int len)
         {
             failStep = 0;
             reason[0] = '\0';
@@ -2012,7 +2012,7 @@ TEST(fuzz_challenges, challenge_cores_and_drill_hud_state_machine)
     extra::StageGeometry badGeom;
     memset(&badGeom, 0, sizeof(badGeom));
 
-    // 1. challenge_reaction_techchase_core.h
+    // 1. reaction_techchase_core.h
     {
         extra::ReactionTechchaseState rNull;
         extra::reactionTechchaseResetAll(rNull, NULL, 0);
@@ -2038,7 +2038,7 @@ TEST(fuzz_challenges, challenge_cores_and_drill_hud_state_machine)
             f += 1;
             for (int p = 0; p < 2; p++)
             {
-                extra::ChallengeFrame& cf = trace[i].frames[p];
+                extra::TechFrame& cf = trace[i].frames[p];
                 cf.valid = 1;
                 cf.frame = f;
                 cf.entryId = 0x10000 + p;
@@ -2052,8 +2052,8 @@ TEST(fuzz_challenges, challenge_cores_and_drill_hud_state_machine)
                 cf.lr = rng.coin(50u) ? 1.0f : -1.0f;
                 cf.vx = pickCoordFloat(rng);
                 cf.eventCount = static_cast<u8>(rng.u32Range(0u, 10u));
-                int lim = cf.eventCount < extra::kChallengeMaxEvents ? static_cast<int>(cf.eventCount)
-                                                                     : extra::kChallengeMaxEvents;
+                int lim = cf.eventCount < extra::kTechMaxEvents ? static_cast<int>(cf.eventCount)
+                                                                     : extra::kTechMaxEvents;
                 for (int k = 0; k < lim; k++)
                 {
                     cf.events[k].prev = pickDrillStatus(rng);
@@ -2075,7 +2075,7 @@ TEST(fuzz_challenges, challenge_cores_and_drill_hud_state_machine)
         CHECK_EQ(0, memcmp(&fresh, &pred.finalSt, sizeof(extra::ReactionTechchaseState)));
     }
 
-    // 2. challenge_snake_recovery_core.h
+    // 2. char_drill_snake_recovery_core.h
     {
         static const float kStacks[] = {-100.0f, -0.5f, 0.0f, 0.4f, 0.6f, 3.0f, 6.0f, 7.0f, 100.0f, 10000.0f};
         for (u32 i = 0; i < sizeof(kStacks) / sizeof(kStacks[0]); i++)
@@ -2087,7 +2087,7 @@ TEST(fuzz_challenges, challenge_cores_and_drill_hud_state_machine)
     {
         u32 seed = 0xC55E0000u + static_cast<u32>(s) * 0x149u;
         Rng rng(seed);
-        extra::ChallengeFrame trace[kSteps];
+        extra::TechFrame trace[kSteps];
         memset(trace, 0, sizeof(trace));
         s32 f = rng.intRange(0, 10000);
         float dmg = 0.0f;
@@ -2103,7 +2103,7 @@ TEST(fuzz_challenges, challenge_cores_and_drill_hud_state_machine)
                     dmg = 0.0f;
                 }
             }
-            extra::ChallengeFrame& in = trace[i];
+            extra::TechFrame& in = trace[i];
             in.valid = 1;
             in.frame = f;
             in.ftKind = rng.coin(90u) ? static_cast<int>(extra::kSnkFtSnake) : 0x06;
@@ -2118,8 +2118,8 @@ TEST(fuzz_challenges, challenge_cores_and_drill_hud_state_machine)
             in.damage = dmg;
             in.cypherStacks = rng.floatRange(-2.0f, 10.0f);
             in.eventCount = static_cast<u8>(rng.u32Range(0u, 10u));
-            int lim = in.eventCount < extra::kChallengeMaxEvents ? static_cast<int>(in.eventCount)
-                                                                 : extra::kChallengeMaxEvents;
+            int lim = in.eventCount < extra::kTechMaxEvents ? static_cast<int>(in.eventCount)
+                                                                 : extra::kTechMaxEvents;
             for (int k = 0; k < lim; k++)
             {
                 in.events[k].prev = pickDrillStatus(rng);
