@@ -780,4 +780,28 @@ TEST(item_training, permanent_spawn_failure_stops_retry_spin_until_item_change_o
     itemTrainingCoreStep(st, in, act);
     CHECK_EQ(1u, act.requestSpawn);
     CHECK_EQ(static_cast<s16>(kItemKindBananaPeel), act.spawnKind);
+    itemTrainingCoreNotifySpawned(st, 300, kItemKindBananaPeel);
+
+    // 4. Transient failure (e.g. hand busy / cap full) clears manual queue & resets delay,
+    //    but MUST NOT permanently disable Refill: On Empty!
+    for (int f = 75; f < 75 + kItemAutoRefillDelayFrames; f++)
+    {
+        in = mkIn(f, kItemFocusAgt, kItemBanana, kRefillOnEmpty, 0x07);
+        itemTrainingCoreStep(st, in, act);
+    }
+    CHECK_EQ(1u, act.requestSpawn);
+    itemTrainingCoreNotifySpawnFailed(st, false);
+    CHECK_EQ(0u, st.spawnSuppressed);
+
+    // Next (kItemAutoRefillDelayFrames - 1) frames stay quiet (no 60Hz spin), then cleanly retries.
+    for (int f = 0; f < kItemAutoRefillDelayFrames - 1; f++)
+    {
+        in = mkIn(100 + f, kItemFocusAgt, kItemBanana, kRefillOnEmpty, 0x07);
+        itemTrainingCoreStep(st, in, act);
+        CHECK_EQ(0u, act.requestSpawn);
+    }
+    in = mkIn(100 + kItemAutoRefillDelayFrames, kItemFocusAgt, kItemBanana, kRefillOnEmpty, 0x07);
+    itemTrainingCoreStep(st, in, act);
+    CHECK_EQ(1u, act.requestSpawn);
+    CHECK_EQ(static_cast<s16>(kItemKindBananaPeel), act.spawnKind);
 }
