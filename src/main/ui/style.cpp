@@ -371,11 +371,6 @@ namespace style {
         gfx::fillTri(r - dx2, midY, r - dx8, midY - 4.0f, r - dx8, midY + 4.0f, rightCol);
     }
 
-    void drawValueArrows(float pillLeft43, float pillRight43, float rowY, float rowH, gfx::Rgba col)
-    {
-        drawValueArrowsEx(pillLeft43, pillRight43, rowY, rowH, col, col, 0.0f, 0.0f);
-    }
-
     float drawFooterBadge(float x, float cy, float badgeH, const char* glyph, const char* label, u8 theme, u8 flags,
                           gfx::Rgba labelCol)
     {

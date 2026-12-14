@@ -1150,14 +1150,14 @@ namespace game {
             bool first = !w.valid;
             // Measured from the last frame read here.
             body.vy = first ? 0.0f : body.y - w.body.y;
-            w.prevBody = first ? body : w.body;
-            w.body = body;
+            memcpy(&w.prevBody, first ? &body : &w.body, sizeof(Body));
+            memcpy(&w.body, &body, sizeof(Body));
             float dmg = entryDamage(t->entryId, refs, n);
             w.prevDamage = first ? dmg : w.damage;
             w.damage = dmg;
             w.valid = true;
             st.valid = true;
-            st.body = body;
+            memcpy(&st.body, &body, sizeof(Body));
             trackedSlots[i] = t;
         }
         // Pass 2: run per-fighter technique detectors and update state.

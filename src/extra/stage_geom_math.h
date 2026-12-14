@@ -121,18 +121,10 @@ namespace extra {
     float stageLowestFloorY(const StageGeometry& g);
     u32 geomNextRng(u32& state);
     float geomRand01(u32& state);
-    float geomRandRange(u32& state, float lo, float hi);
     bool nearestLedge(const StageGeometry& g, float x, float y, LedgeInfo& out);
-    void classifyPlatforms(const StageGeometry& g, int slotIdx[3]);
-    bool selectPlatformBySlot(const StageGeometry& g, u8 slot, u32& rng, StagePlatform& out,
-                              u8* outActualSlot = NULL);
-    int sortPlatformsLowestLeftToRight(const StageGeometry& g, StagePlatform out[kMaxStagePlatforms]);
-    bool selectPlatform(const StageGeometry& g, bool preferLeft, StagePlatform& out);
     bool sampleSafeCandidate(const StageGeometry& g, u32& rng, bool onGround, float& outX, float& outY);
     bool sampleOffstageMode(const StageGeometry& g, int sideChoice, u8 mode, u32& rng, float& outX, float& outY);
     bool sampleRecoveryCandidate(const StageGeometry& g, u32& rng, float& outX, float& outY, int sideChoice = 2);
-    bool sampleEdgeguardSpawn(const StageGeometry& g, u8 distMode, int sideChoice, u32& rng, float& outX,
-                              float& outY);
     void computePlaceCpuTargets(float hmnX, float hmnY, float hmnLr, bool hmnAir, const StageGeometry& g,
                                 float& outX, float& outY, float& outCpuLr, float& outPartnerX);
 #else
@@ -167,10 +159,16 @@ namespace extra {
         return static_cast<float>(geomNextRng(state) & 0x00FFFFFFu) / 16777216.0f;
     }
 
-    TM_GEOM_FN float geomRandRange(u32& state, float lo, float hi)
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
+    static inline float geomRandRange(u32& state, float lo, float hi)
     {
         return lo + geomRand01(state) * (hi - lo);
     }
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
 
     TM_GEOM_FN bool nearestLedge(const StageGeometry& g, float x, float y, LedgeInfo& out)
     {
@@ -185,149 +183,6 @@ namespace extra {
         float dl2 = dlx * dlx + dly * dly;
         float dr2 = drx * drx + dry * dry;
         out = dl2 <= dr2 ? g.leftLedge : g.rightLedge;
-        return true;
-    }
-
-    // Maps live platforms to canonical Left / Right / Top slots (-1 if absent).
-    TM_GEOM_FN void classifyPlatforms(const StageGeometry& g, int slotIdx[3])
-    {
-        slotIdx[0] = slotIdx[1] = slotIdx[2] = -1;
-        int n = g.platformCount;
-        if (n <= 0)
-        {
-            return;
-        }
-        if (n > kMaxStagePlatforms)
-        {
-            n = kMaxStagePlatforms;
-        }
-        float floorMid = g.floor.valid ? 0.5f * (g.floor.leftX + g.floor.rightX) : 0.0f;
-        for (int i = 0; i < n; i++)
-        {
-            const StagePlatform& p = g.platforms[i];
-            if (!p.valid || p.rightX <= p.leftX + 4.0f)
-            {
-                continue;
-            }
-            float mid = 0.5f * (p.leftX + p.rightX);
-            if (mid < floorMid - 4.0f)
-            {
-                if (slotIdx[kPlatSlotLeft] < 0 || p.y < g.platforms[slotIdx[kPlatSlotLeft]].y)
-                {
-                    slotIdx[kPlatSlotLeft] = i;
-                }
-            }
-            else if (mid > floorMid + 4.0f)
-            {
-                if (slotIdx[kPlatSlotRight] < 0 || p.y < g.platforms[slotIdx[kPlatSlotRight]].y)
-                {
-                    slotIdx[kPlatSlotRight] = i;
-                }
-            }
-        }
-        // Top slot: highest valid platform distinct from Left/Right (e.g. Battlefield,
-        // Dream Land, FoD top), or the sole centered platform on 1-platform stages.
-        for (int i = 0; i < n; i++)
-        {
-            const StagePlatform& p = g.platforms[i];
-            if (!p.valid || p.rightX <= p.leftX + 4.0f || i == slotIdx[kPlatSlotLeft] || i == slotIdx[kPlatSlotRight])
-            {
-                continue;
-            }
-            if (slotIdx[kPlatSlotTop] < 0 || p.y > g.platforms[slotIdx[kPlatSlotTop]].y)
-            {
-                slotIdx[kPlatSlotTop] = i;
-            }
-        }
-    }
-
-    // Selects a pass-through platform by canonical slot (Left / Right / Top /
-    // Random), cleanly skipping absent slots on 1- or 2-platform stages.
-    TM_GEOM_FN bool selectPlatformBySlot(const StageGeometry& g, u8 slot, u32& rng, StagePlatform& out,
-                                         u8* outActualSlot = NULL)
-    {
-        int idx[3];
-        classifyPlatforms(g, idx);
-        u8 availSlots[3];
-        int availCount = 0;
-        for (int s = 0; s < 3; s++)
-        {
-            if (idx[s] >= 0)
-            {
-                availSlots[availCount++] = static_cast<u8>(s);
-            }
-        }
-        if (availCount == 0)
-        {
-            return false;
-        }
-        u8 chosenSlot = availSlots[0];
-        if (slot == kPlatSlotRandom)
-        {
-            chosenSlot = availSlots[geomNextRng(rng) % static_cast<u32>(availCount)];
-        }
-        else if (slot < 3 && idx[slot] >= 0)
-        {
-            chosenSlot = slot;
-        }
-        out = g.platforms[idx[chosenSlot]];
-        if (outActualSlot != NULL)
-        {
-            *outActualSlot = chosenSlot;
-        }
-        return true;
-    }
-
-    // Collects all valid pass-through platforms sorted lowest-first (ascending Y),
-    // tie-breaking left-to-right (ascending midX within 2.0u Y tolerance).
-    TM_GEOM_FN int sortPlatformsLowestLeftToRight(const StageGeometry& g, StagePlatform out[kMaxStagePlatforms])
-    {
-        int n = g.platformCount;
-        if (n > kMaxStagePlatforms) n = kMaxStagePlatforms;
-        int count = 0;
-        for (int i = 0; i < n; i++)
-        {
-            const StagePlatform& p = g.platforms[i];
-            if (p.valid && p.rightX > p.leftX + 4.0f) out[count++] = p;
-        }
-        for (int i = 0; i < count; i++)
-        {
-            for (int j = i + 1; j < count; j++)
-            {
-                float dy = out[i].y - out[j].y;
-                if (dy > 2.0f || (dy >= -2.0f && (out[i].leftX + out[i].rightX) > (out[j].leftX + out[j].rightX)))
-                {
-                    StagePlatform tmp = out[i];
-                    out[i] = out[j];
-                    out[j] = tmp;
-                }
-            }
-        }
-        return count;
-    }
-
-    // Selects an active pass-through platform from live geometry, preferring
-    // the lowest platform on the requested side (left or right of main floor
-    // center) and falling back to the lowest valid platform on the stage.
-    TM_GEOM_FN bool selectPlatform(const StageGeometry& g, bool preferLeft, StagePlatform& out)
-    {
-        StagePlatform sorted[kMaxStagePlatforms];
-        int count = sortPlatformsLowestLeftToRight(g, sorted);
-        if (count <= 0)
-        {
-            return false;
-        }
-        float floorMid = g.floor.valid ? 0.5f * (g.floor.leftX + g.floor.rightX) : 0.0f;
-        for (int i = 0; i < count; i++)
-        {
-            float mid = 0.5f * (sorted[i].leftX + sorted[i].rightX);
-            if (preferLeft ? (mid <= floorMid + 2.0f) : (mid >= floorMid - 2.0f))
-            {
-                out = sorted[i];
-                return true;
-            }
-        }
-        out = sorted[0];
         return true;
     }
 
@@ -441,16 +296,6 @@ namespace extra {
         return sampleOffstageMode(g, sideChoice, 0, rng, outX, outY);
     }
 
-    // Generates an offstage Edgeguard spawn point for explicit distance presets:
-    // distMode: 0 = Mid, 1 = Deep, 2 = High, 3 = Random.
-    // sideChoice: 0 = Right, 1 = Left, 2 = Random.
-    TM_GEOM_FN bool sampleEdgeguardSpawn(const StageGeometry& g, u8 distMode, int sideChoice, u32& rng, float& outX,
-                                         float& outY)
-    {
-        u8 mode = distMode >= 3 ? static_cast<u8>(geomNextRng(rng) % 3u) : distMode;
-        return sampleOffstageMode(g, sideChoice, static_cast<u8>(mode + 1), rng, outX, outY);
-    }
-
     // Computes grounded Place CPU coordinates ~13 units in front of P1 (on P1's
     // current platform if grounded there, otherwise on the main stage floor),
     // flipping inward near ledges so CPU never stacks on top of P1, facing P1,
@@ -517,5 +362,147 @@ namespace extra {
 #pragma force_active reset
 #endif
 #endif
+
+    // Scenario-only platform & edgeguard helpers (instantiated only in extra_scen
+    // and host tests, keeping core extra RAM headroom free).
+    inline void classifyPlatforms(const StageGeometry& g, int slotIdx[3])
+    {
+        slotIdx[0] = slotIdx[1] = slotIdx[2] = -1;
+        int n = g.platformCount;
+        if (n <= 0)
+        {
+            return;
+        }
+        if (n > kMaxStagePlatforms)
+        {
+            n = kMaxStagePlatforms;
+        }
+        float floorMid = g.floor.valid ? 0.5f * (g.floor.leftX + g.floor.rightX) : 0.0f;
+        for (int i = 0; i < n; i++)
+        {
+            const StagePlatform& p = g.platforms[i];
+            if (!p.valid || p.rightX <= p.leftX + 4.0f)
+            {
+                continue;
+            }
+            float mid = 0.5f * (p.leftX + p.rightX);
+            if (mid < floorMid - 4.0f)
+            {
+                if (slotIdx[kPlatSlotLeft] < 0 || p.y < g.platforms[slotIdx[kPlatSlotLeft]].y)
+                {
+                    slotIdx[kPlatSlotLeft] = i;
+                }
+            }
+            else if (mid > floorMid + 4.0f)
+            {
+                if (slotIdx[kPlatSlotRight] < 0 || p.y < g.platforms[slotIdx[kPlatSlotRight]].y)
+                {
+                    slotIdx[kPlatSlotRight] = i;
+                }
+            }
+        }
+        for (int i = 0; i < n; i++)
+        {
+            const StagePlatform& p = g.platforms[i];
+            if (!p.valid || p.rightX <= p.leftX + 4.0f || i == slotIdx[kPlatSlotLeft] || i == slotIdx[kPlatSlotRight])
+            {
+                continue;
+            }
+            if (slotIdx[kPlatSlotTop] < 0 || p.y > g.platforms[slotIdx[kPlatSlotTop]].y)
+            {
+                slotIdx[kPlatSlotTop] = i;
+            }
+        }
+    }
+
+    inline bool selectPlatformBySlot(const StageGeometry& g, u8 slot, u32& rng, StagePlatform& out,
+                                     u8* outActualSlot = NULL)
+    {
+        int idx[3];
+        classifyPlatforms(g, idx);
+        u8 availSlots[3];
+        int availCount = 0;
+        for (int s = 0; s < 3; s++)
+        {
+            if (idx[s] >= 0)
+            {
+                availSlots[availCount++] = static_cast<u8>(s);
+            }
+        }
+        if (availCount == 0)
+        {
+            return false;
+        }
+        u8 chosenSlot = availSlots[0];
+        if (slot == kPlatSlotRandom)
+        {
+            chosenSlot = availSlots[geomNextRng(rng) % static_cast<u32>(availCount)];
+        }
+        else if (slot < 3 && idx[slot] >= 0)
+        {
+            chosenSlot = slot;
+        }
+        out = g.platforms[idx[chosenSlot]];
+        if (outActualSlot != NULL)
+        {
+            *outActualSlot = chosenSlot;
+        }
+        return true;
+    }
+
+    inline int sortPlatformsLowestLeftToRight(const StageGeometry& g, StagePlatform out[kMaxStagePlatforms])
+    {
+        int n = g.platformCount;
+        if (n > kMaxStagePlatforms) n = kMaxStagePlatforms;
+        int count = 0;
+        for (int i = 0; i < n; i++)
+        {
+            const StagePlatform& p = g.platforms[i];
+            if (p.valid && p.rightX > p.leftX + 4.0f) out[count++] = p;
+        }
+        for (int i = 0; i < count; i++)
+        {
+            for (int j = i + 1; j < count; j++)
+            {
+                float dy = out[i].y - out[j].y;
+                if (dy > 2.0f || (dy >= -2.0f && (out[i].leftX + out[i].rightX) > (out[j].leftX + out[j].rightX)))
+                {
+                    StagePlatform tmp = out[i];
+                    out[i] = out[j];
+                    out[j] = tmp;
+                }
+            }
+        }
+        return count;
+    }
+
+    inline bool selectPlatform(const StageGeometry& g, bool preferLeft, StagePlatform& out)
+    {
+        StagePlatform sorted[kMaxStagePlatforms];
+        int count = sortPlatformsLowestLeftToRight(g, sorted);
+        if (count <= 0)
+        {
+            return false;
+        }
+        float floorMid = g.floor.valid ? 0.5f * (g.floor.leftX + g.floor.rightX) : 0.0f;
+        for (int i = 0; i < count; i++)
+        {
+            float mid = 0.5f * (sorted[i].leftX + sorted[i].rightX);
+            if (preferLeft ? (mid <= floorMid + 2.0f) : (mid >= floorMid - 2.0f))
+            {
+                out = sorted[i];
+                return true;
+            }
+        }
+        out = sorted[0];
+        return true;
+    }
+
+    inline bool sampleEdgeguardSpawn(const StageGeometry& g, u8 distMode, int sideChoice, u32& rng, float& outX,
+                                     float& outY)
+    {
+        u8 mode = distMode >= 3 ? static_cast<u8>(geomNextRng(rng) % 3u) : distMode;
+        return sampleOffstageMode(g, sideChoice, static_cast<u8>(mode + 1), rng, outX, outY);
+    }
 }
 }

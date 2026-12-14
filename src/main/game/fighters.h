@@ -42,7 +42,6 @@ namespace game {
     // cleared on exit and on any fighter-table mutation like swap/savestate).
     void beginFighterCache();
     void endFighterCache();
-    void invalidateFighterCache();
 
     struct ScopedFighterCache {
         ScopedFighterCache() { beginFighterCache(); }

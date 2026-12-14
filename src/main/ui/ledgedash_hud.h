@@ -10,7 +10,13 @@
 namespace tm {
 namespace ui {
     void ledgedashHudReset();
+#if defined(__MWERKS__) && defined(TM_DEFINE_LEDGEDASH_CORE)
+#pragma force_active reset
+#endif
     void ledgedashHudDismiss();
+#if defined(__MWERKS__) && defined(TM_DEFINE_LEDGEDASH_CORE)
+#pragma force_active on
+#endif
     void ledgedashHudSyncDismiss();
     bool ledgedashHudVisible();
     // Fixed 31-cell P+ ledge invincibility budget (IC-Basic[23051] = 31).

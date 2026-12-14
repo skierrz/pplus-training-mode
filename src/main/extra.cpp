@@ -404,7 +404,6 @@ namespace main {
     void extraFighterSwapApply() { callVoid(offsetof(ExtraHooks, fighterSwapApply)); }
     bool extraFighterSwapBusy() { return callBool(offsetof(ExtraHooks, fighterSwapBusy)); }
 
-#pragma force_active on
     const char* extraOptionDesc(u8 pageId, u8 row)
     {
         if (s_hooks != NULL && s_hooks->optionDesc != NULL)
@@ -414,6 +413,7 @@ namespace main {
         return NULL;
     }
 
+#pragma force_active on
     void extraDrawPageOverlay(u8 pageId, bool railMode)
     {
         if (s_hooks != NULL && s_hooks->drawPageOverlay != NULL)
@@ -630,25 +630,8 @@ namespace main {
             s_hooks->perCharBestsOp(1u, 0u);
             return;
         }
-        drills::Session* s = drills::sessionIn(services().settings());
-#ifdef __MWERKS__
-        if (s == NULL)
-        {
-            return;
-        }
-        memset(s->best, 0, sizeof(s->best));
-        if (s->perCharPtr != 0u)
-        {
-            drills::PerCharBests* t = reinterpret_cast<drills::PerCharBests*>(s->perCharPtr);
-            if (game::isRam(t) && t->magic == drills::kPerCharBestMagic
-                && t->version == drills::kPerCharBestVersion)
-            {
-                memset(t->val, 0, sizeof(t->val));
-            }
-        }
-        s->resetBestsPending = 1u;
-#else
-        drills::resetAllBests(s);
+#ifndef __MWERKS__
+        drills::resetAllBests(drills::sessionIn(services().settings()));
 #endif
     }
 
@@ -738,16 +721,16 @@ namespace record {
 
     bool storageAllocate(bool quiet)
     {
-        return main::s_hooks != NULL && main::s_hooks->recordStorageAlloc != NULL
-               && main::s_hooks->recordStorageAlloc(quiet);
+        if (main::s_hooks != NULL && main::s_hooks->recordStorageAlloc != NULL)
+        {
+            return main::s_hooks->recordStorageAlloc(quiet);
+        }
+        return false;
     }
 
     void storageFree()
     {
-        if (main::s_hooks != NULL && main::s_hooks->recordStorageFree != NULL)
-        {
-            main::s_hooks->recordStorageFree();
-        }
+        main::callVoid(offsetof(main::ExtraHooks, recordStorageFree));
     }
 
     Slot* slotAt(int side, int index)
@@ -787,8 +770,11 @@ namespace record {
 
     bool slotRead(const Slot& s, int t, Input& out)
     {
-        return main::s_hooks != NULL && main::s_hooks->recordSlotRead != NULL
-               && main::s_hooks->recordSlotRead(s, t, out);
+        if (main::s_hooks != NULL && main::s_hooks->recordSlotRead != NULL)
+        {
+            return main::s_hooks->recordSlotRead(s, t, out);
+        }
+        return false;
     }
 
     void slotCopy(Slot& to, const Slot& from)

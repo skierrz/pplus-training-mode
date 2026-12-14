@@ -444,7 +444,6 @@ namespace style {
     void drawValuePill(float left43, float right43, float y, float rowH, bool isOn, bool on, bool selected);
 
     // Left/right adjustment triangles inside a focused value pill.
-    void drawValueArrows(float pillLeft43, float pillRight43, float rowY, float rowH, gfx::Rgba col);
     void drawValueArrowsEx(float pillLeft43, float pillRight43, float rowY, float rowH, gfx::Rgba leftCol,
                            gfx::Rgba rightCol, float leftShiftPx, float rightShiftPx);
 

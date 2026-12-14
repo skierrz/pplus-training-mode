@@ -186,7 +186,7 @@ INFO_EXTRA_SRCS := src/main/ui/info_display.cpp src/main/game/status_names.cpp s
                    src/main/storage/recording_file.cpp src/main/cpu/script_source.cpp \
                    src/main/record/slots.cpp
 EXTRA_REPLAY_MAIN_SRCS := src/main/game/replay_takeover.cpp
-EXTRA_REPLAY_CORE_SRCS := src/extra/brep_player.cpp src/extra/replay_hud.cpp src/extra/replay_menu.cpp
+EXTRA_REPLAY_CORE_SRCS := src/extra/brep_player.cpp src/extra/brep_tramp_install.cpp src/extra/replay_hud.cpp src/extra/replay_menu.cpp
 EXTRA2_SHARED_MAIN_SRCS := src/main/lab_menu_driver.cpp src/main/ui/settings_modal.cpp \
                            src/main/game/code_menu.cpp src/main/game/training_controller.cpp \
                            src/main/game/training_damage.cpp src/main/game/overlays.cpp
@@ -333,6 +333,7 @@ GEN_FILES := $(GEN_DIR)/psa_opcodes_data.inc \
              $(GEN_DIR)/page_strings_data.inc \
              $(GEN_DIR)/page_specs_gen.h \
              $(GEN_DIR)/menu_descriptions_data.inc \
+             $(GEN_DIR)/menu_descriptions_size.inc \
              $(GEN_DIR)/status_names_data.inc \
              $(GEN_DIR)/menu_strings_offs.h \
              $(GEN_DIR)/menu_strings_data.inc
@@ -370,7 +371,7 @@ EXTRA_STR_INPUTS := src/extra/curated_menu.cpp src/extra/drill_hud.cpp src/extra
 $(GEN_DIR)/.menu_descriptions.stamp: scripts/gen_menu_descriptions.py scripts/gen_codec.py $(EXTRA_STR_INPUTS)
 	$(Q)$(PYTHON) scripts/gen_menu_descriptions.py
 	@touch $@
-$(GEN_DIR)/menu_descriptions_data.inc: $(GEN_DIR)/.menu_descriptions.stamp
+$(GEN_DIR)/menu_descriptions_data.inc $(GEN_DIR)/menu_descriptions_size.inc: $(GEN_DIR)/.menu_descriptions.stamp
 	@test -f $@ || $(PYTHON) scripts/gen_menu_descriptions.py
 
 $(GEN_DIR)/.status_names.stamp: scripts/gen_status_names.py scripts/gen_codec.py

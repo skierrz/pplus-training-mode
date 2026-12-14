@@ -273,11 +273,6 @@ namespace extra {
         return g_Stage;
     }
 
-    ftEntryManager* extraEntryManager()
-    {
-        return g_ftEntryManager;
-    }
-
     ftEntry* extraEntry(int entryId)
     {
         ftEntryManager* entries = g_ftEntryManager;
@@ -306,7 +301,6 @@ namespace extra {
     }
 
     float i2f(s32 v) { return static_cast<float>(v); }
-    float u2f(u32 v) { return static_cast<float>(v); }
     s32 f2i(float v) { return static_cast<s32>(v); }
     float i2fScale(s32 v, float s) { return static_cast<float>(v) * s; }
     float minf(float a, float b) { return math::minf(a, b); }
@@ -347,18 +341,6 @@ namespace extra {
         }
         const float* flts = reinterpret_cast<const float*>(game::wordAt(w, 0x14));
         return game::isRam(flts) ? flts[index] : 0.0f;
-    }
-
-    bool workBit(const soModuleEnumeration* m, u32 which, u32 index)
-    {
-        const void* w = workBank(m, which);
-        u32 wordIdx = index >> 5;
-        if (w == NULL || wordIdx >= game::wordAt(w, 0x20))
-        {
-            return false;
-        }
-        const u32* words = reinterpret_cast<const u32*>(game::wordAt(w, 0x1C));
-        return game::isRam(words) && ((words[wordIdx] >> (index & 31u)) & 1u) != 0u;
     }
 #ifdef __MWERKS__
 #pragma force_active reset

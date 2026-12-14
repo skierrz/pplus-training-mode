@@ -115,18 +115,6 @@ namespace game {
         s_cachedCount = 0;
     }
 
-#ifdef TM_MODULE_MAIN
-#pragma force_active on
-#endif
-    void invalidateFighterCache()
-    {
-        s_cacheFilled = false;
-        s_cachedCount = 0;
-    }
-#ifdef TM_MODULE_MAIN
-#pragma force_active reset
-#endif
-
     int listFighters(FighterRef* out, int max)
     {
         if (max <= 0)

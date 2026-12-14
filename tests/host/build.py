@@ -704,7 +704,7 @@ def _run_generators(force_gen=False):
         (
             "gen_menu_descriptions.py",
             ["scripts/gen_menu_descriptions.py", "scripts/gen_codec.py"],
-            ["build/gen/menu_descriptions_data.inc"],
+            ["build/gen/menu_descriptions_data.inc", "build/gen/menu_descriptions_size.inc"],
         ),
         (
             "gen_status_names.py",

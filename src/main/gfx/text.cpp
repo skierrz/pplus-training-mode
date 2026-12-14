@@ -824,22 +824,10 @@ namespace gfx {
         return styledTextImpl(x, y, 0.0f, str, color, shadowColor, scaleX, scaleY, shDx, shDy, false, 1u);
     }
 
-    float textShadowFit(float x, float y, float maxW, const char* str, Rgba color, Rgba shadowColor, float scale,
-                        float shDx, float shDy)
-    {
-        return styledTextImpl(x, y, maxW, str, color, shadowColor, scale, scale, shDx, shDy, false, 1u);
-    }
-
     float textTabularShadowFit(float x, float y, float maxW, const char* str, Rgba color, Rgba shadowColor,
                                float scale, float shDx, float shDy)
     {
         return styledTextImpl(x, y, maxW, str, color, shadowColor, scale, scale, shDx, shDy, true, 1u);
-    }
-
-    float textOutlinedFit(float x, float y, float maxW, const char* str, Rgba color, Rgba outlineColor, float scale,
-                          float ox, float oy)
-    {
-        return styledTextImpl(x, y, maxW, str, color, outlineColor, scale, scale, ox, oy, false, 2u);
     }
 
     float textOutlined(float x, float y, const char* str, Rgba color, Rgba outlineColor, float scaleX, float scaleY,

@@ -1130,6 +1130,39 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
+    static void setAirJumpStateOnly(const game::FighterRef& ref, bool spendDoubleJump, bool applyCliffLockout)
+    {
+        const u32 kLaBasicBase = 0x10000000u;
+        const u32 kIcJumpCountMax = 23003u;
+        for (int i = 0; i < 2; i++)
+        {
+            Fighter* f = pairFighter(ref, i);
+            if (f == NULL) continue;
+            const soModuleEnumeration* m = game::fighterModules(f);
+            if (m == NULL || !game::isRam(m->m_workManageModule)) continue;
+            soWorkManageModule* w = m->m_workManageModule;
+            int maxJumps = 2;
+            soModuleAccesser* acc = f->m_moduleAccesser;
+            if (game::isRam(acc))
+            {
+                int v = extraConstInt(acc, kIcJumpCountMax);
+                if (v >= 2 && v <= 10) maxJumps = v;
+            }
+            if (spendDoubleJump)
+            {
+                w->setInt(maxJumps, kLaBasicBase + 1u);
+            }
+            else if (w->getInt(kLaBasicBase + 1u) < 1)
+            {
+                w->setInt(1, kLaBasicBase + 1u);
+            }
+            if (applyCliffLockout)
+            {
+                w->setInt(6, kLaBasicBase + 4u);
+            }
+        }
+    }
+
     void scenarioPresetsFrame()
     {
         ScenarioNet* net = s_net;

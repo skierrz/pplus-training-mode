@@ -701,11 +701,6 @@ namespace extra {
     {
         return s_net != NULL && s_net->autoLCancel;
     }
-
-    bool coreDrillInputBuffer3fActive()
-    {
-        return s_net != NULL && s_net->inputBuffer3f;
-    }
 #ifdef __MWERKS__
 #pragma force_active reset
 #endif

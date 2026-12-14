@@ -859,7 +859,8 @@ namespace extra2 {
     // Training-only backing buffer for MenuDescNet inside the loaded Slot-2
     // module's MEM2 .bss (already excluded from savestates by Slot 2), keeping
     // StockResource and Heaps::Network completely free.
-    static u32 s_menuDescBacking[(52 * 1024) / 4];
+#include "menu_descriptions_size.inc"
+    static u32 s_menuDescBacking[kMenuDescBackingWords];
 
     static void detach();
 

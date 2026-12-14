@@ -91,7 +91,6 @@ namespace extra {
     bool extra2CpuInStandby();
     bool extra2BreakTargetsActive();
     int extra2DrillHudActiveId();
-    bool extra2ScenarioWantsDraw(const game::MatchState& match);
     int extra2ScenarioPlateRows(const game::MatchState& match);
     void extra2SwapOp(u32 op, const void* argA = NULL, const void* argB = NULL);
     void extra2StageOptionsDiState(void* outState);

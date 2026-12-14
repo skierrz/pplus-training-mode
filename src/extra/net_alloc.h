@@ -31,7 +31,6 @@ namespace extra {
 
     // Single-relocation sora_melee accessors (collapse mod=27 kept relocs).
     Stage* extraStage();
-    ftEntryManager* extraEntryManager();
     ftEntry* extraEntry(int entryId);
     const void* extraFtCommonData(int ftKind);
     float extraConstFloat(soModuleAccesser* acc, u32 id);
@@ -41,7 +40,6 @@ namespace extra {
 
     // Shared out-of-line PowerPC conversion and work-module helpers.
     float i2f(s32 v);
-    float u2f(u32 v);
     s32 f2i(float v);
     float i2fScale(s32 v, float s);
     float minf(float a, float b);
@@ -51,10 +49,8 @@ namespace extra {
     const void* workBank(const soModuleEnumeration* m, u32 which);
     s32 workInt(const soModuleEnumeration* m, u32 which, u32 index);
     float workFloat(const soModuleEnumeration* m, u32 which, u32 index);
-    bool workBit(const soModuleEnumeration* m, u32 which, u32 index);
 #else
 #define extraStage() g_Stage
-#define extraEntryManager() g_ftEntryManager
 #define extraEntry(id) (tm::game::isRam(g_ftEntryManager) ? g_ftEntryManager->getEntity(id) : NULL)
 #define extraFtCommonData(kind) g_ftCommonDataAccesser.getData(static_cast<ftKind>(kind))
 #define extraConstFloat(acc, id) soValueAccesser::getConstantFloat((acc), (id), 0)
@@ -92,10 +88,6 @@ namespace extra {
         }
     }
     inline float i2f(s32 v)
-    {
-        return static_cast<float>(v);
-    }
-    inline float u2f(u32 v)
     {
         return static_cast<float>(v);
     }

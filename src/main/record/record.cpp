@@ -1544,11 +1544,6 @@ namespace record {
         s_import.pending = true;
     }
 
-    bool importPending()
-    {
-        return s_import.pending;
-    }
-
     bool storageGaveUp()
     {
         return s_storageWanted && !storageReady() && s_storageTries >= kStorageTries;
@@ -1556,6 +1551,11 @@ namespace record {
 #ifdef __MWERKS__
 #pragma force_active reset
 #endif
+
+    bool importPending()
+    {
+        return s_import.pending;
+    }
 
 #if TM_TEST_TELEMETRY
     void rec_detail::updateTest()
@@ -1961,14 +1961,14 @@ namespace record {
         Slot* s = slotAt(side, slot);
         return s != NULL && !slotEmpty(*s) ? s->end : 0u;
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     u32 currentFrame()
     {
         return s_t;
     }
-#ifdef __MWERKS__
-#pragma force_active reset
-#endif
 
     void drawHud()
     {

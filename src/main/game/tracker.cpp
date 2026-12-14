@@ -227,7 +227,7 @@ namespace game {
         }
         if (s->changes < kMaxEvents)
         {
-            s->events[s->changes] = e;
+            memcpy(&s->events[s->changes], &e, sizeof(StatusEvent));
         }
         if (s->changes < 255)
         {
@@ -846,17 +846,17 @@ namespace game {
         }
         t.eventCount = s.changes < kMaxEvents ? s.changes : static_cast<u8>(kMaxEvents);
         t.eventsLost = static_cast<u8>(s.changes - t.eventCount);
-        for (int k = 0; k < t.eventCount; k++)
+        if (t.eventCount > 0)
         {
-            t.events[k] = s.events[k];
+            memcpy(t.events, s.events, static_cast<size_t>(t.eventCount) * sizeof(StatusEvent));
         }
         if (t.eventsLost > 0 && s_eventsLost++ < 8)
         {
             TM_LOG("tracker: P%d%s frame %d: %d status changes, %d not kept\n", t.playerNo + 1,
                    t.partner ? " partner" : "", s_frame, s.changes, t.eventsLost);
         }
-        t.prev = t.cur;
-        t.cur = f;
+        memcpy(&t.prev, &t.cur, sizeof(FighterFrame));
+        memcpy(&t.cur, &f, sizeof(FighterFrame));
         s.changes = 0;
         s.actionable = 0;
     }
