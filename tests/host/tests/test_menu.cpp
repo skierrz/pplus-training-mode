@@ -1749,7 +1749,7 @@ TEST(lab_menu, progressive_disclosure_hides_child_rows_until_parent_enabled)
     ui::menuReset(menu, st);
     const u8 dispPath[] = {ui::pages::P_DISPLAY};
     REQUIRE(ui::menuJump(menu, st, dispPath, 1));
-    main::settings().general.actionLog = 0;
+    main::settings().general.frameMeter = 0;
     main::settings().display.inputViewer = 0;
     main::settings().display.hitboxes = 0;
     main::settings().display.heatmap = 0;
@@ -1778,7 +1778,7 @@ TEST(lab_menu, progressive_disclosure_hides_child_rows_until_parent_enabled)
     CHECK_EQ(7, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
     main::settings().display.inputViewer = 0;
     // Enable Frame Meter -> row 9 (Move Frame Data) becomes reachable!
-    main::settings().general.actionLog = 1;
+    main::settings().general.frameMeter = 1;
     st.cursor[ui::pages::P_DISPLAY] = 8;
     ui::menuStep(menu, st, inDown);
     CHECK_EQ(9, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
@@ -2121,7 +2121,7 @@ TEST(lab_menu, stream1_cstick_live_di_aiming_and_display_lab_debug_structure)
     }
 
     // Display default visible list is exact 9-row Track-1 progressive-disclosure order.
-    main::settings().general.actionLog = 0;
+    main::settings().general.frameMeter = 0;
     main::settings().display.inputViewer = 0;
     main::settings().display.hitboxes = 0;
     main::settings().display.heatmap = 0;

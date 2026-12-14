@@ -50,12 +50,12 @@ namespace main {
         kInfoSizeCount
     };
 
-    // Display > Action Log (extra/action_log.*).
-    enum ActionLogTarget {
-        kActionLogOff = 0,
-        kActionLogP1,
-        kActionLogCpu,
-        kActionLogTargetCount
+    // Display > Frame Meter (extra/frame_meter.*).
+    enum FrameMeterMode {
+        kFrameMeterOff = 0,
+        kFrameMeterOn,
+        kFrameMeterCpu,
+        kFrameMeterModeCount
     };
 
     // Display > Combo Counter (native HUD + OSD True vs. String mode).
@@ -81,7 +81,7 @@ namespace main {
         u8 diDisplay;             // 0/1
         u8 playerInfiniteShields; // cpu::InfiniteShields (Off / On Until Hit / On)
         u8 offlineVersus;         // 0/1: opt-in read-only displays in local offline Versus
-        u8 actionLog;             // ActionLogTarget (0 Off, 1 P1, 2 CPU)
+        u8 frameMeter;             // FrameMeterMode (0 Off, 1 P1, 2 CPU)
         u8 comboCounter;          // ComboCounterMode (0 Off, 1 True, 2 String (45f); default 0 in Lab, 1 in Combo Lab)
     };
 
@@ -934,7 +934,7 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, osd.suggestedOsds) == 119, tm_settings_osd_suggested_at_119);
     TM_STATIC_ASSERT(offsetof(Settings, general.playerInfiniteShields) == 20, tm_settings_player_infinite_shields_at_20);
     TM_STATIC_ASSERT(offsetof(Settings, general.offlineVersus) == 21, tm_settings_offline_versus_at_21);
-    TM_STATIC_ASSERT(offsetof(Settings, general.actionLog) == 22, tm_settings_action_log_at_22);
+    TM_STATIC_ASSERT(offsetof(Settings, general.frameMeter) == 22, tm_settings_frame_meter_at_22);
     TM_STATIC_ASSERT(offsetof(Settings, general.comboCounter) == 23, tm_settings_combo_counter_at_23);
     TM_STATIC_ASSERT(offsetof(Settings, general.offlineVersus) == block::kOfflineVersusOffset,
                      tm_settings_offline_versus_matches_block_layout);

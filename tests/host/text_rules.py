@@ -236,10 +236,10 @@ NUMBERS = {
     ("drill_hud_core.h", "Act f%d"): ["30"],
     ("drill_hud_core.h", "%d Instant"): ["20"],
     ("drill_hud_core.h", "LOCKOUT -%df"): ["20"],
-    ("action_log_core.h", "0x%02X"): ["FFFF"],
-    ("action_log_core.h", "%s %uf"): [None, "999"],
-    ("action_log.cpp", "+%df"): ["59"],
-    ("action_log.cpp", "%df"): ["-59"],
+    ("frame_meter_core.h", "0x%02X"): ["FFFF"],
+    ("frame_meter_core.h", "%s %uf"): [None, "999"],
+    ("frame_meter.cpp", "+%df"): ["59"],
+    ("frame_meter.cpp", "%df"): ["-59"],
     ("drill_hud.cpp", "%u"): ["999"],
     ("recording_file.cpp", "%s-%d%s"): [None, "99", None],
     ("replay_hud.cpp", "LEAD-IN %u.%us"): ["9", "9"],
@@ -588,7 +588,7 @@ def _emit_cpu_pool(c, lit):
         c.buffer(lit, lit.text, 20.0)
 
 
-def _emit_action_log_fmt(c, lit):
+def _emit_frame_meter_fmt(c, lit):
     if lit.func == "formatMoveFrameCard":
         c.item("squeeze", lit, "F-Tilt  Hit 255-255  XLU 255-255  IASA 255  Tot 255", scale_for_cap(8.0), 0, 260.0, 0.0)
         c.buffer(lit, "F-Tilt  Hit 255-255  XLU 255-255  IASA 255  Tot 255", 56.0)
@@ -721,12 +721,12 @@ FILE_RULES = {
         _squeeze_rule(lambda l: l.name == "snprintf" and l.arg == 2, 8.5, 240.0, buf=48.0, expand=2),
         _squeeze_rule(lambda l: True, 8.5, 200.0),
     ],
-    "extra/action_log_core.h": [
-        _take_rule(lambda l: l.func == "actionLogShortLabel" and l.text == "AttackAir"),
-        Rule(lambda l: l.name == "snprintf" and l.arg == 2, emit=_emit_action_log_fmt),
+    "extra/frame_meter_core.h": [
+        _take_rule(lambda l: l.func == "frameMeterShortLabel" and l.text == "AttackAir"),
+        Rule(lambda l: l.name == "snprintf" and l.arg == 2, emit=_emit_frame_meter_fmt),
         _fit_rule(lambda l: True, 7.5, 72.0),
     ],
-    "extra/action_log.cpp": [
+    "extra/frame_meter.cpp": [
         _fit_rule(lambda l: True, 7.5, 120.0),
     ],
     "extra/replay_hud.cpp": [

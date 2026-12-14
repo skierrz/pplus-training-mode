@@ -1640,7 +1640,7 @@ TEST(drill_list, y_quick_setup_partial_save_and_custom_presets)
     //    ({kAreaGeneral, kAreaDisplay, kAreaOsd}) accepted silently by isQuickSetupPartialFile().
     menu::quickSetup::QuickSetupData qd;
     menu::quickSetup::defaultQuickSetupData(qd);
-    qd.general.actionLog = 2; // P1 + CPU
+    qd.general.frameMeter = 2; // P1 + CPU
     qd.display.inputViewer = 1; // P1
     qd.display.hitboxes = 3; // Both
     qd.osd.timingMeter = 1; // All
@@ -1664,7 +1664,7 @@ TEST(drill_list, y_quick_setup_partial_save_and_custom_presets)
     CHECK_EQ(static_cast<int>(storage::kAreaOsd), static_cast<int>(pentries[2].id));
     CHECK_EQ(3u, pstats.copied);
     CHECK_EQ(0u, pstats.grown);
-    CHECK_EQ(2, static_cast<int>(main::settings().general.actionLog));
+    CHECK_EQ(2, static_cast<int>(main::settings().general.frameMeter));
     CHECK_EQ(1, static_cast<int>(main::settings().display.inputViewer));
     CHECK_EQ(3, static_cast<int>(main::settings().display.hitboxes));
     CHECK_EQ(1, static_cast<int>(main::settings().osd.timingMeter));

@@ -3,7 +3,7 @@
 #include <cstdio>
 #include <types.h>
 
-#include "extra/action_log.h"
+#include "extra/frame_meter.h"
 #include "extra/adaptive_cpu.h"
 #include "extra/brep_orphan.h"
 #include "extra/di_display.h"
@@ -150,7 +150,7 @@ namespace extra {
         if (op == kE2PrepareSwap)
         {
             extraFrameSnapshotReset();
-            actionLogReset();
+            frameMeterReset();
             diReset();
             coreDrillEnginesSavestateReset();
             floatPsResetTransient();
@@ -235,7 +235,7 @@ namespace extra {
         bool drawAdap = (liveTrain || (s_mode == kModeReplayTakeover && liveHud)) && !extra2CpuInStandby()
                         && main::settings().cpu.options.control == cpu::kControlLab
                         && main::settings().cpu.options.adaptiveMode != cpu::kAdaptiveOff;
-        bool drawLog = liveHud && main::settings().general.actionLog != main::kActionLogOff;
+        bool drawLog = liveHud && main::settings().general.frameMeter != main::kFrameMeterOff;
         bool drawTechOv = liveHud && fighterTechOverlayWants2d();
         bool drawReplay = inReplay && s_extraReplay != NULL && s_extraReplay->wantsRender2d != NULL
                           && s_extraReplay->wantsRender2d(match);
@@ -260,7 +260,7 @@ namespace extra {
             }
             if (drawLog)
             {
-                actionLogDraw(match);
+                frameMeterDraw(match);
             }
             if (drawExtra2 && s_extra2->onRender2d != NULL)
             {
@@ -293,7 +293,7 @@ namespace extra {
             floatPsFrame();
             pplusTechFrame();
             fighterTechOverlayFrame();
-            actionLogFrame();
+            frameMeterFrame();
             if (s_mode == kModeReplayTakeover)
             {
                 adaptiveCpuFrame();
@@ -313,7 +313,7 @@ namespace extra {
         }
         heatmapTick();
         adaptiveCpuFrame();
-        actionLogFrame();
+        frameMeterFrame();
     }
 
     static void onVsReadOnlyReset()
@@ -325,7 +325,7 @@ namespace extra {
         floatPsResetTransient();
         pplusTechReset();
         fighterTechOverlayReset();
-        actionLogReset();
+        frameMeterReset();
     }
 
     static void onReplayTakeoverReset()
@@ -350,7 +350,7 @@ namespace extra {
         {
             s_extra2->onComboReset();
         }
-        actionLogReset();
+        frameMeterReset();
     }
 
     static float osdTopStartYHook(bool isTopRight)
@@ -388,7 +388,7 @@ namespace extra {
             return (s_extra2 != NULL && s_extra2->onDrillHook != NULL) ? s_extra2->onDrillHook(phase, pads) : 0u;
         }
         u32 bits = (s_extra2 != NULL && s_extra2->onDrillHook != NULL) ? s_extra2->onDrillHook(phase, pads) : 0u;
-        if (pads == NULL && phase == 2u && main::settings().general.actionLog != main::kActionLogOff)
+        if (pads == NULL && phase == 2u && main::settings().general.frameMeter != main::kFrameMeterOff)
         {
             int maxP = 2;
             for (int i = 0; i < game::kMaxTracked; i++)
@@ -404,7 +404,7 @@ namespace extra {
                 bool wide = gfx::widescreen();
                 bool timerOn = (bits & 1u) == 0u;
                 ui::layout::Box cur = ui::layout::topBand();
-                ui::layout::Box strip = ui::layout::actionLogBox(wide, maxP, timerOn);
+                ui::layout::Box strip = ui::layout::frameMeterBox(wide, maxP, timerOn);
                 ui::layout::Box merged = cur;
                 if (merged.x1 <= merged.x0 || merged.y1 <= merged.y0)
                 {
@@ -875,7 +875,7 @@ namespace extra {
             inputViewerAttach();
             hitboxColorsAttach();
             psaInspectorAttach();
-            actionLogAttach();
+            frameMeterAttach();
             ui::infoReset();
             if (isReplay)
             {
@@ -923,7 +923,7 @@ namespace extra {
         inputViewerAttach();
         hitboxColorsAttach();
         psaInspectorAttach();
-        actionLogAttach();
+        frameMeterAttach();
         record::liteStartState().clear();
         const drills::Session* ds = drills::sessionIn(main::services().settings());
         game::readyGoSkipApply(game::readyGoSkipAllowed(true, main::settings().controls.skipReadyGo,
@@ -956,7 +956,7 @@ namespace extra {
                 brepPlayerDiscardOrphan(main::services().settings());
             }
             menuDescDetach();
-            actionLogDetach();
+            frameMeterDetach();
             psaInspectorDetach();
             hitboxColorsDetach();
             inputViewerDetach();
@@ -994,7 +994,7 @@ namespace extra {
         storage::recordingDetach();
         record::liteStartState().clear();
         record::storageFree();
-        actionLogDetach();
+        frameMeterDetach();
         psaInspectorDetach();
         hitboxColorsDetach();
         inputViewerDetach();

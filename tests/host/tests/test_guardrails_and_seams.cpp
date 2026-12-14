@@ -117,7 +117,7 @@ TEST(guardrails, total_settings_clamp_exhaustiveness_across_all_19_areas)
         CHECK(s.general.diDisplay <= 1u);
         CHECK(s.general.playerInfiniteShields <= 2u);
         CHECK(s.general.offlineVersus <= 1u);
-        CHECK(s.general.actionLog < main::kActionLogTargetCount);
+        CHECK(s.general.frameMeter < main::kFrameMeterModeCount);
         CHECK(s.general.comboCounter < main::kComboCounterModeCount);
 
         // Area 2: Controls

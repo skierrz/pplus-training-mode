@@ -74,7 +74,7 @@ namespace pages {
 
     static bool frameMeterChildEnabled()
     {
-        return dispChildGate(TM_FIELD(general.actionLog), false);
+        return dispChildGate(TM_FIELD(general.frameMeter), false);
     }
 
     static bool inputViewerChildEnabled()
@@ -186,7 +186,7 @@ namespace pages {
                         "Remapped Buttons", kViewerModes, NULL, inputViewerChildEnabled),
         TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(inputViewerOpts.labels), 0, 1, 0,
                "Button Labels", NULL, NULL, inputViewerChildEnabled),
-        TM_ROW_CHOICE_P(0, TM_FIELD(general.actionLog), 2, 0, "Frame Meter", kFrameMeterModes, NULL, main::extraLoaded),
+        TM_ROW_CHOICE_P(0, TM_FIELD(general.frameMeter), 2, 0, "Frame Meter", kFrameMeterModes, NULL, main::extraLoaded),
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(inputViewerOpts.moveFrameData),
                         main::kStudyModeCount, main::kStudyOff, "Move Frame Data", kStudyModes, NULL,
                         frameMeterChildEnabled),

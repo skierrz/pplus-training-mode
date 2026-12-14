@@ -89,7 +89,7 @@ namespace {
         s.general.diDisplay = 1;
         s.general.playerInfiniteShields = cpu::kShieldsOn;
         s.general.offlineVersus = 1;
-        s.general.actionLog = main::kActionLogP1;
+        s.general.frameMeter = main::kFrameMeterOn;
         s.general.comboCounter = 1;
 
         // Area 2: Controls
@@ -783,7 +783,7 @@ TEST(settings_reset, sensible_defaults_contract)
     CHECK_EQ(0, static_cast<int>(s.general.diDisplay));
     CHECK_EQ(static_cast<int>(cpu::kShieldsUntilHit), static_cast<int>(s.general.playerInfiniteShields));
     CHECK_EQ(0, static_cast<int>(s.general.offlineVersus));
-    CHECK_EQ(static_cast<int>(main::kActionLogOff), static_cast<int>(s.general.actionLog));
+    CHECK_EQ(static_cast<int>(main::kFrameMeterOff), static_cast<int>(s.general.frameMeter));
     CHECK_EQ(0, static_cast<int>(s.general.comboCounter));
 
     CHECK_EQ(0, static_cast<int>(s.display.debugOverlay));

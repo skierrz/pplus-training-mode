@@ -4,7 +4,7 @@
 #include <math.h>
 #include <string.h>
 
-#include "extra/action_log_core.h"
+#include "extra/frame_meter_core.h"
 #include "extra/reaction_techchase_core.h"
 #include "extra/char_drill_snake_recovery_core.h"
 #include "extra/drill_float_djc_core.h"
@@ -25,14 +25,14 @@ using host::prop::Rng;
 
 // B33: Exhaustive SF6 Action Log status classification, defender-stun table,
 // short label length/termination, and 300-frame randomized dual-strip ring wrap.
-TEST(prop_trackers, sf6_action_log_exhaustive_status_and_ring_wrap)
+TEST(prop_trackers, frame_meter_exhaustive_status_and_ring_wrap)
 {
     Rng rng(0x5F6A0001u);
 
     // 1. Exhaustive status sweep [0..0x130].
     for (int st = 0; st <= 0x130; st++)
     {
-        bool stun = extra::sf6IsDefenderStun(st, 0, 0, 0, 0);
+        bool stun = extra::frameStripIsDefenderStun(st, 0, 0, 0, 0);
         // Verified Brawl/P+ rules: Damage_Fall (0x49), Capture_Cut/Jump (0x40..0x41),
         // grounded Down* (0x4A..0x53) are NEVER defender stun with 0 hitstun.
         if (st == 0x40 || st == 0x41 || st == 0x49 || (st >= 0x4A && st <= 0x53))
@@ -46,36 +46,36 @@ TEST(prop_trackers, sf6_action_log_exhaustive_status_and_ring_wrap)
             CHECK(stun);
         }
 
-        // Dead (0xBD) and Standby (0x10B) MUST always classify as kSf6Empty!
+        // Dead (0xBD) and Standby (0x10B) MUST always classify as kFmCellEmpty!
         if (st == game::kStatusDead || st == 0x10B)
         {
             for (int flags = 0; flags < 64; flags++)
             {
-                u8 c = extra::sf6ClassifyCell(st, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0,
+                u8 c = extra::frameStripClassifyCell(st, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0,
                                               (flags & 8) != 0, (flags & 16) != 0, (flags & 32) != 0, true);
-                CHECK_EQ(static_cast<int>(extra::kSf6Empty), static_cast<int>(c));
+                CHECK_EQ(static_cast<int>(extra::kFmCellEmpty), static_cast<int>(c));
             }
         }
 
         for (int air = 0; air < 2; air++)
         {
-            u8 cls = extra::actionLogClassify(st, air != 0);
+            u8 cls = extra::frameMeterClassify(st, air != 0);
             CHECK(cls < extra::kStateClassCount);
         }
 
-        char lbl[extra::kActionLogLabelSize];
+        char lbl[extra::kFrameMeterLabelSize];
         memset(lbl, 0x7F, sizeof(lbl));
-        extra::actionLogShortLabel(st, NULL, NULL, lbl);
+        extra::frameMeterShortLabel(st, NULL, NULL, lbl);
         CHECK(memchr(lbl, '\0', sizeof(lbl)) != NULL);
-        CHECK(strlen(lbl) < extra::kActionLogLabelSize);
+        CHECK(strlen(lbl) < extra::kFrameMeterLabelSize);
     }
 
-    // 2. 300-frame randomized Action Log & SF6 Dual Strip ring-wrap trace.
-    extra::ActionLogState al;
+    // 2. 300-frame randomized Frame Meter log & dual strip ring-wrap trace.
+    extra::FrameMeterLogState al;
     memset(&al, 0, sizeof(al));
     al.lastFrame = -1;
-    extra::Sf6StripState sf6;
-    extra::sf6ResetState(sf6);
+    extra::FrameStripState strip;
+    extra::frameStripReset(strip);
 
     s32 frame = 10;
     for (int step = 0; step < 300; step++)
@@ -88,32 +88,32 @@ TEST(prop_trackers, sf6_action_log_exhaustive_status_and_ring_wrap)
         int st0 = rng.intRange(0, 0x120);
         int st1 = rng.intRange(0, 0x120);
         u32 prevTrans = al.totalTransitions;
-        u8 prevFilled = sf6.filled;
+        u8 prevFilled = strip.filled;
 
-        extra::actionLogPushFrame(al, frame, st0, rng.intRange(0, 300), rng.coin(50u), NULL, NULL);
-        CHECK(al.count <= extra::kActionLogCap);
-        CHECK(al.head < extra::kActionLogCap);
+        extra::frameMeterLogPushFrame(al, frame, st0, rng.intRange(0, 300), rng.coin(50u), NULL, NULL);
+        CHECK(al.count <= extra::kFrameMeterLogCap);
+        CHECK(al.head < extra::kFrameMeterLogCap);
         if (dup)
         {
             CHECK_EQ(prevTrans, al.totalTransitions);
         }
 
-        extra::sf6PushDualFrame(sf6, frame, st0, rng.coin(40u), rng.coin(20u), rng.coin(15u),
+        extra::frameStripPushDualFrame(strip, frame, st0, rng.coin(40u), rng.coin(20u), rng.coin(15u),
                                 st1, rng.coin(40u), rng.coin(20u), rng.coin(25u),
                                 rng.coin(10u), rng.coin(15u), rng.coin(5u),
                                 rng.coin(10u), rng.coin(15u), rng.coin(5u));
-        CHECK(sf6.filled <= extra::kSf6MaxCells);
+        CHECK(strip.filled <= extra::kFmMaxCells);
         if (dup)
         {
-            CHECK_EQ(static_cast<int>(prevFilled), static_cast<int>(sf6.filled));
+            CHECK_EQ(static_cast<int>(prevFilled), static_cast<int>(strip.filled));
         }
         for (int s = 0; s < 2; s++)
         {
-            for (int c = 0; c < static_cast<int>(sf6.filled); c++)
+            for (int c = 0; c < static_cast<int>(strip.filled); c++)
             {
-                u8 cell = extra::sf6CellAt(sf6, s, c);
-                CHECK(extra::sf6CellKind(cell) < extra::kSf6CellKindCount);
-                CHECK(extra::sf6CellColor(cell) != 0u);
+                u8 cell = extra::frameStripCellAt(strip, s, c);
+                CHECK(extra::frameStripCellKind(cell) < extra::kFmCellKindCount);
+                CHECK(extra::frameStripCellColor(cell) != 0u);
             }
         }
     }

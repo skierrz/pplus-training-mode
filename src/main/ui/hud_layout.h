@@ -307,27 +307,27 @@ namespace layout {
         return drillHudBox(wide);
     }
 
-    // ---- SF6-Style Aspect-Adaptive Dual Frame Strip (extra/action_log.cpp) ----
+    // ---- Aspect-Adaptive Dual Frame Strip (extra/frame_meter.cpp) ----
     // 2P: bottom-right strip in y 398..438 (16:9: 32 cells @ 6px = 274px, x 334..608;
     // 4:3: 24 cells @ 8px = 286px, x 322..608, clearing P2 % <= 307 by >= 15px).
     // 3P/4P: auto-relocates to top-center (y 24..62, or y 71..109 if timer visible)
     // so P3/P4 portraits (y 396..450) are never touched.
-    static const float kActionLogRight = 608.0f;
-    static const float kActionLogTop = 398.0f;
-    static const float kActionLogWidth16 = 274.0f;
-    static const float kActionLogWidth43 = 286.0f;
-    static const float kActionLogHeight = 40.0f;
-    static const float kActionLogTopHeight = 38.0f;
+    static const float kFrameMeterRight = 608.0f;
+    static const float kFrameMeterTop = 398.0f;
+    static const float kFrameMeterWidth16 = 274.0f;
+    static const float kFrameMeterWidth43 = 286.0f;
+    static const float kFrameMeterHeight = 40.0f;
+    static const float kFrameMeterTopHeight = 38.0f;
 
-    inline Box actionLogBox(bool wide, int playerCount = 2, bool timer = false)
+    inline Box frameMeterBox(bool wide, int playerCount = 2, bool timer = false)
     {
-        float w = wide ? kActionLogWidth16 : kActionLogWidth43;
+        float w = wide ? kFrameMeterWidth16 : kFrameMeterWidth43;
         if (playerCount > 2)
         {
             float y0 = timer ? (timerRoom(wide).y1 + 6.0f) : kSafeMarginY;
-            return box(320.0f - w * 0.5f, y0, w, kActionLogTopHeight);
+            return box(320.0f - w * 0.5f, y0, w, kFrameMeterTopHeight);
         }
-        return box(kActionLogRight - w, kActionLogTop, w, kActionLogHeight);
+        return box(kFrameMeterRight - w, kFrameMeterTop, w, kFrameMeterHeight);
     }
 
     void setLabBand(const Box& band);

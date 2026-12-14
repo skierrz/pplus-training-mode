@@ -1998,7 +1998,7 @@ TEST(text_fit, multi_hud_non_overlap_43_and_169)
         // P1/P2 bottom portraits and Techchase HUD.
         const Box strictSafe = {32.0f, 24.0f, 608.0f, 456.0f};
         const Box rushHud = comboBreakHudBox(wide);
-        const Box actLog = actionLogBox(wide);
+        const Box actLog = frameMeterBox(wide);
         CHECK(rushHud.x0 >= strictSafe.x0 - kTol && rushHud.x1 <= strictSafe.x1 + kTol);
         CHECK(rushHud.y0 >= strictSafe.y0 - kTol && rushHud.y1 <= strictSafe.y1 + kTol);
         CHECK(actLog.x0 >= strictSafe.x0 - kTol && actLog.x1 <= strictSafe.x1 + kTol);
