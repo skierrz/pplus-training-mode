@@ -108,6 +108,7 @@ SCENARIOS = CORE_SCENARIOS + TORTURE_SCENARIOS
 MIN_COSTUME_FREE = 0x10BA20  # P+'s 0x10BA20 costume decompression contiguous free requirement
 HEAP_NETWORK = 6             # sr_common.h Heaps::Network = 0x6
 CAMERA_MGR_ADDR = 0x805B6D20 # gfCameraManager::getManager()
+GF_FILE_IO_MGR = 0x8059FFF4  # g_gfFileIOManager (RSBE01.lst)
 
 # Verified main::Settings offsets (src/main/settings.h TM_STATIC_ASSERTs).
 SET_GAME_SPEED = 17          # general.gameSpeed (0=1x, 1=2/3, 2=1/2, 3=1/4)
@@ -210,6 +211,24 @@ def _network_heap_stats(emu):
     largest = max(free_sizes) if free_sizes else 0
     total_free = sum(free_sizes)
     return largest, total_free, len(free_sizes), allocated
+
+
+def _files_loading(emu):
+    """True while gfFileIOManager has pending async DVD/SD requests
+    (mirrors savestate::loadingFiles() in src/main/savestate/savestate.cpp)."""
+    io = emu.u32(GF_FILE_IO_MGR)
+    if not emu.is_ram(io):
+        return True
+    for q_off in (0x8, 0xC):
+        q = emu.u32(io + q_off)
+        if not emu.is_ram(q):
+            return True
+        ring = emu.u32(q + 0x18)
+        if not emu.is_ram(ring):
+            return True
+        if emu.u16(ring + 0x2) != 0:
+            return True
+    return False
 
 
 def _assert_clean_unload(emu, since_pos, label):
@@ -412,6 +431,7 @@ def run_strict_4p_heap_frag(rel, cpu_core=5):
 
             nav.set_training_cpus(emu, 3)
             emu.advance(20)
+            emu.wait_for("4P CPU fighter files loaded", lambda: not _files_loading(emu), 300, every=5)
 
             # Turn on PSA Inspector + Action Log together during 4P gameplay.
             emu.h.call("write_mem", addr=settings + PSA.S_PSA_INSPECTOR, hex="01")
@@ -464,6 +484,7 @@ def run_strict_4p_heap_frag(rel, cpu_core=5):
             emu.advance(30)
             nav.set_training_cpus(emu, 3)
             emu.advance(30)
+            emu.wait_for("4P match2 CPU fighter files loaded", lambda: not _files_loading(emu), 300, every=5)
             check_heap("4p-match2-with-psa-actionlog")
             nav.finish_training(emu)
             emu.advance(30)
