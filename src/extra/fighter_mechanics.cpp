@@ -384,7 +384,6 @@ namespace extra {
         {
             return;
         }
-        FighterMechNet* const net = s_net;
         soWorkManageModule* work = m->m_workManageModule;
         const main::FighterMechanicsSettings& s = main::settings().fighterMechanics;
         bool mewtwoHoverActive = ftKind == kFtMewtwo && work->isFlag(kVarMewtwoHoverActive);
@@ -400,7 +399,7 @@ namespace extra {
         buildFighterPlan(ftKind, status, mewtwoHoverActive, s, plan, lucasPreFirstAttack);
         executePlan(work, plan);
 #ifdef __MWERKS__
-        syncFighterVisuals(net, fighter, m, ftKind, status, playerNo, plan, hadPreVisual);
+        syncFighterVisuals(s_net, fighter, m, ftKind, status, playerNo, plan, hadPreVisual);
 #endif
         if (ftKind == kFtDedede && fighter != NULL)
         {
