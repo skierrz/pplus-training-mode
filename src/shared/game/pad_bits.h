@@ -57,6 +57,24 @@ namespace game {
         }
     }
 
+    // Shield buttons suppressed until release on grounded rep auto-resets so
+    // carried-over L/R holds + stick deflection cannot roll/spotdodge frame 1.
+    inline u32 resetShieldButtonsMask(u32 controllerType)
+    {
+        switch (controllerType)
+        {
+        case gfPadType::GCC:
+        case gfPadType::WII_CLASSIC:
+            return kPadL | kPadR;
+        case gfPadType::WIIMOTE:
+            return kPadL | kPadWiiB;
+        case gfPadType::NUNCHUK:
+            return kPadZ;
+        default:
+            return kPadL | kPadR;
+        }
+    }
+
     // Matches Brawl CSS controller scan (0x806894C0-D4): Wii ports 4-7 require
     // both m_error == NONE and an identified Wii controller type (1-3).
     inline bool padConnected(int port, const gfPadStatus& pad)

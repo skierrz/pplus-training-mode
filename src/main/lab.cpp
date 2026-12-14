@@ -1787,7 +1787,7 @@ namespace lab {
         }
     }
 
-    void latchResetActionGuard(int port)
+    void latchResetActionGuard(int port, bool includeMoveAndShield)
     {
         if (detail::s_net == NULL)
         {
@@ -1803,6 +1803,16 @@ namespace lab {
                 continue;
             }
             u32 actMask = game::resetActionButtonsMask(st.sys[i].controllerType);
+            if (includeMoveAndShield)
+            {
+                actMask |= game::resetShieldButtonsMask(st.sys[i].controllerType);
+                if (st.sys[i].stickX > kStickDeadZone || st.sys[i].stickX < -kStickDeadZone
+                    || st.sys[i].stickY > kStickDeadZone || st.sys[i].stickY < -kStickDeadZone)
+                {
+                    st.stickWaitMask |= static_cast<u8>(1u << i);
+                    st.stickWaitTicks = kStickWaitMax;
+                }
+            }
             st.releaseMask[i] |= (st.sys[i].held & actMask);
             if (st.sys[i].cStickX > kStickDeadZone || st.sys[i].cStickX < -kStickDeadZone
                 || st.sys[i].cStickY > kStickDeadZone || st.sys[i].cStickY < -kStickDeadZone)

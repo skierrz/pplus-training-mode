@@ -644,6 +644,13 @@ namespace extra {
                 m->m_controllerModule->resetMainStick();
                 m->m_controllerModule->resetSubStick();
             }
+            else if (!effFalling)
+            {
+                // Clear same-frame buffered stick/c-stick on grounded human warps
+                // so previous-rep inputs cannot fire a frame-1 dash/crouch/roll.
+                m->m_controllerModule->resetMainStick();
+                m->m_controllerModule->resetSubStick();
+            }
             m->m_controllerModule->resetTrigger();
             m->m_controllerModule->resetFlickX();
             m->m_controllerModule->resetFlickY();
@@ -849,7 +856,7 @@ namespace extra {
         resetWarpAiInputs(ref);
         if (!ref.cpu)
         {
-            lab::latchResetActionGuard(ref.port);
+            lab::latchResetActionGuard(ref.port, !falling);
         }
     }
 

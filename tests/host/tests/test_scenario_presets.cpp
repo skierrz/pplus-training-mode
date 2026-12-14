@@ -3503,6 +3503,20 @@ TEST(scenario_presets, pass_c_shield_pressure_offense_and_defense_fsms_and_autor
     stepScenario(st, dCfg, in, s, act);
     CHECK_EQ(static_cast<int>(kSpDefWaitShield), static_cast<int>(st.spDefPhase));
 
+    // 3b. Defense FSM idle gate: carried-over held shield button across reset stays in kSpDefWaitShield until release!
+    scenarioStateInit(st);
+    in = makeIdleInput(bf);
+    stepScenario(st, dCfg, in, s, act);
+    in.hmnStatus = game::kStatusGuard;
+    in.hmnButtons = 1u << 3; // carried-over L/R shield still held
+    stepScenario(st, dCfg, in, s, act);
+    CHECK(st.idleGatePending);
+    CHECK_EQ(static_cast<int>(kSpDefWaitShield), static_cast<int>(st.spDefPhase));
+    in.hmnButtons = 0u; // released -> idle gate clears; fresh shield enters windup
+    stepScenario(st, dCfg, in, s, act);
+    CHECK(!st.idleGatePending);
+    CHECK_EQ(static_cast<int>(kSpDefWindup), static_cast<int>(st.spDefPhase));
+
     // 4. Crouch Cancel Auto-Reset Off: Rep 1 Pass -> cooldown -> Rep 2 does NOT inherit false Pass/XLU!
     ScenarioConfig ccCfg = makeCfg(kScenarioCrouchCancel, 0);
     scenarioStateInit(st);
