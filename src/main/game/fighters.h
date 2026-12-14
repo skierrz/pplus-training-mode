@@ -102,6 +102,8 @@ namespace game {
     }
 
     float damage(const FighterRef& ref);
+    // Partner's (Nana) damage when present and readable, else -1.0f.
+    float partnerDamage(const FighterRef& ref);
     // Sets the damage the way Training's own CPU Damage option does.
     void setDamage(const FighterRef& ref, float percent);
 }

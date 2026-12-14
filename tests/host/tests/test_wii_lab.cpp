@@ -123,6 +123,7 @@ namespace game {
     int trainingMenuCursor() { return s_labStubs.trainingCursor; }
     bool widescreen() { return false; }
     float damage(const FighterRef&) { return 0.0f; }
+    float partnerDamage(const FighterRef&) { return -1.0f; }
     void setDamage(const FighterRef&, float) {}
     bool cpuPlayer(int playerNo, bool) { return playerNo != 0; }
 bool humanPlayer(int playerNo) { return playerNo == 0; }
@@ -1279,7 +1280,8 @@ TEST(wii_lab, snapback_filter_respawn_auto_drop_and_alc_miss_flash)
     CHECK_EQ(-78, static_cast<int>(game::snapbackStepAxis(ax, -78))); // full-rim dashback: 0f lag!
     CHECK_EQ(0, static_cast<int>(game::snapbackStepAxis(ax, 30)));    // bounce back right clamped
 
-    // Live lab::onPads integration: strictly inactive when Off (default), active on GCC when On.
+    // Live lab::onFighterPad integration (P+ 3.2.1b reads m_systemPads via onFighterPad):
+    // strictly inactive when Off (default), active on GCC when On.
     setupLab();
     CHECK_EQ(0, static_cast<int>(main::settings().controls.snapbackFilter));
     gfPadStatus pads[iface::kPadCount];
@@ -1287,20 +1289,26 @@ TEST(wii_lab, snapback_filter_respawn_auto_drop_and_alc_miss_flash)
     host::fakes::setPlayerPort(0, 0);
     setPad(pads[0], 0, 80, 0);
     stepBoth(pads);
+    lab_uut::onFighterPad(0, &pads[0]);
     setPad(pads[0], 0, -34, 0);
-    lab_uut::onPads(iface::kPadsGame, pads);
+    stepBoth(pads);
+    lab_uut::onFighterPad(0, &pads[0]);
     CHECK_EQ(-34, static_cast<int>(pads[0].m_stickX)); // Off -> bit-exact passthrough!
 
     main::settings().controls.snapbackFilter = 1;
     setPad(pads[0], 0, 80, 0);
     stepBoth(pads);
+    lab_uut::onFighterPad(0, &pads[0]);
     setPad(pads[0], 0, -34, 0);
-    lab_uut::onPads(iface::kPadsGame, pads);
+    stepBoth(pads);
+    lab_uut::onFighterPad(0, &pads[0]);
     CHECK_EQ(0, static_cast<int>(pads[0].m_stickX)); // On -> OEM bounce clamped to neutral!
     setPad(pads[0], 0, 80, 0);
     stepBoth(pads);
+    lab_uut::onFighterPad(0, &pads[0]);
     setPad(pads[0], 0, -76, 0);
-    lab_uut::onPads(iface::kPadsGame, pads);
+    stepBoth(pads);
+    lab_uut::onFighterPad(0, &pads[0]);
     CHECK_EQ(-76, static_cast<int>(pads[0].m_stickX)); // On -> full-rim dashback passes with 0f lag!
     teardownLab();
 
@@ -1414,5 +1422,74 @@ TEST(wii_lab, quick_exit_chord_all_controllers_and_training_paths)
     setPad(pads[0], gccChord);
     lab_uut::onPads(iface::kPadsSystem, pads);
     CHECK(!host::log::contains("lab: quick exit chord"));
+    teardownLab();
+}
+
+TEST(wii_lab, snapback_filters_fighter_pad_once_per_step)
+{
+    setupLab();
+    main::settings().controls.snapbackFilter = 1;
+    gfPadStatus pads[iface::kPadCount];
+    initLabPads(pads, 1u << 0, gfPadType::GCC);
+    host::fakes::setPlayerPort(0, 0);
+
+    // Frame 1: full right stick deflection arms the release guard on fighter pad.
+    pads[0].m_stickX = 80;
+    pads[0].m_stickY = 0;
+    stepBoth(pads);
+    gfPadStatus fpad = pads[0];
+    lab_uut::onFighterPad(0, &fpad);
+    CHECK_EQ(80, static_cast<int>(fpad.m_stickX));
+
+    // Frame 2: snapback overshoot to -30 is clamped to 0 on fighter pad, and a
+    // second onFighterPad call for the same port in the same game step reuses
+    // the cached output without double-stepping the clamp counter.
+    pads[0].m_stickX = -30;
+    stepBoth(pads);
+    fpad = pads[0];
+    lab_uut::onFighterPad(0, &fpad);
+    CHECK_EQ(0, static_cast<int>(fpad.m_stickX));
+    gfPadStatus fpadDup = pads[0];
+    lab_uut::onFighterPad(0, &fpadDup);
+    CHECK_EQ(0, static_cast<int>(fpadDup.m_stickX));
+
+    // Frame 3: second consecutive bounce frame is still clamped (max 2f).
+    pads[0].m_stickX = -25;
+    stepBoth(pads);
+    fpad = pads[0];
+    lab_uut::onFighterPad(0, &fpad);
+    CHECK_EQ(0, static_cast<int>(fpad.m_stickX));
+
+    // Frame 4: third consecutive opposite frame passes through (capped at 2f).
+    pads[0].m_stickX = -25;
+    stepBoth(pads);
+    fpad = pads[0];
+    lab_uut::onFighterPad(0, &fpad);
+    CHECK_EQ(-25, static_cast<int>(fpad.m_stickX));
+
+    // Read-only Offline VS never mutates fighter pads even when snapbackFilter is enabled.
+    lab_uut::detail::s_net->vsReadOnly = true;
+    pads[0].m_stickX = 80;
+    stepBoth(pads);
+    fpad = pads[0];
+    lab_uut::onFighterPad(0, &fpad);
+    pads[0].m_stickX = -30;
+    stepBoth(pads);
+    fpad = pads[0];
+    lab_uut::onFighterPad(0, &fpad);
+    CHECK_EQ(-30, static_cast<int>(fpad.m_stickX));
+    teardownLab();
+}
+
+TEST(wii_lab, reset_all_clears_move_and_freeze_cpu_tools)
+{
+    setupLab();
+    cpu::moveCpuToggle();
+    cpu::freezeCpuToggle();
+    CHECK(cpu::moveCpuActive());
+    CHECK(cpu::freezeCpuActive());
+    lab_uut::resetLabSettings();
+    CHECK(!cpu::moveCpuActive());
+    CHECK(!cpu::freezeCpuActive());
     teardownLab();
 }

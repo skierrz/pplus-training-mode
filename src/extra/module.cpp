@@ -156,6 +156,7 @@ namespace extra {
             adaptiveCpuReset();
             frameDataReset();
             pplusRecoveryReset(-1);
+            ui::ledgedashHudReset();
         }
         if (s_extra2 != NULL && s_extra2->onSwapOp != NULL)
         {

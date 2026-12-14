@@ -128,6 +128,9 @@ namespace lab {
         u32 frozenGameCalls;
         u32 advancedSteps;
         game::SnapbackPort snapback[4];
+        u8 snapbackSteppedMask;
+        s8 snapbackOutX[4];
+        s8 snapbackOutY[4];
     };
 
     namespace detail {
