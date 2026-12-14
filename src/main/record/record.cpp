@@ -404,7 +404,6 @@ namespace record {
         }
     }
 
-    static u8 s_sideOopMask = 0u;
     static bool sideView(int side, cpu::View& v);
 
     // Back to frame 0 of the run (a new run, or a rewind's replay).
@@ -423,7 +422,6 @@ namespace record {
         s_restoreTimer = 0;
         s_stepRan = false;
         s_sidesRan = 0;
-        s_sideOopMask = 0u;
         s_detached = false;
     }
 
@@ -840,7 +838,6 @@ namespace record {
         s_stepRan = false;
         s_sidesRan = 0;
         afterStep();
-        s_sideOopMask = 0u;
         if (s_rewind == kRewindReplay)
         {
             applyRewindTakeover(s_t);
@@ -885,10 +882,6 @@ namespace record {
         int m = kModeOff;
         if (side >= 0)
         {
-            if (s_sidesRan == 0)
-            {
-                s_sideOopMask = 0u;
-            }
             s_sidesRan |= static_cast<u8>(1 << side);
             m = decide(side);
             SideState& s = s_side[side];
@@ -938,10 +931,6 @@ namespace record {
         }
         cpu::View sv;
         bool sideOutOfPlay = sideView(side, sv) && game::outOfPlay(sv.status, false);
-        if (sideOutOfPlay)
-        {
-            s_sideOopMask |= static_cast<u8>(1u << side);
-        }
         if ((m == kModeRecord || (m == kModeReRecord && s.cancelled)) && !sideOutOfPlay)
         {
             int sl = slotSetting(side);
@@ -1099,11 +1088,7 @@ namespace record {
         const int cm = mode(kCpu);
         bool anyPlaying = hasActivePlayback(playingMode(hm), s_side[kHmn].cancelled, playingMode(cm),
                                             s_side[kCpu].cancelled);
-        bool recPausedOop = !anyPlaying
-                            && ((hm == kModeRecord && (s_sideOopMask & 1u) != 0u && cm != kModeRecord)
-                                || (cm == kModeRecord && (s_sideOopMask & 2u) != 0u && hm != kModeRecord)
-                                || (hm == kModeRecord && cm == kModeRecord && (s_sideOopMask & 3u) == 3u));
-        if (!shouldHoldRecordingClock(s_recArmed, anyPlaying) && !recPausedOop && s_t < 0x7FFFFFFF)
+        if (!shouldHoldRecordingClock(s_recArmed, anyPlaying) && s_t < 0x7FFFFFFF)
         {
             s_t++;
         }
