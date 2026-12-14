@@ -16,12 +16,18 @@
 // put back, the fighters placed and the positions saved again in this match
 // (a savestate, so playback is exact from there on).
 namespace tm {
+namespace main {
+    struct Settings;
+}
 namespace storage {
     void recordingAttach(u8* block);
     // Once per rendered frame.
     void recordingUpdate();
     // Waits for a write or read in flight and frees its buffer.
     void recordingDetach();
+    // Projects pre-import Lab settings back into the SD save view so an active
+    // imported .tmr never overwrites the user's persistent SD settings.
+    void recordingSavedView(main::Settings& out);
 
     // The Recording page's Export row. Returns true if the async SD write started.
     // `fromMatchReplay` tags the exported setup with kRecordingInfoFlagReplayMoment.

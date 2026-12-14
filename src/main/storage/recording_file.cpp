@@ -77,6 +77,76 @@ namespace storage {
     static int s_waited = 0;
     static bool s_importAllocatedStorage = false;
 
+    // Pre-import Lab settings snapshot (allocated lazily in Heaps::Network on
+    // first .tmr import so imported .tmr settings never overwrite SD saves or
+    // leak into future matches).
+    struct ImportSettingsSnap {
+        main::RecordingSettings recording;
+        main::CpuSettings cpu;
+        cpu::CpuTables cpuTables;
+    };
+    static ImportSettingsSnap* s_importSnap = NULL;
+#ifndef __MWERKS__
+    static ImportSettingsSnap s_importSnapHost;
+#endif
+
+    static void captureImportSnap(const Settings& s)
+    {
+        if (s_importSnap != NULL)
+        {
+            return;
+        }
+#ifdef __MWERKS__
+        s_importSnap = static_cast<ImportSettingsSnap*>(
+            game::allocNetworkZero(static_cast<u32>(sizeof(ImportSettingsSnap))));
+#else
+        s_importSnap = &s_importSnapHost;
+        memset(s_importSnap, 0, sizeof(ImportSettingsSnap));
+#endif
+        if (s_importSnap != NULL)
+        {
+            s_importSnap->recording = s.recording;
+            s_importSnap->cpu = s.cpu;
+            s_importSnap->cpuTables = s.cpuTables;
+        }
+    }
+
+    static void restoreAndFreeImportSnap()
+    {
+        if (s_importSnap == NULL)
+        {
+            return;
+        }
+        Settings& s = main::settings();
+        u8 liveRespawnDrop = s.recording.respawnAutoDrop;
+        u8 liveSsRng = s.recording.savestateRng;
+        s.recording = s_importSnap->recording;
+        s.recording.respawnAutoDrop = liveRespawnDrop;
+        s.recording.savestateRng = liveSsRng;
+        s.cpu = s_importSnap->cpu;
+        s.cpuTables = s_importSnap->cpuTables;
+#ifdef __MWERKS__
+        game::freeNetworkSlot(reinterpret_cast<void**>(&s_importSnap));
+#else
+        s_importSnap = NULL;
+#endif
+    }
+
+    void recordingSavedView(Settings& out)
+    {
+        if (s_importSnap == NULL)
+        {
+            return;
+        }
+        u8 liveRespawnDrop = out.recording.respawnAutoDrop;
+        u8 liveSsRng = out.recording.savestateRng;
+        out.recording = s_importSnap->recording;
+        out.recording.respawnAutoDrop = liveRespawnDrop;
+        out.recording.savestateRng = liveSsRng;
+        out.cpu = s_importSnap->cpu;
+        out.cpuTables = s_importSnap->cpuTables;
+    }
+
     static void releaseImportStorageIfMine()
     {
         if (s_importAllocatedStorage)
@@ -302,6 +372,7 @@ namespace storage {
         {
             r.autoRestore = 1u; // Auto Restore
         }
+        s.cpu.options.controlledBy = 0u;
     }
 
     static void fileName(char* out, const OSCalendarTime& t, u8 hmnKind, u8 cpuKind, u16 stage)
@@ -442,6 +513,7 @@ namespace storage {
         const u8 savedCpuSlot = cur.recording.cpuSlot;
         const u8 savedAutoRestore = cur.recording.autoRestore;
         const u8 savedCpuCtrl = cur.cpu.options.control;
+        const u8 savedControlledBy = cur.cpu.options.controlledBy;
         coerceReadyPlayback(cur, exportMask[0], exportMask[1]);
 
         u32 at = sizeof(FileHeader) + sizeof(RecordingInfo);
@@ -456,6 +528,7 @@ namespace storage {
         cur.recording.cpuSlot = savedCpuSlot;
         cur.recording.autoRestore = savedAutoRestore;
         cur.cpu.options.control = savedCpuCtrl;
+        cur.cpu.options.controlledBy = savedControlledBy;
         if (n != areasSize)
         {
             freeTemp();
@@ -476,6 +549,9 @@ namespace storage {
             p->damage = place[i].damage;
             p->shield = place[i].haveShield ? place[i].shield : 0.0f;
             p->haveShield = place[i].haveShield ? 1 : 0;
+            p->air = place[i].air ? 1u : 0u;
+            s8 j = place[i].jumpsUsed;
+            p->jumpsUsed = static_cast<u8>(j < 0 ? 0 : (j > 15 ? 15 : j));
             at += sizeof(Placement);
         }
         u32 longest = 0;
@@ -743,7 +819,8 @@ namespace storage {
         return finiteIn(p.x, -10000.0f, 10000.0f) && finiteIn(p.y, -10000.0f, 10000.0f)
                && finiteIn(p.z, -10000.0f, 10000.0f) && finiteIn(p.lr, -1.0f, 1.0f)
                && finiteIn(p.damage, 0.0f, 999.0f)
-               && (p.haveShield == 0 || finiteIn(p.shield, -200.0f, 200.0f));
+               && (p.haveShield == 0 || finiteIn(p.shield, -200.0f, 200.0f))
+               && p.air <= 1u && p.jumpsUsed <= 15u;
     }
 
     static const char* applyImport(const u8* f, u32 size)
@@ -792,11 +869,21 @@ namespace storage {
             }
         }
         u32 at = head->placements + 2 * sizeof(Placement);
+        u32 decodedHmnMask = 0u;
+        u32 decodedCpuMask = 0u;
         for (u16 k = 0; k < head->slotCount; k++)
         {
             const SlotHead* sh = reinterpret_cast<const SlotHead*>(f + at);
             bool rle = (sh->side & kSlotSideRle) != 0u;
             u8 side = static_cast<u8>(sh->side & ~kSlotSideRle);
+            if (side == 0u)
+            {
+                decodedHmnMask |= (1u << sh->index);
+            }
+            else
+            {
+                decodedCpuMask |= (1u << sh->index);
+            }
             u32 frames = sh->end - sh->start;
             record::Slot* s = record::slotAt(side, sh->index);
             at += sizeof(SlotHead);
@@ -848,22 +935,27 @@ namespace storage {
         // first so missing, shorter, or generation-mismatched areas never
         // inherit stale bytes from a prior match.
         Settings& s = main::settings();
+        captureImportSnap(s);
         u16 percent = s.cpu.percent;
         u8 lock = s.cpu.lockPercent;
+        u8 savedRespawnDrop = s.recording.respawnAutoDrop;
+        u8 savedSsRng = s.recording.savestateRng;
         main::resetSettingsAreas(kRecordingAreas);
         AreaStats stats;
         if (!readAreas(f, size, table, head->areaCount, reinterpret_cast<u8*>(&s), kRecordingAreas, stats))
         {
+            restoreAndFreeImportSnap();
             s.cpu.percent = percent;
             s.cpu.lockPercent = lock;
             return "the file is damaged";
         }
         s.cpu.percent = percent;
         s.cpu.lockPercent = lock;
+        s.recording.respawnAutoDrop = savedRespawnDrop;
+        s.recording.savestateRng = savedSsRng;
         ui::clampSettings();
         main::sanitizeSettings(s);
-        coerceReadyPlayback(s, recordingSlotMask(info->hmnSlots, info->hmnSlotsHi),
-                            recordingSlotMask(info->cpuSlots, info->cpuSlotsHi));
+        coerceReadyPlayback(s, decodedHmnMask, decodedCpuMask);
         cpu::advancedAttach();
 
         record::LitePlacement place[2];
@@ -876,6 +968,8 @@ namespace storage {
             place[i].damage = p[i].damage;
             place[i].shield = p[i].haveShield != 0 ? p[i].shield : 0.0f;
             place[i].haveShield = p[i].haveShield != 0;
+            place[i].air = p[i].air != 0u;
+            place[i].jumpsUsed = static_cast<s8>(p[i].jumpsUsed);
         }
         record::importStart(place);
         char name[sizeof(info->name)];
@@ -1082,6 +1176,7 @@ namespace storage {
             }
         }
         freeTemp();
+        restoreAndFreeImportSnap();
         s_importAllocatedStorage = false;
         s_phase = kIdle;
     }

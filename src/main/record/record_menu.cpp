@@ -307,7 +307,8 @@ namespace record {
             s_t = 0;
         }
         TM_LOG("record: %s mode %d\n", side == kHmn ? "HMN" : "CPU", m);
-        if (playingMode(m) || (s_detached && m != kModeOff && m != kModeControl))
+        if (playingMode(m) || (s_detached && m != kModeOff && m != kModeControl)
+            || (recordingMode(m) && s_t > 0u))
         {
             requestRestore("mode");
         }

@@ -66,6 +66,8 @@ namespace record {
         float damage;
         float shield;
         bool haveShield;
+        bool air;
+        s8 jumpsUsed;
     };
     // Its two placements (HMN, CPU) and players; false without positions.
     bool liteGet(LitePlacement out[2], Players& who);

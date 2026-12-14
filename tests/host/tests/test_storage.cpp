@@ -38,6 +38,7 @@
 #include "main/ui/pages/cpu_rows.h"
 #include "main/ui/settings_modal.h"
 #include "menu/bests_file.h"
+#include "menu/game/training_validate.h"
 #include "menu/setup_browser.h"
 #include "menu/quick_setup.h"
 #include "menu/session.h"
@@ -202,7 +203,9 @@ namespace {
         e.cpu.lockPercent = defaults.cpu.lockPercent;
         e.cpu.options.control = defaults.cpu.options.control;
         e.cpu.options.intangible = defaults.cpu.options.intangible;
+        e.cpu.options.controlledBy = defaults.cpu.options.controlledBy;
         e.comboTrainer.enabled = defaults.comboTrainer.enabled;
+        e.comboTrainer.recoveryTrainer = defaults.comboTrainer.recoveryTrainer;
         u32 from = offsetof(main::RecordingSettings, randomPercent);
         u32 to = offsetof(main::RecordingSettings, respawnAutoDrop);
         memcpy(reinterpret_cast<u8*>(&e.recording) + from, reinterpret_cast<const u8*>(&defaults.recording) + from,
@@ -4144,8 +4147,8 @@ TEST(recording_file, v2_high_slots_rle_roundtrip_and_corrupt_rejection)
     ho->size = fh->size;
     storage::recordingAttach(blk);
     frames();
-    storage::recordingDetach();
 
+    // Imported settings are active during the match...
     CHECK_EQ(2u, static_cast<unsigned>(main::settings().recording.hmnMode));
     CHECK_EQ(3u, static_cast<unsigned>(main::settings().recording.cpuMode));
     CHECK_EQ(1u, static_cast<unsigned>(main::settings().recording.autoRestore));
@@ -4154,6 +4157,18 @@ TEST(recording_file, v2_high_slots_rle_roundtrip_and_corrupt_rejection)
     CHECK_EQ(12u, static_cast<unsigned>(main::settings().recording.cpuSlot));
     CHECK_EQ(70u, static_cast<unsigned>(main::settings().recording.hmnChanceExt[3]));
     CHECK_EQ(100u, static_cast<unsigned>(main::settings().recording.cpuChanceExt[5]));
+    // ...while SD save view projects pre-import Lab settings, and detach restores them!
+    Settings sdView = main::settings();
+    storage::recordingSavedView(sdView);
+    CHECK_EQ(1u, static_cast<unsigned>(sdView.recording.hmnSlot));
+    CHECK_EQ(1u, static_cast<unsigned>(sdView.recording.cpuSlot));
+    CHECK_EQ(0u, static_cast<unsigned>(sdView.recording.hmnChanceExt[3]));
+    CHECK_EQ(0u, static_cast<unsigned>(sdView.recording.cpuChanceExt[5]));
+    storage::recordingDetach();
+    CHECK_EQ(1u, static_cast<unsigned>(main::settings().recording.hmnSlot));
+    CHECK_EQ(1u, static_cast<unsigned>(main::settings().recording.cpuSlot));
+    CHECK_EQ(0u, static_cast<unsigned>(main::settings().recording.hmnChanceExt[3]));
+    CHECK_EQ(0u, static_cast<unsigned>(main::settings().recording.cpuChanceExt[5]));
     CHECK_EQ(0u, static_cast<unsigned>(hmn9->start));
     CHECK_EQ(180u, static_cast<unsigned>(hmn9->end));
     record::Input got;
@@ -4758,6 +4773,8 @@ TEST(settings_file, session_only_split_preserves_rig_and_resets_session)
     s.stageOptions.ledgeGrabBox = 3;
     s.inputViewerOpts.threatRange = 3;
     s.inputViewerOpts.threatTrigger = main::kThreatTrigLedgeTrap;
+    s.cpu.options.controlledBy = 2;
+    s.comboTrainer.recoveryTrainer = 1;
     closeMenu();
     CHECK_EQ(0, host::card::writes());
 
@@ -4812,5 +4829,29 @@ TEST(settings_file, session_only_split_preserves_rig_and_resets_session)
     CHECK(memcmp(&defaults.stageOptions, &after.stageOptions, sizeof(after.stageOptions)) == 0);
     CHECK_EQ(0, static_cast<int>(after.inputViewerOpts.threatRange));
     CHECK_EQ(0, static_cast<int>(after.inputViewerOpts.threatTrigger));
+    CHECK_EQ(0, static_cast<int>(after.cpu.options.controlledBy));
+    CHECK_EQ(0, static_cast<int>(after.comboTrainer.recoveryTrainer));
     storage::detach();
+}
+
+TEST(recording_file, tmr_match_setup_validation_and_airborne_placement_layout)
+{
+    CHECK_EQ(32u, static_cast<unsigned>(sizeof(storage::Placement)));
+    // Valid P+ 3.2.1b fighters (incl. Roy 0x32, Mewtwo 0x33, Knuckles 0x35), stages, and costumes.
+    CHECK(menu::training::validateMatchSetup(0x07u, 0x07u, 0x35u, 0x30u, 0x02u, true, 0u, 0u, 49u, 61u) == NULL);
+    CHECK(menu::training::validateMatchSetup(0x32u, 0x2Du, 0x33u, 0x2Eu, 0x2Eu, true, 62u, 1u, 10u, 10u) == NULL);
+    // Reject invalid fighter (solo Nana 0x12, Alloys 0x2E..0x31, unused 0x34, out of range 0x99).
+    CHECK(menu::training::validateMatchSetup(0x12u, 0x10u, 0x07u, 0x07u, 0x02u, false, 0, 0, 0, 0) != NULL);
+    CHECK(menu::training::validateMatchSetup(0x2Eu, 0x07u, 0x07u, 0x07u, 0x02u, false, 0, 0, 0, 0) != NULL);
+    CHECK(menu::training::validateMatchSetup(0x07u, 0x07u, 0x34u, 0x07u, 0x02u, false, 0, 0, 0, 0) != NULL);
+    CHECK(menu::training::validateMatchSetup(0x07u, 0x07u, 0x99u, 0x07u, 0x02u, false, 0, 0, 0, 0) != NULL);
+    // Reject invalid CSS icon (> 0x35).
+    CHECK(menu::training::validateMatchSetup(0x07u, 0x40u, 0x07u, 0x07u, 0x02u, false, 0, 0, 0, 0) != NULL);
+    // Reject invalid stage (0x00, 0x0A, 0x99, 0x102).
+    CHECK(menu::training::validateMatchSetup(0x07u, 0x07u, 0x07u, 0x07u, 0x00u, false, 0, 0, 0, 0) != NULL);
+    CHECK(menu::training::validateMatchSetup(0x07u, 0x07u, 0x07u, 0x07u, 0x0Au, false, 0, 0, 0, 0) != NULL);
+    CHECK(menu::training::validateMatchSetup(0x07u, 0x07u, 0x07u, 0x07u, 0x102u, false, 0, 0, 0, 0) != NULL);
+    // Reject invalid costume byte (50..60 or >= 63).
+    CHECK(menu::training::validateMatchSetup(0x07u, 0x07u, 0x07u, 0x07u, 0x02u, true, 55u, 0u, 0u, 0u) != NULL);
+    CHECK(menu::training::validateMatchSetup(0x07u, 0x07u, 0x07u, 0x07u, 0x02u, true, 0u, 0u, 0u, 80u) != NULL);
 }

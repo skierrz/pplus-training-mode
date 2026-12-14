@@ -96,7 +96,9 @@ namespace storage {
         float damage;
         float shield;  // shield health
         u8 haveShield;
-        u8 reserved[7];
+        u8 air;        // 1 if airborne when saved (0 in older files)
+        u8 jumpsUsed;  // LA-Basic[1] clamped to 0..15 (0 in older files)
+        u8 reserved[5];
     };
 
     struct SlotHead {
