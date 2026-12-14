@@ -191,11 +191,19 @@ TEST(pplus_recovery, spacie_360_aim_notch_clamp_and_side_b_shorten)
     CHECK(out.stickX < -0.5f);
     CHECK(out.stickY > 0.4f);
 
-    // Fox Side-B shorten presses B at frame >= 18.
+    // Fox Side-B shorten presses B at frame >= 18 ONLY when stage floor is below or ahead near ledge.
     st.option = kOptSideBShort;
     in.status = 0x113;
     in.animFrame = 18.0f;
     in.lastButtons = 0;
+    in.x = 110.0f; // ix = 42u offstage, no floor below/ahead -> must NOT shorten into SD
+    in.floorBelow = false;
+    in.floorAhead = false;
+    stepRecovery(in, st, rng, out);
+    CHECK_EQ(0u, out.buttons & kRecBtnSpecial);
+
+    in.x = 84.0f; // ix = 16u from ledge with stage floor ahead -> safe shorten fires B
+    in.floorAhead = true;
     stepRecovery(in, st, rng, out);
     CHECK((out.buttons & kRecBtnSpecial) != 0);
 }
@@ -1187,4 +1195,137 @@ TEST(pplus_recovery, pplusai_tier1_and_tier2_character_upgrades)
     stepRecovery(nessPkt, st, rng, out);
     CHECK(out.active);
     CHECK(st.phase == kRecSpecialActive || st.phase == kRecPkThunderAim || st.phase == kRecOffstageFree);
+}
+
+TEST(pplus_recovery, falco_envelope_projection_emergency_margin_damagefall_and_roster_fixes)
+{
+    RecoveryState st;
+    RecoveryOutput out;
+
+    // 1. Falco (0x13) at 80u offstage (x = 148, ledge = 68):
+    //    - Near ledge height: Side-B (Phantasm, sideBX = 95) is in range (not truncated at 62).
+    //    - Below ledge with inward drift: projected Up-B (Fire Bird) is in range.
+    bool sawFalcoSideB = false;
+    bool sawFalcoUpB = false;
+    for (u32 trial = 0; trial < 64; trial++)
+    {
+        recoveryStateReset(st);
+        u32 trng = 0xC100u + trial * 37u;
+        RecoveryInput fSide = offstageInput(0x13, 148.0f, 0.0f, false);
+        stepRecovery(fSide, st, trng, out);
+        if (st.option == kOptSideB) sawFalcoSideB = true;
+
+        recoveryStateReset(st);
+        RecoveryInput fUp = offstageInput(0x13, 148.0f, -24.0f, false);
+        fUp.vx = -1.2f; // inward drift projected over 21.5f startup -> projDx = -54.2, d2 = 59.3 <= 67
+        stepRecovery(fUp, st, trng, out);
+        if (st.option == kOptUpB || st.option == kOptUpBHigh) sawFalcoUpB = true;
+    }
+    CHECK(sawFalcoSideB);
+    CHECK(sawFalcoUpB);
+
+    // 2. Emergency fires safely ABOVE caller lowY (lowestFloor - 95, blastBottom + 28)
+    //    even for high-upBY fighters like Fox (85) and Falco (55).
+    recoveryStateReset(st);
+    u32 rng = 0xC200u;
+    RecoveryInput falcoLow = offstageInput(0x13, 165.0f, -78.0f, false); // iy = 78 >= emergY(75), well above lowY(-95)
+    stepRecovery(falcoLow, st, rng, out);
+    CHECK_EQ(static_cast<int>(kOptUpB), static_cast<int>(st.option));
+    CHECK((out.buttons & kRecBtnSpecial) != 0);
+
+    recoveryStateReset(st);
+    RecoveryInput nearBlast = offstageInput(0x11, 150.0f, -106.0f, false); // y - blastBottom = 34 <= 38 (above +28)
+    stepRecovery(nearBlast, st, rng, out);
+    CHECK_EQ(static_cast<int>(kOptUpB), static_cast<int>(st.option));
+    CHECK((out.buttons & kRecBtnSpecial) != 0);
+
+    // 3. DamageFall (0x49) input hygiene:
+    //    - kOptJump outputs neutral stickX == 0 so wiggle does not steal Jump.
+    //    - kOptSideB emits a clean 1-frame buttonless wiggle (buttons == 0) so lastButtons stays 0.
+    bool sawDfJump = false;
+    bool sawDfSideBWiggle = false;
+    for (u32 trial = 0; trial < 64; trial++)
+    {
+        recoveryStateReset(st);
+        u32 trng = 0xC300u + trial * 41u;
+        RecoveryInput dfJump = offstageInput(0x13, 110.0f, -80.0f, true); // emergency -> kOptJump
+        dfJump.status = 0x49;
+        stepRecovery(dfJump, st, trng, out);
+        if (st.option == kOptJump)
+        {
+            sawDfJump = true;
+            CHECK((out.buttons & kRecBtnJump) != 0);
+            CHECK(fabsf(out.stickX) < 0.01f);
+        }
+
+        recoveryStateReset(st);
+        RecoveryInput dfSide = offstageInput(0x25, 110.0f, -110.0f, false); // Puff emergency -> kOptSideB
+        dfSide.status = 0x49;
+        stepRecovery(dfSide, st, trng, out);
+        if (st.option == kOptSideB)
+        {
+            sawDfSideBWiggle = true;
+            CHECK_EQ(0u, out.buttons);
+            CHECK(fabsf(out.stickX) > 0.75f);
+        }
+    }
+    CHECK(sawDfJump);
+    CHECK(sawDfSideBWiggle);
+
+    // 4. Roster spec fixes:
+    //    - Yoshi (0x04): never rolls Up-B Egg Throw.
+    //    - Nana (0x10): never rolls Up-B; uses Side-B in emergency.
+    //    - Dedede (0x20): never rolls offstage Side-B Waddle Dee.
+    //    - G&W (0x12): skips Up-B when LA-Bit 0x3E (laFlag) is already set.
+    //    - Knuckles (0x2D): allows Side-B above ledge, blocks deep below ledge.
+    //    - Ivysaur (0x1F): allows Vine Whip at dx = 40 (within upBX = 50).
+    CHECK_EQ(0, static_cast<int>(recoverySpec(0x04).upBY));
+    CHECK_EQ(0, static_cast<int>(recoverySpec(0x20).sideBX));
+    CHECK_EQ(0x3E, static_cast<int>(recoverySpec(0x12).laResourceIdx));
+    CHECK(recoverySpec(0x2D).sideBY < 0);
+
+    bool sawIvy40 = false;
+    bool sawKnuxHigh = false;
+    for (u32 trial = 0; trial < 64; trial++)
+    {
+        u32 trng = 0xC400u + trial * 53u;
+
+        recoveryStateReset(st);
+        RecoveryInput yoshi = offstageInput(0x04, 85.0f, -15.0f, false);
+        stepRecovery(yoshi, st, trng, out);
+        CHECK(st.option != kOptUpB);
+
+        recoveryStateReset(st);
+        RecoveryInput nanaEm = offstageInput(0x10, 110.0f, -110.0f, false);
+        stepRecovery(nanaEm, st, trng, out);
+        CHECK_EQ(static_cast<int>(kOptSideB), static_cast<int>(st.option));
+
+        recoveryStateReset(st);
+        RecoveryInput ddd = offstageInput(0x20, 90.0f, -20.0f, false);
+        stepRecovery(ddd, st, trng, out);
+        CHECK(st.option != kOptSideB);
+
+        recoveryStateReset(st);
+        RecoveryInput gwUsed = offstageInput(0x12, 100.0f, -20.0f, false);
+        gwUsed.laFlag = true;
+        stepRecovery(gwUsed, st, trng, out);
+        CHECK(st.option != kOptUpB);
+
+        recoveryStateReset(st);
+        RecoveryInput knuxHi = offstageInput(0x2D, 110.0f, 30.0f, false);
+        stepRecovery(knuxHi, st, trng, out);
+        if (st.option == kOptSideB) sawKnuxHigh = true;
+
+        recoveryStateReset(st);
+        RecoveryInput knuxLo = offstageInput(0x2D, 110.0f, -45.0f, false);
+        stepRecovery(knuxLo, st, trng, out);
+        CHECK(st.option != kOptSideB);
+
+        recoveryStateReset(st);
+        RecoveryInput ivy40 = offstageInput(0x1F, 108.0f, -30.0f, false); // dx = 40 <= upBX(50)
+        stepRecovery(ivy40, st, trng, out);
+        if (st.option == kOptUpB) sawIvy40 = true;
+    }
+    CHECK(sawKnuxHigh);
+    CHECK(sawIvy40);
 }

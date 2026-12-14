@@ -118,8 +118,8 @@ namespace extra {
         SPEC(kFamTether, kRfTether, 33, 47, 0, 0, 30, 20, 6, 4, 0, 0, 0, 0, 0, 0, 30),
         // 0x03 Samus
         SPEC(kFamTether, kRfTether | kRfBombStall, 28, 50, 0, 0, 200, 50, 6, 4, 0, 0, 0, 0, 0, 0, 36),
-        // 0x04 Yoshi (DJ-centric)
-        SPEC(kFamArc, kRfNone, 20, 25, 15, 17, 0, 0, 5, 3, 0, 0, 0, 0, 0, 0, 48),
+        // 0x04 Yoshi (DJ-centric; never uses Up-B Egg Throw to recover)
+        SPEC(kFamArc, kRfNone, 0, 0, 25, 17, 0, 0, 5, 3, 0, 0, 0, 0, 0, 0, 48),
         // 0x05 Kirby
         SPEC(kFamMultiJump, kRfNone, 35, 37, 0, 0, 55, 20, 6, 4, 0, 0, 0, 0, 0, 0, 26),
         // 0x06 Fox
@@ -142,12 +142,12 @@ namespace extra {
         SPEC(kFamTeleport, kRf360Aim, 73, 70, 0, 0, 0, 0, 6, 4, 0, 0, 0, 0, 0, 0, 36),
         // 0x0F Popo
         SPEC(kFamArc, kRfNone, 57, 50, 80, 30, 0, 0, 6, 4, 0, 0, 0, 0, 0, 0, 34),
-        // 0x10 Nana
-        SPEC(kFamArc, kRfNone, 57, 50, 80, 30, 0, 0, 6, 4, 0, 0, 0, 0, 0, 0, 34),
+        // 0x10 Nana (solo Squall Hammer recovery; Up-B disabled without Popo)
+        SPEC(kFamArc, kRfNone, 10, 15, 100, 30, 0, 0, 6, 4, 0, 0, 0, 0, 0, 0, 34),
         // 0x11 Marth
         SPEC(kFamArc, kRfNone, 28, 50, 90, 80, 0, 0, 6, 4, 0, 0, 0, 0, 0, 0, 34),
-        // 0x12 Mr. Game & Watch
-        SPEC(kFamArc, kRfNone, 90, 90, 0, 0, 0, 0, 6, 4, 0, 0, 0, 0, 0, 0, 34),
+        // 0x12 Mr. Game & Watch (LA-Bit 0x3E = Fire Up-B already used)
+        SPEC(kFamArc, kRfNone, 90, 90, 0, 0, 0, 0, 6, 4, 0, 0, 0, 0, 0, 0x3E, 34),
         // 0x13 Falco
         SPEC(kFamSpacie, kRf360Aim | kRfSideBShorten, 55, 55, 95, -5, 100, 0, 6, 4, 0, 14, 0, 0, 0, 0, 34),
         // 0x14 Ganondorf
@@ -174,8 +174,8 @@ namespace extra {
         SPEC(kFamArc, kRfSideBCancel, 51, 70, 150, 0, 0, 0, 6, 4, 0, 0, 0, 0, 0, 0, 34),
         // 0x1F Ivysaur
         SPEC(kFamTether, kRfTether | kRfDairStall, 50, 60, 0, 0, 150, 80, 6, 4, 0, 0, 0, 0, 0, 0, 34),
-        // 0x20 King Dedede
-        SPEC(kFamMultiJump, kRfNone, 53, 90, 30, 30, 0, 0, 6, 4, 0, 0, 0, 0, 0, 0, 26),
+        // 0x20 King Dedede (no offstage Waddle Dee Side-B)
+        SPEC(kFamMultiJump, kRfNone, 53, 90, 0, 0, 0, 0, 6, 4, 0, 0, 0, 0, 0, 0, 26),
         // 0x21 Lucario
         SPEC(kFamTeleport, kRf360Aim | kRfAuraCancel, 70, 70, 0, 0, 90, 20, 6, 4, 0, 0, 0, 0, 0, 0x1B, 34),
         // 0x22 Ike
@@ -200,8 +200,8 @@ namespace extra {
         UNUSED_SPEC,
         // 0x2C Wolf
         SPEC(kFamSpacie, kRf360Aim | kRfSideBShorten, 90, 52, 100, 8, 100, 0, 1, 1, 0, 17, 0, 0, 0, 0, 32),
-        // 0x2D Knuckles (P+ clone in Dixie slot)
-        SPEC(kFamCharged, kRfWallClimb, 34, 40, 80, 50, 0, 0, 6, 4, 0, 0, 0, 0, 0, 89, 34),
+        // 0x2D Knuckles (P+ clone in Dixie slot; Spin Dash Side-B above ledge)
+        SPEC(kFamCharged, kRfWallClimb, 34, 40, 80, -30, 0, 0, 6, 4, 0, 0, 0, 0, 0, 89, 34),
         // 0x2E Snake
         SPEC(kFamCharged, kRfBoostUpB, 90, 69, 0, 0, 0, 0, 6, 4, 0, 0, 0, 0, 0, 0x3D, 32),
         // 0x2F Sonic
@@ -638,7 +638,8 @@ namespace extra {
             out.stickX = ((flg & kRfSideBShorten) != 0 || ft == 0x25) ? towardGoal : towardLedge;
             if ((flg & kRfSideBShorten) != 0)
             {
-                if ((st.option == kOptSideBShort || (in.floorBelow && ix < R16(12)))
+                bool safeShort = in.floorBelow || (in.floorAhead && ix <= R16(24));
+                if (safeShort && (st.option == kOptSideBShort || (in.floorBelow && ix < R16(12)))
                     && iAnim >= (static_cast<int>(spec.shortenFrame) << 4))
                 {
                     press = kRecBtnSpecial;
@@ -762,7 +763,9 @@ namespace extra {
             }
         }
 
-        bool emergency = (in.y - in.blastBottom) <= 25.0f || iy >= ((static_cast<int>(spec.upBY) + 40) << 4);
+        int emergY = static_cast<int>(spec.upBY) + 20;
+        if (emergY > 76) emergY = 76;
+        bool emergency = (in.y - in.blastBottom) <= 38.0f || (spec.upBY > 0 && iy >= (emergY << 4));
         if (in.ceilingAbove)
         {
             out.stickX = -stageCenterDir;
@@ -784,7 +787,7 @@ namespace extra {
                 pick = ((flg & kRfFloat) != 0 && ft == 0x26 && st.usedFloat == 0 && !in.laFlag) ? kOptFloat : kOptJump;
             }
             else if (ft == 0x16) pick = kOptGlide;
-            else if (ft == 0x04 || ft == 0x25) pick = kOptSideB;
+            else if (ft == 0x04 || ft == 0x10 || ft == 0x25) pick = kOptSideB;
         }
         else
         {
@@ -792,7 +795,14 @@ namespace extra {
             float upBY = i2f(spec.upBY);
             WeightedDie die;
             die.add(kOptNone, mix == kMixupDirect ? 0.5f : 3.0f);
-            float d2 = dist2D(toLedgeX, toLedgeY);
+            float projDx = toLedgeX;
+            if (spec.family == kFamSpacie && in.vx * towardLedge > 0.0f)
+            {
+                float projFrames = (ft == 0x2C) ? 18.9f : 21.5f;
+                float nextDx = toLedgeX - in.vx * projFrames;
+                projDx = (nextDx * towardLedge > 0.0f) ? nextDx : 0.0f;
+            }
+            float d2 = dist2D(projDx, toLedgeY);
             const bool hasAura = in.laFloat >= 60.0f;
 
             if (in.jumpsLeft)
@@ -835,7 +845,7 @@ namespace extra {
                 {kOptDownB, 16, 0, 44, 16, kYInf},                       // 8: Wario Waft
                 {kOptNeutralB, 10, 10, 80, -10, 45},                     // 9: MK Mach Tornado
                 {kOptDairStall, 8, 46, kXInf, kYNegInf, -11},            // 10: Ivysaur DairStall
-                {kOptUpB, 24, 0, 30, 2, kYLimUpBY},                      // 11: Ivysaur Tether Up-B
+                {kOptUpB, 24, 0, kLimUpBX, 2, kYLimUpBY},                // 11: Ivysaur Tether Up-B
                 {kOptUpB, 24, 0, kLimUpBX, -15, kYLimUpBY10},            // 12: Olimar Tether Up-B
                 {kOptTether, 18, 8, kLimUpBX, -15, kYLimUpBY10},         // 13: Standard Tether
                 {kOptDownB, 10, 0, 35, -35, 35}                          // 14: MK Dimensional Cape
@@ -881,14 +891,15 @@ namespace extra {
 
             if (spec.sideBX > 0 && !mkSaveSpecials)
             {
-                bool allowSideB = inRect16(ix, 12, spec.sideBX, iyH, spec.sideBY - 25, spec.sideBY + 35);
+                int sbYMax = static_cast<int>(spec.sideBY) + (spec.sideBY <= 10 ? 15 : 35);
+                bool allowSideB = inRect16(ix, 12, spec.sideBX, iyH, static_cast<int>(spec.sideBY) - 25, sbYMax);
                 const bool wallLow = in.wallAhead && iWall < R16(24) && iy > R16(4);
                 struct SbRect { u8 ft, mode, x0, x1; s8 y0, y1; };
                 // mode: 0=spacie, 1=falcon, 2=ganon, 3=mario, 4=marth/roy, 5=puff
                 // x1: 254=sideBX, 255=999; y0: -127=-150, -128=-999; y1: 127=sideBY
                 static const SbRect kSb[9] = {
-                    {0x06, 0, 12, 62, -35, 4},   {0x13, 0, 12, 62, -35, 4},   {0x2C, 0, 12, 62, -35, 8},
-                    {0x09, 1, 12, 48, -40, -4},  {0x14, 2, 12, 254, -40, 2},  {0x00, 3, 26, 255, -128, 12},
+                    {0x06, 0, 12, 254, -35, 4},  {0x13, 0, 12, 254, -35, 4},  {0x2C, 0, 12, 254, -35, 8},
+                    {0x09, 1, 12, 254, -40, -4}, {0x14, 2, 12, 254, -40, 2},  {0x00, 3, 26, 255, -128, 12},
                     {0x11, 4, 25, 255, -128, 25},{0x27, 4, 25, 255, -128, 25},{0x25, 5, 0, 254, -127, 127}
                 };
                 bool matchedSb = false;
@@ -901,7 +912,7 @@ namespace extra {
                     int y1 = kSb[si].y1 == 127 ? static_cast<int>(spec.sideBY) : static_cast<int>(kSb[si].y1);
                     bool ok = inRect16(ix, kSb[si].x0, x1, iy, y0, y1);
                     u8 md = kSb[si].mode;
-                    if (md == 0) allowSideB = ok && !(in.jumpsLeft && ix > R16(45)) && !wallLow && !(mix == kMixupLow && iy < R16(-8));
+                    if (md == 0) allowSideB = ok && !(in.jumpsLeft && ix > R16(45) && iy < R16(-4)) && !wallLow && !(mix == kMixupLow && iy < R16(-8));
                     else if (md == 1) allowSideB = ok && !in.wallAhead;
                     else if (md == 2) allowSideB = ok && !wallLow;
                     else if (md == 3 || md == 4) allowSideB = ok && (md != 3 || in.laInt == 0) && mix != kMixupDirect && in.vy < (md == 4 ? -0.2f : 0.0f);
@@ -933,10 +944,13 @@ namespace extra {
             bool inUpB = false;
             if (spec.upBY > 0 && !mkSaveSpecials)
             {
-                inUpB = (flg & kRf360Aim) != 0 ? (d2 <= upBX + 8.0f && (iy >= R16(-15) || ix > R16(25)))
+                float upBReach = upBX + (spec.family == kFamSpacie ? 12.0f : 8.0f);
+                inUpB = (flg & kRf360Aim) != 0 ? (d2 <= upBReach && (iy >= R16(-15) || ix > R16(25)))
                                                : inRect16(ix, 0, spec.upBX + 8, iy, -15, spec.upBY + 15);
             }
-            if (((ft == 0x2E || ft == 0x2F) && in.laFlag && in.jumpsLeft) || (ft == 0x1F && (iy < R16(2) || ix > R16(32)))
+            if (((ft == 0x2E || ft == 0x2F) && in.laFlag && in.jumpsLeft) || ft == 0x10
+                || (ft == 0x12 && in.laFlag)
+                || (ft == 0x1F && (iy < R16(2) || ix > (static_cast<int>(spec.upBX) << 4)))
                 || ((flg & kRfPkThunder) != 0 && ix < R16(22) && iy < R16(-4)))
             {
                 inUpB = false;
@@ -981,9 +995,26 @@ namespace extra {
         if (pick > 0 && pick < 15)
         {
             const OptExec& e = kExec[pick];
+            // In DamageFall (0x49), |stickX| >= 0.75 triggers a 1-frame tumble wiggle
+            // that steals buttons and sets lastButtons for the next frame.
+            bool needsSideStick = (e.sxKind == 1) || (pick == kOptGlide && ft == 0x17);
+            if (in.status == game::kStatusDamageFall && needsSideStick)
+            {
+                out.stickX = towardGoal * 0.95f;
+                out.stickY = 0.0f;
+                out.buttons = 0u;
+                return;
+            }
             pressBtn(out, e.btn, lastB);
-            out.stickX = e.sxKind == 1 ? towardLedge
-                         : (e.sxKind == 2 ? (in.ceilingAbove ? -stageCenterDir : towardLedge) : 0.0f);
+            if (in.status == game::kStatusDamageFall && pick == kOptJump)
+            {
+                out.stickX = 0.0f;
+            }
+            else
+            {
+                out.stickX = e.sxKind == 1 ? towardLedge
+                             : (e.sxKind == 2 ? (in.ceilingAbove ? -stageCenterDir : towardLedge) : 0.0f);
+            }
             out.stickY = kSy[e.sy + 1];
             if (pick == kOptGlide)
             {

@@ -289,6 +289,12 @@ namespace extra {
             in.floorBelow = true;
             if (in.yDistFloor < 0.0f) in.yDistFloor = 0.0f;
         }
+        if ((spec.flags & kRfSideBShorten) != 0 && v.status == 0x113)
+        {
+            float aheadY = 0.0f;
+            float probeDist = (ftKind == 0x06) ? 40.0f : 36.0f;
+            in.floorAhead = rayCheckGround(v.x + towardDir * probeDist, v.y + 5.0f, 400.0f, aheadY, true);
+        }
 
         // Fighter-specific LA resource reads (bounds-checked).
         if (spec.laResourceIdx != 0)
