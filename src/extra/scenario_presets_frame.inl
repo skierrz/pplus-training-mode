@@ -252,6 +252,170 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
+    struct HitboxWorldSpan {
+        bool any;
+        float xMin;
+        float xMax;
+        float yMin;
+        float yMax;
+    };
+
+    // Samples active soCollisionAttack capsules in live world coordinates.
+    // When filterY is true, only capsules overlapping [bandYMin, bandYMax] are
+    // accumulated into the span.
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static bool probeActiveAttackCapsules(Fighter* f, HitboxWorldSpan& out, bool filterY = false,
+                                          float bandYMin = 0.0f, float bandYMax = 0.0f)
+    {
+        out.any = false;
+        out.xMin = 1e6f;
+        out.xMax = -1e6f;
+        out.yMin = 1e6f;
+        out.yMax = -1e6f;
+        if (!collShapeSupported())
+        {
+            return false;
+        }
+        const soModuleEnumeration* m = game::fighterModules(f);
+        CollPartCursor cur;
+        if (m == NULL || !collOpenModule(m->m_collisionAttackModule, kCollModAttack, cur))
+        {
+            return false;
+        }
+        int id = 0;
+        while (const void* part = collNextActivePart(cur, id))
+        {
+            const void* shape = collShapeOf(cur.coll, cur.groups, id, game::wordAt(part, 0x88));
+            if (!game::isRamWord(shape, kCollShapeBefore + 8) || game::byteAt(shape, kCollShapeActive) != 1)
+            {
+                continue;
+            }
+            float r = collFloatAt(shape, kCollShapeRadius);
+            if (!(r > 0.0f && r < 500.0f))
+            {
+                continue;
+            }
+            float p1x = collFloatAt(shape, 0);
+            float p1y = collFloatAt(shape, 4);
+            float p2x = collFloatAt(shape, kCollShapeBefore);
+            float p2y = collFloatAt(shape, kCollShapeBefore + 4);
+            if (!math::isFinitef(p1x) || !math::isFinitef(p1y) || !math::isFinitef(p2x) || !math::isFinitef(p2y))
+            {
+                continue;
+            }
+            if (collShapeIsCapsule(shape) && game::isRamWord(shape, kCollCapsuleScale))
+            {
+                float sc = collFloatAt(shape, kCollCapsuleScale);
+                if (sc > 0.0f && sc < 10.0f)
+                {
+                    r *= sc;
+                }
+            }
+            float xLo = minf(p1x, p2x) - r;
+            float xHi = maxf(p1x, p2x) + r;
+            float yLo = minf(p1y, p2y) - r;
+            float yHi = maxf(p1y, p2y) + r;
+            if (filterY && (yHi < bandYMin || yLo > bandYMax))
+            {
+                continue;
+            }
+            if (!out.any)
+            {
+                out.any = true;
+                out.xMin = xLo;
+                out.xMax = xHi;
+                out.yMin = yLo;
+                out.yMax = yHi;
+            }
+            else
+            {
+                if (xLo < out.xMin) out.xMin = xLo;
+                if (xHi > out.xMax) out.xMax = xHi;
+                if (yLo < out.yMin) out.yMin = yLo;
+                if (yHi > out.yMax) out.yMax = yHi;
+            }
+        }
+        return out.any;
+    }
+
+    static int ccExpectedAttackStatus(u8 ccResAtk)
+    {
+        switch (ccResAtk)
+        {
+        case kCcResJab:   return game::kStatusAttack;
+        case kCcResDTilt: return game::kStatusAttackLw3;
+        case kCcResFTilt: return game::kStatusAttackS3;
+        case kCcResDash:  return game::kStatusAttackDash;
+        default:          return -1;
+        }
+    }
+
+    static void updateCcReachCache(ScenarioNet* net, Fighter* cpuFighter, const soModuleEnumeration* cm,
+                                   const game::FighterState& cpuFs, int cpuFtKind, u8 resolvedCcAtk, bool warped)
+    {
+        if (net == NULL)
+        {
+            return;
+        }
+        if (net->ccMeasFtKind != static_cast<s16>(cpuFtKind) || net->ccMeasAtk != resolvedCcAtk)
+        {
+            net->ccMeasFtKind = static_cast<s16>(cpuFtKind);
+            net->ccMeasAtk = resolvedCcAtk;
+            net->ccMeasValid = false;
+            net->ccSwingActive = false;
+            net->ccMeasXMin = 1e6f;
+            net->ccMeasXMax = -1e6f;
+        }
+        if (warped)
+        {
+            net->ccSwingActive = false;
+            return;
+        }
+        int wantStatus = ccExpectedAttackStatus(resolvedCcAtk);
+        if (wantStatus < 0 || cpuFs.status != wantStatus)
+        {
+            net->ccSwingActive = false;
+            return;
+        }
+        if (!net->ccSwingActive)
+        {
+            net->ccSwingActive = true;
+            net->ccSwingStartX = cpuFs.x;
+            float lr = (cm != NULL && game::isRam(cm->m_postureModule)) ? cm->m_postureModule->getLr() : 1.0f;
+            net->ccSwingLr = lr != 0.0f ? lr : 1.0f;
+            if (!net->ccMeasValid)
+            {
+                net->ccMeasXMin = 1e6f;
+                net->ccMeasXMax = -1e6f;
+            }
+        }
+        HitboxWorldSpan span;
+        if (probeActiveAttackCapsules(cpuFighter, span))
+        {
+            float relLo = net->ccSwingLr > 0.0f ? (span.xMin - net->ccSwingStartX) : (net->ccSwingStartX - span.xMax);
+            float relHi = net->ccSwingLr > 0.0f ? (span.xMax - net->ccSwingStartX) : (net->ccSwingStartX - span.xMin);
+            if (relLo >= -10.0f && relHi <= 65.0f && relHi > relLo)
+            {
+                if (!net->ccMeasValid)
+                {
+                    net->ccMeasXMin = relLo;
+                    net->ccMeasXMax = relHi;
+                    net->ccMeasValid = true;
+                }
+                else
+                {
+                    if (relLo < net->ccMeasXMin) net->ccMeasXMin = relLo;
+                    if (relHi > net->ccMeasXMax) net->ccMeasXMax = relHi;
+                }
+            }
+        }
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
     static bool fighterHasActiveHitbox(Fighter* f)
     {
         const soModuleEnumeration* m = game::fighterModules(f);
@@ -1613,6 +1777,11 @@ namespace extra {
             setXlu(cm, 2);
         }
 
+        if (s_state.activePreset == kScenarioCrouchCancel)
+        {
+            updateCcReachCache(net, cpuRef.fighter, cm, cpuFs, cpuFtKind, s_state.resolvedCcAtk, act.warpCpu);
+        }
+
         // Ledgetech Hold Active: freeze CPU attack on its active hitbox frame
         // (and suspend gravity when airborne or in Mode 1 Offstage Spike)
         // until P1 gets hit, grabs ledge, or resets.
@@ -1872,6 +2041,21 @@ namespace extra {
         in.ccMove = cfg.ccMove;
         in.ccResolvedAtk = s_state.resolvedCcAtk;
         in.ccRandomDelay = cfg.ccRandomDelay;
+        if (p == kScenarioCrouchCancel && net->ccMeasValid
+            && net->ccMeasFtKind == static_cast<s16>(game::fighterKind(who.entryId, who.sub))
+            && net->ccMeasAtk == s_state.resolvedCcAtk)
+        {
+            if (s_state.resolvedCcAtk == kCcResDash)
+            {
+                float mid = net->ccMeasXMin + 0.65f * (net->ccMeasXMax - net->ccMeasXMin);
+                in.ccAttackReach = clampf(mid, 9.0f, 34.0f);
+                in.ccAttackMinReach = clampf(net->ccMeasXMin + 2.0f, 7.0f, 22.0f);
+            }
+            else if (s_state.resolvedCcAtk <= kCcResFTilt)
+            {
+                in.ccAttackReach = clampf(net->ccMeasXMax - 2.0f, 6.5f, 22.0f);
+            }
+        }
         in.grabMixup = cfg.grabMixup;
         in.edgeguardRole = cfg.edgeguardRole;
         in.edgeguardCpuGuard = s_state.egResolvedCpuGuard;

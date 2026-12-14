@@ -1202,11 +1202,30 @@ namespace extra {
             {
                 if (!in.cpuAir)
                 {
-                    out.stickX = toward;
-                    if (absDx <= 15.5f && (in.cpuStatus == 0x03 || in.cpuStatus == 0x04))
+                    float triggerDist = in.ccAttackReach > 0.5f ? in.ccAttackReach : 14.5f;
+                    float minDist = in.ccAttackMinReach > 0.5f ? in.ccAttackMinReach : 9.0f;
+                    if (in.cpuStatus == game::kStatusDash || in.cpuStatus == game::kStatusRun)
                     {
-                        emitAtkReset(st, out);
-                        st.flags = 0u;
+                        if (in.cpuLr * toward > 0.0f && absDx <= triggerDist)
+                        {
+                            emitAtkReset(st, out);
+                            st.flags = 0u;
+                        }
+                        else
+                        {
+                            out.stickX = toward;
+                        }
+                    }
+                    else if (cpuGndAct)
+                    {
+                        if (absDx < minDist)
+                        {
+                            out.stickX = -toward * 0.70f;
+                        }
+                        else
+                        {
+                            out.stickX = toward;
+                        }
                     }
                 }
                 break;
@@ -1262,15 +1281,60 @@ namespace extra {
             }
 
             // Grounded pokes: Jab (0), D-Tilt (1), F-Tilt (2).
-            float reach = (atk == kCcResJab) ? 8.5f : 11.2f;
-            float runSpeed = (in.ccPreset == kCcSitRunUp) ? 0.90f : 0.72f;
-            if (cpuGndAct && !cpuApproachOrFace(in, absDx, toward, reach, runSpeed, true, out))
+            // In P+ 3.2.1b, pressing A during Dash/Run/RunBrake (0x03/0x04/0x05) always
+            // produces AttackDash (0x26). Run-Up pokes crouch-cancel Run -> RunBrake -> Squat
+            // (0x04 -> 0x05 -> 0x11 via Dash Cancel v3.1) before emitting the poke.
+            float defaultReach = (atk == kCcResJab) ? 8.5f : 11.2f;
+            float reach = in.ccAttackReach > 0.5f ? in.ccAttackReach : defaultReach;
+            bool isTurn = (in.cpuStatus == game::kStatusTurn || in.cpuStatus == game::kStatusTurnDash
+                           || in.cpuStatus == game::kStatusTurnRun);
+            bool isSquat = (in.cpuStatus == game::kStatusSquat || in.cpuStatus == game::kStatusSquatWait
+                            || in.cpuStatus == game::kStatusSquatRv);
+            if (in.cpuStatus == game::kStatusDash)
             {
-                out.buttons = cpu::button::kAttack;
-                if (atk == kCcResDTilt) out.stickY = -0.7f;
-                else if (atk == kCcResFTilt) { out.stickX = toward * 0.6f; out.stickY = -0.25f; }
-                cpuResetPhase(st, 26, true);
-                st.flags = 0u;
+                if (absDx > reach && in.cpuLr * toward > 0.0f)
+                {
+                    out.stickX = toward * 0.90f;
+                }
+                // If already inside reach during un-cancellable initial Dash, release X to Wait.
+            }
+            else if (in.cpuStatus == game::kStatusRun)
+            {
+                float brakeDist = reach + math::absf(in.cpuVx) * 3.5f;
+                if (absDx > brakeDist || in.cpuLr * toward <= 0.0f)
+                {
+                    out.stickX = toward * 0.90f;
+                }
+                else
+                {
+                    out.stickX = 0.0f;
+                    out.stickY = -0.80f;
+                }
+            }
+            else if (in.cpuStatus == game::kStatusRunBrake)
+            {
+                out.stickX = 0.0f;
+                out.stickY = -0.80f;
+            }
+            else if (!isTurn && (isSquat || cpuGndAct))
+            {
+                float walkSpd = (in.ccPreset == kCcSitRunUp && (absDx - reach) >= 10.0f) ? 0.90f : 0.70f;
+                if (!isSquat && absDx > reach)
+                {
+                    cpuApproachOrFace(in, absDx, toward, reach, walkSpd, true, out);
+                }
+                else if (cpuFaceTarget(in, toward, out))
+                {
+                    out.stickY = 0.0f;
+                }
+                else
+                {
+                    out.buttons = cpu::button::kAttack;
+                    if (atk == kCcResDTilt) out.stickY = -0.70f;
+                    else if (atk == kCcResFTilt) { out.stickX = toward * 0.60f; out.stickY = -0.25f; }
+                    cpuResetPhase(st, 26, true);
+                    st.flags = 0u;
+                }
             }
             break;
         }

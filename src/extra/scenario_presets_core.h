@@ -1136,6 +1136,8 @@ namespace extra {
         u8 ccMove;           // CcMove
         u8 ccResolvedAtk;    // CcResolvedAtk (0..6)
         u8 ccRandomDelay;    // 0 = Off, 1 = Varied
+        float ccAttackReach;    // Live-measured attack reach (>0 overrides fallback)
+        float ccAttackMinReach; // Live-measured dash min spacing (>0 overrides fallback)
         u8 grabMixup;        // GrabMixupMode
         u8 edgeguardRole;    // EdgeguardRole
         u8 edgeguardCpuGuard;// resolved EdgeguardCpuGuard (1..4)

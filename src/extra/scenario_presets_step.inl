@@ -499,11 +499,17 @@ namespace extra {
 
         case kScenarioCrouchCancel:
         {
-            // Standing CC: close-mid (10u), Run-Up CC: neutral approach (20u),
+            // Standing CC: close-mid (10u, 18u when Dash Attack selected),
+            // Run-Up CC: neutral approach (28u so initial Dash enters Run before crouch-brake),
             // CC vs Grab / Cutoff Read: midrange (11u).
-            static const u8 kCcHalf4[kCcSitCount] = {20, 40, 22, 22};
+            static const u8 kCcHalf4[kCcSitCount] = {20, 56, 22, 22};
             float halfSpan = i2fScale(cfg.ccPreset < kCcSitCount ? kCcHalf4[cfg.ccPreset] : 22, 0.25f);
-            setSymmetricFloor(out, centerX, floorY, -dir, minf(halfSpan, halfW * 0.36f));
+            if (cfg.ccMove == kCcAtkDash && halfSpan < 9.0f)
+            {
+                halfSpan = 9.0f;
+            }
+            float maxRatio = (cfg.ccPreset == kCcSitRunUp) ? 0.42f : 0.36f;
+            setSymmetricFloor(out, centerX, floorY, -dir, minf(halfSpan, halfW * maxRatio));
             break;
         }
 
