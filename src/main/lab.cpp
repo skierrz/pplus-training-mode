@@ -637,7 +637,7 @@ namespace lab {
                 }
             }
         }
-        else if (inMatch)
+        else if (inMatch && !main::extraFighterSwapBusy())
         {
             int p = detail::firstPadPort(st.sys, 0);
             if (p >= 0)

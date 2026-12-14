@@ -128,6 +128,7 @@ namespace extra {
         u8 ccCacheValid;
         u8 ccCachePct;
         bool lucasOffenseForced;
+        bool swapSuspended;
     };
 
     enum RestoreRuntimeMode {

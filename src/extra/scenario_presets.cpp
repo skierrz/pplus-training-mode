@@ -511,8 +511,13 @@ namespace extra {
                                   drills::sessionIn(main::services().settings()), drills::liveHumanGmKind());
         ui::pages::ScenarioMenuState* m = ui::pages::scenarioMenuState();
         bool wasActive = s_state.activePreset != kScenarioOff || m->preset != kScenarioOff || s_state.snapshotActive;
-        m->preset = kScenarioOff;
-        applyConfigAndPercents(s_state, NULL);
+        // Suspend rep stepping without clearing m->preset, fromBootMenu, curatedMenu,
+        // or curatedIsolation so a mid-swap state change can never drop to Training Lab.
+        net->swapSuspended = true;
+        ScenarioConfig offCfg;
+        memset(&offCfg, 0, sizeof(offCfg));
+        offCfg.preset = kScenarioOff;
+        applyConfigAndPercents(s_state, &offCfg);
         scenarioTransientReset(s_state);
         scenarioCpuStateReset(s_cpuState);
         net->cpuHoldActiveFrames = 0u;
@@ -533,13 +538,19 @@ namespace extra {
                                          const ui::pages::ScenarioExtMenuState& savedExt)
     {
         ScenarioNet* const net = s_net;
-        if (net == NULL || saved.preset == kScenarioOff || saved.preset >= kScenarioCount)
+        if (net == NULL)
+        {
+            return;
+        }
+        net->swapSuspended = false;
+        if (saved.preset == kScenarioOff || saved.preset >= kScenarioCount)
         {
             return;
         }
         memcpy(ui::pages::scenarioMenuState(), &saved, sizeof(saved));
         memcpy(ui::pages::scenarioExtMenuState(), &savedExt, sizeof(savedExt));
         applyConfigAndPercents(net->state, NULL);
+        syncScenarioGuards(net, net->state.activePreset);
         net->tcdActive = 0u;
         net->tcdLaunchApplied = 0u;
         memset(&net->tcdOut, 0, sizeof(net->tcdOut));
@@ -552,7 +563,7 @@ namespace extra {
 
     bool scenarioPresetsWantsCpuPreempt()
     {
-        if (s_net == NULL) return false;
+        if (s_net == NULL || s_net->swapSuspended) return false;
         u8 p = s_net->state.activePreset;
         return p >= kScenarioShieldPressure
                || (p == kScenarioEdgeguard && s_net->state.lastCfg.edgeguardRole == kEgRoleDefense)
@@ -861,6 +872,10 @@ namespace extra {
         }
         if (call == main::kScenarioChanged)
         {
+            if (net->swapSuspended)
+            {
+                return;
+            }
 #if !defined(TM_MODULE_EXTRA_SCEN)
             if (ui::pages::scenarioMenuState()->preset != kScenarioOff
                 && (drillHudActiveId() != 0 || breakTargetsActive()))
@@ -895,6 +910,10 @@ namespace extra {
         }
         else if (call == main::kScenarioResetNow)
         {
+            if (net->swapSuspended)
+            {
+                return;
+            }
             dismissLedgedashHud();
             resetComboCounterHud();
             requestScenarioManualReset(s_state);

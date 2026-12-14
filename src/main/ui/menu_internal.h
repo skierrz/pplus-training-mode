@@ -79,7 +79,8 @@ namespace menu_detail {
 
     static inline const Page& pageAt(const MenuDef& def, int id)
     {
-        return *def.pages[id];
+        int safeId = (id >= 0 && id < static_cast<int>(def.pageCount) && def.pages[id] != NULL) ? id : 0;
+        return *def.pages[safeId];
     }
 
     bool isTabsStyle(const MenuDef& def);

@@ -1166,7 +1166,7 @@ namespace extra {
     void scenarioPresetsFrame()
     {
         ScenarioNet* net = s_net;
-        if (net == NULL)
+        if (net == NULL || net->swapSuspended)
         {
             return;
         }
