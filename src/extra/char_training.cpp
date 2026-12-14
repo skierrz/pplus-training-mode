@@ -279,7 +279,7 @@ namespace extra {
             u8 readyAirborne;
             u8 readyHasLaunch;
             u8 warnKind;
-            u8 readyBombKind;
+            u8 didFirstWarp;
             u8 readyPinNana;
             u8 wasPaused;
             ui::style::ModalAnim pickerAnim;
@@ -842,7 +842,6 @@ namespace extra {
             net.readyTotalFrames = 0u;
             net.readyAirborne = 0u;
             net.readyHasLaunch = 0u;
-            net.readyBombKind = 0u;
             net.readyPinNana = 0u;
             net.readySkipSettle = 0u;
             net.resumeFromPause = 0u;
@@ -1304,7 +1303,8 @@ namespace extra {
                                    bool deferredLaunch = false, float lvx = 0.0f, float lvy = 0.0f,
                                    s16 lhitstun = 0)
         {
-            const bool firstRep = (activeAttempts(net) == 0u);
+            const bool firstRep = (net.didFirstWarp == 0u);
+            net.didFirstWarp = 1u;
             u8 dur = airborne ? (firstRep ? 28u : 16u) : (firstRep ? 20u : 12u);
             if (deferredLaunch)
             {
@@ -1558,6 +1558,37 @@ namespace extra {
                 s_net->bombSpawns++;
             }
             return true;
+        }
+
+        // Freeze the tracked bomb fuse (LA-Basic[11] = 0x1000000B) during ready hover so
+        // Link visibly holds his bomb from Frame 0 without losing fuse time while frozen.
+        static void pinTrackedBombFuse(const CharTrainingNet& net)
+        {
+            if (net.spawnedBombId == kBombNoInstanceId)
+            {
+                return;
+            }
+            itManager* mgr = itManager::getInstance();
+            if (!game::isRam(mgr))
+            {
+                return;
+            }
+            BaseItem* item = mgr->getItemFromInstanceId(net.spawnedBombId);
+            if (!game::isRam(item) || !game::isRam(item->m_moduleAccesser))
+            {
+                return;
+            }
+            const soModuleEnumeration* m = item->m_moduleAccesser->m_enumerationStart;
+            if (!game::isRam(m) || !game::isRam(m->m_workManageModule) || !game::isRam(m->m_statusModule))
+            {
+                return;
+            }
+            const s32 st = m->m_statusModule->getStatusKind();
+            const s32 cur = m->m_workManageModule->getInt(0x1000000B);
+            if (cur > 0 && cur < 300 && st != 0 && st != 6 && st != 7)
+            {
+                m->m_workManageModule->setInt(300, 0x1000000B);
+            }
         }
 
         static Fighter* resolveIcPartner(const game::FighterRef& ref)
@@ -1993,15 +2024,21 @@ namespace extra {
                 warpAirClean(hmnRef, net.u.bomb.act.warpX, net.u.bomb.act.warpY, pct, net.u.bomb.act.warpLr, true,
                              net.u.bomb.act.spendDoubleJump != 0u);
 #ifdef __MWERKS__
-                cleanupTrackedBomb(net);
-                if (hm != NULL && game::isRam(hm->m_itemManageModule) && hm->m_itemManageModule->isHaveItem(0u))
+                if (net.u.bomb.act.requestBombSpawn != 0u)
                 {
-                    u32 itemSlot = 0u;
-                    hm->m_itemManageModule->removeItem(itemSlot);
+                    spawnFighterBombInHand(hmnRef, hm, net.u.bomb.act.bombItemKind, net.u.bomb.act.warpX,
+                                           net.u.bomb.act.warpY, net.u.bomb.act.warpLr);
+                }
+                else
+                {
+                    cleanupTrackedBomb(net);
+                    if (hm != NULL && game::isRam(hm->m_itemManageModule) && hm->m_itemManageModule->isHaveItem(0u))
+                    {
+                        u32 itemSlot = 0u;
+                        hm->m_itemManageModule->removeItem(itemSlot);
+                    }
                 }
 #endif
-                // Defer bomb spawn until ready hover ends so fuse does not tick down while frozen.
-                net.readyBombKind = (net.u.bomb.act.requestBombSpawn != 0u) ? net.u.bomb.act.bombItemKind : 0u;
                 startReadyBeat(net, true, net.u.bomb.act.warpX, net.u.bomb.act.warpY, net.u.bomb.act.warpLr);
                 latchWarpButtonSuppress(net, net.u.bomb.act.requestSuppressMask);
                 net.warpCount++;
@@ -4331,6 +4368,7 @@ namespace extra {
                 charScratch()[7] = net.drillVariant;
             }
             resetActiveEngine(net, false);
+            net.didFirstWarp = 0u;
             net.shortcutHintTimer = kShortcutHintFrames;
             net.hudFade = 0u;
             curatedMenuInstall(kCurModeCharTraining, &kCharMenuCb);
@@ -4595,7 +4633,6 @@ namespace extra {
             {
                 net.readyFrames = 0u;
                 net.readyHasLaunch = 0u;
-                net.readyBombKind = 0u;
                 net.readyPinNana = 0u;
                 net.readySkipSettle = 0u;
             }
@@ -4621,13 +4658,6 @@ namespace extra {
                     net.readyFrames = 0u;
                     net.readyPinNana = 0u;
                     net.readySkipSettle = 1u;
-                    if (net.readyBombKind != 0u)
-                    {
-#ifdef __MWERKS__
-                        spawnFighterBombInHand(hmnRef, hm, net.readyBombKind, net.readyX, net.readyY, net.readyLr);
-#endif
-                        net.readyBombKind = 0u;
-                    }
                 }
                 else
                 {
@@ -4645,6 +4675,10 @@ namespace extra {
                             hm->m_kineticModule->clearSpeedAll();
                         }
 #ifdef __MWERKS__
+                        if (net.drillId == kCharDrillBombRecovery)
+                        {
+                            pinTrackedBombFuse(net);
+                        }
                         if (net.readyPinNana != 0u)
                         {
                             Fighter* nana = resolveIcPartner(hmnRef);
@@ -4678,13 +4712,6 @@ namespace extra {
                     if (net.readyFrames == 0u)
                     {
                         net.readyPinNana = 0u;
-                        if (net.readyBombKind != 0u)
-                        {
-#ifdef __MWERKS__
-                            spawnFighterBombInHand(hmnRef, hm, net.readyBombKind, net.readyX, net.readyY, net.readyLr);
-#endif
-                            net.readyBombKind = 0u;
-                        }
                         if (net.readyHasLaunch != 0u)
                         {
                             net.readyHasLaunch = 0u;
@@ -4998,6 +5025,7 @@ namespace extra {
                                 charScratch()[7] = chosen;
                             }
                             resetActiveEngine(net, false);
+                            net.didFirstWarp = 0u;
                             curatedMenuInstall(kCurModeCharTraining, &kCharMenuCb);
                             curatedMenuSyncDynamic();
                         }
