@@ -14,7 +14,11 @@
 
 // C++03 compile-time assertion (MWCC 4.2 has no static_assert): an array of
 // negative size fails to compile.
+#ifdef __GNUC__
+#define TM_STATIC_ASSERT(cond, name) typedef char name[(cond) ? 1 : -1] __attribute__((unused))
+#else
 #define TM_STATIC_ASSERT(cond, name) typedef char name[(cond) ? 1 : -1]
+#endif
 
 // PluginMeta::NAME and ::AUTHOR are char[20], including the terminating NUL.
 TM_STATIC_ASSERT(sizeof(TM_PLUGIN_NAME) <= 20, tm_plugin_name_fits_in_PluginMeta);

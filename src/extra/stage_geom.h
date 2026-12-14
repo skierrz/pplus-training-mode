@@ -6,7 +6,7 @@
 #include "main/game/fighters.h"
 
 class Fighter;
-struct soModuleEnumeration;
+class soModuleEnumeration;
 
 // Live stage geometry queries (main floor edges, ledges, blast zones, ray
 // probes) and clean fighter warp/standby helpers for P+ 3.2.1.

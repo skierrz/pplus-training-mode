@@ -362,10 +362,6 @@ namespace extra {
         memset(&s_netBuf, 0, sizeof(s_netBuf));
         FighterMechNet* const net = &s_netBuf;
         s_net = net;
-        if (net == NULL)
-        {
-            return;
-        }
         clearCache(net->dedede);
         net->forceCpuLucasOffenseUp = false;
         olimarLabAttach();

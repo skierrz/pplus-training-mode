@@ -464,13 +464,13 @@ def _parse_all_labels(path: pathlib.Path, prefix: str) -> list[LabelTable]:
         items = _extract_tm_l_items(m.group(3))
         found.append((m.start(), LabelTable(name, f"{prefix}_{name}", items, is_ext)))
 
-    # 2. Namespace-scope (4-space indented) extern/static const char* [const] name[...] = { ... };
+    # 2. Namespace-scope (4-space indented) [extern|static] const char* [const] name[...] = { ... };
     pat2 = re.compile(
-        r"^    (extern|static)\s+const\s+char\s*\*(?:\s*const)?\s+([A-Za-z_]\w*)\s*\[[^\]]*\]\s*=\s*\{(.*?)\};",
+        r"^    (?:(extern|static)\s+)?const\s+char\s*\*(?:\s*const)?\s+([A-Za-z_]\w*)\s*\[[^\]]*\]\s*=\s*\{(.*?)\};",
         re.M | re.S,
     )
     for m in pat2.finditer(host):
-        is_ext = m.group(1) == "extern"
+        is_ext = m.group(1) != "static"
         name = m.group(2)
         body = m.group(3)
         # Skip non-string pointer arrays like s_poolCatPtrs.

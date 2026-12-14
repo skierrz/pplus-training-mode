@@ -1050,7 +1050,7 @@ namespace extra {
 
         if (cfg.preset == st.activePreset)
         {
-            TM_STATIC_ASSERT(kTechBestSlot == drills::kBestSlotTechchase, tm_scen_tech_best_slot_match);
+            TM_STATIC_ASSERT(static_cast<int>(kTechBestSlot) == static_cast<int>(drills::kBestSlotTechchase), tm_scen_tech_best_slot_match);
             TM_STATIC_ASSERT(offsetof(ScenarioConfig, techEscape) == 15
                                  && offsetof(ScenarioConfig, techShowReaction) == 21
                                  && offsetof(ScenarioConfig, edgeguardMixup) == 26

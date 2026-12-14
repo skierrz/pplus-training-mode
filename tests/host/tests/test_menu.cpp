@@ -2091,7 +2091,7 @@ TEST(lab_menu, stream1_cstick_live_di_aiming_and_display_lab_debug_structure)
 {
     bootLab();
     main::setExtraHooks(&kNoHooks);
-    const ui::MenuDef& menu = ui::labMenu();
+    (void)ui::labMenu();
 
     // Non-modal C-Stick live DI aiming: tilts map to [-100, +100] on the unit circle,
     // while releasing to neutral (allowNeutral=false) preserves the aimed angle.
@@ -2209,7 +2209,7 @@ TEST(lab_menu, stream1_combo_lab_inline_rows_on_scenarios)
     ui::menuReset(menu, st);
 
     ui::pages::ScenarioMenuState* sm = ui::pages::scenarioMenuState();
-    memset(sm, 0, sizeof(*sm));
+    memset(static_cast<void*>(sm), 0, sizeof(*sm));
     sm->preset = ui::pages::kPresetComboLab;
     sm->autoReset = 1;
     main::settings().cpu.options.control = cpu::kControlLab;
@@ -2984,7 +2984,6 @@ TEST(lab_menu, commit5_ux_flow_slide_recording_preview_and_drill_rail)
     CHECK(st.railFocus);
     ui::MenuInput inA = {0, 0, 0, 0, true, false, false, false};
     ui::MenuInput inB = {0, 0, 0, 0, false, true, false, false};
-    ui::MenuInput inDown = {0, 1, 0, 0, false, false, false, false};
     ui::menuStep(menu, st, inA); // rail -> Lab
     CHECK(!st.railFocus);
     ui::menuStep(menu, st, inB); // Lab -> rail
@@ -3071,7 +3070,7 @@ TEST(lab_menu, scoped_drill_osds_auto_label_preset_and_reset)
     ui::MenuState st;
     ui::menuReset(menu, st);
     memset(ui::pages::practiceMenuState(), 0, sizeof(ui::pages::PracticeMenuState));
-    memset(ui::pages::scenarioMenuState(), 0, sizeof(ui::pages::ScenarioMenuState));
+    memset(static_cast<void*>(ui::pages::scenarioMenuState()), 0, sizeof(ui::pages::ScenarioMenuState));
 
     // Home Lab starts with Wavedash = On only; Preset = Custom.
     main::settings().osd.wavedash = 1;
@@ -3573,7 +3572,7 @@ TEST(lab_menu, phase2a_scoped_page_reset_preserves_hidden_inactive_rows)
     main::setExtraHooks(&hooks);
     extra::menuDescAttach();
 
-    const ui::MenuDef& menu = ui::labMenu();
+    (void)ui::labMenu();
 
     // Y: Reset Page on P_STAGE_CAST under a curated scope skips hidden inactive fighter rows (e.g., Peach Turnip).
     REQUIRE(extra::curatedMenuInstall(extra::kCurModeComboLab, NULL));
@@ -3720,8 +3719,8 @@ TEST(lab_menu, curated_menu_sdi_and_ledgetech_4_tabs_and_canonical_cpu_swap)
     // 1. SDI Training 4-tab menu: Preset, conditional Lucas Setup / Multi-Hit Move, Load Preset CPU label sync.
     ui::pages::ScenarioMenuState* sm = ui::pages::scenarioMenuState();
     ui::pages::ScenarioExtMenuState* ext = ui::pages::scenarioExtMenuState();
-    memset(sm, 0, sizeof(*sm));
-    memset(ext, 0, sizeof(*ext));
+    memset(static_cast<void*>(sm), 0, sizeof(*sm));
+    memset(static_cast<void*>(ext), 0, sizeof(*ext));
     sm->preset = 9;
     ext->leniency = ui::pages::kLeniencyNormal;
     ext->sdiPreset = extra::kSdiPresetFoxUthrow;
@@ -3833,8 +3832,8 @@ TEST(lab_menu, curated_menu_all_sixteen_modes_4_tabs_and_m4_scenario_scopes)
 
     ui::pages::ScenarioMenuState* sm = ui::pages::scenarioMenuState();
     ui::pages::ScenarioExtMenuState* ext = ui::pages::scenarioExtMenuState();
-    memset(sm, 0, sizeof(*sm));
-    memset(ext, 0, sizeof(*ext));
+    memset(static_cast<void*>(sm), 0, sizeof(*sm));
+    memset(static_cast<void*>(ext), 0, sizeof(*ext));
 
     // Verify all 5 M4 modes (Slide-Off, CC / ASDI, Shield Drop, Shield / OoS, Grab / DI):
     // 4 tabs, Tab 0 visible rows <= 10, every Tab 0 and More Setup row has non-empty description.
@@ -4469,7 +4468,7 @@ TEST(lab_menu, menu_consolidation_empty_slot_skip_and_overlay_reset)
     //    (a) Combo Lab: switching Combo Escape -> Counter seeds non-zero default counters when all 3 were 0.
     main::setExtraHooks(&kNoHooks);
     ui::pages::ScenarioMenuState* sm = ui::pages::scenarioMenuState();
-    memset(sm, 0, sizeof(*sm));
+    memset(static_cast<void*>(sm), 0, sizeof(*sm));
     sm->preset = ui::pages::kPresetComboLab;
     main::settings().cpu.options.counterGround = 0;
     main::settings().cpu.options.counterAir = 0;
@@ -4508,7 +4507,7 @@ TEST(lab_menu, menu_consolidation_empty_slot_skip_and_overlay_reset)
     sm->preset = ui::pages::kPresetLedgetech;
     sm->ledgetechTiming = 0; // Always Active
     ui::pages::ScenarioExtMenuState* ext = ui::pages::scenarioExtMenuState();
-    memset(ext, 0, sizeof(*ext));
+    memset(static_cast<void*>(ext), 0, sizeof(*ext));
     ext->ledgetechMode = 0; // Below-Ledge
     CHECK(extra::curatedMenuInstall(extra::kCurModeLedgetech, NULL));
     const ui::Page* ltMain = ui::labMenu().pages[extra::kCurPageMain];

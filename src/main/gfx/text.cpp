@@ -573,7 +573,9 @@ namespace gfx {
         ensureTextGx(w);
 #ifdef TM_MODULE_MAIN
         TM_PERF_COUNT(kCountTexts, 1);
+#ifdef TM_PERF
         const char* first = text;
+#endif
 #endif
 #if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
         if (s_glyphCache != NULL && !w.m_isFixedWidth && w._76[0] == 0 && w.m_edgeWidth == 0.0f && !TM_PERF_LEGACY())

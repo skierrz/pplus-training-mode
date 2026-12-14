@@ -79,7 +79,7 @@ namespace pages {
 #define TM_FFL_LABELS_P TM_L("FFL Nair") TM_L("FFL Fair") TM_L("FFL Bair") TM_L("FFL Uair") TM_L("FFL Dair")
 
     // Indexed to match cpu/actions.cpp action tables.
-    extern const char* kCounterGround[kCounterGroundSize] = {
+    const char* kCounterGround[kCounterGroundSize] = {
         TM_L("None") TM_L("Spotdodge") TM_L("Shield") TM_L("Grab") TM_L("Up B") TM_L("Side B Toward")
         TM_L("Down B") TM_L("Neutral B") TM_L("U-Smash") TM_L("D-Smash") TM_L("F-Smash")
         TM_L("Roll Away") TM_L("Roll Toward") TM_L("Jab") TM_L("F-Tilt") TM_L("U-Tilt") TM_L("D-Tilt")
@@ -97,7 +97,7 @@ namespace pages {
         TM_PLAY_SLOT_LABELS_P TM_L(NA "Random Custom") TM_L("Random") TM_FFL_LABELS_P TM_L("Custom Mix") TM_PLAY_SLOT_EXT_P
     TM_LABELS_END
     TM_LABELS_ASSERT(kCounterAir, kCounterAirSize, tm_counter_air_match);
-    extern const char* kCounterShield[kCounterShieldSize] = {
+    const char* kCounterShield[kCounterShieldSize] = {
         TM_L("None") TM_L("Grab") TM_L("Short Hop") TM_L("Full Hop") TM_L("Spotdodge") TM_L("Roll Away")
         TM_L("Roll Toward") TM_L("Up B") TM_L("Side B Away") TM_L("Side B Toward")
         TM_L("Down B") TM_L("Neutral B") TM_L("U-Smash")

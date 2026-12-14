@@ -76,7 +76,7 @@ namespace pages {
         }
     };
 
-    TM_STATIC_ASSERT(kScenarioScratchOffset > kDiDisplayScratchOffset,
+    TM_STATIC_ASSERT(static_cast<u32>(kScenarioScratchOffset) > static_cast<u32>(kDiDisplayScratchOffset),
                      tm_scenario_scratch_after_flags);
     TM_STATIC_ASSERT(kScenarioScratchOffset + sizeof(ScenarioMenuState) <= kScratchBytes,
                      tm_scenario_scratch_fits_menu_scratch);
@@ -156,7 +156,7 @@ namespace pages {
         }
     };
 
-    TM_STATIC_ASSERT(kScenarioExtScratchOffset > kPsMoveScratchOffset,
+    TM_STATIC_ASSERT(static_cast<u32>(kScenarioExtScratchOffset) > static_cast<u32>(kPsMoveScratchOffset),
                      tm_scenario_ext_after_ps_move);
     TM_STATIC_ASSERT(kScenarioExtScratchOffset + sizeof(ScenarioExtMenuState) <= kOlimarScratchOffset,
                      tm_scenario_ext_before_olimar);
