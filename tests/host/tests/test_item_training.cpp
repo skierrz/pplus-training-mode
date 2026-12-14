@@ -740,3 +740,44 @@ TEST(item_training, free_item_lab_tracks_all_detectors_passively)
     CHECK_EQ(3, st.hud.stats.bestStreak);
     CHECK_EQ(static_cast<u8>(kItemZDropWindowFrames), st.hud.timingTargetMax);
 }
+
+TEST(item_training, permanent_spawn_failure_stops_retry_spin_until_item_change_or_manual_refill)
+{
+    ItemTrainingCoreState st;
+    itemTrainingCoreReset(st);
+    ItemSpawnAction act;
+
+    // 1. On Empty auto-refill requests Link Bomb; runtime reports permanent refusal (Link not in match).
+    ItemTrainingFrameInput in = mkIn(10, kItemFocusAgt, kItemLinkBomb, kRefillOnEmpty, 0x07);
+    itemTrainingCoreStep(st, in, act);
+    CHECK_EQ(1u, act.requestSpawn);
+    CHECK_EQ(static_cast<s16>(kItemKindLinkBomb), act.spawnKind);
+    itemTrainingCoreNotifySpawnFailed(st);
+
+    // Next 60 frames must NOT spin or request spawn again while item choice stays Link Bomb.
+    for (int f = 11; f < 71; f++)
+    {
+        in = mkIn(f, kItemFocusAgt, kItemLinkBomb, kRefillOnEmpty, 0x07);
+        itemTrainingCoreStep(st, in, act);
+        CHECK_EQ(0u, act.requestSpawn);
+    }
+
+    // 2. Manual refill while holding a non-tracked item also attempts once, then stops on refusal.
+    in = mkIn(72, kItemFocusAgt, kItemLinkBomb, kRefillManual, 0x07);
+    in.p1HoldingItem = 1;
+    in.manualRefillRequested = 1;
+    itemTrainingCoreStep(st, in, act);
+    CHECK_EQ(1u, act.requestSpawn);
+    itemTrainingCoreNotifySpawnFailed(st);
+
+    in = mkIn(73, kItemFocusAgt, kItemLinkBomb, kRefillManual, 0x07);
+    in.p1HoldingItem = 1;
+    itemTrainingCoreStep(st, in, act);
+    CHECK_EQ(0u, act.requestSpawn);
+
+    // 3. Switching item choice to Banana cleanly clears suppression and requests spawn immediately.
+    in = mkIn(74, kItemFocusAgt, kItemBanana, kRefillOnEmpty, 0x07);
+    itemTrainingCoreStep(st, in, act);
+    CHECK_EQ(1u, act.requestSpawn);
+    CHECK_EQ(static_cast<s16>(kItemKindBananaPeel), act.spawnKind);
+}

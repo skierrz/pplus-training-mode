@@ -18,6 +18,13 @@
 #include <st/stage.h>
 
 #include "extra/break_targets.h"
+#ifdef TM_MODULE_EXTRA_CHAR
+#include "extra/char_training.h"
+#endif
+#if !defined(TM_MODULE_EXTRA2) || defined(TM_MODULE_EXTRA_DRILLS)
+#include "extra/drill_hud.h"
+#include "extra/drill_practice_driver.h"
+#endif
 #include "extra/net_alloc.h"
 #include "extra/stage_geom.h"
 #include "extra/stage_options_logic.h"
@@ -925,6 +932,15 @@ namespace extra {
                 if (breakTargetsActive())
                 {
                     breakTargetsOnStageLayoutChanged();
+                }
+                if (drillHudActiveId() != 0)
+                {
+                    drillPracticeReset();
+                }
+#elif defined(TM_MODULE_EXTRA_CHAR)
+                if (charTrainingActive())
+                {
+                    charTrainingReset();
                 }
 #endif
                 u8 preset = ui::pages::scenarioMenuState()->preset;
