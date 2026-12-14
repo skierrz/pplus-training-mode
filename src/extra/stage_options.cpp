@@ -469,7 +469,7 @@ namespace extra {
                     setAnim(spout, 2, 3, 2, 0);
                     switched = true;
                 }
-                if (switched || changedFromOverride || *state == 0)
+                if (switched || changedFromOverride)
                 {
                     float defFrame = side == 0 ? 43.0f : 64.0f;
                     *targetFrame = defFrame;

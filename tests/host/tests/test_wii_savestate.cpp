@@ -80,6 +80,11 @@ namespace {
     }
 }
 
+namespace {
+    static int s_driverResets = 0;
+    static int s_optionsResets = 0;
+    static u8 s_quickMarksCleared = 0u;
+}
 namespace tm {
 namespace lab {
     bool savestateBusy() { return false; }
@@ -89,8 +94,19 @@ namespace lab {
 namespace cpu {
     void driverSaved(int) {}
     void driverLoaded(int) {}
+    void driverResetSaved(int) { s_driverResets++; }
     void optionsSaved(int) {}
     void optionsLoaded(int) {}
+    void optionsResetSaved(int) { s_optionsResets++; }
+}
+namespace record {
+    void invalidateQuickMark(int slot)
+    {
+        if (slot >= 0 && slot < 8)
+        {
+            s_quickMarksCleared |= static_cast<u8>(1u << slot);
+        }
+    }
 }
 namespace savestate {
     Probe g_probe;
@@ -597,14 +613,30 @@ TEST(wii_savestate, savestate_rng_policy_and_tms_sd_slot_io)
     CHECK_EQ(1, s_ss.sdExports);
     CHECK_STR("slot3.tms", s_ss.lastSdFile);
 
-    // Load slot4.tms into empty slot 3 -> marks slot 3 manual/valid and selects slot 3.
+    // Load slot4.tms into empty slot 3 (simulating eviction of slot 2):
+    // marks slot 3 manual/valid, resets CPU/recording metadata, and syncs evicted victim!
+    s_driverResets = 0;
+    s_optionsResets = 0;
+    s_quickMarksCleared = 0u;
+    s_ss.droppedMask = static_cast<u8>(1u << 2);
     CHECK(!savestate_uut::slotReady(3));
     CHECK_EQ(static_cast<int>(savestate::kTmsOk), static_cast<int>(savestate_uut::slotSdOp(3, true)));
     CHECK_EQ(1, s_ss.sdImports);
     CHECK_STR("slot4.tms", s_ss.lastSdFile);
     CHECK(savestate_uut::slotReady(3));
     CHECK(savestate_uut::slotHasState(3));
+    CHECK(!savestate_uut::slotHasState(2)); // evicted victim cleared!
+    CHECK_EQ(1, s_driverResets);
+    CHECK_EQ(1, s_optionsResets);
+    CHECK_EQ(static_cast<unsigned>((1u << 2) | (1u << 3)), static_cast<unsigned>(s_quickMarksCleared));
     CHECK_EQ(3, savestate_uut::selectedSlot());
+    s_ss.droppedMask = 0u;
+
+    // Mode-blocked sessions refuse slotCount() and slotSdOp().
+    savestate_uut::setModeBlocked(true);
+    CHECK_EQ(0, savestate_uut::slotCount());
+    CHECK_EQ(static_cast<int>(savestate::kTmsErrInvalidArg), static_cast<int>(savestate_uut::slotSdOp(3, true)));
+    savestate_uut::setModeBlocked(false);
 
     // Error messages stay concise and honest for every major TmsResult.
     CHECK(strcmp(savestate_uut::tmsResultMessage(savestate::kTmsErrMismatchSetup),

@@ -5,6 +5,9 @@
 #include <gf/gf_pad_status.h>
 #include <gf/gf_pad_system.h>
 #include <gm/gm_global.h>
+#ifdef __MWERKS__
+#include <it/it_manager.h>
+#endif
 #include <so/so_module_accesser.h>
 #include <string.h>
 
@@ -1788,7 +1791,7 @@ namespace record {
         {
             if (savestate::recordingStateValid())
             {
-                savestate::requestRecordingLoad(s_rewind == kRewindNone);
+                savestate::requestRecordingLoad(s_rewind == kRewindNone, s_rewind != kRewindNone);
             }
             else if (s_faAnchor && !positionsSaved())
             {
@@ -2104,7 +2107,39 @@ namespace record {
     // ---- attach ----
 
     static bool s_savedResetti = false;
-    static bool s_origResetti = false;
+    static u32 s_origAssistMask = 0u;
+    static bool s_narrowedAssist = false;
+
+    void invalidateQuickMark(int slot)
+    {
+        if (s_quick != NULL && slot >= 0 && slot < savestate::kMaxQuickSlots)
+        {
+            s_quick[slot].valid = false;
+        }
+    }
+
+    void restoreAssistSwitchIfPreloaded()
+    {
+#ifdef __MWERKS__
+        if (!s_narrowedAssist || !s_savedResetti)
+        {
+            return;
+        }
+        itManager* mgr = itManager::getInstance();
+        if (!game::isRam(mgr) || *reinterpret_cast<const u16*>(reinterpret_cast<u32>(mgr) + 0x10BEu) == 0xFFFFu)
+        {
+            return;
+        }
+        GameGlobal* g = g_GameGlobal;
+        if (game::isRam(g) && game::isRam(g->m_modeMelee))
+        {
+            u32* sw = reinterpret_cast<u32*>(&g->m_modeMelee->m_meleeInitData.m_itSwitch.m_assist);
+            *sw = s_origAssistMask;
+            g->m_modeMelee->m_meleeInitData.m_itSwitch.m_assist.m_mrResetti = false;
+        }
+        s_narrowedAssist = false;
+#endif
+    }
 
     void attach(iface::Interface* iface)
     {
@@ -2114,14 +2149,27 @@ namespace record {
         // Final Destination, leaving 0x6E980 free against our 0x9EAF0 buffer.
         // Clearing his switch bit here, before scMelee::start() runs
         // itManager::setup(), keeps FighterTechqniq empty while the other
-        // assist trophies and Pokemon stay on.
+        // assist trophies and Pokemon stay on. Narrowing the initial preload
+        // mask to one deterministic enabled non-Resetti Assist Trophy until
+        // itManager picks its initial preload (frame ~1) keeps cross-match
+        // .tms AssistFigureResource & sound-group hashes deterministic while
+        // restoring all 26/27 Assist Trophies immediately afterward.
         s_savedResetti = false;
+        s_narrowedAssist = false;
         GameGlobal* g = g_GameGlobal;
         if (game::trainingGameMode() && game::isRam(g) && game::isRam(g->m_modeMelee))
         {
-            s_origResetti = g->m_modeMelee->m_meleeInitData.m_itSwitch.m_assist.m_mrResetti;
+            u32* sw = reinterpret_cast<u32*>(&g->m_modeMelee->m_meleeInitData.m_itSwitch.m_assist);
+            s_origAssistMask = *sw;
             s_savedResetti = true;
             g->m_modeMelee->m_meleeInitData.m_itSwitch.m_assist.m_mrResetti = false;
+            u32 enabled = (*sw) & 0x07FFFFFFu;
+            if (enabled != 0u)
+            {
+                u32 lowest = enabled & (~enabled + 1u);
+                *sw = ((*sw) & ~0x07FFFFFFu) | lowest;
+                s_narrowedAssist = true;
+            }
         }
 #if TM_TEST_TELEMETRY
         memset(&s_test, 0, sizeof(s_test));
@@ -2198,9 +2246,10 @@ namespace record {
             GameGlobal* g = g_GameGlobal;
             if (game::isRam(g) && game::isRam(g->m_modeMelee))
             {
-                g->m_modeMelee->m_meleeInitData.m_itSwitch.m_assist.m_mrResetti = s_origResetti;
+                *reinterpret_cast<u32*>(&g->m_modeMelee->m_meleeInitData.m_itSwitch.m_assist) = s_origAssistMask;
             }
             s_savedResetti = false;
+            s_narrowedAssist = false;
         }
         releaseAllSides(2);
         savestate::setListener(NULL);

@@ -146,6 +146,7 @@ namespace savestate {
         void storeCacheRangeNoSync(u32 addr, u32 len);
         void copy(void* dst, const void* src, u32 n);
         bool overlapsExcluded(u32 lo, u32 hi);
+        bool isAllowedRecordSpan(u32 addr, u32 len);
         void copyYielded(Writer& w, void* dst, const void* src, u32 n);
         const OSSectionInfo* foreignModuleSections(OSModuleInfo* m, u32& countOut);
         bool walkAll(Writer& w, u32* layout, u32* archives);
@@ -165,6 +166,7 @@ namespace savestate {
             u32* maxObservedSlotBytes;
             u32 fixed0;
             u32 bankCapacity;
+            u8* droppedMask;
         };
 
         // Defined in snapshot_bank.cpp:

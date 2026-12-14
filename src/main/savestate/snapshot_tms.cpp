@@ -26,8 +26,11 @@ namespace savestate {
         h = mixTms(h, slot.sndArcCount);
         for (u8 k = 0; k < slot.sndArcCount; k++)
         {
+            // Hash ownership (owner vs non-owner), not the ephemeral session tag
+            // byte inside `handle`, because applySoundHandlePatches() rebinds
+            // owner handles to the live match's sndHeapSys handle on restore.
             h = mixTms(mixTms(mixTms(h, slot.sndArcs[k].arcAddr), slot.sndArcs[k].sndGroup),
-                       static_cast<u32>(slot.sndArcs[k].handle));
+                       slot.sndArcs[k].handle >= 0 ? 1u : 0u);
         }
         return h;
     }
@@ -37,7 +40,10 @@ namespace savestate {
     {
         memset(&ctx, 0, sizeof(ctx));
         ctx.codesetSig = tmsCodesetSig();
-        ctx.layoutHash = mixTms(mixTms(layout, bv.dataBaseCount), bv.dataBaseChecksum);
+        // Static heap/REL layout only: .tms export expands kEncDataDiffRle into
+        // self-contained records so runtime-mutated .data baselines never block
+        // cross-match loads.
+        ctx.layoutHash = layout;
         ctx.archivesHash = archives;
         ctx.sndArcsHash = hashSlotSoundArcs(sndSlot);
         for (u32 i = 0u; i < kTmsSetupWords; i++)
@@ -47,8 +53,10 @@ namespace savestate {
         ctx.maxBankBytes = bv.bankCapacity;
     }
 
-    static bool findSingleChunkGap(const TmsBankView& bv, int which, u32 needBytes, u32& outChunk, u32& outPos)
+    static bool findMultiChunkPlacement(const TmsBankView& bv, int which, u32 needBytes, u32 maxRecBytes,
+                                        extra::TmsChunkDst* outDsts, u32& outCount)
     {
+        outCount = 0u;
         u32 chunkLens[kMaxChunks];
         for (u32 c = 0; c < bv.chunkCount; c++)
         {
@@ -80,17 +88,46 @@ namespace savestate {
         bankEnumerateGaps(chunkLens, bv.chunkCount, bv.baseEndPos, used, usedCount, kMinRoom, gaps, gapCount);
         for (u32 g = 0; g < gapCount; g++)
         {
-            for (u32 c = gaps[g].sc; c <= gaps[g].ec && c < bv.chunkCount; c++)
+            extra::TmsChunkDst cand[kMaxChunks];
+            u32 candCount = 0u;
+            u32 totalAvail = 0u;
+            for (u32 c = gaps[g].sc; c <= gaps[g].ec && c < bv.chunkCount && candCount < kMaxChunks; c++)
             {
                 u32 lo = (c == gaps[g].sc) ? gaps[g].sp : 0u;
                 u32 hi = (c == gaps[g].ec) ? gaps[g].ep : bv.chunks[c].len;
                 lo = (lo + 7u) & ~7u;
-                if (hi > lo && (hi - lo) >= needBytes)
+                hi = hi & ~7u;
+                if (hi <= lo)
                 {
-                    outChunk = c;
-                    outPos = lo;
-                    return true;
+                    continue;
                 }
+                u32 len = hi - lo;
+                if (len < kMinRoom || (maxRecBytes > 0u && len < maxRecBytes))
+                {
+                    continue;
+                }
+                cand[candCount].chunkIdx = c;
+                cand[candCount].addr = bv.chunks[c].addr;
+                cand[candCount].lo = lo;
+                cand[candCount].hi = hi;
+                candCount++;
+                totalAvail += len;
+            }
+            if (candCount == 0u)
+            {
+                continue;
+            }
+            // Account for worst-case per-chunk boundary slack when records roll
+            // onto the next chunk instead of splitting across chunks.
+            u32 slack = (candCount > 1u) ? (candCount - 1u) * maxRecBytes : 0u;
+            if (totalAvail >= slack && (totalAvail - slack) >= needBytes)
+            {
+                for (u32 i = 0u; i < candCount; i++)
+                {
+                    outDsts[i] = cand[i];
+                }
+                outCount = candCount;
+                return true;
             }
         }
         return false;
@@ -133,7 +170,7 @@ namespace savestate {
         fillTmsCompat(bv, compat, slot.layout, slot.archives, slot.setup, slot);
         TmsHeader hdr;
         memset(&hdr, 0, sizeof(hdr));
-        hdr.flags = kTmsFlagRle | (slot.usesDataBase ? kTmsFlagDataDiff : 0u);
+        hdr.flags = kTmsFlagRle;
         hdr.layoutHash = compat.layoutHash;
         hdr.archivesHash = compat.archivesHash;
         hdr.sndArcsHash = compat.sndArcsHash;
@@ -154,14 +191,17 @@ namespace savestate {
             }
         }
         hdr.fighterCount = fCount < 2u ? 2u : (fCount > 4u ? 4u : fCount);
-        hdr.slotEncoding = slot.usesDataBase ? 2u : 1u;
+        hdr.slotEncoding = 1u;
         hdr.segmentCount = info.segments > 0u ? info.segments : 1u;
         hdr.rawBytes = info.bytes > 0u ? info.bytes : totalStored;
         hdr.storedBytes = totalStored;
         hdr.chunkCount = spanCount;
         hdr.maxChunkBytes = maxSpan;
         hdr.frameNumber = info.frame;
-        return extra::tmsSaveSpansToSd(fileName, hdr, spans, spanCount);
+        return extra::tmsSaveSlotRecordsToSd(fileName, hdr, spans, spanCount,
+                                             slot.usesDataBase ? bv.net->dataBase : NULL,
+                                             slot.usesDataBase ? bv.dataBaseCount : 0u,
+                                             bv.chunkCount > 0u ? bv.chunks[0].addr : 0u);
     }
 
     TmsResult importSlotFromSd(int which, const char* fileName, u32 loopPass)
@@ -193,30 +233,33 @@ namespace savestate {
         TmsCompatContext compat;
         fillTmsCompat(bv, compat, layout, archives, setup, sndProbe);
 
-        // Inspect header and verify full match compatibility BEFORE touching RAM slots.
+        if (bv.droppedMask != NULL)
+        {
+            *bv.droppedMask = 0u;
+        }
+        // Pre-validate header, compatibility, SD file size, record framing, and
+        // full streaming payload CRC-32 BEFORE invalidating or evicting any RAM slot.
         TmsHeader hdr;
         memset(&hdr, 0, sizeof(hdr));
-        TmsResult ir = extra::tmsInspectFileOnSd(fileName, hdr);
-        if (ir != kTmsOk)
+        u32 maxRecBytes = 0u;
+        TmsResult vr = extra::tmsVerifyRecordsOnSd(fileName, compat, hdr, maxRecBytes);
+        if (vr != kTmsOk)
         {
-            return ir;
-        }
-        TmsResult cr = tmsCheckCompatibility(hdr, compat);
-        if (cr != kTmsOk)
-        {
-            return cr;
+            return vr;
         }
 
-        // Reserve one contiguous single-chunk span so no record splits across chunks.
-        u32 dstC = 0u, dstPos = 0u;
-        bool placed = findSingleChunkGap(bv, which, hdr.storedBytes, dstC, dstPos);
+        // Reserve 1..kMaxChunks aligned destination ranges so records never split
+        // across chunk boundaries while multi-chunk (e.g., 3P) slots import cleanly.
+        extra::TmsChunkDst dsts[kMaxChunks];
+        u32 dstCount = 0u;
+        bool placed = findMultiChunkPlacement(bv, which, hdr.storedBytes, maxRecBytes, dsts, dstCount);
         if (!placed)
         {
             invalidate(which);
             u32 tc = 0u, tp = bv.baseEndPos;
             if (compactSlots(tc, tp))
             {
-                placed = findSingleChunkGap(bv, which, hdr.storedBytes, dstC, dstPos);
+                placed = findMultiChunkPlacement(bv, which, hdr.storedBytes, maxRecBytes, dsts, dstCount);
             }
         }
         if (!placed && which != kSlotRecording)
@@ -236,12 +279,16 @@ namespace savestate {
                     break;
                 }
                 invalidate(victim);
+                if (bv.droppedMask != NULL)
+                {
+                    *bv.droppedMask |= static_cast<u8>(1u << victim);
+                }
                 u32 tc = 0u, tp = bv.baseEndPos;
                 if (!compactSlots(tc, tp))
                 {
                     break;
                 }
-                placed = findSingleChunkGap(bv, which, hdr.storedBytes, dstC, dstPos);
+                placed = findMultiChunkPlacement(bv, which, hdr.storedBytes, maxRecBytes, dsts, dstCount);
             }
         }
         if (!placed)
@@ -250,8 +297,9 @@ namespace savestate {
         }
 
         invalidate(which);
-        TmsSpan dstSpan = {reinterpret_cast<u8*>(bv.chunks[dstC].addr + dstPos), hdr.storedBytes};
-        TmsResult lr = extra::tmsLoadSpansFromSd(fileName, compat, &dstSpan, 1u, hdr);
+        u32 outLo[kMaxChunks];
+        u32 outHi[kMaxChunks];
+        TmsResult lr = extra::tmsLoadRecordsFromSd(fileName, compat, dsts, dstCount, hdr, outLo, outHi, kMaxChunks);
         if (lr != kTmsOk)
         {
             return lr;
@@ -259,8 +307,11 @@ namespace savestate {
 
         Slot& slot = bv.net->slot[which];
         memset(&slot, 0, sizeof(slot));
-        slot.lo[dstC] = dstPos;
-        slot.hi[dstC] = dstPos + hdr.storedBytes;
+        for (u32 c = 0u; c < kMaxChunks; c++)
+        {
+            slot.lo[c] = outLo[c];
+            slot.hi[c] = outHi[c];
+        }
         slot.usesDataBase = (hdr.flags & kTmsFlagDataDiff) != 0u;
         slot.baseGen = bv.dataBaseGen;
         slot.layout = layout;
@@ -284,18 +335,28 @@ namespace savestate {
             invalidate(which);
             return kTmsErrBadPayloadCrc;
         }
-        slot.tailChunk = dstC;
-        slot.tailPos = slot.hi[dstC];
-        u32 pos = dstPos;
-        while (pos + kRecordHeader <= slot.hi[dstC])
+        u32 lastC = 0u, lastPos = 0u;
+        if (lastOf(slot, lastC, lastPos))
         {
-            const RecordHeader* head = reinterpret_cast<const RecordHeader*>(bv.chunks[dstC].addr + pos);
-            if (head->addr == bv.fixed0)
+            slot.tailChunk = lastC;
+            slot.tailPos = lastPos;
+        }
+        bool foundTail = false;
+        for (u32 c = 0u; c < bv.chunkCount && !foundTail; c++)
+        {
+            u32 pos = slot.lo[c];
+            while (pos + kRecordHeader <= slot.hi[c])
             {
-                slot.tailPos = pos;
-                break;
+                const RecordHeader* head = reinterpret_cast<const RecordHeader*>(bv.chunks[c].addr + pos);
+                if (head->addr == bv.fixed0)
+                {
+                    slot.tailChunk = c;
+                    slot.tailPos = pos;
+                    foundTail = true;
+                    break;
+                }
+                pos += kRecordHeader + ((head->storedLen + 7u) & ~7u);
             }
-            pos += kRecordHeader + ((head->storedLen + 7u) & ~7u);
         }
         slot.checksum = sum;
         slot.valid = true;

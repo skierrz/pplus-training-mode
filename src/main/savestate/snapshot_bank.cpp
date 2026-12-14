@@ -195,7 +195,7 @@ namespace savestate {
                 u32 storedLen = head->storedLen;
                 u32 flags = head->flags;
                 if (rawLen == 0u || storedLen == 0u || storedLen > slot.hi[c] - pos - kRecordHeader
-                    || !game::isRamSpan(head->addr, rawLen))
+                    || !isAllowedRecordSpan(head->addr, rawLen))
                 {
                     return false;
                 }
@@ -523,6 +523,7 @@ namespace savestate {
         out.maxObservedSlotBytes = &s_maxObservedSlotBytes;
         out.fixed0 = firstFixedAddr();
         out.bankCapacity = totalBankCapacity();
+        out.droppedMask = &s_droppedMask;
     }
 #ifdef __MWERKS__
 #pragma force_active reset

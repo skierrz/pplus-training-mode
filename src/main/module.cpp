@@ -241,6 +241,10 @@ namespace main {
         {
             *reinterpret_cast<u8*>(reinterpret_cast<u32>(mgr) + 0x149Fu) = 0;
         }
+        else
+        {
+            record::restoreAssistSwitchIfPreloaded();
+        }
 #endif
     }
 

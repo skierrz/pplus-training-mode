@@ -974,6 +974,84 @@ namespace savestate {
         return kFixedAddr[0];
     }
 
+    // Verifies that every byte of [addr, addr + len) lies inside a known match
+    // heap pool, foreign REL .data/.bss section, or fixed DOL/P+ range and
+    // never overlaps any excluded span.
+    bool snap_detail::isAllowedRecordSpan(u32 addr, u32 len)
+    {
+        if (len == 0u || addr > 0xFFFFFFFFu - len || !game::isRamSpan(addr, len))
+        {
+            return false;
+        }
+        u32 end = addr + len;
+        if (overlapsExcluded(addr, end))
+        {
+            return false;
+        }
+        u32 cur = addr;
+        for (int iter = 0; cur < end && iter < 64; iter++)
+        {
+            u32 bestHi = cur;
+            for (u32 r = 0; r < kRuleCount; r++)
+            {
+                u32 id = kRules[r].id;
+                u32 pool = poolOf(id);
+                if (pool == 0 || chunkHeap(id))
+                {
+                    continue;
+                }
+                u32 lo = field(pool, kPoolStart);
+                u32 hi = field(pool, kPoolEnd);
+                if (cur >= lo && cur < hi && hi > bestHi)
+                {
+                    bestHi = hi;
+                }
+            }
+            for (u32 i = 0; i < kFixedCount; i++)
+            {
+                u32 lo = resolvedFixedAddr(kFixedAddr[i]);
+                if (lo == 0u)
+                {
+                    continue;
+                }
+                u32 hi = lo + kFixedLen[i];
+                if (cur >= lo && cur < hi && hi > bestHi)
+                {
+                    bestHi = hi;
+                }
+            }
+            OSModuleInfo* m = *kModuleHead;
+            for (u32 count = 0; game::isRam(m) && count < 64; count++)
+            {
+                u32 secCount = 0u;
+                const OSSectionInfo* secs = foreignModuleSections(m, secCount);
+                if (secs != NULL)
+                {
+                    for (u32 i = 5; i <= 6 && i < secCount; i++)
+                    {
+                        u32 lo = secs[i].offset;
+                        u32 sz = secs[i].size;
+                        if ((lo & OS_SECTIONINFO_EXEC) == 0 && sz != 0 && cur >= lo && cur - lo < sz)
+                        {
+                            u32 hi = lo + sz;
+                            if (hi > bestHi)
+                            {
+                                bestHi = hi;
+                            }
+                        }
+                    }
+                }
+                m = m->link.next;
+            }
+            if (bestHi <= cur)
+            {
+                return false;
+            }
+            cur = bestHi;
+        }
+        return cur >= end;
+    }
+
     bool snap_detail::walkAll(Writer& w, u32* layout, u32* archives)
     {
         if (!walkHeapsAndModules(&w, layout, archives))
