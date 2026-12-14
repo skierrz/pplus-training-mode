@@ -54,6 +54,19 @@ namespace extra {
             emitLine3d(r.minX, r.minY, r.minX, r.maxY, col);
             emitLine3d(r.maxX, r.minY, r.maxX, r.maxY, col);
         }
+
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+        static bool computeLiveLedgePocket(const CliffHangParams& pocketParams, LedgePocketGeom& pocket)
+        {
+            StageGeometry geom;
+            liveGeometry(geom, false, false);
+            return computeLedgePocketGeom(geom, pocketParams, pocket);
+        }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
     }
 
     void ledgePocketDraw3d(const game::MatchState& match)
@@ -72,7 +85,7 @@ namespace extra {
             FighterCliffBoxes boxes;
             bool isCpu;
         };
-        DrawnFighter drawn[game::kMaxTracked];
+        DrawnFighter drawn[game::kMaxFighters];
         int drawnCount = 0;
 
         for (int i = 0; i < game::kMaxTracked; i++)
@@ -110,7 +123,7 @@ namespace extra {
             {
                 continue;
             }
-            if (drawnCount < game::kMaxTracked)
+            if (drawnCount < game::kMaxFighters)
             {
                 const soModuleEnumeration* fm = game::fighterModules(t->fighter);
                 float lr = fm != NULL ? fighterFacing(fm) : 1.0f;
@@ -120,10 +133,8 @@ namespace extra {
             }
         }
 
-        StageGeometry geom;
-        liveGeometry(geom, false, false);
         LedgePocketGeom pocket;
-        bool hasPocket = computeLedgePocketGeom(geom, pocketParams, pocket);
+        bool hasPocket = computeLiveLedgePocket(pocketParams, pocket);
         if (!hasPocket && drawnCount == 0)
         {
             return;

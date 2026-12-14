@@ -134,6 +134,9 @@ namespace extra {
     }
 
 #if TM_TEST_TELEMETRY
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static void updateDebugTelemetry(AdaptiveNet* const net, u8 mode)
     {
         int p = net->telemetryPlayer;
@@ -153,6 +156,9 @@ namespace extra {
         net->debug.p1ShieldProb = net->trackers[p].cachedChance(kMovShield);
         net->debug.p1GrabProb = net->trackers[p].cachedChance(kMovGrab);
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 #endif
 
     void adaptiveCpuFrame()

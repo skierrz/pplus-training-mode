@@ -843,6 +843,128 @@ class TestPpcStackAnalyzer(unittest.TestCase):
                 rc_fail = S.main(["--build-dir", td, "--check", "--cross-limit", "500"])
             self.assertEqual(rc_fail, 1)
 
+    def test_cross_module_slot2_mutual_exclusion(self):
+        # Verify Slot-2 modules (extra_lab, extra_scen) are never combined in
+        # the same cross-module call chain even when both hook into main.
+        def insn_stw(rs, ra, disp=0):
+            return (36 << 26) | ((rs & 0x1F) << 21) | ((ra & 0x1F) << 16) | (disp & 0xFFFF)
+
+        main_elf = build_ppc_elf(
+            [
+                {"name": "entryMain", "insns": [
+                    insn_stwu_r1(32),    # 0x00
+                    insn_bl(0),          # 0x04 -> callSlot12
+                    insn_addi_r1(32),    # 0x08
+                    insn_blr(),          # 0x0C
+                ]},
+                {"name": "callSlot12", "insns": [
+                    insn_lis(5, 0),      # 0x10 HA s_hooks
+                    insn_lwz(5, 5, 0),   # 0x14 LO s_hooks
+                    insn_lwz(12, 5, 12), # 0x18 slot 12
+                    insn_bctr(),         # 0x1C
+                    insn_blr(),          # 0x20
+                ]},
+                {"name": "mainHub", "insns": [
+                    insn_stwu_r1(64),    # 0x24
+                    insn_bl(0),          # 0x28 -> callSlot16
+                    insn_addi_r1(64),    # 0x2C
+                    insn_blr(),          # 0x30
+                ]},
+                {"name": "callSlot16", "insns": [
+                    insn_lis(5, 0),      # 0x34 HA s_hooks
+                    insn_lwz(5, 5, 0),   # 0x38 LO s_hooks
+                    insn_lwz(12, 5, 16), # 0x3C slot 16
+                    insn_bctr(),         # 0x40
+                    insn_blr(),          # 0x44
+                ]},
+            ],
+            bss_size=4,
+            extra_syms=[
+                {"name": "s_hooks__Q22tm4main", "section": ".bss", "value": 0, "size": 4, "bind": 0, "type": 1},
+            ],
+            text_relocs=[
+                (0x04, S.R_PPC_REL24, "callSlot12", 0),
+                (0x10, S.R_PPC_ADDR16_HA, "s_hooks__Q22tm4main", 0),
+                (0x14, S.R_PPC_ADDR16_LO, "s_hooks__Q22tm4main", 0),
+                (0x28, S.R_PPC_REL24, "callSlot16", 0),
+                (0x34, S.R_PPC_ADDR16_HA, "s_hooks__Q22tm4main", 0),
+                (0x38, S.R_PPC_ADDR16_LO, "s_hooks__Q22tm4main", 0),
+            ],
+        )
+        # extra: registerExtra2 copies bridge+12 -> hooks+12 and bridge+16 -> hooks+16.
+        extra_elf = build_ppc_elf(
+            [
+                {"name": "registerExtra2__Q22tm5extraFPCQ32tm5extra12Extra2Bridge", "insns": [
+                    insn_lwz(4, 3, 12),  # 0x00
+                    insn_stw(4, 5, 12),  # 0x04
+                    insn_lwz(4, 3, 16),  # 0x08
+                    insn_stw(4, 5, 16),  # 0x0C
+                    insn_blr(),          # 0x10
+                ]},
+                {"name": "stubFn", "insns": [insn_blr()]},
+            ],
+            rodata=b"\x00" * 20,
+            extra_syms=[
+                {"name": "kHooks__Q22tm5extra", "section": ".rodata", "value": 0, "size": 20, "bind": 0, "type": 1},
+            ],
+            rodata_relocs=[
+                (0x00, S.R_PPC_ADDR32, "stubFn", 0),
+            ],
+        )
+        # extra_lab: heavy slot12 (240 B) -> mainHub, light slot16 (48 B).
+        # extra_scen: light slot12 (48 B) -> mainHub, heavy slot16 (240 B).
+        # Valid max in either resident config: 32 + 240 + 64 + 48 = 384 B (NOT 32 + 240 + 64 + 240 = 576 B!).
+        extra_lab_elf = build_ppc_elf(
+            [
+                {"name": "labEntry", "insns": [insn_stwu_r1(240), insn_bl(0), insn_addi_r1(240), insn_blr()]},
+                {"name": "labLeaf", "insns": [insn_stwu_r1(48), insn_addi_r1(48), insn_blr()]},
+            ],
+            rodata=b"\x00" * 20,
+            extra_syms=[{"name": "kBridge", "section": ".rodata", "value": 0, "size": 20, "bind": 0, "type": 1}],
+            text_relocs=[(0x04, S.R_PPC_REL24, "mainHub", 0)],
+            rodata_relocs=[
+                (0x0C, S.R_PPC_ADDR32, "labEntry", 0),
+                (0x10, S.R_PPC_ADDR32, "labLeaf", 0),
+            ],
+        )
+        extra_scen_elf = build_ppc_elf(
+            [
+                {"name": "scenEntry", "insns": [insn_stwu_r1(48), insn_bl(0), insn_addi_r1(48), insn_blr()]},
+                {"name": "scenLeaf", "insns": [insn_stwu_r1(240), insn_addi_r1(240), insn_blr()]},
+            ],
+            rodata=b"\x00" * 20,
+            extra_syms=[{"name": "kBridge", "section": ".rodata", "value": 0, "size": 20, "bind": 0, "type": 1}],
+            text_relocs=[(0x04, S.R_PPC_REL24, "mainHub", 0)],
+            rodata_relocs=[
+                (0x0C, S.R_PPC_ADDR32, "scenEntry", 0),
+                (0x10, S.R_PPC_ADDR32, "scenLeaf", 0),
+            ],
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            for sub, fn, payload in [
+                ("main", "TrainingModeMain.elf", main_elf),
+                ("extra", "TrainingModeExtra.elf", extra_elf),
+                ("extra_lab", "TrainingModeExtraLab.elf", extra_lab_elf),
+                ("extra_scen", "TrainingModeExtraScen.elf", extra_scen_elf),
+            ]:
+                os.makedirs(os.path.join(td, sub), exist_ok=True)
+                with open(os.path.join(td, sub, fn), "wb") as f:
+                    f.write(payload)
+            with open(os.path.join(td, "main", "exports.lst"), "w", encoding="utf-8") as f:
+                f.write("21582,1,00000024:mainHub\n")
+
+            mods = {
+                "main": S.parse_ppc_elf(os.path.join(td, "main", "TrainingModeMain.elf"), "main"),
+                "extra": S.parse_ppc_elf(os.path.join(td, "extra", "TrainingModeExtra.elf"), "extra"),
+                "extra_lab": S.parse_ppc_elf(os.path.join(td, "extra_lab", "TrainingModeExtraLab.elf"), "extra_lab"),
+                "extra_scen": S.parse_ppc_elf(os.path.join(td, "extra_scen", "TrainingModeExtraScen.elf"), "extra_scen"),
+            }
+            cm = S.analyze_cross_module(mods, os.path.join(td, "main", "exports.lst"), top_n=5)
+            self.assertEqual(cm["max_cumulative"]["bytes"], 384)
+            slot2_in_chain = {c["module"] for c in cm["max_cumulative"]["chain"] if c["module"].startswith("extra_")}
+            self.assertLessEqual(len(slot2_in_chain), 1)
+
     def test_invalid_elf_rejected(self):
         with tempfile.TemporaryDirectory() as td:
             p_le = os.path.join(td, "le.elf")

@@ -47,10 +47,15 @@ namespace extra {
 
         HitboxColorDebugBlock s_debug;
 #endif
+        struct HitboxArrowsNet {
+            HitboxArrowSpec arrows[8];
+            HitboxArrowCandidate cands[16];
+        };
+
         bool s_shapeOk = false;
         bool s_bubbleOk = false;
         bool s_deferArrows = false;
-        HitboxArrowSpec* s_arrows = NULL;
+        HitboxArrowsNet* s_arrows = NULL;
 
         bool emitColoredShape(const void* coll, int gCount, int id, u32 group, u32 c1, const float viewMtx[3][4],
                               bool& drewBubble, const void** outShape = NULL)
@@ -106,6 +111,15 @@ namespace extra {
             }
             endWorld3dPass(camMgr, true);
         }
+
+        void emitLaunchArrows(HitboxArrowsNet* buf, int candCount, float lrSign)
+        {
+            int arrowCount = selectDedupedHitboxArrows(buf->cands, candCount, lrSign, buf->arrows, 8);
+            if (arrowCount > 0)
+            {
+                drawLaunchArrows3d(buf->arrows, arrowCount);
+            }
+        }
 #ifdef __MWERKS__
 #pragma dont_inline reset
 #endif
@@ -114,7 +128,7 @@ namespace extra {
     void hitboxColorsAttach()
     {
         freeNetPtr(s_arrows);
-        s_arrows = allocNetArray<HitboxArrowSpec>(8);
+        s_arrows = static_cast<HitboxArrowsNet*>(allocNetZero(sizeof(HitboxArrowsNet)));
         bool shapeOk = collShapeSupported();
         bool bubbleOk = collBubbleSupported();
         s_shapeOk = shapeOk;
@@ -193,7 +207,6 @@ namespace extra {
         bool drewBubble = false;
         bool isProp = wantBubbles && !hitboxColorIsPriority(mode);
         float lrSign = (game::isRam(m->m_postureModule) && m->m_postureModule->getLr() < 0.0f) ? -1.0f : 1.0f;
-        HitboxArrowCandidate cands[16];
         int candCount = 0;
 #if TM_TEST_TELEMETRY
         s_debug.lastMode = mode;
@@ -245,9 +258,9 @@ namespace extra {
                 }
                 if (ok)
                 {
-                    if (wantArrows && candCount < 16 && game::isRam(shape))
+                    if (wantArrows && s_arrows != NULL && candCount < 16 && game::isRam(shape))
                     {
-                        HitboxArrowCandidate& c = cands[candCount++];
+                        HitboxArrowCandidate& c = s_arrows->cands[candCount++];
                         c.id = id;
                         c.power = props.power;
                         c.rawAngle = props.angle;
@@ -292,13 +305,9 @@ namespace extra {
         {
             endWorld3dPass(camMgr, true);
         }
-        if (s_arrows != NULL)
+        if (s_arrows != NULL && candCount > 0)
         {
-            int arrowCount = selectDedupedHitboxArrows(cands, candCount, lrSign, s_arrows, 8);
-            if (arrowCount > 0)
-            {
-                drawLaunchArrows3d(s_arrows, arrowCount);
-            }
+            emitLaunchArrows(s_arrows, candCount, lrSign);
         }
         return wantBubbles;
     }
