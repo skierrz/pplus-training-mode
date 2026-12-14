@@ -108,8 +108,8 @@ namespace {
 
     void makeDefaultSettings(main::Settings& out)
     {
-        u8 tmp[iface::kSettingsBlockSize];
-        memset(tmp, 0, sizeof(tmp));
+        u8* tmp = host::fakes::block();
+        memset(tmp, 0, iface::kSettingsBlockSize);
         main::loadSettings(tmp);
         out = main::settings();
     }

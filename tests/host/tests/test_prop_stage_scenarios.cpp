@@ -73,8 +73,8 @@ namespace {
 
     void initSettingsForScenario(main::Settings& s, Rng& rng)
     {
-        u8 tmp[iface::kSettingsBlockSize];
-        memset(tmp, 0, sizeof(tmp));
+        u8* tmp = host::fakes::block();
+        memset(tmp, 0, iface::kSettingsBlockSize);
         main::loadSettings(tmp);
         s = main::settings();
         s.general.playerPercent = static_cast<u8>(rng.u32Range(0u, 150u));
