@@ -1116,7 +1116,14 @@ namespace game {
         {
             return true;
         }
-        if (oppMode == kReplayOppReplaySlice && core.slice.capturedFrames == 0u)
+        if (core.slice.capturedFrames > 0u && static_cast<int>(core.slice.opponentPlayer) == targetPlayer)
+        {
+            core.slice.capturing = 0u;
+            core.slice.active = 0u;
+            core.slice.capturedFrames = 0u;
+            core.slice.playCursor = 0u;
+        }
+        if (oppMode == kReplayOppReplaySlice && !replaySliceValidForTarget(core, targetPlayer))
         {
             oppMode = kReplayOppLabCpu;
         }
@@ -1150,7 +1157,7 @@ namespace game {
         {
             return false;
         }
-        if (oppMode == kReplayOppReplaySlice && core.slice.capturedFrames > 0u)
+        if (oppMode == kReplayOppReplaySlice && replaySliceValidForTarget(core, targetPlayer))
         {
             replaySliceStartPlayback(core);
         }
@@ -1255,7 +1262,7 @@ namespace game {
         }
         s_net->exitVaultPhase = 1u;
         s_net->exitVaultTimer = 0u;
-        s_net->exitVaultPort = core.modal.ownerPort < 4u ? core.modal.ownerPort : 0u;
+        s_net->exitVaultPort = core.modal.ownerPort < iface::kPadCount ? core.modal.ownerPort : 0u;
         s_net->exitVaultCurBits = 0u;
         s_net->exitVaultPressBits = 0u;
         TM_LOG("replay: returning to Vault\n");
@@ -1470,6 +1477,7 @@ namespace game {
             return;
         }
         if (core.phase == kReplayActive && core.opponentMode == kReplayOppReplaySlice && core.slice.active != 0u
+            && who.playerNo != static_cast<int>(core.targetPlayer)
             && who.playerNo == static_cast<int>(core.slice.opponentPlayer))
         {
             FighterRef refs[kMaxFighters];
@@ -2028,7 +2036,7 @@ namespace game {
             u8 ep = s_net->exitVaultPort < iface::kPadCount ? s_net->exitVaultPort : 0u;
             if (!padConnectedInMatch(ep, pads[ep]))
             {
-                for (int p = 0; p < 4; p++)
+                for (int p = 0; p < iface::kPadCount; p++)
                 {
                     if (padConnectedInMatch(p, pads[p]))
                     {
@@ -2719,7 +2727,8 @@ namespace game {
         if (oppMode < kReplayOppModeCount && oppMode != core.opponentMode)
         {
             core.opponentMode = oppMode;
-            core.slice.active = (oppMode == kReplayOppReplaySlice && core.slice.capturedFrames > 0u) ? 1u : 0u;
+            core.slice.active =
+                (oppMode == kReplayOppReplaySlice && replaySliceValidForTarget(core, core.targetPlayer)) ? 1u : 0u;
             if (core.slice.active != 0u)
             {
                 core.slice.playCursor = 0u;
