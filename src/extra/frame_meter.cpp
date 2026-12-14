@@ -1,4 +1,4 @@
-#include "extra/action_log.h"
+#include "extra/frame_meter.h"
 
 #include <GX/GXGeometry.h>
 #include <GX/GXTypes.h>
@@ -10,7 +10,7 @@
 #include <so/so_module_accesser.h>
 #include <string.h>
 
-#include "extra/action_log_core.h"
+#include "extra/frame_meter_core.h"
 #include "extra/drill_practice_driver.h"
 #include "extra/frame_data.h"
 #include "extra/hud_draw.h"
@@ -35,7 +35,7 @@
 namespace tm {
 namespace extra {
     namespace {
-        // Razor-sharp 90-degree SF6-style monochrome frame rail (zero blue-slate tint).
+        // Razor-sharp 90-degree monochrome frame rail (zero blue-slate tint).
         void drawSharpFrameRail(float x, float y, float w, float h, float xs)
         {
             gfx::fillRect(x - xs, y - 1.0f, w + 2.0f * xs, h + 2.0f, 0x080808E8u);
@@ -43,7 +43,7 @@ namespace extra {
             gfx::fillRect(x + xs, y + 1.0f, w - 2.0f * xs, h - 2.0f, 0x0A0A0AF0u);
         }
 
-        // Single-pass A1 Gouraud luminance lift / shade for live raised cells.
+        // Single-pass Gouraud luminance lift / shade for live raised cells.
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
@@ -62,12 +62,12 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
-        struct ActionLogNet {
+        struct FrameMeterNet {
 #if TM_TEST_TELEMETRY
-            ActionLogState st;
-            ActionLogDebugBlock debug;
+            FrameMeterLogState st;
+            FrameMeterDebugBlock debug;
 #endif
-            Sf6StripState sf6;
+            FrameStripState strip;
             MoveFrameCard moveCard;
             u8 activeTarget;
             u8 topIsCpu;
@@ -76,7 +76,7 @@ namespace extra {
             u8 botPlayer;
         };
 
-        static ActionLogNet* s_net = NULL;
+        static FrameMeterNet* s_net = NULL;
 
         bool trackedHasActiveHitbox(const game::Tracked* t)
         {
@@ -167,7 +167,7 @@ namespace extra {
             }
             for (int k = 0; k < t->eventCount; k++)
             {
-                if (sf6IsLedgeStatus(t->events[k].status))
+                if (frameStripIsLedgeStatus(t->events[k].status))
                 {
                     return true;
                 }
@@ -193,21 +193,21 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-        void syncDebug(ActionLogNet& net, u8 mode, u8 slot)
+        void syncDebug(FrameMeterNet& net, u8 mode, u8 slot)
         {
-            ActionLogDebugBlock& d = net.debug;
-            const ActionLogState& st = net.st;
-            const Sf6StripState& sf = net.sf6;
-            d.magic = kActionLogDebugMagic;
-            d.version = kActionLogDebugVersion;
+            FrameMeterDebugBlock& d = net.debug;
+            const FrameMeterLogState& st = net.st;
+            const FrameStripState& sf = net.strip;
+            d.magic = kFrameMeterDebugMagic;
+            d.version = kFrameMeterDebugVersion;
             d.targetMode = mode;
             d.trackedSlot = slot;
             d.count = st.count;
             d.totalTransitions = st.totalTransitions;
             d.lastFrame = st.lastFrame;
-            for (int i = 0; i < kActionLogCap; i++)
+            for (int i = 0; i < kFrameMeterLogCap; i++)
             {
-                const ActionLogEntry* e = actionLogAt(st, i);
+                const FrameMeterLogEntry* e = frameMeterLogAt(st, i);
                 if (e != NULL)
                 {
                     memcpy(&d.entries[i], e, sizeof(*e));
@@ -218,14 +218,14 @@ namespace extra {
                     d.entries[i].label[0] = '\0';
                 }
             }
-            d.sf6Advantage = sf.advantage;
-            d.sf6HasAdvantage = sf.hasAdvantage;
-            d.sf6Filled = sf.filled;
+            d.stripAdvantage = sf.advantage;
+            d.stripHasAdvantage = sf.hasAdvantage;
+            d.stripFilled = sf.filled;
             for (int r = 0; r < 2; r++)
             {
-                for (int k = 0; k < kSf6MaxCells; k++)
+                for (int k = 0; k < kFmMaxCells; k++)
                 {
-                    d.sf6Cells[r][k] = k < static_cast<int>(sf.filled) ? sf6CellAt(sf, r, k) : 0u;
+                    d.stripCells[r][k] = k < static_cast<int>(sf.filled) ? frameStripCellAt(sf, r, k) : 0u;
                 }
             }
         }
@@ -233,9 +233,9 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 #else
-        inline void syncDebug(ActionLogNet&, u8, u8) {}
+        inline void syncDebug(FrameMeterNet&, u8, u8) {}
 #endif
-        struct Sf6SideSample {
+        struct FrameStripSideSample {
             int st;
             bool act;
             bool cellAct;
@@ -246,29 +246,29 @@ namespace extra {
             bool stun;
         };
 
-        void sampleSf6Side(const game::Tracked* tr, Sf6SideSample& out)
+        void sampleFrameStripSide(const game::Tracked* tr, FrameStripSideSample& out)
         {
             out.st = tr != NULL ? static_cast<int>(tr->cur.status) : 0;
             out.act = tr == NULL || tr->cur.actionable != 0;
             out.cellAct = tr == NULL
-                          || sf6CellActionable(out.st, tr->cur.airborne != 0, tr->cur.groups, tr->cur.cancel,
+                          || frameStripCellActionable(out.st, tr->cur.airborne != 0, tr->cur.groups, tr->cur.cancel,
                                                tr->cur.hitlag, tr->cur.hitstun, out.act);
             out.hit = trackedHasActiveHitbox(tr);
             out.grab = trackedHasActiveGrab(tr);
             out.xlu = trackedHasXlu(tr);
             out.ledge = trackedSawLedgeEvent(tr);
             out.stun = tr != NULL
-                       && sf6IsDefenderStun(out.st, tr->cur.hitstun, tr->cur.shieldStun, tr->cur.hitReceived,
+                       && frameStripIsDefenderStun(out.st, tr->cur.hitstun, tr->cur.shieldStun, tr->cur.hitReceived,
                                             tr->cur.shieldReceived);
         }
     }
 
-    void actionLogAttach()
+    void frameMeterAttach()
     {
-        ActionLogNet* net = s_net;
+        FrameMeterNet* net = s_net;
         if (net == NULL)
         {
-            net = allocNetArray<ActionLogNet>(1);
+            net = allocNetArray<FrameMeterNet>(1);
             s_net = net;
         }
         if (net == NULL)
@@ -276,57 +276,57 @@ namespace extra {
             return;
         }
 #if TM_TEST_TELEMETRY
-        actionLogResetState(net->st);
+        frameMeterLogReset(net->st);
 #endif
-        net->activeTarget = main::kActionLogOff;
-        sf6ResetState(net->sf6);
+        net->activeTarget = main::kFrameMeterOff;
+        frameStripReset(net->strip);
         memset(&net->moveCard, 0, sizeof(net->moveCard));
-        syncDebug(*net, main::settings().general.actionLog, 0xFF);
+        syncDebug(*net, main::settings().general.frameMeter, 0xFF);
 #if TM_TEST_TELEMETRY
         TM_LOG("action_log: debug block at %08x\n", reinterpret_cast<u32>(&net->debug));
 #endif
     }
 
-    void actionLogDetach()
+    void frameMeterDetach()
     {
         freeNetPtr(s_net);
     }
 
-    void actionLogReset()
+    void frameMeterReset()
     {
-        ActionLogNet* const net = s_net;
+        FrameMeterNet* const net = s_net;
         if (net != NULL)
         {
 #if TM_TEST_TELEMETRY
-            actionLogResetState(net->st);
+            frameMeterLogReset(net->st);
 #endif
-            net->activeTarget = main::kActionLogOff;
-            sf6ResetState(net->sf6);
+            net->activeTarget = main::kFrameMeterOff;
+            frameStripReset(net->strip);
             memset(&net->moveCard, 0, sizeof(net->moveCard));
-            syncDebug(*net, main::settings().general.actionLog, 0xFF);
+            syncDebug(*net, main::settings().general.frameMeter, 0xFF);
         }
     }
 
-    void actionLogFrame()
+    void frameMeterFrame()
     {
-        ActionLogNet* const net = s_net;
+        FrameMeterNet* const net = s_net;
         if (net == NULL)
         {
             return;
         }
-        u8 mode = main::settings().general.actionLog;
+        u8 mode = main::settings().general.frameMeter;
         bool changed = (mode != net->activeTarget);
         if (changed)
         {
 #if TM_TEST_TELEMETRY
-            actionLogResetState(net->st);
+            frameMeterLogReset(net->st);
             net->st.activeTarget = mode;
 #endif
             net->activeTarget = mode;
-            sf6ResetState(net->sf6);
+            frameStripReset(net->strip);
             memset(&net->moveCard, 0, sizeof(net->moveCard));
         }
-        if (mode == main::kActionLogOff)
+        if (mode == main::kFrameMeterOff)
         {
             if (changed)
             {
@@ -337,7 +337,7 @@ namespace extra {
         const game::Tracked* p1 = NULL;
         const game::Tracked* p2 = NULL;
         u8 slot = 0xFF;
-        bool wantCpu = (mode == main::kActionLogCpu);
+        bool wantCpu = (mode == main::kFrameMeterCpu);
         for (int i = 0; i < game::kMaxTracked; i++)
         {
             const game::Tracked* t = game::tracked(i);
@@ -360,7 +360,7 @@ namespace extra {
                 int status = static_cast<int>(t->cur.status);
                 game::MotionInfo mi;
                 bool gotM = (t->fighter != NULL && game::readMotion(t->fighter, mi));
-                actionLogPushFrame(net->st, game::trackerFrame(), status, gotM ? mi.kind : -1,
+                frameMeterLogPushFrame(net->st, game::trackerFrame(), status, gotM ? mi.kind : -1,
                                    t->cur.airborne != 0, NULL, gotM ? mi.name : NULL);
 #endif
             }
@@ -383,11 +383,11 @@ namespace extra {
                              : 1u;
         const game::Tracked* topS = (standby && net->topIsCpu != 0u) ? NULL : topRow;
         const game::Tracked* botS = (standby && net->botIsCpu != 0u) ? NULL : botRow;
-        Sf6SideSample s0;
-        Sf6SideSample s1;
-        sampleSf6Side(topS, s0);
-        sampleSf6Side(botS, s1);
-        sf6PushDualFrame(net->sf6, game::trackerFrame(), s0.st, s0.act, s0.hit, s0.stun, s1.st, s1.act, s1.hit,
+        FrameStripSideSample s0;
+        FrameStripSideSample s1;
+        sampleFrameStripSide(topS, s0);
+        sampleFrameStripSide(botS, s1);
+        frameStripPushDualFrame(net->strip, game::trackerFrame(), s0.st, s0.act, s0.hit, s0.stun, s1.st, s1.act, s1.hit,
                          s1.stun, s0.grab, s0.xlu, s0.ledge, s1.grab, s1.xlu, s1.ledge, s0.cellAct ? 1 : 0,
                          s1.cellAct ? 1 : 0);
         if (topS != NULL && topS->fighter != NULL)
@@ -421,11 +421,11 @@ namespace extra {
         syncDebug(*net, mode, slot);
     }
 
-    void actionLogDraw(const game::MatchState& match)
+    void frameMeterDraw(const game::MatchState& match)
     {
-        ActionLogNet* const net = s_net;
-        u8 mode = main::settings().general.actionLog;
-        if (net == NULL || mode == main::kActionLogOff || !match.running || match.paused
+        FrameMeterNet* const net = s_net;
+        u8 mode = main::settings().general.frameMeter;
+        if (net == NULL || mode == main::kFrameMeterOff || !match.running || match.paused
             || gfx::lineHeight(0.5f) <= 0.0f)
         {
             return;
@@ -435,13 +435,13 @@ namespace extra {
         const float xs = ui::layout::xsOf(wide);
         const int players = activePlayerCount();
         const bool timerOn = match.training && display::hudShown();
-        const ui::layout::Box b = ui::layout::actionLogBox(wide, players, timerOn);
+        const ui::layout::Box b = ui::layout::frameMeterBox(wide, players, timerOn);
         const float ox = b.x0, oy = b.y0, bw = b.x1 - b.x0, bh = b.y1 - b.y0;
-        const int visibleCells = wide ? kSf6Cells16 : kSf6Cells43;
+        const int visibleCells = wide ? kFmCells16 : kFmCells43;
         const float cellPitch = wide ? 6.0f : 8.0f;
         const float cellFillW = wide ? 4.8f : 6.4f;
 
-        // Frameless SF6-style Frame Strip strictly inside actionLogBox:
+        // Frameless dual-row Frame Strip strictly inside frameMeterBox:
         // zero outer slab box and zero top sheen bar. In 2P modes, one unified recessed
         // dark trough holds both rows cleanly; in solo standby modes (BTT, Ledgedash, etc.),
         // collapses to a compact right-anchored 1-row P1 strip with no dead CPU row or "--".
@@ -462,13 +462,13 @@ namespace extra {
         const gfx::Rgba tagCols[2] = {(!solo && net->topIsCpu) ? 0x9CE8FFFFu : 0xFF444CFFu,
                                       net->botIsCpu ? 0x9CE8FFFFu : 0xFF444CFFu};
 
-        const Sf6StripState& sf = net->sf6;
+        const FrameStripState& sf = net->strip;
         int filled = static_cast<int>(sf.filled);
         int startIdx = filled > visibleCells ? (filled - visibleCells) : 0;
         const float tagCap = 9.0f;
         const float trackW = i2f(visibleCells) * cellPitch - (cellPitch - cellFillW);
         const float troughPadX = 3.0f * xs;
-        // 4.5px top/bottom trough padding cleanly houses the B1 exterior 2px XLU rail (1px outside cells).
+        // 4.5px top/bottom trough padding cleanly houses the exterior 2px XLU rail (1px outside cells).
         const float troughPadY = 4.5f;
         const float troughW = trackW + 2.0f * troughPadX;
         float tagRight;
@@ -491,8 +491,8 @@ namespace extra {
         const float troughY = rowY[0] - troughPadY;
         const float troughH = (solo ? rowH : ((rowY[1] + rowH) - rowY[0])) + 2.0f * troughPadY;
 
-        // Pass 1: razor-sharp 90-degree SF6 precision trough (zero caliper ticks) +
-        // A1 single-pass Gouraud vertical sheen on live cells + B1 exterior 2px XLU rail.
+        // Pass 1: razor-sharp 90-degree monochrome frame trough +
+        // single-pass Gouraud vertical sheen on live cells + exterior 2px XLU rail.
         u8 cbMode = ui::activeColorblindMode();
         gfx::Rgba xluRailCol = ui::stateColor(ui::kStateColorGalint, cbMode);
         drawSharpFrameRail(troughX, troughY, troughW, troughH, xs);
@@ -508,14 +508,14 @@ namespace extra {
             for (int c = 0; c < visibleCells; c++)
             {
                 int src = startIdx + c;
-                u8 raw = (src < filled) ? sf6CellAt(sf, r, src) : static_cast<u8>(kSf6Empty);
-                u8 kind = sf6CellKind(raw);
-                bool hasXlu = sf6CellHasXlu(raw);
+                u8 raw = (src < filled) ? frameStripCellAt(sf, r, src) : static_cast<u8>(kFmCellEmpty);
+                u8 kind = frameStripCellKind(raw);
+                bool hasXlu = frameStripCellHasXlu(raw);
                 float cx = cellsX + i2f(c) * cellPitch;
-                gfx::Rgba cellCol = sf6CellColor(raw, cbMode);
-                if (kind != kSf6Empty && kind != kSf6Recovery)
+                gfx::Rgba cellCol = frameStripCellColor(raw, cbMode);
+                if (kind != kFmCellEmpty && kind != kFmCellRecovery)
                 {
-                    // A1 Single-Pass Gouraud vertical sheen (+14% top lift -> -10% bot shade).
+                    // Single-pass Gouraud vertical sheen (+14% top lift -> -10% bot shade).
                     gfx::fillGradV(cx, rowY[r], cellFillW, rowH, shiftCellRgb(cellCol, 36),
                                    shiftCellRgb(cellCol, -26));
                 }
@@ -524,9 +524,9 @@ namespace extra {
                     // Dead Ash Lag & Empty cells remain pure flat matte for instant figure-ground pop.
                     gfx::fillRect(cx, rowY[r], cellFillW, rowH, cellCol);
                 }
-                if (hasXlu && kind != kSf6Galint)
+                if (hasXlu && kind != kFmCellGalint)
                 {
-                    // B1 Exterior 2px Bright Ice-Aqua XLU rail outside row 0 / below row 1 (zero cell occlusion).
+                    // Exterior 2px Bright Ice-Aqua XLU rail outside row 0 / below row 1 (zero cell occlusion).
                     gfx::fillRect(cx, xluY, cellFillW, 2.0f, xluRailCol);
                 }
             }
@@ -577,7 +577,7 @@ namespace extra {
             gfx::displayText(advX, advY, advBuf, topCol, botCol, advSx, advSc, 1.25f, kHudOutlineEdge);
         }
 
-        // Compact frameless Live Move Frame-Data strip under the sharp trough (strictly inside actionLogBox).
+        // Compact frameless Live Move Frame-Data strip under the sharp trough (strictly inside frameMeterBox).
         if (hasCard)
         {
             char cardBuf[56];
@@ -596,8 +596,8 @@ namespace extra {
         }
 
 #if TM_TEST_TELEMETRY
-        net->debug.sf6VisibleCells = static_cast<u8>(visibleCells);
-        net->debug.sf6RelocatedTop = players > 2 ? 1u : 0u;
+        net->debug.stripVisibleCells = static_cast<u8>(visibleCells);
+        net->debug.stripRelocatedTop = players > 2 ? 1u : 0u;
         net->debug.drawCalls++;
 #endif
     }

@@ -976,7 +976,7 @@ TEST(settings_file, general_area_15_bytes_upgrades_silently_with_combo_counter_d
     saveChosen(defaults, chosen);
     CHECK_EQ(0, static_cast<int>(defaults.general.comboCounter));
     main::settings().general.playerInfiniteShields = cpu::kShieldsOn;
-    main::settings().general.actionLog = main::kActionLogCpu;
+    main::settings().general.frameMeter = main::kFrameMeterCpu;
     main::settings().general.comboCounter = 1;
     closeMenu();
     storage::detach();
@@ -1011,7 +1011,7 @@ TEST(settings_file, general_area_15_bytes_upgrades_silently_with_combo_counter_d
              static_cast<int>(main::settings().general.ledgeMaxFrames));
     CHECK_EQ(static_cast<int>(chosen.general.diDisplay), static_cast<int>(main::settings().general.diDisplay));
     CHECK_EQ(static_cast<int>(cpu::kShieldsUntilHit), static_cast<int>(main::settings().general.playerInfiniteShields));
-    CHECK_EQ(static_cast<int>(main::kActionLogP1), static_cast<int>(main::settings().general.actionLog));
+    CHECK_EQ(static_cast<int>(main::kFrameMeterOn), static_cast<int>(main::settings().general.frameMeter));
     storage::detach();
 
     // 3. Combined silent growth (kAreaGeneral.used == 15 + kAreaOsd.used == 30) also upgrades silently.
@@ -1034,7 +1034,7 @@ TEST(settings_file, general_area_15_bytes_upgrades_silently_with_combo_counter_d
     host::card::reset();
     menu::quickSetup::QuickSetupData qd;
     menu::quickSetup::defaultQuickSetupData(qd);
-    qd.general.actionLog = main::kActionLogP1;
+    qd.general.frameMeter = main::kFrameMeterOn;
     qd.general.comboCounter = 1;
     u8 qfile[storage::kSettingsFileCap];
     u32 qsz = 0;
@@ -1059,7 +1059,7 @@ TEST(settings_file, general_area_15_bytes_upgrades_silently_with_combo_counter_d
     CHECK(!storage::noticeActive());
     CHECK_EQ(1, static_cast<int>(storage::blockState(blk)->force));
     CHECK_EQ(0, static_cast<int>(main::settings().general.comboCounter));
-    CHECK_EQ(static_cast<int>(main::kActionLogP1), static_cast<int>(main::settings().general.actionLog));
+    CHECK_EQ(static_cast<int>(main::kFrameMeterOn), static_cast<int>(main::settings().general.frameMeter));
     storage::detach();
 
     // 5. Negative control: older truncated General area (used == 13) still emits the warning notice.
@@ -3115,7 +3115,7 @@ TEST(settings_file, quick_setup_partial_file_boots_silently_without_notice)
     host::card::reset();
     menu::quickSetup::QuickSetupData qd;
     menu::quickSetup::defaultQuickSetupData(qd);
-    qd.general.actionLog = 1;
+    qd.general.frameMeter = 1;
     qd.display.inputViewer = 1;
     qd.display.hitboxes = 3;
     qd.osd.timingMeter = 2;
@@ -3129,7 +3129,7 @@ TEST(settings_file, quick_setup_partial_file_boots_silently_without_notice)
     boot();
     CHECK(!storage::noticeActive());
     CHECK_LOG("3 areas, 0 with new fields");
-    CHECK_EQ(1, static_cast<int>(main::settings().general.actionLog));
+    CHECK_EQ(1, static_cast<int>(main::settings().general.frameMeter));
     CHECK_EQ(1, static_cast<int>(main::settings().display.inputViewer));
     CHECK_EQ(0, static_cast<int>(main::settings().display.hitboxes)); // session-only: stays Off on boot
     CHECK_EQ(2, static_cast<int>(main::settings().osd.timingMeter));
@@ -4763,7 +4763,7 @@ TEST(settings_file, session_only_split_preserves_rig_and_resets_session)
 
     // Now also flip personal-rig fields so the save flushes cleanly.
     s.general.diDisplay = 1;
-    s.general.actionLog = main::kActionLogP1;
+    s.general.frameMeter = main::kFrameMeterOn;
     s.general.comboCounter = main::kComboCounterString;
     s.controls.snapbackFilter = 1;
     s.display.inputViewer = 1;
@@ -4783,7 +4783,7 @@ TEST(settings_file, session_only_split_preserves_rig_and_resets_session)
     boot();
     const Settings& after = main::settings();
     CHECK_EQ(1, static_cast<int>(after.general.diDisplay));
-    CHECK_EQ(static_cast<int>(main::kActionLogP1), static_cast<int>(after.general.actionLog));
+    CHECK_EQ(static_cast<int>(main::kFrameMeterOn), static_cast<int>(after.general.frameMeter));
     CHECK_EQ(static_cast<int>(main::kComboCounterString), static_cast<int>(after.general.comboCounter));
     CHECK_EQ(1, static_cast<int>(after.controls.snapbackFilter));
     CHECK_EQ(1, static_cast<int>(after.display.inputViewer));

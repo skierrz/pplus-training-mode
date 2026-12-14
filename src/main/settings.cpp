@@ -186,7 +186,7 @@ namespace main {
         static const u16 kZeroClamps[] = {
             TM_CL0(general.ledgeGalint, 1),
             TM_CL0(general.diDisplay, 1),
-            TM_CL0(general.actionLog, kActionLogP1),
+            TM_CL0(general.frameMeter, kFrameMeterOn),
             TM_CL0(general.comboCounter, kComboCounterModeCount - 1),
             TM_CL0(controls.dpadUp, kUpCount - 1),
             TM_CL0(controls.dpadDown, kDownCount - 1),

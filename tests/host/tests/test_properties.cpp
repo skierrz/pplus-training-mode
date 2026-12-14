@@ -198,7 +198,7 @@ namespace {
             live.display.hitboxes = display::kWhoBoth;
             live.display.inputViewer = display::kWhoBoth;
             live.display.diVectorMode = 2;
-            live.general.actionLog = main::kActionLogP1;
+            live.general.frameMeter = main::kFrameMeterOn;
             live.general.gameSpeed = 2;
             live.general.playerPercent = 66;
             live.general.moveStaling = 0;
@@ -345,7 +345,7 @@ namespace {
                 {
                     live.display.hitboxes = static_cast<u8>(op.a & 3u);
                     live.display.diVectorMode = static_cast<u8>(op.b % 4u);
-                    live.general.actionLog = static_cast<u8>(op.c % 3u);
+                    live.general.frameMeter = static_cast<u8>(op.c % 3u);
                     // CPU bit of inputViewer is Layer-2 session-local; P1 bit stays Tier-1!
                     u8 cpuIv = (op.a & 4u) ? static_cast<u8>(display::kWhoCpu) : 0u;
                     live.display.inputViewer = static_cast<u8>((live.display.inputViewer & ~display::kWhoCpu) | cpuIv);
@@ -353,7 +353,7 @@ namespace {
                     {
                         expectedHome.display.hitboxes = live.display.hitboxes;
                         expectedHome.display.diVectorMode = live.display.diVectorMode;
-                        expectedHome.general.actionLog = live.general.actionLog;
+                        expectedHome.general.frameMeter = live.general.frameMeter;
                         expectedHome.display.inputViewer = live.display.inputViewer;
                     }
                     break;

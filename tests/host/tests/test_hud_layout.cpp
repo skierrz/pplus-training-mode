@@ -1230,7 +1230,7 @@ TEST(hud_layout, stream2_live_hud_ergonomics_f1_to_f8_43_and_169)
         Box counter = layout::counterRoom(wide);
 
         // F1: SF6 Dual Frame Strip 2P + 3P/4P auto-relocation.
-        Box sf6_2p = layout::actionLogBox(wide, 2, true);
+        Box sf6_2p = layout::frameMeterBox(wide, 2, true);
         CHECK(inside(sf6_2p, safe));
         CHECK_NEAR(398.0f, sf6_2p.y0, 0.01f);
         CHECK_NEAR(438.0f, sf6_2p.y1, 0.01f);
@@ -1248,8 +1248,8 @@ TEST(hud_layout, stream2_live_hud_ergonomics_f1_to_f8_43_and_169)
         CHECK(sf6_2p.y1 <= layout::kWatermarkCapTop - 6.0f);
         CHECK(sf6_2p.y0 >= layout::kRecBarCentreY + layout::kRecBarHeight * 0.5f + 20.0f);
 
-        Box sf6_4p_noTimer = layout::actionLogBox(wide, 4, false);
-        Box sf6_4p_timer = layout::actionLogBox(wide, 4, true);
+        Box sf6_4p_noTimer = layout::frameMeterBox(wide, 4, false);
+        Box sf6_4p_timer = layout::frameMeterBox(wide, 4, true);
         CHECK(inside(sf6_4p_noTimer, safe));
         CHECK(inside(sf6_4p_timer, safe));
         CHECK_NEAR(24.0f, sf6_4p_noTimer.y0, 0.01f);
@@ -1383,7 +1383,7 @@ TEST(hud_layout, scenario_stat_plate_clears_timer_controllers_and_top_right_osds
         bool wide = (a == 1);
         Box safe = layout::safeArea(wide);
         Box timer = layout::timerRoom(wide);
-        Box sf6 = layout::actionLogBox(wide, 2, true);
+        Box sf6 = layout::frameMeterBox(wide, 2, true);
         for (int vSlots = 0; vSlots <= 2; vSlots++)
         {
             float viewerBot = 0.0f;
@@ -1425,7 +1425,7 @@ TEST(hud_layout, training_sidebar_shifts_right_column_cleanly_43_and_169)
         Box safe = layout::safeArea(wide);
         Box sb = layout::trainingSidebarRoom(wide);
         Box timer = layout::timerRoom(wide);
-        Box sf6 = layout::actionLogBox(wide, 2, true);
+        Box sf6 = layout::frameMeterBox(wide, 2, true);
         Box recBar = wide ? layout::Box{215.0f, 356.0f, 425.0f, 376.0f} : layout::Box{180.0f, 356.0f, 460.0f, 376.0f};
         CHECK(inside(sb, safe));
 

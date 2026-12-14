@@ -10,49 +10,49 @@
 #include "shared/math_util.h"
 #include "shared/version.h"
 
-// Pure host-testable Live State Strip (Action Log) ring buffer, state-class
+// Pure host-testable Dual-row Frame Meter ring buffer, state-class
 // classifier, and compact label formatter (zero Brawl headers).
 namespace tm {
 namespace extra {
     enum {
-        kActionLogCap = 8,
-        kActionLogLabelSize = 10,
-        kActionLogMaxFrames = 999,
-        kActionLogDebugMagic = 0x544D414Cu, // "TMAL"
-        kActionLogDebugVersion = 2,
-        kSf6MaxCells = 32,
-        kSf6Cells16 = 32,
-        kSf6Cells43 = 24
+        kFrameMeterLogCap = 8,
+        kFrameMeterLabelSize = 10,
+        kFrameMeterMaxFrames = 999,
+        kFrameMeterDebugMagic = 0x544D414Cu, // "TMAL"
+        kFrameMeterDebugVersion = 2,
+        kFmMaxCells = 32,
+        kFmCells16 = 32,
+        kFmCells43 = 24
     };
 
     // Per-frame combat & movement phase for the dual frame strip.
-    // Low 4 bits hold Sf6CellKind; bit 7 (kSf6XluBit) marks unactionable intangible
+    // Low 4 bits hold FrameStripCellKind; bit 7 (kFmXluBit) marks unactionable intangible
     // frames so the renderer draws a crisp 2.5px Ice-Aqua XLU top cap.
-    enum Sf6CellKind {
-        kSf6Empty = 0,     // idle / actionable (dark trough)
-        kSf6Startup = 1,   // attack/grab startup / jumpsquat (Cobalt Sky-Blue)
-        kSf6Active = 2,    // active strike hitbox (Vivid Crimson Red)
-        kSf6Recovery = 3,  // unactionable lag / recovery / landing (Flat Matte Dead Ash-Slate)
-        kSf6Stun = 4,      // hitstun / shieldstun / hitlag / grabbed (Hot Amber-Orange)
-        kSf6Gap = 5,       // actionable advantage gap during exchange (Emerald Green)
-        kSf6Grab = 6,      // active grabbox / tether (Vivid Magenta-Purple)
-        kSf6Galint = 7,    // actionable + intangible / GALINT (Full Ice-Aqua)
-        kSf6Ledge = 8,     // ledge hang (Neutral Stone Gray)
-        kSf6LedgeDrop = 9, // ledge drop / fall off ledge (Warm Sand)
-        kSf6Dodge = 10,    // airdodge / evade (Indigo-Violet)
-        kSf6Jump = 11,     // ledge jump (Emerald Green, synced with Ledgedash HUD)
-        kSf6CellKindCount
+    enum FrameStripCellKind {
+        kFmCellEmpty = 0,     // idle / actionable (dark trough)
+        kFmCellStartup = 1,   // attack/grab startup / jumpsquat (Cobalt Sky-Blue)
+        kFmCellActive = 2,    // active strike hitbox (Vivid Crimson Red)
+        kFmCellRecovery = 3,  // unactionable lag / recovery / landing (Flat Matte Dead Ash-Slate)
+        kFmCellStun = 4,      // hitstun / shieldstun / hitlag / grabbed (Hot Amber-Orange)
+        kFmCellGap = 5,       // actionable advantage gap during exchange (Emerald Green)
+        kFmCellGrab = 6,      // active grabbox / tether (Vivid Magenta-Purple)
+        kFmCellGalint = 7,    // actionable + intangible / GALINT (Full Ice-Aqua)
+        kFmCellLedge = 8,     // ledge hang (Neutral Stone Gray)
+        kFmCellLedgeDrop = 9, // ledge drop / fall off ledge (Warm Sand)
+        kFmCellDodge = 10,    // airdodge / evade (Indigo-Violet)
+        kFmCellJump = 11,     // ledge jump (Emerald Green, synced with Ledgedash HUD)
+        kFmCellKindCount
     };
 
     enum {
-        kSf6KindMask = 0x0Fu,
-        kSf6XluBit = 0x80u
+        kFmKindMask = 0x0Fu,
+        kFmXluBit = 0x80u
     };
 
-    struct Sf6StripState {
-        u8 cells[2][kSf6MaxCells]; // ring buffer [0=P1, 1=CPU], oldest..newest via head
-        u8 head;                   // next write index in 0..kSf6MaxCells-1
-        u8 filled;                 // 0..kSf6MaxCells
+    struct FrameStripState {
+        u8 cells[2][kFmMaxCells]; // ring buffer [0=P1, 1=CPU], oldest..newest via head
+        u8 head;                   // next write index in 0..kFmMaxCells-1
+        u8 filled;                 // 0..kFmMaxCells
         u8 sawActive[2];
         u8 fromLedge[2];           // 1 while executing a ledgedash sequence off ledge
         s16 prevStatus[2];
@@ -73,19 +73,19 @@ namespace extra {
         kStateClassCount
     };
 
-    struct ActionLogEntry {
+    struct FrameMeterLogEntry {
         s16 status;
         s16 motionKind;
         u16 frames;
         u8 stateClass;
         u8 pad;
-        char label[kActionLogLabelSize];
+        char label[kFrameMeterLabelSize];
     };
 
-    struct ActionLogState {
-        ActionLogEntry entries[kActionLogCap];
-        u8 head;  // index of oldest entry when count == kActionLogCap
-        u8 count; // 0..kActionLogCap
+    struct FrameMeterLogState {
+        FrameMeterLogEntry entries[kFrameMeterLogCap];
+        u8 head;  // index of oldest entry when count == kFrameMeterLogCap
+        u8 count; // 0..kFrameMeterLogCap
         u8 activeTarget;
         u8 pad;
         u32 totalTransitions;
@@ -94,8 +94,8 @@ namespace extra {
 
     // RAM debug block exposed for live Dolphin verification ("TMAL").
     // Preserves offsets 0x00..0xA7 verbatim for existing telemetry readers and
-    // appends SF6 Dual Frame Strip state at +0xA8.
-    struct ActionLogDebugBlock {
+    // appends dual Frame Strip state at +0xA8.
+    struct FrameMeterDebugBlock {
         u32 magic;            // 0x00 "TMAL"
         u32 version;          // 0x04 = 2
         u8 targetMode;        // 0x08 0=Off, 1=P1, 2=CPU
@@ -105,24 +105,24 @@ namespace extra {
         u32 totalTransitions; // 0x0C
         u32 drawCalls;        // 0x10
         s32 lastFrame;        // 0x14
-        ActionLogEntry entries[kActionLogCap]; // 0x18 chronological oldest..newest (8 * 18 = 144 bytes)
-        s16 sf6Advantage;     // 0xA8 live / last frame advantage
-        u8 sf6HasAdvantage;   // 0xAA
-        u8 sf6VisibleCells;   // 0xAB 32 on 16:9, 24 on 4:3
-        u8 sf6RelocatedTop;   // 0xAC 1 when 3P/4P relocated to top-center
-        u8 sf6Filled;         // 0xAD 0..32
-        u8 sf6Pad[2];         // 0xAE
-        u8 sf6Cells[2][kSf6MaxCells]; // 0xB0 chronological oldest..newest
+        FrameMeterLogEntry entries[kFrameMeterLogCap]; // 0x18 chronological oldest..newest (8 * 18 = 144 bytes)
+        s16 stripAdvantage;     // 0xA8 live / last frame advantage
+        u8 stripHasAdvantage;   // 0xAA
+        u8 stripVisibleCells;   // 0xAB 32 on 16:9, 24 on 4:3
+        u8 stripRelocatedTop;   // 0xAC 1 when 3P/4P relocated to top-center
+        u8 stripFilled;         // 0xAD 0..32
+        u8 stripPad[2];         // 0xAE
+        u8 stripCells[2][kFmMaxCells]; // 0xB0 chronological oldest..newest
     };
-    TM_STATIC_ASSERT((kActionLogCap & (kActionLogCap - 1)) == 0 && (kSf6MaxCells & (kSf6MaxCells - 1)) == 0,
-                     tm_action_log_pow2_caps);
-    TM_STATIC_ASSERT(sizeof(ActionLogEntry) == 18 && offsetof(ActionLogDebugBlock, entries) == 0x18
-                         && offsetof(ActionLogDebugBlock, sf6Advantage) == 0xA8
-                         && offsetof(ActionLogDebugBlock, sf6Cells) == 0xB0
-                         && sizeof(ActionLogDebugBlock) == 0xF0,
-                     tm_action_log_debug_block_abi);
+    TM_STATIC_ASSERT((kFrameMeterLogCap & (kFrameMeterLogCap - 1)) == 0 && (kFmMaxCells & (kFmMaxCells - 1)) == 0,
+                     tm_frame_meter_pow2_caps);
+    TM_STATIC_ASSERT(sizeof(FrameMeterLogEntry) == 18 && offsetof(FrameMeterDebugBlock, entries) == 0x18
+                         && offsetof(FrameMeterDebugBlock, stripAdvantage) == 0xA8
+                         && offsetof(FrameMeterDebugBlock, stripCells) == 0xB0
+                         && sizeof(FrameMeterDebugBlock) == 0xF0,
+                     tm_frame_meter_debug_block_abi);
 
-    inline void sf6ResetState(Sf6StripState& s)
+    inline void frameStripReset(FrameStripState& s)
     {
         memset(&s, 0, sizeof(s));
         s.prevStatus[0] = -1;
@@ -133,14 +133,14 @@ namespace extra {
         s.lastFrame = -1;
     }
 
-    inline u8 actionLogClassify(int status, bool airborne);
+    inline u8 frameMeterClassify(int status, bool airborne);
 
     // True only when this fighter is a DEFENDER in hitstun, shieldstun, grab
     // capture (excluding Capture_Cut 0x40 and Capture_Jump 0x41 grab releases),
     // knockdown damage (Down_Damage 0x54, Down_Reflect_Lr 0x55), or victim
     // hitlag (never actionable Damage_Fall 0x49, grounded Down* 0x4A..0x53 with
     // hitstun == 0, or attacker hitlag on a 3rd/4th player).
-    inline bool sf6IsDefenderStun(int status, s16 hitstun, s16 shieldStun, u8 hitReceived, u8 shieldReceived)
+    inline bool frameStripIsDefenderStun(int status, s16 hitstun, s16 shieldStun, u8 hitReceived, u8 shieldReceived)
     {
         bool stunStatus = status == game::kStatusGuardDamage
                           || (status >= 0x3D && status <= 0x3F)
@@ -151,114 +151,114 @@ namespace extra {
         return hitstun > 0 || shieldStun > 0 || hitReceived != 0 || shieldReceived != 0 || stunStatus;
     }
 
-    inline bool sf6IsLedgeStatus(int status)
+    inline bool frameStripIsLedgeStatus(int status)
     {
         return status == game::kStatusCliffCatchMove || status == game::kStatusCliffCatch
                || status == game::kStatusCliffWait;
     }
 
-    inline bool sf6IsDodgeStatus(int status)
+    inline bool frameStripIsDodgeStatus(int status)
     {
         return status >= game::kStatusEscape && status <= game::kStatusEscapeAir;
     }
 
-    inline u8 sf6CellKind(u8 raw)
+    inline u8 frameStripCellKind(u8 raw)
     {
-        return static_cast<u8>(raw & kSf6KindMask);
+        return static_cast<u8>(raw & kFmKindMask);
     }
 
-    inline bool sf6CellHasXlu(u8 raw)
+    inline bool frameStripCellHasXlu(u8 raw)
     {
-        return (raw & kSf6XluBit) != 0;
+        return (raw & kFmXluBit) != 0;
     }
 
-    inline u8 sf6ClassifyCell(int status, bool actionable, bool activeHitbox, bool inStun, bool sawActive,
+    inline u8 frameStripClassifyCell(int status, bool actionable, bool activeHitbox, bool inStun, bool sawActive,
                               bool activeGrab = false, bool intangible = false, bool fromLedge = false)
     {
         if (status == game::kStatusStandby || status == game::kStatusDead)
         {
-            return static_cast<u8>(kSf6Empty);
+            return static_cast<u8>(kFmCellEmpty);
         }
-        u8 xluFlag = intangible ? static_cast<u8>(kSf6XluBit) : 0u;
+        u8 xluFlag = intangible ? static_cast<u8>(kFmXluBit) : 0u;
         if (inStun)
         {
-            return static_cast<u8>(kSf6Stun | xluFlag);
+            return static_cast<u8>(kFmCellStun | xluFlag);
         }
         if (activeHitbox)
         {
-            return static_cast<u8>(kSf6Active | xluFlag);
+            return static_cast<u8>(kFmCellActive | xluFlag);
         }
         if (activeGrab)
         {
-            return static_cast<u8>(kSf6Grab | xluFlag);
+            return static_cast<u8>(kFmCellGrab | xluFlag);
         }
-        if (sf6IsLedgeStatus(status))
+        if (frameStripIsLedgeStatus(status))
         {
-            return static_cast<u8>(kSf6Ledge | xluFlag);
+            return static_cast<u8>(kFmCellLedge | xluFlag);
         }
-        if (sf6IsDodgeStatus(status))
+        if (frameStripIsDodgeStatus(status))
         {
-            return static_cast<u8>(kSf6Dodge | xluFlag);
+            return static_cast<u8>(kFmCellDodge | xluFlag);
         }
         if (fromLedge
             && (status == game::kStatusFall || status == game::kStatusFallAerial
                 || status == game::kStatusFallSpecial))
         {
-            return static_cast<u8>(kSf6LedgeDrop | xluFlag);
+            return static_cast<u8>(kFmCellLedgeDrop | xluFlag);
         }
         if (fromLedge && (status == game::kStatusJump || status == game::kStatusJumpAerial))
         {
-            return static_cast<u8>(kSf6Jump | xluFlag);
+            return static_cast<u8>(kFmCellJump | xluFlag);
         }
         if (!actionable)
         {
-            u8 cls = actionLogClassify(status, false);
+            u8 cls = frameMeterClassify(status, false);
             if ((cls == kStateAttack && !sawActive) || status == game::kStatusJumpSquat
                 || status == game::kStatusGuardOn)
             {
-                return static_cast<u8>(kSf6Startup | xluFlag);
+                return static_cast<u8>(kFmCellStartup | xluFlag);
             }
-            return static_cast<u8>(kSf6Recovery | xluFlag);
+            return static_cast<u8>(kFmCellRecovery | xluFlag);
         }
-        return intangible ? static_cast<u8>(kSf6Galint) : static_cast<u8>(kSf6Empty);
+        return intangible ? static_cast<u8>(kFmCellGalint) : static_cast<u8>(kFmCellEmpty);
     }
 
-    static inline u32 sf6CellColor(u8 rawCell, u8 cbMode = 0)
+    static inline u32 frameStripCellColor(u8 rawCell, u8 cbMode = 0)
     {
-        // 6 unmistakable SF6 valence buckets (Startup Blue, Active Crimson/Magenta,
+        // 6 distinct frame-state valence buckets (Startup Blue, Active Crimson/Magenta,
         // Stun Amber, Actionable/Gap Emerald, Galint Ice-Aqua, Unactionable Lag Matte Ash).
-        static const u8 kMap[kSf6CellKindCount] = {
-            ui::kStateColorEmpty,      // kSf6Empty
-            ui::kStateColorStartup,    // kSf6Startup
-            ui::kStateColorStrike,     // kSf6Active
-            ui::kStateColorLag,        // kSf6Recovery (Flat Matte Dead Ash-Slate)
-            ui::kStateColorStun,       // kSf6Stun (Hot Amber-Orange)
-            ui::kStateColorActionable, // kSf6Gap (Emerald Green)
-            ui::kStateColorGrab,       // kSf6Grab (Vivid Magenta-Purple)
-            ui::kStateColorGalint,     // kSf6Galint (Bright Ice-Aqua)
-            ui::kStateColorLag,        // kSf6Ledge (collapsed into neutral lag valence)
-            ui::kStateColorLag,        // kSf6LedgeDrop (collapsed into neutral lag valence)
-            ui::kStateColorLag,        // kSf6Dodge (collapsed into neutral lag valence)
-            ui::kStateColorActionable  // kSf6Jump (Emerald Green)
+        static const u8 kMap[kFmCellKindCount] = {
+            ui::kStateColorEmpty,      // kFmCellEmpty
+            ui::kStateColorStartup,    // kFmCellStartup
+            ui::kStateColorStrike,     // kFmCellActive
+            ui::kStateColorLag,        // kFmCellRecovery (Flat Matte Dead Ash-Slate)
+            ui::kStateColorStun,       // kFmCellStun (Hot Amber-Orange)
+            ui::kStateColorActionable, // kFmCellGap (Emerald Green)
+            ui::kStateColorGrab,       // kFmCellGrab (Vivid Magenta-Purple)
+            ui::kStateColorGalint,     // kFmCellGalint (Bright Ice-Aqua)
+            ui::kStateColorLag,        // kFmCellLedge (collapsed into neutral lag valence)
+            ui::kStateColorLag,        // kFmCellLedgeDrop (collapsed into neutral lag valence)
+            ui::kStateColorLag,        // kFmCellDodge (collapsed into neutral lag valence)
+            ui::kStateColorActionable  // kFmCellJump (Emerald Green)
         };
-        u8 kind = sf6CellKind(rawCell);
-        return ui::stateColor(kind < kSf6CellKindCount ? kMap[kind] : static_cast<u8>(ui::kStateColorEmpty), cbMode);
+        u8 kind = frameStripCellKind(rawCell);
+        return ui::stateColor(kind < kFmCellKindCount ? kMap[kind] : static_cast<u8>(ui::kStateColorEmpty), cbMode);
     }
 
-    inline u8 sf6CellAt(const Sf6StripState& s, int row, int chronoIdx)
+    inline u8 frameStripCellAt(const FrameStripState& s, int row, int chronoIdx)
     {
         if (row < 0 || row > 1 || chronoIdx < 0 || chronoIdx >= static_cast<int>(s.filled))
         {
-            return kSf6Empty;
+            return kFmCellEmpty;
         }
-        int start = s.filled < kSf6MaxCells ? 0 : static_cast<int>(s.head);
-        int idx = (start + chronoIdx) & (kSf6MaxCells - 1);
+        int start = s.filled < kFmMaxCells ? 0 : static_cast<int>(s.head);
+        int idx = (start + chronoIdx) & (kFmMaxCells - 1);
         return s.cells[row][idx];
     }
 
-    inline void sf6UpdateLedgeTrack(u8& fromLedge, int status, bool actionable, bool ledgeEvent)
+    inline void frameStripUpdateLedgeTrack(u8& fromLedge, int status, bool actionable, bool ledgeEvent)
     {
-        if (sf6IsLedgeStatus(status) || ledgeEvent)
+        if (frameStripIsLedgeStatus(status) || ledgeEvent)
         {
             fromLedge = 1;
             return;
@@ -270,7 +270,7 @@ namespace extra {
         bool keep = status == game::kStatusFall || status == game::kStatusFallAerial
                     || status == game::kStatusFallSpecial
                     || status == game::kStatusJump || status == game::kStatusJumpAerial
-                    || sf6IsDodgeStatus(status)
+                    || frameStripIsDodgeStatus(status)
                     || status == game::kStatusLandingFallSpecial || status == game::kStatusLanding
                     || status == game::kStatusLandingLight;
         if (!keep || (actionable && status != game::kStatusFall && status != game::kStatusFallAerial
@@ -281,13 +281,13 @@ namespace extra {
         }
     }
 
-    // End-of-frame cell actionability for the SF6 strip.
+    // End-of-frame cell actionability for the frame strip.
     // tracker.cpp marks FighterFrame::actionable on frame 1 of an attack, grab,
     // or special entered from an actionable status so Frame Advantage and Act
     // Oo* detect frame-1 choices. For visual cell classification, those moves
     // are only actionable during their actual end-of-frame IASA window (outside
     // hitlag/hitstun), so frame 1 classifies as Startup instead of Empty.
-    inline bool sf6CellActionable(int status, bool airborne, u32 groups, u8 cancel, s16 hitlag, s16 hitstun,
+    inline bool frameStripCellActionable(int status, bool airborne, u32 groups, u8 cancel, s16 hitlag, s16 hitstun,
                                   bool intraActionable)
     {
         bool move = (status >= game::kStatusAttack && status <= game::kStatusAttackAirFirst)
@@ -305,7 +305,7 @@ namespace extra {
         return (groups & actionGroups) != 0 || cancel != 0;
     }
 
-    inline void sf6PushDualFrame(Sf6StripState& s, s32 frame, int st0, bool act0, bool hit0, bool stun0,
+    inline void frameStripPushDualFrame(FrameStripState& s, s32 frame, int st0, bool act0, bool hit0, bool stun0,
                                  int st1, bool act1, bool hit1, bool stun1,
                                  bool grab0 = false, bool xlu0 = false, bool ledgeEv0 = false,
                                  bool grab1 = false, bool xlu1 = false, bool ledgeEv1 = false,
@@ -331,18 +331,18 @@ namespace extra {
         bool ca0 = cellAct0 < 0 ? act0 : (cellAct0 != 0);
         bool ca1 = cellAct1 < 0 ? act1 : (cellAct1 != 0);
 
-        sf6UpdateLedgeTrack(s.fromLedge[0], st0, ca0, ledgeEv0);
-        sf6UpdateLedgeTrack(s.fromLedge[1], st1, ca1, ledgeEv1);
+        frameStripUpdateLedgeTrack(s.fromLedge[0], st0, ca0, ledgeEv0);
+        frameStripUpdateLedgeTrack(s.fromLedge[1], st1, ca1, ledgeEv1);
 
-        u8 c0 = sf6ClassifyCell(st0, ca0, hit0, stun0, s.sawActive[0] != 0, grab0, xlu0, s.fromLedge[0] != 0);
-        u8 c1 = sf6ClassifyCell(st1, ca1, hit1, stun1, s.sawActive[1] != 0, grab1, xlu1, s.fromLedge[1] != 0);
-        u8 k0 = sf6CellKind(c0);
-        u8 k1 = sf6CellKind(c1);
-        if (k0 == kSf6Active || k0 == kSf6Grab)
+        u8 c0 = frameStripClassifyCell(st0, ca0, hit0, stun0, s.sawActive[0] != 0, grab0, xlu0, s.fromLedge[0] != 0);
+        u8 c1 = frameStripClassifyCell(st1, ca1, hit1, stun1, s.sawActive[1] != 0, grab1, xlu1, s.fromLedge[1] != 0);
+        u8 k0 = frameStripCellKind(c0);
+        u8 k1 = frameStripCellKind(c1);
+        if (k0 == kFmCellActive || k0 == kFmCellGrab)
         {
             s.sawActive[0] = 1;
         }
-        if (k1 == kSf6Active || k1 == kSf6Grab)
+        if (k1 == kFmCellActive || k1 == kFmCellGrab)
         {
             s.sawActive[1] = 1;
         }
@@ -391,9 +391,9 @@ namespace extra {
                     {
                         s.advantage = static_cast<s16>(diff);
                         s.hasAdvantage = 1;
-                        if (c0 == kSf6Empty)
+                        if (c0 == kFmCellEmpty)
                         {
-                            c0 = kSf6Gap;
+                            c0 = kFmCellGap;
                         }
                     }
                     else
@@ -408,9 +408,9 @@ namespace extra {
                     {
                         s.advantage = static_cast<s16>(diff);
                         s.hasAdvantage = 1;
-                        if (c1 == kSf6Empty)
+                        if (c1 == kFmCellEmpty)
                         {
-                            c1 = kSf6Gap;
+                            c1 = kFmCellGap;
                         }
                     }
                     else
@@ -423,8 +423,8 @@ namespace extra {
 
         s.cells[0][s.head] = c0;
         s.cells[1][s.head] = c1;
-        s.head = static_cast<u8>((s.head + 1) & (kSf6MaxCells - 1));
-        if (s.filled < kSf6MaxCells)
+        s.head = static_cast<u8>((s.head + 1) & (kFmMaxCells - 1));
+        if (s.filled < kFmMaxCells)
         {
             s.filled++;
         }
@@ -449,7 +449,7 @@ namespace extra {
         return kPal[stateClass < kStateClassCount ? stateClass : 0];
     }
 
-    inline void actionLogResetState(ActionLogState& st)
+    inline void frameMeterLogReset(FrameMeterLogState& st)
     {
         memset(&st, 0, sizeof(st));
         st.lastFrame = -1;
@@ -458,7 +458,7 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-    inline void actionLogCopyLabel(char out[kActionLogLabelSize], const char* src, int maxLen = kActionLogLabelSize - 1)
+    inline void frameMeterCopyLabel(char out[kFrameMeterLabelSize], const char* src, int maxLen = kFrameMeterLabelSize - 1)
     {
         if (src == NULL || src[0] == '\0')
         {
@@ -475,7 +475,7 @@ namespace extra {
     }
 
     // Classifies a Brawl/P+ fighter status into one of 5 visual pill classes.
-    inline u8 actionLogClassify(int status, bool airborne)
+    inline u8 frameMeterClassify(int status, bool airborne)
     {
         if ((status >= game::kStatusGuardOn && status <= game::kStatusEscapeAir)
             || (status >= 0x60 && status <= 0x64))
@@ -502,8 +502,8 @@ namespace extra {
     }
 
     // Produces a crisp <= 7-char label for CRT readability from status + subaction name.
-    static inline void actionLogShortLabel(int status, const char* statusName, const char* motionName,
-                                           char out[kActionLogLabelSize])
+    static inline void frameMeterShortLabel(int status, const char* statusName, const char* motionName,
+                                           char out[kFrameMeterLabelSize])
     {
         if (status == game::kStatusAttackAirFirst)
         {
@@ -516,18 +516,18 @@ namespace extra {
                 {
                     if (c == kKeys[i])
                     {
-                        actionLogCopyLabel(out, kAir[i]);
+                        frameMeterCopyLabel(out, kAir[i]);
                         return;
                     }
                 }
             }
-            actionLogCopyLabel(out, "AirAtk");
+            frameMeterCopyLabel(out, "AirAtk");
             return;
         }
         if (status >= game::kStatusSpecialN && status <= 0x115)
         {
             static const char kSpec[4][7] = {"Neut-B", "Side-B", "Up-B", "Down-B"};
-            actionLogCopyLabel(out, kSpec[status - game::kStatusSpecialN]);
+            frameMeterCopyLabel(out, kSpec[status - game::kStatusSpecialN]);
             return;
         }
         if (status >= 0 && status <= 0x7B)
@@ -556,7 +556,7 @@ namespace extra {
             {
                 if (status >= kMap[i].lo && status <= kMap[i].hi)
                 {
-                    actionLogCopyLabel(out, kMap[i].name);
+                    frameMeterCopyLabel(out, kMap[i].name);
                     return;
                 }
             }
@@ -564,22 +564,22 @@ namespace extra {
         const char* fallback = (motionName != NULL && motionName[0] != '\0') ? motionName : statusName;
         if (fallback != NULL && fallback[0] != '\0')
         {
-            actionLogCopyLabel(out, fallback, 7);
+            frameMeterCopyLabel(out, fallback, 7);
             return;
         }
-        snprintf(out, kActionLogLabelSize, "0x%02X", status & 0xFFFF);
+        snprintf(out, kFrameMeterLabelSize, "0x%02X", status & 0xFFFF);
     }
 
-    inline const ActionLogEntry* actionLogAt(const ActionLogState& st, int idx)
+    inline const FrameMeterLogEntry* frameMeterLogAt(const FrameMeterLogState& st, int idx)
     {
         if (idx < 0 || idx >= static_cast<int>(st.count))
         {
             return NULL;
         }
-        return &st.entries[(static_cast<int>(st.head) + idx) & (kActionLogCap - 1)];
+        return &st.entries[(static_cast<int>(st.head) + idx) & (kFrameMeterLogCap - 1)];
     }
 
-    inline void actionLogPushFrame(ActionLogState& st, s32 frame, int status, int motionKind, bool airborne,
+    inline void frameMeterLogPushFrame(FrameMeterLogState& st, s32 frame, int status, int motionKind, bool airborne,
                                    const char* statusName, const char* motionName)
     {
         if (frame <= st.lastFrame)
@@ -588,17 +588,17 @@ namespace extra {
         }
         st.lastFrame = frame;
 
-        char label[kActionLogLabelSize];
-        actionLogShortLabel(status, statusName, motionName, label);
-        u8 cls = actionLogClassify(status, airborne);
+        char label[kFrameMeterLabelSize];
+        frameMeterShortLabel(status, statusName, motionName, label);
+        u8 cls = frameMeterClassify(status, airborne);
 
         if (st.count > 0)
         {
-            ActionLogEntry& cur = st.entries[(static_cast<int>(st.head) + static_cast<int>(st.count) - 1)
-                                             & (kActionLogCap - 1)];
+            FrameMeterLogEntry& cur = st.entries[(static_cast<int>(st.head) + static_cast<int>(st.count) - 1)
+                                             & (kFrameMeterLogCap - 1)];
             if (cur.status == static_cast<s16>(status) && strcmp(cur.label, label) == 0)
             {
-                if (cur.frames < kActionLogMaxFrames)
+                if (cur.frames < kFrameMeterMaxFrames)
                 {
                     cur.frames++;
                 }
@@ -607,18 +607,18 @@ namespace extra {
         }
 
         int slot;
-        if (st.count < kActionLogCap)
+        if (st.count < kFrameMeterLogCap)
         {
-            slot = (static_cast<int>(st.head) + static_cast<int>(st.count)) & (kActionLogCap - 1);
+            slot = (static_cast<int>(st.head) + static_cast<int>(st.count)) & (kFrameMeterLogCap - 1);
             st.count++;
         }
         else
         {
             slot = static_cast<int>(st.head);
-            st.head = static_cast<u8>((st.head + 1) & (kActionLogCap - 1));
+            st.head = static_cast<u8>((st.head + 1) & (kFrameMeterLogCap - 1));
         }
 
-        ActionLogEntry& dst = st.entries[slot];
+        FrameMeterLogEntry& dst = st.entries[slot];
         dst.status = static_cast<s16>(status);
         dst.motionKind = static_cast<s16>(motionKind);
         dst.frames = 1;
@@ -628,7 +628,7 @@ namespace extra {
         st.totalTransitions++;
     }
 
-    inline void actionLogFormatPill(const ActionLogEntry& e, char* out, u32 size)
+    inline void frameMeterFormatPill(const FrameMeterLogEntry& e, char* out, u32 size)
     {
         snprintf(out, size, "%s %uf", e.label, static_cast<unsigned>(e.frames));
     }
@@ -646,7 +646,7 @@ namespace extra {
         u8 total;     // total animation frames (clamped 0..255)
         s16 status;
         s16 motionKind;
-        char label[kActionLogLabelSize];
+        char label[kFrameMeterLabelSize];
     };
 
     inline bool moveCardInterestingStatus(int status)
@@ -733,7 +733,7 @@ namespace extra {
         card.total = total;
         card.status = static_cast<s16>(status);
         card.motionKind = static_cast<s16>(motionKind);
-        actionLogShortLabel(status, NULL, motionName, card.label);
+        frameMeterShortLabel(status, NULL, motionName, card.label);
         return true;
     }
 

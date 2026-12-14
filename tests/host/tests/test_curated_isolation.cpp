@@ -65,7 +65,7 @@ namespace {
         s.display.inputViewer = display::kWhoBoth;
         s.display.hitboxes = display::kWhoBoth;
         s.display.models = display::kWhoBoth;
-        s.general.actionLog = main::kActionLogP1;
+        s.general.frameMeter = main::kFrameMeterOn;
 
         // Tier-1 Global Personal Prefs.
         s.osd.menuAccent = main::kMenuAccentViolet;
@@ -148,7 +148,7 @@ TEST(curated_isolation, sd_projection_blocks_mode_clobber_but_persists_global_pr
     live.display.inputViewer = display::kWhoHuman; // Was kWhoBoth in Home Lab
     live.display.hitboxes = display::kWhoNone;     // Was kWhoBoth in Home Lab
     live.display.models = display::kWhoCpu;        // Toggled P1 model off in solo mode
-    live.general.actionLog = main::kActionLogOff;
+    live.general.frameMeter = main::kFrameMeterOff;
     live.stageOptions.hazards = 1;
     live.general.gameSpeed = 4;
 
@@ -166,7 +166,7 @@ TEST(curated_isolation, sd_projection_blocks_mode_clobber_but_persists_global_pr
     CHECK_EQ(display::kWhoBoth, static_cast<int>(projected.display.inputViewer));
     CHECK_EQ(display::kWhoBoth, static_cast<int>(projected.display.hitboxes));
     CHECK_EQ(display::kWhoBoth, static_cast<int>(projected.display.models));
-    CHECK_EQ(main::kActionLogP1, static_cast<int>(projected.general.actionLog));
+    CHECK_EQ(main::kFrameMeterOn, static_cast<int>(projected.general.frameMeter));
     CHECK_EQ(2, static_cast<int>(projected.stageOptions.hazards));
     CHECK_EQ(3, static_cast<int>(projected.general.gameSpeed));
     CHECK_EQ(1, static_cast<int>(projected.fighterMechanics.peachFloat));
@@ -241,7 +241,7 @@ TEST(curated_isolation, runtime_bridge_sd_round_trip_blocks_clobber_and_persists
     live.display.inputViewer = display::kWhoHuman;
     live.display.hitboxes = display::kWhoNone;
     live.display.models = display::kWhoCpu;
-    live.general.actionLog = main::kActionLogOff;
+    live.general.frameMeter = main::kFrameMeterOff;
     live.stageOptions.hazards = 1;
     live.general.gameSpeed = 4;
     storage::settingsMenuClosed();
@@ -268,7 +268,7 @@ TEST(curated_isolation, runtime_bridge_sd_round_trip_blocks_clobber_and_persists
     const main::Settings& reloaded = main::settings();
     CHECK_EQ(display::kWhoBoth, static_cast<int>(reloaded.display.inputViewer));
     CHECK_EQ(display::kWhoNone, static_cast<int>(reloaded.display.hitboxes));
-    CHECK_EQ(main::kActionLogP1, static_cast<int>(reloaded.general.actionLog));
+    CHECK_EQ(main::kFrameMeterOn, static_cast<int>(reloaded.general.frameMeter));
     CHECK_EQ(main::kStageHazardDefault, static_cast<int>(reloaded.stageOptions.hazards));
     CHECK_EQ(0, static_cast<int>(reloaded.fighterMechanics.peachFloat));
     CHECK_EQ(main::kTurnipDefault, static_cast<int>(reloaded.characterRng.peachTurnip));
@@ -367,7 +367,7 @@ TEST(curated_isolation, three_layer_whitelist_and_layer2_clean_entry)
     live.display.stageModel = 0;
     live.display.effects = 0;
     live.display.hud = 0;
-    live.general.actionLog = main::kActionLogP1;
+    live.general.frameMeter = main::kFrameMeterOn;
     live.general.comboCounter = 1;
     live.general.ledgeHud = 1;
     live.comboTrainer.enabledMeters = main::kMeterAll;
@@ -387,7 +387,7 @@ TEST(curated_isolation, three_layer_whitelist_and_layer2_clean_entry)
     CHECK_EQ(1, static_cast<int>(live.display.stageModel));
     CHECK_EQ(1, static_cast<int>(live.display.effects));
     CHECK_EQ(static_cast<int>(main::kMatchHudOn), static_cast<int>(live.display.hud));
-    CHECK_EQ(0, static_cast<int>(live.general.actionLog));
+    CHECK_EQ(0, static_cast<int>(live.general.frameMeter));
     CHECK_EQ(0, static_cast<int>(live.general.comboCounter));
     CHECK_EQ(0, static_cast<int>(live.general.ledgeHud));
     CHECK_EQ(0, static_cast<int>(live.comboTrainer.enabledMeters));
@@ -406,7 +406,7 @@ TEST(curated_isolation, three_layer_whitelist_and_layer2_clean_entry)
 
     // In-session Layer-2 edits survive dynamic allow tightening (Infinite -> Timed), while speed/FA drop.
     live.display.hitboxes = display::kWhoHuman;
-    live.general.actionLog = main::kActionLogP1;
+    live.general.frameMeter = main::kFrameMeterOn;
     live.stageOptions.hazards = 2;
     live.general.gameSpeed = 4;
     live.general.frameAdvance = 1;
@@ -414,7 +414,7 @@ TEST(curated_isolation, three_layer_whitelist_and_layer2_clean_entry)
     CHECK_EQ(0, static_cast<int>(live.general.gameSpeed));
     CHECK_EQ(0, static_cast<int>(live.general.frameAdvance));
     CHECK_EQ(display::kWhoHuman, static_cast<int>(live.display.hitboxes));
-    CHECK_EQ(main::kActionLogP1, static_cast<int>(live.general.actionLog));
+    CHECK_EQ(main::kFrameMeterOn, static_cast<int>(live.general.frameMeter));
     CHECK_EQ(2, static_cast<int>(live.stageOptions.hazards));
 
     // Edit Layer-1 prefs inside mode: L-Cancel ON, D-Pad Up Taunt, P1 Overlay IASA Cyan, P1 Input Viewer OFF.

@@ -98,7 +98,7 @@ namespace ui {
             return kSoloModels;
         }
         if (off == static_cast<u16>(offsetof(main::Settings, display.psaInspector))
-            || off == static_cast<u16>(offsetof(main::Settings, general.actionLog)))
+            || off == static_cast<u16>(offsetof(main::Settings, general.frameMeter)))
         {
             return kSoloP1Target;
         }

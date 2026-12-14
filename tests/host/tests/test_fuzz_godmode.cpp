@@ -10,7 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "extra/action_log_core.h"
+#include "extra/frame_meter_core.h"
 #include "extra/adaptive_cpu_core.h"
 #include "extra/attack_editor_core.h"
 #include "extra/reaction_techchase_core.h"

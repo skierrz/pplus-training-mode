@@ -852,7 +852,7 @@ namespace extra {
             cpu::optionsPrepareSwap(cpuChanged, cpuChanged ? fighterSwapCounterFtKind(newCpuKind) : -1);
             lab::prepareSwap();
             extraFrameSnapshotReset();
-            actionLogReset();
+            frameMeterReset();
             diReset();
             comboTrainerReset();
             coreDrillEnginesSavestateReset();

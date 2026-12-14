@@ -149,7 +149,7 @@ TEST(prop_ui, multi_hud_exhaustive_safe_area_and_non_overlap)
         {
             for (int timer = 0; timer < 2; timer++)
             {
-                ui::layout::Box al = ui::layout::actionLogBox(wide != 0, players, timer != 0);
+                ui::layout::Box al = ui::layout::frameMeterBox(wide != 0, players, timer != 0);
                 CHECK(inSafeArea(al));
                 if (timer != 0)
                 {

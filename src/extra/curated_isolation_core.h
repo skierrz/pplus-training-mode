@@ -70,7 +70,7 @@ namespace extra {
         live.display.psaInspector = 0;
         live.display.diVectorMode = 0;
         live.display.inputViewer &= static_cast<u8>(display::kWhoHuman);
-        live.general.actionLog = main::kActionLogOff;
+        live.general.frameMeter = main::kFrameMeterOff;
         live.general.ledgeHud = 0;
         live.general.comboCounter = 0;
         live.general.diDisplay = 0;
