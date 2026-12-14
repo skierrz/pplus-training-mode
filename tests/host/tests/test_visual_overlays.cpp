@@ -1730,4 +1730,58 @@ TEST(input_timing_bar, wavedash_hold_snapshot_survives_next_jump_and_cleans_phas
     tbStepSlot(st, in);
     CHECK_EQ(0u, static_cast<unsigned>(st.lcLandingListen));
 }
+
+TEST(display_viz, collision_3d_huds_route_through_colorblind_mode)
+{
+    // Standard Off mode preserves exact locked colors.
+    CHECK_EQ(static_cast<u32>(kHitboxColorNormal), hitboxPropertyColor(kHitPropNormal, main::kColorblindOff));
+    CHECK_EQ(static_cast<u32>(kHitboxColorGrab), hitboxPropertyColor(kHitPropGrab, main::kColorblindOff));
+    CHECK_EQ(static_cast<u32>(kGrabVizGrabColor), grabVizColor(kGrabVizGrab, main::kColorblindOff));
+    CHECK_EQ(static_cast<u32>(kGrabVizSearchColor), grabVizColor(kGrabVizSearch, main::kColorblindOff));
+    CHECK_EQ(static_cast<u32>(kGrabVizItemBubbleColor), grabVizColor(kGrabVizItem, main::kColorblindOff));
+    CHECK_EQ(static_cast<u32>(kGrabVizItemLineColor), grabVizItemLineColor(main::kColorblindOff));
+    CHECK_EQ(0xFACC15E0u, heatmapBoundsColor(main::kColorblindOff));
+
+    // All three CVD modes remap Hitbox Colors, Launch Arrows, Heatmap, and Grab Visualizer.
+    for (u8 m = main::kColorblindDeuteran; m < main::kColorblindCount; m++)
+    {
+        // Hitbox properties remain mutually distinct across key combat signals.
+        u32 cNorm = hitboxPropertyColor(kHitPropNormal, m);
+        u32 cSweet = hitboxPropertyColor(kHitPropSweetspot, m);
+        u32 cSour = hitboxPropertyColor(kHitPropSourspot, m);
+        u32 cGrab = hitboxPropertyColor(kHitPropGrab, m);
+        CHECK(cNorm != static_cast<u32>(kHitboxColorNormal));
+        CHECK(cGrab != static_cast<u32>(kHitboxColorGrab));
+        CHECK(cNorm != cSweet && cNorm != cSour && cNorm != cGrab && cSweet != cGrab);
+
+        // Priority IDs 0..3 stay distinct and remap away from standard red/lime.
+        u32 p0 = hitboxPriorityColor(0, m);
+        u32 p1 = hitboxPriorityColor(1, m);
+        u32 p2 = hitboxPriorityColor(2, m);
+        u32 p3 = hitboxPriorityColor(3, m);
+        CHECK(p0 != p1 && p1 != p2 && p2 != p3 && p0 != p2);
+
+        // Launch-Angle Arrows remap Sakurai/Meteor/Autolink cleanly.
+        HitboxArrowSpec aSak = computeHitboxLaunchArrow(361, 1.0f, 0.0f, 0.0f, 4.0f, m);
+        HitboxArrowSpec aMet = computeHitboxLaunchArrow(270, 1.0f, 0.0f, 0.0f, 4.0f, m);
+        HitboxArrowSpec aAuto = computeHitboxLaunchArrow(365, 1.0f, 0.0f, 0.0f, 4.0f, m);
+        CHECK(aSak.color != aMet.color && aSak.color != aAuto.color && aMet.color != aAuto.color);
+
+        // Hitbox Heatmap transitions smoothly across CVD-safe hot->cool ramp and remaps bounds.
+        u32 hmNew = heatmapColor(0, 5, 0x99u, m);
+        u32 hmMid = heatmapColor(10, 5, 0x99u, m);
+        u32 hmOld = heatmapColor(20, 5, 0x99u, m);
+        CHECK(hmNew != heatmapColor(0, 5, 0x99u, main::kColorblindOff));
+        CHECK(hmNew != hmMid && hmMid != hmOld && hmNew != hmOld);
+        CHECK_EQ(0x99u, hmNew & 0xFFu);
+        CHECK(heatmapBoundsColor(m) != heatmapBoundsColor(main::kColorblindOff));
+
+        // Grab Visualizer keeps Grab, Search, and Item bubbles + rect lines distinct.
+        u32 gGrab = grabVizColor(kGrabVizGrab, m);
+        u32 gSearch = grabVizColor(kGrabVizSearch, m);
+        u32 gItem = grabVizColor(kGrabVizItem, m);
+        CHECK(gGrab != gSearch && gGrab != gItem && gSearch != gItem);
+        CHECK_EQ(gItem & 0xFFFFFF00u, grabVizItemLineColor(m) & 0xFFFFFF00u);
+    }
+}
 } // namespace tmeter_unit

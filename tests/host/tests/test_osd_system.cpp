@@ -1390,4 +1390,42 @@ TEST(drill_osds, rolling_mode_coalesces_galint_hang_and_shield_adv_actual)
     CHECK(!osd::rollingShouldCoalesce(osd::kIdSdi, 25, "1/2 Shifts", "SDI\n1/2 Shifts"));
     CHECK(!osd::rollingShouldCoalesce(osd::kIdLCancel, 5, "Missed", "L-Cancel\nFrame 3/7"));
 }
+
+TEST(osd_place, top_43_and_help_sidebar_4p_stack_never_clip_off_screen)
+{
+    // 4:3 TopLeft/TopRight cap horizontal slots to 4 (all inside [32..608]); 16:9 fits all 6.
+    CHECK_EQ(4, osd::maxVisibleSlots(osd::kPositionTopLeft, 1.0f, 6));
+    CHECK_EQ(4, osd::maxVisibleSlots(osd::kPositionTopRight, 1.0f, 6));
+    CHECK_EQ(6, osd::maxVisibleSlots(osd::kPositionTopLeft, 0.75f, 6));
+    CHECK_EQ(6, osd::maxVisibleSlots(osd::kPositionTopRight, 0.75f, 6));
+
+    const float xs[2] = {1.0f, 0.75f};
+    const float halfH = osd::kBoxHeight * 0.5f;
+    for (int k = 0; k < 2; k++)
+    {
+        float halfW = osd::kBoxWidth * osd::widthScale(xs[k]) * 0.5f;
+        int slots = osd::maxVisibleSlots(osd::kPositionTopLeft, xs[k], 6);
+        for (int pos = osd::kPositionTopLeft; pos <= osd::kPositionTopRight; pos++)
+        {
+            // Help: ON sidebar pushes topY = 324; 4P stack must clamp strictly inside [24..456].
+            for (int p = 0; p < 4; p++)
+            {
+                osd::StackPlace t = osd::stackPlace(pos, p, xs[k], 0.0f, 324.0f, 4);
+                CHECK(t.y - halfH >= ui::layout::kSafeMarginY - 0.01f);
+                CHECK(t.y + halfH <= 480.0f - ui::layout::kSafeMarginY + 0.01f);
+                if (p > 0)
+                {
+                    osd::StackPlace prev = osd::stackPlace(pos, p - 1, xs[k], 0.0f, 324.0f, 4);
+                    CHECK(t.y - prev.y >= osd::kBoxHeight);
+                }
+                for (int s = 0; s < slots; s++)
+                {
+                    float cx = t.x + s * t.dx;
+                    CHECK(cx - halfW >= ui::layout::kSafeMarginX - 0.01f);
+                    CHECK(cx + halfW <= 640.0f - ui::layout::kSafeMarginX + 0.01f);
+                }
+            }
+        }
+    }
+}
 } // namespace drill_osds_unit

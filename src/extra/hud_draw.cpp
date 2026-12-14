@@ -16,6 +16,7 @@
 #include "main/display/display.h"
 #include "main/display/input_display.h"
 #include "main/game/match.h"
+#include "main/game/tracker.h"
 #include "main/gfx/text.h"
 #include "main/settings.h"
 #include "main/ui/match_hud.h"
@@ -308,21 +309,6 @@ namespace extra {
         }
     }
 
-    static float viewerColumnBottomFor(int vSlots, const ui::layout::Box& band, bool wide, bool sidebar)
-    {
-        float bottom = sidebar ? ui::layout::trainingSidebarRoom(wide).y1 : 0.0f;
-        float sbLeft = sidebar ? ui::layout::trainingSidebarRoom(wide).x0 : 0.0f;
-        for (int s = 0; s < vSlots; s++)
-        {
-            ui::layout::Box vb = ui::layout::inputViewerCardBox(s, band, wide, sidebar);
-            if ((!sidebar || vb.x1 > sbLeft) && vb.y1 > bottom)
-            {
-                bottom = vb.y1;
-            }
-        }
-        return bottom;
-    }
-
     static int hudInfoRowCount(const main::InfoSettings& info)
     {
         int n = 0;
@@ -346,6 +332,45 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
+    bool hudTopCenterBar43Active()
+    {
+        const main::Settings& s = main::settings();
+        if (s.osd.timingBar != main::kTimingBarOff || s.general.ledgeHud != 0)
+        {
+            return true;
+        }
+        if (s.general.frameMeter != main::kFrameMeterOff)
+        {
+            for (int i = 0; i < game::kMaxTracked; i++)
+            {
+                const game::Tracked* t = game::tracked(i);
+                if (t != NULL && t->used && !t->partner && t->playerNo >= 2)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    float hudInfoTop(float width, bool wide)
+    {
+        using namespace ui::layout;
+        const main::Settings& s = main::settings();
+        float top = infoTop(topBand(), width, wide);
+        bool counter = game::trainingGameMode() && s.display.hud != main::kMatchHudOff
+                       && (ui::matchHudCounterShown() || ui::matchHudComboCounterShown());
+        if (counter && overlapsNativeComboCounter(kInfoLeft, kInfoLeft + width, wide) && 77.0f + kStepGap > top)
+        {
+            top = 77.0f + kStepGap;
+        }
+        if (!wide && hudTopCenterBar43Active() && top < 122.0f)
+        {
+            top = 122.0f;
+        }
+        return top;
+    }
+
     float hudInfoStackBottom(bool wide)
     {
         using namespace ui::layout;
@@ -356,33 +381,29 @@ namespace extra {
         {
             return 0.0f;
         }
-        float wH = hr > 0 ? infoWidth(s.info[0].size, wide) : 0.0f;
-        float wC = cr > 0 ? infoWidth(s.info[1].size, wide) : 0.0f;
-        float w = wH > wC ? wH : wC;
-        bool counter = game::trainingGameMode() && s.display.hud != main::kMatchHudOff
-                       && (ui::matchHudCounterShown() || ui::matchHudComboCounterShown());
-        Box band = topBand();
-        float top = infoTop(band, w, wide);
-        if (counter && overlapsNativeComboCounter(kInfoLeft, kInfoLeft + w, wide) && 77.0f + kStepGap > top)
+        float w = infoWidth(main::kInfoMedium, wide);
+        if (s.display.psaInspector != main::kPsaOff)
         {
-            top = 77.0f + kStepGap;
+            float psaW = kPsaWidth * xsOf(wide);
+            if (psaW > w)
+            {
+                w = psaW;
+            }
         }
-        float bot = hr > 0 ? top + infoHeight(hr, s.info[0].size) : top;
+        float top = hudInfoTop(w, wide);
+        float bot = hr > 0 ? top + infoHeight(hr, main::kInfoMedium) : top;
         if (cr > 0)
         {
-            bot = infoCpuTop(top, bot) + infoHeight(cr, s.info[1].size);
+            bot = infoCpuTop(top, bot) + infoHeight(cr, main::kInfoMedium);
         }
         return bot;
     }
 
     float hudViewerColumnBottom(bool wide)
     {
-        if (!game::trainingGameMode())
-        {
-            return 0.0f;
-        }
         int vSlots = ui::layout::inputViewerSlotCount(effectiveViewerWho());
-        return viewerColumnBottomFor(vSlots, ui::layout::topBand(), wide, hudTrainingSidebarShown());
+        return ui::layout::rightColumnBottom(ui::layout::topBand(), vSlots, false, false, wide, false, 0,
+                                             hudTrainingSidebarShown());
     }
 
     ui::layout::Box hudRightCardBox(int kind, bool wide, int viewerSlotsOverride, int hasCompOverride)
@@ -396,12 +417,15 @@ namespace extra {
         {
             float infoBot = hudInfoStackBottom(wide);
             Box b = psaInspectorBox(band, vSlots, false, wide, infoBot);
-            if (infoBot <= 0.0f && (sidebar || ui::matchHudComboCounterShown())
-                && overlapsNativeComboCounter(b.x0, b.x1, wide) && 77.0f + kStepGap > b.y0)
+            if (infoBot <= 0.0f)
             {
-                float h = b.y1 - b.y0;
-                b.y0 = 77.0f + kStepGap;
-                b.y1 = b.y0 + h;
+                float minY = hudInfoTop(b.x1 - b.x0, wide);
+                if (minY > b.y0)
+                {
+                    float h = b.y1 - b.y0;
+                    b.y0 = minY;
+                    b.y1 = minY + h;
+                }
             }
             return b;
         }
@@ -430,6 +454,10 @@ namespace extra {
         if (!isTopRight)
         {
             sideBot = hudInfoStackBottom(wide);
+            if (!wide && hudTopCenterBar43Active() && sideBot < 122.0f - kStepGap)
+            {
+                sideBot = 122.0f - kStepGap;
+            }
             if (ui::matchHudComboCounterShown() && sideBot < 77.0f)
             {
                 sideBot = 77.0f;
@@ -447,7 +475,7 @@ namespace extra {
         {
             bool training = game::trainingGameMode();
             bool cpuStandby = drillPracticeCpuInStandby();
-            int vSlots = training ? inputViewerSlotCount(effectiveViewerWho()) : 0;
+            int vSlots = inputViewerSlotCount(effectiveViewerWho());
             bool hasAdaptive = training && !cpuStandby && s.cpu.options.control == cpu::kControlLab
                                && s.cpu.options.adaptiveMode != cpu::kAdaptiveOff;
             int plateRows = 0;

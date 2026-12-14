@@ -3,6 +3,8 @@
 #include <string.h>
 #include <types.h>
 
+#include "main/ui/state_colors.h"
+
 // Pure logic, colors, filtering, and geometry validation for the Grab, Tether
 // Search, and Item-Pickup Visualizer (zero Brawl headers, zero heap).
 namespace tm {
@@ -42,19 +44,38 @@ namespace extra {
         return (who & (cpu ? kGrabVizWhoCpu : kGrabVizWhoHuman)) != 0;
     }
 
-    inline u32 grabVizColor(u8 kind)
+    static const u32 kGrabVizOffColors[kGrabVizKindCount] = {
+        kGrabVizGrabColor, kGrabVizSearchColor, kGrabVizItemBubbleColor
+    };
+    static const u8 kGrabVizCbMap[kGrabVizKindCount] = {
+        ui::kStateColorGrab,
+        0x10u | ui::kGradeOkay,
+        0x10u | ui::kGradeGood
+    };
+
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    inline u32 grabVizColor(u8 kind, u8 cbMode = main::kColorblindOff)
     {
-        switch (kind)
+        u8 k = kind < kGrabVizKindCount ? kind : static_cast<u8>(kGrabVizGrab);
+        u8 m = ui::clampColorblindMode(cbMode);
+        if (m != main::kColorblindOff)
         {
-        case kGrabVizGrab:
-            return kGrabVizGrabColor;
-        case kGrabVizSearch:
-            return kGrabVizSearchColor;
-        case kGrabVizItem:
-            return kGrabVizItemBubbleColor;
-        default:
-            return kGrabVizGrabColor;
+            u8 tag = kGrabVizCbMap[k];
+            u32 c = (tag & 0x10u) ? ui::gradeColor(static_cast<int>(tag & 0xFu), m)
+                                  : ui::stateColor(static_cast<int>(tag & 0xFu), m);
+            return (c & 0xFFFFFF00u) | 0xB8u;
         }
+        return kGrabVizOffColors[k];
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
+    inline u32 grabVizItemLineColor(u8 cbMode = main::kColorblindOff)
+    {
+        return (grabVizColor(kGrabVizItem, cbMode) & 0xFFFFFF00u) | 0xE0u;
     }
 
     // Half-intensity secondary color for kBubble shading (matches P+ 0x80576768).

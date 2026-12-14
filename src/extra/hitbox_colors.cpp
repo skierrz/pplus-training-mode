@@ -113,9 +113,9 @@ namespace extra {
             endWorld3dPass(camMgr, true);
         }
 
-        void emitLaunchArrows(HitboxArrowsNet* buf, int candCount, float lrSign)
+        void emitLaunchArrows(HitboxArrowsNet* buf, int candCount, float lrSign, u8 cbMode)
         {
-            int arrowCount = selectDedupedHitboxArrows(buf->cands, candCount, lrSign, buf->arrows, 8);
+            int arrowCount = selectDedupedHitboxArrows(buf->cands, candCount, lrSign, buf->arrows, 8, cbMode);
             if (arrowCount > 0)
             {
                 drawLaunchArrows3d(buf->arrows, arrowCount);
@@ -209,6 +209,7 @@ namespace extra {
 
         bool drewBubble = false;
         bool isProp = wantBubbles && !hitboxColorIsPriority(mode);
+        const u8 cbMode = ui::activeColorblindMode();
         float lrSign = (game::isRam(m->m_postureModule) && m->m_postureModule->getLr() < 0.0f) ? -1.0f : 1.0f;
         int candCount = 0;
 #if TM_TEST_TELEMETRY
@@ -244,7 +245,7 @@ namespace extra {
                 u32 color = 0u;
                 if (wantBubbles)
                 {
-                    color = hitboxColorForMode(mode, id, props, minP, maxP);
+                    color = hitboxColorForMode(mode, id, props, minP, maxP, cbMode);
                     ok = emitColoredShape(cur.coll, cur.groups, id, game::wordAt(part, kPartGroup), color, viewMtx,
                                           drewBubble, &shape);
                 }
@@ -291,9 +292,10 @@ namespace extra {
             && collOpenModule(m->m_collisionCatchModule, kCollModCatch, cur))
         {
             int id = 0;
+            u32 grabCol = hitboxPropertyColor(kHitPropGrab, cbMode);
             while (collNextActivePart(cur, id) != NULL)
             {
-                if (emitColoredShape(cur.coll, cur.groups, id, 0, kHitboxColorGrab, viewMtx, drewBubble))
+                if (emitColoredShape(cur.coll, cur.groups, id, 0, grabCol, viewMtx, drewBubble))
                 {
 #if TM_TEST_TELEMETRY
                     s_debug.lastGrabParts++;
@@ -310,7 +312,7 @@ namespace extra {
         }
         if (s_arrows != NULL && candCount > 0)
         {
-            emitLaunchArrows(s_arrows, candCount, lrSign);
+            emitLaunchArrows(s_arrows, candCount, lrSign, cbMode);
         }
         return wantBubbles;
     }

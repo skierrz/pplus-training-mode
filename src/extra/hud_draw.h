@@ -72,6 +72,8 @@ namespace extra {
     void drawShadowCapCenterAlpha(float cx, float capY, const char* text, gfx::Rgba color, float cap, float maxW,
                                   float alpha);
     bool hudTrainingSidebarShown();
+    bool hudTopCenterBar43Active();
+    float hudInfoTop(float width, bool wide);
 
     // Draws crisp 4-way dark-outlined floating HUD text (zero muddy diagonal double-shadow).
     void drawOutlinedText(float x, float y, const char* text, gfx::Rgba color, float sx, float sy,

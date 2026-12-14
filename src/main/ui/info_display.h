@@ -53,6 +53,7 @@ namespace ui {
         kInfoPresetLedge,
         kInfoPresetDamage,
         kInfoPresetDebug, // ProjectPunch's fighter-state text
+        kInfoPresetCustom,
         kInfoPresetCount
     };
 

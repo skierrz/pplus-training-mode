@@ -39,10 +39,12 @@
 #include "main/settings.h"
 #include "main/storage/notice.h"
 #include "main/ui/hud_layout.h"
+#include "main/ui/info_display.h"
 #include "main/ui/ledgedash_hud.h"
 #include "main/ui/match_hud.h"
 #include "main/ui/menu.h"
 #include "main/ui/osd_place.h"
+#include "main/ui/pages/pages.h"
 #include "main/ui/style.h"
 #include "main/ui/watermark.h"
 
@@ -1598,4 +1600,53 @@ TEST(hud_layout, drill_ledgedash_band_matches_bar_header_and_legend_union)
         CHECK(actual.y0 >= 24.0f && actual.y1 >= 62.0f && actual.y1 <= 65.0f);
         CHECK_NEAR(wide ? 327.0f : 344.0f, actual.x1 - actual.x0, 0.01f);
     }
+}
+
+TEST(hud_layout, ledgedash_bar_and_stat_plate_clear_help_sidebar_and_adaptive)
+{
+    for (int a = 0; a < 2; a++)
+    {
+        bool wide = (a == 1);
+        Box sb = layout::trainingSidebarRoom(wide);
+        Box lBar = layout::ledgedashBarBox(wide, true);
+        Box lLeg = layout::ledgeLegendBox(wide, true);
+        Box tBar = layout::frameBarBox(21, wide, true);
+        CHECK(lBar.x0 >= layout::kSafeMarginX);
+        CHECK(lBar.x1 <= sb.x0 - layout::kStepGap + 0.01f);
+        CHECK(!layout::meets(lBar, sb));
+        CHECK(!layout::meets(lLeg, sb));
+        CHECK(tBar.x1 <= sb.x0 - layout::kStepGap + 0.01f);
+        CHECK(!layout::meets(tBar, sb));
+
+        // Left-of-sidebar fallback: drillStatPlateBox steps cleanly below adaptiveHudBox.
+        Box band = layout::labBand(true, 31, wide, true);
+        Box adap = layout::adaptiveHudBox(band, 1, false, false, wide, 0.0f, true);
+        Box plate = layout::drillStatPlateBox(3, sb.y1, wide, true);
+        CHECK(!layout::meets(adap, sb));
+        CHECK(!layout::meets(plate, sb));
+        CHECK(!layout::meets(adap, plate));
+        CHECK(plate.y0 >= adap.y1 + layout::kStepGap - 0.01f);
+    }
+}
+
+TEST(hud_layout, info_display_custom_preset_preserves_rows_and_resets_when_empty)
+{
+    main::resetSettings();
+    const ui::Page& p1 = ui::pages::kP1Info;
+    REQUIRE(p1.count >= 2);
+    CHECK_EQ(static_cast<int>(ui::kInfoPresetCount - 1), static_cast<int>(p1.options[0].max));
+
+    // Editing an individual row sets preset to Custom (not None).
+    main::settings().info[main::kSideHuman].rows[0] = ui::kInfoDamage;
+    p1.options[1].onChange();
+    CHECK_EQ(static_cast<int>(ui::kInfoPresetCustom), static_cast<int>(main::settings().info[main::kSideHuman].preset));
+
+    // Re-applying Custom preset preserves user's custom rows.
+    ui::applyInfoPreset(main::kSideHuman);
+    CHECK_EQ(static_cast<int>(ui::kInfoDamage), static_cast<int>(main::settings().info[main::kSideHuman].rows[0]));
+
+    // Clearing all rows returns preset to None.
+    main::settings().info[main::kSideHuman].rows[0] = ui::kInfoNone;
+    p1.options[1].onChange();
+    CHECK_EQ(static_cast<int>(ui::kInfoPresetNone), static_cast<int>(main::settings().info[main::kSideHuman].preset));
 }

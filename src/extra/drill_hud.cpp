@@ -1850,7 +1850,7 @@ namespace extra {
                     ui::layout::Box b = ui::layout::drillHudBox(wide);
                     if (active && st.activeDrill == drills::kDrillLedgedash)
                     {
-                        b = ui::layout::drillLedgedashBand(ui::kLedgeHudCells, wide);
+                        b = ui::layout::drillLedgedashBand(ui::kLedgeHudCells, wide, hudTrainingSidebarShown());
                     }
                     ui::layout::setLabBand(b);
                 }

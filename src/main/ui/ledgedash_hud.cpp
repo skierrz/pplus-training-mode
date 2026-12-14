@@ -211,7 +211,13 @@ namespace ui {
     void drawLedgedashBar31(const LedgeHudView& v, bool wide, float alpha, u8 cbMode)
     {
         const float xs = layout::xsOf(wide);
-        const layout::Box bar = layout::ledgedashBarBox(wide);
+#ifdef TM_MODULE_EXTRA
+        const bool sidebar = extra::hudTrainingSidebarShown();
+#else
+        const bool sidebar = game::trainingGameMode() && settings().display.hud != main::kMatchHudOff
+                             && ui::matchHudCounterShown();
+#endif
+        const layout::Box bar = layout::ledgedashBarBox(wide, sidebar);
 #ifdef TM_MODULE_EXTRA
         alpha *= osd::fighterOcclusionAlpha(bar.x0, bar.y0, bar.x1, bar.y1 + 17.0f);
 #endif

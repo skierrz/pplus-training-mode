@@ -3,6 +3,7 @@
 #include <types.h>
 
 #include "main/settings.h"
+#include "main/ui/state_colors.h"
 #include "shared/math_util.h"
 
 // Pure P+ 3.2.1 Hitbox Property and Priority Color classifier.
@@ -82,56 +83,78 @@ namespace extra {
         return kHitPropNormal;
     }
 
-    inline u32 hitboxPropertyColor(HitboxProperty prop)
+    static const u32 kHitPropOffColors[kHitPropCount] = {
+        kHitboxColorNormal, kHitboxColorSweetspot, kHitboxColorSourspot, kHitboxColorMeteor,
+        kHitboxColorTranscendent, kHitboxColorUnblockable, kHitboxColorGrab
+    };
+    // High bit 0x10 selects ui::gradeColor(low nibble); otherwise ui::stateColor(low nibble).
+    static const u8 kHitPropCbMap[kHitPropCount] = {
+        ui::kStateColorStrike,          // kHitPropNormal
+        0x10u | ui::kGradeOkay,         // kHitPropSweetspot
+        ui::kStateColorStartup,         // kHitPropSourspot
+        ui::kStateColorGrab,            // kHitPropMeteor
+        ui::kStateColorGalint,          // kHitPropTranscendent
+        0x10u | ui::kGradeBad,          // kHitPropUnblockable
+        0x10u | ui::kGradeGood          // kHitPropGrab
+    };
+    // Interleave warm and cool CVD-safe stops so adjacent hitbox IDs stay distinct.
+    static const u8 kHitPrioCbOrder[8] = {4, 7, 0, 2, 5, 1, 6, 3};
+    static const u32 kHitPrioOffColors[8] = {
+        0xF59E0BB8u, // id 0: gold
+        0xEF4444B8u, // id 1: red
+        0x22D3EEB8u, // id 2: cyan
+        0x84CC16B8u, // id 3: lime
+        0xA855F7B8u, // id 4: violet
+        0xFB923CB8u, // id 5: orange
+        0xEC4899B8u, // id 6: pink
+        0x38BDF8B8u  // id 7: sky
+    };
+
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static inline u32 hitboxPropertyColor(HitboxProperty prop, u8 cbMode = main::kColorblindOff)
     {
-        switch (prop)
+        int idx = (prop >= 0 && prop < kHitPropCount) ? static_cast<int>(prop) : 0;
+        u8 m = ui::clampColorblindMode(cbMode);
+        if (m != main::kColorblindOff)
         {
-        case kHitPropUnblockable:
-            return kHitboxColorUnblockable;
-        case kHitPropMeteor:
-            return kHitboxColorMeteor;
-        case kHitPropTranscendent:
-            return kHitboxColorTranscendent;
-        case kHitPropSweetspot:
-            return kHitboxColorSweetspot;
-        case kHitPropSourspot:
-            return kHitboxColorSourspot;
-        case kHitPropGrab:
-            return kHitboxColorGrab;
-        default:
-            return kHitboxColorNormal;
+            u8 tag = kHitPropCbMap[idx];
+            u32 c = (tag & 0x10u) ? ui::gradeColor(static_cast<int>(tag & 0xFu), m)
+                                  : ui::stateColor(static_cast<int>(tag & 0xFu), m);
+            return (c & 0xFFFFFF00u) | 0xB8u;
         }
+        return kHitPropOffColors[idx];
     }
 
     // High-contrast distinct palette by hitbox priority index (id 0 = highest).
-    static inline u32 hitboxPriorityColor(int id)
+    static inline u32 hitboxPriorityColor(int id, u8 cbMode = main::kColorblindOff)
     {
-        static const u32 kPalette[8] = {
-            0xF59E0BB8u, // id 0: gold
-            0xEF4444B8u, // id 1: red
-            0x22D3EEB8u, // id 2: cyan
-            0x84CC16B8u, // id 3: lime
-            0xA855F7B8u, // id 4: violet
-            0xFB923CB8u, // id 5: orange
-            0xEC4899B8u, // id 6: pink
-            0x38BDF8B8u  // id 7: sky
-        };
         int idx = id >= 0 ? (id & 7) : 0;
-        return kPalette[idx];
+        u8 m = ui::clampColorblindMode(cbMode);
+        if (m != main::kColorblindOff)
+        {
+            return (ui::timingWavedashColor(kHitPrioCbOrder[idx], m) & 0xFFFFFF00u) | 0xB8u;
+        }
+        return kHitPrioOffColors[idx];
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     inline bool hitboxColorIsPriority(u8 mode)
     {
         return mode == main::kHitboxColorPriority;
     }
 
-    inline u32 hitboxColorForMode(u8 mode, int id, const HitboxPartProps& props, s32 minPower, s32 maxPower)
+    inline u32 hitboxColorForMode(u8 mode, int id, const HitboxPartProps& props, s32 minPower, s32 maxPower,
+                                  u8 cbMode = main::kColorblindOff)
     {
         if (hitboxColorIsPriority(mode))
         {
-            return hitboxPriorityColor(id);
+            return hitboxPriorityColor(id, cbMode);
         }
-        return hitboxPropertyColor(classifyHitboxProperty(props, minPower, maxPower));
+        return hitboxPropertyColor(classifyHitboxProperty(props, minPower, maxPower), cbMode);
     }
 
     enum HitboxArrowKind {
@@ -192,39 +215,50 @@ namespace extra {
 #pragma dont_inline on
 #endif
     // Computes world-space 3D launch-angle arrow geometry for one active hitbox part.
-    static inline HitboxArrowSpec computeHitboxLaunchArrow(s32 rawAngle, float lrSign, float cx, float cy, float radius)
+    static inline HitboxArrowSpec computeHitboxLaunchArrow(s32 rawAngle, float lrSign, float cx, float cy, float radius,
+                                                           u8 cbMode = main::kColorblindOff)
     {
         HitboxArrowSpec sp;
         sp.cx = math::inCoordRange(cx) ? cx : 0.0f;
         sp.cy = math::inCoordRange(cy) ? cy : 0.0f;
         float len = math::isFinitef(radius) ? math::clampf(radius * 1.45f, 3.2f, 9.0f) : 3.2f;
         sp.markHalf = len * 0.35f;
+        u8 m = ui::clampColorblindMode(cbMode);
 
+        HitboxProperty colorProp = kHitPropNormal;
+        u32 offCol = 0xF8FAFCFFu;
+        float deg = 0.0f;
         if (rawAngle >= 362)
         {
             sp.kind = kHitboxArrowAutolink;
-            sp.color = 0x38E8FFFFu; // bright cyan autolink diamond
-            sp.tipX = sp.cx;
-            sp.tipY = sp.cy;
-            sp.b1X = sp.cx;
-            sp.b1Y = sp.cy;
-            sp.b2X = sp.cx;
-            sp.b2Y = sp.cy;
-            return sp;
+            colorProp = kHitPropTranscendent;
+            offCol = 0x38E8FFFFu;
         }
-
-        float deg = 0.0f;
-        if (rawAngle == 361)
+        else if (rawAngle == 361)
         {
             sp.kind = kHitboxArrowSakurai;
-            sp.color = 0xFACC15FFu; // bright gold Sakurai angle (44 deg)
+            colorProp = kHitPropSweetspot;
+            offCol = 0xFACC15FFu;
             deg = 44.0f;
         }
         else
         {
             sp.kind = kHitboxArrowFixed;
-            sp.color = isPPlusMeteorAngle(rawAngle) ? 0xE879F9FFu : 0xF8FAFCFFu;
+            if (isPPlusMeteorAngle(rawAngle))
+            {
+                colorProp = kHitPropMeteor;
+                offCol = 0xE879F9FFu;
+            }
             deg = static_cast<float>(rawAngle >= 0 ? (rawAngle % 360) : 0);
+        }
+        sp.color = (m != main::kColorblindOff && colorProp != kHitPropNormal)
+                       ? (hitboxPropertyColor(colorProp, m) | 0xFFu)
+                       : offCol;
+        if (sp.kind == kHitboxArrowAutolink)
+        {
+            sp.tipX = sp.b1X = sp.b2X = sp.cx;
+            sp.tipY = sp.b1Y = sp.b2Y = sp.cy;
+            return sp;
         }
         float worldDeg = (math::isFinitef(lrSign) && lrSign < 0.0f) ? (180.0f - deg) : deg;
         float uy = 0.0f, ux = 1.0f;
@@ -264,7 +298,8 @@ namespace extra {
     // Deduplicates active attack hitboxes into 1 launch arrow per distinct angle group,
     // preferring the highest-power (sweetspot) bubble in each group (tie-break: lowest id).
     static inline int selectDedupedHitboxArrows(const HitboxArrowCandidate* cands, int candCount, float lrSign,
-                                                HitboxArrowSpec* outArrows, int maxOut)
+                                                HitboxArrowSpec* outArrows, int maxOut,
+                                                u8 cbMode = main::kColorblindOff)
     {
         if (cands == NULL || outArrows == NULL || candCount <= 0 || maxOut <= 0)
         {
@@ -307,7 +342,7 @@ namespace extra {
         for (int g = 0; g < groupCount; g++)
         {
             const HitboxArrowCandidate& b = cands[bestIdx[g]];
-            outArrows[g] = computeHitboxLaunchArrow(b.rawAngle, lrSign, b.cx, b.cy, b.radius);
+            outArrows[g] = computeHitboxLaunchArrow(b.rawAngle, lrSign, b.cx, b.cy, b.radius, cbMode);
         }
         return groupCount;
     }

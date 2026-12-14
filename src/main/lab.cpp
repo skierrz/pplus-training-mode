@@ -1400,10 +1400,10 @@ namespace lab {
     // The top band and the panel at the right as they are drawn this frame
     // (ui/hud_layout.h labBand): the Ledgedash HUD takes its room only while
     // it shows.
-    static void setLayout(bool timer, int ledgeH)
+    static void setLayout(bool timer, int ledgeH, bool trainingSidebar)
     {
         using namespace ui::layout;
-        setLabBand(labBand(timer, ledgeH, gfx::widescreen()));
+        setLabBand(labBand(timer, ledgeH, gfx::widescreen(), trainingSidebar));
     }
 
     static const char* pauseHint()
@@ -1445,7 +1445,8 @@ namespace lab {
         bool hint = !ro && m.running && m.training && m.paused && !st.open && !modal;
         bool hud = ro || display::hudShown();
         int ledgeH = main::extraLedgeHud(false);
-        setLayout(hud, ledgeH);
+        bool trainingSidebar = !ro && cfg.display.hud != main::kMatchHudOff && ui::matchHudCounterShown();
+        setLayout(hud, ledgeH, trainingSidebar);
         u32 drillBits = (!ro && liveView) ? main::extraDrill(2, NULL) : 0u;
         if (ro && liveView && cfg.general.frameMeter != main::kFrameMeterOff)
         {

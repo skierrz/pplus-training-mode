@@ -87,6 +87,7 @@ namespace extra {
 
         bool s_shapeOk = false;
         bool s_bubbleOk = false;
+        u8 s_cbMode = 0;
 #if TM_TEST_TELEMETRY
         GrabVizDebugBlock* s_debug = NULL;
 #endif
@@ -97,7 +98,7 @@ namespace extra {
             {
                 return false;
             }
-            u32 c1 = grabVizColor(kind);
+            u32 c1 = grabVizColor(kind, s_cbMode);
             if (!collEmitShapeBubble(shape, c1, grabVizShadeColor(c1), viewMtx, drewBubble))
             {
                 return false;
@@ -216,10 +217,11 @@ namespace extra {
                     if (grabVizValidRect(r.xs, r.ys))
                     {
                         rectCount++;
+                        u32 lineCol = grabVizItemLineColor(s_cbMode);
                         gfx::lineBegin(GX_LINESTRIP, 5, kItemLineWidth);
                         for (int k = 0; k < 5; k++)
                         {
-                            gfx::vertex(r.xs[k & 3], r.ys[k & 3], kGrabVizItemLineColor);
+                            gfx::vertex(r.xs[k & 3], r.ys[k & 3], lineCol);
                         }
 #if TM_TEST_TELEMETRY
                         dbg->itemShapes++;
@@ -238,7 +240,7 @@ namespace extra {
                         float pos[3] = {cx, cy, 0.0f};
                         float scaleMtx[3][4];
                         collIdentityMatrix34(scaleMtx);
-                        u32 c1 = grabVizColor(kGrabVizItem);
+                        u32 c1 = grabVizColor(kGrabVizItem, s_cbMode);
                         collDrawBubble(static_cast<double>(radius), scaleMtx, pos, pos, c1, grabVizShadeColor(c1),
                                        viewMtx);
                         drewBubble = true;
@@ -335,6 +337,7 @@ namespace extra {
         dbg.frame = static_cast<u32>(game::trackerFrame());
 #endif
 
+        s_cbMode = ui::activeColorblindMode();
         float viewMtx[3][4];
         memcpy(viewMtx, &camMgr->m_cameras[0], sizeof(viewMtx));
 

@@ -194,6 +194,10 @@ namespace extra {
             {
                 continue;
             }
+            if (ss.identityChanged)
+            {
+                movementFxResetSlot(net->slots[p]);
+            }
             MovementFxInput in;
             memset(&in, 0, sizeof(in));
             in.frame = f;

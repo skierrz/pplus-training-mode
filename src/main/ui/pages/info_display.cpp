@@ -23,7 +23,7 @@ namespace pages {
 #undef NA
 
 #ifndef __MWERKS__
-    TM_LABELS_BEGIN(kPresets) TM_L("None") TM_L("Basic") TM_L("Ledge") TM_L("Combat") TM_L("Frame Data") TM_LABELS_END
+    TM_LABELS_BEGIN(kPresets) TM_L("None") TM_L("Basic") TM_L("Ledge") TM_L("Combat") TM_L("Frame Data") TM_L("Custom") TM_LABELS_END
     TM_LABELS_ASSERT(kPresets, kInfoPresetCount, tm_info_presets_match);
 #endif
 
@@ -37,14 +37,29 @@ namespace pages {
         main::extraInfoApplyPreset(main::kSideCpu);
     }
 
+    static void infoRowEdited(int side)
+    {
+        main::InfoSettings& info = main::settings().info[side];
+        bool any = false;
+        for (int r = 0; r < main::kInfoRows; r++)
+        {
+            if (info.rows[r] != kInfoNone)
+            {
+                any = true;
+                break;
+            }
+        }
+        info.preset = any ? static_cast<u8>(kInfoPresetCustom) : static_cast<u8>(kInfoPresetNone);
+    }
+
     static void hmnRowEdited()
     {
-        main::settings().info[main::kSideHuman].preset = kInfoPresetNone;
+        infoRowEdited(main::kSideHuman);
     }
 
     static void cpuRowEdited()
     {
-        main::settings().info[main::kSideCpu].preset = kInfoPresetNone;
+        infoRowEdited(main::kSideCpu);
     }
 
 #ifndef __MWERKS__

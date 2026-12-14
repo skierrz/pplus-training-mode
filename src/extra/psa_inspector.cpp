@@ -548,7 +548,7 @@ namespace extra {
             return;
         }
         bool wide = gfx::widescreen();
-        int viewerSlots = match.training ? countInputViewerSlots(refs, n) : 0;
+        int viewerSlots = countInputViewerSlots(refs, n);
         ui::layout::Box box = hudRightCardBox(kHudCardPsa, wide, viewerSlots, 0);
         float infoBot = hudInfoStackBottom(wide);
         bool stacked = (infoBot > 0.0f && box.x0 < 320.0f);

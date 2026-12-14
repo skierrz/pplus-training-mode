@@ -3,6 +3,8 @@
 #include <string.h>
 #include <types.h>
 
+#include "main/ui/state_colors.h"
+
 // Hitbox heatmap ring buffer, color-band mapping, actionable-frame
 // counter, and Z-plane AABB reach bounds (algorithm adapted from fudgepop01's
 // SuperTraining hitbox heatmap; see CREDITS.md and THIRD_PARTY_NOTICES.md).
@@ -249,9 +251,27 @@ namespace extra {
     //   Band 3: Cyan   (  0, 255, 255) -> Blue   (  0,   0, 255)
     //   Band 4+: Blue  (  0,   0, 255)
     // Returns big-endian 0xRRGGBBAA with alphaByte (0..255).
-    inline u32 heatmapColor(u8 frameOffset, u8 colorChangeFrame, u8 alphaByte)
+    inline u32 heatmapBoundsColor(u8 cbMode = main::kColorblindOff)
+    {
+        u8 m = ui::clampColorblindMode(cbMode);
+        if (m == main::kColorblindOff)
+        {
+            return 0xFACC15E0u;
+        }
+        return (ui::diLineColor(ui::kDiLineLive, m) & 0xFFFFFF00u) | 0xE0u;
+    }
+
+    inline u32 heatmapColor(u8 frameOffset, u8 colorChangeFrame, u8 alphaByte, u8 cbMode = main::kColorblindOff)
     {
         u32 step = clampColorFrames(colorChangeFrame);
+        u8 m = ui::clampColorblindMode(cbMode);
+        if (m != main::kColorblindOff)
+        {
+            // Map 0..3.5*step across the 8-stop CVD-safe ramp (newest = hot stop 7 -> oldest = cool stop 0).
+            u32 stop = (static_cast<u32>(frameOffset) * 2u) / step;
+            int idx = stop >= 7u ? 0 : (7 - static_cast<int>(stop));
+            return (ui::timingWavedashColor(idx, m) & 0xFFFFFF00u) | static_cast<u32>(alphaByte);
+        }
         u32 band = static_cast<u32>(frameOffset) / step;
         u32 frac = ((static_cast<u32>(frameOffset) % step) * 255u) / step;
         u32 r = 0;

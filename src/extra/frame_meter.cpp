@@ -437,7 +437,7 @@ namespace extra {
         const bool wide = gfx::widescreen();
         const float xs = ui::layout::xsOf(wide);
         const int players = activePlayerCount();
-        const bool timerOn = match.training && display::hudShown();
+        const bool timerOn = !match.training || display::hudShown();
         const ui::layout::Box b = ui::layout::frameMeterBox(wide, players, timerOn);
         const float ox = b.x0, oy = b.y0, bw = b.x1 - b.x0, bh = b.y1 - b.y0;
         const int visibleCells = wide ? kFmCells16 : kFmCells43;

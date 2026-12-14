@@ -89,6 +89,21 @@ namespace osd {
             float marginX = ui::layout::kSafeMarginX;
             float rowPitch = kBoxHeight + kTopRowGap;
             float startY = topY > ui::layout::kSafeMarginY ? topY : ui::layout::kSafeMarginY;
+            int rows = playerCount > (player + 1) ? playerCount : (player + 1);
+            if (rows > 4)
+            {
+                rows = 4;
+            }
+            float stackH = static_cast<float>(rows - 1) * rowPitch + kBoxHeight;
+            float maxStartY = (480.0f - ui::layout::kSafeMarginY) - stackH;
+            if (startY > maxStartY)
+            {
+                startY = maxStartY;
+            }
+            if (startY < ui::layout::kSafeMarginY)
+            {
+                startY = ui::layout::kSafeMarginY;
+            }
             s.y = startY + halfH + player * rowPitch;
             if (position == kPositionTopLeft)
             {
@@ -130,6 +145,34 @@ namespace osd {
             }
         }
         return s;
+    }
+
+    // Maximum non-clipping cards per player for the active position and aspect:
+    // TopLeft/TopRight cap horizontally to the 5% CRT safe span [32..608]
+    // (6 cards in 16:9, 4 cards in 4:3).
+    inline int maxVisibleSlots(int position, float xs, int limit)
+    {
+        if (limit < 1)
+        {
+            limit = 1;
+        }
+        if (position == kPositionTopLeft || position == kPositionTopRight)
+        {
+            float ws = widthScale(xs);
+            float w = kBoxWidth * ws;
+            float step = (kBoxWidth + kTopColGap) * ws;
+            float avail = 640.0f - 2.0f * ui::layout::kSafeMarginX;
+            int fit = (step > 0.0f && avail >= w) ? (1 + static_cast<int>((avail - w) / step)) : 1;
+            if (fit < 1)
+            {
+                fit = 1;
+            }
+            if (limit > fit)
+            {
+                limit = fit;
+            }
+        }
+        return limit;
     }
 }
 }

@@ -22,6 +22,7 @@
 #if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
 #include "extra/drill_practice_driver.h"
 #include "extra/frame_data.h"
+#include "extra/hud_draw.h"
 #include "extra/menu_descriptions.h"
 #include "extra/net_alloc.h"
 #endif
@@ -191,7 +192,7 @@ namespace ui {
 
     void applyInfoPreset(int side)
     {
-        static const u8 kPresets[kInfoPresetCount][main::kInfoRows] = {
+        static const u8 kPresets[kInfoPresetCustom][main::kInfoRows] = {
             {kInfoNone},
             {kInfoStateName, kInfoStateFrame, kInfoActionable, kInfoActIn},
             {kInfoPosition, kInfoVelocityTotal, kInfoIntangibility, kInfoEcbLock, kInfoEcbBottom, kInfoJumps},
@@ -199,7 +200,11 @@ namespace ui {
             {kInfoStateName, kInfoSubaction, kInfoStateFrame, kInfoActIn, kInfoCancelFlags, kInfoAirborne}
         };
         main::InfoSettings& s = settings().info[side];
-        int preset = s.preset < kInfoPresetCount ? s.preset : kInfoPresetNone;
+        if (s.preset == kInfoPresetCustom)
+        {
+            return;
+        }
+        int preset = s.preset < kInfoPresetCustom ? s.preset : kInfoPresetNone;
         for (int r = 0; r < main::kInfoRows; r++)
         {
             s.rows[r] = kPresets[preset][r];
@@ -974,6 +979,9 @@ namespace ui {
                 width = psaW;
             }
         }
+#if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
+        float top = extra::hudInfoTop(width, wide);
+#else
         float top = layout::infoTop(layout::topBand(), width, wide);
         if (game::trainingGameMode() && settings().display.hud != main::kMatchHudOff
             && (ui::matchHudCounterShown() || ui::matchHudComboCounterShown()))
@@ -986,16 +994,12 @@ namespace ui {
                 top = cY1 + layout::kStepGap;
             }
         }
-        // In 4:3, keep Info Display below the top-center Timing Bar / Ledgedash bar
-        // so wide value rows never collide with or get overwritten by top-center cells.
-        if (!wide && (settings().osd.timingBar != main::kTimingBarOff || settings().general.ledgeHud != 0))
+        bool topBar43 = settings().osd.timingBar != main::kTimingBarOff || settings().general.ledgeHud != 0;
+        if (!wide && topBar43 && top < 122.0f)
         {
-            const float kTimingFloorY = 122.0f;
-            if (top < kTimingFloorY)
-            {
-                top = kTimingFloorY;
-            }
+            top = 122.0f;
         }
+#endif
         float bottom = drawSide(main::kSideHuman, top, width, false);
         bool hasBoth = bottom > top && rowCount(main::kSideCpu) > 0;
         drawSide(main::kSideCpu, hasBoth ? bottom : top, width, hasBoth);

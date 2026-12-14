@@ -137,18 +137,18 @@ namespace layout {
     static const float kKeyCap = 9.0f;
 
     // Timing bar box for variable-count segmented bars (L-Cancel 21f, Wavedash 15f, AGT 4f).
-    Box frameBarBox(int cells, bool wide);
+    Box frameBarBox(int cells, bool wide, bool trainingSidebar = false);
 
     // Exact whole-pixel EVEN-width borderless 31-cell P+ Ledgedash HUD trough box:
     //  - 16:9: 327 Wii px (436 screen px EVEN), x = 156.5..483.5, y = 30..46
     //  - 4:3:  344 px EVEN, x = 138..482 (clears Option A GC controller by 8 px), y = 30..46
-    Box ledgedashBarBox(bool wide);
+    Box ledgedashBarBox(bool wide, bool trainingSidebar = false);
 
     // Legacy top caption room kept for timing-bar layout checks.
     Box ledgeHeaderBox(bool wide);
 
     // Frameless open-sky Block-Centered summary strip directly beneath ledgedashBarBox.
-    Box ledgeLegendBox(bool wide);
+    Box ledgeLegendBox(bool wide, bool trainingSidebar = false);
 
     // ---- Pause-menu hint (lab.cpp) ----
     // textBox pads 3 px above kHintY and 6 px right of text, so right-aligning
@@ -271,7 +271,7 @@ namespace layout {
 
     // Top band occupied by the lab this frame: match timer room (when shown)
     // united with the Ledgedash HUD bar and header (when `ledgeCells > 0`).
-    Box labBand(bool timer, int ledgeCells, bool wide);
+    Box labBand(bool timer, int ledgeCells, bool wide, bool trainingSidebar = false);
 
     // ---- Live Tech Practice HUD & End-Screen Modal (extra/drill_hud.cpp) ----
     // Centered top-band pure timing/state bar strictly inside the 5% CRT safe
@@ -293,10 +293,10 @@ namespace layout {
 
     // Top-band box for the frameless open-sky 31-cell Ledgedash HUD bar plus
     // its Block-Centered summary strip below, so Info Display steps cleanly below it.
-    inline Box drillLedgedashBand(int cells, bool wide)
+    inline Box drillLedgedashBand(int cells, bool wide, bool trainingSidebar = false)
     {
         (void)cells;
-        return unite(ledgedashBarBox(wide), ledgeLegendBox(wide));
+        return unite(ledgedashBarBox(wide, trainingSidebar), ledgeLegendBox(wide, trainingSidebar));
     }
 
     // ---- Break the Targets top HUD (extra/break_targets.cpp) ----
@@ -408,8 +408,11 @@ namespace layout {
             float y0 = aboveBottom > sb.y1 ? (aboveBottom + kDrillPlateGap) : (sb.y1 + kStepGap);
             if (y0 + h > 390.0f)
             {
+                // Step cleanly below Adaptive CPU's left-of-sidebar fallback (y = 73..89)
+                // while clearing Input Viewer slot 1 (y = 261..316).
                 float x1 = sb.x0 - kStepGap;
-                return box(x1 - w, 65.0f + kStepGap, w, h);
+                float fbY = 65.0f + kStepGap + 16.0f + kStepGap;
+                return box(x1 - w, fbY, w, h);
             }
             return box(kViewerRight - w, y0, w, h);
         }
@@ -519,12 +522,19 @@ namespace layout {
     inline Box adaptiveHudBox(const Box& band, int viewerSlots, bool hasCompass, bool hasPsa, bool wide,
                               float infoBottom = 0.0f, bool trainingSidebar = false)
     {
+#ifdef TM_MODULE_EXTRA
+        (void)hasCompass;
+        (void)hasPsa;
+        (void)infoBottom;
+#endif
         float xs = xsOf(wide);
         float w = kAdaptiveHudWidth * xs;
         float x1 = kViewerRight;
         float x0 = x1 - w;
         float y0 = kViewerTop;
+#ifndef TM_MODULE_EXTRA
         bool checkPsa = false;
+#endif
         if (trainingSidebar)
         {
             Box sb = trainingSidebarRoom(wide);
@@ -538,7 +548,9 @@ namespace layout {
                 {
                     y0 = band.y1 + kStepGap;
                 }
+#ifndef TM_MODULE_EXTRA
                 checkPsa = hasPsa;
+#endif
             }
         }
         else
@@ -562,6 +574,7 @@ namespace layout {
                     y0 = band.y1 + kStepGap;
                 }
             }
+#ifndef TM_MODULE_EXTRA
             if (hasPsa)
             {
                 Box psa = psaInspectorBox(band, viewerSlots, hasCompass, wide, infoBottom);
@@ -573,6 +586,11 @@ namespace layout {
             if (y0 + kAdaptiveHudHeight > 255.0f && (viewerSlots > 0 || hasCompass))
             {
                 float rightW = (viewerSlots > 0 ? kRightColWidth : kCompassWidth) * xs;
+#else
+            if (y0 + kAdaptiveHudHeight > 255.0f && viewerSlots > 0)
+            {
+                float rightW = kRightColWidth * xs;
+#endif
                 x1 = kViewerRight - rightW - kStepGap;
                 x0 = x1 - w;
                 y0 = kViewerTop;
@@ -581,9 +599,12 @@ namespace layout {
                     y0 = band.y1 + kStepGap;
                 }
                 y0 = stepBelowViewerSlots(x0, w, y0, band, viewerSlots, wide, false);
+#ifndef TM_MODULE_EXTRA
                 checkPsa = hasPsa;
+#endif
             }
         }
+#ifndef TM_MODULE_EXTRA
         if (checkPsa)
         {
             Box psa = psaInspectorBox(band, viewerSlots, hasCompass, wide, infoBottom);
@@ -592,6 +613,7 @@ namespace layout {
                 y0 = psa.y1 + kViewerGap;
             }
         }
+#endif
         return box(x0, y0, w, kAdaptiveHudHeight);
     }
 
@@ -615,12 +637,16 @@ namespace layout {
     }
 
     // Bottom y of active right-hand Lab overlays (Option A GC Controller, Adaptive Plate, Drill Stat Plate).
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     inline float rightColumnBottom(const Box& band, int viewerSlots, bool hasCompass, bool hasPsa, bool wide,
                                    bool hasAdaptive = false, int drillPlateRows = 0, bool trainingSidebar = false)
     {
         (void)hasPsa;
-        float bottom = trainingSidebar ? trainingSidebarRoom(wide).y1 : 0.0f;
-        float sbLeft = trainingSidebar ? trainingSidebarRoom(wide).x0 : 0.0f;
+        Box sb = trainingSidebar ? trainingSidebarRoom(wide) : box(0.0f, 0.0f, 0.0f, 0.0f);
+        float bottom = sb.y1;
+        float sbLeft = sb.x0;
         for (int s = 0; s < viewerSlots; s++)
         {
             Box vb = inputViewerCardBox(s, band, wide, trainingSidebar);
@@ -657,6 +683,9 @@ namespace layout {
         }
         return bottom;
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     // ---- Techchase Scenario HUD banner (extra/scenario_presets.cpp) ----
     // Unified onto the same centered top-band slot as drillHudBox(wide)

@@ -1235,9 +1235,12 @@ namespace ui {
         {
             if ((o.flags & kFlagScratch) == 0)
             {
-                if ((o.offset == static_cast<u16>(offsetof(main::Settings, overlay[0].preset))
-                     || o.offset == static_cast<u16>(offsetof(main::Settings, overlay[1].preset)))
-                    && idx == 4)
+                if (((o.offset == static_cast<u16>(offsetof(main::Settings, overlay[0].preset))
+                      || o.offset == static_cast<u16>(offsetof(main::Settings, overlay[1].preset)))
+                     && idx == 4)
+                    || ((o.offset == static_cast<u16>(offsetof(main::Settings, info[0].preset))
+                         || o.offset == static_cast<u16>(offsetof(main::Settings, info[1].preset)))
+                        && idx == 5))
                 {
                     return true;
                 }

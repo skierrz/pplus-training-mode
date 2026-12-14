@@ -197,6 +197,12 @@ namespace extra {
             {
                 continue;
             }
+            if (ss.identityChanged)
+            {
+                tbResetSlot(net->slots[p]);
+                net->hasPrevButtons[p] = 0u;
+                net->glideCount[p] = 0u;
+            }
 
             TimingStepInput in;
             memset(&in, 0, sizeof(in));
@@ -478,7 +484,8 @@ namespace extra {
         using namespace ui::layout;
         float xs = xsOf(wide);
         int n = count > 0 ? count : 1;
-        Box bar = frameBarBox(n, wide);
+        bool sidebar = hudTrainingSidebarShown();
+        Box bar = frameBarBox(n, wide, sidebar);
         bool flank = (fx != NULL && fx->flankLabels != 0u);
         bool hasFlank = flank
                         && ((leftLabel != NULL && leftLabel[0] != '\0')
@@ -489,14 +496,15 @@ namespace extra {
         float flGap = 5.0f * xs;
         float outX0 = flw > 0.0f ? (bar.x0 - flGap - flw) : bar.x0;
         float outX1 = frw > 0.0f ? (bar.x1 + flGap + frw) : bar.x1;
-        alpha *= osd::fighterOcclusionAlpha(outX0, kKeyY, outX1, bar.y1 + 11.0f);
         float yOff = fx != NULL ? fx->yOffset : 0.0f;
         bar.y0 += yOff;
         bar.y1 += yOff;
+        alpha *= osd::fighterOcclusionAlpha(outX0, kKeyY + yOff, outX1, bar.y1 + 11.0f);
         float bw = bar.x1 - bar.x0;
         float bh = bar.y1 - bar.y0;
         float barCx = (bar.x0 + bar.x1) * 0.5f;
-        float maxRight = kViewerRight - kViewerWidth * xs - kStepGap;
+        float maxRight = sidebar ? (trainingSidebarRoom(wide).x0 - kStepGap)
+                                 : (kViewerRight - kViewerWidth * xs - kStepGap);
 
         float capSize = kKeyCap;
         float sc = ui::style::scaleForCap(capSize);

@@ -44,7 +44,6 @@ namespace extra {
             kUnownedSlot = 0xFF
         };
 
-        const gfx::Rgba kBoundsColor = 0xFACC15E0;
         const u8 kBoundsLineWidth = 18;
 
 #if TM_TEST_TELEMETRY
@@ -387,6 +386,7 @@ namespace extra {
         // Fixed calibrated opacity & color step (60% / 5f).
         u8 alpha = opacityPercentToAlpha(60);
         u8 step = clampColorFrames(5);
+        const u8 cbMode = ui::activeColorblindMode();
 
         if (net->bubbleOk && net->ring.count > 0)
         {
@@ -410,7 +410,7 @@ namespace extra {
                 if (static_cast<int>(e.frameOffset) != lastOffset)
                 {
                     lastOffset = static_cast<int>(e.frameOffset);
-                    c1 = heatmapColor(e.frameOffset, step, alpha);
+                    c1 = heatmapColor(e.frameOffset, step, alpha, cbMode);
                     c2 = heatmapShadeColor(c1);
                 }
                 collDrawBubble(static_cast<double>(e.radius), e.scaleMatrix, e.pos1, e.pos2, c1, c2, viewMtx);
@@ -427,6 +427,7 @@ namespace extra {
         if (d.heatmapBounds != 0)
         {
             const HitboxBounds* bounds = netBounds(*net);
+            const u32 boundsCol = heatmapBoundsColor(cbMode);
             for (int p = 0; p < kHeatmapMaxFighters; p++)
             {
                 const HitboxBounds& b = bounds[p];
@@ -434,7 +435,7 @@ namespace extra {
                 {
                     continue;
                 }
-                emitLineRect3d(b.worldXMin, b.worldYMin, b.worldXMax, b.worldYMax, kBoundsColor, kBoundsLineWidth);
+                emitLineRect3d(b.worldXMin, b.worldYMin, b.worldXMax, b.worldYMax, boundsCol, kBoundsLineWidth);
 #if TM_TEST_TELEMETRY
                 net->debug.boundsDrawn++;
 #endif

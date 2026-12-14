@@ -364,6 +364,7 @@ namespace osd {
         }
         int limit = main::settings().osd.maxMessages;
         limit = limit < 1 || limit > kPerPlayer ? kPerPlayer : limit;
+        limit = maxVisibleSlots(s_position, gfx::xScale(), limit);
         Message* m = free != NULL ? free : oldestExiting;
         if (count >= limit && oldest != NULL)
         {
@@ -490,6 +491,14 @@ namespace osd {
         {
             if (at.dy < 0.0f) cy -= exitSlide;
             else if (at.dx != 0.0f) cx += at.dx > 0.0f ? exitSlide : -exitSlide;
+        }
+        // Keep horizontal TopLeft/TopRight cards strictly inside the 5% CRT safe span.
+        if (at.dx != 0.0f)
+        {
+            float minCx = ui::layout::kSafeMarginX + w * 0.5f;
+            float maxCx = 640.0f - ui::layout::kSafeMarginX - w * 0.5f;
+            if (cx < minCx) cx = minCx;
+            else if (cx > maxCx) cx = maxCx;
         }
         bool atRest = frozen || (now - m.moved + 1 >= kGlideFrames && m.evicted == 0u);
         float left = cx - w * 0.5f;

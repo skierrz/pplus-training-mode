@@ -19,12 +19,13 @@ namespace layout {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-    static Box centeredLedgeBox(float half, float y0, float y1, bool wide)
+    static Box centeredLedgeBox(float half, float y0, float y1, bool wide, bool trainingSidebar = false)
     {
         float xs = xsOf(wide);
         float x0 = 320.0f - half;
         float x1 = 320.0f + half;
-        float maxRight = kViewerRight - kViewerWidth * xs - kStepGap;
+        float maxRight = trainingSidebar ? (trainingSidebarRoom(wide).x0 - kStepGap)
+                                         : (kViewerRight - kViewerWidth * xs - kStepGap);
         if (x1 > maxRight)
         {
             float shift = x1 - maxRight;
@@ -38,9 +39,9 @@ namespace layout {
         Box b = {x0, y0, x1, y1};
         return b;
     }
-    static Box ledgeBandBox(float y0, float y1, bool wide)
+    static Box ledgeBandBox(float y0, float y1, bool wide, bool trainingSidebar = false)
     {
-        return centeredLedgeBox(wide ? 163.5f : 172.0f, y0, y1, wide);
+        return centeredLedgeBox(wide ? 163.5f : 172.0f, y0, y1, wide, trainingSidebar);
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -49,7 +50,7 @@ namespace layout {
 #ifdef TM_MODULE_MAIN
 #pragma force_active on
 #endif
-    Box frameBarBox(int cells, bool wide)
+    Box frameBarBox(int cells, bool wide, bool trainingSidebar)
     {
         float xs = xsOf(wide);
         float barScale = wide ? 0.90f : 1.0f;
@@ -60,20 +61,20 @@ namespace layout {
         {
             total = maxW;
         }
-        return centeredLedgeBox(total * 0.5f, kBarTop, kBarBottom, wide);
+        return centeredLedgeBox(total * 0.5f, kBarTop, kBarBottom, wide, trainingSidebar);
     }
 
-    Box ledgedashBarBox(bool wide)
+    Box ledgedashBarBox(bool wide, bool trainingSidebar)
     {
         // Exact EVEN borderless trough widths (2px*xs / 2px pad + 31 cells):
         //  - 16:9 (xs=0.75): 31*9.0 + 30*1.5 + 2*1.5 = 327.0 Wii px (= 436 screen px EVEN)
         //  - 4:3  (xs=1.00): 31*10.0 + 30*1.0 + 2*2.0 = 344.0 px EVEN
-        return ledgeBandBox(kLedgeBarTop, kLedgeBarBottom, wide);
+        return ledgeBandBox(kLedgeBarTop, kLedgeBarBottom, wide, trainingSidebar);
     }
 
-    Box ledgeLegendBox(bool wide)
+    Box ledgeLegendBox(bool wide, bool trainingSidebar)
     {
-        return ledgeBandBox(kLedgeBarBottom + 1.0f, kLedgeBarBottom + 17.0f, wide);
+        return ledgeBandBox(kLedgeBarBottom + 1.0f, kLedgeBarBottom + 17.0f, wide, trainingSidebar);
     }
 
     Box timerRoom(bool wide)
@@ -129,12 +130,12 @@ namespace layout {
 #pragma force_active reset
 #endif
 
-    Box labBand(bool timer, int ledgeCells, bool wide)
+    Box labBand(bool timer, int ledgeCells, bool wide, bool trainingSidebar)
     {
         Box band = timer ? timerRoom(wide) : none();
         if (ledgeCells > 0)
         {
-            band = unite(band, ledgeBandBox(kLedgeBarTop, kLedgeBarBottom + 17.0f, wide));
+            band = unite(band, ledgeBandBox(kLedgeBarTop, kLedgeBarBottom + 17.0f, wide, trainingSidebar));
         }
         return band;
     }
