@@ -2407,9 +2407,9 @@ namespace {
         in.eventCount++;
     }
 
-    FloorhugFrameInput makeFhFrame(s32 f, s16 st, s16 hl = 0, s16 prevHl = 0, s16 hs = 0, s16 prevHs = 0)
+    CrouchCancelFrameInput makeFhFrame(s32 f, s16 st, s16 hl = 0, s16 prevHl = 0, s16 hs = 0, s16 prevHs = 0)
     {
-        FloorhugFrameInput in;
+        CrouchCancelFrameInput in;
         memset(&in, 0, sizeof(in));
         in.frame = f;
         in.status = st;
@@ -2424,7 +2424,7 @@ namespace {
         return in;
     }
 
-    void addFhEv(FloorhugFrameInput& in, s16 prev, s16 st)
+    void addFhEv(CrouchCancelFrameInput& in, s16 prev, s16 st)
     {
         in.events[in.eventCount].prev = prev;
         in.events[in.eventCount].status = st;
@@ -2987,66 +2987,66 @@ TEST(stage4a_pplus_tech, agt_chain_la81_landing_reset_and_grounded_glide_toss)
 TEST(stage4a_pplus_tech, floorhug_cstick_priority_and_hitstun_saved)
 {
     // C-Stick >= 0.7 overrides Control Stick (even if Control Stick points up!).
-    AsdiEval e1 = fhEvalAsdi(0.0f, -0.85f, 0.0f, 1.0f, 1.0f);
+    AsdiEval e1 = ccDetEvalAsdi(0.0f, -0.85f, 0.0f, 1.0f, 1.0f);
     CHECK_EQ(1, static_cast<int>(e1.hasAsdi));
     CHECK_EQ(1, static_cast<int>(e1.fromCStick));
     CHECK_EQ(1, static_cast<int>(e1.asdiDown));
     CHECK_NEAR(-0.85f, e1.effY, 0.001);
 
     // Relative C-Stick X scales by lr (-1.0 flips X sign).
-    AsdiEval e2 = fhEvalAsdi(0.8f, -0.2f, 0.0f, 0.0f, -1.0f);
+    AsdiEval e2 = ccDetEvalAsdi(0.8f, -0.2f, 0.0f, 0.0f, -1.0f);
     CHECK_EQ(1, static_cast<int>(e2.fromCStick));
     CHECK_NEAR(-0.8f, e2.effX, 0.001);
     CHECK_EQ(1, static_cast<int>(e2.asdiDown));
 
     // C-Stick below 0.7 radius (0.5^2 + 0.4^2 = 0.41 < 0.49) falls back to Control Stick.
-    AsdiEval e3 = fhEvalAsdi(0.5f, -0.4f, 0.0f, -0.9f, 1.0f);
+    AsdiEval e3 = ccDetEvalAsdi(0.5f, -0.4f, 0.0f, -0.9f, 1.0f);
     CHECK_EQ(1, static_cast<int>(e3.hasAsdi));
     CHECK_EQ(0, static_cast<int>(e3.fromCStick));
     CHECK_EQ(1, static_cast<int>(e3.asdiDown));
 
     // Neither stick >= 0.7 -> no ASDI.
-    AsdiEval e4 = fhEvalAsdi(0.3f, -0.3f, 0.4f, -0.4f, 1.0f);
+    AsdiEval e4 = ccDetEvalAsdi(0.3f, -0.3f, 0.4f, -0.4f, 1.0f);
     CHECK_EQ(0, static_cast<int>(e4.hasAsdi));
     CHECK_EQ(0, static_cast<int>(e4.asdiDown));
 
     // Hitstun Saved = max(0, hitstunAtLanding - (floor(landingFrame) + 1)).
     // Fox/Mario landingFrame = 3.0 -> lag = 4f. 18 - 4 = 14 saved.
-    CHECK_EQ(14, static_cast<int>(fhComputeHitstunSaved(18, 3.0f)));
+    CHECK_EQ(14, static_cast<int>(ccDetComputeHitstunSaved(18, 3.0f)));
     // Bowser landingFrame = 4.0 -> lag = 5f. 18 - 5 = 13 saved.
-    CHECK_EQ(13, static_cast<int>(fhComputeHitstunSaved(18, 4.0f)));
+    CHECK_EQ(13, static_cast<int>(ccDetComputeHitstunSaved(18, 4.0f)));
     // Clamped >= 0.
-    CHECK_EQ(0, static_cast<int>(fhComputeHitstunSaved(3, 4.0f)));
+    CHECK_EQ(0, static_cast<int>(ccDetComputeHitstunSaved(3, 4.0f)));
 }
 
 TEST(stage4a_pplus_tech, floorhug_all_six_outcomes_and_true_counter_punish)
 {
-    FloorhugState st;
+    CrouchCancelState st;
 
-    // 1. kFhCcFloorhugCancel + frame-1 punish + True Counter-Punish!
-    floorhugReset(st);
-    floorhugStep(st, makeFhFrame(1, tm::game::kStatusSquatWait));
+    // 1. kCcDetCrouchCancel + frame-1 punish + True Counter-Punish!
+    crouchCancelReset(st);
+    crouchCancelStep(st, makeFhFrame(1, tm::game::kStatusSquatWait));
 
     // Frame 2: hit received while crouching (0x12 -> 0x44), hitlag = 2, hitstun = 16, attacker = slot 1.
-    FloorhugFrameInput h2 = makeFhFrame(2, tm::game::kStatusDamageAir, 2, 0, 16, 0);
+    CrouchCancelFrameInput h2 = makeFhFrame(2, tm::game::kStatusDamageAir, 2, 0, 16, 0);
     h2.hitReceived = 1;
     h2.attackerSlot = 1;
     h2.attackerCount = 1;
     h2.attackers[0].slot = 1;
     h2.attackers[0].actionable = 0;
     addFhEv(h2, tm::game::kStatusSquatWait, tm::game::kStatusDamageAir);
-    floorhugStep(st, h2);
+    crouchCancelStep(st, h2);
 
     // Frame 3: last hitlag frame (cur.hitlag == 1), C-Stick Down held!
-    FloorhugFrameInput h3 = makeFhFrame(3, tm::game::kStatusDamageAir, 1, 2, 16, 16);
+    CrouchCancelFrameInput h3 = makeFhFrame(3, tm::game::kStatusDamageAir, 1, 2, 16, 16);
     h3.cStickY = -1.0f;
     h3.attackerCount = 1;
     h3.attackers[0].slot = 1;
     h3.attackers[0].actionable = 0;
-    floorhugStep(st, h3);
+    crouchCancelStep(st, h3);
 
     // Frame 4: hitlag ends (prevHitlag == 1 -> hitlag == 0), 0x44 -> 0x16 Landing with hitstun = 15!
-    FloorhugFrameInput h4 = makeFhFrame(4, tm::game::kStatusLanding, 0, 1, 15, 16);
+    CrouchCancelFrameInput h4 = makeFhFrame(4, tm::game::kStatusLanding, 0, 1, 15, 16);
     h4.cStickY = -1.0f;
     h4.motionFrame = 0.0f;
     h4.motionRate = 1.0f;
@@ -3054,8 +3054,8 @@ TEST(stage4a_pplus_tech, floorhug_all_six_outcomes_and_true_counter_punish)
     h4.attackers[0].slot = 1;
     h4.attackers[0].actionable = 0;
     addFhEv(h4, tm::game::kStatusDamageAir, tm::game::kStatusLanding);
-    CHECK(floorhugStep(st, h4));
-    CHECK_EQ(static_cast<int>(kFhCcFloorhugCancel), static_cast<int>(st.last.outcome));
+    CHECK(crouchCancelStep(st, h4));
+    CHECK_EQ(static_cast<int>(kCcDetCrouchCancel), static_cast<int>(st.last.outcome));
     CHECK_EQ(1, static_cast<int>(st.last.wasCrouching));
     CHECK_EQ(1, static_cast<int>(st.last.asdiDown));
     CHECK_EQ(1, static_cast<int>(st.last.asdiFromCStick));
@@ -3065,124 +3065,124 @@ TEST(stage4a_pplus_tech, floorhug_all_six_outcomes_and_true_counter_punish)
     // Frames 5, 6, 7: Landing animation frames 1.0, 2.0, 3.0 (at 3.0, 3+1 > 3.01 -> Frame 8 is first actionable!).
     for (int k = 1; k <= 3; k++)
     {
-        FloorhugFrameInput lf = makeFhFrame(4 + k, tm::game::kStatusLanding, 0, 0, 15 - k, 16 - k);
+        CrouchCancelFrameInput lf = makeFhFrame(4 + k, tm::game::kStatusLanding, 0, 0, 15 - k, 16 - k);
         lf.motionFrame = static_cast<float>(k);
         lf.motionRate = 1.0f;
         lf.attackerCount = 1;
         lf.attackers[0].slot = 1;
         lf.attackers[0].actionable = 0;
-        floorhugStep(st, lf);
+        crouchCancelStep(st, lf);
     }
 
     // Frame 8: Frame-perfect counter-grab (0x16 -> 0x34 Catch) while attacker still in endlag!
-    FloorhugFrameInput act8 = makeFhFrame(8, tm::game::kStatusCatch, 0, 0, 11, 12);
+    CrouchCancelFrameInput act8 = makeFhFrame(8, tm::game::kStatusCatch, 0, 0, 11, 12);
     act8.attackerCount = 1;
     act8.attackers[0].slot = 1;
     act8.attackers[0].actionable = 0;
     addFhEv(act8, tm::game::kStatusLanding, tm::game::kStatusCatch);
-    floorhugStep(st, act8);
+    crouchCancelStep(st, act8);
     CHECK_EQ(1, static_cast<int>(st.last.punishActFrame));
 
     // Frame 11: Catch_Pull (0x35) connects BEFORE attacker becomes actionable -> True Counter-Punish!
-    FloorhugFrameInput pull11 = makeFhFrame(11, tm::game::kStatusCatchPull, 0, 0, 0, 0);
+    CrouchCancelFrameInput pull11 = makeFhFrame(11, tm::game::kStatusCatchPull, 0, 0, 0, 0);
     pull11.attackerCount = 1;
     pull11.attackers[0].slot = 1;
     pull11.attackers[0].actionable = 0;
     addFhEv(pull11, tm::game::kStatusCatch, tm::game::kStatusCatchPull);
-    floorhugStep(st, pull11);
+    crouchCancelStep(st, pull11);
     CHECK_EQ(1, static_cast<int>(st.last.trueCounterPunish));
     CHECK_EQ(1u, st.truePunishCount);
 
-    // 2. kFhStandingFloorhugCancel (Wait 0x00 before hit, Control Stick Down).
-    floorhugReset(st);
-    floorhugStep(st, makeFhFrame(1, tm::game::kStatusWait));
-    FloorhugFrameInput s2 = makeFhFrame(2, tm::game::kStatusDamageAir, 1, 0, 14, 0);
+    // 2. kCcDetStandingAsdiDown (Wait 0x00 before hit, Control Stick Down).
+    crouchCancelReset(st);
+    crouchCancelStep(st, makeFhFrame(1, tm::game::kStatusWait));
+    CrouchCancelFrameInput s2 = makeFhFrame(2, tm::game::kStatusDamageAir, 1, 0, 14, 0);
     s2.hitReceived = 1;
     s2.stickY = -1.0f;
     addFhEv(s2, tm::game::kStatusWait, tm::game::kStatusDamageAir);
-    floorhugStep(st, s2);
-    FloorhugFrameInput s3 = makeFhFrame(3, tm::game::kStatusLanding, 0, 1, 13, 14);
+    crouchCancelStep(st, s2);
+    CrouchCancelFrameInput s3 = makeFhFrame(3, tm::game::kStatusLanding, 0, 1, 13, 14);
     s3.stickY = -1.0f;
     addFhEv(s3, tm::game::kStatusDamageAir, tm::game::kStatusLanding);
-    CHECK(floorhugStep(st, s3));
-    CHECK_EQ(static_cast<int>(kFhStandingFloorhugCancel), static_cast<int>(st.last.outcome));
+    CHECK(crouchCancelStep(st, s3));
+    CHECK_EQ(static_cast<int>(kCcDetStandingAsdiDown), static_cast<int>(st.last.outcome));
     CHECK_EQ(0, static_cast<int>(st.last.wasCrouching));
     CHECK_EQ(1, static_cast<int>(st.last.asdiDown));
     CHECK_EQ(0, static_cast<int>(st.last.asdiFromCStick));
     CHECK_EQ(9, static_cast<int>(st.last.hitstunSaved)); // 13 - 4 = 9
 
-    // 3. kFhGroundedCc (Squat 0x11 -> Damage 0x43, no 0x44).
-    floorhugReset(st);
-    floorhugStep(st, makeFhFrame(1, tm::game::kStatusSquat));
-    FloorhugFrameInput g2 = makeFhFrame(2, tm::game::kStatusDamage, 1, 0, 6, 0);
+    // 3. kCcDetGroundedCc (Squat 0x11 -> Damage 0x43, no 0x44).
+    crouchCancelReset(st);
+    crouchCancelStep(st, makeFhFrame(1, tm::game::kStatusSquat));
+    CrouchCancelFrameInput g2 = makeFhFrame(2, tm::game::kStatusDamage, 1, 0, 6, 0);
     g2.hitReceived = 1;
     g2.stickY = -1.0f;
     addFhEv(g2, tm::game::kStatusSquat, tm::game::kStatusDamage);
-    floorhugStep(st, g2);
-    FloorhugFrameInput g3 = makeFhFrame(3, tm::game::kStatusDamage, 0, 1, 5, 6);
+    crouchCancelStep(st, g2);
+    CrouchCancelFrameInput g3 = makeFhFrame(3, tm::game::kStatusDamage, 0, 1, 5, 6);
     g3.stickY = -1.0f;
-    CHECK(floorhugStep(st, g3));
-    CHECK_EQ(static_cast<int>(kFhGroundedCc), static_cast<int>(st.last.outcome));
+    CHECK(crouchCancelStep(st, g3));
+    CHECK_EQ(static_cast<int>(kCcDetGroundedCc), static_cast<int>(st.last.outcome));
     CHECK_EQ(1, static_cast<int>(st.last.wasCrouching));
 
-    // 4. kFhAsdiDownGroundTech (0x45 Damage_Fly + ASDI-Down + Passive 0x60).
-    floorhugReset(st);
-    floorhugStep(st, makeFhFrame(1, tm::game::kStatusWait));
-    FloorhugFrameInput t2 = makeFhFrame(2, tm::game::kStatusDamageFly, 1, 0, 30, 0);
+    // 4. kCcDetAsdiDownGroundTech (0x45 Damage_Fly + ASDI-Down + Passive 0x60).
+    crouchCancelReset(st);
+    crouchCancelStep(st, makeFhFrame(1, tm::game::kStatusWait));
+    CrouchCancelFrameInput t2 = makeFhFrame(2, tm::game::kStatusDamageFly, 1, 0, 30, 0);
     t2.hitReceived = 1;
     t2.cStickY = -1.0f;
     addFhEv(t2, tm::game::kStatusWait, tm::game::kStatusDamageFly);
-    floorhugStep(st, t2);
-    FloorhugFrameInput t3 = makeFhFrame(3, tm::game::kStatusPassive, 0, 1, 0, 30);
+    crouchCancelStep(st, t2);
+    CrouchCancelFrameInput t3 = makeFhFrame(3, tm::game::kStatusPassive, 0, 1, 0, 30);
     t3.cStickY = -1.0f;
     addFhEv(t3, tm::game::kStatusDamageFly, tm::game::kStatusPassive);
-    CHECK(floorhugStep(st, t3));
-    CHECK_EQ(static_cast<int>(kFhAsdiDownGroundTech), static_cast<int>(st.last.outcome));
+    CHECK(crouchCancelStep(st, t3));
+    CHECK_EQ(static_cast<int>(kCcDetAsdiDownGroundTech), static_cast<int>(st.last.outcome));
     CHECK_EQ(1, static_cast<int>(st.last.asdiDown));
 
-    // 5. kFhBrokenTumble (0x45 Damage_Fly without ground tech).
-    floorhugReset(st);
-    floorhugStep(st, makeFhFrame(1, tm::game::kStatusSquatWait));
-    FloorhugFrameInput b2 = makeFhFrame(2, tm::game::kStatusDamageFly, 1, 0, 35, 0);
+    // 5. kCcDetBrokenTumble (0x45 Damage_Fly without ground tech).
+    crouchCancelReset(st);
+    crouchCancelStep(st, makeFhFrame(1, tm::game::kStatusSquatWait));
+    CrouchCancelFrameInput b2 = makeFhFrame(2, tm::game::kStatusDamageFly, 1, 0, 35, 0);
     b2.hitReceived = 1;
     b2.stickY = -1.0f;
     addFhEv(b2, tm::game::kStatusSquatWait, tm::game::kStatusDamageFly);
-    floorhugStep(st, b2);
+    crouchCancelStep(st, b2);
     bool emittedTumble = false;
     for (int f = 3; f <= 10; f++)
     {
-        FloorhugFrameInput bf = makeFhFrame(f, tm::game::kStatusDamageFly, 0, (f == 3 ? 1 : 0), 35 - (f - 2), 35);
+        CrouchCancelFrameInput bf = makeFhFrame(f, tm::game::kStatusDamageFly, 0, (f == 3 ? 1 : 0), 35 - (f - 2), 35);
         bf.airborne = 1;
-        if (floorhugStep(st, bf))
+        if (crouchCancelStep(st, bf))
         {
             emittedTumble = true;
             break;
         }
     }
     CHECK(emittedTumble);
-    CHECK_EQ(static_cast<int>(kFhBrokenTumble), static_cast<int>(st.last.outcome));
+    CHECK_EQ(static_cast<int>(kCcDetBrokenTumble), static_cast<int>(st.last.outcome));
 
-    // 6. kFhMissedFloorhug (0x44 without cancelling into 0x16).
-    floorhugReset(st);
-    floorhugStep(st, makeFhFrame(1, tm::game::kStatusWait));
-    FloorhugFrameInput m2 = makeFhFrame(2, tm::game::kStatusDamageAir, 1, 0, 14, 0);
+    // 6. kCcDetMissedAsdiDown (0x44 without cancelling into 0x16).
+    crouchCancelReset(st);
+    crouchCancelStep(st, makeFhFrame(1, tm::game::kStatusWait));
+    CrouchCancelFrameInput m2 = makeFhFrame(2, tm::game::kStatusDamageAir, 1, 0, 14, 0);
     m2.hitReceived = 1;
     addFhEv(m2, tm::game::kStatusWait, tm::game::kStatusDamageAir);
-    floorhugStep(st, m2);
-    floorhugStep(st, makeFhFrame(3, tm::game::kStatusDamageAir, 0, 1, 13, 14));
-    CHECK(floorhugStep(st, makeFhFrame(4, tm::game::kStatusDamageAir, 0, 0, 12, 13)));
-    CHECK_EQ(static_cast<int>(kFhMissedFloorhug), static_cast<int>(st.last.outcome));
+    crouchCancelStep(st, m2);
+    crouchCancelStep(st, makeFhFrame(3, tm::game::kStatusDamageAir, 0, 1, 13, 14));
+    CHECK(crouchCancelStep(st, makeFhFrame(4, tm::game::kStatusDamageAir, 0, 0, 12, 13)));
+    CHECK_EQ(static_cast<int>(kCcDetMissedAsdiDown), static_cast<int>(st.last.outcome));
     CHECK_EQ(0, static_cast<int>(st.last.asdiDown));
 
-    // 7. Standing grounded Damage (0x43) without crouch/ASDI-down also emits kFhMissedFloorhug!
-    floorhugReset(st);
-    floorhugStep(st, makeFhFrame(1, tm::game::kStatusWait));
-    FloorhugFrameInput ghit = makeFhFrame(2, tm::game::kStatusDamage, 1, 0, 10, 0);
+    // 7. Standing grounded Damage (0x43) without crouch/ASDI-down also emits kCcDetMissedAsdiDown!
+    crouchCancelReset(st);
+    crouchCancelStep(st, makeFhFrame(1, tm::game::kStatusWait));
+    CrouchCancelFrameInput ghit = makeFhFrame(2, tm::game::kStatusDamage, 1, 0, 10, 0);
     ghit.hitReceived = 1;
     addFhEv(ghit, tm::game::kStatusWait, tm::game::kStatusDamage);
-    floorhugStep(st, ghit);
-    CHECK(floorhugStep(st, makeFhFrame(3, tm::game::kStatusDamage, 0, 0, 9, 10)));
-    CHECK_EQ(static_cast<int>(kFhMissedFloorhug), static_cast<int>(st.last.outcome));
+    crouchCancelStep(st, ghit);
+    CHECK(crouchCancelStep(st, makeFhFrame(3, tm::game::kStatusDamage, 0, 0, 9, 10)));
+    CHECK_EQ(static_cast<int>(kCcDetMissedAsdiDown), static_cast<int>(st.last.outcome));
     CHECK_EQ(1u, st.hitCount);
     CHECK_EQ(0u, st.cancelCount);
 }
@@ -3198,14 +3198,14 @@ TEST(stage4a_pplus_tech, debug_block_layout_multi_slot_and_savestate_reset)
     DacusState dacuses[4];
     BReverseState brevs[4];
     FootstoolAgtState fas[4];
-    FloorhugState fhs[4];
+    CrouchCancelState fhs[4];
     for (int i = 0; i < 4; i++)
     {
         rarReset(rars[i]);
         dacusReset(dacuses[i]);
         breverseReset(brevs[i]);
         footstoolAgtReset(fas[i]);
-        floorhugReset(fhs[i]);
+        crouchCancelReset(fhs[i]);
     }
 
     // Mutate slot 2 only; slots 0, 1, 3 must remain completely untouched.

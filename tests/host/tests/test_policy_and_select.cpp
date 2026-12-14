@@ -513,7 +513,7 @@ TEST(select_rules, strictly_solo_and_2p_drill_classification_is_complete)
         drills::kDrillBReverse,
         drills::kDrillReactionLab,
         drills::kDrillTechchaseEscape,
-        drills::kDrillFloorhug,
+        drills::kDrillCrouchCancel,
         drills::kDrillFootstool,
         16, // reserved kTechBestSlot
         -1,

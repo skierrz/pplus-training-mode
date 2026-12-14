@@ -19,7 +19,7 @@
 #include "extra/di_cstick_core.h"
 #include "extra/di_picker_core.h"
 #include "extra/di_stage_physics_core.h"
-#include "extra/drill_floorhug_core.h"
+#include "extra/drill_crouch_cancel_core.h"
 #include "extra/drill_hud_core.h"
 #include "extra/drill_powershield_core.h"
 #include "extra/drill_practice_core.h"
@@ -400,8 +400,8 @@ TEST(fuzz_godmode, ieee754_math_and_solver_torture)
             }
         }
 
-        // drill_floorhug_core::fhFloorInt
-        s32 fl = extra::fhFloorInt(a);
+        // drill_floorhug_core::ccDetFloorInt
+        s32 fl = extra::ccDetFloorInt(a);
         (void)fl;
 
         // input_viewer_core::viewerFloatToStick

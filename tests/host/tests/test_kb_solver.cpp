@@ -653,33 +653,33 @@ TEST(kb_solver, cutoff_percents_cc_floorhug_and_asdi_down)
     KbDefenderParams fox = foxDefender(0.0f);
 
     // 1. Fox Up Smash vs Fox:
-    // floorhugTumblePct = 0%, asdiDownBreakPct ~ 15.02%, ccTumblePct ~ 20.97%.
+    // asdiDownTumblePct = 0%, asdiDownBreakPct ~ 15.02%, ccTumblePct ~ 20.97%.
     KbCutoffResult usCut = kbSolveCutoffPercents(foxUpSmash(), fox, 0.05f);
-    CHECK(usCut.hasFloorhugTumble);
+    CHECK(usCut.hasAsdiDownTumble);
     CHECK(usCut.hasAsdiDownBreak);
     CHECK(usCut.hasCcTumble);
-    CHECK_NEAR(0.0f, usCut.floorhugTumblePct, 0.1f);
+    CHECK_NEAR(0.0f, usCut.asdiDownTumblePct, 0.1f);
     CHECK_NEAR(15.02f, usCut.asdiDownBreakPct, 0.2f);
     CHECK_NEAR(20.97f, usCut.ccTumblePct, 0.2f);
 
     // 2. Fox Nair (Sakurai 361) vs Fox:
-    // floorhugTumblePct ~ 34.43%, ccTumblePct ~ 70.14%, asdiDownBreakPct ~ 101.38%.
+    // asdiDownTumblePct ~ 34.43%, ccTumblePct ~ 70.14%, asdiDownBreakPct ~ 101.38%.
     KbCutoffResult nairCut = kbSolveCutoffPercents(foxNair(), fox, 0.05f);
-    CHECK(nairCut.hasFloorhugTumble);
+    CHECK(nairCut.hasAsdiDownTumble);
     CHECK(nairCut.hasCcTumble);
     CHECK(nairCut.hasAsdiDownBreak);
-    CHECK_NEAR(34.43f, nairCut.floorhugTumblePct, 0.2f);
+    CHECK_NEAR(34.43f, nairCut.asdiDownTumblePct, 0.2f);
     CHECK_NEAR(70.14f, nairCut.ccTumblePct, 0.2f);
     CHECK_NEAR(101.38f, nairCut.asdiDownBreakPct, 0.25f);
-    CHECK(nairCut.floorhugTumblePct < nairCut.ccTumblePct);
+    CHECK(nairCut.asdiDownTumblePct < nairCut.ccTumblePct);
     CHECK(nairCut.ccTumblePct < nairCut.asdiDownBreakPct);
 
     // Verify exact boundary crossings for Fox Nair.
     KbHitboxParams nairStand = foxNair();
     nairStand.groundedDefender = true;
     nairStand.crouching = false;
-    CHECK(!kbComputeLaunch(nairStand, foxDefender(nairCut.floorhugTumblePct - 0.5f)).tumble);
-    CHECK(kbComputeLaunch(nairStand, foxDefender(nairCut.floorhugTumblePct + 0.5f)).tumble);
+    CHECK(!kbComputeLaunch(nairStand, foxDefender(nairCut.asdiDownTumblePct - 0.5f)).tumble);
+    CHECK(kbComputeLaunch(nairStand, foxDefender(nairCut.asdiDownTumblePct + 0.5f)).tumble);
 
     KbHitboxParams nairCc = nairStand;
     nairCc.crouching = true;
@@ -698,7 +698,7 @@ TEST(kb_solver, cutoff_percents_cc_floorhug_and_asdi_down)
     flat.kbg = 100.0f;
     flat.bkb = 20.0f;
     KbCutoffResult flatCut = kbSolveCutoffPercents(flat, fox, 0.1f);
-    CHECK(flatCut.hasFloorhugTumble);
+    CHECK(flatCut.hasAsdiDownTumble);
     CHECK(flatCut.hasCcTumble);
     CHECK(!flatCut.hasAsdiDownBreak);
     CHECK_EQ(-1.0f, flatCut.asdiDownBreakPct);
@@ -863,7 +863,7 @@ TEST(kb_solver, extreme_and_nan_inputs_stay_finite_and_safe)
         CHECK(kbIsFinite(opt.stickX) && kbIsFinite(opt.stickY) && kbIsFinite(opt.traj.minBlastMargin));
 
         KbCutoffResult cut = kbSolveCutoffPercents(h, d, nan);
-        CHECK(kbIsFinite(cut.ccTumblePct) && kbIsFinite(cut.floorhugTumblePct) && kbIsFinite(cut.asdiDownBreakPct));
+        CHECK(kbIsFinite(cut.ccTumblePct) && kbIsFinite(cut.asdiDownTumblePct) && kbIsFinite(cut.asdiDownBreakPct));
 
         KbEscapeCone cone;
         kbSolveEscapeCone(h, d, bz, 17, cone);

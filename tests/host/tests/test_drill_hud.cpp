@@ -42,7 +42,7 @@ TEST(drill_hud, session_ids_and_layout_stable)
     CHECK_EQ(11, static_cast<int>(drills::kDrillReactionLab));
     CHECK_EQ(12, static_cast<int>(drills::kDrillTechchaseEscape));
     CHECK_EQ(13, static_cast<int>(drills::kDrillRecoverySweetspot));
-    CHECK_EQ(14, static_cast<int>(drills::kDrillFloorhug));
+    CHECK_EQ(14, static_cast<int>(drills::kDrillCrouchCancel));
     CHECK_EQ(15, static_cast<int>(drills::kDrillSnakeRecovery));
     CHECK_EQ(17, static_cast<int>(drills::kDrillBreakTargets));
     CHECK_EQ(18, static_cast<int>(drills::kDrillFootstool));
@@ -429,7 +429,7 @@ TEST(drill_hud, title_case_names_and_highlight_labels)
     CHECK(strcmp(drillHudTitle(drills::kDrillLCancel), "L-Cancel") == 0);
     CHECK(strcmp(drillHudTitle(drills::kDrillFloatDjc), "Float & DJC") == 0);
     CHECK(strcmp(drillHudTitle(drills::kDrillPowershield), "Powershield") == 0);
-    CHECK(strcmp(drillHudTitle(drills::kDrillFloorhug), "Crouch Cancel") == 0);
+    CHECK(strcmp(drillHudTitle(drills::kDrillCrouchCancel), "Crouch Cancel") == 0);
     CHECK(strcmp(drillHudTitle(drills::kDrillBreakTargets), "Break the Targets!") == 0);
     CHECK(strcmp(drillHudTitle(drills::kDrillFootstool), "Footstool") == 0);
     CHECK(strcmp(drillHighlightLabel(drills::kDrillLedgedash), "Peak GALINT") == 0);

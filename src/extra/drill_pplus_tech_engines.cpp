@@ -42,7 +42,7 @@ namespace extra {
             DacusState dacus;
             BReverseState brev;
             FootstoolAgtState fa;
-            FloorhugState fh;
+            CrouchCancelState fh;
         };
 
         struct PPlusTechNet {
@@ -52,7 +52,7 @@ namespace extra {
                 DacusFrameInput dacus;
                 BReverseFrameInput brev;
                 FootstoolAgtFrameInput fa;
-                FloorhugFrameInput fh;
+                CrouchCancelFrameInput fh;
             } scratch;
 #if TM_TEST_TELEMETRY
             PPlusTechDebugBlock debug;
@@ -98,7 +98,7 @@ namespace extra {
             dacusReset(e.dacus);
             breverseReset(e.brev);
             footstoolAgtReset(e.fa);
-            floorhugReset(e.fh);
+            crouchCancelReset(e.fh);
         }
 
         u32 statusFlagWord(const soModuleEnumeration* m, u32 wordIdx)
@@ -209,7 +209,7 @@ namespace extra {
             d.footstoolFailLockoutCount = e.fa.failLockoutCount;
 
             // Engine 5: Floorhug / ASDI-Down & Crouch-Cancel
-            memcpy(&d.fhHitCount, &e.fh.hitCount, 12);
+            memcpy(&d.ccDetHitCount, &e.fh.hitCount, 12);
             memcpy(&d.fhOutcome, &e.fh.last.outcome, 4);
             memcpy(&d.fhHitstunAtLanding, &e.fh.last.hitstunAtLanding, 6);
             d.fhTrueCounterPunish = e.fh.last.trueCounterPunish;
@@ -333,9 +333,9 @@ namespace extra {
                 if (e.fh.attackerSlot >= 0 && e.fh.attackerSlot < game::kMaxTracked
                     && slotChanged[e.fh.attackerSlot])
                 {
-                    if (e.fh.phase == kFhPhasePunishWatch)
+                    if (e.fh.phase == kCcDetPhasePunishWatch)
                     {
-                        e.fh.phase = kFhPhaseIdle;
+                        e.fh.phase = kCcDetPhaseIdle;
                     }
                     e.fh.attackerSlot = -1;
                 }
@@ -567,7 +567,7 @@ namespace extra {
             footstoolAgtStep(e.fa, faIn);
 
             // 5. Floorhug / ASDI-Down & Crouch-Cancel
-            FloorhugFrameInput& fhIn = net->scratch.fh;
+            CrouchCancelFrameInput& fhIn = net->scratch.fh;
             memset(&fhIn, 0, sizeof(fhIn));
             fhIn.frame = f;
             fhIn.status = t.cur.status;
@@ -591,7 +591,7 @@ namespace extra {
             fhIn.motionFrame = motionFrame;
             fhIn.motionRate = motionRate;
             fhIn.landingFrame = landingFrame;
-            fhIn.eventCount = copySimpleStatusEvents(t, &fhIn.events[0].status, kFhMaxEvents);
+            fhIn.eventCount = copySimpleStatusEvents(t, &fhIn.events[0].status, kCcDetMaxEvents);
             for (int j = 0; j < game::kMaxTracked; j++)
             {
                 const ExtraSlotSnap& os = snap->slots[j];
@@ -600,9 +600,9 @@ namespace extra {
                     continue;
                 }
                 const game::Tracked& ot = *os.tracked;
-                if (fhIn.attackerCount < kFhMaxAttackers)
+                if (fhIn.attackerCount < kCcDetMaxAttackers)
                 {
-                    FhAttackerView& av = fhIn.attackers[fhIn.attackerCount++];
+                    CcDetAttackerView& av = fhIn.attackers[fhIn.attackerCount++];
                     av.slot = static_cast<s8>(j);
                     av.status = ot.cur.status;
                     av.hitlag = ot.cur.hitlag;
@@ -611,7 +611,7 @@ namespace extra {
                     av.outOfPlay = os.outOfPlay;
                 }
             }
-            floorhugStep(e.fh, fhIn);
+            crouchCancelStep(e.fh, fhIn);
 
             if (!t.partner)
             {
@@ -629,7 +629,7 @@ namespace extra {
         return e != NULL ? &e->fa : NULL;
     }
 
-    const FloorhugState* pplusTechFloorhug(int trackedSlot)
+    const CrouchCancelState* pplusTechCrouchCancel(int trackedSlot)
     {
         const SlotEngine* e = activeEngine(trackedSlot);
         return e != NULL ? &e->fh : NULL;

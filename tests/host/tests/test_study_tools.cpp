@@ -63,7 +63,7 @@ TEST(study_tools, reference_victims_and_kb_solver_bridge)
     CHECK(kr.optimalSurvivalDiPct >= kr.noDiPct);
     CHECK(kr.worstComboDiPct <= kr.noDiPct);
     CHECK(cr.hasCcTumble);
-    CHECK(cr.hasFloorhugTumble);
+    CHECK(cr.hasAsdiDownTumble);
 
     char buf[40];
     studyFormatPct(kr.noDiPct, kr.killsNoDi, kr.noDiZone, buf, sizeof(buf));

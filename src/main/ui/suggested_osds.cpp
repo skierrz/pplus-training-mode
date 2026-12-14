@@ -15,7 +15,7 @@ namespace ui {
         TM_STATIC_ASSERT(drills::kDrillReactionLab == 11, tm_sug_drill_reaction_11);
         TM_STATIC_ASSERT(drills::kDrillTechchaseEscape == 12, tm_sug_drill_techchase_12);
         TM_STATIC_ASSERT(drills::kDrillRecoverySweetspot == 13, tm_sug_drill_recovery_13);
-        TM_STATIC_ASSERT(drills::kDrillFloorhug == 14, tm_sug_drill_floorhug_14);
+        TM_STATIC_ASSERT(drills::kDrillCrouchCancel == 14, tm_sug_drill_floorhug_14);
         TM_STATIC_ASSERT(drills::kDrillIdCount == 21, tm_sug_drill_count_21);
         if (activeDrill == drills::kDrillFloatDjc)
         {

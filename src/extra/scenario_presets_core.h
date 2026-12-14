@@ -323,7 +323,7 @@ namespace extra {
     enum CcOutcome {
         kCcOutNone = 0,
         kCcOutCc = 1,
-        kCcOutFloorhug = 2,
+        kCcOutAsdiDown = 2,
         kCcOutAsdiTech = 3,
         kCcOutPunished = 4,
         kCcOutLate = 5,
@@ -388,7 +388,7 @@ namespace extra {
 
     enum CcPhase {
         kCcWaitHit = 0,
-        kCcFloorhugged = 1,
+        kCcAbsorbedHit = 1,
         kCcPunished = 2,
         kCcLateFlashed = 3,
         kCcMissed = 4
@@ -831,9 +831,9 @@ namespace extra {
         float hmnClatterPerMash;
         float hmnKbVx;
         float hmnKbVy;
-        u32 fhHitCount;
-        u8 fhLastOutcome;
-        s16 fhLastSaved;
+        u32 ccDetHitCount;
+        u8 ccDetLastOutcome;
+        s16 ccDetLastSaved;
         u8 ccLiveCutoffPct;   // live kbSolveCutoffPercents CC tumble % (0..255)
         u8 ccLiveCutoffValid; // 1 when live cutoff solved for active matchup + move
         bool hmnShieldReceived;
@@ -1019,8 +1019,8 @@ namespace extra {
         u8 ccOutcome;
         u8 ccLateFrames;
         u8 ccMethod;       // CcMethod (True CC / ASDI-Down / ASDI Tech)
-        u8 fhLastOutcome;
-        s16 fhLastSaved;
+        u8 ccDetLastOutcome;
+        s16 ccDetLastSaved;
         u8 egLastOutcome;      // EdgeguardOutcome frozen snapshot (Offense & Defense Panel B)
         u8 egLastCpuGuard;     // frozen EdgeguardCpuGuard (1..4) for Defense Panel B Row 1
         u8 egResolvedCpuGuard; // active rep EdgeguardCpuGuard (1..4)
@@ -1089,8 +1089,8 @@ namespace extra {
         float grabSavedStickY;
         u32 activeGrabFrames;
         // Floorhug sync
-        u32 fhSeenHitCount;
-        bool fhSyncReady;
+        u32 ccDetSeenHitCount;
+        bool ccDetSyncReady;
         // Techchase explicit FSM cycle state
         u8 tcPhase;           // TcPhase
         u16 techFrames;

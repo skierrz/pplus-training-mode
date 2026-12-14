@@ -2635,9 +2635,9 @@ TEST(scenario_presets, slide_off_random_rolls_all_four_attacks)
     CHECK(sawOnPlatSpawn && sawUnderSpawn);
 }
 
-TEST(scenario_presets, floorhug_scenario10_passes_grounded_cc_and_preserves_slot14_pb)
+TEST(scenario_presets, crouch_cancel_scenario10_passes_grounded_cc_and_preserves_slot14_pb)
 {
-    CHECK_EQ(static_cast<int>(drills::kDrillFloorhug), drills::scenarioBestSlot(kScenarioCrouchCancel));
+    CHECK_EQ(static_cast<int>(drills::kDrillCrouchCancel), drills::scenarioBestSlot(kScenarioCrouchCancel));
 
     ScenarioState st;
     scenarioStateInit(st);
@@ -2661,17 +2661,17 @@ TEST(scenario_presets, floorhug_scenario10_passes_grounded_cc_and_preserves_slot
     stepScenario(st, cfg, in, s, act); // initial warp
     CHECK_EQ(1u, st.resetCount);
     CHECK(act.warpHmn && act.warpCpu);
-    stepScenario(st, cfg, in, s, act); // baseline sync (fhHitCount = 0)
+    stepScenario(st, cfg, in, s, act); // baseline sync (ccDetHitCount = 0)
     CHECK_EQ(0u, st.completionCount);
 
-    // Outcome 3 (kFhGroundedCc) absorbs via True CC; full CC -> Punish increments completionCount!
-    in.fhHitCount = 1u;
-    in.fhLastOutcome = 3u;
-    in.fhLastSaved = 6;
+    // Outcome 3 (kCcDetGroundedCc) absorbs via True CC; full CC -> Punish increments completionCount!
+    in.ccDetHitCount = 1u;
+    in.ccDetLastOutcome = 3u;
+    in.ccDetLastSaved = 6;
     in.cpuActionable = false;
     stepScenario(st, cfg, in, s, act);
     CHECK_EQ(0u, st.completionCount);
-    CHECK_EQ(static_cast<int>(kCcFloorhugged), static_cast<int>(st.ccPhase));
+    CHECK_EQ(static_cast<int>(kCcAbsorbedHit), static_cast<int>(st.ccPhase));
     CHECK_EQ(static_cast<int>(kCcMethodTrueCc), static_cast<int>(st.ccMethod));
     in.cpuStatus = game::kStatusDamage;
     in.cpuHitstun = 12;
@@ -3226,13 +3226,13 @@ TEST(scenario_presets, m4_cc_presets_percents_punish_and_intang_flash)
     scenarioStateInit(st);
     in = makeIdleInput(bf);
     stepScenario(st, cfg, in, s, act); // initial warp
-    stepScenario(st, cfg, in, s, act); // baseline sync (fhHitCount = 0)
-    in.fhHitCount = 1u;
-    in.fhLastOutcome = 3u; // kFhGroundedCc
-    in.fhLastSaved = 5;
+    stepScenario(st, cfg, in, s, act); // baseline sync (ccDetHitCount = 0)
+    in.ccDetHitCount = 1u;
+    in.ccDetLastOutcome = 3u; // kCcDetGroundedCc
+    in.ccDetLastSaved = 5;
     in.cpuActionable = false;
     stepScenario(st, cfg, in, s, act);
-    CHECK_EQ(static_cast<int>(kCcFloorhugged), static_cast<int>(st.ccPhase));
+    CHECK_EQ(static_cast<int>(kCcAbsorbedHit), static_cast<int>(st.ccPhase));
     CHECK_EQ(static_cast<int>(kCcMethodTrueCc), static_cast<int>(st.ccMethod));
     CHECK_EQ(0u, st.completionCount); // Streak/completion requires full CC -> Punish!
     // P1 punishes CPU before CPU becomes actionable -> Punished!
@@ -3246,12 +3246,12 @@ TEST(scenario_presets, m4_cc_presets_percents_punish_and_intang_flash)
     // Next rep: CPU becomes actionable first -> techFlashCpu fires, late P1 attack grades kCcOutLate!
     st.pendingReset = true;
     in = makeIdleInput(bf);
-    in.fhHitCount = 1u;
+    in.ccDetHitCount = 1u;
     stepScenario(st, cfg, in, s, act);
-    stepScenario(st, cfg, in, s, act); // baseline sync (fhHitCount = 1)
-    in.fhHitCount = 2u;
-    in.fhLastOutcome = 3u;
-    in.fhLastSaved = 5;
+    stepScenario(st, cfg, in, s, act); // baseline sync (ccDetHitCount = 1)
+    in.ccDetHitCount = 2u;
+    in.ccDetLastOutcome = 3u;
+    in.ccDetLastSaved = 5;
     in.cpuActionable = false;
     stepScenario(st, cfg, in, s, act);
     in.cpuActionable = true;
@@ -3509,11 +3509,11 @@ TEST(scenario_presets, pass_c_shield_pressure_offense_and_defense_fsms_and_autor
     in = makeIdleInput(bf);
     stepScenario(st, ccCfg, in, s, act); // initial warp
     stepScenario(st, ccCfg, in, s, act); // baseline sync
-    in.fhHitCount = 1u;
-    in.fhLastOutcome = 3u;
+    in.ccDetHitCount = 1u;
+    in.ccDetLastOutcome = 3u;
     in.cpuActionable = false;
     stepScenario(st, ccCfg, in, s, act);
-    CHECK_EQ(static_cast<int>(kCcFloorhugged), static_cast<int>(st.ccPhase));
+    CHECK_EQ(static_cast<int>(kCcAbsorbedHit), static_cast<int>(st.ccPhase));
     in.cpuActionable = true;
     for (int f = 0; f < 60; f++) stepScenario(st, ccCfg, in, s, act);
     CHECK_EQ(static_cast<int>(kCcWaitHit), static_cast<int>(st.ccPhase));
@@ -4666,9 +4666,9 @@ TEST(scenario_presets, crouch_cancel_situations_cutoff_grab_delay_random_pct_and
         in = makeIdleInput(bf);
         stepScenario(st, cfg, in, s, act); // initial warp
         stepScenario(st, cfg, in, s, act); // baseline sync
-        in.fhHitCount = 1u;
-        in.fhLastOutcome = 2u; // kFhStandingFloorhugCancel (ASDI-Down)
-        in.fhLastSaved = 4;
+        in.ccDetHitCount = 1u;
+        in.ccDetLastOutcome = 2u; // kCcDetStandingAsdiDown (ASDI-Down)
+        in.ccDetLastSaved = 4;
         in.cpuActionable = false;
         stepScenario(st, cfg, in, s, act);
         CHECK_EQ(static_cast<int>(kCcMethodAsdiDown), static_cast<int>(st.ccMethod));

@@ -2427,7 +2427,7 @@ namespace extra {
         }
     }
 
-    static void stepFloorhugCase(ScenarioState& st, const ScenarioConfig& cfg, const ScenarioStepInput& in,
+    static void stepCrouchCancelCase(ScenarioState& st, const ScenarioConfig& cfg, const ScenarioStepInput& in,
                                  bool autoReset, u16 specGrace, u16& graceLim, ScenarioStepAction& act)
     {
         if (in.ccLiveCutoffValid != 0u)
@@ -2435,10 +2435,10 @@ namespace extra {
             st.ccCutoffPct = in.ccLiveCutoffPct;
             st.ccCutoffValid = 1u;
         }
-        if (!st.fhSyncReady)
+        if (!st.ccDetSyncReady)
         {
-            st.fhSeenHitCount = in.fhHitCount;
-            st.fhSyncReady = true;
+            st.ccDetSeenHitCount = in.ccDetHitCount;
+            st.ccDetSyncReady = true;
         }
 
         // Track CPU grab attempts for CC vs Grab situation.
@@ -2490,22 +2490,22 @@ namespace extra {
                 st.ccPhaseTimer = 0u;
                 st.graceFrames = 0;
             }
-            else if (in.fhHitCount != st.fhSeenHitCount)
+            else if (in.ccDetHitCount != st.ccDetSeenHitCount)
             {
-                st.fhSeenHitCount = in.fhHitCount;
-                st.fhLastOutcome = in.fhLastOutcome;
-                st.fhLastSaved = in.fhLastSaved;
+                st.ccDetSeenHitCount = in.ccDetHitCount;
+                st.ccDetLastOutcome = in.ccDetLastOutcome;
+                st.ccDetLastSaved = in.ccDetLastSaved;
                 st.ccCpuActFrames = 0u;
                 st.ccPhaseTimer = 0u;
-                if (in.fhLastOutcome == 1u || in.fhLastOutcome == 3u)
+                if (in.ccDetLastOutcome == 1u || in.ccDetLastOutcome == 3u)
                 {
                     st.ccMethod = kCcMethodTrueCc;
                 }
-                else if (in.fhLastOutcome == 2u)
+                else if (in.ccDetLastOutcome == 2u)
                 {
                     st.ccMethod = kCcMethodAsdiDown;
                 }
-                else if (in.fhLastOutcome == 4u)
+                else if (in.ccDetLastOutcome == 4u)
                 {
                     st.ccMethod = kCcMethodAsdiTech;
                 }
@@ -2514,7 +2514,7 @@ namespace extra {
                     st.ccMethod = kCcMethodNone;
                 }
 
-                if (in.fhLastOutcome == 4u)
+                if (in.ccDetLastOutcome == 4u)
                 {
                     // ASDI-Down Ground Tech out of tumble passes cleanly.
                     st.ccPhase = kCcPunished;
@@ -2522,22 +2522,22 @@ namespace extra {
                     st.completionCount++;
                     recordRepTip(st, true, kFailNone);
                 }
-                else if (in.fhLastOutcome >= 1u && in.fhLastOutcome <= 3u)
+                else if (in.ccDetLastOutcome >= 1u && in.ccDetLastOutcome <= 3u)
                 {
                     // Absorbed via True CC or ASDI-Down: now grade the counter-punish window!
-                    st.ccPhase = kCcFloorhugged;
+                    st.ccPhase = kCcAbsorbedHit;
                     st.ccOutcome = kCcOutCcOnly;
                 }
                 else
                 {
                     st.ccPhase = kCcMissed;
-                    st.ccOutcome = in.fhLastOutcome == 5u ? static_cast<u8>(kCcOutTooHigh)
+                    st.ccOutcome = in.ccDetLastOutcome == 5u ? static_cast<u8>(kCcOutTooHigh)
                                                           : static_cast<u8>(kCcOutNoDown);
                 }
                 st.graceFrames = 0;
             }
         }
-        else if (st.ccPhase == kCcFloorhugged)
+        else if (st.ccPhase == kCcAbsorbedHit)
         {
             if (cpuHitOrGrabbed(in))
             {
@@ -2958,7 +2958,7 @@ namespace extra {
             break;
 
         case kScenarioCrouchCancel:
-            stepFloorhugCase(st, cfg, in, autoReset, specGrace, graceLim, act);
+            stepCrouchCancelCase(st, cfg, in, autoReset, specGrace, graceLim, act);
             break;
 
         default:

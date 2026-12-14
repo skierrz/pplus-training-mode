@@ -572,11 +572,11 @@ namespace extra {
 
         if ((cfg.preset == kScenarioCrouchCancel || s_state.activePreset == kScenarioCrouchCancel) && hmnTrIdx >= 0)
         {
-            if (const FloorhugState* fh = pplusTechFloorhug(hmnTrIdx))
+            if (const CrouchCancelState* fh = pplusTechCrouchCancel(hmnTrIdx))
             {
-                in.fhHitCount = fh->hitCount;
-                in.fhLastOutcome = fh->last.outcome;
-                in.fhLastSaved = fh->last.hitstunSaved;
+                in.ccDetHitCount = fh->hitCount;
+                in.ccDetLastOutcome = fh->last.outcome;
+                in.ccDetLastSaved = fh->last.hitstunSaved;
             }
             if (const game::Tracked* htr = game::tracked(hmnTrIdx))
             {
@@ -945,7 +945,7 @@ namespace extra {
             }
             KbCutoffResult cut = kbSolveCutoffPercents(hp, def, 1.0f);
             float rawP = cut.hasCcTumble ? cut.ccTumblePct
-                                         : (cut.hasFloorhugTumble ? cut.floorhugTumblePct : -1.0f);
+                                         : (cut.hasAsdiDownTumble ? cut.asdiDownTumblePct : -1.0f);
             if (rawP >= 0.0f)
             {
                 solvedPct = static_cast<u8>(math::clampFloatToS32(rawP + 0.5f, 0, 240));
