@@ -313,7 +313,7 @@ def run_lab_isolation():
             ("Crouch Cancelling",  16, False, "falco",  "fox",    "final_destination"),
             ("Float / Hover",      17, True,  "peach",  "fox",    "final_destination"),
             ("Footstool",          18, False, "falco",  "fox",    "battlefield"),
-            ("Character Training", 20, False, "ness",   "fox",    "battlefield"),
+            ("Item Training",      19, False, "diddy",  "fox",    "battlefield"),
         ]
         for title, row_idx, _solo, p1, cpu, stage in curated_rows:
             nav.finish_training(emu)
@@ -336,9 +336,6 @@ def run_lab_isolation():
                              and nav.drill_list_state(emu) == "closed", 360, every=2)
             nav.start_training_match(emu, p1, cpu, stage=stage, seed_rng=True)
             emu.advance(35)
-            if row_idx == 20:
-                # Character Training opens the 1-tap Drill Picker on entry; confirm to start the drill.
-                emu.press(0, ["A"], frames=4, after=14)
             # Open curated pause menu (Master-Detail starts in Category 0 pane),
             # mutate top mode-local row with Right, then trigger Start->Z quick reset.
             mpos = len(emu.log_text())
