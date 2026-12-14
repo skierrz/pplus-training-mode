@@ -576,6 +576,10 @@ namespace ui {
                 {
                     aLabel = "Toggle";
                 }
+                else if ((o.flags & kFlagScratch) != 0 && o.offset == ui::kReplayTargetScratchOffset)
+                {
+                    aLabel = "Take Over";
+                }
                 else if (o.kind == kKindChoice || pages::isSavestateSlotOption(o))
                 {
                     aLabel = "Cycle";

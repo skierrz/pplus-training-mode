@@ -1159,8 +1159,11 @@ namespace extra {
             u8 rec[brep::kPadBytes];
             memcpy(rec, s_bp->rawBuf + s_bp->chunkPortBase[oppPlayer] + local * brep::kPadBytes, brep::kPadBytes);
             brep::sanitizeBrepPad(rec, true);
+            const u8* gcLayout = (s_bp->handoff != NULL && s_bp->handoff->portPad[oppPlayer] < 4u)
+                                     ? s_bp->handoff->padLayouts[oppPlayer]
+                                     : NULL;
             brep::BrepRecordInput bi;
-            brep::brepPadToRecordInput(rec, prevC, prevL, prevR, bi);
+            brep::brepPadToRecordInput(rec, prevC, prevL, prevR, bi, gcLayout);
             record::Input in;
             in.x = bi.x;
             in.y = bi.y;

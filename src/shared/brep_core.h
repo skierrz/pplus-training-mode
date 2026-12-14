@@ -759,10 +759,30 @@ namespace brep {
         return dig ? 1.0f : 0.0f;
     }
 
+    // Maps Brawl/P+ GC padLayout action code (0x00..0x0E) to ipPadButton bitmask.
+    static inline u32 brepActionToIpButton(u8 action, u32 sideTauntBit)
+    {
+        switch (action)
+        {
+            case 0x00u: return 0x0001u; // Attack
+            case 0x01u: return 0x0002u; // Special
+            case 0x02u: return 0x0004u; // Jump
+            case 0x03u: return 0x0008u; // Shield / Guard
+            case 0x04u: return 0x0009u; // Grab (Attack | Guard)
+            case 0x0Au: return 0x0400u; // Up Taunt
+            case 0x0Bu: return sideTauntBit; // Side Taunt
+            case 0x0Cu: return 0x1000u; // Down Taunt
+            default: return 0u;
+        }
+    }
+
     // Direct 64 B `gfPadStatus` -> `record::Input` conversion for zero-latency
-    // Takeover opponent slice playback.
+    // Takeover opponent slice playback. When `gcLayout` is non-NULL, applies
+    // Brawl/P+'s 12-byte GC custom control mapping (0=L, 1=R, 2=Z, 3=DUp,
+    // 4=DL/DR, 5=DDown, 6=A, 7=B, 8=C-Stick, 9=Y, 10=X).
     static inline void brepPadToRecordInput(const u8 pad[kPadBytes], bool& prevCActive,
-                                            float& prevL, float& prevR, BrepRecordInput& out)
+                                            float& prevL, float& prevR, BrepRecordInput& out,
+                                            const u8* gcLayout = NULL)
     {
         memset(&out, 0, sizeof(out));
         if (pad[0x38] != 0u)
@@ -784,29 +804,62 @@ namespace brep {
         out.y = brepNormStick(sy);
         out.cx = brepNormStick(cx);
         out.cy = brepNormStick(cy);
-        out.l = brepNormTrig(pad[0x34], digL);
-        out.r = brepNormTrig(pad[0x35], digR);
+        float rawL = brepNormTrig(pad[0x34], digL);
+        float rawR = brepNormTrig(pad[0x35], digR);
+        u8 actL = gcLayout != NULL ? gcLayout[0] : 0x03u;
+        u8 actR = gcLayout != NULL ? gcLayout[1] : 0x03u;
+        out.l = (actL == 0x03u) ? rawL : 0.0f;
+        out.r = (actR == 0x03u) ? rawR : 0.0f;
 
         u32 btns = 0u;
-        if ((raw & 0x0100u) != 0u) btns |= 0x0001u; // A
-        if ((raw & 0x0200u) != 0u) btns |= 0x0002u; // B
-        if ((raw & 0x0C00u) != 0u) btns |= 0x0004u; // X | Y
-        if ((raw & 0x0010u) != 0u) btns |= 0x0009u; // Z (grab = attack + shield)
-        if ((raw & 0x0008u) != 0u) btns |= 0x0400u; // D-Up
-        if ((raw & 0x0004u) != 0u) btns |= 0x1000u; // D-Down
-        if ((raw & 0x0001u) != 0u) btns |= 0x2800u; // D-Left
-        if ((raw & 0x0002u) != 0u) btns |= 0x4800u; // D-Right
-        if (digL || digR || out.l > 0.0f || out.r > 0.0f)
+        if (gcLayout != NULL)
         {
-            btns |= 0x0008u;
+            if (digL || (actL == 0x03u && rawL > 0.0f)) btns |= brepActionToIpButton(actL, 0x0800u);
+            if (digR || (actR == 0x03u && rawR > 0.0f)) btns |= brepActionToIpButton(actR, 0x0800u);
+            if ((raw & 0x0010u) != 0u) btns |= brepActionToIpButton(gcLayout[2], 0x0800u); // Z
+            if ((raw & 0x0008u) != 0u) btns |= brepActionToIpButton(gcLayout[3], 0x0800u); // D-Up
+            if ((raw & 0x0001u) != 0u) btns |= brepActionToIpButton(gcLayout[4], 0x2800u); // D-Left
+            if ((raw & 0x0002u) != 0u) btns |= brepActionToIpButton(gcLayout[4], 0x4800u); // D-Right
+            if ((raw & 0x0004u) != 0u) btns |= brepActionToIpButton(gcLayout[5], 0x0800u); // D-Down
+            if ((raw & 0x0100u) != 0u) btns |= brepActionToIpButton(gcLayout[6], 0x0800u); // A
+            if ((raw & 0x0200u) != 0u) btns |= brepActionToIpButton(gcLayout[7], 0x0800u); // B
+            if ((raw & 0x0800u) != 0u) btns |= brepActionToIpButton(gcLayout[9], 0x0800u); // Y
+            if ((raw & 0x0400u) != 0u) btns |= brepActionToIpButton(gcLayout[10], 0x0800u); // X
+        }
+        else
+        {
+            if ((raw & 0x0100u) != 0u) btns |= 0x0001u; // A
+            if ((raw & 0x0200u) != 0u) btns |= 0x0002u; // B
+            if ((raw & 0x0C00u) != 0u) btns |= 0x0004u; // X | Y
+            if ((raw & 0x0010u) != 0u) btns |= 0x0009u; // Z (grab = attack + shield)
+            if ((raw & 0x0008u) != 0u) btns |= 0x0400u; // D-Up
+            if ((raw & 0x0004u) != 0u) btns |= 0x1000u; // D-Down
+            if ((raw & 0x0001u) != 0u) btns |= 0x2800u; // D-Left
+            if ((raw & 0x0002u) != 0u) btns |= 0x4800u; // D-Right
+            if (digL || digR || out.l > 0.0f || out.r > 0.0f)
+            {
+                btns |= 0x0008u;
+            }
         }
         bool cAct = (cx <= -28 || cx >= 28 || cy <= -28 || cy >= 28);
+        u8 cActCode = gcLayout != NULL ? gcLayout[8] : 0x05u;
         if (cAct)
         {
-            btns |= 0x0100u;
-            if (!prevCActive)
+            if (cActCode == 0x05u) // Smash (default)
             {
-                btns |= 0x0021u;
+                btns |= 0x0100u;
+                if (!prevCActive)
+                {
+                    btns |= 0x0021u;
+                }
+            }
+            else if (cActCode == 0x0Cu || cActCode == 0x00u) // Tilt / Attack
+            {
+                btns |= 0x0001u;
+            }
+            else if (cActCode != 0x0Eu)
+            {
+                btns |= brepActionToIpButton(cActCode, 0x0800u);
             }
         }
         prevCActive = cAct;

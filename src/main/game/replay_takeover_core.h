@@ -601,12 +601,57 @@ namespace game {
             ring.lastHeavyFrame[playerNo] = frame;
         }
         u8 idx = static_cast<u8>(ring.writeIdx % kReplayMaxMarkers);
+        bool advanceWrite = true;
+        if (ring.count >= kReplayMaxMarkers)
+        {
+            // Never let invisible heavy-hit markers evict stock losses or bookmarks.
+            if (kind == kReplayMarkHeavyHit)
+            {
+                int heavySlot = -1;
+                for (int off = 0; off < kReplayMaxMarkers; off++)
+                {
+                    int cand = (static_cast<int>(idx) + off) % kReplayMaxMarkers;
+                    if (ring.items[cand].kind == static_cast<u8>(kReplayMarkHeavyHit))
+                    {
+                        heavySlot = cand;
+                        break;
+                    }
+                }
+                if (heavySlot < 0)
+                {
+                    return false;
+                }
+                idx = static_cast<u8>(heavySlot);
+                advanceWrite = false;
+            }
+            else
+            {
+                // Prefer displacing a heavy-hit slot before evicting a stock/bookmark.
+                for (int off = 0; off < kReplayMaxMarkers; off++)
+                {
+                    int cand = (static_cast<int>(idx) + off) % kReplayMaxMarkers;
+                    if (ring.items[cand].kind == static_cast<u8>(kReplayMarkHeavyHit))
+                    {
+                        idx = static_cast<u8>(cand);
+                        advanceWrite = false;
+                        break;
+                    }
+                }
+            }
+            if (ring.items[idx].kind == static_cast<u8>(kReplayMarkBookmark) && ring.bookmarkCount > 0u)
+            {
+                ring.bookmarkCount--;
+            }
+        }
         ring.items[idx].frame = frame;
         ring.items[idx].kind = static_cast<u8>(kind);
         ring.items[idx].playerNo = playerNo;
         ring.items[idx].slot = slot;
         ring.items[idx].pad = 0u;
-        ring.writeIdx = static_cast<u8>((idx + 1u) % kReplayMaxMarkers);
+        if (advanceWrite)
+        {
+            ring.writeIdx = static_cast<u8>((idx + 1u) % kReplayMaxMarkers);
+        }
         if (ring.count < kReplayMaxMarkers)
         {
             ring.count++;
