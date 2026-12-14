@@ -2634,6 +2634,20 @@ namespace extra {
                     cm->m_workManageModule->setFloat(60.0f, kVarShieldHp);
                 }
             }
+            const bool hmnDead = charDrillIsDeadOrOut(static_cast<s16>(net.hmnState.status), net.hmnOop);
+            if (hmnDead)
+            {
+                if (st.inCombo != 0u)
+                {
+                    st.attempts++;
+                    st.streak = 0u;
+                    formatOlimarPanelB(st, true);
+                    playDrillAudio(kCharSfxMiss);
+                }
+                st.phase = kRepReset;
+                st.phaseTimer = static_cast<u8>(kCharResetBeatFrames);
+                return;
+            }
             const bool cpuDead = charDrillIsDeadOrOut(static_cast<s16>(net.cpuState.status), net.cpuOop);
             const bool cpuHitNow = (cpuTr != NULL && cpuTr->cur.hitReceived != 0u)
                                    || (net.cpuState.damage > st.lastCpuDmg + 0.1f);
@@ -2655,15 +2669,23 @@ namespace extra {
                 st.lastCpuDmg = net.cpuState.damage;
             }
 
-            if (cpuDead && st.inCombo != 0u)
+            if (cpuDead)
             {
-                st.attempts++;
-                drillBumpStreak(st.streak, st.bestStreak);
-                recordBestStreak(st.bestStreak);
-                formatOlimarPanelB(st, true);
-                playDrillAudio(kCharSfxSuccess);
-                st.phase = kRepResult;
-                st.phaseTimer = static_cast<u8>(kCharResultBeatFrames);
+                if (st.inCombo != 0u)
+                {
+                    st.attempts++;
+                    drillBumpStreak(st.streak, st.bestStreak);
+                    recordBestStreak(st.bestStreak);
+                    formatOlimarPanelB(st, true);
+                    playDrillAudio(kCharSfxSuccess);
+                    st.phase = kRepResult;
+                    st.phaseTimer = static_cast<u8>(kCharResultBeatFrames);
+                }
+                else
+                {
+                    st.phase = kRepReset;
+                    st.phaseTimer = static_cast<u8>(kCharResetBeatFrames);
+                }
                 return;
             }
             if (st.inCombo != 0u && sc[4] == kOliResetCombo)
@@ -2900,6 +2922,13 @@ namespace extra {
                 st.phaseTimer = static_cast<u8>(kCharResultBeatFrames);
                 return;
             }
+            if (haveCpu && st.sawFlash == 0u
+                && charDrillIsDeadOrOut(static_cast<s16>(net.cpuState.status), net.cpuOop))
+            {
+                st.phase = kRepReset;
+                st.phaseTimer = static_cast<u8>(kCharResetBeatFrames);
+                return;
+            }
 
             WolfFlashFrameInput& win = net.u.wolf.in;
             memset(&win, 0, sizeof(win));
@@ -3124,6 +3153,14 @@ namespace extra {
             {
                 if (st.phaseTimer > 0u) st.phaseTimer--;
                 if (st.phaseTimer == 0u) setupLucarioRep(net, hmnRef, cpuRef, haveCpu, hm);
+                return;
+            }
+
+            if (charDrillIsDeadOrOut(static_cast<s16>(net.hmnState.status), net.hmnOop)
+                || (haveCpu && charDrillIsDeadOrOut(static_cast<s16>(net.cpuState.status), net.cpuOop)))
+            {
+                st.phase = kRepReset;
+                st.phaseTimer = static_cast<u8>(kCharResetBeatFrames);
                 return;
             }
 
@@ -4257,6 +4294,7 @@ namespace extra {
             s_net->pickerOpen = 0u;
             olimarLabPrepareSwap();
             resetActiveEngine(*s_net, false);
+            s_net->soloStandby = 0u;
             s_net->lastHmnFtKind = -1;
         }
     }
@@ -4265,6 +4303,7 @@ namespace extra {
     {
         if (s_net != NULL && s_net->active != 0u)
         {
+            s_net->soloStandby = 0u;
             s_net->lastHmnFtKind = -1;
             s_net->manualResetPending = 1u;
         }
@@ -4370,10 +4409,16 @@ namespace extra {
 
         liveGeometry(net.geom, false, false);
         const bool wantStandby = isSoloDrill(net.drillId);
-        if (wantStandby != (net.soloStandby != 0u))
+        if (wantStandby)
         {
-            putCpuStandby(refs, n, wantStandby, net.geom, false, true);
-            net.soloStandby = wantStandby ? 1u : 0u;
+            // Keep pinning standby CPU above the camera frustum every frame (matches drill_practice_driver).
+            putCpuStandby(refs, n, true, net.geom, false, true);
+            net.soloStandby = 1u;
+        }
+        else if (net.soloStandby != 0u)
+        {
+            putCpuStandby(refs, n, false, net.geom, false, true);
+            net.soloStandby = 0u;
         }
 
         if (!game::readState(hmnRef, net.hmnState))
@@ -4801,7 +4846,8 @@ namespace extra {
         CharTrainingNet& net = *s_net;
         if (net.soloStandby != 0u)
         {
-            return false;
+            memset(&out, 0, sizeof(out));
+            return true;
         }
         if (net.activeCpuCmd.active != 0u)
         {

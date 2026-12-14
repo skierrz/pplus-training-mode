@@ -66,9 +66,6 @@ namespace extra {
     // Sets fighter (and Ice Climbers partner) facing direction (+1 right, -1 left).
     void setFighterFacing(const game::FighterRef& ref, float lr);
 
-    // Sets soGroundModule::setCorrect on main fighter and partner (Correct_None
-    // = 0, Correct_Air = 5).
-    void setFighterCorrect(const game::FighterRef& ref, int correctKind);
     int getFighterCorrect(Fighter* f);
 
     // Shared fighter warp cleanups, module state queries, and CPU standby/placement.

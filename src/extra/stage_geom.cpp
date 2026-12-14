@@ -490,28 +490,6 @@ namespace extra {
         return false;
     }
 
-    static void setCorrectSingle(Fighter* f, int correctKind)
-    {
-        const soModuleEnumeration* m = game::fighterModules(f);
-        if (m == NULL || !game::isRam(m->m_groundModule))
-        {
-            return;
-        }
-        m->m_groundModule->setCorrect(static_cast<soGroundShapeImpl::CorrectKind>(correctKind), 0);
-    }
-
-    void setFighterCorrect(const game::FighterRef& ref, int correctKind)
-    {
-        for (int i = 0; i < 2; i++)
-        {
-            Fighter* f = pairFighter(ref, i);
-            if (f != NULL)
-            {
-                setCorrectSingle(f, correctKind);
-            }
-        }
-    }
-
     int getFighterCorrect(Fighter* f)
     {
         const soModuleEnumeration* m = game::fighterModules(f);

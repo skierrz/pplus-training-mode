@@ -59,8 +59,6 @@ namespace extra {
 #ifdef __MWERKS__
             VisualSlot vis[game::kMaxFighters];
 #endif
-            bool forceCpuLucasOffenseUp;
-            bool clearCpuLucasOffenseUp;
         };
 
         FighterMechNet s_netBuf;
@@ -363,7 +361,6 @@ namespace extra {
         FighterMechNet* const net = &s_netBuf;
         s_net = net;
         clearCache(net->dedede);
-        net->forceCpuLucasOffenseUp = false;
         olimarLabAttach();
 #ifdef __MWERKS__
         clearVisualSlots(*net);
@@ -400,23 +397,7 @@ namespace extra {
                             || (ftKind == kFtLucario && work->getFloat(kVarLucarioAura) > 0.0f);
 #endif
         FighterPlan plan;
-        u8 lucasOverride = 0xFFu;
-        if (isCpu && net != NULL)
-        {
-            if (net->forceCpuLucasOffenseUp)
-            {
-                lucasOverride = static_cast<u8>(main::kOffenseCharged);
-            }
-            else if (net->clearCpuLucasOffenseUp && ftKind == kFtLucas)
-            {
-                if (s.lucasOffenseUp == main::kOffenseDefault)
-                {
-                    lucasOverride = static_cast<u8>(main::kOffenseOff);
-                }
-                net->clearCpuLucasOffenseUp = false;
-            }
-        }
-        buildFighterPlan(ftKind, status, mewtwoHoverActive, s, plan, lucasPreFirstAttack, lucasOverride);
+        buildFighterPlan(ftKind, status, mewtwoHoverActive, s, plan, lucasPreFirstAttack);
         executePlan(work, plan);
 #ifdef __MWERKS__
         syncFighterVisuals(net, fighter, m, ftKind, status, playerNo, plan, hadPreVisual);
@@ -431,22 +412,6 @@ namespace extra {
         }
     }
 
-    void fighterMechanicsForceCpuLucasOffenseUp(bool on)
-    {
-        if (s_net != NULL)
-        {
-            if (!on && s_net->forceCpuLucasOffenseUp)
-            {
-                s_net->clearCpuLucasOffenseUp = true;
-            }
-            else if (on)
-            {
-                s_net->clearCpuLucasOffenseUp = false;
-            }
-            s_net->forceCpuLucasOffenseUp = on;
-        }
-    }
-
     void fighterMechanicsPrepareSwap()
     {
         olimarLabPrepareSwap();
@@ -455,8 +420,6 @@ namespace extra {
         {
             return;
         }
-        net->forceCpuLucasOffenseUp = false;
-        net->clearCpuLucasOffenseUp = false;
         WeightCache& ddd = net->dedede;
         if (cacheResident(ddd, kFtDedede, kDededeDataTable, kDededeWeightsOffset))
         {
@@ -478,8 +441,6 @@ namespace extra {
         {
             return;
         }
-        net->forceCpuLucasOffenseUp = false;
-        net->clearCpuLucasOffenseUp = false;
 #ifdef __MWERKS__
         clearVisualSlots(*net);
 #endif

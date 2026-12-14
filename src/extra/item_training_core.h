@@ -185,6 +185,7 @@ namespace extra {
 
         u8 zdropPending;
         u8 zdropSawPlatform;
+        u8 spawnSuppressed;
         s32 zdropStartFrame;
 
         s32 lastItemReleaseFrame;
@@ -310,9 +311,17 @@ namespace extra {
         st.activeNativeArticle = 0;
         st.initialSpawnDone = 1;
         st.manualSpawnQueued = 0;
+        st.spawnSuppressed = 0;
         st.emptyFrames = 0;
         st.zdropPending = 0;
         st.zdropSawPlatform = 0;
+    }
+
+    inline void itemTrainingCoreNotifySpawnFailed(ItemTrainingCoreState& st)
+    {
+        st.manualSpawnQueued = 0;
+        st.emptyFrames = 0;
+        st.spawnSuppressed = 1;
     }
 
     inline void itemTrainingCoreNotifyRemoved(ItemTrainingCoreState& st)
@@ -511,6 +520,7 @@ namespace extra {
                     itemQueueRemove(st, action);
                     st.emptyFrames = 0;
                     st.initialSpawnDone = 0;
+                    st.spawnSuppressed = 0;
                 }
                 st.activeResolvedKind = resolved.itKind;
                 st.activeNativeArticle = 0;
@@ -522,6 +532,7 @@ namespace extra {
                     itemQueueRemove(st, action);
                 }
                 st.manualSpawnQueued = 1;
+                st.spawnSuppressed = 0;
                 st.emptyFrames = 0;
                 st.zdropPending = 0;
             }
@@ -535,7 +546,7 @@ namespace extra {
                 action.requestSpawn = 1;
                 action.spawnKind = resolved.itKind;
             }
-            else if (refillMode == kRefillOnEmpty && !in.p1HoldingItem)
+            else if (refillMode == kRefillOnEmpty && !in.p1HoldingItem && !st.spawnSuppressed)
             {
                 if (!st.initialSpawnDone
                     || (st.emptyFrames < kItemAutoRefillDelayFrames ? ++st.emptyFrames : st.emptyFrames)

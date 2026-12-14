@@ -197,9 +197,20 @@ namespace extra {
             if (!saveOnly && !refs[i].cpu && (net->revivalActive || unconditional))
             {
                 clearRevivalFlags(refs[i].fighter, net->revivalActive);
+                if (refs[i].partner != NULL)
+                {
+                    clearRevivalFlags(refs[i].partner, net->revivalActive);
+                }
             }
             if (refs[i].cpu)
             {
+                if (!saveOnly && net->lucasOffenseForced && game::fighterKind(refs[i].entryId, false) == kFtLucas
+                    && game::isRam(m->m_workManageModule))
+                {
+                    m->m_workManageModule->offFlag(kVarLucasOffenseFlag);
+                    m->m_workManageModule->offFlag(kVarLucasOffenseConsume);
+                    m->m_workManageModule->setFloat(0.0f, kVarLucasOffenseProg);
+                }
                 if (game::isRam(m->m_motionModule)
                     && (net->cpuMotionFrozen
                         || (unconditional && cpu::g_freezeCpuLabel[0] == 0 && m->m_motionModule->getRate() == 0.0f)))
@@ -1042,11 +1053,24 @@ namespace extra {
                     hm->m_workManageModule->setInt(0, kRaBasicRebirthWait);
                     hm->m_workManageModule->onFlag(kLaBitRebirthNoInv);
                 }
+                if (hmnRef.partner != NULL)
+                {
+                    const soModuleEnumeration* pm = game::fighterModules(hmnRef.partner);
+                    if (pm != NULL && game::isRam(pm->m_workManageModule))
+                    {
+                        pm->m_workManageModule->setInt(0, kRaBasicRebirthWait);
+                        pm->m_workManageModule->onFlag(kLaBitRebirthNoInv);
+                    }
+                }
             }
             else
             {
                 net->revivalActive = false;
                 clearRevivalFlags(hmnRef.fighter, false);
+                if (hmnRef.partner != NULL)
+                {
+                    clearRevivalFlags(hmnRef.partner, false);
+                }
                 clearWarpIntang(hmnRef);
                 if (cfg.preset == kScenarioLedgetech)
                 {

@@ -463,9 +463,9 @@ namespace extra2 {
             scenarioPresetsPrepareSwap();
 #endif
 #if TM_E2_HAS_DRILLS
+            itemTrainingPrepareSwap();
             drillHudPrepareSwap();
             breakTargetsPrepareSwap();
-            itemTrainingPrepareSwap();
             drillPracticeReset();
 #endif
 #if TM_E2_HAS_CHAR
@@ -511,6 +511,10 @@ namespace extra2 {
             {
                 breakTargetsOnStageLayoutChanged();
             }
+            if (drillHudActiveId() != 0)
+            {
+                drillPracticeReset();
+            }
         }
 #elif TM_E2_HAS_CHAR
         else if (op == kE2PostSwapDone)
@@ -518,6 +522,15 @@ namespace extra2 {
             (void)argA;
             (void)argB;
             charTrainingOnFighterSwap();
+        }
+        else if (op == kE2StageLayoutChanged)
+        {
+            (void)argA;
+            (void)argB;
+            if (charTrainingActive())
+            {
+                charTrainingReset();
+            }
         }
 #else
         (void)argA;

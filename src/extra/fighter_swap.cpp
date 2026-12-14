@@ -166,6 +166,7 @@ namespace extra {
             bool swapInProgress;
             bool hadActiveScenario;
             bool p1Swapped;
+            s8 p1Slot;
         };
 
         FighterSwapNet* s_net = NULL;
@@ -688,7 +689,7 @@ namespace extra {
                     s32 curId = liveEntryId(p);
                     if (curId >= 0 && curId != ps.oldEntryId)
                     {
-                        if (p == 0) p1Completed = true;
+                        if (p == static_cast<int>(net.p1Slot)) p1Completed = true;
                         continue;
                     }
                     if (players != NULL)
@@ -954,6 +955,7 @@ namespace extra {
                        targetCostumes[p], targetColorFiles[p], targetIcons[p]);
             }
 
+            net.p1Slot = static_cast<s8>(p1Slot);
             net.p1Swapped = (p1Slot >= 0 && wantChange[p1Slot]);
             net.swapInProgress = true;
             net.settleFrames = 0;
