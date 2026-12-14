@@ -43,6 +43,7 @@
 #include "main/services.h"
 #include "main/storage/notice.h"
 #include "main/ui/hud_layout.h"
+#include "main/ui/suggested_osds.h"
 #include "main/ui/match_hud.h"
 #include "main/ui/menu.h"
 #include "main/ui/pages/scenarios.h"
@@ -113,6 +114,7 @@ namespace extra {
             float spawnLr;
             u8 geomReady;
             u8 shapeOk;
+            u8 pendingSpawnWarp;
             u8 texTried;
             u8 lastSfxOk;
             u8 lastVfxOk;
@@ -655,9 +657,19 @@ namespace extra {
             bool haveHmn = false, haveCpu = false;
             if (findHmnAndCpu(refs, n, hmnRef, cpuRef, haveHmn, haveCpu) && haveHmn)
             {
-                // warpGroundClean already restores grounded LA-Basic[1]=0 and zeroes damage;
-                // never call airborne refreshAirResources(..., false) after a grounded warp.
-                warpGroundClean(hmnRef, sx, sy, 0.0f, slr, true);
+                game::FighterState hfs;
+                if (!game::readState(hmnRef, hfs)
+                    || hfs.status == game::kStatusDead || hfs.status == game::kStatusStandby)
+                {
+                    net.pendingSpawnWarp = 1u;
+                }
+                else
+                {
+                    net.pendingSpawnWarp = 0u;
+                    // warpGroundClean already restores grounded LA-Basic[1]=0 and zeroes damage;
+                    // never call airborne refreshAirResources(..., false) after a grounded warp.
+                    warpGroundClean(hmnRef, sx, sy, 0.0f, slr, true);
+                }
             }
             outX = sx;
             outY = sy;
@@ -751,6 +763,7 @@ namespace extra {
                 return;
             }
             net->cameraMode = 0u;
+            ui::resetDrillOsdSlot(main::settings(), drills::kDrillBreakTargets, 0u);
             curatedIsolationResetLayer2(main::settings());
             main::settings().general.gameSpeed = 0;
             main::settings().general.frameAdvance = 0;
@@ -1146,6 +1159,11 @@ namespace extra {
                 bttRestartRun(net, net.st.mode, false);
                 return;
             }
+        }
+        if (net.pendingSpawnWarp != 0u)
+        {
+            float wsx = 0.0f, wsy = 0.0f;
+            warpP1ToRegularSpawn(net, wsx, wsy);
         }
 
         bool needSpawnGeom = false;

@@ -7,8 +7,10 @@
 #include <math.h>
 #include <string.h>
 
+#include "extra/drill_float_djc_core.h"
 #include "extra/drill_practice_core.h"
 #include "extra/drill_practice_driver.h"
+#include "extra/lcancel_hitlag_adapter.h"
 #include "host/test.h"
 
 using namespace tm::extra;
@@ -744,4 +746,103 @@ TEST(tech_practice_drivers, powershield_physical_stall_jab_fires_against_wide_pu
         }
     }
     CHECK(swung);
+}
+
+TEST(tech_practice_drivers, regression_heavy_ps_stall_edge_cancel_adapter_and_alc_djc)
+{
+    // 1. Heavy CPU (Giga Bowser 0x30) fires stall jab cleanly at wide pushbox separation (> 15u).
+    {
+        PracticeConfig cfg;
+        practiceConfigDefaults(cfg);
+        cfg.psAttackMode = kPsAtkPhysical;
+        PsCpuState st;
+        memset(&st, 0, sizeof(st));
+        st.rng = 0xCAFEBABEu;
+        PsCpuInput in;
+        memset(&in, 0, sizeof(in));
+        in.cpuFtKind = 0x30; // Giga Bowser
+        in.cpuCanAct = true;
+        in.cpuLr = -1.0f;
+        in.hmnX = 0.0f;
+        in.cpuX = 18.0f;
+        in.floorLeft = -60.0f;
+        in.floorRight = 60.0f;
+        bool swung = false;
+        for (int f = 0; f < 22; f++)
+        {
+            PsCpuOutput out;
+            stepPsPracticeCpu(in, cfg, st, out);
+            if ((out.buttons & kPrBtnAttack) != 0u)
+            {
+                swung = true;
+                break;
+            }
+        }
+        CHECK(swung);
+    }
+
+    // 2. L-Cancel hitlag adapter exempts same-frame edge-cancel into JumpAerial / AttackAir.
+    {
+        LcHitlagAdapterState as;
+        lcAdapterResetAll(as);
+        LcHitlagInput fin;
+        memset(&fin, 0, sizeof(fin));
+        fin.frame = 10;
+        fin.status = tm::game::kStatusAttackAir;
+        fin.eventCount = 1;
+        fin.events[0].status = tm::game::kStatusAttackAir;
+        fin.events[0].prev = tm::game::kStatusFall;
+        CHECK(!lcHitlagAdapterStep(as, fin));
+
+        memset(&fin, 0, sizeof(fin));
+        fin.frame = 11;
+        fin.status = tm::game::kStatusJumpAerial;
+        fin.eventCount = 2;
+        fin.events[0].status = tm::game::kStatusLandingAttackAir;
+        fin.events[0].prev = tm::game::kStatusAttackAir;
+        fin.events[0].lCancel = 0;
+        fin.events[1].status = tm::game::kStatusJumpAerial;
+        fin.events[1].prev = tm::game::kStatusLandingAttackAir;
+        CHECK(!lcHitlagAdapterStep(as, fin));
+        CHECK_EQ(0u, as.inAerial);
+    }
+
+    // 3. Float & DJC honors P+ Auto L-Cancel rule on DJC and Ganondorf DMF 0x18 landings.
+    {
+        FloatDjcSlot slot;
+        floatDjcResetAll(slot);
+        FloatDjcInput din;
+        memset(&din, 0, sizeof(din));
+        din.ftKind = kDrillFtNess;
+        din.autoLCancelActive = 1u;
+        din.frame = 10;
+        din.status = tm::game::kStatusJumpAerial;
+        din.eventCount = 1;
+        din.events[0].status = tm::game::kStatusJumpAerial;
+        din.events[0].prev = tm::game::kStatusFall;
+        stepFloatDjc(din, slot);
+
+        memset(&din, 0, sizeof(din));
+        din.ftKind = kDrillFtNess;
+        din.autoLCancelActive = 1u;
+        din.frame = 11;
+        din.status = tm::game::kStatusAttackAir;
+        din.eventCount = 1;
+        din.events[0].status = tm::game::kStatusAttackAir;
+        din.events[0].prev = tm::game::kStatusJumpAerial;
+        stepFloatDjc(din, slot);
+
+        memset(&din, 0, sizeof(din));
+        din.ftKind = kDrillFtNess;
+        din.autoLCancelActive = 1u;
+        din.frame = 18;
+        din.status = tm::game::kStatusLandingAttackAir;
+        din.eventCount = 1;
+        din.events[0].status = tm::game::kStatusLandingAttackAir;
+        din.events[0].prev = tm::game::kStatusAttackAir;
+        din.events[0].lCancel = 0; // no manual press, ALC active!
+        stepFloatDjc(din, slot);
+        CHECK_EQ(static_cast<int>(kDjcLandLCancelOk), static_cast<int>(slot.last.djcLandOutcome));
+        CHECK_EQ(1u, slot.last.djcLandedClean);
+    }
 }

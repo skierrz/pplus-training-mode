@@ -6,6 +6,7 @@
 #include <gf/gf_pad_status.h>
 #include <so/camera/so_camera_module_impl.h>
 #include <so/collision/so_collision_hit_module_impl.h>
+#include <so/controller/so_controller_module_impl.h>
 #include <so/ground/so_ground_module_impl.h>
 #include <so/ground/so_ground_shape_impl.h>
 #include <so/posture/so_posture_module_impl.h>
@@ -83,6 +84,7 @@ namespace extra {
             u8 prevType[kPorts];
             u8 externalStandby;
             u8 camAnchorValid;
+            u8 ledgeDownHoldSuppress;
             u32 prevHeld[kPorts];
             u32 suppressMask[kPorts];
             Fighter* camAnchorCpu;
@@ -408,6 +410,11 @@ namespace extra {
                 {
                     continue;
                 }
+                if (game::isRam(fm->m_controllerModule))
+                {
+                    fm->m_controllerModule->resetMainStick();
+                    fm->m_controllerModule->resetFlickY();
+                }
                 if (game::isRam(fm->m_workManageModule))
                 {
                     fm->m_workManageModule->offFlag(kLaDisableCliffCatch);
@@ -421,6 +428,10 @@ namespace extra {
                     fm->m_groundModule->setCorrect(soGroundShapeImpl::Correct_Air, 0);
                     fm->m_groundModule->setCliffCheck(soGroundShapeImpl::Cliff_Check_Always, 0);
                 }
+            }
+            if (s_net != NULL)
+            {
+                s_net->ledgeDownHoldSuppress = 10u;
             }
         }
 
@@ -699,6 +710,7 @@ namespace extra {
             if (phase == iface::kPadsSystem)
             {
                 memset(net.suppressMask, 0, sizeof(net.suppressMask));
+                net.ledgeDownHoldSuppress = 0u;
                 net.padFresh = 1u;
                 net.prevConn = 0u;
             }
@@ -749,10 +761,19 @@ namespace extra {
                 game::clearPadBits(pads[i], net.suppressMask[i]);
                 consumed = true;
             }
+            if (net.ledgeDownHoldSuppress > 0u && pads[i].m_stickY < -16)
+            {
+                pads[i].m_stickY = 0;
+                consumed = true;
+            }
         }
         if (phase == iface::kPadsSystem)
         {
             net.padFresh = 0u;
+            if (net.ledgeDownHoldSuppress > 0u)
+            {
+                net.ledgeDownHoldSuppress--;
+            }
         }
         return consumed;
     }
@@ -925,7 +946,8 @@ namespace extra {
                     hm->m_workManageModule->setInt(0, kLaLedgeGrabs);
                 }
             }
-            if (geom.hasLedges && lact.doSnap)
+            if (geom.hasLedges && lact.doSnap
+                && hmnFs.status != game::kStatusDead && hmnFs.status != game::kStatusStandby)
             {
                 const LedgeInfo& clg = (ldg.activeSide == 0u) ? geom.leftLedge : geom.rightLedge;
                 // Every auto-reset or D-Pad snap begins a fresh rep with 0 ledge grabs;
@@ -996,7 +1018,7 @@ namespace extra {
             dbg.wdZoneY = z.y;
 #endif
         }
-        // ---- 4. Powershield: Instant Initial Rep Spacing --------------------
+        // ---- 4. Powershield: Instant Initial & Post-KO Rep Spacing ----------
         else if (d == kPracticeDrillPowershield)
         {
             for (int i = 0; i < n; i++)
@@ -1007,7 +1029,13 @@ namespace extra {
                 }
                 int p = refs[i].playerNo;
                 PsCpuState& ps = net.sub.psCpu[(p >= 0 && p < game::kMaxFighters) ? p : 0];
-                if (!ps.placed)
+                game::FighterState cfs;
+                if (!game::readState(refs[i], cfs)
+                    || cfs.status == game::kStatusDead || cfs.status == game::kStatusStandby)
+                {
+                    continue;
+                }
+                if (!ps.placed || game::outOfPlay(cfs.status, true))
                 {
                     int cKind = game::fighterKind(refs[i].entryId, false);
                     const ProjectileProfile* prof = (net.cfg.psAttackMode == kPsAtkProjectile)
@@ -1043,6 +1071,12 @@ namespace extra {
                     setStationaryDummyPair(refs[i], true);
                     net.flags |= kFlagNoReact;
                 }
+                game::FighterState cfs;
+                if (!game::readState(refs[i], cfs)
+                    || cfs.status == game::kStatusDead || cfs.status == game::kStatusStandby)
+                {
+                    continue;
+                }
                 bool needPlace = !ts.anchorValid;
                 bool resetSlot = needPlace;
                 if (needPlace)
@@ -1052,9 +1086,7 @@ namespace extra {
                 }
                 else if (tMode == kTargetStationary || tMode == kTargetShielding || tMode == kTargetMoving)
                 {
-                    game::FighterState cfs;
-                    needPlace = game::readState(refs[i], cfs) && game::outOfPlay(cfs.status, true)
-                                && cfs.status != game::kStatusDead && cfs.status != game::kStatusStandby;
+                    needPlace = game::outOfPlay(cfs.status, true);
                 }
                 if (needPlace)
                 {

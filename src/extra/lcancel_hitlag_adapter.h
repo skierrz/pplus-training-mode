@@ -540,9 +540,12 @@ namespace extra {
             }
             else if (e.status == game::kStatusLandingAttackAir && e.prev == game::kStatusAttackAir && aerial)
             {
-                // Same-frame aerial edge-cancel (0x33 -> 0x18 -> 0x0E) without L-cancel
+                // Same-frame aerial edge-cancel (0x33 -> 0x18 -> Fall/JumpAerial/Fly/AttackAir)
                 // cancels landing lag immediately on slide-off: never grade as MISS.
-                if (e.lCancel <= 0 && in.status == game::kStatusFall)
+                bool edgeCancelled = (in.status == game::kStatusFall || in.status == game::kStatusFallAerial
+                                      || in.status == game::kStatusJumpAerial || in.status == game::kStatusFly
+                                      || in.status == game::kStatusAttackAir);
+                if (e.lCancel <= 0 && edgeCancelled)
                 {
                     lcAdapterResetActive(st);
                     aerial = false;

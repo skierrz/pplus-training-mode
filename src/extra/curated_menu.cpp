@@ -799,7 +799,7 @@ namespace extra {
             // 18: Item Training (D-Pad Right hard-bound to Give Item -> omit kCmKeepSavestateDp;
             // dynamic solo/dummy Visuals + focus-aware Glide Toss OSD suppression)
             {kOsdMaskItemTraining, kOsdMaskItemTraining,
-             kDrillAllowBase | kCuratedAllowGameSpeed | kCuratedAllowCpuOptions, 0u,
+             kDrillAllowBase | kCuratedAllowGameSpeed | kCuratedAllowCpuOptions | kCuratedAllowComboTrainer, 0u,
              kHideLo2p,
              kCmDynamicSolo | kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit,
@@ -1763,6 +1763,18 @@ namespace extra {
                 {
                     return scenarioExtMenuState()->slideOffPreset != kSlidePresetCustom;
                 }
+                if (s_activeMode == kCurModeItemTraining && (o.flags & ui::kFlagScratch) != 0
+                    && o.offset == ui::kItemFuseScratchOffset)
+                {
+                    u8 ic = ui::pages::itemMenuState()->itemChoice;
+                    if (ic == 0u)
+                    {
+                        game::FighterRef hRef;
+                        int fk = game::findFighter(false, hRef) ? game::fighterKind(hRef.entryId, false) : -1;
+                        return fk != 0x02 && fk != 0x29 && fk != 0x2E;
+                    }
+                    return ic != 3u && ic != 4u && ic != 5u;
+                }
                 return false;
             }
             if (pageId == kCurPageVisuals)
@@ -1770,6 +1782,11 @@ namespace extra {
                 if ((s_activeMode == kCurModeItemTraining || s_activeMode == kCurModeCharTraining)
                     && solo && (o.flags & ui::kFlagScratch) != 0
                     && o.offset == ui::kDiDisplayScratchOffset)
+                {
+                    return true;
+                }
+                if (s_activeMode == kCurModeItemTraining && solo && (o.flags & ui::kFlagScratch) == 0
+                    && o.offset == TM_FIELD(general.comboCounter))
                 {
                     return true;
                 }

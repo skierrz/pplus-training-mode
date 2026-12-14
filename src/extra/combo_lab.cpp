@@ -37,6 +37,7 @@
 #include "main/ui/hud_layout.h"
 #include "main/ui/state_colors.h"
 #include "main/ui/style.h"
+#include "shared/drill_session.h"
 #include "shared/game/frame.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
@@ -377,7 +378,8 @@ namespace extra {
 #if defined(TM_MODULE_EXTRA2) && !defined(TM_MODULE_EXTRA_DRILLS)
         const bool trainerOn = cfg.enabled != 0;
 #else
-        const bool trainerOn = cfg.enabled != 0 && drillHudActiveId() == 0;
+        const u8 activeDrillId = drillHudActiveId();
+        const bool trainerOn = cfg.enabled != 0 && (activeDrillId == 0 || activeDrillId == drills::kDrillItemTraining);
 #endif
         if (!trainerOn && cfg.enabledMeters == 0)
         {
