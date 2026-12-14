@@ -643,6 +643,7 @@ namespace extra {
             tcdClearRepTransient(st);
             st.awaitingManualReset = 0u;
             st.phase = kTcdReset;
+            st.phaseTimer = 1u;
             out.phase = st.phase;
             out.requestReset = 1u;
             out.suppressMask = kTcdSuppressAllReset;
@@ -661,11 +662,15 @@ namespace extra {
 
         case kTcdStage:
             out.suppressMask = kTcdSuppressAllReset;
+            if (in.hmnOutOfPlay != 0u || in.cpuOutOfPlay != 0u)
+            {
+                break;
+            }
             if (st.phaseTimer < 255u)
             {
                 st.phaseTimer++;
             }
-            if (in.stageReady != 0u || st.phaseTimer >= kTcdStageSettleFrames)
+            if (in.stageReady != 0u || st.phaseTimer >= 30u)
             {
                 st.phase = kTcdLaunch;
                 st.phaseTimer = 0u;
@@ -679,7 +684,7 @@ namespace extra {
             if (in.hmnOutOfPlay != 0u || in.cpuOutOfPlay != 0u)
             {
                 st.phase = kTcdReset;
-                st.phaseTimer = 0u;
+                st.phaseTimer = 1u;
                 out.requestReset = 1u;
                 out.suppressMask = kTcdSuppressAllReset;
                 break;
@@ -709,7 +714,7 @@ namespace extra {
                 if (++st.phaseTimer >= kTcdLaunchTimeoutFrames)
                 {
                     st.phase = kTcdReset;
-                    st.phaseTimer = 0u;
+                    st.phaseTimer = 1u;
                     out.requestReset = 1u;
                     out.suppressMask = kTcdSuppressAllReset;
                 }
@@ -722,7 +727,7 @@ namespace extra {
             if (in.hmnOutOfPlay != 0u || in.cpuOutOfPlay != 0u)
             {
                 st.phase = kTcdReset;
-                st.phaseTimer = 0u;
+                st.phaseTimer = 1u;
                 out.requestReset = 1u;
                 out.suppressMask = kTcdSuppressAllReset;
                 break;
@@ -832,6 +837,7 @@ namespace extra {
             {
                 tcdClearRepTransient(st);
                 st.phase = kTcdReset;
+                st.phaseTimer = 1u;
                 out.requestReset = 1u;
                 out.suppressMask = kTcdSuppressAllReset;
                 break;
@@ -927,6 +933,7 @@ namespace extra {
                 {
                     tcdClearRepTransient(st);
                     st.phase = kTcdReset;
+                    st.phaseTimer = 1u;
                     out.requestReset = 1u;
                     out.suppressMask = kTcdSuppressAllReset;
                 }
@@ -940,7 +947,10 @@ namespace extra {
             break;
 
         case kTcdReset:
-            out.requestReset = 1u;
+            if (st.phaseTimer == 0u)
+            {
+                out.requestReset = 1u;
+            }
             out.suppressMask = kTcdSuppressAllReset;
             if (++st.phaseTimer >= kTcdResetPulseFrames || in.stageReady != 0u)
             {

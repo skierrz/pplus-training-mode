@@ -284,6 +284,7 @@ namespace extra {
                     resolveEdgeguardHmnSpawn(geom, effSide, kScenarioVarOff, egCustom, rng, hx, hy, hlr);
                 }
                 setSpawnPair(out, hx, hy, hlr, sx, sy, -outward);
+                out.hasPlatform = (geom.floor.valid && hy > geom.floor.centerY + 2.0f);
                 out.cpuFalling = true;
             }
             break;
@@ -1823,7 +1824,7 @@ namespace extra {
                 {
                     st.spDefPhase = kSpDefWaitShield;
                     st.spDefTimer = 0u;
-                    if (st.resolvedShieldDefAtk == kShieldDefGetup)
+                    if (st.resolvedShieldDefAtk == kShieldDefGetup && !isDeadOrStandby(in.cpuStatus))
                     {
                         act.warpCpu = true;
                         act.cpuDownWait = true;
@@ -1940,8 +1941,8 @@ namespace extra {
                 else
                 {
                     st.spDefPhase = kSpDefWaitShield;
-                    if (st.resolvedShieldDefAtk == kShieldDefGetup && in.cpuStatus != 0x4D && in.cpuStatus != 0x4E
-                        && in.cpuStatus != 0x50)
+                    if (st.resolvedShieldDefAtk == kShieldDefGetup && !isDeadOrStandby(in.cpuStatus)
+                        && in.cpuStatus != 0x4D && in.cpuStatus != 0x4E && in.cpuStatus != 0x50)
                     {
                         act.warpCpu = true;
                         act.cpuDownWait = true;

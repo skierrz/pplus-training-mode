@@ -93,6 +93,7 @@ namespace extra {
         float y;
         float lr;
         bool valid;
+        u8 pendingWarp;
     };
 
     struct ComboNet {
@@ -213,7 +214,10 @@ namespace extra {
             return false;
         }
         game::FighterState hmnFs;
-        if (!game::readState(hmnRef, hmnFs) || game::outOfPlay(hmnFs.status, true))
+        game::FighterState cpuFs;
+        if (!game::readState(hmnRef, hmnFs) || game::outOfPlay(hmnFs.status, true)
+            || !game::readState(cpuRef, cpuFs)
+            || cpuFs.status == game::kStatusDead || cpuFs.status == game::kStatusStandby)
         {
             return false;
         }
@@ -272,7 +276,8 @@ namespace extra {
         }
 #endif
         const float cpuDmg = comboActive ? i2f(main::settings().cpu.percent) : -1.0f;
-        warpGroundCleanPartner(cpuRef, targetX, targetY, partnerX, cpuDmg, cpuLr, true, -1, true);
+        const bool targetOnPlat = !geom.floor.valid || targetY > geom.floor.centerY + 2.0f;
+        warpGroundCleanPartner(cpuRef, targetX, targetY, partnerX, cpuDmg, cpuLr, true, -1, targetOnPlat);
         if (p >= 0 && p < game::kMaxFighters)
         {
             cpu::optionsResetSlot(p);
@@ -530,6 +535,17 @@ namespace extra {
                 net->wasIasaLock[p] = 0u;
             }
 
+            if (!ref.cpu && trainerOn && net->hmnAnchors[p].valid && net->hmnAnchors[p].pendingWarp != 0u)
+            {
+                if (fs.status != game::kStatusDead && fs.status != game::kStatusStandby)
+                {
+                    HmnAnchor& anc = net->hmnAnchors[p];
+                    anc.pendingWarp = 0u;
+                    float hmnDmg = i2f(main::settings().general.playerPercent);
+                    bool ancOnPlat = !haveGeom || !geom.floor.valid || anc.y > geom.floor.centerY + 2.0f;
+                    warpGroundClean(ref, anc.x, anc.y, hmnDmg, anc.lr, true, -1, ancOnPlat);
+                }
+            }
             // Reset / noclip / recovery-trainer actions apply only to CPU fighters.
             if (ref.cpu && trainerOn)
             {
@@ -541,10 +557,8 @@ namespace extra {
                 }
                 else if (act.doWarp)
                 {
-                    // Defer CPU warp until Brawl's Dead coroutine finishes into Rebirth (0xBE).
                     if (fs.status == game::kStatusDead || fs.status == game::kStatusStandby)
                     {
-                        st.koResetTimer = 1;
                         copyDebugSlot(p, ref.fighter);
                         continue;
                     }
@@ -627,7 +641,8 @@ namespace extra {
                         }
                         else
                         {
-                            warpGroundClean(ref, wx, wy, dmg, cpuLr, true, -1, true);
+                            bool cpuOnPlat = !haveGeom || !geom.floor.valid || wy > geom.floor.centerY + 2.0f;
+                            warpGroundClean(ref, wx, wy, dmg, cpuLr, true, -1, cpuOnPlat);
                         }
                         cpu::optionsResetSlot(p);
                     }
@@ -645,14 +660,21 @@ namespace extra {
                                 continue;
                             }
                             game::FighterState hfs;
-                            if (!game::readState(refs[h], hfs)
-                                || hfs.status == game::kStatusDead || hfs.status == game::kStatusStandby)
+                            if (!game::readState(refs[h], hfs))
                             {
                                 continue;
                             }
                             HmnAnchor& anc = net->hmnAnchors[hp];
                             float hlr = wx >= anc.x ? 1.0f : -1.0f;
-                            warpGroundClean(refs[h], anc.x, anc.y, hmnDmg, hlr, true, -1, true);
+                            if (hfs.status == game::kStatusDead || hfs.status == game::kStatusStandby)
+                            {
+                                anc.lr = hlr;
+                                anc.pendingWarp = 1u;
+                                continue;
+                            }
+                            anc.pendingWarp = 0u;
+                            bool hmnOnPlat = !haveGeom || !geom.floor.valid || anc.y > geom.floor.centerY + 2.0f;
+                            warpGroundClean(refs[h], anc.x, anc.y, hmnDmg, hlr, true, -1, hmnOnPlat);
                         }
                     }
 #if !defined(TM_MODULE_EXTRA2) || defined(TM_MODULE_EXTRA_LAB)

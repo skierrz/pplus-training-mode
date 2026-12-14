@@ -1573,7 +1573,7 @@ namespace extra {
                         || (rr.page == ui::pages::P_TECH && rr.row == 7))
                     {
                         o.flags |= ui::kFlagHideWhenDisabled;
-                        o.enabled = (rr.page == ui::pages::P_SCENARIOS && rr.row == 16)
+                        o.enabled = (rr.page == ui::pages::P_SCENARIOS && rr.row == 15)
                                         ? techchaseOffenseInvisDelayEnabled
                                         : techchaseOffenseEnabled;
                     }

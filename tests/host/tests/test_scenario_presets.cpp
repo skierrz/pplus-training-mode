@@ -7,6 +7,7 @@
 #include "extra/fighter_mechanics_logic.h"
 #include "extra/ledge_pocket_draw.h"
 #include "extra/scenario_presets_core.h"
+#include "extra/techchase_defense_core.h"
 #include "shared/select_rules.h"
 #include "host/card.h"
 #include "host/fakes.h"
@@ -5114,5 +5115,71 @@ TEST(scenario_presets, regression_combo_lab_grab_defense_and_techchase_fixes)
         stepScenario(st, tcCfg, in, s, act);
         CHECK_EQ(kTcMissed, st.tcPhase);
         CHECK_EQ(kTechResLate, st.techResult);
+    }
+
+    // 4. Techchase Defense: single-pulse kTcdReset & zero launch while Dead/OutOfPlay.
+    {
+        TechchaseDefState tcdSt;
+        techchaseDefReset(tcdSt);
+        TechchaseDefConfig tcdCfg;
+        techchaseDefDefaultConfig(tcdCfg);
+        TechchaseDefInput tin;
+        memset(&tin, 0, sizeof(tin));
+        tin.hmnStatus = game::kStatusWait;
+        tin.hmnActionable = 1u;
+        tin.cpuCanAct = 1u;
+        tin.floorLeft = -60.0f;
+        tin.floorRight = 60.0f;
+        TechchaseDefOutput tout;
+
+        // Manual reset emits requestReset strictly once on entry, not again on subsequent kTcdReset frames.
+        tin.manualResetEdge = 1u;
+        techchaseDefStep(tcdSt, tcdCfg, tin, tout);
+        CHECK_EQ(1u, tout.requestReset);
+        tin.manualResetEdge = 0u;
+        tin.stageReady = 0u;
+        techchaseDefStep(tcdSt, tcdCfg, tin, tout);
+        CHECK_EQ(0u, tout.requestReset);
+
+        // In kTcdStage while HMN is OutOfPlay/Dead: never emits requestLaunch even past settle frames!
+        tcdSt.phase = kTcdStage;
+        tcdSt.phaseTimer = 0u;
+        tin.hmnOutOfPlay = 1u;
+        tin.stageReady = 0u;
+        for (int f = 0; f < 40; f++)
+        {
+            techchaseDefStep(tcdSt, tcdCfg, tin, tout);
+            CHECK_EQ(0u, tout.requestLaunch);
+        }
+    }
+
+    // 5. Edgeguard & Techchase preserve user-edited percents / Ledge Option / Mixup Weights across Random % / Auto-Reset.
+    {
+        main::Settings s;
+        memset(&s, 0, sizeof(s));
+        ScenarioState st;
+        scenarioStateInit(st);
+        ScenarioConfig egCfg = makeCfg(kScenarioEdgeguard);
+        applyScenarioConfig(st, egCfg, s);
+        s.cpu.percent = 115;
+        s.cpu.options.ledgeOption = cpu::kLedgeRoll;
+        egCfg.randomPercent = kScenarioVarMed;
+        egCfg.autoReset = 0;
+        applyScenarioConfig(st, egCfg, s);
+        CHECK_EQ(115u, static_cast<u32>(s.cpu.percent));
+        CHECK_EQ(static_cast<int>(cpu::kLedgeRoll), static_cast<int>(s.cpu.options.ledgeOption));
+
+        ScenarioState tcSt;
+        scenarioStateInit(tcSt);
+        ScenarioConfig tcCfg = makeCfg(kScenarioTechchase);
+        applyScenarioConfig(tcSt, tcCfg, s);
+        s.cpu.options.techChance[0] = 70;
+        s.cpu.options.techChance[1] = 10;
+        s.cpu.options.techChance[2] = 10;
+        s.cpu.options.techChance[3] = 10;
+        tcCfg.randomPercent = kScenarioVarLow;
+        tcCfg.techSound = 1;
+        applyScenarioConfig(tcSt, tcCfg, s);
+        CHECK_EQ(70u, static_cast<u32>(s.cpu.options.techChance[0]));
     }
 }
