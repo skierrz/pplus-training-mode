@@ -213,9 +213,13 @@ namespace extra {
         float lrSign = (game::isRam(m->m_postureModule) && m->m_postureModule->getLr() < 0.0f) ? -1.0f : 1.0f;
         int candCount = 0;
 #if TM_TEST_TELEMETRY
-        s_debug.lastMode = mode;
-        s_debug.lastParts = 0;
-        s_debug.lastGrabParts = 0;
+        if (s_debug.lastMode != mode)
+        {
+            s_debug.lastMode = mode;
+            s_debug.lastParts = 0;
+            s_debug.lastGrabParts = 0;
+        }
+        u32 figParts = 0;
 #endif
 
         CollPartCursor cur;
@@ -275,16 +279,22 @@ namespace extra {
 #if TM_TEST_TELEMETRY
                     if (wantBubbles)
                     {
-                        if (s_debug.lastParts < 8)
+                        if (figParts < 8)
                         {
-                            s_debug.lastColors[s_debug.lastParts] = color;
+                            s_debug.lastColors[figParts] = color;
                         }
-                        s_debug.lastParts++;
+                        figParts++;
                         s_debug.totalParts++;
                     }
 #endif
                 }
             }
+#if TM_TEST_TELEMETRY
+            if (figParts > 0)
+            {
+                s_debug.lastParts = figParts;
+            }
+#endif
         }
 
         // In Property mode, draw emerald grabboxes when Grab Visualizer is Off.
@@ -293,16 +303,25 @@ namespace extra {
         {
             int id = 0;
             u32 grabCol = hitboxPropertyColor(kHitPropGrab, cbMode);
+#if TM_TEST_TELEMETRY
+            u32 figGrabParts = 0;
+#endif
             while (collNextActivePart(cur, id) != NULL)
             {
                 if (emitColoredShape(cur.coll, cur.groups, id, 0, grabCol, viewMtx, drewBubble))
                 {
 #if TM_TEST_TELEMETRY
-                    s_debug.lastGrabParts++;
+                    figGrabParts++;
                     s_debug.totalParts++;
 #endif
                 }
             }
+#if TM_TEST_TELEMETRY
+            if (figGrabParts > 0)
+            {
+                s_debug.lastGrabParts = figGrabParts;
+            }
+#endif
         }
 
         // Always restore main camera GX state before returning to the fighter loop in display.cpp.
