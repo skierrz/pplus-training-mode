@@ -692,6 +692,13 @@ namespace extra {
                 st.phase = kRepReset;
                 st.phaseTimer = static_cast<u8>(kCharResetBeatFrames);
             }
+            else
+            {
+                st.cpuSwingPhase = kYoshiCpuWait;
+                st.cpuSwung = 0u;
+                st.cpuStepTimer = 0u;
+                st.cpuDelayLeft = 18u;
+            }
             return false;
         }
 

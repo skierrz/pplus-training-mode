@@ -827,6 +827,24 @@ namespace extra {
         static CharDrillPanelB* activePanelB(CharTrainingNet& net);
 #ifdef __MWERKS__
         static void cleanupTrackedBomb(CharTrainingNet& net);
+        static void removeFighterArticleAll(const soModuleEnumeration* m, s32 articleId);
+
+        static void cleanupDrillArticles(const CharTrainingNet& net)
+        {
+            if (net.drillId != kCharDrillSnakeC4 && net.drillId != kCharDrillPkt2Recovery)
+            {
+                return;
+            }
+            game::FighterRef refs[game::kMaxFighters];
+            const int n = game::listFighters(refs, game::kMaxFighters);
+            game::FighterRef hmnRef, cpuRef;
+            bool haveHmn = false, haveCpu = false;
+            if (findHmnAndCpu(refs, n, hmnRef, cpuRef, haveHmn, haveCpu) && haveHmn)
+            {
+                const s32 artId = (net.drillId == kCharDrillSnakeC4) ? kSnakeC4ArticleId : kPktArticleId;
+                removeFighterArticleAll(game::fighterModules(hmnRef.fighter), artId);
+            }
+        }
 #endif
 
         static void resetActiveEngine(CharTrainingNet& net, bool preservePanel)
@@ -850,6 +868,7 @@ namespace extra {
             sanitizeDrillCpuAndMech(net.drillId);
 #ifdef __MWERKS__
             cleanupTrackedBomb(net);
+            cleanupDrillArticles(net);
 #endif
 
             CharDrillPanelB saved;
@@ -971,6 +990,7 @@ namespace extra {
             ui::resetDrillOsdSlot(main::settings(), drills::kDrillCharTraining, 0u);
             loadDefaultScratchForDrill(s_net->drillId);
             resetActiveEngine(*s_net, false);
+            s_net->didFirstWarp = 0u;
             s_net->manualResetPending = 1u;
             storage::notice(storage::kNoticeOk, "Drill settings reset");
         }
@@ -1125,6 +1145,7 @@ namespace extra {
             loadDefaultScratchForDrill(s_net->drillId);
             charScratch()[7] = v;
             resetActiveEngine(*s_net, false);
+            s_net->didFirstWarp = 0u;
             s_net->manualResetPending = 1u;
             curatedMenuInstall(kCurModeCharTraining, &kCharMenuCb);
             curatedMenuSyncDynamic();
@@ -1183,6 +1204,56 @@ namespace extra {
                     net.suppressMask[p] |= (held & ~keep);
                 }
             }
+        }
+
+        static void finishDrillWarp(CharTrainingNet& net, u32 reqMask)
+        {
+            latchWarpButtonSuppress(net, reqMask);
+            net.warpCount++;
+        }
+
+        static s32 workGetInt(const soModuleEnumeration* m, s32 id)
+        {
+            return (m != NULL && game::isRam(m->m_workManageModule)) ? m->m_workManageModule->getInt(id) : 0;
+        }
+
+        static float workGetFloat(const soModuleEnumeration* m, s32 id)
+        {
+            return (m != NULL && game::isRam(m->m_workManageModule)) ? m->m_workManageModule->getFloat(id) : 0.0f;
+        }
+
+        static u8 workIsFlag(const soModuleEnumeration* m, s32 id)
+        {
+            return (m != NULL && game::isRam(m->m_workManageModule) && m->m_workManageModule->isFlag(id)) ? 1u : 0u;
+        }
+
+        static void workSetInt(const soModuleEnumeration* m, s32 val, s32 id)
+        {
+            if (m != NULL && game::isRam(m->m_workManageModule)) m->m_workManageModule->setInt(val, id);
+        }
+
+        static void workSetFloat(const soModuleEnumeration* m, float val, s32 id)
+        {
+            if (m != NULL && game::isRam(m->m_workManageModule)) m->m_workManageModule->setFloat(val, id);
+        }
+
+        static void workSetFlag(const soModuleEnumeration* m, bool on, s32 id)
+        {
+            if (m != NULL && game::isRam(m->m_workManageModule))
+            {
+                if (on) m->m_workManageModule->onFlag(id);
+                else m->m_workManageModule->offFlag(id);
+            }
+        }
+
+        static void keepCpuOnLedge(const soModuleEnumeration* cm)
+        {
+            if (cm == NULL || !game::isRam(cm->m_workManageModule)) return;
+            if (cm->m_workManageModule->getInt(kRaCliffFallTimer) < 120)
+            {
+                cm->m_workManageModule->setInt(180, kRaCliffFallTimer);
+            }
+            cm->m_workManageModule->offFlag(kRaCliffAutoFallBit);
         }
 
         static u32 readControllerButtons(const soModuleEnumeration* m)
@@ -1972,8 +2043,7 @@ namespace extra {
                 warpAirClean(hmnRef, net.u.pkt.act.warpX, net.u.pkt.act.warpY, pct, net.u.pkt.act.warpLr, true,
                              net.u.pkt.act.spendDoubleJump != 0u);
                 startReadyBeat(net, true, net.u.pkt.act.warpX, net.u.pkt.act.warpY, net.u.pkt.act.warpLr);
-                latchWarpButtonSuppress(net, net.u.pkt.act.requestSuppressMask);
-                net.warpCount++;
+                finishDrillWarp(net, net.u.pkt.act.requestSuppressMask);
             }
             playDrillAudio(net.u.pkt.act.sfxCue);
         }
@@ -2005,10 +2075,7 @@ namespace extra {
                                       ? 1u
                                       : 0u;
             in.manualReset = net.manualResetPending;
-            if (hm != NULL && game::isRam(hm->m_workManageModule))
-            {
-                in.laBasic81 = hm->m_workManageModule->getInt(kBombVarAgtCount);
-            }
+            in.laBasic81 = workGetInt(hm, kBombVarAgtCount);
             in.x = net.hmnState.x;
             in.y = net.hmnState.y;
             in.damage = net.hmnState.damage;
@@ -2040,8 +2107,7 @@ namespace extra {
                 }
 #endif
                 startReadyBeat(net, true, net.u.bomb.act.warpX, net.u.bomb.act.warpY, net.u.bomb.act.warpLr);
-                latchWarpButtonSuppress(net, net.u.bomb.act.requestSuppressMask);
-                net.warpCount++;
+                finishDrillWarp(net, net.u.bomb.act.requestSuppressMask);
             }
             playDrillAudio(net.u.bomb.act.sfxCue);
         }
@@ -2132,7 +2198,9 @@ namespace extra {
             }
             if (net.u.ic.act.requestWarp != 0u)
             {
-                warpGroundClean(hmnRef, net.u.ic.act.popoWarpX, net.u.ic.act.popoWarpY, 0.0f, net.u.ic.act.popoWarpLr);
+                game::FighterRef popoOnly = hmnRef;
+                popoOnly.partner = NULL;
+                warpGroundClean(popoOnly, net.u.ic.act.popoWarpX, net.u.ic.act.popoWarpY, 0.0f, net.u.ic.act.popoWarpLr);
 #ifdef __MWERKS__
                 if (nana != NULL)
                 {
@@ -2151,8 +2219,7 @@ namespace extra {
                     float cpuPct = net.u.ic.act.applyCpuPercent != 0u ? net.u.ic.act.cpuTargetPct : 0.0f;
                     warpGroundClean(cpuRef, net.u.ic.act.cpuWarpX, net.u.ic.act.cpuWarpY, cpuPct, net.u.ic.act.cpuWarpLr);
                 }
-                latchWarpButtonSuppress(net, net.u.ic.act.requestSuppressMask);
-                net.warpCount++;
+                finishDrillWarp(net, net.u.ic.act.requestSuppressMask);
             }
             else if (net.nanaRepairPending != 0u && nana != NULL && net.hmnAir == 0u && net.hmnOop == 0u)
             {
@@ -2237,8 +2304,7 @@ namespace extra {
                 {
                     warpGroundClean(cpuRef, net.u.yoshi.act.cpuWarpX, net.u.yoshi.act.cpuWarpY, 0.0f, net.u.yoshi.act.cpuWarpLr);
                 }
-                latchWarpButtonSuppress(net, net.u.yoshi.act.requestSuppressMask);
-                net.warpCount++;
+                finishDrillWarp(net, net.u.yoshi.act.requestSuppressMask);
             }
             playDrillAudio(net.u.yoshi.act.sfxCue);
         }
@@ -2272,12 +2338,9 @@ namespace extra {
             in.triggerButtons = readControllerTrigger(hm);
             in.x = net.hmnState.x;
             in.y = net.hmnState.y;
-            if (hm != NULL && game::isRam(hm->m_workManageModule))
-            {
-                in.laBasic91 = hm->m_workManageModule->getInt(kLuigiVarCount);
-                in.laBasic92 = hm->m_workManageModule->getInt(kLuigiVarPower);
-                in.laBit113 = hm->m_workManageModule->isFlag(kLuigiVarStored) ? 1u : 0u;
-            }
+            in.laBasic91 = workGetInt(hm, kLuigiVarCount);
+            in.laBasic92 = workGetInt(hm, kLuigiVarPower);
+            in.laBit113 = workIsFlag(hm, kLuigiVarStored);
             copyTrackerEvents(hmnTr, in.events, in.eventCount);
 
             if (luigiMisfireStep(net.u.luigi.st, cfg, net.geom, in, net.u.luigi.act))
@@ -2295,24 +2358,15 @@ namespace extra {
                 {
                     warpGroundClean(hmnRef, net.u.luigi.act.warpX, net.u.luigi.act.warpY, 0.0f, net.u.luigi.act.warpLr);
                 }
-                latchWarpButtonSuppress(net, net.u.luigi.act.requestSuppressMask);
-                net.warpCount++;
+                finishDrillWarp(net, net.u.luigi.act.requestSuppressMask);
             }
-            if (net.u.luigi.act.writeWorkVars != 0u && hm != NULL && game::isRam(hm->m_workManageModule))
+            if (net.u.luigi.act.writeWorkVars != 0u)
             {
-                soWorkManageModule* work = hm->m_workManageModule;
-                work->setInt(net.u.luigi.act.setLaBasic91, kLuigiVarCount);
-                work->setInt(net.u.luigi.act.setLaBasic92, kLuigiVarPower);
-                if (net.u.luigi.act.setLaBit113 != 0u)
-                {
-                    work->onFlag(kLuigiVarStored);
-                }
-                else
-                {
-                    work->offFlag(kLuigiVarStored);
-                }
+                workSetInt(hm, net.u.luigi.act.setLaBasic91, kLuigiVarCount);
+                workSetInt(hm, net.u.luigi.act.setLaBasic92, kLuigiVarPower);
+                workSetFlag(hm, net.u.luigi.act.setLaBit113 != 0u, kLuigiVarStored);
                 // P+ 3.2.1b Wait-reroll guard: keep Wait from overwriting LA-Basic[91].
-                work->setInt(1, kVarLuigiWaitGuard);
+                workSetInt(hm, 1, kVarLuigiWaitGuard);
             }
             playDrillAudio(net.u.luigi.act.sfxCue);
         }
@@ -2416,8 +2470,7 @@ namespace extra {
 #endif
             warpAirClean(hmnRef, sx, sy, pct, -outDir, true, spendDj);
             startReadyBeat(net, true, sx, sy, -outDir);
-            latchWarpButtonSuppress(net, kCdBtnAllAction);
-            net.warpCount++;
+            finishDrillWarp(net, kCdBtnAllAction);
             st.phase = kRepSetup;
             st.phaseTimer = static_cast<u8>(kCharSetupSettleFrames);
         }
@@ -2481,11 +2534,8 @@ namespace extra {
             cf.x = net.hmnState.x;
             cf.y = net.hmnState.y;
             cf.damage = net.hmnState.damage;
-            if (hm != NULL && game::isRam(hm->m_workManageModule))
-            {
-                cf.cypherStacks = hm->m_workManageModule->getFloat(kVarSnakeCypherStacks);
-                cf.cypherLockout = hm->m_workManageModule->isFlag(kVarSnakeCypherLock) ? 1u : 0u;
-            }
+            cf.cypherStacks = workGetFloat(hm, kVarSnakeCypherStacks);
+            cf.cypherLockout = workIsFlag(hm, kVarSnakeCypherLock);
             if (hmnTr != NULL)
             {
                 u8 evN = hmnTr->eventCount > kTechMaxEvents ? static_cast<u8>(kTechMaxEvents) : hmnTr->eventCount;
@@ -2650,8 +2700,7 @@ namespace extra {
                 st.lastLineupMat[i] = mat[i] >= 0 ? static_cast<u8>(mat[i]) : 0u;
             }
             formatOlimarPanelB(st, false);
-            latchWarpButtonSuppress(net, kCdBtnAllAction);
-            net.warpCount++;
+            finishDrillWarp(net, kCdBtnAllAction);
             st.phase = kRepSetup;
             st.phaseTimer = static_cast<u8>(kCharSetupSettleFrames);
         }
@@ -2726,11 +2775,7 @@ namespace extra {
             if (!haveCpu) return;
             if (net.cpuHoldShield != 0u)
             {
-                const soModuleEnumeration* cm = game::fighterModules(cpuRef.fighter);
-                if (cm != NULL && game::isRam(cm->m_workManageModule))
-                {
-                    cm->m_workManageModule->setFloat(60.0f, kVarShieldHp);
-                }
+                workSetFloat(game::fighterModules(cpuRef.fighter), 60.0f, kVarShieldHp);
             }
             const bool hmnDead = charDrillIsDeadOrOut(static_cast<s16>(net.hmnState.status), net.hmnOop);
             if (hmnDead)
@@ -2942,8 +2987,7 @@ namespace extra {
             st.sawSourspot = 0u;
             st.finishGrace = 0u;
             wolfFlashResetSlot(st.slot);
-            latchWarpButtonSuppress(net, kCdBtnAllAction);
-            net.warpCount++;
+            finishDrillWarp(net, kCdBtnAllAction);
             st.phase = kRepSetup;
             st.phaseTimer = static_cast<u8>(kCharSetupSettleFrames);
         }
@@ -3071,13 +3115,10 @@ namespace extra {
             {
                 win.stickY = hm->m_controllerModule->getStickY();
             }
-            if (hm != NULL && game::isRam(hm->m_workManageModule))
-            {
-                win.phase = hm->m_workManageModule->getInt(kWolfRaIntPhase);
-                win.mulX = hm->m_workManageModule->getFloat(kWolfRaFloatMulX);
-                win.mulY = hm->m_workManageModule->getFloat(kWolfRaFloatMulY);
-                win.sweetHit = hm->m_workManageModule->isFlag(kWolfRaBitSweetHit);
-            }
+            win.phase = workGetInt(hm, kWolfRaIntPhase);
+            win.mulX = workGetFloat(hm, kWolfRaFloatMulX);
+            win.mulY = workGetFloat(hm, kWolfRaFloatMulY);
+            win.sweetHit = workIsFlag(hm, kWolfRaBitSweetHit) != 0u;
             if (haveCpu)
             {
                 win.hasOpp = true;
@@ -3234,15 +3275,11 @@ namespace extra {
             {
                 warpGroundClean(cpuRef, cpuX, b.floorY, cpuPct, -dir);
             }
-            if (hm != NULL && game::isRam(hm->m_workManageModule))
-            {
-                s32 lvl = (sc[1] == 0u) ? 0 : ((sc[1] == 1u) ? 2 : 3);
-                hm->m_workManageModule->setInt(0, kAscVarLaSphereFrames);
-                hm->m_workManageModule->setInt(lvl, kAscVarLaSphereLevel);
-            }
+            s32 lvl = (sc[1] == 0u) ? 0 : ((sc[1] == 1u) ? 2 : 3);
+            workSetInt(hm, 0, kAscVarLaSphereFrames);
+            workSetInt(hm, lvl, kAscVarLaSphereLevel);
             ascResetTransient(st.core);
-            latchWarpButtonSuppress(net, kCdBtnAllAction);
-            net.warpCount++;
+            finishDrillWarp(net, kCdBtnAllAction);
             st.phase = kRepSetup;
             st.phaseTimer = static_cast<u8>(kCharSetupSettleFrames);
         }
@@ -3311,11 +3348,7 @@ namespace extra {
             // Keep CPU shield full via verified Brawl/P+ LA-Float[3] (0x11000003).
             if (haveCpu && st.holdShield != 0u)
             {
-                const soModuleEnumeration* cm = game::fighterModules(cpuRef.fighter);
-                if (cm != NULL && game::isRam(cm->m_workManageModule))
-                {
-                    cm->m_workManageModule->setFloat(60.0f, kVarShieldHp);
-                }
+                workSetFloat(game::fighterModules(cpuRef.fighter), 60.0f, kVarShieldHp);
             }
 
             AscFrameInput& in = net.u.lucario.in;
@@ -3345,14 +3378,11 @@ namespace extra {
                     }
                 }
             }
-            if (hm != NULL && game::isRam(hm->m_workManageModule))
-            {
-                in.raBit33 = hm->m_workManageModule->isFlag(kAscVarRaCancelOpen) ? 1u : 0u;
-                in.raBit35 = hm->m_workManageModule->isFlag(kAscVarRaHeldBTrap) ? 1u : 0u;
-                in.laSphereLevel = hm->m_workManageModule->getInt(kAscVarLaSphereLevel);
-                in.laSphereStored = hm->m_workManageModule->getInt(kAscVarLaSphereStored);
-                in.laSphereFull = hm->m_workManageModule->isFlag(kAscVarLaSphereFull) ? 1u : 0u;
-            }
+            in.raBit33 = workIsFlag(hm, kAscVarRaCancelOpen);
+            in.raBit35 = workIsFlag(hm, kAscVarRaHeldBTrap);
+            in.laSphereLevel = workGetInt(hm, kAscVarLaSphereLevel);
+            in.laSphereStored = workGetInt(hm, kAscVarLaSphereStored);
+            in.laSphereFull = workIsFlag(hm, kAscVarLaSphereFull);
             in.buttons = readControllerButtons(hm);
             in.triggerButtons = readControllerTrigger(hm);
             if (hmnTr != NULL)
@@ -3434,11 +3464,8 @@ namespace extra {
             in.x = net.hmnState.x;
             in.y = net.hmnState.y;
             readSumSpeed(hm, in.vx, in.vy);
-            if (hm != NULL && game::isRam(hm->m_workManageModule))
-            {
-                in.raBasic0 = hm->m_workManageModule->getInt(kSpacieVarPhase);
-                in.raBit17 = hm->m_workManageModule->isFlag(kSpacieVarShortenBit) ? 1u : 0u;
-            }
+            in.raBasic0 = workGetInt(hm, kSpacieVarPhase);
+            in.raBit17 = workIsFlag(hm, kSpacieVarShortenBit);
             copyTrackerEvents(hmnTr, in.events, in.eventCount);
 
             if (spacieShortenStep(net.u.spacie.st, cfg, net.geom, in, net.u.spacie.act))
@@ -3459,8 +3486,7 @@ namespace extra {
                     warpGroundClean(hmnRef, net.u.spacie.act.warpX, net.u.spacie.act.warpY, 0.0f,
                                     net.u.spacie.act.warpLr);
                 }
-                latchWarpButtonSuppress(net, net.u.spacie.act.requestSuppressMask);
-                net.warpCount++;
+                finishDrillWarp(net, net.u.spacie.act.requestSuppressMask);
             }
             playDrillAudio(net.u.spacie.act.sfxCue);
         }
@@ -3492,12 +3518,9 @@ namespace extra {
             in.hmnOutOfPlay = net.hmnOop;
             in.hmnX = net.hmnState.x;
             in.hmnY = net.hmnState.y;
-            if (hm != NULL && game::isRam(hm->m_workManageModule))
-            {
-                in.laBasic62 = hm->m_workManageModule->getInt(kTetherVarCount);
-                in.laFloat0 = hm->m_workManageModule->getFloat(kTetherVarLandLag);
-                in.laFloat7 = hm->m_workManageModule->getFloat(kTetherVarHogFlag);
-            }
+            in.laBasic62 = workGetInt(hm, kTetherVarCount);
+            in.laFloat0 = workGetFloat(hm, kTetherVarLandLag);
+            in.laFloat7 = workGetFloat(hm, kTetherVarHogFlag);
             copyTrackerEvents(hmnTr, in.hmnEvents, in.hmnEventCount);
             if (haveCpu)
             {
@@ -3520,9 +3543,9 @@ namespace extra {
                              net.u.tether.act.hmnWarpLr, true, net.u.tether.act.spendDoubleJump != 0u);
                 startReadyBeat(net, true, net.u.tether.act.hmnWarpX, net.u.tether.act.hmnWarpY,
                                net.u.tether.act.hmnWarpLr);
-                if (net.u.tether.act.resetTetherVar != 0u && hm != NULL && game::isRam(hm->m_workManageModule))
+                if (net.u.tether.act.resetTetherVar != 0u)
                 {
-                    hm->m_workManageModule->setInt(0, kTetherVarCount);
+                    workSetInt(hm, 0, kTetherVarCount);
                 }
                 if (haveCpu)
                 {
@@ -3538,8 +3561,7 @@ namespace extra {
                                         net.u.tether.act.cpuWarpLr);
                     }
                 }
-                latchWarpButtonSuppress(net, net.u.tether.act.requestSuppressMask);
-                net.warpCount++;
+                finishDrillWarp(net, net.u.tether.act.requestSuppressMask);
             }
             else if (haveCpu && net.u.tether.act.cpuWarpToLedge != 0u)
             {
@@ -3550,15 +3572,7 @@ namespace extra {
             if (haveCpu && net.cpuState.status == game::kStatusCliffWait
                 && net.u.tether.st.cpuHoldPhase == kTetherCpuHoldLedge)
             {
-                const soModuleEnumeration* cm = game::fighterModules(cpuRef.fighter);
-                if (cm != NULL && game::isRam(cm->m_workManageModule))
-                {
-                    if (cm->m_workManageModule->getInt(kRaCliffFallTimer) < 120)
-                    {
-                        cm->m_workManageModule->setInt(180, kRaCliffFallTimer);
-                    }
-                    cm->m_workManageModule->offFlag(kRaCliffAutoFallBit);
-                }
+                keepCpuOnLedge(game::fighterModules(cpuRef.fighter));
             }
             playDrillAudio(net.u.tether.act.sfxCue);
         }
@@ -3595,10 +3609,7 @@ namespace extra {
 #ifdef __MWERKS__
             readBowserArmor(hm, in.noReactionActive, in.noReactionMode, in.noReactionTol);
 #endif
-            if (hm != NULL && game::isRam(hm->m_workManageModule))
-            {
-                in.laBasic91 = hm->m_workManageModule->getInt(kBowserVarSmashCharge);
-            }
+            in.laBasic91 = workGetInt(hm, kBowserVarSmashCharge);
             copyTrackerEvents(hmnTr, in.hmnEvents, in.hmnEventCount);
             if (haveCpu)
             {
@@ -3630,8 +3641,7 @@ namespace extra {
                 }
                 startReadyBeat(net, false, net.u.bowser.act.hmnWarpX, net.u.bowser.act.hmnWarpY,
                                net.u.bowser.act.hmnWarpLr);
-                latchWarpButtonSuppress(net, net.u.bowser.act.requestSuppressMask);
-                net.warpCount++;
+                finishDrillWarp(net, net.u.bowser.act.requestSuppressMask);
             }
             playDrillAudio(net.u.bowser.act.sfxCue);
         }
@@ -3706,8 +3716,7 @@ namespace extra {
                 }
                 startReadyBeat(net, false, net.u.ganon.act.hmnWarpX, net.u.ganon.act.hmnWarpY,
                                net.u.ganon.act.hmnWarpLr);
-                latchWarpButtonSuppress(net, net.u.ganon.act.requestSuppressMask);
-                net.warpCount++;
+                finishDrillWarp(net, net.u.ganon.act.requestSuppressMask);
             }
             playDrillAudio(net.u.ganon.act.sfxCue);
         }
@@ -3738,11 +3747,8 @@ namespace extra {
             in.x = net.hmnState.x;
             in.y = net.hmnState.y;
             readControlSpeed(hm, in.vx, in.vy);
-            if (hm != NULL && game::isRam(hm->m_workManageModule))
-            {
-                in.laFloat19 = hm->m_workManageModule->getFloat(kGnwVarBucketFill);
-                in.laBit114 = hm->m_workManageModule->isFlag(kGnwVarVertFloatLock) ? 1u : 0u;
-            }
+            in.laFloat19 = workGetFloat(hm, kGnwVarBucketFill);
+            in.laBit114 = workIsFlag(hm, kGnwVarVertFloatLock);
             copyTrackerEvents(hmnTr, in.events, in.eventCount);
 
             if (gnwBucketStep(net.u.gnwBucket.st, cfg, net.geom, in, net.u.gnwBucket.act))
@@ -3760,20 +3766,12 @@ namespace extra {
                                net.u.gnwBucket.act.warpLr, net.u.gnwBucket.act.applyLaunchVel != 0u,
                                net.u.gnwBucket.act.launchVx, net.u.gnwBucket.act.launchVy,
                                net.u.gnwBucket.act.launchHitstun);
-                latchWarpButtonSuppress(net, net.u.gnwBucket.act.requestSuppressMask);
-                net.warpCount++;
+                finishDrillWarp(net, net.u.gnwBucket.act.requestSuppressMask);
             }
-            if (net.u.gnwBucket.act.writeWorkVars != 0u && hm != NULL && game::isRam(hm->m_workManageModule))
+            if (net.u.gnwBucket.act.writeWorkVars != 0u)
             {
-                hm->m_workManageModule->setFloat(net.u.gnwBucket.act.setLaFloat19, kGnwVarBucketFill);
-                if (net.u.gnwBucket.act.setLaBit114 != 0u)
-                {
-                    hm->m_workManageModule->onFlag(kGnwVarVertFloatLock);
-                }
-                else
-                {
-                    hm->m_workManageModule->offFlag(kGnwVarVertFloatLock);
-                }
+                workSetFloat(hm, net.u.gnwBucket.act.setLaFloat19, kGnwVarBucketFill);
+                workSetFlag(hm, net.u.gnwBucket.act.setLaBit114 != 0u, kGnwVarVertFloatLock);
             }
             playDrillAudio(net.u.gnwBucket.act.sfxCue);
         }
@@ -3805,13 +3803,10 @@ namespace extra {
             in.triggerButtons = readControllerTrigger(hm);
             in.hmnX = net.hmnState.x;
             in.hmnY = net.hmnState.y;
-            if (hm != NULL && game::isRam(hm->m_workManageModule))
-            {
-                in.laBasic67 = hm->m_workManageModule->getInt(kGnwVarJudgeNext);
-                in.laBasic68 = hm->m_workManageModule->getInt(kGnwVarJudgeCur);
-                in.raBit19 = hm->m_workManageModule->isFlag(kGnwVarJudgeSignBit) ? 1u : 0u;
-                in.raBit33 = hm->m_workManageModule->isFlag(kGnwVarJudgeDotsBit) ? 1u : 0u;
-            }
+            in.laBasic67 = workGetInt(hm, kGnwVarJudgeNext);
+            in.laBasic68 = workGetInt(hm, kGnwVarJudgeCur);
+            in.raBit19 = workIsFlag(hm, kGnwVarJudgeSignBit);
+            in.raBit33 = workIsFlag(hm, kGnwVarJudgeDotsBit);
             copyTrackerEvents(hmnTr, in.hmnEvents, in.hmnEventCount);
             if (haveCpu)
             {
@@ -3836,17 +3831,16 @@ namespace extra {
                     warpGroundClean(cpuRef, net.u.gnwJudge.act.cpuWarpX, net.u.gnwJudge.act.cpuWarpY, 30.0f,
                                     net.u.gnwJudge.act.cpuWarpLr);
                 }
-                latchWarpButtonSuppress(net, net.u.gnwJudge.act.requestSuppressMask);
-                net.warpCount++;
+                finishDrillWarp(net, net.u.gnwJudge.act.requestSuppressMask);
             }
-            if (net.u.gnwJudge.act.writeWorkVars != 0u && hm != NULL && game::isRam(hm->m_workManageModule))
+            if (net.u.gnwJudge.act.writeWorkVars != 0u)
             {
-                hm->m_workManageModule->setInt(net.u.gnwJudge.act.setLaBasic67, kGnwVarJudgeNext);
-                hm->m_workManageModule->setInt(net.u.gnwJudge.act.setLaBasic68, kGnwVarJudgeCur);
+                workSetInt(hm, net.u.gnwJudge.act.setLaBasic67, kGnwVarJudgeNext);
+                workSetInt(hm, net.u.gnwJudge.act.setLaBasic68, kGnwVarJudgeCur);
             }
-            else if (net.u.gnwJudge.act.writeNextOnly != 0u && hm != NULL && game::isRam(hm->m_workManageModule))
+            else if (net.u.gnwJudge.act.writeNextOnly != 0u)
             {
-                hm->m_workManageModule->setInt(net.u.gnwJudge.act.setLaBasic67, kGnwVarJudgeNext);
+                workSetInt(hm, net.u.gnwJudge.act.setLaBasic67, kGnwVarJudgeNext);
             }
             playDrillAudio(net.u.gnwJudge.act.sfxCue);
         }
@@ -3878,11 +3872,8 @@ namespace extra {
             in.x = net.hmnState.x;
             in.y = net.hmnState.y;
             in.animFrame = readMotionFrame(hm);
-            if (hm != NULL && game::isRam(hm->m_workManageModule))
-            {
-                in.laBit113 = hm->m_workManageModule->isFlag(kMarioVarAirSpentBit) ? 1u : 0u;
-                in.laBit117 = hm->m_workManageModule->isFlag(kMarioVarWallArmBit) ? 1u : 0u;
-            }
+            in.laBit113 = workIsFlag(hm, kMarioVarAirSpentBit);
+            in.laBit117 = workIsFlag(hm, kMarioVarWallArmBit);
             copyTrackerEvents(hmnTr, in.events, in.eventCount);
 
             if (marioWallJumpStep(net.u.mario.st, cfg, net.geom, in, net.u.mario.act))
@@ -3893,15 +3884,14 @@ namespace extra {
             {
                 warpAirClean(hmnRef, net.u.mario.act.warpX, net.u.mario.act.warpY, 0.0f, net.u.mario.act.warpLr, true,
                              net.u.mario.act.spendDoubleJump != 0u);
-                if (net.u.mario.act.clearLaBit113 != 0u && hm != NULL && game::isRam(hm->m_workManageModule))
+                if (net.u.mario.act.clearLaBit113 != 0u)
                 {
-                    hm->m_workManageModule->offFlag(kMarioVarAirSpentBit);
+                    workSetFlag(hm, false, kMarioVarAirSpentBit);
                 }
                 net.warnKind = net.u.mario.act.stageLacksWall != 0u ? static_cast<u8>(kCharWarnNoWall)
                                                                     : static_cast<u8>(kCharWarnNone);
                 startReadyBeat(net, true, net.u.mario.act.warpX, net.u.mario.act.warpY, net.u.mario.act.warpLr);
-                latchWarpButtonSuppress(net, net.u.mario.act.requestSuppressMask);
-                net.warpCount++;
+                finishDrillWarp(net, net.u.mario.act.requestSuppressMask);
             }
             playDrillAudio(net.u.mario.act.sfxCue);
         }
@@ -3931,14 +3921,11 @@ namespace extra {
             in.manualReset = net.manualResetPending;
             in.x = net.hmnState.x;
             in.y = net.hmnState.y;
-            if (hm != NULL && game::isRam(hm->m_workManageModule))
-            {
-                in.laBit70 = hm->m_workManageModule->isFlag(kKnuxVarClingLatch) ? 1u : 0u;
-                in.laBasic89 = hm->m_workManageModule->getInt(kKnuxVarGlideLatch);
-                in.raBasic2 = hm->m_workManageModule->getInt(kKnuxVarSubState);
-                in.raBasic3 = hm->m_workManageModule->getInt(kKnuxVarGlideFuel);
-                in.raBasic5 = hm->m_workManageModule->getInt(kKnuxVarStamina);
-            }
+            in.laBit70 = workIsFlag(hm, kKnuxVarClingLatch);
+            in.laBasic89 = workGetInt(hm, kKnuxVarGlideLatch);
+            in.raBasic2 = workGetInt(hm, kKnuxVarSubState);
+            in.raBasic3 = workGetInt(hm, kKnuxVarGlideFuel);
+            in.raBasic5 = workGetInt(hm, kKnuxVarStamina);
             copyTrackerEvents(hmnTr, in.events, in.eventCount);
 
             if (knucklesClimbStep(net.u.knux.st, cfg, net.geom, in, net.u.knux.act))
@@ -3961,16 +3948,15 @@ namespace extra {
             {
                 warpAirClean(hmnRef, net.u.knux.act.warpX, net.u.knux.act.warpY, 0.0f, net.u.knux.act.warpLr, true,
                              net.u.knux.act.spendDoubleJump != 0u);
-                if (net.u.knux.act.clearLatches != 0u && hm != NULL && game::isRam(hm->m_workManageModule))
+                if (net.u.knux.act.clearLatches != 0u)
                 {
-                    hm->m_workManageModule->setInt(0, kKnuxVarGlideLatch);
-                    hm->m_workManageModule->offFlag(kKnuxVarClingLatch);
+                    workSetInt(hm, 0, kKnuxVarGlideLatch);
+                    workSetFlag(hm, false, kKnuxVarClingLatch);
                 }
                 net.warnKind = net.u.knux.act.stageLacksWall != 0u ? static_cast<u8>(kCharWarnNoWall)
                                                                    : static_cast<u8>(kCharWarnNone);
                 startReadyBeat(net, true, net.u.knux.act.warpX, net.u.knux.act.warpY, net.u.knux.act.warpLr);
-                latchWarpButtonSuppress(net, net.u.knux.act.requestSuppressMask);
-                net.warpCount++;
+                finishDrillWarp(net, net.u.knux.act.requestSuppressMask);
             }
             playDrillAudio(net.u.knux.act.sfxCue);
         }
@@ -3998,10 +3984,7 @@ namespace extra {
             in.popoOutOfPlay = net.hmnOop;
             in.popoX = net.hmnState.x;
             in.popoY = net.hmnState.y;
-            if (hm != NULL && game::isRam(hm->m_workManageModule))
-            {
-                in.raBit16 = hm->m_workManageModule->isFlag(kBelayVarLinkBit) ? 1u : 0u;
-            }
+            in.raBit16 = workIsFlag(hm, kBelayVarLinkBit);
             copyTrackerEvents(hmnTr, in.popoEvents, in.popoEventCount);
 
             Fighter* nana = NULL;
@@ -4065,13 +4048,12 @@ namespace extra {
                     }
                 }
 #endif
-                net.readyPinNana = 1u;
+                net.readyPinNana = (net.nanaRepairPending == 0u) ? 1u : 0u;
                 net.readyNanaX = net.u.icBelay.act.nanaWarpX;
                 net.readyNanaY = net.u.icBelay.act.nanaWarpY;
                 startReadyBeat(net, true, net.u.icBelay.act.popoWarpX, net.u.icBelay.act.popoWarpY,
                                net.u.icBelay.act.popoWarpLr);
-                latchWarpButtonSuppress(net, net.u.icBelay.act.requestSuppressMask);
-                net.warpCount++;
+                finishDrillWarp(net, net.u.icBelay.act.requestSuppressMask);
             }
             else if (net.nanaRepairPending != 0u && nana != NULL && net.hmnOop == 0u)
             {
@@ -4128,10 +4110,7 @@ namespace extra {
             in.hmnHitDealt = (hmnTr != NULL && hmnTr->lastDealt.frame == frame && hmnTr->lastDealt.shield == 0u) ? 1u : 0u;
             in.hmnX = net.hmnState.x;
             in.hmnY = net.hmnState.y;
-            if (hm != NULL && game::isRam(hm->m_workManageModule))
-            {
-                in.raBit33 = hm->m_workManageModule->isFlag(kLucasVarDjcBit) ? 1u : 0u;
-            }
+            in.raBit33 = workIsFlag(hm, kLucasVarDjcBit);
             copyTrackerEvents(hmnTr, in.hmnEvents, in.hmnEventCount);
             if (haveCpu)
             {
@@ -4158,8 +4137,7 @@ namespace extra {
                     warpGroundClean(cpuRef, net.u.lucasMag.act.cpuWarpX, net.u.lucasMag.act.cpuWarpY, cpuPct,
                                     net.u.lucasMag.act.cpuWarpLr);
                 }
-                latchWarpButtonSuppress(net, net.u.lucasMag.act.requestSuppressMask);
-                net.warpCount++;
+                finishDrillWarp(net, net.u.lucasMag.act.requestSuppressMask);
             }
             playDrillAudio(net.u.lucasMag.act.sfxCue);
         }
@@ -4428,6 +4406,7 @@ namespace extra {
             }
 #ifdef __MWERKS__
             cleanupTrackedBomb(*s_net);
+            cleanupDrillArticles(*s_net);
 #endif
             savestate::setModeBlocked(false);
             fighterSwapSetCastFilter(NULL);
@@ -4679,11 +4658,13 @@ namespace extra {
                         {
                             pinTrackedBombFuse(net);
                         }
-                        if (net.readyPinNana != 0u)
+                        if (net.readyPinNana != 0u && net.nanaRepairPending == 0u)
                         {
                             Fighter* nana = resolveIcPartner(hmnRef);
-                            const soModuleEnumeration* nm = (nana != NULL) ? game::fighterModules(nana) : NULL;
-                            if (nm != NULL)
+                            const soModuleEnumeration* nm =
+                                (nana != NULL && nana->isActive()) ? game::fighterModules(nana) : NULL;
+                            const int nSt = (nm != NULL) ? game::fighterStatus(nm) : -1;
+                            if (nm != NULL && nSt != game::kStatusDead && nSt != game::kStatusStandby)
                             {
                                 if (game::isRam(nm->m_postureModule))
                                 {
@@ -4698,14 +4679,9 @@ namespace extra {
                         }
 #endif
                         if (net.drillId == kCharDrillTetherSurvival && haveCpu && !wantStandby
-                            && net.cpuState.status == game::kStatusCliffWait && cm != NULL
-                            && game::isRam(cm->m_workManageModule))
+                            && net.cpuState.status == game::kStatusCliffWait)
                         {
-                            if (cm->m_workManageModule->getInt(kRaCliffFallTimer) < 120)
-                            {
-                                cm->m_workManageModule->setInt(180, kRaCliffFallTimer);
-                            }
-                            cm->m_workManageModule->offFlag(kRaCliffAutoFallBit);
+                            keepCpuOnLedge(cm);
                         }
                     }
                     net.readyFrames--;
@@ -4719,8 +4695,9 @@ namespace extra {
                             applySyntheticLaunch(hmnRef, net.deferredLaunchVx, net.deferredLaunchVy,
                                                  net.deferredLaunchHitstun);
 #endif
+                            net.readySkipSettle = 1u;
                         }
-                        else if (net.readyAirborne != 0u)
+                        else if (net.readyAirborne != 0u && net.nanaRepairPending == 0u)
                         {
                             net.readySkipSettle = 1u;
                         }
@@ -4744,15 +4721,27 @@ namespace extra {
         if (net.readySkipSettle != 0u)
         {
             net.readySkipSettle = 0u;
-            if (phasePtr != NULL && *phasePtr == kRepSetup)
+            // Fast-forward only the settle timer (to 1 -> 0 on this step) so each drill's
+            // own kRepSetup -> kRepActive transition runs all baseline latches cleanly.
+            if (phasePtr != NULL && *phasePtr == kRepSetup && timerPtr != NULL && *timerPtr > 1u)
             {
-                *phasePtr = kRepActive;
-                if (timerPtr != NULL)
-                {
-                    *timerPtr = 0u;
-                }
+                *timerPtr = 1u;
             }
         }
+        bool nanaDead = false;
+#ifdef __MWERKS__
+        if (net.drillId == kCharDrillIcHandoff || net.drillId == kCharDrillIcBelay)
+        {
+            Fighter* nana = resolveIcPartner(hmnRef);
+            const soModuleEnumeration* nm = (nana != NULL) ? game::fighterModules(nana) : NULL;
+            if (nm != NULL)
+            {
+                // Defer only during kStatusDead so Brawl's onDeadEnd finishes into
+                // kStatusStandby; reviveAndWarpNana explicitly revives from Standby.
+                nanaDead = (game::fighterStatus(nm) == game::kStatusDead);
+            }
+        }
+#endif
         const bool hmnDeadOrStandby =
             (net.hmnState.status == game::kStatusDead || net.hmnState.status == game::kStatusStandby);
         const bool cpuDeadOrStandby =
@@ -4762,7 +4751,7 @@ namespace extra {
             (net.manualResetPending != 0u)
             || (phasePtr != NULL
                 && (*phasePtr == kRepIdle || (*phasePtr == kRepReset && (timerPtr == NULL || *timerPtr <= 1u))));
-        if (imminentWarp && (hmnDeadOrStandby || cpuDeadOrStandby))
+        if (imminentWarp && (hmnDeadOrStandby || cpuDeadOrStandby || nanaDead))
         {
             if (phasePtr != NULL && *phasePtr == kRepReset && timerPtr != NULL && *timerPtr == 0u)
             {
@@ -4774,7 +4763,7 @@ namespace extra {
         }
         if (net.manualResetPending == 0u && autoResetOff && phasePtr != NULL && *phasePtr == kRepResult
             && (timerPtr == NULL || *timerPtr <= 1u)
-            && (net.hmnOop != 0u || (haveCpu && !wantStandby && net.cpuOop != 0u)))
+            && (net.hmnOop != 0u || nanaDead || (haveCpu && !wantStandby && net.cpuOop != 0u)))
         {
             if (timerPtr != NULL)
             {
@@ -4860,6 +4849,25 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
+        static bool pollPortPadEdge(CharTrainingNet& net, int i, const gfPadStatus& pad, u32& outCt, u32& outHeld,
+                                    u32& outPressed)
+        {
+            const bool conn = game::padConnectedInMatch(i, pad);
+            const u8 bit = static_cast<u8>(1u << i);
+            const u32 ct = conn ? static_cast<u32>(pad.m_controllerType) : 0u;
+            const bool same = !net.padFresh && conn && (net.prevConn & bit) != 0u && ct == net.prevType[i];
+            const u32 held = conn ? pad.m_buttonsCurrentFrame.bits : 0u;
+            outCt = ct;
+            outHeld = held;
+            outPressed = same ? (held & ~net.prevHeld[i]) : 0u;
+            net.prevHeld[i] = held;
+            net.prevType[i] = static_cast<u8>(ct);
+            if (conn) net.prevConn |= bit;
+            else net.prevConn &= static_cast<u8>(~bit);
+            net.suppressMask[i] = same ? (net.suppressMask[i] & held) : 0u;
+            return conn;
+        }
+
     u32 charTrainingHook(u32 phase, gfPadStatus* pads)
     {
         if (s_net == NULL || s_net->active == 0u)
@@ -4917,18 +4925,8 @@ namespace extra {
                 bool seededCtrl = false;
                 for (int i = 0; i < kPorts; i++)
                 {
-                    bool conn = game::padConnectedInMatch(i, pads[i]);
-                    u8 bit = static_cast<u8>(1u << i);
-                    u32 ct = conn ? static_cast<u32>(pads[i].m_controllerType) : 0u;
-                    bool same = !net.padFresh && conn && (net.prevConn & bit) != 0u && ct == net.prevType[i];
-                    u32 held = conn ? pads[i].m_buttonsCurrentFrame.bits : 0u;
-                    u32 pressed = same ? (held & ~net.prevHeld[i]) : 0u;
-                    net.prevHeld[i] = held;
-                    net.prevType[i] = static_cast<u8>(ct);
-                    if (conn) net.prevConn |= bit;
-                    else net.prevConn &= static_cast<u8>(~bit);
-                    net.suppressMask[i] = same ? (net.suppressMask[i] & held) : 0u;
-                    if (!conn) continue;
+                    u32 ct = 0u, held = 0u, pressed = 0u;
+                    if (!pollPortPadEdge(net, i, pads[i], ct, held, pressed)) continue;
                     if (!seededCtrl)
                     {
                         net.pickerCtrlType = static_cast<u8>(ct);
@@ -5085,17 +5083,8 @@ namespace extra {
         {
             if (phase == iface::kPadsSystem)
             {
-                bool conn = game::padConnectedInMatch(i, pads[i]);
-                u8 bit = static_cast<u8>(1u << i);
-                u32 ct = conn ? static_cast<u32>(pads[i].m_controllerType) : 0u;
-                bool same = !net.padFresh && conn && (net.prevConn & bit) != 0u && ct == net.prevType[i];
-                u32 held = conn ? pads[i].m_buttonsCurrentFrame.bits : 0u;
-                u32 pressed = same ? (held & ~net.prevHeld[i]) : 0u;
-                net.prevHeld[i] = held;
-                net.prevType[i] = static_cast<u8>(ct);
-                if (conn) net.prevConn |= bit;
-                else net.prevConn &= static_cast<u8>(~bit);
-                net.suppressMask[i] = same ? (net.suppressMask[i] & held) : 0u;
+                u32 ct = 0u, held = 0u, pressed = 0u;
+                bool conn = pollPortPadEdge(net, i, pads[i], ct, held, pressed);
 
                 if (conn && !game::bareDpadBlockedByModifier(ct, held) && game::dpadModifierReady(ct, held, allowMinus))
                 {

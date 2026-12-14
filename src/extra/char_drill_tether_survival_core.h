@@ -609,6 +609,13 @@ namespace extra {
                 st.phase = kRepReset;
                 st.phaseTimer = static_cast<u8>(kCharResetBeatFrames);
             }
+            else
+            {
+                st.sawCpuOnLedge = 0u;
+                st.cpuHoldPhase = kTetherCpuHoldLedge;
+                st.cpuStepTimer = 0u;
+                st.cpuSnapWatchdog = 0u;
+            }
             return false;
         }
 

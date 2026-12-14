@@ -140,6 +140,8 @@ namespace extra {
         u8 crossedBorder;
         u8 lastOutcome;     // IcHandoffOutcome
         u8 desyncFrames;
+        u8 nanaWaitFrames;
+        u8 pad;
         u16 chainCount;
         u16 bestChain;
         u16 lastGapFrames;
@@ -464,6 +466,11 @@ namespace extra {
             if (nanaMissing)
             {
                 act.requestNanaRepair = 1u;
+                if (st.nanaWaitFrames < 90u)
+                {
+                    st.nanaWaitFrames++;
+                    return false;
+                }
             }
             if (st.phaseTimer > 0u)
             {
@@ -471,6 +478,7 @@ namespace extra {
             }
             if (st.phaseTimer == 0u)
             {
+                st.nanaWaitFrames = 0u;
                 st.phase = kRepActive;
             }
             return false;
