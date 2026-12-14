@@ -1147,6 +1147,8 @@ namespace extra {
         bool hasPlatform;    // true if active scenario spawned on a platform
         u32 rng;             // Per-frame stirred RNG for delays & random picks
         int cpuFtKind;
+        int hmnFtKind;
+        float ledgetechInset; // Live-calibrated Ledgetech custom inset (>0 overrides default)
         int cpuStatus;
         int hmnStatus;
         bool cpuAir;
@@ -1201,7 +1203,11 @@ namespace extra {
     u8 resolveTechEscapeCounter(u8 techEscape);
     u8 resolveTechTdi(u8 techTdi);
     float ledgetechCpuInwardOffset(u8 atk);
+    float ledgetechEffectiveInwardOffset(u8 mode, u8 preset, u8 customAtk);
     float ledgetechEffectiveInwardOffset(const ScenarioConfig& cfg);
+    bool ledgetechCapsuleOverlapsPocket(float xMin, float xMax, float yMin, float yMax, float ledgeX, float ledgeY,
+                                        float outward);
+    float ledgetechComputeCalibratedInset(float relXMin, float relXMax, float maxInset = 18.0f);
     u8 ledgetechPresetAttack(u8 mode, u8 preset, u8 customAtk);
     u8 ledgetechMoveStartup(u8 mode, u8 preset, u8 customAtk);
     u8 scenarioCanonicalCpuGmKind(const ScenarioConfig& cfg);

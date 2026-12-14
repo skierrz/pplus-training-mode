@@ -416,6 +416,99 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
+    static void updateLedgetechReachCache(ScenarioNet* net, Fighter* cpuFighter, const game::FighterState& cpuFs,
+                                          int cpuFtKind, u8 resolvedAtk, float ledgeY, float outward,
+                                          bool warped, bool& outInPocket)
+    {
+        outInPocket = false;
+        if (net == NULL)
+        {
+            return;
+        }
+        if (net->ltMeasFtKind != static_cast<s16>(cpuFtKind) || net->ltMeasAtk != resolvedAtk)
+        {
+            net->ltMeasFtKind = static_cast<s16>(cpuFtKind);
+            net->ltMeasAtk = resolvedAtk;
+            net->ltMeasValid = false;
+            net->ltSwingActive = false;
+            net->ltPocketXMin = 1e6f;
+            net->ltPocketXMax = -1e6f;
+        }
+        if (warped || outward == 0.0f)
+        {
+            net->ltSwingActive = false;
+            return;
+        }
+        bool inSwing = (cpuFs.status >= game::kStatusAttack && cpuFs.status <= game::kStatusAttackAir)
+                       || (cpuFs.status >= game::kStatusSpecialN && cpuFs.status <= 0x130);
+        if (!inSwing)
+        {
+            net->ltSwingActive = false;
+            return;
+        }
+        if (!net->ltSwingActive)
+        {
+            net->ltSwingActive = true;
+            net->ltSwingOriginX = cpuFs.x;
+            net->ltSwingOutward = outward;
+            if (!net->ltMeasValid)
+            {
+                net->ltPocketXMin = 1e6f;
+                net->ltPocketXMax = -1e6f;
+            }
+        }
+        HitboxWorldSpan bandSpan;
+        bool gotBand = probeActiveAttackCapsules(cpuFighter, bandSpan, true, ledgeY - 14.0f, ledgeY + 16.0f);
+        HitboxWorldSpan span = bandSpan;
+        if (!gotBand)
+        {
+            probeActiveAttackCapsules(cpuFighter, span, false);
+        }
+        if (span.any)
+        {
+            float relLo = net->ltSwingOutward > 0.0f ? (span.xMin - net->ltSwingOriginX)
+                                                     : (net->ltSwingOriginX - span.xMax);
+            float relHi = net->ltSwingOutward > 0.0f ? (span.xMax - net->ltSwingOriginX)
+                                                     : (net->ltSwingOriginX - span.xMin);
+            if (relLo >= -12.0f && relHi <= 65.0f && relHi > relLo)
+            {
+                if (!net->ltMeasValid)
+                {
+                    net->ltPocketXMin = relLo;
+                    net->ltPocketXMax = relHi;
+                    net->ltMeasValid = true;
+                }
+                else
+                {
+                    if (relLo < net->ltPocketXMin) net->ltPocketXMin = relLo;
+                    if (relHi > net->ltPocketXMax) net->ltPocketXMax = relHi;
+                }
+                net->ltMeasInset = ledgetechComputeCalibratedInset(net->ltPocketXMin, net->ltPocketXMax);
+            }
+        }
+        if (gotBand)
+        {
+            outInPocket = true; // Caller evaluates exact ledgeX overlap using bandSpan via probe below.
+        }
+    }
+
+    static u8 ledgetechActiveSpanCap(Fighter* cpuFighter, int cpuFtKind, ScenarioNet* net)
+    {
+        game::MotionInfo mi;
+        if (net != NULL && game::readMotion(cpuFighter, mi) && mi.kind >= 0
+            && moveBuildProfile(cpuFighter, cpuFtKind, static_cast<u16>(mi.kind), net->ccScratchProf)
+            && net->ccScratchProf.activeSpanCount > 0u)
+        {
+            const MoveWindow& sp = net->ccScratchProf.activeSpans[0];
+            if (sp.endFrame >= sp.startFrame)
+            {
+                u32 len = static_cast<u32>(sp.endFrame - sp.startFrame) + 1u;
+                return len < 4u ? static_cast<u8>(len) : 4u;
+            }
+        }
+        return 4u;
+    }
+
     static bool fighterHasActiveHitbox(Fighter* f)
     {
         const soModuleEnumeration* m = game::fighterModules(f);
@@ -1788,6 +1881,26 @@ namespace extra {
         bool hmnHitOrLag = in.hmnHitstun > 0 || in.hmnHitlag > 0;
         bool hmnOnLedge = hmnFs.status >= game::kStatusCliffCatchMove && hmnFs.status <= game::kStatusCliffWait;
         bool hasActiveHb = fighterHasActiveHitbox(cpuRef.fighter);
+        bool ltCapsuleInPocket = false;
+        if (s_state.activePreset == kScenarioLedgetech && cfg.ledgetechMode == kLtModeBelowLedge && in.geom.hasLedges)
+        {
+            bool leftSide = s_state.resolvedSide == kScenarioSideLeft;
+            const LedgeInfo& ledge = leftSide ? in.geom.leftLedge : in.geom.rightLedge;
+            float outward = leftSide ? -1.0f : 1.0f;
+            bool dummyBand = false;
+            updateLedgetechReachCache(net, cpuRef.fighter, cpuFs, cpuFtKind, s_state.resolvedLedgetechAttack,
+                                      ledge.y, outward, act.warpCpu, dummyBand);
+            if (hasActiveHb)
+            {
+                HitboxWorldSpan pocketSpan;
+                if (probeActiveAttackCapsules(cpuRef.fighter, pocketSpan, true, ledge.y - 14.0f, ledge.y + 16.0f))
+                {
+                    ltCapsuleInPocket = ledgetechCapsuleOverlapsPocket(
+                        pocketSpan.xMin, pocketSpan.xMax, pocketSpan.yMin, pocketSpan.yMax,
+                        ledge.x, ledge.y, outward);
+                }
+            }
+        }
         if (!hasActiveHb || act.warpCpu)
         {
             net->cpuHoldActiveFrames = 0;
@@ -1803,7 +1916,16 @@ namespace extra {
         {
             holdMinFrames = 2u;
         }
-        bool holdDelayReady = net->cpuHoldActiveFrames >= holdMinFrames;
+        if (s_state.activePreset == kScenarioLedgetech && cfg.ledgetechTiming == kLtTimeHoldActive
+            && hasActiveHb && !net->cpuMotionFrozen && holdMinFrames > 1u)
+        {
+            u8 spanCap = ledgetechActiveSpanCap(cpuRef.fighter, cpuFtKind, net);
+            if (spanCap < holdMinFrames)
+            {
+                holdMinFrames = spanCap;
+            }
+        }
+        bool holdDelayReady = net->cpuMotionFrozen || ltCapsuleInPocket || (net->cpuHoldActiveFrames >= holdMinFrames);
         bool wantHold = s_state.activePreset == kScenarioLedgetech && cfg.ledgetechTiming == kLtTimeHoldActive
                         && holdDelayReady
                         && shouldHoldLedgetechActive(cfg.ledgetechTiming, hasActiveHb,
@@ -1907,7 +2029,20 @@ namespace extra {
             else
             {
                 bool cpuOnPlat = s_state.hasPlatform && (!in.geom.floor.valid || sp.cpuY > in.geom.floor.centerY + 2.0f);
-                warpGroundClean(cpuRef, sp.cpuX, sp.cpuY, cpuDmg, sp.cpuLr, false,
+                float spawnCpuX = sp.cpuX;
+                if (s_state.activePreset == kScenarioLedgetech && cfg.ledgetechMode == kLtModeBelowLedge
+                    && cfg.ledgetechPreset >= 4 && in.geom.hasLedges && net->ltMeasValid
+                    && net->ltMeasFtKind == static_cast<s16>(cpuFtKind)
+                    && net->ltMeasAtk == s_state.resolvedLedgetechAttack)
+                {
+                    bool leftSide = s_state.resolvedSide == kScenarioSideLeft;
+                    const LedgeInfo& ledge = leftSide ? in.geom.leftLedge : in.geom.rightLedge;
+                    float outward = leftSide ? -1.0f : 1.0f;
+                    float halfW = in.geom.floor.valid ? (in.geom.floor.rightX - in.geom.floor.leftX) * 0.5f : 50.0f;
+                    float calInset = clampf(net->ltMeasInset + i2f(net->spacingOffset), 1.8f, minf(20.0f, halfW * 0.45f));
+                    spawnCpuX = ledge.x - outward * calInset;
+                }
+                warpGroundClean(cpuRef, spawnCpuX, sp.cpuY, cpuDmg, sp.cpuLr, false,
                                 act.cpuDownWait ? static_cast<int>(game::kStatusDownWait) : -1, cpuOnPlat);
             }
             s_placedPlayer[1] = static_cast<s8>(cpuRef.playerNo);
@@ -2066,6 +2201,13 @@ namespace extra {
         in.hasPlatform = s_state.hasPlatform;
         in.rng = geomNextRng(s_state.rng) ^ game::frameCounter();
         in.cpuFtKind = game::fighterKind(who.entryId, who.sub);
+        in.hmnFtKind = game::fighterKind(refs[hi].entryId, false);
+        if (p == kScenarioLedgetech && cfg.ledgetechPreset >= 4 && net->ltMeasValid
+            && net->ltMeasFtKind == static_cast<s16>(in.cpuFtKind)
+            && net->ltMeasAtk == s_state.resolvedLedgetechAttack)
+        {
+            in.ledgetechInset = net->ltMeasInset;
+        }
         in.cpuStatus = v.status;
         in.hmnStatus = hmnFs.status;
         in.cpuAir = v.air;

@@ -88,10 +88,17 @@ namespace extra {
         else cpuCStick(out, dir == 1 ? lr : (dir == 4 ? -lr : 0.0f), dir == 2 ? 1.0f : (dir == 3 ? -1.0f : 0.0f));
     }
 
-    static bool isRecoveryApproachStatus(int s)
+    static bool isRecoveryApproachStatus(int s, int ftKind)
     {
+        // Ness (0x0A) & Lucas (0x1A): 0x114=PKT1 start, 0x11A=PKT1 aim loop,
+        // 0x11B=PKT1 fizzle, 0x11C=PKT2 rocket launch, 0x11D=wall bonk.
+        // Trigger ONLY on active PKT2 rocket (0x11C), not while hovering/aiming.
+        if (ftKind == 0x0A || ftKind == 0x1A)
+        {
+            return s == 0x11C;
+        }
         return s == game::kStatusSpecialHi || s == game::kStatusSpecialS
-               || (s >= 0x117 && s < 0x130) // PKT2, teleports, Cypher, R.O.B. boost, Float/Hover
+               || (s >= 0x117 && s < 0x130) // teleports, Cypher, R.O.B. boost, Float/Hover
                || (s >= 0x84 && s <= 0x88); // Glides (Meta Knight, Charizard, Pit)
     }
 
@@ -491,7 +498,7 @@ namespace extra {
                 float predY = in.hmnY + in.hmnVy * tLead;
                 bool tetherReeling = in.hmnStatus == game::kStatusAirLassoRewind
                                      || (in.hmnStatus == game::kStatusAirLassoHang && in.hmnY >= in.ledgeY - 40.0f);
-                bool upBApproach = isRecoveryApproachStatus(in.hmnStatus)
+                bool upBApproach = isRecoveryApproachStatus(in.hmnStatus, in.hmnFtKind)
                                    && math::absf(in.hmnX - in.ledgeX) <= 26.0f && in.hmnY >= in.ledgeY - 36.0f;
                 if (cpuGndAct && in.hmnHitstun == 0
                     && (tetherReeling || upBApproach
@@ -621,7 +628,7 @@ namespace extra {
         bool tetherTrigger = in.hmnStatus == game::kStatusAirLassoRewind
                              || (in.hmnStatus == game::kStatusAirLassoHang && in.hmnY >= in.ledgeY - 40.0f
                                  && (in.hmnVy > 0.1f || math::absf(in.hmnX - in.ledgeX) <= 22.0f));
-        bool upBTrigger = isRecoveryApproachStatus(in.hmnStatus)
+        bool upBTrigger = isRecoveryApproachStatus(in.hmnStatus, in.hmnFtKind)
                           && math::absf(in.hmnX - in.ledgeX) <= 28.0f && in.hmnY >= in.ledgeY - 36.0f
                           && in.hmnY <= in.ledgeY + 14.0f
                           && (in.hmnVy > 0.6f || math::absf(in.hmnX - in.ledgeX) <= 18.0f);
@@ -651,7 +658,10 @@ namespace extra {
         else if (in.ledgetechTiming == kLtTimeTimed && cpuGndAct && in.outward != 0.0f)
         {
             // Auto re-space CPU back to its edgeguard anchor if pushed away during Timed reps.
-            float inset = clampf(ledgetechCpuInwardOffset(atk) + i2f(in.spacingOffset), 2.5f, 20.0f);
+            float baseInset = (in.ledgetechPreset >= 4 && in.ledgetechInset > 0.5f)
+                                  ? in.ledgetechInset
+                                  : ledgetechEffectiveInwardOffset(in.ledgetechMode, in.ledgetechPreset, atk);
+            float inset = clampf(baseInset + i2f(in.spacingOffset), 2.0f, 20.0f);
             float anchorX = in.ledgeX - in.outward * inset;
             float err = anchorX - in.cpuX;
             if (math::absf(err) > 2.5f)
@@ -823,7 +833,7 @@ namespace extra {
         float predY = in.hmnY + in.hmnVy * 10.0f;
         bool tetherTrig = in.hmnStatus == game::kStatusAirLassoRewind
                           || (in.hmnStatus == game::kStatusAirLassoHang && in.hmnY >= in.ledgeY - 40.0f);
-        bool upBTrig = isRecoveryApproachStatus(in.hmnStatus)
+        bool upBTrig = isRecoveryApproachStatus(in.hmnStatus, in.hmnFtKind)
                        && math::absf(in.hmnX - in.ledgeX) <= 26.0f && in.hmnY >= in.ledgeY - 34.0f
                        && in.hmnY <= in.ledgeY + 14.0f;
         bool inBox = tetherTrig || upBTrig

@@ -415,19 +415,46 @@ namespace extra {
         return customAtk < kLtAtkRandom ? customAtk : static_cast<u8>(kLtAtkDsmash);
     }
 
-    float ledgetechEffectiveInwardOffset(const ScenarioConfig& cfg)
+    float ledgetechEffectiveInwardOffset(u8 mode, u8 preset, u8 customAtk)
     {
-        if (cfg.ledgetechMode == kLtModeOffstageSpike)
+        if (mode == kLtModeOffstageSpike)
         {
             return 6.0f;
         }
         static const u8 kBelowOff10[4] = {75, 40, 75, 45}; // Marth F-Sm, Marth D-Tilt, Roy F-Sm, Falco D-Sm
-        if (cfg.ledgetechPreset < 4)
+        if (preset < 4)
         {
-            return i2fScale(kBelowOff10[cfg.ledgetechPreset], 0.1f);
+            return i2fScale(kBelowOff10[preset], 0.1f);
         }
-        u8 atk = cfg.ledgetechAttack < kLtAtkRandom ? cfg.ledgetechAttack : static_cast<u8>(kLtAtkDsmash);
+        u8 atk = customAtk < kLtAtkRandom ? customAtk : static_cast<u8>(kLtAtkDsmash);
         return ledgetechCpuInwardOffset(atk);
+    }
+
+    float ledgetechEffectiveInwardOffset(const ScenarioConfig& cfg)
+    {
+        return ledgetechEffectiveInwardOffset(cfg.ledgetechMode, cfg.ledgetechPreset, cfg.ledgetechAttack);
+    }
+
+    bool ledgetechCapsuleOverlapsPocket(float xMin, float xMax, float yMin, float yMax, float ledgeX, float ledgeY,
+                                        float outward)
+    {
+        float outLo = outward > 0.0f ? (xMin - ledgeX) : (ledgeX - xMax);
+        float outHi = outward > 0.0f ? (xMax - ledgeX) : (ledgeX - xMin);
+        bool yOk = (yMax >= ledgeY - 14.0f && yMin <= ledgeY + 16.0f);
+        bool xOk = (outHi >= 1.5f && outLo <= 7.5f);
+        return xOk && yOk;
+    }
+
+    float ledgetechComputeCalibratedInset(float relXMin, float relXMax, float maxInset)
+    {
+        // Target outer reach over ledge.x + outward * [2..6u] wall-tech pocket
+        // while keeping CPU safely onstage (>= 1.8u inward).
+        float desired = relXMax - 5.5f;
+        if (relXMin - desired > 2.5f)
+        {
+            desired = relXMin - 2.5f;
+        }
+        return clampf(desired, 1.8f, maxInset);
     }
 
     u8 ledgetechMoveStartup(u8 mode, u8 preset, u8 customAtk)
