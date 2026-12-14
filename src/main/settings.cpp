@@ -384,6 +384,7 @@ namespace main {
             TM_ADEF(kAreaRecording, recording.cpuCounter, 1),
             TM_ADEF(kAreaRecording, recording.startOnFirstInput, 1),
             TM_ADEF(kAreaComboTrainer, comboTrainer.resetDelay, kComboDelay30),
+            TM_ADEF(kAreaFighterMechanics, fighterMechanics.olimarPullAndWhistle, kOlimarPullPoolAll),
         };
 #undef TM_ADEF
         u8* raw = reinterpret_cast<u8*>(&s);
