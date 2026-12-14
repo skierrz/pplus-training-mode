@@ -232,9 +232,13 @@ namespace extra {
         st.armedFtKind = -1;
     }
 
-    static inline void startItemCoreArm(StartItemState& st, s16 ftKind)
+    static inline void startItemCoreArm(StartItemState& st, s16 ftKind,
+                                        s16 resolvedKind = kStartItemKindNone)
     {
-        if (startItemKindForFighter(ftKind) == kStartItemKindNone)
+        const s16 wantKind = (resolvedKind != kStartItemKindNone)
+                                 ? resolvedKind
+                                 : startItemKindForFighter(ftKind);
+        if (wantKind == kStartItemKindNone)
         {
             st.fsmState = kStartItemFsmIdle;
             st.armedFtKind = -1;
@@ -248,10 +252,11 @@ namespace extra {
     }
 
     // Pure predicate: true when an explicitly tracked itArchive::Temp should be
-    // marked for GC (on detach, disable, or fighter swap away from its kind).
+    // marked for GC (on detach, disable, or item/fighter change away from its kind).
     // Never returns true when no Temp archive is tracked (native Common/ItemEx).
     static inline bool startItemShouldReleaseTempArchive(const StartItemState& st, bool enabled,
-                                                         int activeFtKind, bool detaching)
+                                                         int activeFtKind, bool detaching,
+                                                         s16 resolvedKind = kStartItemKindNone)
     {
         if (st.trackedTempValid == 0 || st.trackedTempKind == kStartItemKindNone)
         {
@@ -261,15 +266,19 @@ namespace extra {
         {
             return true;
         }
-        return startItemKindForFighter(activeFtKind) != st.trackedTempKind;
+        const s16 wantKind = (resolvedKind != kStartItemKindNone)
+                                 ? resolvedKind
+                                 : startItemKindForFighter(activeFtKind);
+        return wantKind != st.trackedTempKind;
     }
 
     // Stricter predicate when caller wants to ensure zero live instances of the
     // Temp archive's kind remain (except during match detach / swap teardown).
     static inline bool startItemCanSafeReleaseTempNow(const StartItemState& st, bool enabled, int activeFtKind,
-                                                      int liveInstancesOfKind, bool detaching)
+                                                      int liveInstancesOfKind, bool detaching,
+                                                      s16 resolvedKind = kStartItemKindNone)
     {
-        if (!startItemShouldReleaseTempArchive(st, enabled, activeFtKind, detaching))
+        if (!startItemShouldReleaseTempArchive(st, enabled, activeFtKind, detaching, resolvedKind))
         {
             return false;
         }
@@ -351,7 +360,7 @@ namespace extra {
             }
         }
 
-        if (startItemShouldReleaseTempArchive(st, cfg.enabled != 0, in.ftKind, in.detaching != 0))
+        if (startItemShouldReleaseTempArchive(st, cfg.enabled != 0, in.ftKind, in.detaching != 0, wantKind))
         {
             act.releaseTempArchive = 1;
             act.releaseTempKind = st.trackedTempKind;
@@ -376,7 +385,7 @@ namespace extra {
 
         if (anyEdge)
         {
-            startItemCoreArm(st, in.ftKind);
+            startItemCoreArm(st, in.ftKind, wantKind);
         }
 
         if (st.fsmState == kStartItemFsmIdle)

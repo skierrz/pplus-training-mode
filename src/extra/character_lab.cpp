@@ -293,7 +293,9 @@ namespace extra {
     {
         s_drawTried = true;
         game::HeapUsage heap;
-        if (!game::heapUsage(Heaps::ItemResource, heap))
+        if (!game::heapUsage(Heaps::ItemResource, heap) || heap.end <= heap.start
+            || (heap.end - heap.start) < static_cast<u32>(kCmdAfterArgs) + 4u
+            || !game::isRam(reinterpret_cast<const void*>(heap.start)))
         {
             TM_LOG("character rng: no item resource heap: the turnip's face is put in after its draw\n");
             return;
@@ -453,11 +455,29 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
+    static void restoreDraw(bool preSwap)
+    {
+        // The item files stay loaded for every later match and mode: the
+        // file's weights must be back.
+        if (s_draw != NULL && isDraw(s_draw, true))
+        {
+            for (int i = 0; i < kFaces; i++)
+            {
+                s_draw[1 + i].value = kFileWeights[i] * kScalarOne;
+            }
+            TM_LOG("character rng: %s turnip face draw at %08x put back\n",
+                   preSwap ? "pre-swap restore" : "detach", s_draw);
+        }
+        s_draw = NULL;
+        s_drawTried = false;
+    }
+
     void characterLabPrepareSwap()
     {
         fighterKitsPrepareSwap();
         fighterMechanicsPrepareSwap();
         restoreOdds(true);
+        restoreDraw(true);
         s_smashWas = main::kSmashDefault;
     }
 
@@ -467,17 +487,7 @@ namespace extra {
         fighterKitsDetach();
         fighterMechanicsDetach();
         restoreOdds(false);
-        // The item files stay loaded for every later match and mode: the
-        // file's weights must be back.
-        if (s_draw != NULL && isDraw(s_draw, true))
-        {
-            for (int i = 0; i < kFaces; i++)
-            {
-                s_draw[1 + i].value = kFileWeights[i] * kScalarOne;
-            }
-            TM_LOG("character rng: turnip face draw at %08x put back\n", s_draw);
-        }
-        s_draw = NULL;
+        restoreDraw(false);
     }
 
     bool characterLab(int call)

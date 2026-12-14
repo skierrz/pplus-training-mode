@@ -1102,3 +1102,59 @@ TEST(start_item_core, temp_archive_release_predicate_and_leak_prevention)
     CHECK(startItemShouldReleaseTempArchive(st, true, 0x07 /* Fox */, false));
     CHECK(startItemShouldReleaseTempArchive(st, true, kStartItemFtLink, true /* detaching */));
 }
+
+TEST(start_item_core, universal_override_arms_all_fighters_and_keeps_temp_archive_alive)
+{
+    StartItemState st;
+    StartItemConfig cfg = defaultItemCfg(1);
+    StartItemAction act;
+
+    // Non-signature fighters (e.g. Fox 0x06, Mario 0x00, Marth 0x11) arm and spawn when
+    // given a resolved universal overrideKind (e.g. Banana 0x02 or Bob-omb 0x06).
+    static const s16 kNonSigFighters[] = { 0x00, 0x06, 0x11, 0x26, 0x2F };
+    for (int i = 0; i < 5; i++)
+    {
+        startItemCoreReset(st);
+        StartItemFrameIn in = mkItemIn(kNonSigFighters[i], game::kStatusWait);
+        in.resetEdge = 1;
+        startItemCoreStep(st, cfg, in, act, 0x06 /* Bob-omb */);
+        CHECK_EQ(1u, act.requestSpawn);
+        CHECK_EQ(static_cast<s16>(0x06), act.spawnKind);
+        CHECK_EQ(0u, act.releaseTempArchive);
+        startItemCoreNotifySpawnOk(st, 0x06, true);
+
+        // Frame 2 with the same overrideKind MUST NOT release the tracked Temp archive!
+        in.resetEdge = 0;
+        in.holdingItem = 1;
+        startItemCoreStep(st, cfg, in, act, 0x06);
+        CHECK_EQ(0u, act.releaseTempArchive);
+        CHECK_EQ(0u, act.requestSpawn);
+    }
+
+    // Signature fighters (Link/Peach/Diddy/Snake) holding a universal override item (e.g. Bob-omb 0x06)
+    // must NOT have their Temp archive GC'd on frame 2, and MUST release it when switching item choice!
+    static const s16 kSigFighters[] = { kStartItemFtLink, kStartItemFtPeach, kStartItemFtDiddy, kStartItemFtSnake };
+    for (int i = 0; i < 4; i++)
+    {
+        startItemCoreReset(st);
+        StartItemFrameIn in = mkItemIn(kSigFighters[i], game::kStatusWait);
+        in.resetEdge = 1;
+        startItemCoreStep(st, cfg, in, act, 0x06 /* Bob-omb */);
+        CHECK_EQ(1u, act.requestSpawn);
+        CHECK_EQ(static_cast<s16>(0x06), act.spawnKind);
+        startItemCoreNotifySpawnOk(st, 0x06, true);
+
+        // Frame 2: same overrideKind (0x06) keeps Temp archive alive.
+        in.resetEdge = 0;
+        in.holdingItem = 1;
+        startItemCoreStep(st, cfg, in, act, 0x06);
+        CHECK_EQ(0u, act.releaseTempArchive);
+        CHECK(!startItemShouldReleaseTempArchive(st, true, kSigFighters[i], false, 0x06));
+
+        // Frame 3: switching overrideKind to Home-Run Bat (0x21) or back to Auto releases Bob-omb Temp archive.
+        startItemCoreStep(st, cfg, in, act, 0x21);
+        CHECK_EQ(1u, act.releaseTempArchive);
+        CHECK_EQ(static_cast<s16>(0x06), act.releaseTempKind);
+        startItemCoreNotifyTempReleased(st);
+    }
+}

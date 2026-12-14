@@ -570,7 +570,8 @@ namespace extra {
             }
         }
 
-        bool applyShuffleMaturity(Fighter* fighter, const soModuleEnumeration* m, const s8 mat[4])
+        bool applyShuffleMaturity(Fighter* fighter, const soModuleEnumeration* m, const OlimarLineupSpec& spec,
+                                  const s8 mat[4])
         {
             u8* mgr = pikminManager(fighter, m);
             if (mgr == NULL)
@@ -582,14 +583,14 @@ namespace extra {
             {
                 n = 4;
             }
-            int applied = 0;
+            if (n <= 0)
+            {
+                return false;
+            }
+            const soModuleEnumeration* mods[4] = {NULL, NULL, NULL, NULL};
+            s8 liveColors[4] = {-1, -1, -1, -1};
             for (s32 i = 0; i < n; i++)
             {
-                s8 target = mat[i];
-                if (target < 0 || target > 2)
-                {
-                    continue;
-                }
                 StageObject* obj = reinterpret_cast<StageObject*>(listElemAt(mgr, i));
                 if (!game::isRam(obj) || !game::isRam(obj->m_moduleAccesser))
                 {
@@ -604,8 +605,24 @@ namespace extra {
                 {
                     continue;
                 }
-                soWorkManageModule* aWork = am->m_workManageModule;
-                soVisibilityModule* aVis = am->m_visibilityModule;
+                s32 col = am->m_workManageModule->getInt(kOliVarPikminColor);
+                if (col >= 0 && col < kOliColorCount)
+                {
+                    mods[i] = am;
+                    liveColors[i] = static_cast<s8>(col);
+                }
+            }
+            s8 targets[4];
+            bool allMatched = olimarMatchShuffleMaturities(spec.colors, mat, liveColors, static_cast<int>(n), targets);
+            for (s32 i = 0; i < n; i++)
+            {
+                s8 target = targets[i];
+                if (target < 0 || target > 2 || mods[i] == NULL)
+                {
+                    continue;
+                }
+                soWorkManageModule* aWork = mods[i]->m_workManageModule;
+                soVisibilityModule* aVis = mods[i]->m_visibilityModule;
                 if (aWork->getInt(kVarPikminGrowTimer) != 0)
                 {
                     aWork->setInt(0, kVarPikminGrowTimer);
@@ -617,9 +634,8 @@ namespace extra {
                     aVis->setStatusDefault(0, static_cast<u8>(target), true);
                     aVis->setDefaultAll();
                 }
-                applied++;
             }
-            return n >= 4 && applied >= 4;
+            return allMatched;
         }
 
         bool isFighterInHitlag(const soModuleEnumeration* m)
@@ -929,7 +945,7 @@ namespace extra {
                         applyOlimarLineup(*net, fighter, m, s, ps.shuffleSpec);
                         if (ps.hasShuffleMaturity)
                         {
-                            applyShuffleMaturity(fighter, m, ps.shuffleMaturity);
+                            applyShuffleMaturity(fighter, m, ps.shuffleSpec, ps.shuffleMaturity);
                         }
                         ps.shufflePending = false;
                         ps.startSwapPending = false;
@@ -992,19 +1008,36 @@ namespace extra {
             ps.prevStatus = status;
         }
 
-        // Feature 2: Per-color maturity locks + global Set All (+ Character Training shuffle maturity).
+        // Feature 2: Per-color maturity locks + global Set All (+ shuffle maturity).
         if (playerNo >= 0 && playerNo < game::kMaxFighters && net->players[playerNo].hasShuffleMaturity)
         {
             OlimarPlayerState& mps = net->players[playerNo];
-            bool stampedAll = applyShuffleMaturity(fighter, m, mps.shuffleMaturity);
-            bool uniform = (mps.shuffleMaturity[0] == mps.shuffleMaturity[1]
-                            && mps.shuffleMaturity[0] == mps.shuffleMaturity[2]
-                            && mps.shuffleMaturity[0] == mps.shuffleMaturity[3]);
-            // Uniform Leaf/Bud/Flower stays locked; mixed Random stamps once after swap
-            // so throwing/whistling never morphs remaining Pikmin to another slot's maturity.
-            if (!uniform && !mps.shufflePending && stampedAll)
+#ifdef TM_MODULE_EXTRA_CHAR
+            const bool keepUniform = true;
+            const bool shuffleOn = true;
+#else
+            const bool keepUniform = false;
+            const bool shuffleOn = main::settings().fighterKits.olimarShuffleOnReset != 0u;
+#endif
+            if (!keepUniform && !shuffleOn)
             {
                 mps.hasShuffleMaturity = false;
+                mps.shufflePending = false;
+                for (int k = 0; k < 4; k++)
+                {
+                    mps.shuffleMaturity[k] = -1;
+                }
+                applyOlimarMaturity(m, s);
+            }
+            else
+            {
+                bool stampedAll = !mps.shufflePending
+                                  && applyShuffleMaturity(fighter, m, mps.shuffleSpec, mps.shuffleMaturity);
+                bool uniform = olimarShuffleMaturityIsUniform(mps.shuffleMaturity);
+                if (olimarShouldClearShuffleMaturity(mps.shufflePending, stampedAll, uniform, shuffleOn, keepUniform))
+                {
+                    mps.hasShuffleMaturity = false;
+                }
             }
         }
         else
@@ -1054,6 +1087,11 @@ namespace extra {
                 OlimarPlayerState& ps = net->players[i];
                 ps.startSwapPending = false;
                 ps.shufflePending = false;
+                ps.hasShuffleMaturity = false;
+                for (int k = 0; k < 4; k++)
+                {
+                    ps.shuffleMaturity[k] = -1;
+                }
                 ps.rebirthPending = false;
                 ps.rebirthFrames = 0;
                 ps.initFrames = 0;

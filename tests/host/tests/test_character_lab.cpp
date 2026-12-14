@@ -396,3 +396,40 @@ TEST(character_lab, multi_cpu_4p_applies_across_all_human_and_cpu_fighters)
     extra::characterLabDetach();
     CHECK_EQ(80, peachPac->odds);
 }
+
+TEST(character_lab, prepare_swap_restores_itm_common_turnip_draw_weights)
+{
+    setupRngWorld();
+    PeachDataBlock* peachPac = makePeachData(80);
+    g_ftCommonDataAccesser.setData(Fighter_Peach, peachPac->header);
+    addEntry(0, 0, 0x10000, Fighter_Peach, 80);
+
+    // Build a synthetic ItmCommonParam turnip draw table in fake RAM and bind s_draw.
+    extra::ScriptArg* drawArgs =
+        static_cast<extra::ScriptArg*>(host::mem::alloc(static_cast<u32>((1 + extra::kFaces) * sizeof(extra::ScriptArg)), 8));
+    drawArgs[0].type = extra::kArgVariable;
+    drawArgs[0].value = extra::kTurnipFace;
+    for (int i = 0; i < extra::kFaces; i++)
+    {
+        drawArgs[1 + i].type = extra::kArgScalar;
+        drawArgs[1 + i].value = extra::kFileWeights[i] * extra::kScalarOne;
+    }
+    extra::s_draw = drawArgs;
+    extra::s_drawTried = true;
+
+    main::settings().characterRng.peachTurnip = main::kTurnipStitchFace;
+    CHECK(extra::characterLab(main::kCharLabApply));
+    CHECK_EQ(0, drawArgs[1 + 0].value);
+    CHECK_EQ(extra::kScalarOne, drawArgs[1 + 7].value);
+
+    // Mid-match Peach swap-out MUST restore ItmCommonParam.pac weights and clear s_draw/s_drawTried.
+    extra::characterLabPrepareSwap();
+    for (int i = 0; i < extra::kFaces; i++)
+    {
+        CHECK_EQ(extra::kFileWeights[i] * extra::kScalarOne, drawArgs[1 + i].value);
+    }
+    CHECK(extra::s_draw == NULL);
+    CHECK(!extra::s_drawTried);
+
+    extra::characterLabDetach();
+}

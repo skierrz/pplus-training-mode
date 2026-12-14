@@ -333,10 +333,40 @@ TEST(fighter_truth, fighter_mechanics_work_vars_and_cross_subsystem_constants)
     CHECK_EQ(0x62u, recoverySpec(kFtGanondorf).laResourceIdx);
 
     CHECK_EQ(0x1100001Bu, static_cast<u32>(kVarLucarioAura));
+    CHECK_EQ(0x12000046u, static_cast<u32>(kVarLucarioSphereFull)); // LA-Bit[70], never LA-Bit[62] Pass Frame
     CHECK_EQ(static_cast<u32>(kVarLucarioAura), static_cast<u32>(kAscVarLaAuraMeter));
     CHECK_EQ(0x1Bu, recoverySpec(kFtLucario).laResourceIdx);
     CHECK_EQ(static_cast<u32>(kTtStLucarioCharge), static_cast<u32>(kAscStSpecialNHold));
     CHECK_EQ(static_cast<u32>(kTtStLucarioAscCancel), static_cast<u32>(kAscStSpecialNCancel));
+
+    // Verify neither Lucario Aura Sphere nor Mewtwo Shadow Ball ever touches LA-Bit[62] (Pass Frame).
+    {
+        main::FighterMechanicsSettings fms;
+        memset(&fms, 0, sizeof(fms));
+        fms.lucarioSphere = main::kCharge2Full;
+        fms.mewtwoShadowBall = main::kCharge3Full;
+        FighterPlan p;
+        buildFighterPlan(kFtLucario, 0, false, fms, p);
+        bool sawBit70 = false;
+        for (int i = 0; i < p.count; i++)
+        {
+            CHECK(p.ops[i].id != 0x1200003Eu);
+            CHECK(p.ops[i].id != 0x1200003Du);
+            CHECK(p.ops[i].id != 0x10000042u);
+            if (p.ops[i].id == 0x12000046u)
+            {
+                sawBit70 = true;
+            }
+        }
+        CHECK(sawBit70);
+        buildFighterPlan(kFtMewtwo, 0, false, fms, p);
+        for (int i = 0; i < p.count; i++)
+        {
+            CHECK(p.ops[i].id != 0x1200003Eu);
+            CHECK(p.ops[i].id != 0x1200003Du);
+            CHECK(p.ops[i].id != 0x10000042u);
+        }
+    }
 
     CHECK_EQ(0x10000042u, static_cast<u32>(kVarWarioWaftStage));
     CHECK_EQ(0x42u, recoverySpec(kFtWario).laResourceIdx);

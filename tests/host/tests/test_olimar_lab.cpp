@@ -713,3 +713,56 @@ TEST(olimar_lab, menu_scratch_regions_are_disjoint_and_olimar_preserves_btt_and_
     CHECK_EQ(4u, static_cast<u32>(ext->sdiPreset));
     CHECK_EQ(2u, static_cast<u32>(ext->grabMixup));
 }
+
+TEST(olimar_lab, shuffle_maturity_color_matching_and_clear_policy)
+{
+    // Non-uniform per-color maturity stamps by Pikmin color rather than List 0 index,
+    // even when List 0 order differs from shuffleSpec order or has partial Default (-1) slots.
+    const s8 specColors[4] = {extra::kOliColorRed, extra::kOliColorYellow, extra::kOliColorBlue, extra::kOliColorPurple};
+    const s8 specMat[4] = {2, -1, 0, 1}; // Red=Flower, Yellow=Default, Blue=Leaf, Purple=Bud
+    const s8 liveReordered[4] = {extra::kOliColorPurple, extra::kOliColorBlue, extra::kOliColorRed, extra::kOliColorYellow};
+    s8 out[4];
+    CHECK(extra::olimarMatchShuffleMaturities(specColors, specMat, liveReordered, 4, out));
+    CHECK_EQ(1, static_cast<int>(out[0]));  // Purple -> Bud
+    CHECK_EQ(0, static_cast<int>(out[1]));  // Blue   -> Leaf
+    CHECK_EQ(2, static_cast<int>(out[2]));  // Red    -> Flower
+    CHECK_EQ(-1, static_cast<int>(out[3])); // Yellow -> Default
+
+    // Duplicate colors with distinct random maturities match each slot uniquely.
+    const s8 dupColors[4] = {extra::kOliColorRed, extra::kOliColorRed, extra::kOliColorWhite, extra::kOliColorPurple};
+    const s8 dupMat[4] = {0, 2, 1, 2};
+    const s8 liveDup[4] = {extra::kOliColorPurple, extra::kOliColorRed, extra::kOliColorWhite, extra::kOliColorRed};
+    CHECK(extra::olimarMatchShuffleMaturities(dupColors, dupMat, liveDup, 4, out));
+    CHECK_EQ(2, static_cast<int>(out[0])); // Purple -> 2
+    CHECK_EQ(0, static_cast<int>(out[1])); // 1st Red -> 0
+    CHECK_EQ(1, static_cast<int>(out[2])); // White -> 1
+    CHECK_EQ(2, static_cast<int>(out[3])); // 2nd Red -> 2
+
+    // Fewer than 4 live Pikmin does not claim full stamp completion.
+    CHECK(!extra::olimarMatchShuffleMaturities(specColors, specMat, liveReordered, 3, out));
+
+    // Uniform helper & clear policy:
+    // - General Lab (keepUniformLock = false): clears when Shuffle is disabled OR once stamped
+    //   after swap (including uniform maturities so later menu/default edits take effect).
+    // - Character Training (keepUniformLock = true): keeps uniform drill maturity locked, clears mixed.
+    const s8 uniMat[4] = {2, 2, 2, 2};
+    CHECK(extra::olimarShuffleMaturityIsUniform(uniMat));
+    CHECK(!extra::olimarShuffleMaturityIsUniform(specMat));
+
+    CHECK(extra::olimarShouldClearShuffleMaturity(true, false, true, false, false));  // Lab: Shuffle disabled -> clear
+    CHECK(!extra::olimarShouldClearShuffleMaturity(true, false, true, true, false));  // Lab: swap still pending -> wait
+    CHECK(extra::olimarShouldClearShuffleMaturity(false, true, true, true, false));   // Lab: uniform stamped -> clear
+    CHECK(extra::olimarShouldClearShuffleMaturity(false, true, false, true, false));  // Lab: mixed stamped -> clear
+    CHECK(!extra::olimarShouldClearShuffleMaturity(false, true, true, false, true));  // Char drill: uniform stays locked
+    CHECK(extra::olimarShouldClearShuffleMaturity(false, true, false, false, true));  // Char drill: mixed clears
+
+    // kOlimarSavestateLoaded clears pending shuffle and shuffle maturity cleanly.
+    g_ftCommonDataAccesser.reset();
+    bootClean();
+    extra::olimarLabAttach();
+    const u8 reqLineup[4] = {0, 1, 2, 4};
+    const s8 reqMat[4] = {2, 2, 2, 2};
+    extra::olimarLabRequestShuffledLineup(0, reqLineup, reqMat);
+    extra::olimarLabAction(main::kOlimarSavestateLoaded, 0u, 0u);
+    extra::olimarLabDetach();
+}

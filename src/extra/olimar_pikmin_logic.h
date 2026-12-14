@@ -439,5 +439,87 @@ namespace extra {
     {
         return status == 14 || status == 15 || status == 46 || status == 47 || status == 51;
     }
+
+    inline bool olimarShuffleMaturityIsUniform(const s8 mat[4])
+    {
+        return mat[0] == mat[1] && mat[0] == mat[2] && mat[0] == mat[3];
+    }
+
+    // Matches live Pikmin (in List 0 order) to their shuffled maturity targets by
+    // Pikmin color instead of raw List 0 index so whistle rotations, throws, or
+    // spawn ordering never cross-stamp maturities onto the wrong Pikmin color.
+    // Returns true once all 4 live Pikmin are present and every configured
+    // non-negative maturity target has been matched.
+    inline bool olimarMatchShuffleMaturities(const s8 specColors[4], const s8 specMat[4],
+                                             const s8 liveColors[4], int liveCount, s8 outTargets[4])
+    {
+        if (liveCount > 4)
+        {
+            liveCount = 4;
+        }
+        for (int i = 0; i < 4; i++)
+        {
+            outTargets[i] = -1;
+        }
+        int expected = 0;
+        for (int k = 0; k < 4; k++)
+        {
+            if (specMat[k] >= 0 && specMat[k] <= 2)
+            {
+                expected++;
+            }
+        }
+        if (liveCount <= 0)
+        {
+            return false;
+        }
+        bool used[4] = {false, false, false, false};
+        int matchedValid = 0;
+        for (int i = 0; i < liveCount; i++)
+        {
+            s8 c = liveColors[i];
+            if (c < 0 || c >= kOliColorCount)
+            {
+                continue;
+            }
+            int pick = -1;
+            for (int k = 0; k < 4; k++)
+            {
+                if (!used[k] && specColors[k] == c)
+                {
+                    pick = k;
+                    break;
+                }
+            }
+            if (pick >= 0)
+            {
+                used[pick] = true;
+                if (specMat[pick] >= 0 && specMat[pick] <= 2)
+                {
+                    outTargets[i] = specMat[pick];
+                    matchedValid++;
+                }
+            }
+        }
+        return liveCount >= 4 && matchedValid >= expected;
+    }
+
+    // Decides whether Olimar's transient shuffle-maturity latch should clear.
+    // General Lab clears whenever Shuffle is disabled or once the swap finishes
+    // stamping (even for uniform maturities, deferring ongoing locks to live
+    // settings). Character Training keeps uniform drill maturities locked.
+    inline bool olimarShouldClearShuffleMaturity(bool shufflePending, bool stampedAll, bool uniform,
+                                                 bool shuffleEnabled, bool keepUniformLock)
+    {
+        if (!keepUniformLock && !shuffleEnabled)
+        {
+            return true;
+        }
+        if (shufflePending || !stampedAll)
+        {
+            return false;
+        }
+        return !keepUniformLock || !uniform;
+    }
 }
 }
