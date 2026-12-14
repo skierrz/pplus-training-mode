@@ -451,11 +451,9 @@ namespace extra {
         //    hitbox/XLU/super-armor/safe-stage escape) plus instant-mode support.
         if (cfg.fixPosition)
         {
-            if (in.status == 0xBD && st.comboPhase != kCrIdle)
+            if (in.status == 0xBD || in.status == 0x10B)
             {
-                if (st.koResetTimer == 0) st.koResetTimer = kComboKoResetFrames;
-                if (st.koResetTimer > 1) st.koResetTimer--;
-                else emitComboWarp(cfg, st, act, false, in.hasQuickSavestate);
+                // Never warp out of Dead/Standby even if a caller passes outOfPlay=false.
                 return;
             }
             if (in.status == 0xBE && st.comboPhase != kCrIdle)

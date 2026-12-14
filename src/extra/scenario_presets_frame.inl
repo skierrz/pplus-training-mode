@@ -1333,15 +1333,14 @@ namespace extra {
         enrichScenarioInput(net, cfg, hmnRef, hm, hmnFs, hmnBody, haveHmnBody, in);
         if (net->state.activePreset == kScenarioGrabDefense && cfg.grabAction == kGrabActStand)
         {
-            game::Body cpuBody;
-            if (game::readBody(cpuRef.fighter, cpuBody))
+            if (haveCpuBody)
             {
                 in.hmnClatter = cpuBody.clatter;
             }
             if (game::isRam(cm->m_controllerModule))
             {
                 u32 entry = game::wordAt(cm->m_controllerModule, 0x10);
-                if (game::isRam(reinterpret_cast<const void*>(entry)))
+                if (game::isRamSpan(entry + 0x10u, 8u))
                 {
                     float pf = *reinterpret_cast<const float*>(entry + 0x10);
                     float pm = *reinterpret_cast<const float*>(entry + 0x14);

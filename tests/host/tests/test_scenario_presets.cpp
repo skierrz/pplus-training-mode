@@ -5182,4 +5182,46 @@ TEST(scenario_presets, regression_combo_lab_grab_defense_and_techchase_fixes)
         applyScenarioConfig(tcSt, tcCfg, s);
         CHECK_EQ(70u, static_cast<u32>(s.cpu.options.techChance[0]));
     }
+
+    // 6. Ledgetech Mode/Leniency & Multi-Hit SDI Leniency re-apply required P1 percent/lock overrides.
+    {
+        main::Settings s;
+        memset(&s, 0, sizeof(s));
+        ScenarioState ltSt;
+        scenarioStateInit(ltSt);
+        ScenarioConfig ltCfg = makeCfg(kScenarioLedgetech);
+        ltCfg.ledgetechMode = kLtModeBelowLedge;
+        ltCfg.leniency = 1u; // Normal
+        applyScenarioConfig(ltSt, ltCfg, s);
+        CHECK_EQ(1u, static_cast<u32>(s.general.lockPlayerPercent));
+        CHECK_EQ(60u, static_cast<u32>(s.general.playerPercent));
+
+        ltCfg.ledgetechMode = kLtModeOffstageSpike;
+        applyScenarioConfig(ltSt, ltCfg, s);
+        CHECK_EQ(1u, static_cast<u32>(s.general.lockPlayerPercent));
+        CHECK_EQ(75u, static_cast<u32>(s.general.playerPercent));
+
+        ltCfg.leniency = 0u; // Strict
+        applyScenarioConfig(ltSt, ltCfg, s);
+        CHECK_EQ(90u, static_cast<u32>(s.general.playerPercent));
+
+        ltCfg.ledgetechMode = kLtModeBelowLedge;
+        applyScenarioConfig(ltSt, ltCfg, s);
+        CHECK_EQ(1u, static_cast<u32>(s.general.lockPlayerPercent));
+        CHECK_EQ(60u, static_cast<u32>(s.general.playerPercent));
+
+        ScenarioState sdiSt;
+        scenarioStateInit(sdiSt);
+        ScenarioConfig sdiCfg = makeCfg(kScenarioMultiHitSdi);
+        sdiCfg.sdiPreset = kSdiPresetFoxUthrow;
+        sdiCfg.leniency = 1u; // Normal
+        applyScenarioConfig(sdiSt, sdiCfg, s);
+        CHECK_EQ(45u, static_cast<u32>(s.general.playerPercent));
+        sdiCfg.leniency = 0u; // Strict
+        applyScenarioConfig(sdiSt, sdiCfg, s);
+        CHECK_EQ(35u, static_cast<u32>(s.general.playerPercent));
+        sdiCfg.leniency = 2u; // Forgiving
+        applyScenarioConfig(sdiSt, sdiCfg, s);
+        CHECK_EQ(55u, static_cast<u32>(s.general.playerPercent));
+    }
 }
