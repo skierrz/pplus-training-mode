@@ -786,7 +786,7 @@ namespace replayVault {
         }
         storage::DualSlotLoad res;
         s_v->settingsDriver.load(kSettingsSpec, res);
-        s_v->cardSlot = res.nextSlot;
+        s_v->cardSlot = (res.best >= 0) ? static_cast<u8>(res.best) : 1u;
         s_v->cardSeq = res.sequence;
         s_v->hasCard = false;
         s_v->cardReadOnly = res.newer;

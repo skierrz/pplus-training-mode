@@ -940,6 +940,7 @@ namespace storage {
         u8 lock = s.cpu.lockPercent;
         u8 savedRespawnDrop = s.recording.respawnAutoDrop;
         u8 savedSsRng = s.recording.savestateRng;
+        u8 savedTechTrackerOsd = s.cpu.options.techTrackerOsd;
         main::resetSettingsAreas(kRecordingAreas);
         AreaStats stats;
         if (!readAreas(f, size, table, head->areaCount, reinterpret_cast<u8*>(&s), kRecordingAreas, stats))
@@ -953,6 +954,7 @@ namespace storage {
         s.cpu.lockPercent = lock;
         s.recording.respawnAutoDrop = savedRespawnDrop;
         s.recording.savestateRng = savedSsRng;
+        s.cpu.options.techTrackerOsd = savedTechTrackerOsd;
         ui::clampSettings();
         main::sanitizeSettings(s);
         coerceReadyPlayback(s, decodedHmnMask, decodedCpuMask);
