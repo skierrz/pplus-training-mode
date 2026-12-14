@@ -592,7 +592,9 @@ namespace extra {
 
         static bool swapGroundAnim(Ground* g, u8 wantAnim)
         {
-            if (g == NULL || wantAnim >= g->m_modelAnimNum)
+            // m_modelAnimNum is the number of animation track slots (1 on Smashville
+            // and Green Hill Zone), not the number of BRRES animation clips (wantAnim 0/1).
+            if (!game::isRam(g) || g->m_modelAnimNum == 0u || !game::isRam(g->m_modelAnims))
             {
                 return false;
             }
