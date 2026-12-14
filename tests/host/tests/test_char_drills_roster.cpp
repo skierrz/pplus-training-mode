@@ -2665,4 +2665,62 @@ TEST(char_drills_roster, regression_guards_lucas_bowser_lucario_luigi_and_cpu_ko
         const float wallAtY = stageWallXAt(slanted, 0, ma.warpY);
         CHECK(ma.warpX < wallAtY && ma.warpX >= wallAtY - 14.0f);
     }
+
+    // 6. IC Handoff kRepSetup waits for Nana revival (nanaWaitFrames) instead of firing instant Nana Lost.
+    {
+        IcHandoffState hs;
+        IcHandoffConfig hc;
+        IcHandoffInput hi;
+        IcHandoffAction ha;
+        icHandoffDefaults(hc);
+        icHandoffReset(hs, 0x49433838u);
+        memset(&hi, 0, sizeof(hi));
+        hi.ftKind = kCdFtPopo;
+        hi.frame = 1;
+        hi.hasPartner = 1u;
+        hi.nanaOutOfPlay = 1u;
+        hi.nanaStatus = game::kStatusDead;
+        icHandoffStep(hs, hc, bf, hi, ha); // kRepIdle -> kRepSetup
+        for (int f = 0; f < 10; f++)
+        {
+            hi.frame++;
+            CHECK(!icHandoffStep(hs, hc, bf, hi, ha));
+            CHECK_EQ(kRepSetup, hs.phase);
+            CHECK_EQ(1u, ha.requestNanaRepair);
+        }
+        hi.nanaOutOfPlay = 0u;
+        hi.nanaStatus = game::kStatusWait;
+        for (int f = 0; f < kCharSetupSettleFrames + 1; f++)
+        {
+            hi.frame++;
+            icHandoffStep(hs, hc, bf, hi, ha);
+        }
+        CHECK_EQ(kRepActive, hs.phase);
+    }
+
+    // 7. Auto-Reset Off CPU KO resets Bowser/Yoshi/Ganon/Tether CPU cadence back to Wait / HoldLedge.
+    {
+        BowserArmorState bs;
+        BowserArmorConfig bc;
+        BowserArmorInput bi;
+        BowserArmorAction ba;
+        bowserArmorDefaults(bc);
+        bc.autoReset = kBowserResetManual;
+        bowserArmorReset(bs, 0x42573737u);
+        memset(&bi, 0, sizeof(bi));
+        bi.ftKind = kCdFtBowser;
+        for (int f = 1; f <= 1 + kCharSetupSettleFrames; f++)
+        {
+            bi.frame = f;
+            bowserArmorStep(bs, bc, bf, bi, ba);
+        }
+        bs.cpuSwingPhase = kBowserCpuRecover;
+        bs.cpuSwung = 1u;
+        bi.frame++;
+        bi.cpuStatus = game::kStatusDead;
+        bi.cpuOutOfPlay = 1u;
+        CHECK(!bowserArmorStep(bs, bc, bf, bi, ba));
+        CHECK_EQ(kBowserCpuWait, bs.cpuSwingPhase);
+        CHECK_EQ(0u, bs.cpuSwung);
+    }
 }
