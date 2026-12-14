@@ -58,6 +58,7 @@
 #include "shared/per_char_bests.h"
 #include "shared/replay_bridge.h"
 #include "shared/version.h"
+#include "stub/load_policy_core.h"
 
 // The extra module: loaded next to the match module, into another heap, and
 // linked against it (the Makefile hands elf2rel the match module's symbols),
@@ -894,10 +895,11 @@ namespace extra {
         s_mode = kModeTraining;
         s_extra2 = NULL;
         brepPlayerDiscardOrphan(main::services().settings());
+        const bool isExtraLab = policy::trainingSlot2Kind(main::services().settings()) == iface::kKindExtraLab;
 #if TM_TEST_TELEMETRY
-        setArenaHint(72u * 1024u);
+        setArenaHint(isExtraLab ? (92u * 1024u) : (72u * 1024u));
 #else
-        setArenaHint(64u * 1024u);
+        setArenaHint(isExtraLab ? (84u * 1024u) : (64u * 1024u));
 #endif
         game::statusNamesAttach();
 #ifdef __MWERKS__

@@ -6,6 +6,9 @@
 #include <string.h>
 
 #include "extra/auto_fade.h"
+#ifdef TM_MODULE_EXTRA_CHAR
+#include "extra/char_training.h"
+#endif
 #include "extra/combo_lab.h"
 #include "extra/drill_core_engines.h"
 #include "extra/drill_frame_snapshot.h"
@@ -264,6 +267,10 @@ namespace extra {
         const bool topHudActive = (drillHudHook(0, NULL) & 1u) != 0u;
 #elif defined(TM_MODULE_EXTRA_SCEN)
         const bool topHudActive = scenarioPresetsWantsTopBand(match);
+#elif defined(TM_MODULE_EXTRA_CHAR)
+        const bool topHudActive = (charTrainingHook(0, NULL) & 1u) != 0u;
+#elif defined(TM_MODULE_EXTRA_LAB)
+        const bool topHudActive = false; // Warm-Up Playlist banner steps below Input Timing Bar (lab_aids.cpp)
 #else
         const bool topHudActive = false;
 #endif

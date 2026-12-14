@@ -218,3 +218,14 @@ TEST(hook, pool_holds_all_11_stub_hooks_and_rejects_12th)
     const hook::Site overflowSite = {"overflow site", extraAddr, kSiteWords, 3};
     CHECK(!hook::installInline(overflowSite, reinterpret_cast<void (*)()>(kEntryAddr + 11u * 0x10u)));
 }
+
+TEST(hook, rejects_zero_or_oversized_site_word_count)
+{
+    seedSite();
+    const hook::Site zeroSite = {"zero count", kSiteAddr, kSiteWords, 0};
+    const hook::Site hugeSite = {"huge count", kSiteAddr, kSiteWords, 0x1001u};
+    CHECK(!hook::installInline(zeroSite, reinterpret_cast<void (*)()>(kEntryAddr)));
+    CHECK(!hook::installInline(hugeSite, reinterpret_cast<void (*)()>(kEntryAddr)));
+    CHECK_EQ(0, host::fakes::cacheOpCount());
+    CHECK_EQ(kSiteWords[0], host::mem::word(kSiteAddr));
+}

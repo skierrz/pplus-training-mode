@@ -14,7 +14,6 @@ namespace extra {
     bool brepPlayerActive();
     bool brepPlayerWatching();
     void brepPlayerSetWatching(bool watching);
-    void brepPlayerAfterUpdateGame();
     void brepPlayerRestorePads();
     const gfPadStatus* brepPlayerLivePads();
     void brepPlayerPostStep(game::ReplayTakeoverCore& core);

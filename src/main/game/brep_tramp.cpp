@@ -103,11 +103,19 @@ namespace game {
 
     extern "C" void tmBrepInvokeAfterUpdateLow()
     {
+#ifdef __MWERKS__
+        // Run load + callback atomically with IRQs disabled on single-core Broadway so
+        // the PAD OSThread cannot be preempted inside TrainingModeExtraReplay.rel.
+        int irq = OSDisableInterrupts();
+#endif
         void (*fn)() = s_afterUpdateLowFn;
         if (fn != NULL)
         {
             fn();
         }
+#ifdef __MWERKS__
+        OSRestoreInterrupts(irq);
+#endif
     }
 
 #ifdef __MWERKS__
@@ -332,6 +340,9 @@ namespace game {
             s_afterSite = 0u;
             s_afterOrig = 0u;
         }
+#ifdef __MWERKS__
+        int irq = OSDisableInterrupts();
+#endif
         s_afterUpdateLowFn = NULL;
         if (s_lowSite != 0u)
         {
@@ -339,6 +350,9 @@ namespace game {
             s_lowSite = 0u;
             s_lowOrig = 0u;
         }
+#ifdef __MWERKS__
+        OSRestoreInterrupts(irq);
+#endif
     }
 
     void brepRemoveAllHooks()

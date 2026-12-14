@@ -296,7 +296,6 @@ namespace code_probe {
     }
 #endif
 
-#if !defined(__MWERKS__) || !defined(TM_MODULE_MENU)
 #if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
 #pragma force_active on
 #endif
@@ -307,7 +306,6 @@ namespace code_probe {
     }
 #if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
 #pragma force_active reset
-#endif
 #endif
 
 #if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
