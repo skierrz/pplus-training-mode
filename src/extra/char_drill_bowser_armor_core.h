@@ -246,6 +246,8 @@ namespace extra {
             || status == game::kStatusAttackHi4
             || status == game::kStatusThrow
             || status == game::kStatusSpecialLw
+            || status == 0x119 // Grounded Bowser Bomb
+            || status == 0x11A // Air Bowser Bomb
             || status == kBowserStSpecialLwLand)
         {
             return true;
@@ -262,12 +264,15 @@ namespace extra {
         {
             return status == game::kStatusDash
                    || status == game::kStatusRun
+                   || status == game::kStatusLandingAttackAir
                    || status == game::kStatusAttackS3
                    || status == game::kStatusAttackHi3
                    || status == game::kStatusAttackLw3
                    || status == game::kStatusSpecialN
                    || status == game::kStatusSpecialS
-                   || status == game::kStatusSpecialHi;
+                   || status == 0x11C // Giga Side-B Catch
+                   || status == game::kStatusSpecialHi
+                   || status == 0x118; // Giga Air Up-B
         }
         return false;
     }
@@ -538,7 +543,8 @@ namespace extra {
         st.phaseTimer = static_cast<u8>(kCharSetupSettleFrames);
     }
 
-    static inline void bowserStepCpuCadence(BowserArmorState& st, const BowserArmorInput& in, BowserCpuCmd& cmd)
+    static inline void bowserStepCpuCadence(BowserArmorState& st, const CharDrillStageBounds& b,
+                                            const BowserArmorInput& in, BowserCpuCmd& cmd)
     {
         memset(&cmd, 0, sizeof(cmd));
         cmd.active = 1u;
@@ -553,10 +559,13 @@ namespace extra {
             return;
         }
 
-        const float dx = charDrillSanitize(in.hmnX, 0.0f) - charDrillSanitize(in.cpuX, 0.0f);
+        const float cpuX = charDrillSanitize(in.cpuX, 0.0f);
+        const float dx = charDrillSanitize(in.hmnX, 0.0f) - cpuX;
         const float dirToBowser = (dx >= 0.0f) ? 1.0f : -1.0f;
         const float distX = math::absf(dx);
         const float strikeRange = (in.ftKind == kBowserFtGiga) ? 28.0f : 22.0f;
+        const bool atStageEdge = (dirToBowser > 0.0f && cpuX >= b.rightX - 5.0f)
+                                 || (dirToBowser < 0.0f && cpuX <= b.leftX + 5.0f);
 
         if (st.cpuSwingPhase == kBowserCpuWait)
         {
@@ -566,7 +575,7 @@ namespace extra {
                 cmd.delayLeft = st.cpuDelayLeft;
                 return;
             }
-            if (distX > strikeRange)
+            if (distX > strikeRange && !atStageEdge)
             {
                 st.cpuSwingPhase = kBowserCpuApproach;
                 st.cpuStepTimer = 0u;
@@ -585,9 +594,9 @@ namespace extra {
 
         if (st.cpuSwingPhase == kBowserCpuApproach)
         {
-            cmd.stickX = dirToBowser * 0.85f;
+            cmd.stickX = atStageEdge ? 0.0f : (dirToBowser * 0.85f);
             st.cpuStepTimer++;
-            if (distX <= strikeRange || st.cpuStepTimer >= kBowserApproachCap)
+            if (distX <= strikeRange || atStageEdge || st.cpuStepTimer >= kBowserApproachCap)
             {
                 st.cpuSwingPhase = (st.resolvedAttack == kBowserAtkAerial)
                                        ? static_cast<u8>(kBowserCpuJump)
@@ -604,7 +613,7 @@ namespace extra {
             {
                 cmd.buttons = kCdBtnJump;
             }
-            cmd.stickX = dirToBowser * 0.55f;
+            cmd.stickX = atStageEdge ? 0.0f : (dirToBowser * 0.55f);
             st.cpuStepTimer++;
             if (st.cpuStepTimer >= 5u || in.cpuAirborne != 0u)
             {
@@ -779,8 +788,19 @@ namespace extra {
             bowserCommitOutcome(st, kBowserOutKo, act);
             return true;
         }
+        if (st.armorTanked == 0u && charDrillIsDeadOrOut(in.cpuStatus, in.cpuOutOfPlay))
+        {
+            if (cfg.autoReset != kBowserResetManual)
+            {
+                st.phase = kRepReset;
+                st.phaseTimer = static_cast<u8>(kCharResetBeatFrames);
+            }
+            return false;
+        }
 
-        bowserStepCpuCadence(st, in, act.cpuCmd);
+        CharDrillStageBounds b;
+        charDrillStageBounds(geom, b);
+        bowserStepCpuCadence(st, b, in, act.cpuCmd);
 
         const float curHmnDmg = charDrillSanitize(in.hmnDamage, st.prevHmnDamage);
         const float curCpuDmg = charDrillSanitize(in.cpuDamage, st.prevCpuDamage);

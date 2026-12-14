@@ -532,6 +532,15 @@ namespace extra {
             icCommitOutcome(st, kIcOutNanaLost, true, act);
             return true;
         }
+        if (st.chainActive == 0u && charDrillIsDeadOrOut(in.cpuStatus, in.cpuOutOfPlay))
+        {
+            if (cfg.autoReset != 0u)
+            {
+                st.phase = kRepReset;
+                st.phaseTimer = static_cast<u8>(kCharResetBeatFrames);
+            }
+            return false;
+        }
 
         // Update live edge-distance & zone readout from active grabber (or Popo).
         const float refX = (st.activeGrabber == kIcGrabberNana) ? in.nanaX : in.popoX;

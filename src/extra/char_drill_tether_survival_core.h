@@ -602,6 +602,15 @@ namespace extra {
             tetherCommitOutcome(st, out, act);
             return true;
         }
+        if (cfg.hogMode != kTetherHogOff && charDrillIsDeadOrOut(in.cpuStatus, in.cpuOutOfPlay))
+        {
+            if (cfg.autoReset != 0u)
+            {
+                st.phase = kRepReset;
+                st.phaseTimer = static_cast<u8>(kCharResetBeatFrames);
+            }
+            return false;
+        }
 
         const bool grabbed = charDrillIsLedgeStatus(in.hmnStatus)
                              || charDrillHasEvent(in.hmnEvents, in.hmnEventCount, game::kStatusCliffCatchMove)

@@ -279,7 +279,18 @@ namespace extra {
         }
 
         const float spawnY = math::clampf(charDrillRandRange(st.rng, loY, hiY), b.blastB + padB, b.blastT - padT);
-        const float spawnX = math::clampf(wallX + outward * charDrillRandRange(st.rng, 8.0f, 16.0f),
+        float wallXAtY = wallX;
+        if (b.hasWall[ws] != 0u)
+        {
+            float dy = ledgeY - spawnY;
+            if (dy > 0.0f)
+            {
+                float t = dy * (1.0f / 16.0f);
+                if (t > 1.75f) t = 1.75f;
+                wallXAtY = ledgeX + (b.wallXAtMid[ws] - ledgeX) * t;
+            }
+        }
+        const float spawnX = math::clampf(wallXAtY + outward * charDrillRandRange(st.rng, 8.0f, 16.0f),
                                           b.blastL + padX, b.blastR - padX);
 
         act.requestWarp = 1u;

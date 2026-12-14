@@ -1185,9 +1185,10 @@ TEST(lab_aids, menu_doors_curated_isolation_pb_slot_and_sanitization)
     CHECK_EQ(static_cast<u8>(tm::display::kWhoBoth), live.inputViewerOpts.threatRange);
     CHECK_EQ(static_cast<u8>(tm::main::kThreatTrigLedgeTrap), live.inputViewerOpts.threatTrigger);
 
-    // 3. Dedicated Techchase Defense PB slot (slot 30) distinct from Offense slot (24).
+    // 3. Dedicated Techchase Defense PB slot (slot 30) and Character Training alt slot (slot 31).
     CHECK_EQ(30, static_cast<int>(tm::drills::kBestSlotTechchaseDefense));
-    CHECK_EQ(31, static_cast<int>(tm::drills::kBestSlotUsedCount));
+    CHECK_EQ(31, static_cast<int>(tm::drills::kBestSlotCharTrainingAlt));
+    CHECK_EQ(32, static_cast<int>(tm::drills::kBestSlotUsedCount));
     CHECK_EQ(static_cast<int>(tm::drills::kBestSlotTechchase), tm::drills::scenarioBestSlot(2, 0));
     CHECK_EQ(static_cast<int>(tm::drills::kBestSlotTechchaseDefense), tm::drills::scenarioBestSlot(2, 1));
 
