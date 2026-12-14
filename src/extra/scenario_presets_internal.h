@@ -136,6 +136,16 @@ namespace extra {
         float ccSwingLr;
         float ccMeasXMin;
         float ccMeasXMax;
+        // Ledgetech live capsule reach calibration for Custom preset.
+        s16 ltMeasFtKind;
+        u8 ltMeasAtk;
+        bool ltMeasValid;
+        bool ltSwingActive;
+        float ltSwingOriginX;
+        float ltSwingOutward;
+        float ltPocketXMin;
+        float ltPocketXMax;
+        float ltMeasInset;
         bool lucasOffenseForced;
         bool swapSuspended;
     };

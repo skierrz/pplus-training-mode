@@ -4421,7 +4421,7 @@ TEST(scenario_presets, bair_direction_auto_reset_off_streaks_and_weird_recovery_
     CHECK(co.stickX < -0.5f);
     CHECK((co.buttons & cpu::button::kCStick) != 0u);
 
-    // 2. PKT2 (0x11A) and Glide (0x85) trigger Ledgetech / Edgeguard Defense approach swing.
+    // 2. PKT2 (0x11C only for Ness/Lucas, NOT 0x114/0x11A/0x11B/0x11D/0x11E) and generic 0x11A/Glide trigger swing.
     scenarioCpuStateReset(cs);
     memset(&ci, 0, sizeof(ci));
     ci.preset = kScenarioEdgeguard;
@@ -4436,10 +4436,62 @@ TEST(scenario_presets, bair_direction_auto_reset_off_streaks_and_weird_recovery_
     ci.cpuCanAct = true;
     ci.hmnX = bf.rightLedge.x + 22.0f;
     ci.hmnY = bf.rightLedge.y - 20.0f;
-    ci.hmnStatus = 0x11A; // Ness/Lucas PKT2
+    ci.hmnFtKind = 0x0A; // Ness
+    static const int kNoTrigPkt[] = {0x114, 0x11A, 0x11B, 0x11D, 0x11E};
+    for (int i = 0; i < 5; i++)
+    {
+        scenarioCpuStateReset(cs);
+        ci.hmnStatus = kNoTrigPkt[i];
+        stepScenarioCpu(ci, cs, co);
+        CHECK_EQ(0u, co.buttons);
+        ci.hmnFtKind = 0x1A; // Lucas
+        stepScenarioCpu(ci, cs, co);
+        CHECK_EQ(0u, co.buttons);
+        ci.hmnFtKind = 0x0A;
+    }
+    scenarioCpuStateReset(cs);
+    ci.hmnFtKind = 0x0A; // Ness active PKT2 rocket (0x11C) triggers D-Smash!
+    ci.hmnStatus = 0x11C;
     stepScenarioCpu(ci, cs, co);
     CHECK(co.active);
-    CHECK(co.stickY < -0.5f); // D-Smash at ledge
+    CHECK(co.stickY < -0.5f);
+
+    // Ledgetech Timed re-space uses unified preset inset (Marth F-Smash = 7.5u, NOT 6.0u)
+    // and honors custom calibrated ledgetechInset; capsule pocket helper works on both ledges.
+    {
+        ScenarioCpuState lts;
+        scenarioCpuStateReset(lts);
+        ScenarioCpuInput lti;
+        memset(&lti, 0, sizeof(lti));
+        lti.preset = kScenarioLedgetech;
+        lti.ledgetechMode = kLtModeBelowLedge;
+        lti.ledgetechPreset = kLtBelowMarthFsmash;
+        lti.ledgetechAttack = kLtAtkFsmash;
+        lti.ledgetechTiming = kLtTimeTimed;
+        lti.ledgeX = bf.rightLedge.x;
+        lti.ledgeY = bf.rightLedge.y;
+        lti.outward = 1.0f;
+        lti.cpuX = bf.rightLedge.x - 3.5f; // too close to ledge (target is 7.5u inward)
+        lti.cpuY = bf.rightLedge.y;
+        lti.cpuLr = 1.0f;
+        lti.cpuCanAct = true;
+        lti.hmnX = bf.rightLedge.x + 30.0f;
+        lti.hmnY = bf.rightLedge.y - 35.0f;
+        ScenarioCpuOutput lto;
+        stepScenarioCpu(lti, lts, lto);
+        CHECK(lto.active);
+        CHECK(lto.stickX < -0.1f); // walks back inward toward 7.5u anchor
+
+        CHECK(fabsf(ledgetechEffectiveInwardOffset(kLtModeBelowLedge, kLtBelowMarthFsmash, kLtAtkFsmash) - 7.5f) < 0.01f);
+        CHECK(fabsf(ledgetechEffectiveInwardOffset(kLtModeBelowLedge, kLtBelowMarthDtilt, kLtAtkDtilt) - 4.0f) < 0.01f);
+        CHECK(ledgetechCapsuleOverlapsPocket(bf.rightLedge.x + 2.0f, bf.rightLedge.x + 8.0f, -6.0f, 6.0f,
+                                             bf.rightLedge.x, 0.0f, 1.0f));
+        CHECK(!ledgetechCapsuleOverlapsPocket(bf.rightLedge.x - 10.0f, bf.rightLedge.x - 1.0f, -6.0f, 6.0f,
+                                              bf.rightLedge.x, 0.0f, 1.0f));
+        CHECK(ledgetechCapsuleOverlapsPocket(bf.leftLedge.x - 8.0f, bf.leftLedge.x - 2.0f, -6.0f, 6.0f,
+                                             bf.leftLedge.x, 0.0f, -1.0f));
+        CHECK(ledgetechComputeCalibratedInset(5.0f, 22.0f) >= 15.0f);
+    }
 
     // 3. SDI Training Auto-Reset: Off clears streak on fail and resets sinceResetFrames cleanly.
     ScenarioState st;
