@@ -855,9 +855,9 @@ namespace extra {
             }
             s_mode = isReplay ? kModeReplayWatch : kModeVsReadOnly;
 #if TM_TEST_TELEMETRY
-            setArenaHint(isSdBrep ? (140u * 1024u) : (isReplay ? (84u * 1024u) : (64u * 1024u)));
+            setArenaHint(isSdBrep ? (120u * 1024u) : (isReplay ? (68u * 1024u) : (64u * 1024u)));
 #else
-            setArenaHint(isSdBrep ? (136u * 1024u) : (isReplay ? (80u * 1024u) : (60u * 1024u)));
+            setArenaHint(isSdBrep ? (116u * 1024u) : (isReplay ? (64u * 1024u) : (60u * 1024u)));
 #endif
             game::readyGoSkipRestore();
             game::statusNamesAttach();
@@ -876,7 +876,10 @@ namespace extra {
             fighterTechOverlayAttach();
             diAttach();
             frameDataAttach();
-            heatmapAttach();
+            if (!isReplay)
+            {
+                heatmapAttach();
+            }
             grabVizAttach();
             uiAssetsAttach();
             inputViewerAttach();
@@ -886,7 +889,8 @@ namespace extra {
             ui::infoReset();
             if (isReplay)
             {
-                menuDescAttach();
+                // Leave MenuDescNet lazy (optionDesc/extraString) so BrepRuntime
+                // always claims Heaps::Network first on non-50CC builds.
                 fillReplayWatchHooks(s_replayWatchHooks);
             }
             if (!main::setExtraHooks(isReplay ? &s_replayWatchHooks : &kVsReadOnlyHooks))

@@ -742,8 +742,9 @@ FILE_RULES = {
         _fit_rule(lambda l: True, 8.0, 180.0),
     ],
     "extra/replay_menu.cpp": [
-        Rule(lambda l: l.var in ("kReplayRowDescs", "kReplayRailDescs") or l.func == "replayOptionDesc",
-             emit=lambda c, l: c.item("squeeze", l, l.text, scale_for_cap(8.5), 0, 536.0, 0.0)),
+        Rule(lambda l: "kReplayDescs" in l.stmt or "\0" in l.text or l.func == "replayOptionDesc",
+             emit=lambda c, l: [c.item("squeeze", l, part, scale_for_cap(8.5), 0, 536.0, 0.0)
+                                for part in l.text.split("\0") if part]),
         Rule(lambda l: l.var == "kReplayTabLabels",
              emit=lambda c, l: c.item("fit", l, l.text, scale_for_cap(11.0), 0, 120.0, 0.0)),
         Rule(lambda l: l.name == "TM_L", kind="menu-value"),

@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <gf/gf_heap_manager.h>
+#include <gf/gf_memory_pool.h>
 #include <gf/gf_pad_status.h>
 #include <gf/gf_scene.h>
 #include <gf/gf_task_scheduler.h>
@@ -537,6 +538,26 @@ namespace replayVault {
         TM_LOG("vault: scanned %d SD replay(s)\n", s_v->count);
     }
 
+    static void* allocMenuResource(u32 bytes)
+    {
+        u32 need = (bytes + 31u) & ~31u;
+        if (need == 0u)
+        {
+            return NULL;
+        }
+        static const u32 kMenuReserve = 128u * 1024u;
+        game::HeapUsage u;
+        u.largest = 0u;
+        if (!game::heapUsage(Heaps::MenuResource, u)
+            || u.largest < kMenuReserve + game::kPoolBlockHeader
+            || u.largest - kMenuReserve - game::kPoolBlockHeader < need)
+        {
+            return NULL;
+        }
+        void* p = gfMemoryPool::alloc(gfHeapManager::getHeap(Heaps::MenuResource), need, 32);
+        return game::isRam(p) ? p : NULL;
+    }
+
     static bool hydrateBrep(ReplayEntry& e)
     {
         FAHandle* fh = FAFopen(e.path, "rb");
@@ -590,8 +611,8 @@ namespace replayVault {
             if (brep::tagEquals(ch.tag, "INFO") && ch.storedLen > 0u && ch.storedLen <= kInfoMaxStored
                 && ch.rawLen > 0u && ch.rawLen <= kInfoMaxRaw)
             {
-                u8* comp = static_cast<u8*>(gfHeapManager::alloc(Heaps::MenuResource, ch.storedLen));
-                u8* raw = static_cast<u8*>(gfHeapManager::alloc(Heaps::MenuResource, ch.rawLen));
+                u8* comp = static_cast<u8*>(allocMenuResource(ch.storedLen));
+                u8* raw = static_cast<u8*>(allocMenuResource(ch.rawLen));
                 if (comp != NULL && raw != NULL
                     && FAFread(comp, 1, static_cast<int>(ch.storedLen), fh) == static_cast<int>(ch.storedLen)
                     && replay::crc32Compute(comp, ch.storedLen) == ch.crc32)
@@ -668,9 +689,9 @@ namespace replayVault {
             return false;
         }
         u32 readLen = replay::kBinOuterHdrSize + hdr.compLen;
-        u8* fileBuf = static_cast<u8*>(gfHeapManager::alloc(Heaps::MenuResource, readLen));
+        u8* fileBuf = static_cast<u8*>(allocMenuResource(readLen));
         u8* decBuf = hdr.isLz11 != 0u
-                         ? static_cast<u8*>(gfHeapManager::alloc(Heaps::MenuResource, hdr.decompLen))
+                         ? static_cast<u8*>(allocMenuResource(hdr.decompLen))
                          : NULL;
         bool ok = false;
         if (fileBuf != NULL && (hdr.isLz11 == 0u || decBuf != NULL)
@@ -1014,9 +1035,9 @@ namespace replayVault {
             return false;
         }
         u32 readLen = replay::kBinOuterHdrSize + hdr.compLen;
-        u8* fileBuf = static_cast<u8*>(gfHeapManager::alloc(Heaps::MenuResource, readLen));
+        u8* fileBuf = static_cast<u8*>(allocMenuResource(readLen));
         u8* decBuf = hdr.isLz11 != 0u
-                         ? static_cast<u8*>(gfHeapManager::alloc(Heaps::MenuResource, hdr.decompLen))
+                         ? static_cast<u8*>(allocMenuResource(hdr.decompLen))
                          : NULL;
         bool ok = false;
         if (fileBuf != NULL && (hdr.isLz11 == 0u || decBuf != NULL)
@@ -1171,8 +1192,8 @@ namespace replayVault {
             setNotice("Incomplete .brep replay.", true);
             return false;
         }
-        u8* comp = static_cast<u8*>(gfHeapManager::alloc(Heaps::MenuResource, setpStored));
-        u8* raw = static_cast<u8*>(gfHeapManager::alloc(Heaps::MenuResource, setpRaw));
+        u8* comp = static_cast<u8*>(allocMenuResource(setpStored));
+        u8* raw = static_cast<u8*>(allocMenuResource(setpRaw));
         bool setpOk = false;
         if (comp != NULL && raw != NULL
             && FAFseek(fh, static_cast<s32>(setpOff), 0) == 0

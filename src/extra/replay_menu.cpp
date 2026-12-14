@@ -95,28 +95,34 @@ namespace extra {
             TM_L("1x") TM_L("2x") TM_L("4x") TM_L("8x")
         TM_LABELS_END
 
-        // Plain Smash English descriptions for Replay tab rows and Left Rail items.
-        static const char* const kReplayRowDescs[kReplayMainRowCount] = {
-            "Leave live Takeover and resume watching the replay.",
-            "Pick a player with Left/Right, then press A to take live control.",
-            "Enable or disable Takeover controls and HUD (saved to SD).",
-            "Original Inputs replays the opponent's moves, then hands off to Training CPU.",
-            "Rewind and play a brief visual lead-in before handing you control.",
-            "Choose whether a live try resets manually or auto-retries.",
-            "Adjust passive replay playback speed while watching.",
-            "Drop a gold bookmark on the timeline at the current frame.",
-            "Save this moment (positions and opponent inputs) as a .tmr recording.",
-            "Open Brawl's native pause screen to move the camera.",
-            "Exit this replay and return to Vault Replays."
-        };
+        // Plain Smash English descriptions for Replay tab rows and Left Rail items (packed NUL-separated).
+        static const char kReplayDescs[] =
+            "Leave live Takeover and resume watching the replay.\0"
+            "Pick a player with Left/Right, then press A to take live control.\0"
+            "Enable or disable Takeover controls and HUD (saved to SD).\0"
+            "Original Inputs replays the opponent's moves, then hands off to Training CPU.\0"
+            "Rewind and play a brief visual lead-in before handing you control.\0"
+            "Choose whether a live try resets manually or auto-retries.\0"
+            "Adjust passive replay playback speed while watching.\0"
+            "Drop a gold bookmark on the timeline at the current frame.\0"
+            "Save this moment (positions and opponent inputs) as a .tmr recording.\0"
+            "Open Brawl's native pause screen to move the camera.\0"
+            "Exit this replay and return to Vault Replays.\0"
+            "Takeover controls, opponent behavior, lead-in, speed, and bookmarks.\0"
+            "Study visuals: Hitboxes, DI Display, Frame Meter, Input Viewer, and Debug.\0"
+            "Live text-card OSDs for L-Cancel, Wavedash, Advantage, and tech timing.\0";
 
-        static const char* const kReplayRailDescs[kReplayCatCount + kReplayUtilCount] = {
-            "Takeover controls, opponent behavior, lead-in, speed, and bookmarks.",
-            "Study visuals: Hitboxes, DI Display, Frame Meter, Input Viewer, and Debug.",
-            "Live text-card OSDs for L-Cancel, Wavedash, Advantage, and tech timing.",
-            "Open Brawl's native pause screen to move the camera.",
-            "Exit this replay and return to Vault Replays."
-        };
+        static const char* replayDescAt(int idx)
+        {
+            const char* p = kReplayDescs;
+            while (idx > 0)
+            {
+                while (*p != '\0') p++;
+                p++;
+                idx--;
+            }
+            return p;
+        }
 
         struct RepeatState {
             u16 held;
@@ -355,56 +361,38 @@ namespace extra {
 
         static bool replayHideOption(u8 pageId, const ui::Option& o)
         {
-            if (pageId == ui::pages::P_OSD_MENU)
+            if (pageId == ui::pages::P_HUD_OVERLAYS && o.kind == ui::kKindMenu)
             {
-                // Drill Auto OSDs and Auto-Fade Aids are Training-only; hide in Replay.
-                return (o.flags & ui::kFlagScratch) == 0
-                       && (o.offset == static_cast<u16>(offsetof(main::Settings, osd.suggestedOsds))
-                           || o.offset == static_cast<u16>(offsetof(main::Settings, inputViewerOpts.autoFade)));
+                return o.max == ui::pages::P_COMBO_METERS || o.max == ui::pages::P_P1_OVERLAYS
+                       || o.max == ui::pages::P_CPU_OVERLAYS;
             }
-            if (pageId == ui::pages::P_OSD_INDIVIDUAL)
+            if ((o.flags & ui::kFlagScratch) != 0)
             {
-                // Fighter Tech lives in extra2 (Training-only); hide in Replay.
-                return (o.flags & ui::kFlagScratch) == 0
-                       && o.offset == static_cast<u16>(offsetof(main::Settings, cpu.options.techTrackerOsd));
+                return false;
             }
-            if (pageId == ui::pages::P_HUD_OVERLAYS)
+            struct HiddenField {
+                u8 page;
+                u16 off;
+            };
+            static const HiddenField kHidden[] = {
+                {ui::pages::P_OSD_MENU, static_cast<u16>(offsetof(main::Settings, osd.suggestedOsds))},
+                {ui::pages::P_OSD_MENU, static_cast<u16>(offsetof(main::Settings, inputViewerOpts.autoFade))},
+                {ui::pages::P_OSD_INDIVIDUAL, static_cast<u16>(offsetof(main::Settings, cpu.options.techTrackerOsd))},
+                {ui::pages::P_HUD_OVERLAYS, static_cast<u16>(offsetof(main::Settings, osd.timingBar))},
+                {ui::pages::P_HUD_OVERLAYS, static_cast<u16>(offsetof(main::Settings, osd.movementFx))},
+                {ui::pages::P_HUD_OVERLAYS, static_cast<u16>(offsetof(main::Settings, osdPresets.movementFxStyle))},
+                {ui::pages::P_HUD_OVERLAYS, static_cast<u16>(offsetof(main::Settings, inputViewerOpts.threatRange))},
+                {ui::pages::P_DEBUG, static_cast<u16>(offsetof(main::Settings, stageOptions.ledgeGrabBox))},
+                {ui::pages::P_DEBUG, static_cast<u16>(offsetof(main::Settings, display.heatmap))},
+                {ui::pages::P_DEBUG, static_cast<u16>(offsetof(main::Settings, display.heatmapBounds))},
+                {ui::pages::P_DEBUG, static_cast<u16>(offsetof(main::Settings, display.models))}
+            };
+            for (u32 i = 0u; i < sizeof(kHidden) / sizeof(kHidden[0]); i++)
             {
-                // Action Overlays, Input Timing Bar, Movement FX, Effect Style, and Fighter Bars are Training-only.
-                if (o.kind == ui::kKindMenu
-                    && (o.max == ui::pages::P_COMBO_METERS || o.max == ui::pages::P_P1_OVERLAYS
-                        || o.max == ui::pages::P_CPU_OVERLAYS))
+                if (kHidden[i].page == pageId && kHidden[i].off == o.offset)
                 {
                     return true;
                 }
-                if ((o.flags & ui::kFlagScratch) == 0)
-                {
-                    u16 off = o.offset;
-                    if (off == static_cast<u16>(offsetof(main::Settings, osd.timingBar))
-                        || off == static_cast<u16>(offsetof(main::Settings, osd.movementFx))
-                        || off == static_cast<u16>(offsetof(main::Settings, osdPresets.movementFxStyle))
-                        || off == static_cast<u16>(offsetof(main::Settings, inputViewerOpts.threatRange)))
-                    {
-                        return true;
-                    }
-                }
-                return false;
-            }
-            if (pageId == ui::pages::P_DEBUG)
-            {
-                // Ledge-Grab Box, Hitbox Heatmap, Heatmap Bounds, and Fighter Models are Training-only.
-                if ((o.flags & ui::kFlagScratch) == 0)
-                {
-                    u16 off = o.offset;
-                    if (off == static_cast<u16>(offsetof(main::Settings, stageOptions.ledgeGrabBox))
-                        || off == static_cast<u16>(offsetof(main::Settings, display.heatmap))
-                        || off == static_cast<u16>(offsetof(main::Settings, display.heatmapBounds))
-                        || off == static_cast<u16>(offsetof(main::Settings, display.models)))
-                    {
-                        return true;
-                    }
-                }
-                return false;
             }
             return false;
         }
@@ -413,7 +401,15 @@ namespace extra {
         {
             if (pageId == 0xFFu)
             {
-                return row < (kReplayCatCount + kReplayUtilCount) ? kReplayRailDescs[row] : NULL;
+                if (row < kReplayCatCount)
+                {
+                    return replayDescAt(kReplayMainRowCount + row);
+                }
+                if (row < (kReplayCatCount + kReplayUtilCount))
+                {
+                    return replayDescAt(kRmBrawlPause + (row - kReplayCatCount));
+                }
+                return NULL;
             }
             if (pageId == kReplayPageMain)
             {
@@ -421,7 +417,7 @@ namespace extra {
                 {
                     return "Pick a player with Left/Right, then press 2 to take live control.";
                 }
-                return row < kReplayMainRowCount ? kReplayRowDescs[row] : NULL;
+                return row < kReplayMainRowCount ? replayDescAt(row) : NULL;
             }
             if (pageId == kReplayPageVisuals)
             {

@@ -100,6 +100,7 @@ namespace game {
         int flashEntryId;
         float savedSeVol;
         bool sfxMuted;
+        u8 seVolRestoreFrames;
         bool padCfgSaved;
         u8 savedPlayerToPort[kReplayMaxPlayers];
         s32 savedPortToPlayer[kReplayMaxPorts];
@@ -167,19 +168,28 @@ namespace game {
             replayCoreReturnToWatch(s_net->core, frame);
         }
     }
-#ifdef __MWERKS__
-#pragma dont_inline reset
-#endif
 
 #ifdef __MWERKS__
+    static void* replaySndSystem(float& outSeVol)
+    {
+        void* snd = *reinterpret_cast<void* const*>(addrs::dol::kSndSystemPtr);
+        if (!isRam(snd) || !isRamSpan(reinterpret_cast<u32>(snd) + kSndSeVolOff, 4u))
+        {
+            return NULL;
+        }
+        outSeVol = *reinterpret_cast<const float*>(reinterpret_cast<u32>(snd) + kSndSeVolOff);
+        return snd;
+    }
+
     static void setReplaySfxMuted(bool mute)
     {
         if (s_net == NULL || s_net->sfxMuted == mute)
         {
             return;
         }
-        void* snd = *reinterpret_cast<void* const*>(addrs::dol::kSndSystemPtr);
-        if (!isRam(snd) || !isRamSpan(reinterpret_cast<u32>(snd) + kSndSeVolOff, 4u))
+        float cur = 0.0f;
+        void* snd = replaySndSystem(cur);
+        if (snd == NULL)
         {
             return;
         }
@@ -187,16 +197,44 @@ namespace game {
         SetSeVolFn setSeVol = reinterpret_cast<SetSeVolFn>(addrs::dol::kSndSetSeVol);
         if (mute)
         {
-            s_net->savedSeVol = *reinterpret_cast<const float*>(reinterpret_cast<u32>(snd) + kSndSeVolOff);
+            if (cur > 0.0f || s_net->savedSeVol <= 0.0f)
+            {
+                s_net->savedSeVol = cur;
+            }
             setSeVol(snd, true, 0.0f);
             s_net->sfxMuted = true;
+            s_net->seVolRestoreFrames = 0u;
         }
         else
         {
             setSeVol(snd, true, s_net->savedSeVol);
             s_net->sfxMuted = false;
+            if (s_net->savedSeVol > 0.0f)
+            {
+                // Outlast Wii HOME Menu's ~10f SE fade-in if HBM opened during a muted seek.
+                s_net->seVolRestoreFrames = 30u;
+            }
         }
     }
+
+    static void tickReplaySfxRestore()
+    {
+        if (s_net == NULL || s_net->sfxMuted || s_net->seVolRestoreFrames == 0u || s_net->savedSeVol <= 0.0f)
+        {
+            return;
+        }
+        s_net->seVolRestoreFrames--;
+        float cur = 0.0f;
+        void* snd = replaySndSystem(cur);
+        if (snd != NULL && cur + 0.001f < s_net->savedSeVol)
+        {
+            typedef void (*SetSeVolFn)(void*, bool, float);
+            reinterpret_cast<SetSeVolFn>(addrs::dol::kSndSetSeVol)(snd, true, s_net->savedSeVol);
+        }
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     static void clearTakeoverBodyFlash()
     {
@@ -1796,19 +1834,27 @@ namespace game {
     // the raw SI GC status buffer (0x804DE4B0 + p*8, same source as CodeMenu.asm:641)
     // gives instant 1-tap Start for our 3-Tab Replay Pause Menu on GC ports 0..3
     // without touching P+'s pause or simulation state.
-    static u32 rawSiStartBits(int p, u32 ctype, u32 startBits)
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static u32 livePadCurWithRawStart(int p, const gfPadStatus& pad, u32& outStartBits)
     {
-        if (p < 0 || p >= 4 || ctype != gfPadType::GCC)
+        u32 ctype = static_cast<u32>(pad.m_controllerType);
+        outStartBits = inMatchPad(ctype).start;
+        u32 cur = pad.m_buttonsCurrentFrame.bits;
+        if (p >= 0 && p < 4 && ctype == gfPadType::GCC)
         {
-            return 0u;
+            u16 raw = *reinterpret_cast<const volatile u16*>(addrs::dol::kPadRawSiButtons + static_cast<u32>(p) * 8u);
+            if (raw < 0x2000u && (static_cast<u32>(raw) & 0x1000u) != 0u)
+            {
+                cur |= outStartBits;
+            }
         }
-        u16 raw = *reinterpret_cast<const volatile u16*>(addrs::dol::kPadRawSiButtons + static_cast<u32>(p) * 8u);
-        if (raw >= 0x2000u)
-        {
-            return 0u;
-        }
-        return (static_cast<u32>(raw) & 0x1000u) != 0u ? startBits : 0u;
+        return cur;
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     static void stepPauseModal(gfPadStatus* pads, const gfPadStatus* viewerPads, bool brepSwapped,
                                const MatchState& match, int fighterCount)
@@ -1849,31 +1895,11 @@ namespace game {
                         s_net->closeReleaseMask[p] = 0u;
                         continue;
                     }
-                    u32 ctype = static_cast<u32>(viewerPads[p].m_controllerType);
-                    u32 startBits = inMatchPad(ctype).start;
-                    u32 liveCur = viewerPads[p].m_buttonsCurrentFrame.bits | rawSiStartBits(p, ctype, startBits);
-                    s_net->closeReleaseMask[p] &= liveCur;
+                    u32 startBits = 0u;
+                    s_net->closeReleaseMask[p] &= livePadCurWithRawStart(p, viewerPads[p], startBits);
                 }
             }
-            if (!match.running || match.paused)
-            {
-                // Keep startPrevMask in sync while paused so exiting Brawl Pause
-                // with Start never immediately triggers our 3-Tab Replay Menu.
-                for (int p = 0; p < iface::kPadCount; p++)
-                {
-                    if (!padConnectedInMatch(p, viewerPads[p]))
-                    {
-                        s_net->startPrevMask &= ~(1u << p);
-                        continue;
-                    }
-                    u32 ctype = static_cast<u32>(viewerPads[p].m_controllerType);
-                    u32 startBits = inMatchPad(ctype).start;
-                    u32 cur = viewerPads[p].m_buttonsCurrentFrame.bits | rawSiStartBits(p, ctype, startBits);
-                    if ((cur & startBits) != 0u) s_net->startPrevMask |= (1u << p);
-                    else s_net->startPrevMask &= ~(1u << p);
-                }
-                return;
-            }
+            const bool canOpen = match.running && !match.paused;
             for (int p = 0; p < iface::kPadCount; p++)
             {
                 if (!padConnectedInMatch(p, viewerPads[p]))
@@ -1881,20 +1907,26 @@ namespace game {
                     s_net->startPrevMask &= ~(1u << p);
                     continue;
                 }
-                u32 ctype = static_cast<u32>(viewerPads[p].m_controllerType);
-                u32 chordHold = ctype == gfPadType::WIIMOTE ? kReplayChordHoldWiimote
-                                : (ctype == gfPadType::NUNCHUK ? kReplayChordHoldNunchuk : kReplayChordHold);
-                u32 startBits = inMatchPad(ctype).start;
-                u32 cur = (viewerPads[p].m_buttonsCurrentFrame.bits | rawSiStartBits(p, ctype, startBits))
-                          & ~s_net->closeReleaseMask[p];
+                u32 startBits = 0u;
+                u32 cur = livePadCurWithRawStart(p, viewerPads[p], startBits);
+                if (canOpen)
+                {
+                    cur &= ~s_net->closeReleaseMask[p];
+                }
                 bool down = (cur & startBits) != 0u;
                 bool wasDown = (s_net->startPrevMask & (1u << p)) != 0u;
                 if (down) s_net->startPrevMask |= (1u << p);
                 else s_net->startPrevMask &= ~(1u << p);
-                if (down && !wasDown && (cur & chordHold) == 0u)
+                if (canOpen && down && !wasDown)
                 {
-                    openPauseModal(p, startBits, match, fighterCount, viewerPads);
-                    return;
+                    u32 ctype = static_cast<u32>(viewerPads[p].m_controllerType);
+                    u32 chordHold = ctype == gfPadType::WIIMOTE ? kReplayChordHoldWiimote
+                                    : (ctype == gfPadType::NUNCHUK ? kReplayChordHoldNunchuk : kReplayChordHold);
+                    if ((cur & chordHold) == 0u)
+                    {
+                        openPauseModal(p, startBits, match, fighterCount, viewerPads);
+                        return;
+                    }
                 }
             }
             return;
@@ -1902,6 +1934,7 @@ namespace game {
 
         // 3-Tab Replay Pause Menu is open: freeze simulation & camera, restore SFX, and delegate input to replay_menu.
         setReplaySfxMuted(false);
+        tickReplaySfxRestore();
         setModalFreeze(true);
         u32 preBtns[iface::kPadCount];
         s_net->startPrevMask = 0u;
@@ -1909,10 +1942,10 @@ namespace game {
         {
             if (padConnectedInMatch(p, pads[p]))
             {
-                u32 ctype = static_cast<u32>(pads[p].m_controllerType);
-                u32 startBits = inMatchPad(ctype).start;
-                pads[p].m_buttonsCurrentFrame.bits |= rawSiStartBits(p, ctype, startBits);
-                preBtns[p] = pads[p].m_buttonsCurrentFrame.bits;
+                u32 startBits = 0u;
+                u32 cur = livePadCurWithRawStart(p, pads[p], startBits);
+                pads[p].m_buttonsCurrentFrame.bits = cur;
+                preBtns[p] = cur;
                 if ((preBtns[p] & startBits) != 0u)
                 {
                     s_net->startPrevMask |= (1u << p);
@@ -2314,8 +2347,8 @@ namespace game {
                     continue;
                 }
                 u32 ctype = static_cast<u32>(viewerPads[p].m_controllerType);
-                u32 held = viewerPads[p].m_buttonsCurrentFrame.bits
-                           | rawSiStartBits(p, ctype, inMatchPad(ctype).start);
+                u32 startBits = 0u;
+                u32 held = livePadCurWithRawStart(p, viewerPads[p], startBits);
                 if (quickExitChordHeld(ctype, held))
                 {
                     u8 bit = static_cast<u8>(1u << p);
@@ -2474,6 +2507,7 @@ namespace game {
                          || (core.phase == kReplayWatching
                              && (core.watchPaused != 0u || core.fastForwardMult > 1u || core.ffHoldActive != 0u)));
         setReplaySfxMuted(wantMute);
+        tickReplaySfxRestore();
 
         u32 nowTick = OSGetTick();
         if (s_net->lastPassTick != 0u && s_net->ffBurstRan && s_net->lastFfSteps > 1u)

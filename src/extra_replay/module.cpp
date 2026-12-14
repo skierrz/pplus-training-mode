@@ -11,6 +11,7 @@
 #include "main/services.h"
 #include "shared/game/scene.h"
 #include "shared/log.h"
+#include "shared/replay_bridge.h"
 #include "shared/version.h"
 
 // Replay-only packed module (kind "RPLY", ID 21585): co-located after `extra`
@@ -124,7 +125,11 @@ namespace extra_replay {
         {
             return false;
         }
-        brepPlayerAttach(main::services().settings());
+        u8* settingsBlock = main::services().settings();
+        if (replay::bridgeSdBrepArmed(settingsBlock) && !brepPlayerAttach(settingsBlock))
+        {
+            return false;
+        }
         replayMenuAttach();
         game::replayAttach(true);
         if (!registerExtraReplay(&kBridge))

@@ -81,6 +81,7 @@ namespace addrs {
         static const u32 kDisplayFont = 0x80497DA4u;            // Brawl 32px chunky display font
         static const u32 kSystemFont = 0x80497E44u;             // Brawl 24px resident system font
         static const u32 kCharWriterTexCache = 0x80497EC8u;     // ms::CharWriter loaded GXTexMapID cache
+        static const u32 kShutdownMgr = 0x80495390u;            // g_gfShutdownManager (power/reset/menu flags)
         static const u32 kGrCollisionList = 0x8049E57Cu;        // g_grCollisionList
         static const u32 kNw4rEfStrategies = 0x804A3E90u;       // nw4r::ef draw strategies (savestate exclude)
         static const u32 kPadRawSiButtons = 0x804DE4B0u;        // raw SI GC status (4 x 8 B, +0 u16 < 0x2000; pre-Hold-Pause)

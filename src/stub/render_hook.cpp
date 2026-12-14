@@ -50,7 +50,11 @@ namespace stub {
             s_lastScene = scene;
             TM_LOG("scene: %s / %s at render call %u\n", scene, game::sequenceName(), s_calls);
         }
-        loader::checkScene();
+        const bool sysOverlay = game::systemOverlayActive();
+        if (!sysOverlay)
+        {
+            loader::checkScene();
+        }
         void (*render)(u32) = dispatch::table().callbacks.render;
         bool cmOpen = game::codeMenuOpen();
         if (cmOpen || s_codeMenuOpen)
@@ -84,7 +88,7 @@ namespace stub {
                 s_codeMenuOpen = false;
             }
         }
-        else if (render != NULL && !perfBypassed())
+        else if (!sysOverlay && render != NULL && !perfBypassed())
         {
             render(s_calls);
         }

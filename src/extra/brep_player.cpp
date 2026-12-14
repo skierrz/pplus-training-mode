@@ -7,6 +7,7 @@
 #include <memory.h>
 #include <revolution/FA.h>
 #endif
+#include <stddef.h>
 #include <string.h>
 
 #include "extra/brep_orphan.h"
@@ -24,6 +25,7 @@
 #include "shared/log.h"
 #include "shared/pplus_addrs.h"
 #include "shared/replay_bridge.h"
+#include "shared/version.h"
 
 namespace tm {
 namespace extra {
@@ -65,9 +67,15 @@ namespace extra {
             u8 injectedRawPads[8 * brep::kPadBytes];
             u8 savedSysPads[8 * brep::kPadBytes];
             brep::InflateWork inflateWork;
+            // Pad so compBuf/rawBuf sit on a 32-byte boundary (bp is 32B-aligned)
+            // for Brawl FA's multi-block CMD18 SD DMA path while keeping hot fields
+            // within single-instruction PowerPC 16-bit displacement range.
+            u8 dmaAlignPad[14];
             u8 compBuf[kCompBufBytes];
             u8 rawBuf[kRawBufBytes];
         };
+        TM_STATIC_ASSERT((offsetof(BrepRuntime, compBuf) & 31u) == 0u, brep_compbuf_aligned32);
+        TM_STATIC_ASSERT((offsetof(BrepRuntime, rawBuf) & 31u) == 0u, brep_rawbuf_aligned32);
 
         static BrepRuntime* s_bp = NULL;
 
@@ -121,6 +129,13 @@ namespace extra {
             {
                 return;
             }
+            const u8 want = useQueue ? 0x08u : 0x00u;
+            if ((padSys[0x34u] & 0x08u) == want)
+            {
+                return;
+            }
+            // PAD OSThread (prio 14) and WPAD sync callbacks RMW bits 0x04/0x40 on +0x34.
+            int irq = OSDisableInterrupts();
             if (useQueue)
             {
                 padSys[0x34u] |= 0x08u;
@@ -129,6 +144,7 @@ namespace extra {
             {
                 padSys[0x34u] &= static_cast<u8>(~0x08u);
             }
+            OSRestoreInterrupts(irq);
         }
 
         // ---- Filtered ApplyTaskOrder (skips absent offline tasks like muWifiIterface) ----

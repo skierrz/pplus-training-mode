@@ -6,6 +6,7 @@
 #include <gf/gf_pad_system.h>
 #include <types.h>
 
+#include "shared/game/frame.h"
 #include "shared/game/mem.h"
 #include "shared/interface.h"
 #include "shared/pplus_addrs.h"
@@ -72,7 +73,7 @@ namespace stub {
     static void dispatchPads(u32 phase, gfPadStatus* pads)
     {
         void (*callback)(u32, gfPadStatus*) = dispatch::table().callbacks.pads;
-        if (callback != NULL && game::isRam(pads) && !perfBypassed())
+        if (callback != NULL && game::isRam(pads) && !perfBypassed() && !game::systemOverlayActive())
         {
             callback(phase, pads);
         }
@@ -120,7 +121,7 @@ namespace stub {
     {
         void (*callback)(u32, gfPadStatus*) = dispatch::table().callbacks.pads;
         gfPadSystem* system = g_gfPadSystem;
-        if (callback != NULL && game::isRam(system))
+        if (callback != NULL && game::isRam(system) && !game::systemOverlayActive())
         {
             callback(phase, phase == iface::kPadsSystem ? system->m_debugGcnPads : system->m_gameGcnPads);
         }
