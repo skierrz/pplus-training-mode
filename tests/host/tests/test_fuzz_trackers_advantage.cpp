@@ -468,7 +468,7 @@ namespace {
             FuzzFighterUnit p1 = spawnFighterUnit(0, 0, 0x10000, 101, 10);
             FuzzFighterUnit p2 = spawnFighterUnit(1, 1, 0x20001, 102, 11);
             FuzzFighterUnit p3Main = spawnFighterUnit(2, 2, 0x30002, 103, 12);
-            FuzzFighterUnit p3Sub = spawnFighterUnit(2, 2, 0x30002, 104, 13, p3Main.entry);
+            (void)spawnFighterUnit(2, 2, 0x30002, 104, 13, p3Main.entry);
             FuzzFighterUnit* pair[2] = {&p1, &p2};
             bool swappedP2Once = false;
 
@@ -502,7 +502,6 @@ namespace {
                     soEventSystem::getInstance()->removeManager(13);
                     g_ftEntryManager->setSlot(2, NULL);
                     p3Main.alive = false;
-                    p3Sub.alive = false;
                 }
                 else if (sp.op == kTrkOpAbruptDropP3 && p3Main.alive)
                 {
@@ -511,7 +510,6 @@ namespace {
                     soEventSystem::getInstance()->removeManager(13);
                     g_ftEntryManager->setSlot(2, NULL);
                     p3Main.alive = false;
-                    p3Sub.alive = false;
                     game::trackerStep(true);
                 }
                 else if (sp.op == kTrkOpTransformSwapP2 && !swappedP2Once)

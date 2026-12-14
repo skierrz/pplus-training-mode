@@ -55,8 +55,8 @@ namespace storage {
     };
 #undef TM_AREA
     enum { kAreaCount = sizeof(kAreas) / sizeof(kAreas[0]) };
-    TM_STATIC_ASSERT(kAreaCount <= kMaxAreas, tm_areas_fit);
-    TM_STATIC_ASSERT(kAreaCount == kAreaLast, tm_area_count_eq_last);
+    TM_STATIC_ASSERT(static_cast<int>(kAreaCount) <= static_cast<int>(kMaxAreas), tm_areas_fit);
+    TM_STATIC_ASSERT(static_cast<int>(kAreaCount) == static_cast<int>(kAreaLast), tm_area_count_eq_last);
     TM_STATIC_ASSERT(kAllAreas == ((1u << (kAreaLast + 1)) - 2u), tm_all_areas_mask);
     TM_STATIC_ASSERT(sizeof(main::GeneralSettings) <= 255 && sizeof(main::ControlSettings) <= 255
                          && sizeof(main::DisplaySettings) <= 255 && sizeof(main::InfoSettings) <= 255
@@ -94,7 +94,7 @@ namespace storage {
     TM_STATIC_ASSERT(sizeof(main::GeneralSettings) == 16, tm_general_area_used_bytes);
     TM_STATIC_ASSERT(sizeof(main::ControlSettings) == 16, tm_controls_area_used_bytes);
     TM_STATIC_ASSERT(sizeof(main::FighterMechanicsSettings) == 32, tm_fighter_mechanics_area_used_bytes);
-    TM_STATIC_ASSERT(kSettingsFileWorst <= kSettingsFileCap, tm_settings_file_fits_its_cap);
+    TM_STATIC_ASSERT(static_cast<u32>(kSettingsFileWorst) <= static_cast<u32>(kSettingsFileCap), tm_settings_file_fits_its_cap);
 
     static const AreaDef* findArea(int id)
     {

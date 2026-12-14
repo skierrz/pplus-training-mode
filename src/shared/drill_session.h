@@ -155,7 +155,7 @@ namespace drills {
     TM_STATIC_ASSERT(offsetof(Session, lastMode) == 100, tm_drill_session_last_mode_offset);
     TM_STATIC_ASSERT(offsetof(Session, cardLastMode) == 102, tm_drill_session_card_last_mode_offset);
     TM_STATIC_ASSERT(kSessionOffset + kSessionSize <= block::kDrillSessionEnd, tm_drill_session_in_its_range);
-    TM_STATIC_ASSERT(kBestSlotUsedCount <= kBestSlots, tm_drill_bests_fit);
+    TM_STATIC_ASSERT(static_cast<int>(kBestSlotUsedCount) <= static_cast<int>(kBestSlots), tm_drill_bests_fit);
 
     // Higher is better; 0 is "none yet".
     inline u16 betterBest(int id, u16 a, u16 b)

@@ -286,7 +286,6 @@ namespace extra {
         const bool rightSide = (st.activeSide == kCharSideRight);
         const float outward = rightSide ? 1.0f : -1.0f;
         const float ledgeX = rightSide ? b.rightX : b.leftX;
-        const float ledgeY = rightSide ? b.rightY : b.leftY;
         const float padX = 22.0f;
         const float padB = 26.0f;
         const float padT = 28.0f;

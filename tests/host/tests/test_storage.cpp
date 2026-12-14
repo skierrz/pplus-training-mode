@@ -3932,7 +3932,7 @@ TEST(storage_fuzz, hostile_sd_fuzz_settings_bests_quick_and_recording)
     host::card::put("02-garbage.tmr", buf, 256u);
     // Valid-magic future v99 recording header (>= kRecordingMinBytes).
     enum { kTmrBufLen = 256 };
-    TM_STATIC_ASSERT(kTmrBufLen >= storage::kRecordingMinBytes, tm_fuzz_tmr_min_len);
+    TM_STATIC_ASSERT(static_cast<u32>(kTmrBufLen) >= static_cast<u32>(storage::kRecordingMinBytes), tm_fuzz_tmr_min_len);
     memset(buf, 0, kTmrBufLen);
     storage::FileHeader* rh = reinterpret_cast<storage::FileHeader*>(buf);
     rh->magic = storage::kRecordingMagic;

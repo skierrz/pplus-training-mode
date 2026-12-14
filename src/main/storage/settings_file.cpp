@@ -145,7 +145,7 @@ namespace storage {
             + sizeof(((Settings*)0)->inputViewerOpts.threatTrigger) + sizeof(((Settings*)0)->fighterKits)
     };
     TM_STATIC_ASSERT(kV1SessionBytes == 174, tm_v1_session_bytes_exact);
-    TM_STATIC_ASSERT(kV1SessionBytes <= kV1SessionCap, tm_v1_session_buf_fits);
+    TM_STATIC_ASSERT(static_cast<u32>(kV1SessionBytes) <= static_cast<u32>(kV1SessionCap), tm_v1_session_buf_fits);
 
 #ifdef __MWERKS__
 #pragma dont_inline on

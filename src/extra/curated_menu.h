@@ -23,7 +23,7 @@ namespace extra {
         kCurPageCount = ui::pages::P_COUNT + 4
     };
 
-    TM_STATIC_ASSERT(kCurPageCount <= ui::kMaxPages, tm_curated_pages_fit_menu_state);
+    TM_STATIC_ASSERT(static_cast<int>(kCurPageCount) <= static_cast<int>(ui::kMaxPages), tm_curated_pages_fit_menu_state);
 
     enum CuratedModeId {
         kCurModeNone = 0,

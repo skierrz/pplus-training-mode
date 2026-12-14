@@ -610,7 +610,7 @@ TEST(combo_break_rush, combo_multiplier_chain_timer_and_modes)
 
     // Free Practice never times out and best-slot matches kDrillBreakTargets (17).
     CHECK_EQ(static_cast<int>(tm::drills::kDrillBreakTargets), static_cast<int>(kBttBestSlot));
-    CHECK(kBttBestSlot < tm::drills::kBestSlots);
+    CHECK(static_cast<int>(kBttBestSlot) < static_cast<int>(tm::drills::kBestSlots));
     CHECK_EQ(static_cast<int>(kBttTimed30), static_cast<int>(bttNextMode(kBttFree)));
     CHECK_EQ(static_cast<int>(kBttTimed60), static_cast<int>(bttNextMode(kBttTimed30)));
     CHECK_EQ(static_cast<int>(kBttFree), static_cast<int>(bttNextMode(kBttTimed60)));

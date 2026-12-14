@@ -395,7 +395,7 @@ TEST(counter_pool, scenarios_one_click_edit_air_and_shield_pool_jumps)
 
     // 1. Combo Lab: Edit Air Pool hidden unless Post-Hitstun == Custom Pool.
     ui::pages::ScenarioMenuState* sm = ui::pages::scenarioMenuState();
-    memset(sm, 0, sizeof(*sm));
+    memset(static_cast<void*>(sm), 0, sizeof(*sm));
     sm->preset = ui::pages::kPresetComboLab;
     main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeDodge;
     CHECK(!rowVisible(scen.options[editAirRow]));

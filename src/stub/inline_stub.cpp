@@ -19,9 +19,9 @@ namespace inline_stub {
     //   4  mflr r0
     //   5  stw r0,0x94(r1)        saves LR
     //   6  bl <hook>
-    //   7  lwz r0,...  \
-    //   8  mtlr r0      > restore; see below
-    //   9  lwz r0,...  /
+    //   7  lwz r0,...  |
+    //   8  mtlr r0      | restore; see below
+    //   9  lwz r0,...  |
     //  10  lmw r3,0xC(r1)
     //  11  addi r1,r1,0x90
     //  12  b <site + 4>

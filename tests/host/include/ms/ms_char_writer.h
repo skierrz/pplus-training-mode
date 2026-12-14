@@ -91,7 +91,7 @@ namespace ms {
         float GetFontHeight() const
         {
             bool disp = m_font == reinterpret_cast<void*>(0x80497DA4);
-            return m_fontScaleY * static_cast<float>(disp ? host::font::kDisplayHeight : host::font::kHeight);
+            return m_fontScaleY * static_cast<float>(disp ? static_cast<int>(host::font::kDisplayHeight) : static_cast<int>(host::font::kHeight));
         }
 
         struct {
