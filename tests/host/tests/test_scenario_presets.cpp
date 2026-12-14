@@ -3503,16 +3503,17 @@ TEST(scenario_presets, pass_c_shield_pressure_offense_and_defense_fsms_and_autor
     stepScenario(st, dCfg, in, s, act);
     CHECK_EQ(static_cast<int>(kSpDefWaitShield), static_cast<int>(st.spDefPhase));
 
-    // 3b. Defense FSM idle gate: carried-over held shield button across reset stays in kSpDefWaitShield until release!
+    // 3b. Defense FSM idle gate: carried-over held shield button across reset stays in kSpDefWaitShield until release,
+    //     while persistent Tap Jump bit (0x8000 MASK_FLICK_JUMP) does NOT block neutral release!
     scenarioStateInit(st);
     in = makeIdleInput(bf);
     stepScenario(st, dCfg, in, s, act);
     in.hmnStatus = game::kStatusGuard;
-    in.hmnButtons = 1u << 3; // carried-over L/R shield still held
+    in.hmnButtons = 0x8000u | (1u << 3); // Tap Jump flag + carried-over L/R shield still held
     stepScenario(st, dCfg, in, s, act);
     CHECK(st.idleGatePending);
     CHECK_EQ(static_cast<int>(kSpDefWaitShield), static_cast<int>(st.spDefPhase));
-    in.hmnButtons = 0u; // released -> idle gate clears; fresh shield enters windup
+    in.hmnButtons = 0x8000u; // shield released (only persistent Tap Jump bit remains) -> clears immediately
     stepScenario(st, dCfg, in, s, act);
     CHECK(!st.idleGatePending);
     CHECK_EQ(static_cast<int>(kSpDefWindup), static_cast<int>(st.spDefPhase));

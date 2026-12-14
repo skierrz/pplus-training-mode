@@ -2668,9 +2668,17 @@ namespace extra {
             st.tipTimer--;
             if (st.tipTimer == 0u) st.activeTipReason = kFailNone;
         }
-        if (st.idleGatePending && st.sinceResetFrames >= 1u)
+        // Brief 8f (~133ms) settle beat on attacking-CPU scenarios so players see their
+        // fresh spawn before the CPU swings/jumps; Shield Pressure uses 1f so Offense
+        // raises shield immediately and Defense can hold shield right away (with its own windup).
+        const u16 idleMinFrames = (cfg.preset == kScenarioShieldPressure) ? 1u : 8u;
+        if (st.idleGatePending && st.sinceResetFrames >= idleMinFrames)
         {
-            bool neutral = in.hmnButtons == 0u && math::absf(in.hmnStickX) <= 0.28f && math::absf(in.hmnStickY) <= 0.28f;
+            // ipPadButton bit 15 (MASK_FLICK_JUMP = 0x8000) is the player's persistent
+            // Tap Jump setting flag, not a held button; mask to real pressed buttons only.
+            static const u32 kIdleGateButtonMask = 0x7D3Fu;
+            bool neutral = (in.hmnButtons & kIdleGateButtonMask) == 0u && math::absf(in.hmnStickX) <= 0.28f
+                           && math::absf(in.hmnStickY) <= 0.28f;
             if (neutral || ++st.idleGateFrames >= kIdleGateMaxFrames)
             {
                 st.idleGatePending = false;
