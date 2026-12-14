@@ -3118,7 +3118,7 @@ TEST(settings_file, quick_setup_partial_file_boots_silently_without_notice)
     qd.general.frameMeter = 1;
     qd.display.inputViewer = 1;
     qd.display.hitboxes = 3;
-    qd.osd.timingMeter = 2;
+    qd.osd.timingBar = 2;
 
     u8 file[storage::kSettingsFileCap];
     u32 sz = 0;
@@ -3132,7 +3132,7 @@ TEST(settings_file, quick_setup_partial_file_boots_silently_without_notice)
     CHECK_EQ(1, static_cast<int>(main::settings().general.frameMeter));
     CHECK_EQ(1, static_cast<int>(main::settings().display.inputViewer));
     CHECK_EQ(0, static_cast<int>(main::settings().display.hitboxes)); // session-only: stays Off on boot
-    CHECK_EQ(2, static_cast<int>(main::settings().osd.timingMeter));
+    CHECK_EQ(2, static_cast<int>(main::settings().osd.timingBar));
     CHECK_EQ(static_cast<int>(main::kAdvanceL), static_cast<int>(main::settings().controls.advanceButton));
     storage::detach();
 
@@ -4331,7 +4331,7 @@ TEST(settings_file, pre3_layout1_upgrade_contract_all_three_choices)
     CHECK_EQ(static_cast<int>(cpu::kShieldsUntilHit), static_cast<int>(main::settings().general.playerInfiniteShields));
     CHECK_EQ(0, static_cast<int>(main::settings().general.diDisplay));
     CHECK_EQ(static_cast<int>(main::kDiGuideOff), static_cast<int>(main::settings().display.diVectorMode));
-    CHECK_EQ(static_cast<int>(main::kTimingMeterOff), static_cast<int>(main::settings().osd.timingMeter));
+    CHECK_EQ(static_cast<int>(main::kTimingBarOff), static_cast<int>(main::settings().osd.timingBar));
     CHECK_EQ(static_cast<int>(main::kMovementFxOff), static_cast<int>(main::settings().osd.movementFx));
     CHECK_EQ(static_cast<int>(main::kStudyOff), static_cast<int>(main::settings().inputViewerOpts.moveFrameData));
     CHECK_EQ(static_cast<int>(main::kStudyOff), static_cast<int>(main::settings().comboTrainer.meterNumbers));
@@ -4366,7 +4366,7 @@ TEST(settings_file, pre3_layout1_upgrade_contract_all_three_choices)
     CHECK_EQ(1, static_cast<int>(main::settings().osd.wavedash));
     CHECK_EQ(1, static_cast<int>(main::settings().osd.lCancel));
     CHECK_EQ(5, static_cast<int>(main::settings().osd.maxMessages));
-    CHECK_EQ(static_cast<int>(main::kTimingMeterOff), static_cast<int>(main::settings().osd.timingMeter));
+    CHECK_EQ(static_cast<int>(main::kTimingBarOff), static_cast<int>(main::settings().osd.timingBar));
     CHECK_EQ(static_cast<int>(main::kMovementFxOff), static_cast<int>(main::settings().osd.movementFx));
     CHECK_EQ(1, static_cast<int>(main::settings().osd.suggestedOsds));
     CHECK_EQ(static_cast<int>(main::kStudyOff), static_cast<int>(main::settings().inputViewerOpts.moveFrameData));
@@ -4377,7 +4377,7 @@ TEST(settings_file, pre3_layout1_upgrade_contract_all_three_choices)
 }
 
 // Legacy pre-pre4 v2 SD saves (ComboTrainer used=15, InputViewer used=2) silently remap
-// reordered TimingMeterMode, HitboxColorMode + Launch Arrows, DiGuideMode, and kMeterNumbers bit 7
+// reordered TimingBarMode, HitboxColorMode + Launch Arrows, DiGuideMode, and kMeterNumbers bit 7
 // without spamming an older-version warning banner, and rewrite cleanly on save.
 TEST(settings_file, legacy_v2_silent_enum_migration)
 {
@@ -4393,10 +4393,10 @@ TEST(settings_file, legacy_v2_silent_enum_migration)
         u8 newMeterNums;
     };
     const Case kCases[] = {
-        {1, main::kTimingMeterOff,      3, main::kHitboxColorProperty, main::kStudyAlways, 8, main::kDiGuideSurvival, 0x83, main::kStudyAlways},
-        {2, main::kTimingMeterLCancel,  4, main::kHitboxColorPriority, main::kStudyAlways, 9, main::kDiGuideAll,      0x03, main::kStudyOff},
-        {3, main::kTimingMeterWavedash, 1, main::kHitboxColorProperty, main::kStudyOff,    3, main::kDiGuideOff,      0x01, main::kStudyOff},
-        {4, main::kTimingMeterOff,      2, main::kHitboxColorPriority, main::kStudyOff,    0, main::kDiGuideOff,      0x80, main::kStudyAlways},
+        {1, main::kTimingBarOff,      3, main::kHitboxColorProperty, main::kStudyAlways, 8, main::kDiGuideSurvival, 0x83, main::kStudyAlways},
+        {2, main::kTimingBarLCancel,  4, main::kHitboxColorPriority, main::kStudyAlways, 9, main::kDiGuideAll,      0x03, main::kStudyOff},
+        {3, main::kTimingBarWavedash, 1, main::kHitboxColorProperty, main::kStudyOff,    3, main::kDiGuideOff,      0x01, main::kStudyOff},
+        {4, main::kTimingBarOff,      2, main::kHitboxColorPriority, main::kStudyOff,    0, main::kDiGuideOff,      0x80, main::kStudyAlways},
     };
     for (u32 ci = 0; ci < sizeof(kCases) / sizeof(kCases[0]); ci++)
     {
@@ -4405,7 +4405,7 @@ TEST(settings_file, legacy_v2_silent_enum_migration)
         saveChosen(defaults, chosen);
         storage::detach();
 
-        chosen.osd.timingMeter = tc.oldTiming;
+        chosen.osd.timingBar = tc.oldTiming;
         chosen.display.hitboxColorMode = tc.oldHbColor;
         chosen.display.diVectorMode = tc.oldDi;
         chosen.comboTrainer.enabledMeters = tc.oldMeters;
@@ -4450,7 +4450,7 @@ TEST(settings_file, legacy_v2_silent_enum_migration)
         CHECK(!storage::settingsUpgradePending());
         CHECK(!storage::noticeActive());
         CHECK_EQ(1, static_cast<int>(storage::blockState(blk)->force));
-        CHECK_EQ(static_cast<int>(tc.newTiming), static_cast<int>(main::settings().osd.timingMeter));
+        CHECK_EQ(static_cast<int>(tc.newTiming), static_cast<int>(main::settings().osd.timingBar));
         CHECK_EQ(static_cast<int>(tc.newHbColor), static_cast<int>(main::settings().display.hitboxColorMode));
         CHECK_EQ(static_cast<int>(tc.newArrows), static_cast<int>(main::settings().inputViewerOpts.hitboxArrows));
         CHECK_EQ(static_cast<int>(tc.newDi), static_cast<int>(main::settings().display.diVectorMode));
@@ -4465,7 +4465,7 @@ TEST(settings_file, legacy_v2_silent_enum_migration)
         u8* blk2 = boot();
         CHECK(!storage::noticeActive());
         CHECK_EQ(0, static_cast<int>(storage::blockState(blk2)->force));
-        CHECK_EQ(static_cast<int>(tc.newTiming), static_cast<int>(main::settings().osd.timingMeter));
+        CHECK_EQ(static_cast<int>(tc.newTiming), static_cast<int>(main::settings().osd.timingBar));
         CHECK_EQ(static_cast<int>(tc.newHbColor), static_cast<int>(main::settings().display.hitboxColorMode));
         CHECK_EQ(static_cast<int>(tc.newArrows), static_cast<int>(main::settings().inputViewerOpts.hitboxArrows));
         CHECK_EQ(static_cast<int>(tc.newDi), static_cast<int>(main::settings().display.diVectorMode));
@@ -4479,7 +4479,7 @@ TEST(settings_file, legacy_v2_silent_enum_migration)
         host::card::reset();
         menu::quickSetup::QuickSetupData qd;
         menu::quickSetup::defaultQuickSetupData(qd);
-        qd.osd.timingMeter = 1;           // old All -> new 4
+        qd.osd.timingBar = 1;           // old All -> new 4
         qd.display.hitboxColorMode = 3;   // old Property+Arrows -> Property + hitboxArrows=Always
         qd.display.diVectorMode = 8;      // old Survival -> kDiGuideSurvival (1)
         u8 qfile[storage::kSettingsFileCap];
@@ -4490,7 +4490,7 @@ TEST(settings_file, legacy_v2_silent_enum_migration)
         u8* blkQ = boot();
         CHECK(!storage::noticeActive());
         CHECK_EQ(1, static_cast<int>(storage::blockState(blkQ)->force));
-        CHECK_EQ(static_cast<int>(main::kTimingMeterOff), static_cast<int>(main::settings().osd.timingMeter));
+        CHECK_EQ(static_cast<int>(main::kTimingBarOff), static_cast<int>(main::settings().osd.timingBar));
         CHECK_EQ(static_cast<int>(main::kHitboxColorProperty), static_cast<int>(main::settings().display.hitboxColorMode));
         CHECK_EQ(static_cast<int>(main::kStudyAlways), static_cast<int>(main::settings().inputViewerOpts.hitboxArrows));
         CHECK_EQ(static_cast<int>(main::kDiGuideSurvival), static_cast<int>(main::settings().display.diVectorMode));
@@ -4498,12 +4498,12 @@ TEST(settings_file, legacy_v2_silent_enum_migration)
     }
 
     // Post-migration v2 save with 6-byte StageOptions (prior to labItemChoice/labItemFuse)
-    // must upgrade silently without re-running legacy enum remapping on timingMeter or diVectorMode.
+    // must upgrade silently without re-running legacy enum remapping on timingBar or diVectorMode.
     {
         Settings defaults, chosen;
         saveChosen(defaults, chosen);
         storage::detach();
-        chosen.osd.timingMeter = main::kTimingMeterLCancel;
+        chosen.osd.timingBar = main::kTimingBarLCancel;
         chosen.display.diVectorMode = main::kDiGuideSurvivalCombo;
         chosen.display.hitboxColorMode = main::kHitboxColorPriority;
         chosen.inputViewerOpts.hitboxArrows = main::kStudyFrameAdv;
@@ -4540,7 +4540,7 @@ TEST(settings_file, legacy_v2_silent_enum_migration)
         CHECK(!storage::settingsUpgradePending());
         CHECK(!storage::noticeActive());
         CHECK_EQ(1, static_cast<int>(storage::blockState(blk6)->force));
-        CHECK_EQ(static_cast<int>(main::kTimingMeterLCancel), static_cast<int>(main::settings().osd.timingMeter));
+        CHECK_EQ(static_cast<int>(main::kTimingBarLCancel), static_cast<int>(main::settings().osd.timingBar));
         CHECK_EQ(static_cast<int>(main::kDiGuideSurvivalCombo), static_cast<int>(main::settings().display.diVectorMode));
         CHECK_EQ(static_cast<int>(main::kHitboxColorPriority), static_cast<int>(main::settings().display.hitboxColorMode));
         CHECK_EQ(static_cast<int>(main::kStudyFrameAdv), static_cast<int>(main::settings().inputViewerOpts.hitboxArrows));
@@ -4555,7 +4555,7 @@ TEST(settings_file, legacy_v2_silent_enum_migration)
         Settings defaults, chosen;
         saveChosen(defaults, chosen);
         storage::detach();
-        chosen.osd.timingMeter = 2; // old L-Cancel -> new 1
+        chosen.osd.timingBar = 2; // old L-Cancel -> new 1
         u8 raw[storage::kSettingsFileCap];
         memset(raw, 0, sizeof(raw));
         u32 tableOff = sizeof(storage::FileHeader) + sizeof(storage::SettingsHead);
@@ -4591,7 +4591,7 @@ TEST(settings_file, legacy_v2_silent_enum_migration)
         u8* blkC = boot();
         CHECK(storage::noticeActive());
         CHECK_EQ(1, static_cast<int>(storage::blockState(blkC)->force));
-        CHECK_EQ(static_cast<int>(main::kTimingMeterLCancel), static_cast<int>(main::settings().osd.timingMeter));
+        CHECK_EQ(static_cast<int>(main::kTimingBarLCancel), static_cast<int>(main::settings().osd.timingBar));
         storage::detach();
     }
 
@@ -4601,7 +4601,7 @@ TEST(settings_file, legacy_v2_silent_enum_migration)
         Settings defaults, chosen;
         saveChosen(defaults, chosen);
         storage::detach();
-        chosen.osd.timingMeter = main::kTimingMeterLCancel; // 1 (must NOT remap to 0!)
+        chosen.osd.timingBar = main::kTimingBarLCancel; // 1 (must NOT remap to 0!)
         chosen.inputViewerOpts.moveFrameData = main::kStudyFrameAdv;
         chosen.inputViewerOpts.hitboxArrows = main::kStudyAlways;
         chosen.inputViewerOpts.fighterTechOverlay = 1;
@@ -4638,7 +4638,7 @@ TEST(settings_file, legacy_v2_silent_enum_migration)
         CHECK(!storage::settingsUpgradePending());
         CHECK(!storage::noticeActive());
         CHECK_EQ(1, static_cast<int>(storage::blockState(blkD)->force));
-        CHECK_EQ(static_cast<int>(main::kTimingMeterLCancel), static_cast<int>(main::settings().osd.timingMeter));
+        CHECK_EQ(static_cast<int>(main::kTimingBarLCancel), static_cast<int>(main::settings().osd.timingBar));
         CHECK_EQ(static_cast<int>(main::kStudyFrameAdv), static_cast<int>(main::settings().inputViewerOpts.moveFrameData));
         CHECK_EQ(static_cast<int>(main::kStudyAlways), static_cast<int>(main::settings().inputViewerOpts.hitboxArrows));
         CHECK_EQ(0, static_cast<int>(main::settings().inputViewerOpts.fighterTechOverlay));
@@ -4767,7 +4767,7 @@ TEST(settings_file, session_only_split_preserves_rig_and_resets_session)
     s.general.comboCounter = main::kComboCounterString;
     s.controls.snapbackFilter = 1;
     s.display.inputViewer = 1;
-    s.osd.timingMeter = main::kTimingMeterLCancel;
+    s.osd.timingBar = main::kTimingBarLCancel;
     s.osd.movementFx = main::kMovementFxWavedash;
     s.osd.colorblindMode = main::kColorblindDeuteran;
     s.recording.respawnAutoDrop = 1;
@@ -4787,7 +4787,7 @@ TEST(settings_file, session_only_split_preserves_rig_and_resets_session)
     CHECK_EQ(static_cast<int>(main::kComboCounterString), static_cast<int>(after.general.comboCounter));
     CHECK_EQ(1, static_cast<int>(after.controls.snapbackFilter));
     CHECK_EQ(1, static_cast<int>(after.display.inputViewer));
-    CHECK_EQ(static_cast<int>(main::kTimingMeterLCancel), static_cast<int>(after.osd.timingMeter));
+    CHECK_EQ(static_cast<int>(main::kTimingBarLCancel), static_cast<int>(after.osd.timingBar));
     CHECK_EQ(static_cast<int>(main::kMovementFxWavedash), static_cast<int>(after.osd.movementFx));
     CHECK_EQ(static_cast<int>(main::kColorblindDeuteran), static_cast<int>(after.osd.colorblindMode));
     CHECK_EQ(1, static_cast<int>(after.recording.respawnAutoDrop));

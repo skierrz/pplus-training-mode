@@ -193,7 +193,7 @@ TEST(guardrails, total_settings_clamp_exhaustiveness_across_all_19_areas)
         CHECK(s.osd.menuAccent < main::kMenuAccentCount);
         CHECK(s.osd.infoBgColor < main::kInfoBgColorCount);
         CHECK(s.osd.infoBgAlpha < main::kInfoAlphaCount);
-        CHECK(s.osd.timingMeter < main::kTimingMeterCount);
+        CHECK(s.osd.timingBar < main::kTimingBarCount);
         CHECK(s.osd.preset < main::kOsdPresetCount);
         CHECK(s.osd.movementFx < main::kMovementFxCount);
         CHECK(s.osd.colorblindMode < main::kColorblindCount);

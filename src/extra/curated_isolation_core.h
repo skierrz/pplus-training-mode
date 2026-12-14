@@ -241,7 +241,7 @@ namespace extra {
         u8 osdInfoBgAlpha;
         u8 osdColorblindMode;
         u8 osdSuggestedOsds;
-        u8 osdTimingMeter;
+        u8 osdTimingBar;
         u8 osdTechSparkle;
         u8 osdPreset;
         u8 comboMeterNumbers;
@@ -280,7 +280,7 @@ namespace extra {
         dst.osdInfoBgAlpha = src.osd.infoBgAlpha;
         dst.osdColorblindMode = src.osd.colorblindMode;
         dst.osdSuggestedOsds = src.osd.suggestedOsds;
-        dst.osdTimingMeter = src.osd.timingMeter;
+        dst.osdTimingBar = src.osd.timingBar;
         dst.osdTechSparkle = src.osd.movementFx;
         dst.osdPreset = src.osd.preset;
         dst.comboMeterNumbers = src.comboTrainer.meterNumbers;
@@ -323,7 +323,7 @@ namespace extra {
         dst.osd.infoBgAlpha = src.osdInfoBgAlpha;
         dst.osd.colorblindMode = src.osdColorblindMode;
         dst.osd.suggestedOsds = src.osdSuggestedOsds;
-        dst.osd.timingMeter = src.osdTimingMeter;
+        dst.osd.timingBar = src.osdTimingBar;
         dst.osd.movementFx = src.osdTechSparkle;
         dst.osd.preset = src.osdPreset;
         dst.comboTrainer.meterNumbers = src.comboMeterNumbers;

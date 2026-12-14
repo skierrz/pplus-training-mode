@@ -848,7 +848,7 @@ namespace extra {
             return ui::layout::box(320.0f - 0.5f * w, cy - 4.0f, w, 40.0f);
         }
         float w = (wide ? 276.0f : 236.0f) * xs;
-        bool timingOn = main::settings().osd.timingMeter != main::kTimingMeterOff
+        bool timingOn = main::settings().osd.timingBar != main::kTimingBarOff
                         && autoFadeCurrentFlags().showTimingBar;
         float y0 = timerVis ? (timingOn ? 106.0f : 70.0f) : (timingOn ? 68.0f : 26.0f);
         return ui::layout::box(ui::style::snapPx(320.0f - 0.5f * w), y0, w, 28.0f);
@@ -910,7 +910,7 @@ namespace extra {
         float h = 28.0f;
         float x0 = ui::style::snapPx(320.0f - 0.5f * w);
         // Sit cleanly below native Match Timer (y ~ 34..64) and below Input Timing Bar when visible.
-        bool timingOn = main::settings().osd.timingMeter != main::kTimingMeterOff
+        bool timingOn = main::settings().osd.timingBar != main::kTimingBarOff
                         && autoFadeCurrentFlags().showTimingBar;
         float y0 = timerVis ? (timingOn ? 106.0f : 70.0f) : (timingOn ? 68.0f : 26.0f);
         float alpha = osd::fighterOcclusionAlpha(x0, y0, x0 + w, y0 + h);

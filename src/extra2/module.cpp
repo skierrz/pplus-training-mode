@@ -62,7 +62,7 @@
 #include "extra/pplus_tech_tracker.h"
 #include "extra/stage_options.h"
 #include "extra/theme_ini.h"
-#include "extra/timing_meter.h"
+#include "extra/input_timing_bar.h"
 #if TM_E2_HAS_LAB
 #include "extra/hud_draw.h"
 #include "extra/lab_tools.h"
@@ -167,7 +167,7 @@ namespace extra2 {
         bool drawScen = false;
 #endif
         bool drawMeters = liveTrain && main::settings().comboTrainer.enabledMeters != 0u;
-        bool drawTiming = liveTrain && main::settings().osd.timingMeter != main::kTimingMeterOff;
+        bool drawTiming = liveTrain && main::settings().osd.timingBar != main::kTimingBarOff;
         bool drawCredits = creditsModalVisible();
 #if TM_E2_HAS_LAB
         drawCredits = drawCredits || studyToolsVisible() || labAidsWants2dDraw(match) || (liveTrain && match.training);
@@ -186,9 +186,9 @@ namespace extra2 {
             {
                 comboTrainerDraw2d(match);
             }
-            if (liveTrain && main::settings().osd.timingMeter != main::kTimingMeterOff)
+            if (liveTrain && main::settings().osd.timingBar != main::kTimingBarOff)
             {
-                timingMeterDraw2d(match);
+                inputTimingBarDraw2d(match);
             }
 #if TM_E2_HAS_DRILLS
             if (!modalUp && (drillHudHook(0, NULL) & 1u) != 0u)
@@ -263,7 +263,7 @@ namespace extra2 {
 #endif
         techTrackerFrame();
         movementFxFrame();
-        timingMeterFrame();
+        inputTimingBarFrame();
         autoFadeFrame();
 #if TM_E2_HAS_LAB
         labItemFrame();
@@ -293,7 +293,7 @@ namespace extra2 {
 #endif
         techTrackerReset();
         movementFxReset();
-        timingMeterReset();
+        inputTimingBarReset();
         autoFadeResetRuntime();
 #if TM_E2_HAS_LAB
         labAidsResetTransient();
@@ -308,7 +308,7 @@ namespace extra2 {
 
     static void onTimingAndPracticeDraw(const game::MatchState& match)
     {
-        timingMeterDraw(match);
+        inputTimingBarDraw(match);
 #if TM_E2_HAS_DRILLS
         drillPracticeDraw(match);
         breakTargetsDraw3d(match);
@@ -483,7 +483,7 @@ namespace extra2 {
             characterRngPrepareSwap();
             labItemPrepareSwap();
 #endif
-            timingMeterReset();
+            inputTimingBarReset();
         }
 #if TM_E2_HAS_SCEN
         else if (op == kE2RestoreSwap && argA != NULL && argB != NULL)
@@ -874,7 +874,7 @@ namespace extra2 {
 #endif
         movementFxAttach();
         themeIniAttach();
-        timingMeterAttach();
+        inputTimingBarAttach();
         autoFadeAttach();
         fighterSwapAttach();
 #if TM_E2_HAS_DRILLS
@@ -926,7 +926,7 @@ namespace extra2 {
 #endif
         fighterSwapDetach();
         autoFadeDetach();
-        timingMeterDetach();
+        inputTimingBarDetach();
 #if TM_E2_HAS_LAB
         tmsStreamerDetach();
 #endif

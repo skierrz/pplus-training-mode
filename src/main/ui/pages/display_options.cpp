@@ -21,8 +21,8 @@ namespace pages {
         TM_L("Off") TM_L("Live DI") TM_L("Survival Guide") TM_L("Surv + Combo") TM_L("All (+ No DI)")
     TM_LABELS_END
     TM_LABELS_BEGIN(kStudyModes) TM_L("Off") TM_L("Frame Adv") TM_L("Always") TM_LABELS_END
-    // In main::TimingMeterMode order (main/settings.h).
-    TM_LABELS_BEGIN(kTimingMeter)
+    // In main::TimingBarMode order (main/settings.h).
+    TM_LABELS_BEGIN(kTimingBar)
         TM_L("Off") TM_L("L-Cancel") TM_L("Wavedash")
     TM_LABELS_END
     // In main::MovementFxMode order (main/settings.h).
@@ -44,7 +44,7 @@ namespace pages {
     TM_LABELS_ASSERT(kHitboxColors, main::kHitboxColorModeCount, tm_disp_hbcol_match);
     TM_LABELS_ASSERT(kDiDisplayChoices, main::kDiGuideModeCount + 1, tm_disp_di_match);
     TM_LABELS_ASSERT(kStudyModes, main::kStudyModeCount, tm_disp_study_match);
-    TM_LABELS_ASSERT(kTimingMeter, main::kTimingMeterCount, tm_timing_meter_labels_match);
+    TM_LABELS_ASSERT(kTimingBar, main::kTimingBarCount, tm_timing_meter_labels_match);
     TM_LABELS_ASSERT(kTechSparkle, main::kMovementFxCount, tm_tech_sparkle_labels_match);
     TM_LABELS_ASSERT(kSparkleStyle, main::kMovementFxStyleCount, tm_tech_sparkle_style_labels_match);
     TM_LABELS_ASSERT(kColorblindLabels, main::kColorblindCount, tm_colorblind_labels_match);
@@ -199,8 +199,8 @@ namespace pages {
     static const Option kHudOverlaysRows[] = {
         TM_MENU("P1 Action Overlays", P_P1_OVERLAYS),
         TM_MENU("CPU Action Overlays", P_CPU_OVERLAYS),
-        TM_ROW_CHOICE_P(0, TM_FIELD(osd.timingMeter), main::kTimingMeterCount, main::kTimingMeterOff,
-                        "Input Timing Bar", kTimingMeter, NULL, main::extraLoaded),
+        TM_ROW_CHOICE_P(0, TM_FIELD(osd.timingBar), main::kTimingBarCount, main::kTimingBarOff,
+                        "Input Timing Bar", kTimingBar, NULL, main::extraLoaded),
         TM_ROW_CHOICE_P(0, TM_FIELD(osd.movementFx), main::kMovementFxCount, main::kMovementFxOff,
                         "Movement FX", kTechSparkle, NULL, main::extraLoaded),
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(osdPresets.movementFxStyle),

@@ -353,7 +353,7 @@ TEST(curated_isolation, three_layer_whitelist_and_layer2_clean_entry)
     populateDirtyHomeLab(live);
     // Home Lab has Layer-1 personal prefs AND Layer-2 inspection goggles set.
     live.controls.dpadUp = main::kUpNone;
-    live.osd.timingMeter = main::kTimingMeterWavedash;
+    live.osd.timingBar = main::kTimingBarWavedash;
     live.osd.movementFx = main::kMovementFxBoth;
     live.osd.wavedash = 1;
     live.osd.frameAdvantage = 1; // Opponent OSD: must survive untouched in Home Lab!
@@ -398,7 +398,7 @@ TEST(curated_isolation, three_layer_whitelist_and_layer2_clean_entry)
 
     // Layer-1 personal setup carried cleanly into the mode.
     CHECK_EQ(main::kUpNone, static_cast<int>(live.controls.dpadUp));
-    CHECK_EQ(main::kTimingMeterWavedash, static_cast<int>(live.osd.timingMeter));
+    CHECK_EQ(main::kTimingBarWavedash, static_cast<int>(live.osd.timingBar));
     CHECK_EQ(main::kMovementFxBoth, static_cast<int>(live.osd.movementFx));
     CHECK_EQ(1, static_cast<int>(live.osd.wavedash));
     CHECK_EQ(1, static_cast<int>(live.osd.frameAdvantage));

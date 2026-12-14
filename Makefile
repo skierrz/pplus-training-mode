@@ -208,7 +208,7 @@ EXTRA2_SHARED_CORE_SRCS := src/extra/auto_fade.cpp src/extra/combo_trainer.cpp s
                            src/extra/ledge_pocket_draw.cpp \
                            src/extra/menu_summaries.cpp src/extra/movement_fx.cpp \
                            src/extra/pplus_tech_tracker.cpp src/extra/stage_options.cpp \
-                           src/extra/theme_ini.cpp src/extra/timing_meter.cpp
+                           src/extra/theme_ini.cpp src/extra/input_timing_bar.cpp
 EXTRA2_CHAR_LAB_SRCS    := src/extra/character_rng.cpp src/extra/fighter_kits.cpp \
                            src/extra/fighter_mechanics.cpp src/extra/item_spawn.cpp \
                            src/extra/olimar_lab.cpp

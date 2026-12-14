@@ -37,7 +37,7 @@
 #include "extra/scenario_presets_core.h"
 #include "extra/stage_geom_math.h"
 #include "extra/theme_ini_core.h"
-#include "extra/timing_meter_core.h"
+#include "extra/input_timing_bar_core.h"
 #include "extra/ui_assets_core.h"
 #include "extra/wolf_flash_core.h"
 #include "host/card.h"
@@ -534,17 +534,17 @@ TEST(fuzz_godmode, timing_meter_and_drills_wraparound_torture)
     // Targeted regression 1: Timing Meter MUST record a single Wavedash guardEdge ONCE, not twice.
     {
         extra::TimingSlotState st;
-        extra::tmResetSlot(st);
+        extra::tbResetSlot(st);
         extra::TimingStepInput in;
         memset(&in, 0, sizeof(in));
-        in.mode = extra::kTmModeWavedash;
+        in.mode = extra::kTbModeWavedash;
         in.frame = 100;
         in.status = game::kStatusJumpSquat;
         in.jumpSquatLen = 4;
         in.eventCount = 1;
         in.events[0].status = game::kStatusJumpSquat;
         in.events[0].prev = game::kStatusWait;
-        extra::tmStepSlot(st, in);
+        extra::tbStepSlot(st, in);
         CHECK_EQ(1, static_cast<int>(st.wdPhase));
         CHECK_EQ(0, static_cast<int>(st.wdPressCount));
 
@@ -552,7 +552,7 @@ TEST(fuzz_godmode, timing_meter_and_drills_wraparound_torture)
         in.frame = 101;
         in.eventCount = 0;
         in.guardEdge = 1u;
-        extra::tmStepSlot(st, in);
+        extra::tbStepSlot(st, in);
         CHECK_EQ(1, static_cast<int>(st.wdPressCount));
         CHECK_EQ(101, st.wdPressFrames[0]);
     }
@@ -631,7 +631,7 @@ TEST(fuzz_godmode, timing_meter_and_drills_wraparound_torture)
 
     // Randomized rewind & wraparound fuzzing across Timing Meter + Footstool/Skill Drills.
     extra::TimingSlotState tms;
-    extra::tmResetSlot(tms);
+    extra::tbResetSlot(tms);
     extra::DrillHudState hud;
     extra::drillHudInit(hud, drills::kDrillFootstool, 0u);
     for (int i = 0; i < iters; i++)
@@ -651,7 +651,7 @@ TEST(fuzz_godmode, timing_meter_and_drills_wraparound_torture)
             ti.events[e].status = static_cast<s16>(rng.intRange(0, 260));
             ti.events[e].prev = static_cast<s16>(rng.intRange(0, 260));
         }
-        extra::tmStepSlot(tms, ti);
+        extra::tbStepSlot(tms, ti);
         CHECK(tms.wdPressCount <= 4u);
         CHECK(isFiniteFloat(tms.view.ratio));
         CHECK(isFiniteFloat(tms.view.zoneStart) && isFiniteFloat(tms.view.zoneEnd));

@@ -773,8 +773,8 @@ FILE_RULES = {
     "extra/combo_trainer.cpp": [
         _fit_rule(lambda l: l.func == "comboTrainerDraw2d", 8.0, 48.0, buf=10.0),
     ],
-    "extra/timing_meter.cpp": [
-        _fit_rule(lambda l: l.func == "timingMeterDraw2d", 9.0, 260.0, buf=36.0),
+    "extra/input_timing_bar.cpp": [
+        _fit_rule(lambda l: l.func == "inputTimingBarDraw2d", 9.0, 260.0, buf=36.0),
     ],
     "extra/study_tools_core.h": [
         _squeeze_rule(lambda l: l.func in ("studyRefVictim", "studyShareScopeName", "studyBlastZoneShort",

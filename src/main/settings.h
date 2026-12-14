@@ -306,11 +306,11 @@ namespace main {
     };
 
     // Display > Overlays & Bars > Input Timing Bar mode (single-focus only).
-    enum TimingMeterMode {
-        kTimingMeterOff = 0,
-        kTimingMeterLCancel,
-        kTimingMeterWavedash,
-        kTimingMeterCount
+    enum TimingBarMode {
+        kTimingBarOff = 0,
+        kTimingBarLCancel,
+        kTimingBarWavedash,
+        kTimingBarCount
     };
 
     // OSDs > OSD Preset (leftmost default Off = 0; Custom = 7 display-only).
@@ -402,7 +402,7 @@ namespace main {
         u8 menuAccent;  // MenuAccent (0..4, default kMenuAccentTeal; 4 = SD Custom)
         u8 infoBgColor; // InfoBgColor (0..6, default kInfoBgDefault)
         u8 infoBgAlpha; // InfoAlpha (0..6, default kInfoAlphaDefault = 40%)
-        u8 timingMeter;    // TimingMeterMode (0..2, default kTimingMeterOff)
+        u8 timingBar;    // TimingBarMode (0..2, default kTimingBarOff)
         u8 preset;         // OsdPreset (0..4, default kOsdPresetOff)
         u8 movementFx;    // MovementFxMode (0..3, default kMovementFxOff)
         u8 colorblindMode; // ColorblindMode (0..3, default kColorblindOff)
@@ -927,7 +927,7 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, osd.menuAccent) == 112, tm_settings_osd_menu_accent_at_112);
     TM_STATIC_ASSERT(offsetof(Settings, osd.infoBgColor) == 113, tm_settings_osd_info_bg_color_at_113);
     TM_STATIC_ASSERT(offsetof(Settings, osd.infoBgAlpha) == 114, tm_settings_osd_info_bg_alpha_at_114);
-    TM_STATIC_ASSERT(offsetof(Settings, osd.timingMeter) == 115, tm_settings_osd_timing_meter_at_115);
+    TM_STATIC_ASSERT(offsetof(Settings, osd.timingBar) == 115, tm_settings_osd_timing_bar_at_115);
     TM_STATIC_ASSERT(offsetof(Settings, osd.preset) == 116, tm_settings_osd_preset_at_116);
     TM_STATIC_ASSERT(offsetof(Settings, osd.movementFx) == 117, tm_settings_osd_tech_sparkle_at_117);
     TM_STATIC_ASSERT(offsetof(Settings, osd.colorblindMode) == 118, tm_settings_osd_colorblind_at_118);

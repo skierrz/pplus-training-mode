@@ -1643,7 +1643,7 @@ TEST(drill_list, y_quick_setup_partial_save_and_custom_presets)
     qd.general.frameMeter = 2; // P1 + CPU
     qd.display.inputViewer = 1; // P1
     qd.display.hitboxes = 3; // Both
-    qd.osd.timingMeter = 1; // All
+    qd.osd.timingBar = 1; // All
 
     u8 partial[storage::kSettingsFileCap];
     u32 partialSize = 0;
@@ -1667,7 +1667,7 @@ TEST(drill_list, y_quick_setup_partial_save_and_custom_presets)
     CHECK_EQ(2, static_cast<int>(main::settings().general.frameMeter));
     CHECK_EQ(1, static_cast<int>(main::settings().display.inputViewer));
     CHECK_EQ(3, static_cast<int>(main::settings().display.hitboxes));
-    CHECK_EQ(1, static_cast<int>(main::settings().osd.timingMeter));
+    CHECK_EQ(1, static_cast<int>(main::settings().osd.timingBar));
 
     // 2. Patching a full 18-area file preserves kAreaControls + kAreaOsdPresets + kAreaDrillOsds while updating techTrackerOsd in kAreaCpu.
     main::settings().controls.advanceButton = main::kAdvanceZ;

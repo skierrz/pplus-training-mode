@@ -120,7 +120,7 @@ namespace extra {
         LcHitlagRun runs[kLcHitlagMaxRuns];
     };
 
-    // Compact unified Splice-at-K bar layout consumed by both timing_meter.cpp
+    // Compact unified Splice-at-K bar layout consumed by both input_timing_bar.cpp
     // and drill_hud.cpp. Strictly capped at <= 27 cells for 4:3 / 480i CRT clarity.
     struct LcSpliceTimeline {
         u8 cells[kLcTimelineMaxCells]; // LcSpliceCellKind

@@ -529,11 +529,11 @@ namespace storage {
         s.osd.bgAlpha = shareClampU8(s.osd.bgAlpha, 0u, main::kOsdAlphaMax);
         s.osd.infoBgColor = shareClampU8(s.osd.infoBgColor, 0u, main::kInfoBgColorCount - 1u);
         s.osd.infoBgAlpha = shareClampU8(s.osd.infoBgAlpha, 0u, main::kInfoAlphaCount - 1u);
-        if (s.osd.timingMeter >= main::kTimingMeterCount)
+        if (s.osd.timingBar >= main::kTimingBarCount)
         {
-            s.osd.timingMeter = main::kTimingMeterOff;
+            s.osd.timingBar = main::kTimingBarOff;
         }
-        s.osd.timingMeter = shareClampU8(s.osd.timingMeter, 0u, main::kTimingMeterCount - 1u);
+        s.osd.timingBar = shareClampU8(s.osd.timingBar, 0u, main::kTimingBarCount - 1u);
         s.osdPresets.rarOsd = shareClampU8(s.osdPresets.rarOsd, 0u, 1u);
         s.osdPresets.bReverseOsd = shareClampU8(s.osdPresets.bReverseOsd, 0u, 1u);
         s.stageOptions.ledgeGrabBox = shareClampU8(s.stageOptions.ledgeGrabBox, 0u, 3u);

@@ -680,7 +680,7 @@ def check_vs_readonly_hooks(errors):
         "heatmapDraw", "heatmapReset", "grabVizDraw",
         "infoWanted", "infoStep", "infoDraw", "infoReset", "infoApplyPreset",
         "inputViewerDraw", "drawColoredHitboxes", "diCompassDraw", "psaInspectorDraw",
-        "timingMeterDraw",
+        "timingBarDraw",
         "osdTopStartY", "debugOverlay", "recordHudDraw",
         "backendHook", "replayStepPads",
         "recordStorageAlloc", "recordStorageFree", "recordStorageBase", "recordSlotWrite",
@@ -697,9 +697,9 @@ def check_vs_readonly_hooks(errors):
             f"vs-readonly-hooks: kVsReadOnlyHooks.backendHook is '{by_field.get('backendHook')}', "
             f"expected 'onVsReadOnlyBackendHook'"
         )
-    if by_field.get("timingMeterDraw") != "onVsReadOnly3dDraw":
+    if by_field.get("timingBarDraw") != "onVsReadOnly3dDraw":
         errors.append(
-            f"vs-readonly-hooks: kVsReadOnlyHooks.timingMeterDraw is '{by_field.get('timingMeterDraw')}', "
+            f"vs-readonly-hooks: kVsReadOnlyHooks.timingBarDraw is '{by_field.get('timingBarDraw')}', "
             f"expected 'onVsReadOnly3dDraw'"
         )
 

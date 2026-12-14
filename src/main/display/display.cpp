@@ -409,12 +409,12 @@ namespace display {
         bool di = settings().general.diDisplay != 0;
         bool heatmap = d.heatmap != kWhoNone && main::extraLoaded();
         bool grabViz = d.grabVisualizer != kWhoNone && main::extraLoaded();
-        bool timingMeter = main::extraLoaded()
-                           && (settings().osd.timingMeter != main::kTimingMeterOff
+        bool timingBar = main::extraLoaded()
+                           && (settings().osd.timingBar != main::kTimingBarOff
                                || settings().stageOptions.wolfFlashGuide != main::kWolfFlashOff
                                || settings().inputViewerOpts.fighterTechOverlay != 0u
                                || (main::extraDrill(0, NULL) & 8u) != 0u);
-        if (d.hitboxes == kWhoNone && !d.envCollision && !di && !heatmap && !grabViz && !timingMeter)
+        if (d.hitboxes == kWhoNone && !d.envCollision && !di && !heatmap && !grabViz && !timingBar)
         {
             return;
         }
@@ -471,9 +471,9 @@ namespace display {
         {
             main::extraDiDraw(m);
         }
-        if (timingMeter)
+        if (timingBar)
         {
-            main::extraTimingMeterDraw(m);
+            main::extraTimingBarDraw(m);
         }
         debugDrawEnd();
     }

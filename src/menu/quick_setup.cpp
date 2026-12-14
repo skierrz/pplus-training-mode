@@ -101,7 +101,7 @@ namespace quickSetup {
     TM_STATIC_ASSERT(sizeof(kPresets) / sizeof(kPresets[0]) == main::kOsdPresetCount, tm_osd_quick_presets_len);
     TM_STATIC_ASSERT(sizeof(kPositions) / sizeof(kPositions[0]) == osd::kPositionCount, tm_osd_quick_pos_len);
     TM_STATIC_ASSERT(sizeof(kStyles) / sizeof(kStyles[0]) == main::kOsdStyleCount, tm_osd_quick_styles_len);
-    TM_STATIC_ASSERT(sizeof(kTiming) / sizeof(kTiming[0]) == main::kTimingMeterCount, tm_osd_quick_timing_len);
+    TM_STATIC_ASSERT(sizeof(kTiming) / sizeof(kTiming[0]) == main::kTimingBarCount, tm_osd_quick_timing_len);
     TM_STATIC_ASSERT(sizeof(kSparkle) / sizeof(kSparkle[0]) == main::kMovementFxCount, tm_osd_quick_sparkle_len);
 #endif
 
@@ -142,7 +142,7 @@ namespace quickSetup {
         TM_QROW("OSD Position",        kKindChoice, kSrcOsd,     TM_QOFF(position),      0, osd::kPositionCount - 1,        kLblPositions,  kPositions),
         TM_QROW("OSD Style",           kKindChoice, kSrcOsd,     TM_QOFF(bgAlpha),       0, main::kOsdStyleCount - 1,       kLblStyles,     kStyles),
         TM_QROW("Input Viewer",        kKindChoice, kSrcDisplay, TM_DOFF(inputViewer),   0, 3,                              kLblWho,        kWho),
-        TM_QROW("Input Timing Bar",    kKindChoice, kSrcOsd,     TM_QOFF(timingMeter),   0, main::kTimingMeterCount - 1,    kLblTiming,     kTiming),
+        TM_QROW("Input Timing Bar",    kKindChoice, kSrcOsd,     TM_QOFF(timingBar),   0, main::kTimingBarCount - 1,    kLblTiming,     kTiming),
         TM_QROW("Movement FX",         kKindChoice, kSrcOsd,     TM_QOFF(movementFx),   0, main::kMovementFxCount - 1,    kLblSparkle,    kSparkle),
         TM_QROW("All OSDs",            kKindSub,    kSrcNone,    kViewAllOsds,           0, 0,                              kLblNone,       NULL),
         TM_QROW("Reset Data",          kKindSub,    kSrcNone,    kViewResetData,         0, 0,                              kLblNone,       NULL)
@@ -369,7 +369,7 @@ namespace quickSetup {
         out.menuAccent = main::kMenuAccentTeal;
         out.infoBgColor = main::kInfoBgDefault;
         out.infoBgAlpha = main::kInfoAlphaDefault;
-        out.timingMeter = main::kTimingMeterOff;
+        out.timingBar = main::kTimingBarOff;
         out.preset = main::kOsdPresetOff;
         out.movementFx = main::kMovementFxOff;
         out.colorblindMode = main::kColorblindOff;
@@ -913,12 +913,12 @@ namespace quickSetup {
                         if (legacyEnumLayout)
                         {
                             static const u8 kOldTimingToNew[5] = {
-                                main::kTimingMeterOff, main::kTimingMeterOff, main::kTimingMeterLCancel,
-                                main::kTimingMeterWavedash, main::kTimingMeterOff
+                                main::kTimingBarOff, main::kTimingBarOff, main::kTimingBarLCancel,
+                                main::kTimingBarWavedash, main::kTimingBarOff
                             };
-                            if (s_data.osd.timingMeter < 5u)
+                            if (s_data.osd.timingBar < 5u)
                             {
-                                s_data.osd.timingMeter = kOldTimingToNew[s_data.osd.timingMeter];
+                                s_data.osd.timingBar = kOldTimingToNew[s_data.osd.timingBar];
                             }
                             // Keep card read-only from CSS until match startup upgrades all 19 areas atomically.
                             s_olderLayoutOnCard = true;
@@ -948,9 +948,9 @@ namespace quickSetup {
         {
             s_data.osd.bgAlpha = main::kDefaultOsdAlpha;
         }
-        if (s_data.osd.timingMeter >= main::kTimingMeterCount)
+        if (s_data.osd.timingBar >= main::kTimingBarCount)
         {
-            s_data.osd.timingMeter = main::kTimingMeterOff;
+            s_data.osd.timingBar = main::kTimingBarOff;
         }
         s_data.osd.comboCounter = 0;
         clampRows(kMainRows, kMainCount);

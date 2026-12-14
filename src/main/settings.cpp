@@ -121,11 +121,11 @@ namespace main {
                 s.overlay[side].groups[g] = clampU8(s.overlay[side].groups[g], game::kOverlayChoiceCount - 1);
             }
         }
-        // Upgrade legacy timingMeter >= kTimingMeterCount (retired ActOut/Both) -> Off,
+        // Upgrade legacy timingBar >= kTimingBarCount (retired ActOut/Both) -> Off,
         // legacy 0..10 OSD opacity -> 3-choice OSD Style, and deprecated TechInvis All -> Hide CPU.
-        if (s.osd.timingMeter >= kTimingMeterCount)
+        if (s.osd.timingBar >= kTimingBarCount)
         {
-            s.osd.timingMeter = kTimingMeterOff;
+            s.osd.timingBar = kTimingBarOff;
         }
         if (s.osd.bgAlpha > kOsdStyleSolid)
         {
@@ -230,7 +230,7 @@ namespace main {
             TM_CL0(osd.infoBgColor, kInfoBgColorCount - 1),
             TM_CL0(osd.infoBgAlpha, kInfoAlphaCount - 1),
             TM_CL0(osd.menuAccent, kMenuAccentCount - 1),
-            TM_CL0(osd.timingMeter, kTimingMeterCount - 1),
+            TM_CL0(osd.timingBar, kTimingBarCount - 1),
             TM_CL0(osd.movementFx, kMovementFxCount - 1),
             TM_CL0(osdPresets.movementFxStyle, kMovementFxStyleCount - 1),
             TM_CL0(osdPresets.rarOsd, 1),

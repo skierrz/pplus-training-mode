@@ -152,7 +152,7 @@ namespace extra {
             int n = 0;
             if (countOverlayActive(s.overlay[0]) > 0) n++;
             if (countOverlayActive(s.overlay[1]) > 0) n++;
-            if (s.osd.timingMeter != main::kTimingMeterOff) n++;
+            if (s.osd.timingBar != main::kTimingBarOff) n++;
             if (s.osd.movementFx != main::kMovementFxOff) n++;
             if ((s.comboTrainer.enabledMeters & main::kMeterAll) != 0) n++;
             if (s.general.ledgeHud != 0) n++;
