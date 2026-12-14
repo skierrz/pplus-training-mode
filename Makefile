@@ -203,7 +203,7 @@ MENU_SRCS   := $(sort $(call rwildcard,src/menu,*.cpp)) src/main/gfx/draw.cpp sr
 # scMelee, co-located after extra in PokemonResource with AssistFigureResource
 # fallback): General Lab (extra_lab), Curated Scenarios (extra_scen), and
 # Curated Drills/BTT/Item Training (extra_drills).
-EXTRA2_SHARED_CORE_SRCS := src/extra/anti_crutch.cpp src/extra/combo_trainer.cpp src/extra/credits_modal.cpp \
+EXTRA2_SHARED_CORE_SRCS := src/extra/auto_fade.cpp src/extra/combo_trainer.cpp src/extra/credits_modal.cpp \
                            src/extra/fighter_swap.cpp \
                            src/extra/ledge_pocket_draw.cpp \
                            src/extra/menu_summaries.cpp src/extra/movement_fx.cpp \

@@ -271,7 +271,7 @@ namespace main {
             TM_CL0(inputViewerOpts.hitboxArrows, kStudyModeCount - 1),
             TM_CL0(inputViewerOpts.fighterTechOverlay, 1),
             TM_CL0(inputViewerOpts.threatRange, 3),
-            TM_CL0(inputViewerOpts.antiCrutch, kAntiCrutchCount - 1),
+            TM_CL0(inputViewerOpts.autoFade, kAutoFadeCount - 1),
             TM_CL0(inputViewerOpts.threatTrigger, kThreatTrigCount - 1),
             TM_CL0(characterRng.gnwHammer, kGnwHammerCount - 1),
             TM_CL0(characterRng.luigiMisfire, kLuigiMisfireCount - 1),

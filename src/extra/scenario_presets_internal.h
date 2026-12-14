@@ -3,7 +3,7 @@
 #include <stddef.h>
 #include <types.h>
 
-#include "extra/anti_crutch.h"
+#include "extra/auto_fade.h"
 #include "extra/kb_solver_core.h"
 #include "extra/move_framedata.h"
 #include "extra/scenario_presets.h"

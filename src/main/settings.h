@@ -798,10 +798,10 @@ namespace main {
         kViewerModeCount
     };
 
-    enum AntiCrutchMode {
-        kAntiCrutchOff = 0,
-        kAntiCrutchAutoFade,
-        kAntiCrutchCount
+    enum AutoFadeMode {
+        kAutoFadeOff = 0,
+        kAutoFadeOn,
+        kAutoFadeCount
     };
 
     enum ThreatTriggerMode {
@@ -820,7 +820,7 @@ namespace main {
         u8 hitboxArrows;       // StudyDisplayMode (0 Off, 1 Frame Adv, 2 Always) for Hitbox Launch Arrows
         u8 fighterTechOverlay; // 0 Off (default), 1 On (Fighter-Specific Tech visual guides)
         u8 threatRange;        // 0 Off, 1 P1, 2 CPU, 3 Both (2D Threat Range bubbles)
-        u8 antiCrutch;         // AntiCrutchMode (0 Off, 1 Auto-Fade)
+        u8 autoFade;         // AutoFadeMode (0 Off, 1 Auto-Fade)
         u8 threatTrigger;      // ThreatTriggerMode (0 Off .. 4 Ledge Trap)
     };
 
@@ -986,7 +986,7 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts) == 704, tm_settings_input_viewer_opts_at_704);
     TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts.fighterTechOverlay) == 708, tm_settings_fighter_tech_overlay_at_708);
     TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts.threatRange) == 709, tm_settings_threat_range_at_709);
-    TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts.antiCrutch) == 710, tm_settings_anti_crutch_at_710);
+    TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts.autoFade) == 710, tm_settings_auto_fade_at_710);
     TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts.threatTrigger) == 711, tm_settings_threat_trigger_at_711);
     TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts.mode) == 704, tm_settings_input_viewer_mode_at_704);
     TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts.labels) == 705, tm_settings_input_viewer_labels_at_705);

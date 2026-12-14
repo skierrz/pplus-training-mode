@@ -7,7 +7,7 @@
 #include "shared/math_util.h"
 #include "shared/version.h"
 
-// Pure host-testable Project+ 3.2.1b Warm-Up Playlists and Anti-Crutch
+// Pure host-testable Project+ 3.2.1b Warm-Up Playlists and Auto-Fade Aids
 // Withdrawal backend core. Zero Brawl headers, zero GX rendering, zero UI
 // layout/styling, zero heap allocation; compiles cleanly on MWCC 4.2 PowerPC
 // C++03 and 32-bit PC host tests.
@@ -374,78 +374,78 @@ namespace extra {
     }
 
     // -------------------------------------------------------------------------
-    // 2. Anti-Crutch Withdrawal Controller
+    // 2. Auto-Fade Aids Controller
     //    3 tiers: Full Aids -> Reduced Aids -> Blind Flow
     //    Auto step-down at >= 85% over last 10 reps; gentle restore at < 55%
     //    with deadband + per-tier dwell + directional gating to prevent jitter.
     // -------------------------------------------------------------------------
 
-    enum AntiCrutchTier {
-        kCrutchFullAids = 0,
-        kCrutchReducedAids = 1,
-        kCrutchBlindFlow = 2,
-        kCrutchTierCount = 3
+    enum AutoFadeTier {
+        kAutoFadeFullAids = 0,
+        kAutoFadeReducedAids = 1,
+        kAutoFadeBlindFlow = 2,
+        kAutoFadeTierCount = 3
     };
 
-    enum AntiCrutchTransition {
-        kCrutchTransNone = 0,
-        kCrutchTransSteppedDown = 1,
-        kCrutchTransRestored = 2
+    enum AutoFadeTransition {
+        kAutoFadeTransNone = 0,
+        kAutoFadeTransSteppedDown = 1,
+        kAutoFadeTransRestored = 2
     };
 
-    enum AntiCrutchConst {
-        kCrutchWindowSize = 10,
-        kCrutchDefaultStepDownPct = 85,
-        kCrutchDefaultRestorePct = 55,
-        kCrutchDefaultHoldReps = 5,
-        kCrutchMinDeadbandPct = 10
+    enum AutoFadeConst {
+        kAutoFadeWindowSize = 10,
+        kAutoFadeDefaultStepDownPct = 85,
+        kAutoFadeDefaultRestorePct = 55,
+        kAutoFadeDefaultHoldReps = 5,
+        kAutoFadeMinDeadbandPct = 10
     };
 
-    struct AntiCrutchConfig {
+    struct AutoFadeConfig {
         u8 enabled;        // 0 = always Full Aids, 1 = automatic withdrawal
         u8 stepDownPct;    // default 85 (clamped 60..100)
         u8 restorePct;     // default 55 (clamped 0..stepDownPct - 10)
         u8 minRepsPerTier; // default 5 (clamped 1..10)
     };
 
-    struct AntiCrutchFlags {
+    struct AutoFadeFlags {
         bool showOverlay;
         bool showTimingBar;
         bool showOsd;
         bool playCue;
     };
 
-    struct AntiCrutchState {
-        u8 tier; // AntiCrutchTier
-        u8 ring[kCrutchWindowSize];
+    struct AutoFadeState {
+        u8 tier; // AutoFadeTier
+        u8 ring[kAutoFadeWindowSize];
         u8 ringHead;
         u8 ringCount;
         u8 repsInTier;
-        u8 lastTransition; // AntiCrutchTransition
+        u8 lastTransition; // AutoFadeTransition
         u8 pad[2];
         u32 totalReps;
         u32 tierChanges;
     };
 
-    static inline const char* antiCrutchTierName(u8 tier)
+    static inline const char* autoFadeTierName(u8 tier)
     {
-        static const char* const kNames[kCrutchTierCount] = {
+        static const char* const kNames[kAutoFadeTierCount] = {
             "Full Aids",
             "Reduced Aids",
             "Blind Flow"
         };
-        return tier < kCrutchTierCount ? kNames[tier] : kNames[0];
+        return tier < kAutoFadeTierCount ? kNames[tier] : kNames[0];
     }
 
-    static inline void antiCrutchDefaultConfig(AntiCrutchConfig& cfg)
+    static inline void autoFadeDefaultConfig(AutoFadeConfig& cfg)
     {
         cfg.enabled = 1u;
-        cfg.stepDownPct = kCrutchDefaultStepDownPct;
-        cfg.restorePct = kCrutchDefaultRestorePct;
-        cfg.minRepsPerTier = kCrutchDefaultHoldReps;
+        cfg.stepDownPct = kAutoFadeDefaultStepDownPct;
+        cfg.restorePct = kAutoFadeDefaultRestorePct;
+        cfg.minRepsPerTier = kAutoFadeDefaultHoldReps;
     }
 
-    static inline void antiCrutchSanitizeConfig(AntiCrutchConfig& cfg)
+    static inline void autoFadeSanitizeConfig(AutoFadeConfig& cfg)
     {
         cfg.enabled = cfg.enabled != 0u ? 1u : 0u;
         if (cfg.stepDownPct < 60u)
@@ -456,7 +456,7 @@ namespace extra {
         {
             cfg.stepDownPct = 100u;
         }
-        u8 maxRestore = static_cast<u8>(cfg.stepDownPct - kCrutchMinDeadbandPct);
+        u8 maxRestore = static_cast<u8>(cfg.stepDownPct - kAutoFadeMinDeadbandPct);
         if (cfg.restorePct > maxRestore)
         {
             cfg.restorePct = maxRestore;
@@ -465,25 +465,25 @@ namespace extra {
         {
             cfg.minRepsPerTier = 1u;
         }
-        else if (cfg.minRepsPerTier > kCrutchWindowSize)
+        else if (cfg.minRepsPerTier > kAutoFadeWindowSize)
         {
-            cfg.minRepsPerTier = kCrutchWindowSize;
+            cfg.minRepsPerTier = kAutoFadeWindowSize;
         }
     }
 
-    static inline void antiCrutchReset(AntiCrutchState& st)
+    static inline void autoFadeReset(AutoFadeState& st)
     {
         memset(&st, 0, sizeof(st));
-        st.tier = kCrutchFullAids;
+        st.tier = kAutoFadeFullAids;
     }
 
-    static inline u8 antiCrutchRollingPct(const AntiCrutchState& st)
+    static inline u8 autoFadeRollingPct(const AutoFadeState& st)
     {
         if (st.ringCount == 0u)
         {
             return 0u;
         }
-        u8 n = st.ringCount > kCrutchWindowSize ? static_cast<u8>(kCrutchWindowSize) : st.ringCount;
+        u8 n = st.ringCount > kAutoFadeWindowSize ? static_cast<u8>(kAutoFadeWindowSize) : st.ringCount;
         u32 sum = 0u;
         for (u8 i = 0u; i < n; i++)
         {
@@ -492,17 +492,17 @@ namespace extra {
         return static_cast<u8>((sum * 100u) / static_cast<u32>(n));
     }
 
-    static inline AntiCrutchFlags antiCrutchFlagsForTier(u8 tier)
+    static inline AutoFadeFlags autoFadeFlagsForTier(u8 tier)
     {
-        AntiCrutchFlags f;
-        if (tier == kCrutchReducedAids)
+        AutoFadeFlags f;
+        if (tier == kAutoFadeReducedAids)
         {
             f.showOverlay = false;
             f.showTimingBar = false;
             f.showOsd = true;
             f.playCue = true;
         }
-        else if (tier == kCrutchBlindFlow)
+        else if (tier == kAutoFadeBlindFlow)
         {
             f.showOverlay = false;
             f.showTimingBar = false;
@@ -519,30 +519,30 @@ namespace extra {
         return f;
     }
 
-    static inline AntiCrutchFlags antiCrutchFlags(const AntiCrutchState& st, const AntiCrutchConfig& rawCfg)
+    static inline AutoFadeFlags autoFadeFlags(const AutoFadeState& st, const AutoFadeConfig& rawCfg)
     {
         if (rawCfg.enabled == 0u)
         {
-            return antiCrutchFlagsForTier(kCrutchFullAids);
+            return autoFadeFlagsForTier(kAutoFadeFullAids);
         }
-        return antiCrutchFlagsForTier(st.tier);
+        return autoFadeFlagsForTier(st.tier);
     }
 
-    // Records one rep outcome and updates the Anti-Crutch Withdrawal tier.
+    // Records one rep outcome and updates the Auto-Fade Aids tier.
     // Returns true if the tier changed on this rep.
-    static inline bool antiCrutchRecordRep(AntiCrutchState& st, const AntiCrutchConfig& rawCfg, bool passed)
+    static inline bool autoFadeRecordRep(AutoFadeState& st, const AutoFadeConfig& rawCfg, bool passed)
     {
-        AntiCrutchConfig cfg = rawCfg;
-        antiCrutchSanitizeConfig(cfg);
+        AutoFadeConfig cfg = rawCfg;
+        autoFadeSanitizeConfig(cfg);
 
-        st.lastTransition = kCrutchTransNone;
-        if (st.ringHead >= kCrutchWindowSize)
+        st.lastTransition = kAutoFadeTransNone;
+        if (st.ringHead >= kAutoFadeWindowSize)
         {
             st.ringHead = 0u;
         }
         st.ring[st.ringHead] = passed ? 1u : 0u;
-        st.ringHead = static_cast<u8>((st.ringHead + 1u) % kCrutchWindowSize);
-        if (st.ringCount < kCrutchWindowSize)
+        st.ringHead = static_cast<u8>((st.ringHead + 1u) % kAutoFadeWindowSize);
+        if (st.ringCount < kAutoFadeWindowSize)
         {
             st.ringCount++;
         }
@@ -554,33 +554,33 @@ namespace extra {
 
         if (cfg.enabled == 0u)
         {
-            st.tier = kCrutchFullAids;
+            st.tier = kAutoFadeFullAids;
             return false;
         }
 
-        if (st.ringCount < kCrutchWindowSize || st.repsInTier < cfg.minRepsPerTier)
+        if (st.ringCount < kAutoFadeWindowSize || st.repsInTier < cfg.minRepsPerTier)
         {
             return false;
         }
 
-        const u8 ratePct = antiCrutchRollingPct(st);
+        const u8 ratePct = autoFadeRollingPct(st);
 
         // Step down one tier only on a passing rep when rate >= stepDownPct.
-        if (passed && ratePct >= cfg.stepDownPct && st.tier < kCrutchBlindFlow)
+        if (passed && ratePct >= cfg.stepDownPct && st.tier < kAutoFadeBlindFlow)
         {
             st.tier++;
             st.repsInTier = 0u;
-            st.lastTransition = kCrutchTransSteppedDown;
+            st.lastTransition = kAutoFadeTransSteppedDown;
             st.tierChanges++;
             return true;
         }
 
         // Gently restore one tier only on a missed rep when rate < restorePct.
-        if (!passed && ratePct < cfg.restorePct && st.tier > kCrutchFullAids)
+        if (!passed && ratePct < cfg.restorePct && st.tier > kAutoFadeFullAids)
         {
             st.tier--;
             st.repsInTier = 0u;
-            st.lastTransition = kCrutchTransRestored;
+            st.lastTransition = kAutoFadeTransRestored;
             st.tierChanges++;
             return true;
         }

@@ -401,7 +401,7 @@ WORDS = {
     ("drill_hud.cpp", "fcName"): ["Float Cancel", "Hover Cancel", "Dead Man's Float"],
     ("scenario_presets.cpp", "spStr(9 + nextSlot)"): ["Left", "Right", "Top"],
     ("char_drill_spacie_shorten_core.h", "spacieTierName(st.activeTargetTier)"): ["Short", "Mid", "Long", "Full"],
-    ("anti_crutch.cpp", "tierLbl"): ["Full Aids", "Reduced Aids", "Blind Flow"],
+    ("auto_fade.cpp", "tierLbl"): ["Full Aids", "Reduced Aids", "Blind Flow"],
     ("study_tools.cpp", "scopeTxt"): ["Universal P+ Tech", "Character Tech"],
     ("study_tools.cpp", "techEncCategoryName(cur.category)"): ["Movement", "Defense", "Offense", "Recovery", "Items & Ledge"],
     ("study_tools.cpp", "sd.title"): ["Crouch Cancel Counter", "Out of Shield Counter", "Reverse Aerial Rush", "Ledgedash Invuln"],

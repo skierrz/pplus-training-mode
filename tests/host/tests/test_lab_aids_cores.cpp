@@ -1,7 +1,7 @@
 // Pure C++03 host unit tests for General Lab aids and defense backend cores:
 //   1. Techchase Defense FSM + Human-Realistic Chaser AI (techchase_defense_core.h)
 //   2. Threat Range 2D Geometry + Proximity & Ledge-Trap Triggers (threat_range_core.h)
-//   3. Warm-Up Playlists + Anti-Crutch Withdrawal (warmup_playlist_core.h)
+//   3. Warm-Up Playlists + Auto-Fade Aids (warmup_playlist_core.h)
 //   4. < 4 KiB P+ 3.2.1b Tech Encyclopedia (tech_encyclopedia_core.h)
 #include "extra/curated_isolation_core.h"
 #include "extra/tech_encyclopedia_core.h"
@@ -722,99 +722,99 @@ TEST(lab_aids, warmup_playlists_and_smooth_stage_advance)
     CHECK_EQ(0u, st.history[0].completed);
 }
 
-TEST(lab_aids, anti_crutch_withdrawal_tiers_and_hysteresis)
+TEST(lab_aids, auto_fade_tiers_and_hysteresis)
 {
-    AntiCrutchState st;
-    AntiCrutchConfig cfg;
-    antiCrutchReset(st);
-    antiCrutchDefaultConfig(cfg);
+    AutoFadeState st;
+    AutoFadeConfig cfg;
+    autoFadeReset(st);
+    autoFadeDefaultConfig(cfg);
 
     // Verify boolean HUD/audio flags for each tier.
-    AntiCrutchFlags fFull = antiCrutchFlagsForTier(kCrutchFullAids);
+    AutoFadeFlags fFull = autoFadeFlagsForTier(kAutoFadeFullAids);
     CHECK(fFull.showOverlay && fFull.showTimingBar && fFull.showOsd && fFull.playCue);
-    AntiCrutchFlags fRed = antiCrutchFlagsForTier(kCrutchReducedAids);
+    AutoFadeFlags fRed = autoFadeFlagsForTier(kAutoFadeReducedAids);
     CHECK(!fRed.showOverlay && !fRed.showTimingBar && fRed.showOsd && fRed.playCue);
-    AntiCrutchFlags fBlind = antiCrutchFlagsForTier(kCrutchBlindFlow);
+    AutoFadeFlags fBlind = autoFadeFlagsForTier(kAutoFadeBlindFlow);
     CHECK(!fBlind.showOverlay && !fBlind.showTimingBar && !fBlind.showOsd && !fBlind.playCue);
 
     // Disabled config always exposes Full Aids.
     cfg.enabled = 0u;
-    st.tier = kCrutchBlindFlow;
-    AntiCrutchFlags fOff = antiCrutchFlags(st, cfg);
+    st.tier = kAutoFadeBlindFlow;
+    AutoFadeFlags fOff = autoFadeFlags(st, cfg);
     CHECK(fOff.showOverlay && fOff.showTimingBar && fOff.showOsd && fOff.playCue);
 
     // Re-enable and reset.
-    antiCrutchReset(st);
-    antiCrutchDefaultConfig(cfg);
-    CHECK_EQ(kCrutchFullAids, st.tier);
+    autoFadeReset(st);
+    autoFadeDefaultConfig(cfg);
+    CHECK_EQ(kAutoFadeFullAids, st.tier);
 
     // First 9 passes: rolling window not full yet (need 10 reps) -> stays Full Aids.
     for (int i = 0; i < 9; i++)
     {
-        CHECK(!antiCrutchRecordRep(st, cfg, true));
-        CHECK_EQ(kCrutchFullAids, st.tier);
+        CHECK(!autoFadeRecordRep(st, cfg, true));
+        CHECK_EQ(kAutoFadeFullAids, st.tier);
     }
 
     // 10th rep pass -> 100% >= 85% -> steps down Full Aids -> Reduced Aids.
-    CHECK(antiCrutchRecordRep(st, cfg, true));
-    CHECK_EQ(kCrutchReducedAids, st.tier);
-    CHECK_EQ(kCrutchTransSteppedDown, st.lastTransition);
+    CHECK(autoFadeRecordRep(st, cfg, true));
+    CHECK_EQ(kAutoFadeReducedAids, st.tier);
+    CHECK_EQ(kAutoFadeTransSteppedDown, st.lastTransition);
 
     // Next 4 passes stay in Reduced Aids due to minRepsPerTier dwell (5).
     for (int i = 0; i < 4; i++)
     {
-        CHECK(!antiCrutchRecordRep(st, cfg, true));
-        CHECK_EQ(kCrutchReducedAids, st.tier);
+        CHECK(!autoFadeRecordRep(st, cfg, true));
+        CHECK_EQ(kAutoFadeReducedAids, st.tier);
     }
     // 5th pass in Reduced Aids -> steps down Reduced Aids -> Blind Flow!
-    CHECK(antiCrutchRecordRep(st, cfg, true));
-    CHECK_EQ(kCrutchBlindFlow, st.tier);
-    CHECK_EQ(kCrutchTransSteppedDown, st.lastTransition);
+    CHECK(autoFadeRecordRep(st, cfg, true));
+    CHECK_EQ(kAutoFadeBlindFlow, st.tier);
+    CHECK_EQ(kAutoFadeTransSteppedDown, st.lastTransition);
 
     // Deadband hysteresis check: alternating 70-80% in Blind Flow never oscillates!
     for (int i = 0; i < 30; i++)
     {
         bool ok = (i % 4) != 0; // 75% pass rate (inside 55%..85% deadband)
-        CHECK(!antiCrutchRecordRep(st, cfg, ok));
-        CHECK_EQ(kCrutchBlindFlow, st.tier);
+        CHECK(!autoFadeRecordRep(st, cfg, ok));
+        CHECK_EQ(kAutoFadeBlindFlow, st.tier);
     }
 
     // Drop below 55%: 5 consecutive misses in Blind Flow -> gently restores ONE tier to Reduced Aids.
     for (int i = 0; i < 5; i++)
     {
-        bool changed = antiCrutchRecordRep(st, cfg, false);
-        if (st.tier == kCrutchReducedAids)
+        bool changed = autoFadeRecordRep(st, cfg, false);
+        if (st.tier == kAutoFadeReducedAids)
         {
             CHECK(changed);
-            CHECK_EQ(kCrutchTransRestored, st.lastTransition);
+            CHECK_EQ(kAutoFadeTransRestored, st.lastTransition);
             break;
         }
     }
-    CHECK_EQ(kCrutchReducedAids, st.tier);
+    CHECK_EQ(kAutoFadeReducedAids, st.tier);
 
     // Directional gating: hitting 5 passes right after restoring NEVER falsely drops to Full Aids!
     for (int i = 0; i < 5; i++)
     {
-        antiCrutchRecordRep(st, cfg, true);
-        CHECK(st.tier != kCrutchFullAids);
+        autoFadeRecordRep(st, cfg, true);
+        CHECK(st.tier != kAutoFadeFullAids);
     }
 
     // Sustained misses (5+ misses with rate < 55%) gently restores Reduced Aids -> Full Aids.
     bool restoredToFull = false;
     for (int i = 0; i < 10; i++)
     {
-        if (antiCrutchRecordRep(st, cfg, false) && st.tier == kCrutchFullAids)
+        if (autoFadeRecordRep(st, cfg, false) && st.tier == kAutoFadeFullAids)
         {
             restoredToFull = true;
             break;
         }
     }
     CHECK(restoredToFull);
-    CHECK_EQ(kCrutchFullAids, st.tier);
+    CHECK_EQ(kAutoFadeFullAids, st.tier);
 
     // Inverted config thresholds sanitize with >= 10% hysteresis deadband.
-    AntiCrutchConfig badCfg = {1u, 70u, 90u, 0u};
-    antiCrutchSanitizeConfig(badCfg);
+    AutoFadeConfig badCfg = {1u, 70u, 90u, 0u};
+    autoFadeSanitizeConfig(badCfg);
     CHECK_EQ(70u, badCfg.stepDownPct);
     CHECK_EQ(60u, badCfg.restorePct);
     CHECK_EQ(1u, badCfg.minRepsPerTier);
@@ -917,7 +917,7 @@ TEST(lab_aids, edge_cases_and_stack_footprint_bounds)
     CHECK(sizeof(ThreatBubbleSet) <= 256u);
     CHECK(sizeof(ThreatTriggerState) <= 64u);
     CHECK(sizeof(WarmupPlaylistState) <= 256u);
-    CHECK(sizeof(AntiCrutchState) <= 64u);
+    CHECK(sizeof(AutoFadeState) <= 64u);
     CHECK(sizeof(TechEncEntry) <= 32u);
 
     // 1. Techchase Defense: Launch timeout resets cleanly as no-contest (preserves streak),
@@ -1112,7 +1112,7 @@ TEST(lab_aids, edge_cases_and_stack_footprint_bounds)
         CHECK_EQ(0u, out.fired);
     }
 
-    // 3. Warm-Up Custom fallback, pause freeze, and Anti-Crutch 100-rep ring stability.
+    // 3. Warm-Up Custom fallback, pause freeze, and Auto-Fade Aids 100-rep ring stability.
     {
         WarmupPlaylistState wst;
         warmupStartCustom(wst, NULL, 0u);
@@ -1124,17 +1124,17 @@ TEST(lab_aids, edge_cases_and_stack_footprint_bounds)
         warmupStepFrame(wst, true);
         CHECK_EQ(1u, wst.stageElapsedFrames);
 
-        AntiCrutchState ac;
-        AntiCrutchConfig acCfg;
-        antiCrutchReset(ac);
-        antiCrutchDefaultConfig(acCfg);
+        AutoFadeState ac;
+        AutoFadeConfig acCfg;
+        autoFadeReset(ac);
+        autoFadeDefaultConfig(acCfg);
         for (int i = 0; i < 100; i++)
         {
-            antiCrutchRecordRep(ac, acCfg, true);
+            autoFadeRecordRep(ac, acCfg, true);
         }
         CHECK_EQ(100u, ac.totalReps);
-        CHECK_EQ(100u, antiCrutchRollingPct(ac));
-        CHECK_EQ(kCrutchBlindFlow, ac.tier);
+        CHECK_EQ(100u, autoFadeRollingPct(ac));
+        CHECK_EQ(kAutoFadeBlindFlow, ac.tier);
         CHECK_EQ(2u, ac.tierChanges); // Full -> Reduced -> Blind, then steady
     }
 }
@@ -1147,41 +1147,41 @@ TEST(lab_aids, menu_doors_curated_isolation_pb_slot_and_sanitization)
     s = tm::main::settings();
     CHECK_EQ(728u, sizeof(tm::main::Settings));
     CHECK_EQ(0u, s.inputViewerOpts.threatRange);
-    CHECK_EQ(0u, s.inputViewerOpts.antiCrutch);
+    CHECK_EQ(0u, s.inputViewerOpts.autoFade);
     CHECK_EQ(0u, s.inputViewerOpts.threatTrigger);
 
     // Out-of-range lab aids fields clamp cleanly to their max bounds.
     s.inputViewerOpts.threatRange = 99u;
-    s.inputViewerOpts.antiCrutch = 99u;
+    s.inputViewerOpts.autoFade = 99u;
     s.inputViewerOpts.threatTrigger = 99u;
     tm::main::sanitizeSettings(s);
     CHECK_EQ(static_cast<u8>(tm::display::kWhoBoth), s.inputViewerOpts.threatRange);
-    CHECK_EQ(static_cast<u8>(tm::main::kAntiCrutchAutoFade), s.inputViewerOpts.antiCrutch);
+    CHECK_EQ(static_cast<u8>(tm::main::kAutoFadeOn), s.inputViewerOpts.autoFade);
     CHECK_EQ(static_cast<u8>(tm::main::kThreatTrigLedgeTrap), s.inputViewerOpts.threatTrigger);
 
     // Valid lab aids values survive sanitization intact.
     s.inputViewerOpts.threatRange = static_cast<u8>(tm::display::kWhoBoth);
-    s.inputViewerOpts.antiCrutch = static_cast<u8>(tm::main::kAntiCrutchAutoFade);
+    s.inputViewerOpts.autoFade = static_cast<u8>(tm::main::kAutoFadeOn);
     s.inputViewerOpts.threatTrigger = static_cast<u8>(tm::main::kThreatTrigLedgeTrap);
     tm::main::sanitizeSettings(s);
     CHECK_EQ(static_cast<u8>(tm::display::kWhoBoth), s.inputViewerOpts.threatRange);
-    CHECK_EQ(static_cast<u8>(tm::main::kAntiCrutchAutoFade), s.inputViewerOpts.antiCrutch);
+    CHECK_EQ(static_cast<u8>(tm::main::kAutoFadeOn), s.inputViewerOpts.autoFade);
     CHECK_EQ(static_cast<u8>(tm::main::kThreatTrigLedgeTrap), s.inputViewerOpts.threatTrigger);
 
     // 2. Curated isolation: Layer 2 strips Lab-only threatRange/threatTrigger on curated entry,
-    //    while preserving Home Lab's values and carrying Layer 1 antiCrutch across modes.
+    //    while preserving Home Lab's values and carrying Layer 1 autoFade across modes.
     CuratedIsolationState iso;
     memset(&iso, 0, sizeof(iso));
     tm::main::Settings live = s;
     curatedIsolationEnter(iso, live, kCuratedResetLayer2);
     CHECK_EQ(0u, live.inputViewerOpts.threatRange);
     CHECK_EQ(0u, live.inputViewerOpts.threatTrigger);
-    CHECK_EQ(static_cast<u8>(tm::main::kAntiCrutchAutoFade), live.inputViewerOpts.antiCrutch);
+    CHECK_EQ(static_cast<u8>(tm::main::kAutoFadeOn), live.inputViewerOpts.autoFade);
 
-    // Toggling antiCrutch Off inside curated propagates back to Home Lab without wiping threatRange/threatTrigger.
-    live.inputViewerOpts.antiCrutch = static_cast<u8>(tm::main::kAntiCrutchOff);
+    // Toggling autoFade Off inside curated propagates back to Home Lab without wiping threatRange/threatTrigger.
+    live.inputViewerOpts.autoFade = static_cast<u8>(tm::main::kAutoFadeOff);
     curatedIsolationExit(iso, live);
-    CHECK_EQ(static_cast<u8>(tm::main::kAntiCrutchOff), live.inputViewerOpts.antiCrutch);
+    CHECK_EQ(static_cast<u8>(tm::main::kAutoFadeOff), live.inputViewerOpts.autoFade);
     CHECK_EQ(static_cast<u8>(tm::display::kWhoBoth), live.inputViewerOpts.threatRange);
     CHECK_EQ(static_cast<u8>(tm::main::kThreatTrigLedgeTrap), live.inputViewerOpts.threatTrigger);
 

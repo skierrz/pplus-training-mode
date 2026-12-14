@@ -8,7 +8,7 @@
 #include <string.h>
 
 #include "extra/curated_menu.h"
-#include "extra/anti_crutch.h"
+#include "extra/auto_fade.h"
 #include "extra/break_targets.h"
 #include "extra/break_targets_core.h"
 #include "extra/curated_isolation.h"
@@ -1661,40 +1661,40 @@ namespace extra {
                         {
                             if (feed.wdZoneOutcome == kWdZoneHit)
                             {
-                                antiCrutchNotifyRep(true);
-                                if (antiCrutchCurrentFlags().playCue) game::playWavedashZoneHitCue();
+                                autoFadeNotifyRep(true);
+                                if (autoFadeCurrentFlags().playCue) game::playWavedashZoneHitCue();
                             }
                             else if (feed.wdZoneOutcome == kWdZoneShort || feed.wdZoneOutcome == kWdZoneOvershoot
                                      || isMiss)
                             {
-                                antiCrutchNotifyRep(false);
-                                if (antiCrutchCurrentFlags().playCue) game::playDrillMissCue(cs.drillMissSound);
+                                autoFadeNotifyRep(false);
+                                if (autoFadeCurrentFlags().playCue) game::playDrillMissCue(cs.drillMissSound);
                             }
                         }
                         else if (st.lastGrade == kDrillGradePerfect)
                         {
-                            antiCrutchNotifyRep(true);
-                            if (antiCrutchCurrentFlags().playCue) game::playDrillSuccessCue(cs.drillSuccessSound);
+                            autoFadeNotifyRep(true);
+                            if (autoFadeCurrentFlags().playCue) game::playDrillSuccessCue(cs.drillSuccessSound);
                         }
                         else if (isMiss)
                         {
-                            antiCrutchNotifyRep(false);
-                            if (antiCrutchCurrentFlags().playCue) game::playDrillMissCue(cs.drillMissSound);
+                            autoFadeNotifyRep(false);
+                            if (autoFadeCurrentFlags().playCue) game::playDrillMissCue(cs.drillMissSound);
                         }
                         else if (repPass)
                         {
-                            antiCrutchNotifyRep(true);
+                            autoFadeNotifyRep(true);
                         }
                     }
                     else if (repPass)
                     {
-                        antiCrutchNotifyRep(true);
-                        if (antiCrutchCurrentFlags().playCue) game::playDrillSuccessCue(cs.drillSuccessSound);
+                        autoFadeNotifyRep(true);
+                        if (autoFadeCurrentFlags().playCue) game::playDrillSuccessCue(cs.drillSuccessSound);
                     }
                     else if (isMiss)
                     {
-                        antiCrutchNotifyRep(false);
-                        if (antiCrutchCurrentFlags().playCue) game::playDrillMissCue(cs.drillMissSound);
+                        autoFadeNotifyRep(false);
+                        if (autoFadeCurrentFlags().playCue) game::playDrillMissCue(cs.drillMissSound);
                     }
                 }
             }

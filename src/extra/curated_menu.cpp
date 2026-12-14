@@ -1850,7 +1850,7 @@ namespace extra {
                 return off != TM_FIELD(osd.position)
                        && off != TM_FIELD(osd.bgAlpha)
                        && off != TM_FIELD(osd.maxMessages)
-                       && off != TM_FIELD(inputViewerOpts.antiCrutch)
+                       && off != TM_FIELD(inputViewerOpts.autoFade)
                        && !((off == TM_FIELD(osdPresets.flags))
                             && (o.min == main::kOsdFlagMissesOnly || o.min == main::kOsdFlagFadeOverFighters
                                 || o.min == main::kOsdFlagRolling || !solo));

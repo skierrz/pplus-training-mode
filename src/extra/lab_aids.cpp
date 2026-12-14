@@ -9,7 +9,7 @@
 #include <so/work/so_work_manage_module_impl.h>
 #include <string.h>
 
-#include "extra/anti_crutch.h"
+#include "extra/auto_fade.h"
 #include "extra/curated_isolation_core.h"
 #include "extra/hud_draw.h"
 #include "extra/net_alloc.h"
@@ -659,7 +659,7 @@ namespace extra {
             warmupStepFrame(net->warmup, liveFrame);
             if (prevPhase == kWarmupRunning && net->warmup.phase == kWarmupAdvancing)
             {
-                if (antiCrutchCurrentFlags().playCue)
+                if (autoFadeCurrentFlags().playCue)
                 {
                     game::playDrillSuccessCue(s.controls.drillSuccessSound);
                 }
@@ -668,7 +668,7 @@ namespace extra {
             {
                 warmupMechIsolateExit(net->warmupMechIso, main::settings());
                 net->warmupCompleteTimer = kWarmupCompleteHold;
-                if (antiCrutchCurrentFlags().playCue)
+                if (autoFadeCurrentFlags().playCue)
                 {
                     game::playDrillSuccessCue(s.controls.drillSuccessSound);
                 }
@@ -693,7 +693,7 @@ namespace extra {
         {
             return false;
         }
-        return antiCrutchCurrentFlags().showOverlay;
+        return autoFadeCurrentFlags().showOverlay;
     }
 
 #ifdef __MWERKS__
@@ -849,7 +849,7 @@ namespace extra {
         }
         float w = (wide ? 276.0f : 236.0f) * xs;
         bool timingOn = main::settings().osd.timingMeter != main::kTimingMeterOff
-                        && antiCrutchCurrentFlags().showTimingBar;
+                        && autoFadeCurrentFlags().showTimingBar;
         float y0 = timerVis ? (timingOn ? 106.0f : 70.0f) : (timingOn ? 68.0f : 26.0f);
         return ui::layout::box(ui::style::snapPx(320.0f - 0.5f * w), y0, w, 28.0f);
     }
@@ -911,7 +911,7 @@ namespace extra {
         float x0 = ui::style::snapPx(320.0f - 0.5f * w);
         // Sit cleanly below native Match Timer (y ~ 34..64) and below Input Timing Bar when visible.
         bool timingOn = main::settings().osd.timingMeter != main::kTimingMeterOff
-                        && antiCrutchCurrentFlags().showTimingBar;
+                        && autoFadeCurrentFlags().showTimingBar;
         float y0 = timerVis ? (timingOn ? 106.0f : 70.0f) : (timingOn ? 68.0f : 26.0f);
         float alpha = osd::fighterOcclusionAlpha(x0, y0, x0 + w, y0 + h);
 
@@ -1299,10 +1299,10 @@ namespace extra {
         }
         u8 prevPhase = s_net->warmup.phase;
         warmupRecordRep(s_net->warmup, passed);
-        antiCrutchNotifyRep(passed);
+        autoFadeNotifyRep(passed);
         if (prevPhase == kWarmupRunning && s_net->warmup.phase == kWarmupAdvancing)
         {
-            if (antiCrutchCurrentFlags().playCue)
+            if (autoFadeCurrentFlags().playCue)
             {
                 game::playDrillSuccessCue(main::settings().controls.drillSuccessSound);
             }
@@ -1311,7 +1311,7 @@ namespace extra {
         {
             warmupMechIsolateExit(s_net->warmupMechIso, main::settings());
             s_net->warmupCompleteTimer = kWarmupCompleteHold;
-            if (antiCrutchCurrentFlags().playCue)
+            if (autoFadeCurrentFlags().playCue)
             {
                 game::playDrillSuccessCue(main::settings().controls.drillSuccessSound);
             }
