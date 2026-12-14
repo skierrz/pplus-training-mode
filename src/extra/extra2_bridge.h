@@ -58,7 +58,7 @@ namespace extra {
         // Training-only ExtraHooks slots merged into extra's live ExtraHooks table:
         bool (*alterRow)();
         void (*alterEdited)();
-        bool (*characterRng)(int call);
+        bool (*characterLab)(int call);
         void (*comboDraw)(const game::MatchState& match);
         void (*scenarioCall)(int call);
         void (*olimarAction)(u32 action, u32 dpadHeld, u32 dpadPressed);

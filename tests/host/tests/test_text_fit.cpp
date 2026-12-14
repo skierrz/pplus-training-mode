@@ -579,7 +579,7 @@ TEST(text_fit, lab_menu_pages)
     static main::ExtraHooks descHooks;
     main::initExtraHooks(descHooks);
     descHooks.alterRow = textFitYes;
-    descHooks.characterRng = textFitYesCall;
+    descHooks.characterLab = textFitYesCall;
     descHooks.stageOptions = textFitYesCall;
     descHooks.fighterSwapRow = textFitYes;
     descHooks.optionDesc = extra::optionDesc;

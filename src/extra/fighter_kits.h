@@ -8,7 +8,7 @@ class Fighter;
 class soModuleEnumeration;
 
 // Runtime backend for per-fighter sandbox kits and Start Holding Item
-// (lives in EXTRA2_CHAR_LAB_SRCS: extra_lab + extra_scen only).
+// (lives in EXTRA2_CHAR_LAB_SRCS: extra_lab only).
 namespace tm {
 namespace extra {
     void fighterKitsAttach();

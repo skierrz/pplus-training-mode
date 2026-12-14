@@ -85,8 +85,8 @@ namespace main {
         void (*frameData)();
         bool (*advantageMeasured)(const game::Advantage& r);
         bool (*shieldHoldFullMove)(int defenderPlayerNo, int defenderEntryId, const cpu::View& v, bool newHit);
-        // The Character RNG page (extra/character_rng.h): a CharacterRngCall.
-        bool (*characterRng)(int call);
+        // The Character RNG page (extra/character_lab.h): a CharacterLabCall.
+        bool (*characterLab)(int call);
         // The Stage Options page (extra/stage_options.h): a StageOptionsCall.
         bool (*stageOptions)(int call);
         // PPlusAI offstage recovery engine (extra/pplus_recovery.h).
@@ -246,38 +246,38 @@ namespace main {
     };
 
     // What the match module asks of the Character RNG / Fighter Mechanics code.
-    enum CharacterRngCall {
-        kRngApply,     // a game frame has ended, a savestate was loaded, or a row changed
-        kRngAny,       // is any fighter with rows on this page in the match?
-        kRngPeach,     // is a Peach in the match? (the Peach rows' `enabled`)
-        kRngGameWatch, // is a Game & Watch in the match?
-        kRngLuigi,     // is a Luigi in the match?
-        kRngSamus,
-        kRngMewtwo,
-        kRngLucario,
-        kRngWario,
-        kRngDonkeyKong,
-        kRngIvysaur,
-        kRngRob,
-        kRngLucas,
-        kRngSquirtle,
-        kRngSheik,
-        kRngDedede,
-        kRngSnake,
-        kRngGanondorf,
-        kRngIceClimbers,
-        kRngOlimar,
-        kRngBowser,
-        kRngWarioMan,
-        kRngZss,
-        kRngIke,
-        kRngKnuckles,
-        kRngMetaKnight,
-        kRngPit,
-        kRngCharizard,
-        kRngOlimarP1,
-        kRngFloatDjcP1,
-        kRngStartItem
+    enum CharacterLabCall {
+        kCharLabApply,     // a game frame has ended, a savestate was loaded, or a row changed
+        kCharLabAny,       // is any fighter with rows on this page in the match?
+        kCharLabPeach,     // is a Peach in the match? (the Peach rows' `enabled`)
+        kCharLabGameWatch, // is a Game & Watch in the match?
+        kCharLabLuigi,     // is a Luigi in the match?
+        kCharLabSamus,
+        kCharLabMewtwo,
+        kCharLabLucario,
+        kCharLabWario,
+        kCharLabDonkeyKong,
+        kCharLabIvysaur,
+        kCharLabRob,
+        kCharLabLucas,
+        kCharLabSquirtle,
+        kCharLabSheik,
+        kCharLabDedede,
+        kCharLabSnake,
+        kCharLabGanondorf,
+        kCharLabIceClimbers,
+        kCharLabOlimar,
+        kCharLabBowser,
+        kCharLabWarioMan,
+        kCharLabZss,
+        kCharLabIke,
+        kCharLabKnuckles,
+        kCharLabMetaKnight,
+        kCharLabPit,
+        kCharLabCharizard,
+        kCharLabOlimarP1,
+        kCharLabFloatDjcP1,
+        kCharLabStartItem
     };
 
     // What the match module asks of the Stage Options code.
@@ -310,7 +310,7 @@ namespace main {
     // The Character RNG / Fighter Mechanics page. Without the extra module
     // nothing is forced and its rows are grey, as are a character's rows while
     // it is not in the match.
-    void extraCharacterRng();
+    void extraCharacterLab();
     bool extraPeachRows();
     bool extraGameWatchRows();
     bool extraLuigiRows();
@@ -343,7 +343,7 @@ namespace main {
     void extraOlimarAction(u32 action, u32 dpadHeld, u32 dpadPressed);
     const char* extraSubmenuSummary(u8 targetPageId, char* buf, u32 cap);
     // The Main Menu row: any character the page has rows for.
-    bool extraCharacterRngPage();
+    bool extraCharacterLabPage();
     // Stage Options rows on Stage & Cast. Without the extra module, or on a
     // static stage, all Stage Options rows stay disabled.
     void extraStageOptionsTick();

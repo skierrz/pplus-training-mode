@@ -1631,7 +1631,7 @@ namespace lab {
         main::extraAdaptiveReset();
         main::extraScenarioCall(main::kScenarioSavestateLoaded);
         main::extraOlimarAction(main::kOlimarSavestateLoaded, 0u, 0u);
-        main::extraCharacterRng();
+        main::extraCharacterLab();
         main::extraStageOptionsSavestateLoaded();
         game::reapplyFrozen();
         display::savestateLoaded();

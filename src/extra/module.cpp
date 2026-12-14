@@ -669,7 +669,7 @@ namespace extra {
         s_trainHooks = kHooks;
         s_trainHooks.alterRow = bridge->alterRow;
         s_trainHooks.alterEdited = bridge->alterEdited;
-        s_trainHooks.characterRng = bridge->characterRng;
+        s_trainHooks.characterLab = bridge->characterLab;
         s_trainHooks.comboDraw = bridge->comboDraw;
         s_trainHooks.scenarioCall = bridge->scenarioCall;
         s_trainHooks.olimarAction = bridge->olimarAction;

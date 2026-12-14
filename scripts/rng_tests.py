@@ -1,5 +1,5 @@
 """Emulator test of the lab menu's Character RNG page
-(src/extra/character_rng.cpp), run through emu.py; settings come from the
+(src/extra/character_lab.cpp), run through emu.py; settings come from the
 environment the same way.
 
   test-rng REL [--only NAME ...] [--keep-going] [--dump PREFIX]
@@ -77,7 +77,7 @@ the row back on Default and Training left.
 
 Then a third boot: Luigi (P1) against a Luigi CPU, each doing a side
 special away from the other. Project+ decides a misfire from a count in
-Luigi's instance int 91 (src/extra/character_rng.cpp), which his Wait
+Luigi's instance int 91 (src/extra/character_lab.cpp), which his Wait
 draws again every frame: so every side special starts from the same saved
 frame, and the count is written on its third frame (in the start, status
 0x113), 0 to 7 and again (16 side specials by each Luigi). A misfire is
@@ -118,7 +118,7 @@ SMASH_VALUES = ["Default", "Golf Club", "Frying Pan", "Tennis Racket"]
 # are Fighter Swap and Show Inactive; Stage Options rows 2..5 are hidden on FD).
 STAGE_CAST_PEACH_TURNIP = 2
 
-# The game (src/extra/character_rng.cpp says where each was read).
+# The game (src/extra/character_lab.cpp says where each was read).
 RNG_SEED = 0x805A00BC
 ST_WAIT, ST_SMASH_START, ST_SMASH_HOLD, ST_SMASH, ST_PULL = 0x0, 0x2A, 0x2B, 0x2C, 0x115
 MOD_MOTION, MOD_ATTACK, MOD_WORK, MOD_STATUS, MOD_ITEM = 0x8, 0x1C, 0x64, 0x70, 0xA8
@@ -464,7 +464,7 @@ def press(frame, buttons, x=0.0, y=0.0, hold=2):
 # chosen face must show in all three readings: the plugin sets the weights
 # of the turnip script's own draw, so the face is chosen when it is made.
 FROM_FRAME = 1
-# The plugin's log about the draw (src/extra/character_rng.cpp) and the
+# The plugin's log about the draw (src/extra/character_lab.cpp) and the
 # draw's weights in Project+'s file.
 DRAW_LINE = re.compile(r"character rng: turnip face draw at ([0-9a-f]{8})( not found)?")
 DRAW_BACK = re.compile(r"character rng: turnip face draw at ([0-9a-f]{8}) put back")

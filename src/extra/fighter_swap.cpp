@@ -865,7 +865,7 @@ namespace extra {
             {
                 pplusRecoveryReset(slot);
             }
-            characterRngPrepareSwap();
+            characterLabPrepareSwap();
 #endif
 
             // ---- 2. Write gmPlayerInitData / gmSelCharData for every changed player ----

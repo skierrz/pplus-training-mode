@@ -45,7 +45,7 @@ namespace pages {
     {
         // User explicitly edited the 5-bit Pull Pool: retire legacy single-color override.
         main::settings().fighterMechanics.olimarPikmin = main::kPikminDefault;
-        main::extraCharacterRng();
+        main::extraCharacterLab();
     }
 
     static void olimarScratchChanged()
@@ -59,7 +59,7 @@ namespace pages {
             extra::olimarSetStartSlot(fm, i, st->startSlot[i]);
             extra::olimarSetDpadPreset(fm, i, st->dpadPreset[i]);
         }
-        main::extraCharacterRng();
+        main::extraCharacterLab();
     }
 
     static void olimarAllMatChanged()
@@ -73,7 +73,7 @@ namespace pages {
             extra::olimarSetColorMaturityRaw(fm, c, v);
             st->colorMat[c] = v;
         }
-        main::extraCharacterRng();
+        main::extraCharacterLab();
     }
 
     static bool olimarDpadPresets()
@@ -125,7 +125,7 @@ namespace pages {
         TM_OLI_SCR_CHOICE("Start Slot 2", TM_OLI_SCR(startSlot) + 1, kOlimarStartSlot, main::kOlimarStartSlotCount, olimarScratchChanged),
         TM_OLI_SCR_CHOICE("Start Slot 3", TM_OLI_SCR(startSlot) + 2, kOlimarStartSlot, main::kOlimarStartSlotCount, olimarScratchChanged),
         TM_OLI_SCR_CHOICE("Start Slot 4", TM_OLI_SCR(startSlot) + 3, kOlimarStartSlot, main::kOlimarStartSlotCount, olimarScratchChanged),
-        TM_TOGGLE("Shuffle on Reset", fighterKits.olimarShuffleOnReset, 0, main::extraCharacterRng),
+        TM_TOGGLE("Shuffle on Reset", fighterKits.olimarShuffleOnReset, 0, main::extraCharacterLab),
         TM_OLI_PRESET_CHOICE("Preset D-Pad Up", TM_OLI_SCR(dpadPreset) + 0),
         TM_OLI_PRESET_CHOICE("Preset D-Pad Down", TM_OLI_SCR(dpadPreset) + 1),
         TM_OLI_PRESET_CHOICE("Preset D-Pad Left", TM_OLI_SCR(dpadPreset) + 2),

@@ -34,14 +34,14 @@ namespace {
     static u32 s_fakeLastAction = 0;
     static int s_fakeRngApplyCalls = 0;
 
-    static bool fakeCharacterRng(int call)
+    static bool fakeCharacterLab(int call)
     {
-        if (call == main::kRngApply)
+        if (call == main::kCharLabApply)
         {
             s_fakeRngApplyCalls++;
             return true;
         }
-        if (call == main::kRngOlimar || call == main::kRngOlimarP1)
+        if (call == main::kCharLabOlimar || call == main::kCharLabOlimarP1)
         {
             return s_fakeOlimarInMatch;
         }
@@ -58,7 +58,7 @@ namespace {
     {
         main::ExtraHooks h;
         main::initExtraHooks(h);
-        h.characterRng = fakeCharacterRng;
+        h.characterLab = fakeCharacterLab;
         h.olimarAction = fakeOlimarAction;
         return h;
     }

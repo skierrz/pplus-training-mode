@@ -232,7 +232,7 @@ namespace {
         hooks.actIn = fakeActIn;
         hooks.frameData = fakeVoid;
         hooks.advantageMeasured = fakeAdv;
-        hooks.characterRng = fakeRng;
+        hooks.characterLab = fakeRng;
         hooks.drillHook = fakeDrillHook;
         hooks.labMenuStep = lab_uut::detail::stepMenuHook;
         main::setExtraHooks(&hooks);
