@@ -228,6 +228,7 @@ namespace extra {
                     cpuOpts.infiniteShields = cpu::kShieldsOn;
                     cpuOpts.shieldHealth = cpu::kShieldFull;
                     cpuOpts.shieldTiming = cpu::kShieldTimingFullMove;
+                    cpuOpts.autoLCancel = 1;
                     cpuOpts.counterShield = resolveOosCounterShield(cfg.oosAction);
                     cpuOpts.counterGround = kCounterGroundJab;
                     cpuOpts.counterAir = kCounterAirJumpNeutral;

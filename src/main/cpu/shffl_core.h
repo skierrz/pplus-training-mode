@@ -62,6 +62,30 @@ namespace cpu {
         float heightAboveGround;
     };
 
+    // Resolves effective vertical speed for airborne landing prediction when
+    // pos.y - prevPos.y (`vVy`) collapses to 0 during hitlag or on the first
+    // frame out of hitlag. Prefers live kinetic gravity speed and cached
+    // pre-hitlag fall velocity so Auto L-Cancel never misses after shield/hit
+    // hitlag or frame-1 fastfalls.
+    inline float effectiveAutoLCancelVy(float vVy, float airVy, bool hasGravity, float gravSpeedY, int hitlag,
+                                        int prevHitlag)
+    {
+        if (hitlag > 0 || prevHitlag > 0)
+        {
+            float best = hasGravity ? gravSpeedY : vVy;
+            if (airVy < 0.0f && (best >= 0.0f || airVy < best))
+            {
+                best = airVy;
+            }
+            return best;
+        }
+        if (hasGravity && gravSpeedY < vVy)
+        {
+            return gravSpeedY;
+        }
+        return vVy;
+    }
+
     inline bool shouldAutoLCancel(const AutoLCancelInput& in)
     {
         if (!in.enabled || in.status != game::kStatusAttackAirFirst || !in.air)

@@ -3,6 +3,7 @@
 #include <string.h>
 #include <types.h>
 
+#include "main/cpu/actions.h"
 #include "main/display/display.h"
 #include "main/settings.h"
 #include "main/ui/suggested_osds.h"
@@ -78,8 +79,41 @@ namespace extra {
         live.inputViewerOpts.threatRange = 0;
         live.inputViewerOpts.threatTrigger = 0;
         memset(live.info, 0, sizeof(live.info));
+        live.info[main::kSideHuman].size = main::kInfoMedium;
+        live.info[main::kSideCpu].size = main::kInfoMedium;
         memset(&live.overlay[main::kSideCpu], 0, sizeof(live.overlay[main::kSideCpu]));
         memset(&live.stageOptions, 0, sizeof(live.stageOptions));
+    }
+
+    // Resets session-local CPU options and tech-invisibility back to clean
+    // vanilla P+ defaults while preserving OSD bits (`techTrackerOsd`) and
+    // user Custom Mixes (`cpuTables.poolReady`/`poolBits`, seeding defaults
+    // if uninitialized). Clears Home Lab Per-Hit Counter overrides and Custom DI.
+    inline void curatedResetCpuOptions(main::Settings& live)
+    {
+        u8 savedTechOsd = live.cpu.options.techTrackerOsd;
+        memset(&live.cpu, 0, sizeof(live.cpu));
+        live.cpu.options.techTrackerOsd = savedTechOsd;
+        live.cpu.options.shieldHealth = cpu::kShieldFull;
+        live.cpu.options.autoLCancel = 1;
+        for (int i = 0; i < 4; i++)
+        {
+            live.cpu.options.techChance[i] = 25;
+            live.cpu.options.getupChance[i] = 25;
+        }
+        memset(&live.techInvis, 0, sizeof(live.techInvis));
+        live.cpuTables.ready = 0;
+        memset(live.cpuTables.hits, 0, sizeof(live.cpuTables.hits));
+        live.cpuTables.customDiX = 0;
+        live.cpuTables.customDiY = 0;
+        if (live.cpuTables.poolReady == 0)
+        {
+            for (int list = 0; list < cpu::kListCount; list++)
+            {
+                cpu::poolDefaults(list, live.cpuTables.poolBits[list]);
+            }
+            live.cpuTables.poolReady = 1;
+        }
     }
 
     // Clears session-local Character RNG, Fighter Mechanics, and Fighter Kits
@@ -150,16 +184,7 @@ namespace extra {
         }
         if ((allowFlags & kCuratedAllowCpuOptions) == 0u)
         {
-            u8 savedTechOsd = live.cpu.options.techTrackerOsd;
-            memset(&live.cpu, 0, sizeof(live.cpu));
-            live.cpu.options.techTrackerOsd = savedTechOsd;
-            for (int i = 0; i < 4; i++)
-            {
-                live.cpu.options.techChance[i] = 25;
-                live.cpu.options.getupChance[i] = 25;
-            }
-            memset(&live.techInvis, 0, sizeof(live.techInvis));
-            memset(&live.cpuTables, 0, sizeof(live.cpuTables));
+            curatedResetCpuOptions(live);
             live.inputViewerOpts.threatTrigger = 0;
         }
         if ((allowFlags & kCuratedAllowComboTrainer) == 0u)
@@ -170,6 +195,8 @@ namespace extra {
         if ((allowFlags & kCuratedAllowRecording) == 0u)
         {
             memset(&live.recording, 0, sizeof(live.recording));
+            live.recording.hmnSlot = 1;
+            live.recording.cpuSlot = 1;
         }
         if ((allowFlags & kCuratedAllowFighterMech) == 0u)
         {
@@ -253,6 +280,8 @@ namespace extra {
         main::OsdPresetsSettings osdPresets;
         main::DrillOsdSettings drillOsds;
         main::InputViewerSettings inputViewerOpts;
+        u8 cpuPoolReady;
+        u8 cpuPoolBits[cpu::kListCount][8];
     };
 
     inline void curatedIsolationSaveGlobalPrefs(CuratedGlobalPrefs& dst, const main::Settings& src)
@@ -296,6 +325,8 @@ namespace extra {
         dst.inputViewerOpts = src.inputViewerOpts;
         dst.inputViewerOpts.threatRange = homeThreatRange;
         dst.inputViewerOpts.threatTrigger = homeThreatTrigger;
+        dst.cpuPoolReady = src.cpuTables.poolReady;
+        memcpy(dst.cpuPoolBits, src.cpuTables.poolBits, sizeof(dst.cpuPoolBits));
     }
 
     inline void curatedIsolationApplyGlobalPrefs(main::Settings& dst, const CuratedGlobalPrefs& src)
@@ -340,6 +371,11 @@ namespace extra {
         dst.inputViewerOpts = src.inputViewerOpts;
         dst.inputViewerOpts.threatRange = homeThreatRange;
         dst.inputViewerOpts.threatTrigger = homeThreatTrigger;
+        if (src.cpuPoolReady != 0)
+        {
+            dst.cpuTables.poolReady = src.cpuPoolReady;
+            memcpy(dst.cpuTables.poolBits, src.cpuPoolBits, sizeof(src.cpuPoolBits));
+        }
     }
 
     // Projects `out` (initially a copy of `live` inside storage::savedView) back

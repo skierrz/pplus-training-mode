@@ -420,6 +420,7 @@ namespace cpu {
         int prevHitlag, prevHitstun, prevShieldStun, prevStatus;
         bool prevDamageHitlag;
         float prevVy;
+        float airVy;
         bool prevAir;
         // trajectory, smash and automatic smash DI for the current hit
         float tdiX, tdiY, sdiX, sdiY, asdiX, asdiY;

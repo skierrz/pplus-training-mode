@@ -380,17 +380,7 @@ namespace extra {
                     u32 allow = curatedMenuIsolationAllow(cm, true);
                     if (curatedIsolationEnterRuntime(allow) && curatedMenuSanitizesCpuOnInit(cm))
                     {
-                        main::Settings& s = main::settings();
-                        u8 savedTechOsd = s.cpu.options.techTrackerOsd;
-                        memset(&s.cpu, 0, sizeof(s.cpu));
-                        s.cpu.options.techTrackerOsd = savedTechOsd;
-                        for (int i = 0; i < 4; i++)
-                        {
-                            s.cpu.options.techChance[i] = 25;
-                            s.cpu.options.getupChance[i] = 25;
-                        }
-                        memset(&s.techInvis, 0, sizeof(s.techInvis));
-                        memset(&s.cpuTables, 0, sizeof(s.cpuTables));
+                        curatedResetCpuOptions(main::settings());
                     }
                 }
                 savestate::setModeBlocked(curatedMenuBlocksSavestates(cm));
