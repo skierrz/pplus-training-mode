@@ -374,11 +374,14 @@ namespace display {
         {
             applyLayers(m);
         }
-        if (live && !settings().general.moveStaling && s_rt.staleOk)
+        if (m.training && live && !settings().general.moveStaling && s_rt.staleOk)
         {
             clearStaling();
         }
-        applySpeed(live && !menuOpen, settings().general.gameSpeed);
+        if (m.training)
+        {
+            applySpeed(live && !menuOpen, settings().general.gameSpeed);
+        }
         static u8 s_prevDiDisplay = 0;
         u8 diMode = settings().general.diDisplay;
         if (diMode == 0u && s_prevDiDisplay != 0u)

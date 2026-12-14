@@ -22,6 +22,8 @@ namespace game {
     bool replayModalOpen();
     bool replayIsLabCpu(int playerNo);
     int replayTargetPlayer();
+    int replayPrimaryPlayer();
+    bool replayWatchPaused();
     u8 replayViewerControllerType();
     const ReplayTakeoverCore& replayCoreState();
 

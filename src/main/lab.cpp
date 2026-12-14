@@ -1451,7 +1451,8 @@ namespace lab {
             int comboPlayer = game::findFighter(false, hmn) ? hmn.playerNo : 0;
             main::extraMatchHud(1u, game::comboDisplayCount(comboPlayer), NULL);
         }
-        if (!ro && !modal && m.running && hud && cfg.display.hud == main::kMatchHudTimerOnly && !m.paused)
+        if ((!ro || replaySess) && !modal && !replayModal && m.running && hud
+            && cfg.display.hud == main::kMatchHudTimerOnly && !m.paused)
         {
             main::extraMatchHud(4u, 0, NULL);
         }
@@ -1641,7 +1642,7 @@ namespace lab {
         display::savestateLoaded();
     }
 
-    void attach()
+    void attach(bool replaySession)
     {
 #ifdef __MWERKS__
         if (detail::s_net == NULL)
@@ -1673,7 +1674,7 @@ namespace lab {
         gfx::textAttach();
         osd::attach();
         osdSettingsChanged();
-        if (!net.vsReadOnly || game::replaySession())
+        if (!net.vsReadOnly || replaySession || game::replaySession())
         {
             display::attach();
             net.displayAttached = true;

@@ -353,7 +353,8 @@ namespace extra {
             {
                 continue;
             }
-            bool wanted = !(cpuStandby && refs[i].cpu) && grabVizWhoMatches(d.grabVisualizer, refs[i].cpu);
+            bool isCpu = display::cpuPlayer(refs[i]);
+            bool wanted = !(cpuStandby && isCpu) && grabVizWhoMatches(d.grabVisualizer, isCpu);
             collFillFighterSlot(slots[p], refs[i], wanted);
             if (!wanted)
             {

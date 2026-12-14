@@ -1,5 +1,6 @@
 #include "extra/fighter_swap.h"
 
+#include <ft/ft_entry.h>
 #include <gm/gm_global.h>
 
 #include "extra/fighter_swap_core.h"
@@ -56,6 +57,21 @@ namespace extra {
         if (playerNo < 0 || playerNo >= game::kMaxFighters)
         {
             return "Fighter";
+        }
+        game::FighterRef ref;
+        if (game::findFighterByPlayer(playerNo, ref))
+        {
+            int fk = game::fighterKind(ref.entryId, false);
+            switch (fk)
+            {
+                case Fighter_Samus: return fighterNameForKind(0x03);
+                case Fighter_SZeroSuit: return fighterNameForKind(0x04);
+                case Fighter_Zelda: return fighterNameForKind(0x0E);
+                case Fighter_Sheik: return fighterNameForKind(0x0F);
+                case Fighter_GigaBowser: return fighterNameForKind(0x2C);
+                case Fighter_WarioMan: return fighterNameForKind(0x2D);
+                default: break;
+            }
         }
         u8* players = modePlayers();
         return players != NULL ? fighterNameForKind(players[playerNo * kPlayerSize + kPlayerKind]) : "Fighter";

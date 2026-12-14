@@ -15,7 +15,7 @@ struct gfPadStatus;
 // features its settings drive.
 namespace tm {
 namespace lab {
-    void attach();
+    void attach(bool replaySession = false);
     // Puts back anything the lab changed in the game (the stop bit).
     void detach();
 

@@ -492,7 +492,7 @@ namespace extra {
 
     static u32 onBackendHook(u32 op, u32 arg, const void* ptr)
     {
-        if (op >= 6u && op <= 12u)
+        if ((op >= 6u && op <= 12u) || op == 23u || op == 24u)
         {
             return (s_extraReplay != NULL && s_extraReplay->backendOp != NULL)
                        ? s_extraReplay->backendOp(op, arg, ptr)
@@ -532,10 +532,10 @@ namespace extra {
     }
 
     // Read-only VS / passive Replay Watch backend hook: ONLY exposes replay
-    // lifecycle queries (ops 6..12) and rejects all training-only ops.
+    // lifecycle queries (ops 6..12, 23..24) and rejects all training-only ops.
     static u32 onVsReadOnlyBackendHook(u32 op, u32 arg, const void* ptr)
     {
-        if (op >= 6u && op <= 12u)
+        if ((op >= 6u && op <= 12u) || op == 23u || op == 24u)
         {
             return onBackendHook(op, arg, ptr);
         }

@@ -739,14 +739,14 @@ namespace savestate {
             return;
         }
         s_loads++;
-        if (shouldReseedRngOnLoad(slot, direct, settings().recording.savestateRng))
+        if (!s_replaySession && shouldReseedRngOnLoad(slot, direct, settings().recording.savestateRng))
         {
             reseedGameRng();
         }
         cpu::driverLoaded(slot);
         cpu::optionsLoaded(slot);
         lab::savestateLoaded();
-        if (!direct)
+        if (!direct && !s_replaySession)
         {
             addRandomPercent();
         }
@@ -761,7 +761,7 @@ namespace savestate {
                isRec ? "recording state " : "", info.frame, s_loads, ms(info.loadTicks),
                ms(info.checkTicks));
 #endif
-        if (s_feedback != kQuiet)
+        if (s_feedback != kQuiet && !s_replaySession)
         {
             sound(game::kSoundBack);
         }
@@ -1049,7 +1049,8 @@ namespace savestate {
         if (live)
         {
             bool olimarDpad = lab::olimarDpadActive(m);
-            u32 bound = (lab::comboLHeldOnPads(pads) || (main::extraDrill(0, NULL) & 4u) != 0u || olimarDpad)
+            u32 bound = (s_replaySession || lab::comboLHeldOnPads(pads) || (main::extraDrill(0, NULL) & 4u) != 0u
+                         || olimarDpad)
                             ? 0u
                             : boundBits();
             s_effectiveBound = bound;
