@@ -45,6 +45,11 @@ namespace record {
     // recording mode is active without a newer in-generation quick checkpoint.
     DpadLoadRoute dpadLoadAction(int quickSlot);
     void triggerDpadLiteRestore();
+    // Invalidates a quick-slot checkpoint marker (e.g. after SD .tms import/eviction).
+    void invalidateQuickMark(int slot);
+    // Restores the full non-Resetti Assist Trophy switch mask once Brawl's
+    // deterministic initial Assist preload has been picked at match start.
+    void restoreAssistSwitchIfPreloaded();
 
     // ---- menu ----
     bool positionsSaved();

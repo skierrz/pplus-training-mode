@@ -83,7 +83,7 @@ namespace savestate {
     // `feedback`: play the save or load confirmation sound; false stays silent.
     // `allowEvict`: when false (silent freeplay FA anchor), refuse rather than evicting user quick slots.
     void requestRecordingSave(bool feedback = false, bool allowEvict = true);
-    void requestRecordingLoad(bool feedback = false);
+    void requestRecordingLoad(bool feedback = false, bool skipRandom = false);
     bool recordingStateValid();
     void dropRecordingState();
     // True while gfFileIOManager has pending async file requests.

@@ -1,5 +1,9 @@
 #include "main/cpu/driver.h"
 
+#ifdef __MWERKS__
+#include <ft/ft_entry.h>
+#include <ft/ft_entry_manager.h>
+#endif
 #include <string.h>
 
 #include "main/cpu/nana_throw_core.h"
@@ -34,6 +38,7 @@ namespace cpu {
     struct DriverNet {
         Slot slots[kMaxSlots];
         Slot saved[savestate::kSlotCount][kMaxSlots];
+        bool imported[savestate::kSlotCount];
         Claimer claim[2];
         u32 takes;
         u32 releases;
@@ -405,6 +410,20 @@ namespace cpu {
         if (s_net != NULL && which >= 0 && which < savestate::kSlotCount)
         {
             memcpy(s_net->saved[which], s_net->slots, sizeof(s_net->slots));
+            s_net->imported[which] = false;
+        }
+    }
+
+    void driverResetSaved(int which)
+    {
+        if (s_net != NULL && which >= 0 && which < savestate::kSlotCount)
+        {
+            memset(s_net->saved[which], 0, sizeof(s_net->saved[which]));
+            for (int i = 0; i < kMaxSlots; i++)
+            {
+                s_net->saved[which][i].who.entryId = -1;
+            }
+            s_net->imported[which] = true;
         }
     }
 
@@ -413,6 +432,30 @@ namespace cpu {
         if (s_net != NULL && which >= 0 && which < savestate::kSlotCount)
         {
             memcpy(s_net->slots, s_net->saved[which], sizeof(s_net->slots));
+#ifdef __MWERKS__
+            if (s_net->imported[which] && game::isRam(g_ftEntryManager))
+            {
+                game::FighterRef refs[game::kMaxFighters];
+                int n = game::listFighters(refs, game::kMaxFighters);
+                for (int i = 0; i < n; i++)
+                {
+                    if (!refs[i].cpu)
+                    {
+                        continue;
+                    }
+                    ftEntry* e = g_ftEntryManager->getEntity(refs[i].entryId);
+                    if (!game::isRam(e) || e->m_entryId != refs[i].entryId)
+                    {
+                        continue;
+                    }
+                    u8 flag = 0;
+                    if (aiFlag(e->m_slotIndex, flag) && flag == 0)
+                    {
+                        setAiFlag(e->m_slotIndex, 1);
+                    }
+                }
+            }
+#endif
         }
     }
 

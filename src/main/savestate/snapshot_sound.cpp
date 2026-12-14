@@ -115,7 +115,7 @@ namespace savestate {
         for (u8 k = 0; k < slot.sndArcCount; k++)
         {
             const SavedSndArc& a = slot.sndArcs[k];
-            if (a.handle < 0 || resolvedHandles[k] == a.handle)
+            if (a.handle < 0)
             {
                 continue;
             }
@@ -123,7 +123,12 @@ namespace savestate {
             {
                 continue;
             }
-            if (field(a.arcAddr, 0x1Cu) != a.sndGroup || static_cast<s32>(field(a.arcAddr, 0x20u)) != a.handle)
+            if (field(a.arcAddr, 0x1Cu) != a.sndGroup)
+            {
+                continue;
+            }
+            s32 curHandle = static_cast<s32>(field(a.arcAddr, 0x20u));
+            if (curHandle == resolvedHandles[k])
             {
                 continue;
             }

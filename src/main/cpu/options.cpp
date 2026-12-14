@@ -1439,6 +1439,37 @@ namespace cpu {
         memcpy(c.cues, s_aux->cues, sizeof(s_aux->cues));
     }
 
+    void optionsResetSaved(int which)
+    {
+        if (s_brains == NULL || s_saved == NULL || which < 0 || which >= savestate::kSlotCount)
+        {
+            return;
+        }
+        Saved& c = s_saved[which];
+        for (int i = 0; i < kMaxSlots; i++)
+        {
+            c.brains[i].slot = i;
+            c.brains[i].player = -1;
+            c.brains[i].noReaction = false;
+            c.brains[i].revAction = 0;
+            c.brains[i].revDelay = 0;
+            c.brains[i].reset();
+            c.portChanged[i] = false;
+            c.savedPort[i] = s_origPort[i];
+            c.savedType[i] = 0;
+            c.savedHumanFlag[i] = 0;
+        }
+        c.rng = s_rng;
+        c.savedFrame = nextStepFrame();
+        c.moving = false;
+        c.moverPlayer = -1;
+        c.freezeRequest = false;
+        c.freezeGen = 0;
+        c.moveLabel[0] = '\0';
+        c.freezeLabel[0] = '\0';
+        memset(c.cues, 0, sizeof(c.cues));
+    }
+
     static inline void applyControlledPort(int i, s8 savedPort, u8 savedType, u8 savedHuman, int ctrlPort, void* input)
     {
         s_savedPort[i] = savedPort;

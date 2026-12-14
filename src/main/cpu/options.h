@@ -19,6 +19,8 @@ namespace cpu {
     // savestate slot (quick state and recording start), matching the driver.
     void optionsSaved(int which = 0);
     void optionsLoaded(int which = 0);
+    // Resets saved CPU option/tool state for a slot imported from SD (.tms).
+    void optionsResetSaved(int which);
 
     // The trajectory DI stick for the hit the CPU in `slot` is handling.
     bool optionsDi(int slot, float& x, float& y);

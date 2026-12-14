@@ -127,6 +127,7 @@ namespace savestate {
     static int s_recRequest = kNone;
     static bool s_recFeedback = false;
     static bool s_recAllowEvict = true;
+    static bool s_recSkipRandom = false;
     static int s_feedback = kQuiet; // of the save or load running now
     static Listener s_listener = NULL;
     static u32 s_saves = 0;
@@ -746,9 +747,13 @@ namespace savestate {
         cpu::driverLoaded(slot);
         cpu::optionsLoaded(slot);
         lab::savestateLoaded();
-        if (!direct && !s_replaySession)
+        if (!direct && !s_replaySession && !(isRec && s_recSkipRandom))
         {
             addRandomPercent();
+        }
+        if (isRec)
+        {
+            s_recSkipRandom = false;
         }
         traceTop('L');
         const SlotInfo& info = slotInfo(slot);
@@ -1314,6 +1319,10 @@ namespace savestate {
 #endif
     int slotCount()
     {
+        if (!s_known || s_modeBlocked)
+        {
+            return 0;
+        }
         u32 bankCap = holdingBuffers() ? bankCapacityBytes() : probeEligibleBankBytes();
         return computeSlotCount(bankCap, dataBaselineBytes(), maxObservedSlotBytes());
     }
@@ -1349,6 +1358,10 @@ namespace savestate {
 
     TmsResult slotSdOp(int slot, bool load)
     {
+        if (!s_known || s_modeBlocked)
+        {
+            return kTmsErrInvalidArg;
+        }
         if (load)
         {
             int count = slotCount();
@@ -1367,6 +1380,22 @@ namespace savestate {
         args.outMsg = NULL;
         args.notify = true;
         TmsResult r = static_cast<TmsResult>(main::extraTmsOp(load ? 14u : 13u, &args));
+        if (load)
+        {
+            u8 dm = droppedQuickMask();
+            for (int v = 0; v < kMaxQuickSlots; v++)
+            {
+                if ((dm & (1u << v)) != 0u)
+                {
+                    s_slotManual[v] = false;
+                    if (v == kSlotQuick)
+                    {
+                        s_autoHeld = false;
+                    }
+                    record::invalidateQuickMark(v);
+                }
+            }
+        }
         if (load && r == kTmsOk)
         {
             s_slotManual[slot] = true;
@@ -1375,6 +1404,9 @@ namespace savestate {
                 s_autoHeld = false;
             }
             s_selectedSlot = slot;
+            cpu::driverResetSaved(slot);
+            cpu::optionsResetSaved(slot);
+            record::invalidateQuickMark(slot);
         }
         return r;
     }
@@ -1406,10 +1438,11 @@ namespace savestate {
         s_recAllowEvict = allowEvict;
     }
 
-    void requestRecordingLoad(bool feedback)
+    void requestRecordingLoad(bool feedback, bool skipRandom)
     {
         s_recRequest = kLoad;
         s_recFeedback = feedback;
+        s_recSkipRandom = skipRandom;
     }
 
     bool recordingStateValid()

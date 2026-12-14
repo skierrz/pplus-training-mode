@@ -70,6 +70,9 @@ namespace cpu {
     // those the load restored in aiMgr.
     void driverSaved(int which = 0);
     void driverLoaded(int which = 0);
+    // Clears saved driver metadata for a slot imported from SD (.tms) so stale
+    // silence/claim state from an earlier RAM save is never resurrected.
+    void driverResetSaved(int which);
 
     // Pure host-testable helper: drops a human fighter off the angel platform
     // (kStatusRebirth = 0xBE) when stick and non-tap-jump buttons are neutral.
