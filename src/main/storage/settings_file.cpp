@@ -56,7 +56,9 @@ namespace storage {
         // cpu: percent, lockPercent, options.control
         TM_SESSION_SPAN(cpu.percent, cpu.options.behavior),
         TM_SESSION(cpu.options.intangible),
+        TM_SESSION(cpu.options.controlledBy),
         TM_SESSION(comboTrainer.enabled),
+        TM_SESSION(comboTrainer.recoveryTrainer),
         // Recording: randomPercent[2] and all live modes/slots/chances up to Respawn Auto-Drop
         // (Respawn Auto-Drop and Savestate RNG persist to SD).
         TM_SESSION_SPAN(recording.randomPercent, recording.respawnAutoDrop),
@@ -71,7 +73,7 @@ namespace storage {
 #undef TM_SESSION_SPAN
 #undef TM_SESSION
     enum { kSessionCount = sizeof(kSessionOnly) / sizeof(kSessionOnly[0]) };
-    TM_STATIC_ASSERT(kSessionCount == 17, tm_v1_session_count_match);
+    TM_STATIC_ASSERT(kSessionCount == 19, tm_v1_session_count_match);
 
     // Single 32-byte aligned file buffer used for builds, writes, and holding
     // the newest loaded file, with 256-byte tail for v1 session preservation
@@ -137,14 +139,15 @@ namespace storage {
             + (offsetof(Settings, display.inputViewer) - offsetof(Settings, display.debugOverlay))
             + sizeof(((Settings*)0)->display.psaInspector) + sizeof(((Settings*)0)->info)
             + (offsetof(Settings, cpu.options.behavior) - offsetof(Settings, cpu.percent))
-            + sizeof(((Settings*)0)->cpu.options.intangible) + sizeof(((Settings*)0)->comboTrainer.enabled)
+            + sizeof(((Settings*)0)->cpu.options.intangible) + sizeof(((Settings*)0)->cpu.options.controlledBy)
+            + sizeof(((Settings*)0)->comboTrainer.enabled) + sizeof(((Settings*)0)->comboTrainer.recoveryTrainer)
             + (offsetof(Settings, recording.respawnAutoDrop) - offsetof(Settings, recording.randomPercent))
             + sizeof(((Settings*)0)->techInvis) + sizeof(((Settings*)0)->characterRng)
             + sizeof(((Settings*)0)->stageOptions) + sizeof(((Settings*)0)->fighterMechanics)
             + sizeof(((Settings*)0)->inputViewerOpts.threatRange)
             + sizeof(((Settings*)0)->inputViewerOpts.threatTrigger) + sizeof(((Settings*)0)->fighterKits)
     };
-    TM_STATIC_ASSERT(kV1SessionBytes == 174, tm_v1_session_bytes_exact);
+    TM_STATIC_ASSERT(kV1SessionBytes == 176, tm_v1_session_bytes_exact);
     TM_STATIC_ASSERT(static_cast<u32>(kV1SessionBytes) <= static_cast<u32>(kV1SessionCap), tm_v1_session_buf_fits);
 
 #ifdef __MWERKS__

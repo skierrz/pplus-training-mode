@@ -440,6 +440,7 @@ namespace extra {
 
     static void onSavedView(main::Settings& out)
     {
+        storage::recordingSavedView(out);
         if (s_extra2 != NULL && s_extra2->onSavedView != NULL)
         {
             s_extra2->onSavedView(out);

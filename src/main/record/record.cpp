@@ -397,9 +397,12 @@ namespace record {
         s_recArmed = armed;
         for (int side = 0; side < kSides; side++)
         {
-            s_side[side].pendingClear = armed && mode(side) == kModeRecord;
+            s_side[side].pendingClear = (mode(side) == kModeRecord);
         }
     }
+
+    static u8 s_sideOopMask = 0u;
+    static bool sideView(int side, cpu::View& v);
 
     // Back to frame 0 of the run (a new run, or a rewind's replay).
     void rec_detail::restartSides()
@@ -417,6 +420,7 @@ namespace record {
         s_restoreTimer = 0;
         s_stepRan = false;
         s_sidesRan = 0;
+        s_sideOopMask = 0u;
         s_detached = false;
     }
 
@@ -817,11 +821,27 @@ namespace record {
         return -1;
     }
 
+    static void applyRewindTakeover(u32 nf)
+    {
+        for (int side = 0; side < kSides; side++)
+        {
+            if (s_takeAt[side] != kNoTake && nf >= s_takeAt[side] && !s_side[side].cancelled)
+            {
+                cancel(side, true, "taken over");
+            }
+        }
+    }
+
     static void flushStep()
     {
         s_stepRan = false;
         s_sidesRan = 0;
         afterStep();
+        s_sideOopMask = 0u;
+        if (s_rewind == kRewindReplay)
+        {
+            applyRewindTakeover(s_t);
+        }
     }
 
     static void onFighterInput(const iface::FighterInput* call)
@@ -862,12 +882,16 @@ namespace record {
         int m = kModeOff;
         if (side >= 0)
         {
+            if (s_sidesRan == 0)
+            {
+                s_sideOopMask = 0u;
+            }
             s_sidesRan |= static_cast<u8>(1 << side);
             m = decide(side);
             SideState& s = s_side[side];
             if (s.want && cpu::sourceOf(who.slot) != &s_source[side])
             {
-                cpu::take(who, &s_source[side], side == kCpu ? (cpu::kSilenceAi | cpu::kWithNana) : 0);
+                cpu::take(who, &s_source[side], side == kCpu ? cpu::kSilenceAi : 0);
             }
         }
         if (s_innerInput != NULL)
@@ -909,7 +933,13 @@ namespace record {
             }
             s_logged[side] = s_t + 1;
         }
-        if (m == kModeRecord || (m == kModeReRecord && s.cancelled))
+        cpu::View sv;
+        bool sideOutOfPlay = sideView(side, sv) && game::outOfPlay(sv.status, false);
+        if (sideOutOfPlay)
+        {
+            s_sideOopMask |= static_cast<u8>(1u << side);
+        }
+        if ((m == kModeRecord || (m == kModeReRecord && s.cancelled)) && !sideOutOfPlay)
         {
             int sl = slotSetting(side);
             Slot* slot = sl > 0 ? slotAt(side, sl - 1) : NULL;
@@ -1066,7 +1096,11 @@ namespace record {
         const int cm = mode(kCpu);
         bool anyPlaying = hasActivePlayback(playingMode(hm), s_side[kHmn].cancelled, playingMode(cm),
                                             s_side[kCpu].cancelled);
-        if (!shouldHoldRecordingClock(s_recArmed, anyPlaying) && s_t < 0x7FFFFFFF)
+        bool recPausedOop = !anyPlaying
+                            && ((hm == kModeRecord && (s_sideOopMask & 1u) != 0u && cm != kModeRecord)
+                                || (cm == kModeRecord && (s_sideOopMask & 2u) != 0u && hm != kModeRecord)
+                                || (hm == kModeRecord && cm == kModeRecord && (s_sideOopMask & 3u) == 3u));
+        if (!shouldHoldRecordingClock(s_recArmed, anyPlaying) && !recPausedOop && s_t < 0x7FFFFFFF)
         {
             s_t++;
         }
@@ -1108,6 +1142,13 @@ namespace record {
         {
             s_t = 0;
             s_looped = true;
+            for (int side = 0; side < kSides; side++)
+            {
+                s_side[side].cancelled = false;
+                s_side[side].takenOver = false;
+                s_side[side].counter = false;
+                s_takeAt[side] = kNoTake;
+            }
             resolveSlots(true);
 #if TM_TEST_TELEMETRY
             s_test.loops++;
@@ -1489,8 +1530,12 @@ namespace record {
             }
             else if (s_restorePending)
             {
-                // Lite from now on: restored here, between two steps.
-                s_exact = false;
+                // Keep s_exact across transient resource refusals (e.g., an active
+                // transformation/assist load); downgrade permanently only on real failure.
+                if (why == NULL || !game::sameString(why, savestate::resultText(savestate::kErrResources)))
+                {
+                    s_exact = false;
+                }
                 TM_LOG("record: savestate refused (%s): lite restore\n", why);
                 message("Restored without the savestate.");
                 applyRestore();
@@ -1642,7 +1687,7 @@ namespace record {
         }
         else if (s_rewind == kRewindReplay)
         {
-            taken = s_takeAt[kHmn] == nf ? kHmn : (s_takeAt[kCpu] == nf ? kCpu : -1);
+            applyRewindTakeover(nf);
         }
         if (taken >= 0 && !s_side[taken].cancelled)
         {

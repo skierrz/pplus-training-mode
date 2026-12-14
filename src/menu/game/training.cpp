@@ -1,5 +1,7 @@
 #include "menu/game/training.h"
 
+#include "menu/game/training_validate.h"
+
 #include <gf/gf_pad_system.h>
 #include <gf/gf_scene.h>
 #include <gm/gm_global.h>
@@ -215,6 +217,14 @@ namespace training {
 
     const char* startMatch(const MatchSetup& setup, int port, const Looks* looks)
     {
+        const char* invalid = validateMatchSetup(
+            setup.p1Kind, setup.p1Icon, setup.cpuKind, setup.cpuIcon, setup.stage, looks != NULL,
+            looks != NULL ? looks->p1ColorFile : 0u, looks != NULL ? looks->p1Color : 0u,
+            looks != NULL ? looks->cpuColorFile : 0u, looks != NULL ? looks->cpuColor : 0u);
+        if (invalid != NULL)
+        {
+            return invalid;
+        }
         const char* why = checkStartPath();
         if (why != NULL)
         {

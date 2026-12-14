@@ -2,6 +2,7 @@
 
 #include <ft/fighter.h>
 #include <so/controller/so_controller_module_impl.h>
+#include <so/effect/so_effect_module_impl.h>
 #include <so/ground/so_ground_module_impl.h>
 #include <so/ground/so_ground_shape_impl.h>
 #include <so/kinetic/so_kinetic_module_impl.h>
@@ -10,6 +11,7 @@
 #include <so/so_module_accesser.h>
 #include <so/status/so_status_module_impl.h>
 #include <so/stop/so_stop_module_impl.h>
+#include <so/work/so_work_manage_module_impl.h>
 #include <string.h>
 
 #include "main/cpu/view.h"
@@ -120,6 +122,21 @@ namespace record {
             || !game::isRam(m->m_groundModule))
         {
             return false;
+        }
+        int curStatus = m->m_statusModule->getStatusKind();
+        if (curStatus == game::kStatusDead || curStatus == game::kStatusStandby)
+        {
+            return false;
+        }
+        if (curStatus == game::kStatusRebirth && game::isRam(m->m_effectModule))
+        {
+            enum { kRaRebirthEffect = 0x20000003 };
+            int handle = m->m_workManageModule->getInt(kRaRebirthEffect);
+            if (handle != 0)
+            {
+                m->m_effectModule->kill(handle, true, true);
+                m->m_workManageModule->setInt(0, kRaRebirthEffect);
+            }
         }
         Vec3f pos(mirror ? -s.x : s.x, s.y, s.z);
         float lr = mirror ? -s.lr : s.lr;
@@ -318,6 +335,8 @@ namespace record {
             out[i].damage = s.damage;
             out[i].shield = s.shield;
             out[i].haveShield = s.haveShield;
+            out[i].air = s.air;
+            out[i].jumpsUsed = s.jumpsUsed;
         }
         who = s_lite.players();
         return true;
@@ -347,8 +366,9 @@ namespace record {
             next[i].damage = in[i].damage;
             next[i].shield = in[i].shield;
             next[i].haveShield = in[i].haveShield;
-            next[i].air = false;
-            next[i].jumpsUsed = 0;
+            next[i].air = in[i].air;
+            s8 j = in[i].jumpsUsed;
+            next[i].jumpsUsed = j < 0 ? 0 : (j > 15 ? 15 : j);
         }
         memcpy(s_lite.side, next, sizeof(s_lite.side));
         s_lite.extraCount = 0;

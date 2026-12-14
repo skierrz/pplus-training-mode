@@ -85,6 +85,7 @@ NOT_DRAWN_FILES = [
     (r"shared/game/build_profile\.cpp$", "build kind names for the log"),
     (r"main/storage/format\.h$", "file names"),
     (r"menu/game/training\.cpp$", "reasons for the log; browser.cpp shows them, see browser"),
+    (r"menu/game/training_validate\.h$", "reasons for the log; browser.cpp shows them, see browser"),
     (r"menu/game/select\.cpp$", "patch names and reasons for the log"),
     (r"extra/frame_data\.cpp$", None),
     (r"extra/move_framedata\.cpp$", "AnimCmd subaction name prefix matching"),
@@ -1065,7 +1066,8 @@ def browser(c, src):
                     words = file_results(c.sources)
                 elif detail in ("why", "problem"):
                     words = returned("menu/game/training.cpp", "startMatch")(c.sources) + returned(
-                        "menu/game/training.cpp", "checkStartPath")(c.sources)
+                        "menu/game/training.cpp", "checkStartPath")(c.sources) + returned(
+                        "menu/game/training_validate.h", "validateMatchSetup")(c.sources)
                 else:
                     words = [RECORDING_FILE]
                 texts = [lit.text.replace("%s", w) for w in words]
