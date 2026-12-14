@@ -3,7 +3,7 @@
 #include <limits.h>
 #include <string.h>
 
-#include "extra/challenge_snake_recovery_core.h"
+#include "extra/char_drill_snake_recovery_core.h"
 #include "extra/psa_inspector_core.h"
 #include "extra/timing_meter_core.h"
 #include "host/fixtures.h"
@@ -17,9 +17,9 @@ using host::prop::makeInf;
 using host::prop::makeNaN;
 
 namespace {
-    ChallengeFrame makeChFrame(s32 f, int ft, s16 st)
+    TechFrame makeChFrame(s32 f, int ft, s16 st)
     {
-        ChallengeFrame in;
+        TechFrame in;
         memset(&in, 0, sizeof(in));
         in.valid = 1;
         in.frame = f;
@@ -76,7 +76,7 @@ TEST(fuzzer_edge_cases, snake_clamp_stacks_overflow_inf_and_nan)
     SnakeRecoveryState st;
     snakeRecoveryResetAll(st);
 
-    ChallengeFrame in = makeChFrame(10, kSnkFtSnake, kSnkStCypherHang);
+    TechFrame in = makeChFrame(10, kSnkFtSnake, kSnkStCypherHang);
     in.airborne = 1;
     in.cypherStacks = 1e20f;
     snakeRecoveryStep(st, fd, in);

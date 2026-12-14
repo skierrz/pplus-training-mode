@@ -5,8 +5,8 @@
 #include <string.h>
 
 #include "extra/action_log_core.h"
-#include "extra/challenge_reaction_techchase_core.h"
-#include "extra/challenge_snake_recovery_core.h"
+#include "extra/reaction_techchase_core.h"
+#include "extra/char_drill_snake_recovery_core.h"
 #include "extra/drill_float_djc_core.h"
 #include "extra/drill_hud_core.h"
 #include "extra/drill_ledge_core.h"

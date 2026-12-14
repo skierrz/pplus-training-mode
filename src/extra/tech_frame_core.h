@@ -6,22 +6,22 @@
 #include "shared/math_util.h"
 
 // Shared per-fighter frame snapshot and compact helpers passed into all five
-// Stage 4C pure challenge cores (zero Brawl headers; compiles on MWCC 4.2 and
+// pure drill and character-training cores (zero Brawl headers; compiles on MWCC 4.2 and
 // PC host).
 namespace tm {
 namespace extra {
     enum {
-        kChallengeMaxEvents = 8,
-        kChallengeNoFrame = -1
+        kTechMaxEvents = 8,
+        kTechNoFrame = -1
     };
 
-    struct ChallengeEvent {
+    struct TechEvent {
         s16 status;
         s16 prev;
         s16 motionKind;
     };
 
-    struct ChallengeFrame {
+    struct TechFrame {
         s32 frame;
         int ftKind;
         s32 entryId;
@@ -45,16 +45,16 @@ namespace extra {
         float lr;
         float damage;
         float cypherStacks;
-        ChallengeEvent events[kChallengeMaxEvents];
+        TechEvent events[kTechMaxEvents];
     };
 
-    inline bool chInRange(s16 v, s16 lo, s16 hi)
+    inline bool techInRange(s16 v, s16 lo, s16 hi)
     {
         return static_cast<u32>(static_cast<s32>(v) - static_cast<s32>(lo))
                <= static_cast<u32>(static_cast<s32>(hi) - static_cast<s32>(lo));
     }
 
-    inline void chBumpStreak(u16& streak, u16& best)
+    inline void techBumpStreak(u16& streak, u16& best)
     {
         drillBumpStreak(streak, best);
     }

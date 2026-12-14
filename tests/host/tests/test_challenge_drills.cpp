@@ -1,6 +1,6 @@
 // Snake C4 recovery, reaction/techchase core, and Break the Targets! tests.
-#include "extra/challenge_reaction_techchase_core.h"
-#include "extra/challenge_snake_recovery_core.h"
+#include "extra/reaction_techchase_core.h"
+#include "extra/char_drill_snake_recovery_core.h"
 #include "extra/break_targets_core.h"
 #include "host/fixtures.h"
 #include "host/test.h"
@@ -18,9 +18,9 @@ namespace {
     enum { kFoxFt = 0x06 };
 
 
-    ChallengeFrame makeFrame(s32 f, int ft, s16 st, u32 groups = 0, s16 mk = -1)
+    TechFrame makeFrame(s32 f, int ft, s16 st, u32 groups = 0, s16 mk = -1)
     {
-        ChallengeFrame in;
+        TechFrame in;
         memset(&in, 0, sizeof(in));
         in.valid = 1;
         in.frame = f;
@@ -32,7 +32,7 @@ namespace {
         return in;
     }
 
-    void addEv(ChallengeFrame& in, s16 prev, s16 st, s16 mk = -1)
+    void addEv(TechFrame& in, s16 prev, s16 st, s16 mk = -1)
     {
         in.events[in.eventCount].prev = prev;
         in.events[in.eventCount].status = st;
@@ -47,7 +47,7 @@ TEST(stage4c, reaction_lab_cues_exact_median_mean_and_ring_wrap)
     ReactionTechchaseState st;
     reactionTechchaseResetAll(st, ring, kReactionRingCap);
 
-    ChallengeFrame frames[2];
+    TechFrame frames[2];
     frames[0] = makeFrame(10, kFoxFt, 0x00);
     frames[0].entryId = 0;
     frames[0].actionable = 1;
@@ -111,7 +111,7 @@ TEST(stage4c, universal_techchase_escape_perfect_delayed_and_caught)
     ReactionTechchaseState st;
     reactionTechchaseResetAll(st, ring, kReactionRingCap);
 
-    ChallengeFrame f;
+    TechFrame f;
 
     // 1. Throw -> Passive_Fb -> 0f frame-perfect Spotdodge escape.
     f = makeFrame(10, kFoxFt, tm::game::kStatusCaptureThrown);
@@ -174,7 +174,7 @@ TEST(stage4c, snake_infinite_recovery_c4_and_grenade_loops)
     SnakeRecoveryState st;
     snakeRecoveryResetAll(st);
 
-    ChallengeFrame in = makeFrame(10, kSnkFtSnake, kSnkStCypherStart);
+    TechFrame in = makeFrame(10, kSnkFtSnake, kSnkStCypherStart);
     in.airborne = 1;
     in.cypherLockout = 1;
     in.cypherStacks = 1.0f;
@@ -298,7 +298,7 @@ TEST(stage4c, regressions_reaction_lab_and_techchase_accuracy)
     // ov.motionKind = 0xC0 (Passive_Stand_B), facing right with positive launch
     // vx -> must use 0xC0 (rolling LEFT) AND same-frame dash on P1 must NOT
     // push a bogus 1f sample.
-    ChallengeFrame frames[2];
+    TechFrame frames[2];
     frames[0] = makeFrame(10, kFoxFt, tm::game::kStatusDash);
     frames[0].entryId = 0;
     frames[0].actionable = 1;
@@ -405,7 +405,7 @@ TEST(stage4c, regressions_snake_recovery_armor_and_laser)
     SnakeRecoveryState snk;
     snakeRecoveryResetAll(snk);
     {
-        ChallengeFrame in = makeFrame(10, kSnkFtSnake, kSnkStCypherHang);
+        TechFrame in = makeFrame(10, kSnkFtSnake, kSnkStCypherHang);
         in.airborne = 1;
         in.cypherLockout = 1;
         in.cypherStacks = 1.0f;

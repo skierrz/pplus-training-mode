@@ -26,7 +26,7 @@ namespace drills {
         kDrillRar = 6,
         kDrillDacus = 7,
         kDrillBReverse = 8,
-        // Stage 4C P+ Challenges (6) & Character Trainers (1)
+        // Additional drill and scenario best-slot IDs (stable SD layout)
         kDrillCancelSprint = 9,
         kDrillFlowCourse = 10,
         kDrillReactionLab = 11,

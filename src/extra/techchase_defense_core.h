@@ -4,7 +4,7 @@
 #include <string.h>
 #include <types.h>
 
-#include "extra/challenge_reaction_techchase_core.h"
+#include "extra/reaction_techchase_core.h"
 #include "extra/drill_common_core.h"
 #include "shared/game/status_ids.h"
 #include "shared/math_util.h"
@@ -14,7 +14,7 @@
 // Zero Brawl headers, zero GX rendering, zero heap allocation; compiles
 // cleanly on both MWCC 4.2 PowerPC C++03 and 32-bit PC host tests.
 //
-// Compatible with `challenge_reaction_techchase_core.h` status classifiers
+// Compatible with `reaction_techchase_core.h` status classifiers
 // (`tcClassifyEscapeTool`, `tcIsVulnerableStatus`, `tcIsReCatchStatus`).
 namespace tm {
 namespace extra {
@@ -142,7 +142,7 @@ namespace extra {
         float floorRight;
         u8 hmnEventCount;
         u8 pad[3];
-        ChallengeEvent hmnEvents[kChallengeMaxEvents];
+        TechEvent hmnEvents[kTechMaxEvents];
     };
 
     struct TechchaseDefChaserCmd {
@@ -318,7 +318,7 @@ namespace extra {
 
     static inline bool tcdIsReGrabStatus(s16 s)
     {
-        return chInRange(s, game::kStatusCapturePulled, game::kStatusCaptureThrown);
+        return techInRange(s, game::kStatusCapturePulled, game::kStatusCaptureThrown);
     }
 
     static inline void tcdClearRepTransient(TechchaseDefState& st)
@@ -329,8 +329,8 @@ namespace extra {
         st.waitPunishTimer = 0u;
         st.sawPostLaunchTechOrAct = 0u;
         st.p1ActionableSeen = 0u;
-        st.firstActionableFrame = kChallengeNoFrame;
-        st.optionSeenFrame = kChallengeNoFrame;
+        st.firstActionableFrame = kTechNoFrame;
+        st.optionSeenFrame = kTechNoFrame;
         st.targetX = 0.0f;
     }
 
@@ -362,8 +362,8 @@ namespace extra {
         memset(&st, 0, sizeof(st));
         st.phase = kTcdIdle;
         st.reactionDelay = kTcdReactionDefault;
-        st.firstActionableFrame = kChallengeNoFrame;
-        st.optionSeenFrame = kChallengeNoFrame;
+        st.firstActionableFrame = kTechNoFrame;
+        st.optionSeenFrame = kTechNoFrame;
         st.rng = seed != 0u ? seed : 0x5EED1234u;
         tcdRefreshPanelDefault(st);
     }
@@ -614,7 +614,7 @@ namespace extra {
     static inline bool tcdIsLaunchOrVulnerable(s16 s)
     {
         return tcIsVulnerableStatus(s)
-               || chInRange(s, game::kStatusDamageFly, game::kStatusDamageFlyRoll);
+               || techInRange(s, game::kStatusDamageFly, game::kStatusDamageFlyRoll);
     }
 
     static inline void techchaseDefStep(TechchaseDefState& st, const TechchaseDefConfig& rawCfg,
@@ -678,9 +678,9 @@ namespace extra {
                 break;
             }
             bool enteredVuln = tcdIsLaunchOrVulnerable(in.hmnStatus);
-            const int evN = in.hmnEventCount < kChallengeMaxEvents
+            const int evN = in.hmnEventCount < kTechMaxEvents
                                 ? static_cast<int>(in.hmnEventCount)
-                                : kChallengeMaxEvents;
+                                : kTechMaxEvents;
             for (int i = 0; i < evN && !enteredVuln; i++)
             {
                 if (tcdIsLaunchOrVulnerable(in.hmnEvents[i].status))
@@ -726,9 +726,9 @@ namespace extra {
                 st.phaseTimer++;
             }
 
-            const int evN = in.hmnEventCount < kChallengeMaxEvents
+            const int evN = in.hmnEventCount < kTechMaxEvents
                                 ? static_cast<int>(in.hmnEventCount)
-                                : kChallengeMaxEvents;
+                                : kTechMaxEvents;
 
             // 1. Observe P1's actual tech/getup option and intra-frame events.
             // Ignore launch DamageFly statuses until P1 has actually entered

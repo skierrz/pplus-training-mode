@@ -741,8 +741,8 @@ namespace extra {
         const game::Tracked* ht = game::trackedEntry(hmnRef.entryId);
         if (ht != NULL)
         {
-            u8 evN = ht->eventCount < kChallengeMaxEvents ? static_cast<u8>(ht->eventCount)
-                                                          : static_cast<u8>(kChallengeMaxEvents);
+            u8 evN = ht->eventCount < kTechMaxEvents ? static_cast<u8>(ht->eventCount)
+                                                          : static_cast<u8>(kTechMaxEvents);
             tcdIn.hmnEventCount = evN;
             for (u8 ei = 0u; ei < evN; ei++)
             {
