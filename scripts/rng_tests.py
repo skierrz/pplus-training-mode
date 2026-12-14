@@ -882,7 +882,7 @@ class Tester:
             raise RngError(f"Save Positions did not allocate recording storage ({st})")
         if not st["flags"] & RT.FLAG_EXACT:
             raise RngError(f"Save Positions did not take a savestate ({st})")
-        rec.set(hmnMode=RT.HMN_MODE["Record"], hmnSlot=1, cpuMode=0)
+        rec.set(hmnMode=RT.HMN_MODE["Record"], hmnSlot=1, cpuMode=0, startOnFirstInput=0)
         self.rec_request("hmn-mode")
         # The restore starts the recording (the savestate is loaded at the
         # next top of the main loop); P1's script once it is done.
