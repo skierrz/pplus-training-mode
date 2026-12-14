@@ -66,7 +66,9 @@ namespace cpu {
         const float dv = v.vy - prevVy;
         const bool capped = havePrev && prevAir && v.vy < 0.0f && dv < 0.005f && dv > -0.005f;
         const float g = capped ? 0.0f : gravity;
-        float x = v.x, y = v.y, vx = v.vx, vy = v.vy;
+        const bool hasGrav = !flying && fallSpeeds(f, accel, maxFall, gy);
+        float x = v.x, y = v.y, vx = v.vx;
+        float vy = flying ? v.vy : effectiveAutoLCancelVy(v.vy, airVy, hasGrav, gy, v.hitlag, prevHitlag);
         for (int i = 0; i <= lead; i++)
         {
             if (flying)
@@ -74,6 +76,11 @@ namespace cpu {
                 stepKb(kx, ky, kl, decay, gy, accel, maxFall);
                 vx = kx;
                 vy = ky + gy;
+            }
+            else if (hasGrav)
+            {
+                float nextVy = vy + accel;
+                vy = nextVy < -maxFall ? -maxFall : nextVy;
             }
             else
             {

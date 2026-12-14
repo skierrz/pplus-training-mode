@@ -463,6 +463,14 @@ namespace cpu {
         prevShieldStun = v.shieldStun;
         prevStatus = v.status;
         prevVy = v.vy;
+        if (!v.air)
+        {
+            airVy = 0.0f;
+        }
+        else if (v.hitlag == 0 && prevHitlag == 0)
+        {
+            airVy = v.vy;
+        }
         prevAir = v.air;
     }
 

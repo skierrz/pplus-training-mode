@@ -1387,6 +1387,15 @@ TEST(cpu_shffl, auto_lcancel_eligibility_and_safety_guardrails)
     in = baseLCancel();
     in.attackPressed = true;
     CHECK(!cpu::shouldAutoLCancel(in));
+
+    // Hitlag vertical velocity collapse: effectiveAutoLCancelVy recovers real
+    // kinetic gravity / pre-hitlag fall speed when v.vy collapses to 0.
+    CHECK_NEAR(-3.4f, cpu::effectiveAutoLCancelVy(0.0f, -3.4f, true, -3.4f, 1, 2), 0.001f);
+    CHECK_NEAR(-3.4f, cpu::effectiveAutoLCancelVy(0.0f, -3.4f, true, -3.4f, 0, 1), 0.001f);
+    CHECK_NEAR(-3.2f, cpu::effectiveAutoLCancelVy(0.0f, -3.2f, true, -1.8f, 1, 2), 0.001f);
+    CHECK_NEAR(-3.4f, cpu::effectiveAutoLCancelVy(-1.6f, -1.6f, true, -3.4f, 0, 0), 0.001f);
+    CHECK_NEAR(-1.6f, cpu::effectiveAutoLCancelVy(-1.6f, -1.6f, false, 0.0f, 0, 0), 0.001f);
+    CHECK_NEAR(0.9f, cpu::effectiveAutoLCancelVy(0.9f, 0.9f, true, 1.2f, 0, 0), 0.001f);
 }
 
 // ---- SHFFL Timing presets & script builder (shffl_core.h) -------------------

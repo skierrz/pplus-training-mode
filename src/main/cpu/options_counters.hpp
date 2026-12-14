@@ -261,7 +261,9 @@ namespace cpu {
         in.lCancelTimer = readLCancelTimer(f);
         in.prevGuardHeld = (prevBtns & kGuard) != 0;
         in.attackPressed = (out.buttons & kAttack) != 0;
-        in.vy = v.vy;
+        float gAccel = 0.0f, gMaxFall = 0.0f, gSpeedY = 0.0f;
+        bool hasGrav = fallSpeeds(f, gAccel, gMaxFall, gSpeedY);
+        in.vy = effectiveAutoLCancelVy(v.vy, airVy, hasGrav, gSpeedY, v.hitlag, prevHitlag);
         in.framesToLand = framesToLand(kAutoLCancelLead, lift, false);
         in.hasGround = hasGround;
         in.heightAboveGround = height;

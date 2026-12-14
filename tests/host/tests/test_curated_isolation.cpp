@@ -461,12 +461,26 @@ TEST(curated_isolation, clears_cpu_tables_resets_di_vector_and_preserves_all_tie
     extra::curatedIsolationReset(iso);
     extra::curatedIsolationEnter(iso, live, extra::kCuratedResetLayer2);
 
-    // Home Lab cpuTables and diVectorMode must never bleed into curated modes.
+    // Home Lab cpuTables (Per-Hit Counters & Custom DI) and diVectorMode must never
+    // bleed into curated modes, while non-zero defaults (`shieldHealth`, `autoLCancel`,
+    // `info[].size`, `recording` slots) and Custom Mix pools (`poolReady`/`poolBits`) survive!
     CHECK_EQ(0, static_cast<int>(live.cpuTables.hits[0].logic));
     CHECK_EQ(0, static_cast<int>(live.cpuTables.hits[0].action[0]));
     CHECK_EQ(0, static_cast<int>(live.cpuTables.customDiX));
     CHECK_EQ(0, static_cast<int>(live.cpuTables.customDiY));
+    CHECK_EQ(1, static_cast<int>(live.cpuTables.poolReady));
+    CHECK(live.cpuTables.poolBits[cpu::kListShield][0] != 0 || live.cpuTables.poolBits[cpu::kListShield][1] != 0);
+    CHECK_EQ(static_cast<int>(cpu::kShieldFull), static_cast<int>(live.cpu.options.shieldHealth));
+    CHECK_EQ(1, static_cast<int>(live.cpu.options.autoLCancel));
+    CHECK_EQ(static_cast<int>(main::kInfoMedium), static_cast<int>(live.info[main::kSideHuman].size));
+    CHECK_EQ(static_cast<int>(main::kInfoMedium), static_cast<int>(live.info[main::kSideCpu].size));
+    CHECK_EQ(1, static_cast<int>(live.recording.hmnSlot));
+    CHECK_EQ(1, static_cast<int>(live.recording.cpuSlot));
     CHECK_EQ(0, static_cast<int>(live.display.diVectorMode));
+
+    // Edit Custom Mix pool inside curated mode and verify SD projection + exit persist it.
+    u8 editedShieldPool0 = static_cast<u8>(live.cpuTables.poolBits[cpu::kListShield][0] ^ 0x04u);
+    live.cpuTables.poolBits[cpu::kListShield][0] = editedShieldPool0;
 
     // Edit newly classified Tier-1 personal prefs inside the curated mode.
     live.display.hitboxColorMode = 2;
@@ -479,12 +493,18 @@ TEST(curated_isolation, clears_cpu_tables_resets_di_vector_and_preserves_all_tie
     live.inputViewerOpts.moveFrameData = main::kStudyAlways;
     live.inputViewerOpts.hitboxArrows = main::kStudyAlways;
 
-    // Exit restores Home Lab cpuTables & diVectorMode while keeping Tier-1 pref edits.
+    main::Settings projected = live;
+    extra::curatedIsolationProjectSavedView(iso, projected);
+    CHECK_EQ(static_cast<int>(editedShieldPool0), static_cast<int>(projected.cpuTables.poolBits[cpu::kListShield][0]));
+    CHECK_EQ(1, static_cast<int>(projected.cpuTables.hits[0].logic));
+
+    // Exit restores Home Lab cpuTables (hits & customDi) & diVectorMode while keeping Tier-1 pref & Custom Mix edits.
     extra::curatedIsolationExit(iso, live);
     CHECK_EQ(1, static_cast<int>(live.cpuTables.hits[0].logic));
     CHECK_EQ(7, static_cast<int>(live.cpuTables.hits[0].action[0]));
     CHECK_EQ(80, static_cast<int>(live.cpuTables.customDiX));
     CHECK_EQ(-40, static_cast<int>(live.cpuTables.customDiY));
+    CHECK_EQ(static_cast<int>(editedShieldPool0), static_cast<int>(live.cpuTables.poolBits[cpu::kListShield][0]));
     CHECK_EQ(3, static_cast<int>(live.display.diVectorMode));
     CHECK_EQ(2, static_cast<int>(live.display.hitboxColorMode));
     CHECK_EQ(0, static_cast<int>(live.controls.dpadDown));
