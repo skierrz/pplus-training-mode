@@ -295,7 +295,6 @@ def check_menu_test_sync(errors, root_dir=None):
         boot_checks = [
             ("ALL_MODES_REPLAYS", all_modes, "kIdxReplays"),
             ("ALL_MODES_LEDGEDASH", all_modes, "kIdxLedgedash"),
-            ("ALL_MODES_CHAR_TRAINING", all_modes, "kIdxCharTraining"),
             ("ALL_MODES_QUICK_SETUP", all_modes, "kIdxQuickSetup"),
             ("ALL_MODES_SAVED_SETUPS", all_modes, "kIdxSavedSetups"),
             ("ALL_MODES_CREDITS", all_modes, "kIdxCredits"),
@@ -307,7 +306,6 @@ def check_menu_test_sync(errors, root_dir=None):
             ("TECH_ARCADE_FLOAT_DJC", tech_arcade, "kIdxFloatDjc"),
             ("TECH_ARCADE_FOOTSTOOL", tech_arcade, "kIdxFootstool"),
             ("TECH_ARCADE_ITEM_TRAINING", tech_arcade, "kIdxItemTraining"),
-            ("TECH_ARCADE_CHAR_TRAINING", tech_arcade, "kIdxCharTraining"),
             ("TECH_ARCADE_BTT", tech_arcade, "kIdxBreakTargets"),
         ]
         for const_name, table, sym in boot_checks:

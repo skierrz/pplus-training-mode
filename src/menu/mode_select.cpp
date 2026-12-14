@@ -191,7 +191,7 @@ namespace modeSelect {
         TM_LROW(BreakTargets, "Break the Targets!", kRowSkillDrill, drills::kDrillBreakTargets,
                 "Break targets across the stage",
                 "for x1-x8 chains in Timed or",
-                "Free Practice mode.",
+                "Infinite mode.",
                 "1P Solo", "Target Chains", "Start: Mode, Camera & Restart"),
         TM_LROW(Footstool, "Footstool", kRowSkillDrill, drills::kDrillFootstool,
                 "Practice footstool setups and",
@@ -226,13 +226,13 @@ namespace modeSelect {
     };
 #undef TM_LROW
 
-    // 3 clean Boot Menu tabs: All Modes (24) | Scenarios (10) | Tech & Arcade (9).
+    // 3 clean Boot Menu tabs: All Modes (23) | Scenarios (10) | Tech & Arcade (8).
     static const u8 kAllModesIndices[] = {
         kIdxLab,         kIdxReplays,        kIdxComboLab,    kIdxTechchase,     kIdxEdgeguard,
         kIdxShieldPressure, kIdxLCancel,     kIdxWavedash,    kIdxLedgedash,     kIdxPowershield,
         kIdxBreakTargets, kIdxShieldDrop,  kIdxLedgetech,   kIdxSlideOff,      kIdxGrabDefense,
         kIdxMultiHitSdi, kIdxCrouchCancel,       kIdxFloatDjc,  kIdxFootstool,  kIdxItemTraining,
-        kIdxCharTraining, kIdxQuickSetup,  kIdxSavedSetups,    kIdxCredits
+        kIdxQuickSetup,  kIdxSavedSetups,    kIdxCredits
     };
     static const u8 kScenariosIndices[] = {
         kIdxComboLab,  kIdxTechchase,   kIdxEdgeguard, kIdxShieldPressure, kIdxShieldDrop,
@@ -240,7 +240,7 @@ namespace modeSelect {
     };
     static const u8 kTechArcadeIndices[] = {
         kIdxLCancel, kIdxWavedash, kIdxLedgedash, kIdxPowershield, kIdxFloatDjc, kIdxFootstool,
-        kIdxItemTraining, kIdxCharTraining, kIdxBreakTargets
+        kIdxItemTraining, kIdxBreakTargets
     };
 
 #ifdef __MWERKS__
