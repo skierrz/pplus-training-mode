@@ -127,6 +127,7 @@ namespace replayVault {
         u32 cardSeq;
         u8 cardSlot;
         bool hasCard;
+        bool cardReadOnly;
         bool takeoverOn;
         bool hideShortOn;
         bool drawerOpen;
@@ -303,13 +304,50 @@ namespace replayVault {
         return false;
     }
 
+    static int compareEntryOrder(const char* folderA, const char* pathA, const char* folderB, const char* pathB)
+    {
+        int cmp = strcmp(folderA, folderB);
+        if (cmp != 0)
+        {
+            return cmp;
+        }
+        return strcmp(baseNameOf(pathA), baseNameOf(pathB));
+    }
+
     static void addScannedFile(const char* fullPath, const char* folder, u32 size, u8 kind, u8 src)
     {
-        if (s_v == NULL || s_v->count >= kMaxEntries || pathExistsInList(fullPath))
+        if (s_v == NULL || pathExistsInList(fullPath))
         {
             return;
         }
-        ReplayEntry& e = s_v->entries[s_v->count++];
+        int dstIdx = -1;
+        if (s_v->count < kMaxEntries)
+        {
+            dstIdx = s_v->count++;
+        }
+        else
+        {
+            // Keep the newest kMaxEntries across all scanned directories regardless of raw FAT order.
+            int oldestIdx = 0;
+            for (int i = 1; i < kMaxEntries; i++)
+            {
+                if (compareEntryOrder(s_v->entries[i].folder, s_v->entries[i].path,
+                                      s_v->entries[oldestIdx].folder, s_v->entries[oldestIdx].path)
+                    < 0)
+                {
+                    oldestIdx = i;
+                }
+            }
+            if (compareEntryOrder(folder, fullPath, s_v->entries[oldestIdx].folder, s_v->entries[oldestIdx].path) > 0)
+            {
+                dstIdx = oldestIdx;
+            }
+            else
+            {
+                return;
+            }
+        }
+        ReplayEntry& e = s_v->entries[dstIdx];
         memset(&e, 0, sizeof(e));
         copyShortStr(e.path, sizeof(e.path), fullPath);
         copyShortStr(e.folder, sizeof(e.folder), folder);
@@ -357,17 +395,13 @@ namespace replayVault {
                     }
                 }
             }
-        } while (s_v->count < kMaxEntries && FAFsnext(&lb->e) == 0);
+        } while (FAFsnext(&lb->e) == 0);
     }
 
     static void scanRoot(const char* root, u8 defaultBinSrc, ListBuf* lb)
     {
         scanDirFiles(root, "", defaultBinSrc, lb);
-        if (s_v->count >= kMaxEntries)
-        {
-            return;
-        }
-        // Collect up to kMaxSubdirs 1-level subfolders (e.g. YYYY-MM).
+        // Collect the newest kMaxSubdirs 1-level subfolders (e.g. YYYY-MM) regardless of raw FAT order.
         int n = snprintf(lb->pat, sizeof(lb->pat), "%s/*", root);
         if (n <= 0 || static_cast<u32>(n) >= sizeof(lb->pat))
         {
@@ -385,9 +419,27 @@ namespace replayVault {
                 bool hasLfn = lb->e.name[0] != '\0';
                 const char* name = hasLfn ? lb->e.name : lb->e.shortname;
                 u32 cap = hasLfn ? 255u : static_cast<u32>(sizeof(lb->e.shortname));
-                if (terminatedWithin(name, cap) && replay::binIsScannableSubdir(name) && subCount < kMaxSubdirs)
+                if (terminatedWithin(name, cap) && replay::binIsScannableSubdir(name))
                 {
-                    copyShortStr(lb->subdirs[subCount++], kSubdirCap, name);
+                    if (subCount < kMaxSubdirs)
+                    {
+                        copyShortStr(lb->subdirs[subCount++], kSubdirCap, name);
+                    }
+                    else
+                    {
+                        int minIdx = 0;
+                        for (int k = 1; k < kMaxSubdirs; k++)
+                        {
+                            if (strcmp(lb->subdirs[k], lb->subdirs[minIdx]) < 0)
+                            {
+                                minIdx = k;
+                            }
+                        }
+                        if (strcmp(name, lb->subdirs[minIdx]) > 0)
+                        {
+                            copyShortStr(lb->subdirs[minIdx], kSubdirCap, name);
+                        }
+                    }
                 }
             } while (FAFsnext(&lb->e) == 0);
         }
@@ -405,7 +457,7 @@ namespace replayVault {
                 }
             }
         }
-        for (int i = 0; i < subCount && s_v->count < kMaxEntries; i++)
+        for (int i = 0; i < subCount; i++)
         {
             char subPath[160];
             int sn = snprintf(subPath, sizeof(subPath), "%s/%s", root, lb->subdirs[i]);
@@ -737,12 +789,17 @@ namespace replayVault {
         s_v->cardSlot = res.nextSlot;
         s_v->cardSeq = res.sequence;
         s_v->hasCard = false;
+        s_v->cardReadOnly = res.newer;
         if (res.buf != NULL && res.best >= 0 && res.results[res.best] == storage::kOk && !res.newer
             && res.size <= storage::kSettingsFileCap)
         {
             const storage::SettingsHead* head =
                 reinterpret_cast<const storage::SettingsHead*>(res.buf + sizeof(storage::FileHeader));
-            if (head->layout == main::kSettingsVersion)
+            if (head->layout != main::kSettingsVersion)
+            {
+                s_v->cardReadOnly = true;
+            }
+            else
             {
                 memcpy(s_v->cardBuf, res.buf, res.size);
                 s_v->cardSize = res.size;
@@ -782,6 +839,70 @@ namespace replayVault {
         replay::bridgeSetVaultTakeoverPref(block, s_v->takeoverOn);
     }
 
+    static void completeSettingsWrite()
+    {
+        if (s_v == NULL || s_v->settingsDriver.result() != storage::kOk)
+        {
+            return;
+        }
+        s_v->cardSlot = s_v->settingsDriver.slot();
+        s_v->cardSeq = s_v->settingsDriver.sequence();
+        s_v->cardSize = s_v->settingsDriver.size();
+        s_v->hasCard = true;
+        storage::State* st = storage::blockState(services().settings());
+        if (st != NULL && st->magic == storage::kStateMagic)
+        {
+            st->slot = s_v->cardSlot;
+            st->sequence = s_v->cardSeq;
+            st->force = 1;
+        }
+    }
+
+    static bool buildFreshControlsCard(u8* block, u8 takeoverVal)
+    {
+        const u32 hdrBytes = static_cast<u32>(sizeof(storage::FileHeader))
+                             + static_cast<u32>(sizeof(storage::SettingsHead))
+                             + static_cast<u32>(sizeof(storage::AreaEntry));
+        const u32 bodyBytes = (static_cast<u32>(sizeof(main::ControlSettings)) + 3u) & ~3u;
+        const u32 totalBytes = hdrBytes + bodyBytes;
+        if (totalBytes > storage::kSettingsFileCap)
+        {
+            return false;
+        }
+        memset(s_v->cardBuf, 0, totalBytes);
+        storage::FileHeader* fh = reinterpret_cast<storage::FileHeader*>(s_v->cardBuf);
+        fh->magic = storage::kSettingsMagic;
+        fh->format = storage::kSettingsFormat;
+        fh->headerSize = static_cast<u16>(sizeof(storage::FileHeader));
+        fh->size = totalBytes;
+        storage::SettingsHead* sh =
+            reinterpret_cast<storage::SettingsHead*>(s_v->cardBuf + sizeof(storage::FileHeader));
+        sh->layout = main::kSettingsVersion;
+        sh->areaCount = 1u;
+        storage::AreaEntry* ae = reinterpret_cast<storage::AreaEntry*>(s_v->cardBuf + sizeof(storage::FileHeader)
+                                                                       + sizeof(storage::SettingsHead));
+        ae->id = storage::kAreaControls;
+        ae->generation = 1u;
+        ae->used = static_cast<u16>(sizeof(main::ControlSettings));
+        ae->offset = hdrBytes;
+        main::ControlSettings ctrl;
+        if (policy::settingsHeaderValid(block))
+        {
+            memcpy(&ctrl, block + offsetof(main::Settings, controls), sizeof(ctrl));
+        }
+        else
+        {
+            memset(&ctrl, 0, sizeof(ctrl));
+            ctrl.drillSuccessSound = game::kDrillSfxSuccessCoin;
+            ctrl.drillMissSound = game::kDrillSfxMissBeep;
+            ctrl.hideShortReplays = s_v->hideShortOn ? 1u : 0u;
+        }
+        ctrl.replayTakeover = takeoverVal;
+        memcpy(s_v->cardBuf + hdrBytes, &ctrl, sizeof(ctrl));
+        s_v->cardSize = totalBytes;
+        return true;
+    }
+
     static void toggleTakeover()
     {
         if (s_v == NULL) return;
@@ -794,41 +915,55 @@ namespace replayVault {
         {
             block[block::kReplayTakeoverOffset] = val;
         }
-        if (s_v->hasCard)
+        if (s_v->settingsDriver.finish(s_v->cardBuf))
         {
-            s_v->settingsDriver.finish(s_v->cardBuf);
-            const storage::SettingsHead* head =
-                reinterpret_cast<const storage::SettingsHead*>(s_v->cardBuf + sizeof(storage::FileHeader));
-            u32 tableOff = sizeof(storage::FileHeader) + sizeof(storage::SettingsHead);
-            const storage::AreaEntry* areas =
-                reinterpret_cast<const storage::AreaEntry*>(s_v->cardBuf + tableOff);
-            u32 maxAreas = (s_v->cardSize > tableOff)
-                               ? (s_v->cardSize - tableOff) / static_cast<u32>(sizeof(storage::AreaEntry))
-                               : 0u;
-            u32 areaCnt = static_cast<u32>(head->areaCount) < maxAreas ? static_cast<u32>(head->areaCount) : maxAreas;
-            for (u32 i = 0u; i < areaCnt; i++)
+            completeSettingsWrite();
+        }
+        if (!s_v->cardReadOnly && storage::writable() == storage::kOk)
+        {
+            bool readyToWrite = false;
+            if (!s_v->hasCard)
             {
-                if (areas[i].id == storage::kAreaControls && areas[i].used > kControlsTakeoverField
-                    && areas[i].offset < s_v->cardSize && kControlsTakeoverField < s_v->cardSize - areas[i].offset)
+                readyToWrite = buildFreshControlsCard(block, val);
+            }
+            else
+            {
+                const storage::SettingsHead* head =
+                    reinterpret_cast<const storage::SettingsHead*>(s_v->cardBuf + sizeof(storage::FileHeader));
+                u32 tableOff = sizeof(storage::FileHeader) + sizeof(storage::SettingsHead);
+                const storage::AreaEntry* areas =
+                    reinterpret_cast<const storage::AreaEntry*>(s_v->cardBuf + tableOff);
+                u32 maxAreas = (s_v->cardSize > tableOff)
+                                   ? (s_v->cardSize - tableOff) / static_cast<u32>(sizeof(storage::AreaEntry))
+                                   : 0u;
+                u32 areaCnt =
+                    static_cast<u32>(head->areaCount) < maxAreas ? static_cast<u32>(head->areaCount) : maxAreas;
+                for (u32 i = 0u; i < areaCnt; i++)
                 {
-                    s_v->cardBuf[areas[i].offset + kControlsTakeoverField] = val;
-                    storage::FileHeader* fh = reinterpret_cast<storage::FileHeader*>(s_v->cardBuf);
-                    fh->sequence = s_v->cardSeq + 1u;
-                    fh->checksum = storage::checksum(s_v->cardBuf + storage::kChecksumFrom,
-                                                     s_v->cardSize - storage::kChecksumFrom);
-                    u8 nextSlot = static_cast<u8>(s_v->cardSlot ^ 1u);
-                    u8* wbuf = storage::allocWriteBuffer(s_v->cardSize);
-                    if (wbuf != NULL)
+                    if (areas[i].id == storage::kAreaControls && areas[i].used > kControlsTakeoverField
+                        && areas[i].offset < s_v->cardSize
+                        && kControlsTakeoverField < s_v->cardSize - areas[i].offset)
                     {
-                        memcpy(wbuf, s_v->cardBuf, s_v->cardSize);
-                        if (s_v->settingsDriver.beginWrite(kSettingsSpec.names[nextSlot], nextSlot, fh->sequence, wbuf,
-                                                           s_v->cardSize, true))
-                        {
-                            s_v->cardSlot = nextSlot;
-                            s_v->cardSeq = fh->sequence;
-                        }
+                        s_v->cardBuf[areas[i].offset + kControlsTakeoverField] = val;
+                        readyToWrite = true;
+                        break;
                     }
-                    break;
+                }
+            }
+            if (readyToWrite)
+            {
+                u32 nextSeq = storage::nextSequence(s_v->cardSeq);
+                storage::FileHeader* fh = reinterpret_cast<storage::FileHeader*>(s_v->cardBuf);
+                fh->sequence = nextSeq;
+                fh->checksum = storage::checksum(s_v->cardBuf + storage::kChecksumFrom,
+                                                 s_v->cardSize - storage::kChecksumFrom);
+                u8 nextSlot = static_cast<u8>(s_v->cardSlot ^ 1u);
+                u8* wbuf = storage::allocWriteBuffer(s_v->cardSize);
+                if (wbuf != NULL)
+                {
+                    memcpy(wbuf, s_v->cardBuf, s_v->cardSize);
+                    s_v->settingsDriver.beginWrite(kSettingsSpec.names[nextSlot], nextSlot, nextSeq, wbuf,
+                                                   s_v->cardSize, true);
                 }
             }
         }
@@ -1857,7 +1992,10 @@ namespace replayVault {
     {
         if (s_v != NULL)
         {
-            s_v->settingsDriver.finish(s_v->cardBuf);
+            if (s_v->settingsDriver.finish(s_v->cardBuf))
+            {
+                completeSettingsWrite();
+            }
             free(s_v);
             s_v = NULL;
         }
@@ -1869,7 +2007,10 @@ namespace replayVault {
         {
             return;
         }
-        s_v->settingsDriver.poll(s_v->cardBuf);
+        if (s_v->settingsDriver.poll(s_v->cardBuf))
+        {
+            completeSettingsWrite();
+        }
         if (s_v->noticeTimer > 0u)
         {
             s_v->noticeTimer--;
@@ -1960,10 +2101,7 @@ namespace replayVault {
                     setNotice(NULL, false);
                     modalAnimOpen(s_v->anim);
                     sound(game::kSoundOpen);
-                    if (!s_v->scanned)
-                    {
-                        scanSdReplays();
-                    }
+                    scanSdReplays();
                     for (int k = 0; k < 8; k++)
                     {
                         swallowPad(&pads[k]);
@@ -2068,6 +2206,12 @@ namespace replayVault {
             {
                 if (e.kind == kEntryBrep) hydrateBrep(e);
                 else hydrateBin(e);
+            }
+            if (e.state != kStateReady)
+            {
+                rebuildVisibleList(entryIdx);
+                sound(game::kSoundError);
+                return;
             }
             bool ok = (e.kind == kEntryBrep) ? launchBrepReplay(e, work) : launchBinReplay(e, work);
             if (!ok)
