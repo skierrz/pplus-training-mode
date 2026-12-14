@@ -79,7 +79,7 @@ All intermediates (`.o`, `.dep`, `.elf`, `.map`, per-module `.rel`) live under `
 | `EXTRA_LAB_BUDGET` | `344,064 B` (`336 KiB`) | Training Slot-2 `extra_lab` (`XLAB`) module for General Training Lab, Study Tools, and Lab Aids |
 | `EXTRA_SCEN_BUDGET` | `335,872 B` (`328 KiB`) | Training Slot-2 `extra_scen` (`XSCN`) module for Curated Scenarios (1..10) |
 | `EXTRA_DRILLS_BUDGET` | `270,336 B` (`264 KiB`) | Training Slot-2 `extra_drills` (`XDRL`) module for Skill Drills, Break the Targets!, and Item Training |
-| `EXTRA_CHAR_BUDGET` | `344,064 B` (`336 KiB`) | Training Slot-2 `extra_char` (`XCHR`) module for Character Training (21 fighters / 19 drills) |
+| `EXTRA_CHAR_BUDGET` | `352,256 B` (`344 KiB`) | Training Slot-2 `extra_char` (`XCHR`) module for Character Training (21 fighters / 19 drills) |
 | `TEMP_BUDGET` | `65,536 B` (`64 KiB`) | Peak split-stream temporary relocation tail buffer during `OSLinkFixed` inside `MenuInstance` (typically `~35 KiB` with split-stream loading) |
 
 Code-size optimization details in `Makefile`:
