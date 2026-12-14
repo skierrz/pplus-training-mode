@@ -254,7 +254,7 @@ KNOWN_DISPATCH_EDGES = (
         ("extra", "extra2ScenarioPlateRows__Q22tm5extraFRCQ32tm4game10MatchState",
          m, "onQuery__Q22tm6extra2FUlPCv", f"{m}.onQuery"),
         ("main", "extraComboDraw__Q22tm4mainFRCQ32tm4game10MatchState",
-         m, "comboTrainerDraw__Q22tm5extraFRCQ32tm4game10MatchState", "trainHooks.comboDraw"),
+         m, "comboLabDraw__Q22tm5extraFRCQ32tm4game10MatchState", "trainHooks.comboDraw"),
         ("main", "extraSubmenuSummary__Q22tm4mainFUcPcUl",
          m, "menuSubmenuSummary__Q22tm5extraFUcPcUl", "trainHooks.submenuSummary"),
         ("main", "extraFighterTechName__Q22tm4mainFv",

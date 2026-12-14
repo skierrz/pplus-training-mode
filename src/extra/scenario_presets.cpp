@@ -27,7 +27,7 @@
 
 #include "extra/curated_menu.h"
 #include "extra/break_targets.h"
-#include "extra/combo_trainer.h"
+#include "extra/combo_lab.h"
 #include "extra/curated_isolation.h"
 #include "extra/curated_isolation_core.h"
 #include "extra/drill_core_engines.h"
@@ -936,7 +936,7 @@ namespace extra {
             syncScenarioGuards(net, kScenarioOff);
         }
         else if (call == main::kScenarioCyclePlatform) cycleShieldDropPlatform(net);
-        else if (call == main::kScenarioComboReposition) comboTrainerRepositionCpu();
+        else if (call == main::kScenarioComboReposition) comboLabRepositionCpu();
         else if (call == main::kScenarioStepPosUp) stepTechchasePosition(net, 1);
         else if (call == main::kScenarioStepPosDown) stepTechchasePosition(net, -1);
         else if (call == main::kScenarioTechchasePinSpot)

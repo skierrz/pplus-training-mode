@@ -6,7 +6,7 @@
 #include <string.h>
 
 #include "extra/auto_fade.h"
-#include "extra/combo_trainer.h"
+#include "extra/combo_lab.h"
 #include "extra/drill_core_engines.h"
 #include "extra/drill_frame_snapshot.h"
 #include "extra/drill_hud.h"

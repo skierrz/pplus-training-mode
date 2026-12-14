@@ -13,7 +13,6 @@
 namespace tm {
 namespace extra {
     enum {
-        kCorrectNone = 0,            // soGroundShapeImpl::Correct_None
         kCorrectGroundCliffStop = 2, // soGroundShapeImpl::Correct_Ground_Cliff_Stop
         kCorrectAir = 5,             // soGroundShapeImpl::Correct_Air
         kRecoveryGraceFrames = 28,   // grace delay after actionable onstage / ledge / KO before next rep
@@ -84,7 +83,7 @@ namespace extra {
         float diY;
         u32 resetCount;
         u32 recoveryResets;
-        u8 lastCorrectWritten; // kCorrectNone, kCorrectAir, or 0xFF
+        u8 lastCorrectWritten; // kCorrectGroundCliffStop, kCorrectAir, or 0xFF
         bool hadLedgeIntang;
     };
 

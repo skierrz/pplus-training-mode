@@ -50,7 +50,7 @@
 #define TM_E2_HAS_CURATED (TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS || TM_E2_HAS_CHAR)
 
 #include "extra/auto_fade.h"
-#include "extra/combo_trainer.h"
+#include "extra/combo_lab.h"
 #include "extra/credits_modal.h"
 #include "extra/extra2_bridge.h"
 #include "extra/fighter_swap.h"
@@ -184,7 +184,7 @@ namespace extra2 {
         {
             if (liveTrain && main::settings().comboTrainer.enabledMeters != 0u)
             {
-                comboTrainerDraw2d(match);
+                comboLabDraw2d(match);
             }
             if (liveTrain && main::settings().osd.timingBar != main::kTimingBarOff)
             {
@@ -255,7 +255,7 @@ namespace extra2 {
 #if TM_E2_HAS_SCEN
         scenarioPresetsFrame();
 #endif
-        comboTrainerFrame();
+        comboLabFrame();
 #if TM_E2_HAS_DRILLS
         itemTrainingStep();
         drillPracticeFrame();
@@ -280,7 +280,7 @@ namespace extra2 {
 
     static void onComboReset()
     {
-        comboTrainerReset();
+        comboLabReset();
 #if TM_E2_HAS_DRILLS
         drillHudSavestateReset();
         drillPracticeReset();
@@ -471,7 +471,7 @@ namespace extra2 {
 #if TM_E2_HAS_CHAR
             charTrainingPrepareSwap();
 #endif
-            comboTrainerReset();
+            comboLabReset();
             techTrackerReset();
             movementFxReset();
 #if TM_E2_HAS_LAB
@@ -606,7 +606,7 @@ namespace extra2 {
     {
         if (call == main::kScenarioComboReposition)
         {
-            comboTrainerRepositionCpu();
+            comboLabRepositionCpu();
         }
 #if TM_E2_HAS_LAB
         else if (call == main::kScenarioSettingsReset)
@@ -630,7 +630,7 @@ namespace extra2 {
     {
         if (call == main::kScenarioComboReposition)
         {
-            comboTrainerRepositionCpu();
+            comboLabRepositionCpu();
         }
         else if (call == main::kScenarioLabGiveItem)
         {
@@ -797,7 +797,7 @@ namespace extra2 {
 #else
         NULL,
 #endif
-        comboTrainerDraw,
+        comboLabDraw,
 #if TM_E2_HAS_SCEN
         scenarioPresetsCall,
 #elif TM_E2_HAS_DRILLS
@@ -859,7 +859,7 @@ namespace extra2 {
         }
         menuDescBindBacking(reinterpret_cast<u8*>(s_menuDescBacking), static_cast<u32>(sizeof(s_menuDescBacking)));
         game::overlaysAttach();
-        comboTrainerAttach();
+        comboLabAttach();
         techTrackerAttach();
 #if TM_E2_HAS_CURATED
         curatedIsolationAttach();
@@ -945,7 +945,7 @@ namespace extra2 {
         characterLabDetach();
 #endif
         stageOptionsDetach();
-        comboTrainerDetach();
+        comboLabDetach();
         game::overlaysDetach();
         menuDescUnbindBacking();
         TM_LOG(TM_E2_TAG ": detaching\n");

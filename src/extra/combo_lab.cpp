@@ -1,4 +1,4 @@
-#include "extra/combo_trainer.h"
+#include "extra/combo_lab.h"
 #if !defined(TM_MODULE_EXTRA2) || defined(TM_MODULE_EXTRA_LAB) || defined(TM_MODULE_EXTRA_SCEN)
 #include "extra/fighter_kits.h"
 #endif
@@ -157,7 +157,7 @@ namespace extra {
         return game::wordAt(nr, 0x00) != 0u || game::wordAt(nr, 0x04) != 0u || game::wordAt(nr, 0x10) != 0u;
     }
 
-    void comboTrainerSetAnchors(float hmnX, float hmnY, float hmnLr, float cpuX, float cpuY)
+    void comboLabSetAnchors(float hmnX, float hmnY, float hmnLr, float cpuX, float cpuY)
     {
         ComboNet* net = s_net;
         if (net == NULL)
@@ -284,12 +284,12 @@ namespace extra {
         return true;
     }
 
-    void comboTrainerRepositionCpu()
+    void comboLabRepositionCpu()
     {
         placeCpuInFrontOfP1();
     }
 
-    void comboTrainerReset()
+    void comboLabReset()
     {
         ComboNet* net = s_net;
         if (net == NULL)
@@ -307,7 +307,7 @@ namespace extra {
 #endif
     }
 
-    void comboTrainerAttach()
+    void comboLabAttach()
     {
         memset(&s_netBuf, 0, sizeof(s_netBuf));
         s_net = &s_netBuf;
@@ -316,19 +316,19 @@ namespace extra {
         {
             return;
         }
-        comboTrainerReset();
+        comboLabReset();
 #if TM_TEST_TELEMETRY
         TM_LOG("combo: debug block at %08x\n", &s_net->debug);
 #endif
     }
 
-    void comboTrainerDetach()
+    void comboLabDetach()
     {
-        comboTrainerReset();
+        comboLabReset();
         s_net = NULL;
     }
 
-    const ComboMeterValues* comboTrainerMeters(int playerNo)
+    const ComboMeterValues* comboLabMeters(int playerNo)
     {
         if (s_net == NULL || playerNo < 0 || playerNo >= game::kMaxFighters || !s_net->meterValid[playerNo])
         {
@@ -361,7 +361,7 @@ namespace extra {
     static inline void copyDebugSlot(int, Fighter*) {}
 #endif
 
-    void comboTrainerFrame()
+    void comboLabFrame()
     {
         ComboNet* net = s_net;
         if (net == NULL)
@@ -681,12 +681,12 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
-    void comboTrainerDraw(const game::MatchState& match)
+    void comboLabDraw(const game::MatchState& match)
     {
         (void)match;
     }
 
-    void comboTrainerDraw2d(const game::MatchState& match)
+    void comboLabDraw2d(const game::MatchState& match)
     {
         ComboNet* net = s_net;
         const main::ComboTrainerSettings& cfg = main::settings().comboTrainer;

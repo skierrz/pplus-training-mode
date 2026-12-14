@@ -47,7 +47,7 @@ ProjectPunch's invisible-tech trainer draws on **ilikepizza107**'s "Partially In
 
 - **Adapted:**
   - 44-fighter Project+ recovery framework (`103_recoveryHub.as` per-fighter geometry, 8 recovery families, 360-aim dead-zone notch clamping, high-recovery mixups, glide/B-reverse/tether/float/PK Thunder orbit rules, and stack-only `WeightedDie`), re-implemented in pure C++ in `src/extra/pplus_recovery*`.
-  - Combo Trainer backend (`noclip` auto-reset, `comboTimerAdjustment`, random position/damage resets, `recoveryTrainer` loop, and 7 floating world-space state meters), adapted onto Project+ 3.2.1 APIs in `src/extra/combo_trainer*`.
+  - Combo Trainer backend (`noclip` auto-reset, `comboTimerAdjustment`, random position/damage resets, `recoveryTrainer` loop, and 7 floating world-space state meters), adapted onto Project+ 3.2.1 APIs in `src/extra/combo_lab*`.
   - Hitbox Heatmap trail ring-buffer accumulation, actionable-ground frame-age color bands, opacity/bounds controls, and live reach-bounds design in `src/extra/hitbox_heatmap*` (rendering through stock Project+ 3.2.1's `soCollision::getShape` and debug bubble routines).
   - Adaptive CPU backend (`MovementTracker` 128-entry similarity-weighted Markov action tracker and `PatternManager` 15-entry weighted RPS habit tracker, with wrap-around and start-index fixes) in `src/extra/adaptive_cpu*`.
   - Read-only PSA AnimCmd 11-Thread & FSM Inspector concept (`PSADataPage` / `PSAScriptPage` thread table and frame speed modifier readout) plus AnimCmd module prefixes, opcode names, and typed argument decoding specification, re-implemented from scratch on Project+ 3.2.1 runtime structures in `src/extra/psa_inspector*` and `src/extra/psa_opcodes*`.
