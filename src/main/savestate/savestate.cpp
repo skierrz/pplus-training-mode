@@ -1383,6 +1383,10 @@ namespace savestate {
         if (load)
         {
             u8 dm = droppedQuickMask();
+            if (r != kTmsOk && slot >= 0 && slot < kMaxQuickSlots && !slotInfo(slot).valid)
+            {
+                dm |= static_cast<u8>(1u << slot);
+            }
             for (int v = 0; v < kMaxQuickSlots; v++)
             {
                 if ((dm & (1u << v)) != 0u)
