@@ -1391,11 +1391,13 @@ def scenario_edgeguard_defense(r, sb):
             60.0 < cf["x"] < 88.0 and not cf["air"] and hf["air"] and (0x43 <= hf["status"] <= 0x49 or hf["x"] > 80.0))
 
     # 2. Offstage Spawn Defense: P1 spawns offstage high/mid, holds left + jumps back onto stage -> completionCount >= 1 & auto-reset.
+    # Use Hold Ledge so high recovery onstage clears deterministically across all random EG_DIST_HIGH spawns
+    # (Stage Control actively anti-airs high onstage landings near anchorX).
     sb.set_menu(SCEN_OFF)
     r.emu.advance(3)
     sb.set_menu(SCEN_EDGEGUARD, auto_reset=1, side=SIDE_RIGHT, eg_setup=EG_SETUP_SPAWN,
                 eg_dist=EG_DIST_HIGH, eg_dj=EG_DJ_AVAIL, eg_reset=0,
-                eg_role=EG_ROLE_DEFENSE, eg_cpu_guard=EG_CPU_STAGE_CTRL)
+                eg_role=EG_ROLE_DEFENSE, eg_cpu_guard=EG_CPU_HOLD_LEDGE)
     r.emu.advance(4)
     d0 = sb.read()
     hf0 = r.g.fighter(h_en)
