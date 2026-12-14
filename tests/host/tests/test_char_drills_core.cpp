@@ -1010,6 +1010,7 @@ TEST(char_drills, pkt2_sweetspot_delayed_velocity_fizzle_and_sd)
     CHECK_EQ(1u, st.streak);
     CHECK_EQ(240u, st.panelB.holdFrames);
     CHECK_STR("Sweetspot!", st.panelB.value[0]);
+    CHECK(strstr(st.panelB.value[1], "Clean") != NULL);
 
     // Case B: 0x11B (SpecialAirHiEnd) PKT1 fizzle WITHOUT 0x11C must NOT count as PKT2 launch!
     in.frame = 150;
