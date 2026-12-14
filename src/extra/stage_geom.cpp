@@ -346,45 +346,66 @@ namespace extra {
 
         readBlastZones(g.blast);
 
-        // Probe downward for the solid main stage floor near x = 0.
+        // Probe downward through stacked solid layers near center X and select
+        // the widest solid stage floor so overhead solid roofs/touring platforms
+        // (e.g. Delfino Plaza) never hijack the main stage floor.
         static const float kProbes[] = {0.0f, -20.0f, 20.0f, -40.0f, 40.0f};
-        float startX = 0.0f;
-        float startY = 0.0f;
-        bool foundCenter = false;
+        float bestLx = 0.0f, bestLy = 0.0f, bestRx = 0.0f, bestRy = 0.0f, bestCy = 0.0f;
+        float bestWidth = -1.0f;
         float probeTop = g.blast.valid ? minf(g.blast.top - 10.0f, 120.0f) : 120.0f;
-        float probeSpan = g.blast.valid ? (probeTop - g.blast.bottom) : 260.0f;
+        float probeBottom = g.blast.valid ? g.blast.bottom : -140.0f;
         for (int i = 0; i < 5; i++)
         {
-            float hy = 0.0f;
-            if (rayCheckGround(kProbes[i], probeTop, probeSpan, hy, false))
+            float curTop = probeTop;
+            bool foundAnyAtX = false;
+            for (int layer = 0; layer < 4 && curTop > probeBottom + 4.0f; layer++)
             {
-                startX = kProbes[i];
-                startY = hy;
-                foundCenter = true;
+                float hy = 0.0f;
+                if (!rayCheckGround(kProbes[i], curTop, curTop - probeBottom, hy, false))
+                {
+                    break;
+                }
+                foundAnyAtX = true;
+                float lx = kProbes[i], ly = hy;
+                float rx = kProbes[i], ry = hy;
+                findEdge(false, kProbes[i], hy, -1.0f, g.blast.left + 5.0f, lx, ly);
+                findEdge(false, kProbes[i], hy, 1.0f, g.blast.right - 5.0f, rx, ry);
+                float width = rx - lx;
+                if (width > 4.0f
+                    && (bestWidth < 0.0f || width > bestWidth + 8.0f
+                        || (width >= bestWidth - 8.0f && hy < bestCy - 4.0f)))
+                {
+                    bestWidth = width;
+                    bestLx = lx;
+                    bestLy = ly;
+                    bestRx = rx;
+                    bestRy = ry;
+                    bestCy = hy;
+                }
+                curTop = hy - 4.0f;
+            }
+            if (foundAnyAtX && bestWidth >= 50.0f)
+            {
                 break;
             }
         }
-        if (foundCenter)
+        if (bestWidth > 4.0f)
         {
-            float lx = startX, ly = startY;
-            float rx = startX, ry = startY;
-            findEdge(false, startX, startY, -1.0f, g.blast.left + 5.0f, lx, ly);
-            findEdge(false, startX, startY, 1.0f, g.blast.right - 5.0f, rx, ry);
-            g.floor.leftX = lx;
-            g.floor.rightX = rx;
-            g.floor.leftY = ly;
-            g.floor.rightY = ry;
-            g.floor.centerY = startY;
-            g.floor.valid = rx > lx + 4.0f;
+            g.floor.leftX = bestLx;
+            g.floor.rightX = bestRx;
+            g.floor.leftY = bestLy;
+            g.floor.rightY = bestRy;
+            g.floor.centerY = bestCy;
+            g.floor.valid = true;
+            g.leftLedge.x = bestLx;
+            g.leftLedge.y = bestLy;
+            g.leftLedge.dir = 1.0f;
+            g.rightLedge.x = bestRx;
+            g.rightLedge.y = bestRy;
+            g.rightLedge.dir = -1.0f;
+            g.hasLedges = true;
             if (g.floor.valid)
             {
-                g.leftLedge.x = lx;
-                g.leftLedge.y = ly;
-                g.leftLedge.dir = 1.0f;
-                g.rightLedge.x = rx;
-                g.rightLedge.y = ry;
-                g.rightLedge.dir = -1.0f;
-                g.hasLedges = true;
                 for (int s = 0; s < 2; s++)
                 {
                     const LedgeInfo& l = (s == 0) ? g.leftLedge : g.rightLedge;
@@ -935,13 +956,13 @@ namespace extra {
     }
 
     void warpGroundCleanPartner(const game::FighterRef& ref, float x, float y, float partnerX, float dmg, float lr,
-                                bool fallIfNoGround, int targetStatus)
+                                bool fallIfNoGround, int targetStatus, bool allowPassThrough)
     {
-        // Tight surface probe (y + 4.0f down 10.0f): validates the intended floor
-        // or platform without snatching main-floor spawns onto low overhead plats
-        // (FoD / WarioWare / Yoshi's Story).
+        // Tight surface probe (y + 4.0f down 10.0f): solid-only by default so
+        // ascending pass-through platforms (e.g. Delfino's Secret PlatformCenter)
+        // never snatch solid main-floor warps; platform warps opt in explicitly.
         float gy = y;
-        if (rayCheckGround(x, y + 4.0f, 10.0f, gy, true))
+        if (rayCheckGround(x, y + 4.0f, 10.0f, gy, allowPassThrough))
         {
             y = gy;
         }
@@ -949,7 +970,7 @@ namespace extra {
         if (ref.partner != NULL && ref.partner != ref.fighter && partnerX != x)
         {
             float pgy = y;
-            if (rayCheckGround(partnerX, y + 4.0f, 10.0f, pgy, true))
+            if (rayCheckGround(partnerX, y + 4.0f, 10.0f, pgy, allowPassThrough))
             {
                 py = pgy;
             }
@@ -958,9 +979,9 @@ namespace extra {
     }
 
     void warpGroundClean(const game::FighterRef& ref, float x, float y, float dmg, float lr, bool fallIfNoGround,
-                         int targetStatus)
+                         int targetStatus, bool allowPassThrough)
     {
-        warpGroundCleanPartner(ref, x, y, x, dmg, lr, fallIfNoGround, targetStatus);
+        warpGroundCleanPartner(ref, x, y, x, dmg, lr, fallIfNoGround, targetStatus, allowPassThrough);
     }
 
     bool findHmnAndCpu(const game::FighterRef* refs, int n, game::FighterRef& hmnRef, game::FighterRef& cpuRef,
@@ -1009,7 +1030,7 @@ namespace extra {
 
     void placeCpuStanding(const game::FighterRef& ref, float x, float y, float lr, bool resetSlot)
     {
-        warpGroundClean(ref, x, y, i2f(main::settings().cpu.percent), lr, false);
+        warpGroundClean(ref, x, y, i2f(main::settings().cpu.percent), lr, false, -1, true);
         if (resetSlot && ref.playerNo >= 0 && ref.playerNo < game::kMaxFighters)
         {
             cpu::optionsResetSlot(ref.playerNo);

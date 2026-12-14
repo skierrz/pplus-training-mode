@@ -702,21 +702,22 @@ TEST(stage4a_core, wavedash_all_four_miss_classifications)
     CHECK_EQ(static_cast<int>(kWdMissUpwardAirdodge), static_cast<int>(st.last.outcome));
     CHECK_EQ(static_cast<int>(kWdKindWavedash), static_cast<int>(st.last.kind));
 
-    // 2. kWdMissZairTether: Link/Samus presses Z out of Jump -> Air_Lasso (0x7F).
+    // 2. Zair / Air_Lasso (0x7F): valid movement weave, must NOT fail or break streak.
     {
         WdFrameInput in = makeWdIn(40, game::kStatusJumpSquat, 0x00, 0.0f, 0.0f);
         addWdEv(in, 0x00, game::kStatusJumpSquat);
         wdCoreStep(st, in);
     }
     {
+        u16 attemptsBefore = st.stats.wdAttempts;
         WdFrameInput in = makeWdIn(43, game::kStatusAirLasso, game::kStatusJumpSquat, 0.0f, 2.0f);
         in.airborne = 1;
         addWdEv(in, game::kStatusJumpSquat, game::kStatusJump, 0, 1);
         addWdEv(in, game::kStatusJump, game::kStatusAirLasso, 0, 1);
-        CHECK(wdCoreStep(st, in));
+        CHECK(!wdCoreStep(st, in));
+        CHECK_EQ(attemptsBefore, st.stats.wdAttempts);
+        CHECK_EQ(static_cast<int>(kWdPhaseIdle), static_cast<int>(st.phase));
     }
-    CHECK_EQ(static_cast<int>(kWdMissZairTether), static_cast<int>(st.last.outcome));
-    CHECK_EQ(static_cast<int>(kWdKindWavedash), static_cast<int>(st.last.kind));
 
     // 3. kWdMissLateAirdodge: landed in Landing (0x16) and pressed guard 2f later.
     {
@@ -767,7 +768,7 @@ TEST(stage4a_core, wavedash_all_four_miss_classifications)
         CHECK(!wdCoreStep(st, in));
     }
     CHECK_EQ(static_cast<int>(kWdPhaseIdle), static_cast<int>(st.phase));
-    CHECK_EQ(3u, static_cast<unsigned>(st.stats.wdAttempts));
+    CHECK_EQ(2u, static_cast<unsigned>(st.stats.wdAttempts));
     CHECK_EQ(0u, static_cast<unsigned>(st.stats.wdSuccesses));
 }
 
@@ -1231,16 +1232,18 @@ TEST(stage4a_core, edge_cases_special_xlu_strip_alc_manual_priority_and_platform
     CHECK_NEAR(11.0f, ws.last.slideDistance, 0.01f);
     CHECK_EQ(static_cast<int>(kWdPhaseSquat), static_cast<int>(ws.phase));
 
-    // Airborne Fall -> Air_Lasso (0x7F) -> waveland tether miss.
+    // Airborne Fall -> Air_Lasso (0x7F) resets silently without failing or breaking streak.
     wdCoreResetTransient(ws);
     {
+        u16 streakBefore = ws.stats.wdStreak;
+        u16 attemptsBefore = ws.stats.wlAttempts;
         WdFrameInput in = makeWdIn(30, game::kStatusAirLasso, game::kStatusFall, 0.0f, 30.0f);
         in.airborne = 1;
         addWdEv(in, game::kStatusFall, game::kStatusAirLasso, 0, 1);
-        CHECK(wdCoreStep(ws, in));
+        CHECK(!wdCoreStep(ws, in));
+        CHECK_EQ(streakBefore, ws.stats.wdStreak);
+        CHECK_EQ(attemptsBefore, ws.stats.wlAttempts);
     }
-    CHECK_EQ(static_cast<int>(kWdKindWaveland), static_cast<int>(ws.last.kind));
-    CHECK_EQ(static_cast<int>(kWdMissZairTether), static_cast<int>(ws.last.outcome));
 
     // 4. Ledgedash grab #1 with xluFrames == 0 (!hangXlu, grabCount <= 5) must NOT
     //    misclassify as kLedgeOutcomeNoInvulnLimit (no fabricated "GRAB 6/5").

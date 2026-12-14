@@ -418,21 +418,11 @@ namespace extra {
                 continue;
             }
 
-            // Tether Z-input miss: entered Air_Lasso (0x7F..0x83) from Jump/Fall/EscapeAir.
-            if (isWdTetherStatus(s) && (isWdAirSource(prev) || prev == game::kStatusEscapeAir))
+            // Zair / Air_Lasso (0x7F..0x83): valid neutral movement tool woven into
+            // wavedash flows; reset transient watch silently without failing or breaking streak.
+            if (isWdTetherStatus(s))
             {
-                bool groundedAttempt = (st.fromJumpSquat != 0 && st.airFrame != kWdCoreNoFrame
-                                        && in.frame - st.airFrame < kWdCoreAirWindow);
-                u8 kind = groundedAttempt ? kWdKindWavedash : kWdKindWaveland;
-                if (groundedAttempt)
-                {
-                    st.jumpsquatToDodge = static_cast<s16>(in.frame - st.airFrame + 1);
-                }
-                st.angleDeg = wdStickAngleDeg(in.stickX, in.stickY);
-                st.signedAngleDeg = wdSignedAngleDeg(in.stickX, in.stickY);
-                st.expectedSpeed = wdAirdodgeSpeed(in.stickX, in.stickY);
-                wdCoreFinalize(st, in.frame, kind, kWdMissZairTether, 0.0f);
-                finalized = true;
+                wdCoreResetTransient(st);
                 continue;
             }
 
