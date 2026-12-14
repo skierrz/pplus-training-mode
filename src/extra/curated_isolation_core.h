@@ -194,9 +194,13 @@ namespace extra {
         }
         if ((allowFlags & kCuratedAllowRecording) == 0u)
         {
+            u8 savedRespawnDrop = live.recording.respawnAutoDrop;
+            u8 savedSsRng = live.recording.savestateRng;
             memset(&live.recording, 0, sizeof(live.recording));
             live.recording.hmnSlot = 1;
             live.recording.cpuSlot = 1;
+            live.recording.respawnAutoDrop = savedRespawnDrop;
+            live.recording.savestateRng = savedSsRng;
         }
         if ((allowFlags & kCuratedAllowFighterMech) == 0u)
         {
@@ -257,8 +261,12 @@ namespace extra {
         u8 dpadRight;
         u8 skipReadyGo;
         u8 replayTakeover;
+        u8 hideShortReplays;
+        u8 snapbackFilter;
         u8 drillSuccessSound;
         u8 drillMissSound;
+        u8 respawnAutoDrop;
+        u8 savestateRng;
         u8 osdPosition;
         u8 osdMaxMessages;
         u8 osdBgColor;
@@ -298,8 +306,12 @@ namespace extra {
         dst.dpadRight = src.controls.dpadRight;
         dst.skipReadyGo = src.controls.skipReadyGo;
         dst.replayTakeover = src.controls.replayTakeover;
+        dst.hideShortReplays = src.controls.hideShortReplays;
+        dst.snapbackFilter = src.controls.snapbackFilter;
         dst.drillSuccessSound = src.controls.drillSuccessSound;
         dst.drillMissSound = src.controls.drillMissSound;
+        dst.respawnAutoDrop = src.recording.respawnAutoDrop;
+        dst.savestateRng = src.recording.savestateRng;
         dst.osdPosition = src.osd.position;
         dst.osdMaxMessages = src.osd.maxMessages;
         dst.osdBgColor = src.osd.bgColor;
@@ -343,8 +355,12 @@ namespace extra {
         dst.controls.dpadRight = src.dpadRight;
         dst.controls.skipReadyGo = src.skipReadyGo;
         dst.controls.replayTakeover = src.replayTakeover;
+        dst.controls.hideShortReplays = src.hideShortReplays;
+        dst.controls.snapbackFilter = src.snapbackFilter;
         dst.controls.drillSuccessSound = src.drillSuccessSound;
         dst.controls.drillMissSound = src.drillMissSound;
+        dst.recording.respawnAutoDrop = src.respawnAutoDrop;
+        dst.recording.savestateRng = src.savestateRng;
         dst.osd.position = src.osdPosition;
         dst.osd.maxMessages = src.osdMaxMessages;
         dst.osd.bgColor = src.osdBgColor;

@@ -419,7 +419,6 @@ namespace extra {
             bool altRole = (rawPending & 0x80u) != 0u;
             if (p >= kScenarioComboLab && p < kScenarioCount)
             {
-                sess->pendingScenario = 0;
                 armedPreset = p;
                 net->fromBootMenu = true;
                 ui::pages::ScenarioMenuState* sm = ui::pages::scenarioMenuState();

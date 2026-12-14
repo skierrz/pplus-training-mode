@@ -570,3 +570,47 @@ TEST(curated_isolation, combo_lab_and_warmup_playlist_isolate_character_rng_mech
     CHECK_EQ(0, static_cast<int>(live.fighterMechanics.peachFloat));
     CHECK_EQ(0, static_cast<int>(live.fighterKits.startHoldingItem));
 }
+
+TEST(curated_isolation, preserves_layer1_recording_and_controls_prefs)
+{
+    main::Settings live;
+    populateDirtyHomeLab(live);
+    live.controls.hideShortReplays = 0;
+    live.controls.snapbackFilter = 1;
+    live.recording.respawnAutoDrop = 1;
+    live.recording.savestateRng = 1;
+
+    extra::CuratedIsolationState iso;
+    extra::curatedIsolationReset(iso);
+    extra::curatedIsolationEnter(iso, live, extra::kCuratedAllowNone);
+
+    // Entering curated mode clears session recording slots/modes but preserves
+    // Layer-1 recording/control preferences.
+    CHECK_EQ(0, static_cast<int>(live.recording.hmnMode));
+    CHECK_EQ(1, static_cast<int>(live.recording.hmnSlot));
+    CHECK_EQ(1, static_cast<int>(live.recording.cpuSlot));
+    CHECK_EQ(1, static_cast<int>(live.recording.respawnAutoDrop));
+    CHECK_EQ(1, static_cast<int>(live.recording.savestateRng));
+    CHECK_EQ(0, static_cast<int>(live.controls.hideShortReplays));
+    CHECK_EQ(1, static_cast<int>(live.controls.snapbackFilter));
+
+    // Edits to Layer-1 prefs inside curated mode project into SD savedView and
+    // survive curated exit back into Home Lab.
+    live.controls.hideShortReplays = 1;
+    live.controls.snapbackFilter = 0;
+    live.recording.respawnAutoDrop = 0;
+    live.recording.savestateRng = 0;
+
+    main::Settings projected = live;
+    extra::curatedIsolationProjectSavedView(iso, projected);
+    CHECK_EQ(1, static_cast<int>(projected.controls.hideShortReplays));
+    CHECK_EQ(0, static_cast<int>(projected.controls.snapbackFilter));
+    CHECK_EQ(0, static_cast<int>(projected.recording.respawnAutoDrop));
+    CHECK_EQ(0, static_cast<int>(projected.recording.savestateRng));
+
+    extra::curatedIsolationExit(iso, live);
+    CHECK_EQ(1, static_cast<int>(live.controls.hideShortReplays));
+    CHECK_EQ(0, static_cast<int>(live.controls.snapbackFilter));
+    CHECK_EQ(0, static_cast<int>(live.recording.respawnAutoDrop));
+    CHECK_EQ(0, static_cast<int>(live.recording.savestateRng));
+}
