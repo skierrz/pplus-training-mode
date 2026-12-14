@@ -720,10 +720,19 @@ namespace extra {
 #pragma force_active reset
 #endif
 
+    static const char* onReplaySubmenuSummary(u8 targetPageId, char* buf, u32 cap)
+    {
+        return (s_extraReplay != NULL && s_extraReplay->backendOp != NULL
+                && s_extraReplay->backendOp(25u, static_cast<u32>(targetPageId) | (cap << 8), buf) != 0u)
+                   ? buf
+                   : NULL;
+    }
+
     static void fillReplayWatchHooks(main::ExtraHooks& dst)
     {
         memcpy(&dst, &kVsReadOnlyHooks, sizeof(dst));
         dst.optionDesc = onOptionDesc;
+        dst.submenuSummary = onReplaySubmenuSummary;
         dst.ledgeHud = onLedgeHud;
         dst.matchHud = onMatchHud;
         dst.menuDraw = onMenuDraw;
