@@ -466,35 +466,35 @@ TEST(combo_break_rush, spawns_inside_fd_and_bf_stage_airspace)
     StageGeometry fd = makeFdGeom();
     StageGeometry bf = makeBfGeom();
 
-    ComboBreakState st;
-    rushInit(st, kRushTimed30, 0u, 0x12345678u);
-    CHECK_EQ(static_cast<int>(kRushTimed30), static_cast<int>(st.mode));
-    CHECK_EQ(static_cast<int>(kRushTimed30Frames), static_cast<int>(st.timerFrames));
+    BttState st;
+    bttInit(st, kBttTimed30, 0u, 0x12345678u);
+    CHECK_EQ(static_cast<int>(kBttTimed30), static_cast<int>(st.mode));
+    CHECK_EQ(static_cast<int>(kBttTimed30Frames), static_cast<int>(st.timerFrames));
     CHECK_EQ(1, static_cast<int>(st.multiplier));
 
-    for (int i = 0; i < kRushActiveSlots; i++)
+    for (int i = 0; i < kBttActiveSlots; i++)
     {
-        CHECK(rushSpawnOne(st, i, fd, 0.0f, 0.0f));
-        const RushTarget& t = st.targets[i];
+        CHECK(bttSpawnOne(st, i, fd, 0.0f, 0.0f));
+        const BttTarget& t = st.targets[i];
         CHECK_EQ(1, static_cast<int>(t.active));
         CHECK(t.x >= fd.floor.leftX + 9.0f && t.x <= fd.floor.rightX - 9.0f);
         CHECK(t.y >= fd.floor.centerY + 7.0f && t.y <= fd.floor.centerY + 60.0f);
         CHECK(t.radius >= 3.5f && t.radius <= 5.5f);
     }
-    CHECK_EQ(static_cast<int>(kRushActiveSlots), static_cast<int>(rushCountLive(st)));
+    CHECK_EQ(static_cast<int>(kBttActiveSlots), static_cast<int>(bttCountLive(st)));
 
     // Battlefield spawns include both side-platform and top-platform (y=54.4) arcs.
-    rushInit(st, kRushFree, 0u, 0x87654321u);
+    bttInit(st, kBttFree, 0u, 0x87654321u);
     int sawPlatformArc = 0;
     int sawTopPlatformArc = 0;
-    float bfMaxY = rushSpawnMaxY(bf);
+    float bfMaxY = bttSpawnMaxY(bf);
     CHECK_NEAR(54.4f + 14.5f, bfMaxY, 0.01f);
-    CHECK_NEAR(46.0f, rushSpawnMaxY(fd), 0.01f);
+    CHECK_NEAR(46.0f, bttSpawnMaxY(fd), 0.01f);
     for (int trial = 0; trial < 48; trial++)
     {
-        int slot = trial % kRushActiveSlots;
-        CHECK(rushSpawnOne(st, slot, bf, -20.0f, 0.0f));
-        const RushTarget& t = st.targets[slot];
+        int slot = trial % kBttActiveSlots;
+        CHECK(bttSpawnOne(st, slot, bf, -20.0f, 0.0f));
+        const BttTarget& t = st.targets[slot];
         CHECK(t.x >= bf.floor.leftX && t.x <= bf.floor.rightX);
         CHECK(t.y >= bf.floor.centerY + 11.9f && t.y <= bfMaxY + 0.1f);
         if (t.y > 32.0f)
@@ -517,21 +517,21 @@ TEST(combo_break_rush, spawns_inside_fd_and_bf_stage_airspace)
     tri.platforms[2].leftX = -20.0f; tri.platforms[2].rightX = 20.0f; tri.platforms[2].y = 42.75f; tri.platforms[2].valid = true;
     tri.platforms[3].leftX = -20.0f; tri.platforms[3].rightX = 20.0f; tri.platforms[3].y = 95.0f; tri.platforms[3].valid = true;
     tri.platformCount = 4;
-    float limY = rushSpawnPlatLimitY(tri);
-    CHECK(rushPlatformEligible(tri, tri.platforms[0], limY));
-    CHECK(rushPlatformEligible(tri, tri.platforms[1], limY));
-    CHECK(rushPlatformEligible(tri, tri.platforms[2], limY));
-    CHECK(!rushPlatformEligible(tri, tri.platforms[3], limY));
+    float limY = bttSpawnPlatLimitY(tri);
+    CHECK(bttPlatformEligible(tri, tri.platforms[0], limY));
+    CHECK(bttPlatformEligible(tri, tri.platforms[1], limY));
+    CHECK(bttPlatformEligible(tri, tri.platforms[2], limY));
+    CHECK(!bttPlatformEligible(tri, tri.platforms[3], limY));
     StagePlatform sunken;
     sunken.leftX = -20.0f; sunken.rightX = 20.0f; sunken.y = -15.0f; sunken.valid = true;
-    CHECK(!rushPlatformEligible(tri, sunken, limY));
-    CHECK_NEAR(51.4f + 14.5f, rushSpawnMaxY(tri), 0.01f);
+    CHECK(!bttPlatformEligible(tri, sunken, limY));
+    CHECK_NEAR(51.4f + 14.5f, bttSpawnMaxY(tri), 0.01f);
 }
 
 TEST(combo_break_rush, hitbox_capsule_intersection_detects_direct_and_swept_hits)
 {
     using namespace tm::extra;
-    RushTarget t;
+    BttTarget t;
     memset(&t, 0, sizeof(t));
     t.x = 20.0f;
     t.y = 14.0f;
@@ -541,35 +541,35 @@ TEST(combo_break_rush, hitbox_capsule_intersection_detects_direct_and_swept_hits
     // Direct overlap.
     float p1[3] = {22.0f, 15.0f, 0.0f};
     float p2[3] = {22.0f, 15.0f, 0.0f};
-    CHECK(rushHitboxHitsTarget(p1, p2, 3.5f, t));
+    CHECK(bttHitboxHitsTarget(p1, p2, 3.5f, t));
 
     // Swept capsule segment crossing through target even though endpoints are outside.
     float s1[3] = {10.0f, 14.0f, 0.0f};
     float s2[3] = {30.0f, 14.0f, 0.0f};
-    CHECK(rushHitboxHitsTarget(s1, s2, 2.0f, t));
+    CHECK(bttHitboxHitsTarget(s1, s2, 2.0f, t));
 
     // Clear miss.
     float m1[3] = {-10.0f, 14.0f, 0.0f};
     float m2[3] = {-4.0f, 14.0f, 0.0f};
-    CHECK(!rushHitboxHitsTarget(m1, m2, 3.0f, t));
+    CHECK(!bttHitboxHitsTarget(m1, m2, 3.0f, t));
 
     // Inactive / breaking target never re-triggers.
     t.active = 2;
-    CHECK(!rushHitboxHitsTarget(p1, p2, 6.0f, t));
+    CHECK(!bttHitboxHitsTarget(p1, p2, 6.0f, t));
 }
 
 TEST(combo_break_rush, combo_multiplier_chain_timer_and_modes)
 {
     using namespace tm::extra;
     StageGeometry fd = makeFdGeom();
-    ComboBreakState st;
-    rushInit(st, kRushTimed30, 500u, 0xCAFEBABEu);
+    BttState st;
+    bttInit(st, kBttTimed30, 500u, 0xCAFEBABEu);
     CHECK_EQ(500u, st.bestScore);
 
     // Every spawned target uses the uniform 4.8u bullseye size (no random gold bonus RNG).
     for (int i = 0; i < 60; i++)
     {
-        CHECK(rushSpawnOne(st, 0, fd, 0.0f, 0.0f));
+        CHECK(bttSpawnOne(st, 0, fd, 0.0f, 0.0f));
         CHECK_NEAR(4.8f, st.targets[0].radius, 1e-4f);
         CHECK(st.targets[0].tier <= 1u);
     }
@@ -579,10 +579,10 @@ TEST(combo_break_rush, combo_multiplier_chain_timer_and_modes)
     {
         st.targets[0].active = 1;
         st.targets[0].tier = 0; // 100 base pts
-        rushBreakTarget(st, 0);
-        int expectedMult = (i + 1) < kRushMaxMult ? (i + 1) : kRushMaxMult;
+        bttBreakTarget(st, 0);
+        int expectedMult = (i + 1) < kBttMaxMult ? (i + 1) : kBttMaxMult;
         CHECK_EQ(expectedMult, static_cast<int>(st.multiplier));
-        CHECK_EQ(static_cast<int>(kRushChainMaxFrames), static_cast<int>(st.chainFrames));
+        CHECK_EQ(static_cast<int>(kBttChainMaxFrames), static_cast<int>(st.chainFrames));
     }
     // Score = 100*(1+2+3+4+5+6+7+8+8+8) = 5200.
     CHECK_EQ(5200u, st.score);
@@ -591,9 +591,9 @@ TEST(combo_break_rush, combo_multiplier_chain_timer_and_modes)
     CHECK_EQ(10, static_cast<int>(st.streak));
 
     // Stepping past chain decay window resets multiplier to x1 and streak to 0.
-    for (int f = 0; f < kRushChainMaxFrames; f++)
+    for (int f = 0; f < kBttChainMaxFrames; f++)
     {
-        rushStepFrame(st, fd, 0.0f, 0.0f);
+        bttStepFrame(st, fd, 0.0f, 0.0f);
     }
     CHECK_EQ(0, static_cast<int>(st.chainFrames));
     CHECK_EQ(1, static_cast<int>(st.multiplier));
@@ -602,26 +602,26 @@ TEST(combo_break_rush, combo_multiplier_chain_timer_and_modes)
 
     // Timed 30s finishes cleanly at 0 frames left.
     st.timerFrames = 2;
-    rushStepFrame(st, fd, 0.0f, 0.0f);
+    bttStepFrame(st, fd, 0.0f, 0.0f);
     CHECK_EQ(0, static_cast<int>(st.finished));
-    rushStepFrame(st, fd, 0.0f, 0.0f);
+    bttStepFrame(st, fd, 0.0f, 0.0f);
     CHECK_EQ(1, static_cast<int>(st.finished));
     CHECK_EQ(3, static_cast<int>(st.hitEvent));
 
     // Free Practice never times out and best-slot matches kDrillBreakTargets (17).
-    CHECK_EQ(static_cast<int>(tm::drills::kDrillBreakTargets), static_cast<int>(kRushBestSlot));
-    CHECK(kRushBestSlot < tm::drills::kBestSlots);
-    CHECK_EQ(static_cast<int>(kRushTimed30), static_cast<int>(rushNextMode(kRushFree)));
-    CHECK_EQ(static_cast<int>(kRushTimed60), static_cast<int>(rushNextMode(kRushTimed30)));
-    CHECK_EQ(static_cast<int>(kRushFree), static_cast<int>(rushNextMode(kRushTimed60)));
-    rushInit(st, kRushFree, st.bestScore, 0x11112222u);
+    CHECK_EQ(static_cast<int>(tm::drills::kDrillBreakTargets), static_cast<int>(kBttBestSlot));
+    CHECK(kBttBestSlot < tm::drills::kBestSlots);
+    CHECK_EQ(static_cast<int>(kBttTimed30), static_cast<int>(bttNextMode(kBttFree)));
+    CHECK_EQ(static_cast<int>(kBttTimed60), static_cast<int>(bttNextMode(kBttTimed30)));
+    CHECK_EQ(static_cast<int>(kBttFree), static_cast<int>(bttNextMode(kBttTimed60)));
+    bttInit(st, kBttFree, st.bestScore, 0x11112222u);
     CHECK_EQ(0, static_cast<int>(st.timerFrames));
     for (int f = 0; f < 300; f++)
     {
-        rushStepFrame(st, fd, 0.0f, 0.0f);
+        bttStepFrame(st, fd, 0.0f, 0.0f);
     }
     CHECK_EQ(0, static_cast<int>(st.finished));
-    CHECK_EQ(static_cast<int>(kRushActiveSlots), static_cast<int>(rushCountLive(st)));
+    CHECK_EQ(static_cast<int>(kBttActiveSlots), static_cast<int>(bttCountLive(st)));
 }
 
 TEST(combo_break_rush, moving_platform_clamp_and_same_frame_milestone_sfx)
@@ -637,12 +637,12 @@ TEST(combo_break_rush, moving_platform_clamp_and_same_frame_milestone_sfx)
     sv.platforms[0].valid = true;
     sv.platformCount = 1;
 
-    ComboBreakState st;
-    rushInit(st, kRushFree, 0u, 0x55AA1234u);
+    BttState st;
+    bttInit(st, kBttFree, 0u, 0x55AA1234u);
     for (int i = 0; i < 20; i++)
     {
-        CHECK(rushSpawnOne(st, i % kRushActiveSlots, sv, 0.0f, 0.0f));
-        const RushTarget& t = st.targets[i % kRushActiveSlots];
+        CHECK(bttSpawnOne(st, i % kBttActiveSlots, sv, 0.0f, 0.0f));
+        const BttTarget& t = st.targets[i % kBttActiveSlots];
         CHECK(t.x >= sv.floor.leftX + 10.0f - 0.01f && t.x <= sv.floor.rightX - 10.0f + 0.01f);
     }
 
@@ -652,10 +652,10 @@ TEST(combo_break_rush, moving_platform_clamp_and_same_frame_milestone_sfx)
     st.hitEvent = 0;
     st.targets[0].active = 1;
     st.targets[1].active = 1;
-    rushBreakTarget(st, 0); // x4 -> hitEvent = 2
+    bttBreakTarget(st, 0); // x4 -> hitEvent = 2
     CHECK_EQ(4, static_cast<int>(st.multiplier));
     CHECK_EQ(2, static_cast<int>(st.hitEvent));
-    rushBreakTarget(st, 1); // x5 -> normal break (1) must not downgrade milestone chime (2)
+    bttBreakTarget(st, 1); // x5 -> normal break (1) must not downgrade milestone chime (2)
     CHECK_EQ(5, static_cast<int>(st.multiplier));
     CHECK_EQ(2, static_cast<int>(st.hitEvent));
     // Infinite / Free Practice must never overwrite Timed PB (Game Speed & FA are unlocked here).
@@ -663,14 +663,14 @@ TEST(combo_break_rush, moving_platform_clamp_and_same_frame_milestone_sfx)
 
     // Native target camera goal averages the 2 live targets (and returns false when none are live).
     float gx = 0.0f, gy = 0.0f;
-    CHECK(!rushCameraGoal(st, gx, gy));
+    CHECK(!bttCameraGoal(st, gx, gy));
     st.targets[0].active = 1;
     st.targets[0].x = -20.0f;
     st.targets[0].y = 14.0f;
     st.targets[1].active = 1;
     st.targets[1].x = 40.0f;
     st.targets[1].y = 30.0f;
-    CHECK(rushCameraGoal(st, gx, gy));
+    CHECK(bttCameraGoal(st, gx, gy));
     CHECK(fabsf(gx - 10.0f) < 0.01f && fabsf(gy - 22.0f) < 0.01f);
 }
 
@@ -690,16 +690,16 @@ TEST(combo_break_rush, break_the_targets_arc_header_and_streaming_lz77_cmpr_tex0
     arcHdr[0x85] = 0x01;
     arcHdr[0x86] = 0x00; // entry 1 compSize = 0x010000
     u32 streamOff = 0u, compSize = 0u;
-    CHECK(rushParseOuterArcEntry1(arcHdr, sizeof(arcHdr), streamOff, compSize));
+    CHECK(bttParseOuterArcEntry1(arcHdr, sizeof(arcHdr), streamOff, compSize));
     CHECK_EQ(0xA0u, streamOff);
     CHECK_EQ(0x10000u, compSize);
 
     // Rejects corrupt magic / single-entry ARC / u32 wrap size0 headers.
     arcHdr[0] = 'X';
-    CHECK(!rushParseOuterArcEntry1(arcHdr, sizeof(arcHdr), streamOff, compSize));
+    CHECK(!bttParseOuterArcEntry1(arcHdr, sizeof(arcHdr), streamOff, compSize));
     arcHdr[0] = 'A';
     arcHdr[7] = 1;
-    CHECK(!rushParseOuterArcEntry1(arcHdr, sizeof(arcHdr), streamOff, compSize));
+    CHECK(!bttParseOuterArcEntry1(arcHdr, sizeof(arcHdr), streamOff, compSize));
     arcHdr[7] = 3;
     const u32 wrapSizes[3] = {0xFFFFFFE0u, 0xFFFFFFA0u, 0xFFFFFFC0u};
     for (int wi = 0; wi < 3; wi++)
@@ -709,7 +709,7 @@ TEST(combo_break_rush, break_the_targets_arc_header_and_streaming_lz77_cmpr_tex0
         arcHdr[0x45] = static_cast<u8>((ws >> 16) & 0xFFu);
         arcHdr[0x46] = static_cast<u8>((ws >> 8) & 0xFFu);
         arcHdr[0x47] = static_cast<u8>(ws & 0xFFu);
-        CHECK(!rushParseOuterArcEntry1(arcHdr, sizeof(arcHdr), streamOff, compSize));
+        CHECK(!bttParseOuterArcEntry1(arcHdr, sizeof(arcHdr), streamOff, compSize));
     }
 
     // 2. Streaming LZ77 + TEX0 extractor skips a decoy TEX0 (wrong format) and
@@ -728,18 +728,18 @@ TEST(combo_break_rush, break_the_targets_arc_header_and_streaming_lz77_cmpr_tex0
     rawStream[tOff + 19] = 64;                                 // ofsData = 64
     rawStream[tOff + 28] = 1; rawStream[tOff + 29] = 0;        // width = 256
     rawStream[tOff + 30] = 1; rawStream[tOff + 31] = 0;        // height = 256
-    rawStream[tOff + 35] = kRushTexFmtCmpr;                    // fmt = 14 (GX_TF_CMPR)
+    rawStream[tOff + 35] = kBttTexFmtCmpr;                    // fmt = 14 (GX_TF_CMPR)
     // Pattern for mip 0 (skipped) and mip 1 (8,192 B) exercising LZ77 back-ref.
-    u32 mip1Off = tOff + 64u + kRushTexMip0Bytes;
-    memset(rawStream + tOff + 64u, 0x55, kRushTexMip0Bytes);
-    for (u32 i = 0; i < kRushTexMip1Bytes; i++)
+    u32 mip1Off = tOff + 64u + kBttTexMip0Bytes;
+    memset(rawStream + tOff + 64u, 0x55, kBttTexMip0Bytes);
+    for (u32 i = 0; i < kBttTexMip1Bytes; i++)
     {
         rawStream[mip1Off + i] = static_cast<u8>((i < 128u) ? (i ^ 0x5Au) : ((i & 7u) + 0xA0u));
     }
 
     // Encode rawStream[0..mip1Off+8192) as valid Wii LZ77 (0x10).
     static u8 lzBuf[56000];
-    u32 totalRaw = mip1Off + kRushTexMip1Bytes;
+    u32 totalRaw = mip1Off + kBttTexMip1Bytes;
     lzBuf[0] = 0x10;
     lzBuf[1] = static_cast<u8>(totalRaw & 0xFFu);
     lzBuf[2] = static_cast<u8>((totalRaw >> 8) & 0xFFu);
@@ -770,26 +770,26 @@ TEST(combo_break_rush, break_the_targets_arc_header_and_streaming_lz77_cmpr_tex0
         lzBuf[flagPos] = flags;
     }
 
-    static u8 ring[kRushLzRingSize];
-    static u8 outTex[kRushTexMip1Bytes];
+    static u8 ring[kBttLzRingSize];
+    static u8 outTex[kBttTexMip1Bytes];
     memset(outTex, 0, sizeof(outTex));
-    RushTexStream ts;
-    rushTexStreamInit(ts, ring, outTex);
+    BttTexStream ts;
+    bttTexStreamInit(ts, ring, outTex);
     // Feed in odd 73-byte chunks to stress split 2-byte LZ77 tokens across calls.
     for (u32 off = 0u; off < lp && !ts.done; off += 73u)
     {
         u32 n = (lp - off) < 73u ? (lp - off) : 73u;
-        rushTexStreamFeed(ts, lzBuf + off, n);
+        bttTexStreamFeed(ts, lzBuf + off, n);
     }
     CHECK_EQ(1, static_cast<int>(ts.done));
     CHECK_EQ(0, static_cast<int>(ts.failed));
-    CHECK_EQ(static_cast<u32>(kRushTexMip1Bytes), ts.texCopied);
-    CHECK(memcmp(outTex, rawStream + mip1Off, kRushTexMip1Bytes) == 0);
+    CHECK_EQ(static_cast<u32>(kBttTexMip1Bytes), ts.texCopied);
+    CHECK(memcmp(outTex, rawStream + mip1Off, kBttTexMip1Bytes) == 0);
 
     // Non-LZ77 stream fails cleanly.
     u8 badLz[8] = {0x11, 0x00, 0x80, 0x00, 0, 0, 0, 0};
-    rushTexStreamInit(ts, ring, outTex);
-    rushTexStreamFeed(ts, badLz, sizeof(badLz));
+    bttTexStreamInit(ts, ring, outTex);
+    bttTexStreamFeed(ts, badLz, sizeof(badLz));
     CHECK_EQ(1, static_cast<int>(ts.failed));
     CHECK_EQ(0, static_cast<int>(ts.done));
 }
@@ -798,36 +798,36 @@ TEST(combo_break_rush, default_mode_knockback_filter_2d_plane_and_live_pb_honest
 {
     using namespace tm::extra;
     // Default mode is Timed 60s; 60s and 30s map to distinct per-char PB slots.
-    CHECK_EQ(static_cast<int>(kRushTimed60), static_cast<int>(kRushDefaultMode));
-    CHECK_EQ(static_cast<int>(tm::drills::kBestSlotBreakTargets), rushBestSlotForMode(kRushTimed60));
-    CHECK_EQ(static_cast<int>(tm::drills::kBestSlotBreakTargets30), rushBestSlotForMode(kRushTimed30));
-    CHECK_EQ(-1, rushBestSlotForMode(kRushFree));
-    CHECK_EQ(-1, rushBestSlotForMode(kRushOff));
+    CHECK_EQ(static_cast<int>(kBttTimed60), static_cast<int>(kBttDefaultMode));
+    CHECK_EQ(static_cast<int>(tm::drills::kBestSlotBreakTargets), bttBestSlotForMode(kBttTimed60));
+    CHECK_EQ(static_cast<int>(tm::drills::kBestSlotBreakTargets30), bttBestSlotForMode(kBttTimed30));
+    CHECK_EQ(-1, bttBestSlotForMode(kBttFree));
+    CHECK_EQ(-1, bttBestSlotForMode(kBttOff));
 
     // Lossless /100 packing handles scores far above u16 (65,535) up to 6,553,500.
     CHECK_EQ(0u, static_cast<u32>(tm::drills::packBreakTargetsBest(0u)));
     CHECK_EQ(252u, static_cast<u32>(tm::drills::packBreakTargetsBest(25200u)));
-    CHECK_EQ(25200u, tm::drills::unpackBestDisplayValue(kRushBestSlot, 252u));
+    CHECK_EQ(25200u, tm::drills::unpackBestDisplayValue(kBttBestSlot, 252u));
     CHECK_EQ(1284u, static_cast<u32>(tm::drills::packBreakTargetsBest(128400u)));
-    CHECK_EQ(128400u, tm::drills::unpackBestDisplayValue(kRushBestSlot30, 1284u));
+    CHECK_EQ(128400u, tm::drills::unpackBestDisplayValue(kBttBestSlot30, 1284u));
     CHECK_EQ(65535u, static_cast<u32>(tm::drills::packBreakTargetsBest(9999900u)));
-    CHECK_EQ(6553500u, tm::drills::unpackBestDisplayValue(kRushBestSlot, 65535u));
+    CHECK_EQ(6553500u, tm::drills::unpackBestDisplayValue(kBttBestSlot, 65535u));
     // Non-BTT slots unpack 1:1.
     CHECK_EQ(42u, tm::drills::unpackBestDisplayValue(tm::drills::kDrillLedgedash, 42u));
 
     // Knockback filter accepts Lucas PK Freeze, Falco laser, Snake grenade, Fox shine;
     // rejects 0-KB flinchless Fox laser, Attribute_Flinchless, windboxes, and catch boxes.
-    CHECK(rushAttackPartHasKnockback(12, 80, 0, 60, 0x04u, 0u));       // Lucas PK Freeze (Ice)
-    CHECK(rushAttackPartHasKnockback(3, 0, 20, 0, 0x00u, 0u));         // Falco laser (FKB)
-    CHECK(rushAttackPartHasKnockback(5, 0, 0, 80, 0x03u, 0u));         // Fox Shine (BKB)
-    CHECK(!rushAttackPartHasKnockback(3, 0, 0, 0, 0x00u, 0u));         // Fox laser (0 KB)
-    CHECK(!rushAttackPartHasKnockback(3, 50, 0, 30, 0x18u, 0u));       // Attribute_Flinchless
-    CHECK(!rushAttackPartHasKnockback(3, 50, 0, 30, 0x00u, 0x20u));    // m_noTransaction
-    CHECK(!rushAttackPartHasKnockback(0, 80, 0, 60, 0x00u, 0u));       // 0-damage windbox
-    CHECK(!rushAttackPartHasKnockback(10, 80, 0, 60, 0x00u, 0x200u));  // m_isCatch
+    CHECK(bttAttackPartHasKnockback(12, 80, 0, 60, 0x04u, 0u));       // Lucas PK Freeze (Ice)
+    CHECK(bttAttackPartHasKnockback(3, 0, 20, 0, 0x00u, 0u));         // Falco laser (FKB)
+    CHECK(bttAttackPartHasKnockback(5, 0, 0, 80, 0x03u, 0u));         // Fox Shine (BKB)
+    CHECK(!bttAttackPartHasKnockback(3, 0, 0, 0, 0x00u, 0u));         // Fox laser (0 KB)
+    CHECK(!bttAttackPartHasKnockback(3, 50, 0, 30, 0x18u, 0u));       // Attribute_Flinchless
+    CHECK(!bttAttackPartHasKnockback(3, 50, 0, 30, 0x00u, 0x20u));    // m_noTransaction
+    CHECK(!bttAttackPartHasKnockback(0, 80, 0, 60, 0x00u, 0u));       // 0-damage windbox
+    CHECK(!bttAttackPartHasKnockback(10, 80, 0, 60, 0x00u, 0x200u));  // m_isCatch
 
     // Pure 2D XY collision ignores Z-axis offset completely.
-    RushTarget tgt;
+    BttTarget tgt;
     memset(&tgt, 0, sizeof(tgt));
     tgt.x = 20.0f;
     tgt.y = 15.0f;
@@ -835,30 +835,30 @@ TEST(combo_break_rush, default_mode_knockback_filter_2d_plane_and_live_pb_honest
     tgt.active = 1;
     const float p1[3] = {22.0f, 16.0f, 35.0f};
     const float p2[3] = {18.0f, 14.0f, -25.0f};
-    CHECK(rushHitboxHitsTarget(p1, p2, 3.0f, tgt));
+    CHECK(bttHitboxHitsTarget(p1, p2, 3.0f, tgt));
 
     // Timed 60s updates bestScore & newBest LIVE as soon as score surpasses prior PB.
-    ComboBreakState st;
-    rushInit(st, kRushTimed60, 200u, 0x12345678u);
+    BttState st;
+    bttInit(st, kBttTimed60, 200u, 0x12345678u);
     CHECK_EQ(200u, st.bestScore);
     CHECK_EQ(200u, st.startBestScore);
     CHECK_EQ(0u, static_cast<u32>(st.newBest));
     st.targets[0] = tgt;
-    rushBreakTarget(st, 0); // +100 -> 100 <= 200
+    bttBreakTarget(st, 0); // +100 -> 100 <= 200
     CHECK_EQ(100u, st.score);
     CHECK_EQ(200u, st.bestScore);
     CHECK_EQ(0u, static_cast<u32>(st.newBest));
     st.targets[0] = tgt;
-    rushBreakTarget(st, 0); // +200 -> 300 > 200 => live PB update!
+    bttBreakTarget(st, 0); // +200 -> 300 > 200 => live PB update!
     CHECK_EQ(300u, st.score);
     CHECK_EQ(300u, st.bestScore);
     CHECK_EQ(1u, static_cast<u32>(st.newBest));
 
-    // Infinite (kRushFree) never displays or updates a frozen Timed PB.
-    rushInit(st, kRushFree, 9900u, 0x12345678u);
+    // Infinite (kBttFree) never displays or updates a frozen Timed PB.
+    bttInit(st, kBttFree, 9900u, 0x12345678u);
     CHECK_EQ(0u, st.bestScore);
     st.targets[0] = tgt;
-    rushBreakTarget(st, 0);
+    bttBreakTarget(st, 0);
     CHECK_EQ(100u, st.score);
     CHECK_EQ(0u, st.bestScore);
     CHECK_EQ(0u, static_cast<u32>(st.newBest));

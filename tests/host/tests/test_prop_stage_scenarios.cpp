@@ -396,8 +396,8 @@ TEST(prop_scenarios, scenario_streaks_ledgetech_combo_trainer_and_break_targets)
             g.platforms[0].rightX = g.floor.rightX + 70.0f;
             g.platforms[0].y = g.floor.centerY + 25.0f;
         }
-        extra::ComboBreakState rush;
-        extra::rushInit(rush, extra::kRushFree, 0u, rng.next());
+        extra::BttState rush;
+        extra::bttInit(rush, extra::kBttFree, 0u, rng.next());
 
         float safeL = g.floor.leftX + 10.0f;
         float safeR = g.floor.rightX - 10.0f;
@@ -408,40 +408,40 @@ TEST(prop_scenarios, scenario_streaks_ledgetech_combo_trainer_and_break_targets)
         }
         if (safeR <= safeL + 8.0f) { safeL = g.floor.leftX; safeR = g.floor.rightX; }
         float minY = g.floor.centerY + 12.0f;
-        float maxY = extra::rushSpawnMaxY(g);
+        float maxY = extra::bttSpawnMaxY(g);
 
-        for (int s = 0; s < extra::kRushActiveSlots; s++)
+        for (int s = 0; s < extra::kBttActiveSlots; s++)
         {
-            REQUIRE(extra::rushSpawnOne(rush, s, g, 0.0f, g.floor.centerY));
-            const extra::RushTarget& t = rush.targets[s];
+            REQUIRE(extra::bttSpawnOne(rush, s, g, 0.0f, g.floor.centerY));
+            const extra::BttTarget& t = rush.targets[s];
             CHECK(isFiniteFloat(t.x) && isFiniteFloat(t.y));
             CHECK(t.x >= safeL - 0.01f && t.x <= safeR + 0.01f);
             CHECK(t.y >= minY - 0.01f && t.y <= maxY + 0.01f);
         }
 
         // Capsule intersection symmetry + NaN / non-positive radius rejection.
-        extra::RushTarget t = rush.targets[0];
+        extra::BttTarget t = rush.targets[0];
         float p1[3] = {rng.floatRange(-100.0f, 100.0f), rng.floatRange(-20.0f, 80.0f), 0.0f};
         float p2[3] = {rng.floatRange(-100.0f, 100.0f), rng.floatRange(-20.0f, 80.0f), 0.0f};
         float pNaN[3] = {makeNaN(), p1[1], 0.0f};
         float r = rng.floatRange(0.5f, 12.0f);
-        CHECK_EQ(extra::rushHitboxHitsTarget(p1, p2, r, t),
-                 extra::rushHitboxHitsTarget(p2, p1, r, t));
-        CHECK(!extra::rushHitboxHitsTarget(p1, p2, 0.0f, t));
-        CHECK(!extra::rushHitboxHitsTarget(p1, p2, -3.0f, t));
-        CHECK(!extra::rushHitboxHitsTarget(pNaN, p2, r, t));
-        CHECK(!extra::rushHitboxHitsTarget(p1, p2, makeNaN(), t));
+        CHECK_EQ(extra::bttHitboxHitsTarget(p1, p2, r, t),
+                 extra::bttHitboxHitsTarget(p2, p1, r, t));
+        CHECK(!extra::bttHitboxHitsTarget(p1, p2, 0.0f, t));
+        CHECK(!extra::bttHitboxHitsTarget(p1, p2, -3.0f, t));
+        CHECK(!extra::bttHitboxHitsTarget(pNaN, p2, r, t));
+        CHECK(!extra::bttHitboxHitsTarget(p1, p2, makeNaN(), t));
 
         // Multi-break on same frame: hitEvent never decreases & multiplier stays in [1, 8].
         rush.hitEvent = 0;
         rush.multiplier = 3;
         rush.chainFrames = 60;
         u8 prevEv = 0;
-        for (int s = 0; s < extra::kRushActiveSlots; s++)
+        for (int s = 0; s < extra::kBttActiveSlots; s++)
         {
-            extra::rushBreakTarget(rush, s);
+            extra::bttBreakTarget(rush, s);
             CHECK(rush.hitEvent >= prevEv);
-            CHECK(rush.multiplier >= 1 && rush.multiplier <= extra::kRushMaxMult);
+            CHECK(rush.multiplier >= 1 && rush.multiplier <= extra::kBttMaxMult);
             prevEv = rush.hitEvent;
         }
     }

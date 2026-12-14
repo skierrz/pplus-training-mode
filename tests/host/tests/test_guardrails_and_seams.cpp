@@ -498,10 +498,10 @@ TEST(fuzz, adversarial_binary_parsers_never_crash_or_read_oob)
 
         // 2. BTT ARC entry + LZ77 stream feeder.
         u32 sOff = 0, sComp = 0;
-        (void)extra::rushParseOuterArcEntry1(buf, len, sOff, sComp);
-        extra::RushTexStream st;
-        extra::rushTexStreamInit(st, ring, texOut);
-        extra::rushTexStreamFeed(st, buf, len);
+        (void)extra::bttParseOuterArcEntry1(buf, len, sOff, sComp);
+        extra::BttTexStream st;
+        extra::bttTexStreamInit(st, ring, texOut);
+        extra::bttTexStreamFeed(st, buf, len);
         CHECK(st.outPos <= 8192u);
 
         // 3. Storage area table validation & reader.

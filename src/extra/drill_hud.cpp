@@ -1499,7 +1499,7 @@ namespace extra {
             return;
         }
         Runtime& s_rt = *s_rtPtr;
-        breakTargetsSetActive(kRushOff);
+        breakTargetsSetActive(kBttOff);
         activateDrill(s_rt, drillId, true);
     }
 
@@ -1942,7 +1942,7 @@ namespace extra {
 
     void drillHudDisable()
     {
-        breakTargetsSetActive(kRushOff);
+        breakTargetsSetActive(kBttOff);
         ui::menuScratch()[ui::kLedgeDismissScratchOffset]++;
         if (s_rtPtr == NULL)
         {

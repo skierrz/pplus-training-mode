@@ -1,4 +1,4 @@
-// Match helper, training patch, names, and Stage 5D core tests.
+// Match helper, training patch, names, and helper core tests.
 #include "common/credits_modal.h"
 #include "host/card.h"
 #include "host/fakes.h"

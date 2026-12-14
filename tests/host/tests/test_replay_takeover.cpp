@@ -1,4 +1,4 @@
-// Host unit tests for Replay Takeover Stage 1 backend:
+// Host unit tests for Replay Takeover backend:
 //  - sqReplay opt-in load policy & Netplay/HRC hard-blocks (load_policy_core.h)
 //  - Settings::controls.replayTakeover ABI offset & sanitization
 //  - ReplayTakeoverCore passive-watch -> active-takeover state machine,

@@ -1,4 +1,4 @@
-// Host unit tests for Offline 4-Player Co-Op backend readiness (Stage 1 + Stage 2):
+// Host unit tests for Offline 4-Player Co-Op backend readiness tests:
 //  1. 4P simultaneous, projectile/item, shield-proximity, Ice Climbers partner,
 //     and 1v1 parity hit attribution (src/main/game/tracker_attribution.h)
 //  2. 2v2 comboDisplay[attacker] non-clobber on grazing a second opponent

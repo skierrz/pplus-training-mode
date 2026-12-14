@@ -959,7 +959,7 @@ TEST(prop_storage, binary_parsers_adversarial_tmr_brres_tmpk_arc_lz77)
             putBe32(arcHdr + 0x44, sz0);
         }
         u32 streamOff = 0u, compSz = 0u;
-        if (extra::rushParseOuterArcEntry1(arcHdr, hdrLen, streamOff, compSz))
+        if (extra::bttParseOuterArcEntry1(arcHdr, hdrLen, streamOff, compSz))
         {
             CHECK(streamOff >= 0x80u);
             CHECK(streamOff <= hdrLen);
@@ -968,41 +968,41 @@ TEST(prop_storage, binary_parsers_adversarial_tmr_brres_tmpk_arc_lz77)
     }
 
     // Streaming LZ77: arbitrary chunk splits produce identical TEX0 mip1 output to single-shot feed.
-    static const u32 kRawTexSize = 64u + extra::kRushTexMip0Bytes + extra::kRushTexMip1Bytes;
-    static u8 rawTex[64u + extra::kRushTexMip0Bytes + extra::kRushTexMip1Bytes];
-    static u8 compTex[64u + extra::kRushTexMip0Bytes + extra::kRushTexMip1Bytes + 8192u];
-    static u8 ring1[extra::kRushLzRingSize];
-    static u8 ring2[extra::kRushLzRingSize];
-    static u8 outSingle[extra::kRushTexMip1Bytes];
-    static u8 outChunked[extra::kRushTexMip1Bytes];
+    static const u32 kRawTexSize = 64u + extra::kBttTexMip0Bytes + extra::kBttTexMip1Bytes;
+    static u8 rawTex[64u + extra::kBttTexMip0Bytes + extra::kBttTexMip1Bytes];
+    static u8 compTex[64u + extra::kBttTexMip0Bytes + extra::kBttTexMip1Bytes + 8192u];
+    static u8 ring1[extra::kBttLzRingSize];
+    static u8 ring2[extra::kBttLzRingSize];
+    static u8 outSingle[extra::kBttTexMip1Bytes];
+    static u8 outChunked[extra::kBttTexMip1Bytes];
     for (int trial = 0; trial < 8; trial++)
     {
         memset(rawTex, 0, sizeof(rawTex));
         putBe32(rawTex + 0, 0x54455830u); // "TEX0"
         putBe32(rawTex + 4, kRawTexSize);
         putBe32(rawTex + 16, 64u); // ofsData
-        putBe16(rawTex + 28, extra::kRushTexSrcWidth);
-        putBe16(rawTex + 30, extra::kRushTexSrcHeight);
-        putBe32(rawTex + 32, extra::kRushTexFmtCmpr);
+        putBe16(rawTex + 28, extra::kBttTexSrcWidth);
+        putBe16(rawTex + 30, extra::kBttTexSrcHeight);
+        putBe32(rawTex + 32, extra::kBttTexFmtCmpr);
         // Fill mip1 payload with pseudo-random pattern with repeats.
-        u8* mip1 = rawTex + 64u + extra::kRushTexMip0Bytes;
-        for (u32 i = 0; i < extra::kRushTexMip1Bytes; i++)
+        u8* mip1 = rawTex + 64u + extra::kBttTexMip0Bytes;
+        for (u32 i = 0; i < extra::kBttTexMip1Bytes; i++)
         {
             mip1[i] = static_cast<u8>((i < 16u || rng.coin(30u)) ? (rng.next() & 0xFFu) : mip1[i - rng.u32Range(1u, 15u)]);
         }
         u32 compLen = compressLz77(rawTex, kRawTexSize, compTex, sizeof(compTex));
         REQUIRE(compLen > 4u);
 
-        extra::RushTexStream s1;
-        extra::rushTexStreamInit(s1, ring1, outSingle);
+        extra::BttTexStream s1;
+        extra::bttTexStreamInit(s1, ring1, outSingle);
         memset(outSingle, 0xAA, sizeof(outSingle));
-        extra::rushTexStreamFeed(s1, compTex, compLen);
+        extra::bttTexStreamFeed(s1, compTex, compLen);
         CHECK_EQ(1, static_cast<int>(s1.done));
         CHECK_EQ(0, static_cast<int>(s1.failed));
-        CHECK_EQ(0, memcmp(outSingle, mip1, extra::kRushTexMip1Bytes));
+        CHECK_EQ(0, memcmp(outSingle, mip1, extra::kBttTexMip1Bytes));
 
-        extra::RushTexStream s2;
-        extra::rushTexStreamInit(s2, ring2, outChunked);
+        extra::BttTexStream s2;
+        extra::bttTexStreamInit(s2, ring2, outChunked);
         memset(outChunked, 0x55, sizeof(outChunked));
         u32 pos = 0u;
         while (pos < compLen && !s2.done && !s2.failed)
@@ -1012,19 +1012,19 @@ TEST(prop_storage, binary_parsers_adversarial_tmr_brres_tmpk_arc_lz77)
             {
                 chunk = compLen - pos;
             }
-            extra::rushTexStreamFeed(s2, compTex + pos, chunk);
+            extra::bttTexStreamFeed(s2, compTex + pos, chunk);
             pos += chunk;
         }
         CHECK_EQ(1, static_cast<int>(s2.done));
         CHECK_EQ(0, static_cast<int>(s2.failed));
-        CHECK_EQ(0, memcmp(outChunked, mip1, extra::kRushTexMip1Bytes));
+        CHECK_EQ(0, memcmp(outChunked, mip1, extra::kBttTexMip1Bytes));
     }
 
     // Invalid LZ77 back-ref (disp > outPos) MUST fail cleanly without OOB writes.
     u8 badLz[] = {0x10u, 0x00u, 0x90u, 0x00u, 0x80u, 0x00u, 0x05u};
-    extra::RushTexStream sb;
-    extra::rushTexStreamInit(sb, ring1, outSingle);
-    extra::rushTexStreamFeed(sb, badLz, sizeof(badLz));
+    extra::BttTexStream sb;
+    extra::bttTexStreamInit(sb, ring1, outSingle);
+    extra::bttTexStreamFeed(sb, badLz, sizeof(badLz));
     CHECK_EQ(1, static_cast<int>(sb.failed));
 
     // 5. Adversarial .tmr recording file handoff import (B5: misaligned placements / invalid areas).

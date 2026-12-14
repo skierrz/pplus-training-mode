@@ -1994,13 +1994,13 @@ TEST(text_fit, multi_hud_non_overlap_43_and_169)
         };
 
         // Strict 5% CRT safe area (X in [32, 608], Y in [24, 456]) for BOTH 4:3 and 16:9
-        // on Combo-Break Rush top HUD and Action Log strip, plus zero overlap with Brawl
+        // on Break the Targets top HUD and Action Log strip, plus zero overlap with Brawl
         // P1/P2 bottom portraits and Techchase HUD.
         const Box strictSafe = {32.0f, 24.0f, 608.0f, 456.0f};
-        const Box rushHud = comboBreakHudBox(wide);
+        const Box bttHud = breakTargetsHudBox(wide);
         const Box actLog = frameMeterBox(wide);
-        CHECK(rushHud.x0 >= strictSafe.x0 - kTol && rushHud.x1 <= strictSafe.x1 + kTol);
-        CHECK(rushHud.y0 >= strictSafe.y0 - kTol && rushHud.y1 <= strictSafe.y1 + kTol);
+        CHECK(bttHud.x0 >= strictSafe.x0 - kTol && bttHud.x1 <= strictSafe.x1 + kTol);
+        CHECK(bttHud.y0 >= strictSafe.y0 - kTol && bttHud.y1 <= strictSafe.y1 + kTol);
         CHECK(actLog.x0 >= strictSafe.x0 - kTol && actLog.x1 <= strictSafe.x1 + kTol);
         CHECK(actLog.y0 >= strictSafe.y0 - kTol && actLog.y1 <= strictSafe.y1 + kTol);
         const Box brawlP1 = wide ? Box{63.0f, 397.0f, 151.0f, 445.0f} : Box{41.7f, 397.0f, 158.7f, 445.0f};

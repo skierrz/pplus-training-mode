@@ -13,53 +13,53 @@
 namespace tm {
 namespace extra {
     enum ComboBreakMode {
-        kRushOff = 0,
-        kRushTimed30 = 1,
-        kRushTimed60 = 2,
-        kRushFree = 3,
-        kRushModeCount = 4
+        kBttOff = 0,
+        kBttTimed30 = 1,
+        kBttTimed60 = 2,
+        kBttFree = 3,
+        kBttModeCount = 4
     };
 
     enum {
-        kRushMaxTargets = 4,
-        kRushActiveSlots = 2,
-        kRushMaxMult = 8,
-        kRushChainMaxFrames = 210, // 3.5 seconds at 60fps
-        kRushTimed30Frames = 1800, // 30 seconds
-        kRushTimed60Frames = 3600, // 60 seconds
-        kRushBurstFrames = 14,
-        kRushRespawnDelay = 10,
-        kRushDefaultMode = kRushTimed60,
-        kRushBestSlot = 17,   // drills::kBestSlotBreakTargets (Timed 60s primary PB)
-        kRushBestSlot30 = 25, // drills::kBestSlotBreakTargets30 (Timed 30s separate PB)
-        kRushTimeUpResults = 0,
-        kRushTimeUpModeSelect = 1,
-        kRushDebugMagic = 0x544D4252u, // "TMBR"
-        kRushDebugVersion = 2,
-        kRushCmdIdle = 0xFF,
-        kRushCmdSnapTarget = 0xFE,
-        kRushCmdForceFinish = 0xFD,
-        kRushTexSrcWidth = 256,
-        kRushTexSrcHeight = 256,
-        kRushTexWidth = 128,
-        kRushTexHeight = 128,
-        kRushTexFmtCmpr = 14,
-        kRushTexMip0Bytes = 32768, // 256x256 GX_TF_CMPR mip 0 (skipped)
-        kRushTexMip1Bytes = 8192,  // 128x128 GX_TF_CMPR mip 1 (resident, 8 KiB)
-        kRushLzRingSize = 4096
+        kBttMaxTargets = 4,
+        kBttActiveSlots = 2,
+        kBttMaxMult = 8,
+        kBttChainMaxFrames = 210, // 3.5 seconds at 60fps
+        kBttTimed30Frames = 1800, // 30 seconds
+        kBttTimed60Frames = 3600, // 60 seconds
+        kBttBurstFrames = 14,
+        kBttRespawnDelay = 10,
+        kBttDefaultMode = kBttTimed60,
+        kBttBestSlot = 17,   // drills::kBestSlotBreakTargets (Timed 60s primary PB)
+        kBttBestSlot30 = 25, // drills::kBestSlotBreakTargets30 (Timed 30s separate PB)
+        kBttTimeUpResults = 0,
+        kBttTimeUpModeSelect = 1,
+        kBttDebugMagic = 0x544D4252u, // "TMBR"
+        kBttDebugVersion = 2,
+        kBttCmdIdle = 0xFF,
+        kBttCmdSnapTarget = 0xFE,
+        kBttCmdForceFinish = 0xFD,
+        kBttTexSrcWidth = 256,
+        kBttTexSrcHeight = 256,
+        kBttTexWidth = 128,
+        kBttTexHeight = 128,
+        kBttTexFmtCmpr = 14,
+        kBttTexMip0Bytes = 32768, // 256x256 GX_TF_CMPR mip 0 (skipped)
+        kBttTexMip1Bytes = 8192,  // 128x128 GX_TF_CMPR mip 1 (resident, 8 KiB)
+        kBttLzRingSize = 4096
     };
 
-    inline u8 rushNextMode(u8 mode)
+    inline u8 bttNextMode(u8 mode)
     {
-        if (mode == kRushFree) return static_cast<u8>(kRushTimed30);
-        if (mode == kRushTimed30) return static_cast<u8>(kRushTimed60);
-        return static_cast<u8>(kRushFree);
+        if (mode == kBttFree) return static_cast<u8>(kBttTimed30);
+        if (mode == kBttTimed30) return static_cast<u8>(kBttTimed60);
+        return static_cast<u8>(kBttFree);
     }
 
-    inline int rushBestSlotForMode(u8 mode)
+    inline int bttBestSlotForMode(u8 mode)
     {
-        if (mode == kRushTimed60) return kRushBestSlot;
-        if (mode == kRushTimed30) return kRushBestSlot30;
+        if (mode == kBttTimed60) return kBttBestSlot;
+        if (mode == kBttTimed30) return kBttBestSlot30;
         return -1;
     }
 
@@ -67,7 +67,7 @@ namespace extra {
     // (lib/BrawlHeaders/Brawl/Include/so/collision/so_collision_attack_part.h):
     // allows any damaging, knockback-dealing attack/projectile/item while
     // ignoring grab-catch parts, windboxes, and 0-KB flinchless pokes (Fox laser).
-    inline bool rushAttackPartHasKnockback(int power, int kbg, int fkb, int bkb, u32 word0, u32 word2)
+    inline bool bttAttackPartHasKnockback(int power, int kbg, int fkb, int bkb, u32 word0, u32 word2)
     {
         if (power <= 0) return false;
         if ((word2 & 0x00000200u) != 0u) return false; // m_isCatch
@@ -76,7 +76,7 @@ namespace extra {
         return kbg > 0 || fkb > 0 || bkb > 0;
     }
 
-    struct RushTarget {
+    struct BttTarget {
         float x;
         float y;
         float radius;
@@ -86,10 +86,10 @@ namespace extra {
         u8 cooldown;   // frames before respawning when empty
     };
 
-    struct ComboBreakState {
+    struct BttState {
         u8 mode;       // ComboBreakMode
         u8 finished;   // 1 when timed countdown reached 0
-        u8 multiplier; // 1..kRushMaxMult
+        u8 multiplier; // 1..kBttMaxMult
         u8 hitEvent;   // transient SFX cue: 0=none, 1=break, 2=milestone, 3=finish
         u8 newBest;    // 1 once timed score surpassed pre-run bestScore
         u8 pad[3];
@@ -103,17 +103,17 @@ namespace extra {
         u16 timerFrames;
         u16 tickCount;
         u32 rng;
-        RushTarget targets[kRushMaxTargets];
+        BttTarget targets[kBttMaxTargets];
     };
 
     // RAM debug block exposed for live verification ("TMBR").
     // Offsets 0x00..0x57 are layout-compatible with v1; v2 appends texLoaded/cpuHidden at 0x58.
-    struct ComboBreakDebugBlock {
+    struct BttDebugBlock {
         u32 magic;          // 0x00 "TMBR"
         u32 version;        // 0x04 = 2
         u8 mode;            // 0x08 active ComboBreakMode
         u8 cmdMode;         // 0x09 0xFF idle; 0..3 switch mode; 0xFE snap target 0 in front of P1
-        u8 active;          // 0x0A 1 if mode != kRushOff
+        u8 active;          // 0x0A 1 if mode != kBttOff
         u8 finished;        // 0x0B 1 if timed round ended
         u8 multiplier;      // 0x0C 1..8
         u8 activeTargets;   // 0x0D count of live targets
@@ -127,9 +127,9 @@ namespace extra {
         u16 timerFrames;    // 0x1E
         u32 draw3dCalls;    // 0x20
         u32 draw2dCalls;    // 0x24
-        float targetX[kRushMaxTargets]; // 0x28
-        float targetY[kRushMaxTargets]; // 0x38
-        float targetR[kRushMaxTargets]; // 0x48
+        float targetX[kBttMaxTargets]; // 0x28
+        float targetY[kBttMaxTargets]; // 0x38
+        float targetR[kBttMaxTargets]; // 0x48
         u8 texLoaded;       // 0x58 1 when Brawl STGTARGET CMPR texture is resident
         u8 cpuHidden;       // 0x59 1 when CPU is parked via shared solo standby
         u8 lastSfxOk;       // 0x5A 1 if native Brawl break SFX handle >= 0
@@ -145,7 +145,7 @@ namespace extra {
     // (8,192 B) from Brawl's 256x256 mipped target TEX0 without decompressing
     // the 4.3 MiB stage archive, fitting comfortably above kCostumeReserve even
     // on Ice Climbers vs Olimar on Fountain of Dreams.
-    struct RushTexStream {
+    struct BttTexStream {
         u8* ring;       // caller-supplied 4096 B sliding window
         u8* outTex;     // caller-supplied 8192 B destination (128x128 CMPR mip 1)
         u32 outPos;     // total decompressed bytes produced so far
@@ -167,7 +167,7 @@ namespace extra {
 
     // Parses an outer Brawl ARC header (first 256 bytes) to locate Entry 1's
     // file offset and compressed byte length (e.g. STGTARGETLv5.PAC Outer[1]).
-    inline bool rushParseOuterArcEntry1(const u8* hdr, u32 hdrLen, u32& outStreamOff, u32& outCompSize)
+    inline bool bttParseOuterArcEntry1(const u8* hdr, u32 hdrLen, u32& outStreamOff, u32& outCompSize)
     {
         outStreamOff = 0u;
         outCompSize = 0u;
@@ -188,16 +188,16 @@ namespace extra {
         return true;
     }
 
-    inline void rushTexStreamInit(RushTexStream& s, u8* ring4096, u8* outTex8192)
+    inline void bttTexStreamInit(BttTexStream& s, u8* ring4096, u8* outTex8192)
     {
         memset(&s, 0, sizeof(s));
         s.ring = ring4096;
         s.outTex = outTex8192;
     }
 
-    static inline void rushTexEmitByte(RushTexStream& s, u8 b)
+    static inline void bttTexEmitByte(BttTexStream& s, u8 b)
     {
-        s.ring[s.outPos & (kRushLzRingSize - 1u)] = b;
+        s.ring[s.outPos & (kBttLzRingSize - 1u)] = b;
         s.outPos++;
         if (s.done) return;
 
@@ -228,11 +228,11 @@ namespace extra {
                 u16 w = math::be16(s.texHdr + 28);
                 u16 h = math::be16(s.texHdr + 30);
                 u32 fmt = math::be32(s.texHdr + 32);
-                if (w == kRushTexSrcWidth && h == kRushTexSrcHeight && fmt == kRushTexFmtCmpr
+                if (w == kBttTexSrcWidth && h == kBttTexSrcHeight && fmt == kBttTexFmtCmpr
                     && ofsData >= 64u && ofsData <= 128u
-                    && blkSz >= ofsData + kRushTexMip0Bytes + kRushTexMip1Bytes)
+                    && blkSz >= ofsData + kBttTexMip0Bytes + kBttTexMip1Bytes)
                 {
-                    s.skipData = (ofsData - 64u) + kRushTexMip0Bytes;
+                    s.skipData = (ofsData - 64u) + kBttTexMip0Bytes;
                     s.texCopied = 0u;
                     s.scanState = 2u;
                 }
@@ -250,14 +250,14 @@ namespace extra {
         else if (s.scanState == 3u)
         {
             s.outTex[s.texCopied++] = b;
-            if (s.texCopied >= kRushTexMip1Bytes)
+            if (s.texCopied >= kBttTexMip1Bytes)
             {
                 s.done = 1u;
             }
         }
     }
 
-    inline void rushTexStreamFeed(RushTexStream& s, const u8* src, u32 len)
+    inline void bttTexStreamFeed(BttTexStream& s, const u8* src, u32 len)
     {
         if (s.ring == NULL || s.outTex == NULL || src == NULL || s.done || s.failed) return;
         u32 i = 0u;
@@ -275,7 +275,7 @@ namespace extra {
                     }
                     s.outLimit = static_cast<u32>(s.lzHeader[1]) | (static_cast<u32>(s.lzHeader[2]) << 8)
                                  | (static_cast<u32>(s.lzHeader[3]) << 16);
-                    if (s.outLimit < kRushTexMip0Bytes)
+                    if (s.outLimit < kBttTexMip0Bytes)
                     {
                         s.failed = 1u;
                         return;
@@ -302,8 +302,8 @@ namespace extra {
                 }
                 for (u32 k = 0u; k < count && s.outPos < s.outLimit && !s.done; k++)
                 {
-                    u8 v = s.ring[(s.outPos - disp) & (kRushLzRingSize - 1u)];
-                    rushTexEmitByte(s, v);
+                    u8 v = s.ring[(s.outPos - disp) & (kBttLzRingSize - 1u)];
+                    bttTexEmitByte(s, v);
                 }
                 continue;
             }
@@ -323,26 +323,26 @@ namespace extra {
             }
             else
             {
-                rushTexEmitByte(s, src[i++]);
+                bttTexEmitByte(s, src[i++]);
             }
         }
     }
 
 #if defined(__MWERKS__) && !defined(TM_COMBO_BREAK_CORE_IMPL)
-    void rushInit(ComboBreakState& st, u8 mode, u32 priorBest, u32 seed);
-    bool rushHitboxHitsTarget(const float pos1[3], const float pos2[3], float hitRadius, const RushTarget& t);
-    bool rushSpawnOne(ComboBreakState& st, int slot, const StageGeometry& g, float fighterX, float fighterY);
-    u8 rushCountLive(const ComboBreakState& st);
-    void rushBreakTarget(ComboBreakState& st, int slot);
-    void rushStepFrame(ComboBreakState& st, const StageGeometry& g, float fighterX, float fighterY);
+    void bttInit(BttState& st, u8 mode, u32 priorBest, u32 seed);
+    bool bttHitboxHitsTarget(const float pos1[3], const float pos2[3], float hitRadius, const BttTarget& t);
+    bool bttSpawnOne(BttState& st, int slot, const StageGeometry& g, float fighterX, float fighterY);
+    u8 bttCountLive(const BttState& st);
+    void bttBreakTarget(BttState& st, int slot);
+    void bttStepFrame(BttState& st, const StageGeometry& g, float fighterX, float fighterY);
 #else
 #ifdef __MWERKS__
-#define TM_RUSH_CORE_FN
+#define TM_BTT_CORE_FN
 #pragma dont_inline on
 #else
-#define TM_RUSH_CORE_FN inline
+#define TM_BTT_CORE_FN inline
 #endif
-    static inline float rushRandRange(u32& rng, float lo, float hi)
+    static inline float bttRandRange(u32& rng, float lo, float hi)
     {
         u32 x = rng != 0u ? rng : 0x6D2B79F5u;
         x ^= x << 13;
@@ -352,23 +352,23 @@ namespace extra {
         return lo + static_cast<float>(x & 0xFFFFu) * (hi - lo) * (1.0f / 65536.0f);
     }
 
-    TM_RUSH_CORE_FN void rushInit(ComboBreakState& st, u8 mode, u32 priorBest, u32 seed)
+    TM_BTT_CORE_FN void bttInit(BttState& st, u8 mode, u32 priorBest, u32 seed)
     {
         memset(&st, 0, sizeof(st));
-        st.mode = mode < kRushModeCount ? mode : static_cast<u8>(kRushOff);
+        st.mode = mode < kBttModeCount ? mode : static_cast<u8>(kBttOff);
         st.multiplier = 1;
-        st.bestScore = (st.mode == kRushTimed30 || st.mode == kRushTimed60) ? priorBest : 0u;
+        st.bestScore = (st.mode == kBttTimed30 || st.mode == kBttTimed60) ? priorBest : 0u;
         st.startBestScore = st.bestScore;
         st.newBest = 0u;
         st.rng = seed != 0u ? seed : 0xC0B0B2E4u;
-        st.timerFrames = st.mode == kRushTimed30 ? kRushTimed30Frames
-                                                 : (st.mode == kRushTimed60 ? kRushTimed60Frames : 0);
+        st.timerFrames = st.mode == kBttTimed30 ? kBttTimed30Frames
+                                                 : (st.mode == kBttTimed60 ? kBttTimed60Frames : 0);
     }
 
     // Pure 2D XY segment-to-circle intersection for swept hitbox capsule vs target disc
     // (matches Smash's 2D fight plane with zero Z-axis rejection shenanigans).
-    TM_RUSH_CORE_FN bool rushHitboxHitsTarget(const float pos1[3], const float pos2[3], float hitRadius,
-                                              const RushTarget& t)
+    TM_BTT_CORE_FN bool bttHitboxHitsTarget(const float pos1[3], const float pos2[3], float hitRadius,
+                                              const BttTarget& t)
     {
         if (t.active != 1 || hitRadius <= 0.0f)
         {
@@ -394,7 +394,7 @@ namespace extra {
     // keeping open-floor airspace capped at floorY + 46 while allowing accessible
     // stage platforms (e.g. Battlefield 54.4, Dream Land 51.4, Yoshi's 42.0, FoD 42.75)
     // to spawn targets 7.5..14.5 units above them well below the top blastzone.
-    inline float rushSpawnPlatLimitY(const StageGeometry& g)
+    inline float bttSpawnPlatLimitY(const StageGeometry& g)
     {
         float floorY = g.floor.valid ? g.floor.centerY : 0.0f;
         float minY = floorY + 12.0f;
@@ -405,13 +405,13 @@ namespace extra {
         return platLimitY;
     }
 
-    inline bool rushPlatformEligible(const StageGeometry& g, const StagePlatform& p, float platLimitY)
+    inline bool bttPlatformEligible(const StageGeometry& g, const StagePlatform& p, float platLimitY)
     {
         float floorY = g.floor.valid ? g.floor.centerY : 0.0f;
         return p.valid && p.rightX > p.leftX + 4.0f && p.y >= floorY - 4.0f && p.y <= platLimitY;
     }
 
-    inline float rushSpawnMaxY(const StageGeometry& g)
+    inline float bttSpawnMaxY(const StageGeometry& g)
     {
         float floorY = g.floor.valid ? g.floor.centerY : 0.0f;
         float minY = floorY + 12.0f;
@@ -419,11 +419,11 @@ namespace extra {
         if (blastCeil < minY + 10.0f) blastCeil = minY + 10.0f;
         float maxY = floorY + 46.0f;
         if (maxY > blastCeil) maxY = blastCeil;
-        float platLimitY = rushSpawnPlatLimitY(g);
+        float platLimitY = bttSpawnPlatLimitY(g);
         int lim = g.platformCount > kMaxStagePlatforms ? kMaxStagePlatforms : g.platformCount;
         for (int i = 0; i < lim; i++)
         {
-            if (rushPlatformEligible(g, g.platforms[i], platLimitY))
+            if (bttPlatformEligible(g, g.platforms[i], platLimitY))
             {
                 float platTop = g.platforms[i].y + 14.5f;
                 if (platTop > maxY) maxY = platTop;
@@ -435,10 +435,10 @@ namespace extra {
     }
 
     // Spawns one target inside reachable live StageGeometry airspace/platform arcs.
-    TM_RUSH_CORE_FN bool rushSpawnOne(ComboBreakState& st, int slot, const StageGeometry& g, float fighterX,
+    TM_BTT_CORE_FN bool bttSpawnOne(BttState& st, int slot, const StageGeometry& g, float fighterX,
                                       float fighterY)
     {
-        if (slot < 0 || slot >= kRushMaxTargets)
+        if (slot < 0 || slot >= kBttMaxTargets)
         {
             return false;
         }
@@ -455,15 +455,15 @@ namespace extra {
         if (safeR <= safeL + 8.0f) { safeL = floorL; safeR = floorR; }
         // Keep vertical target airspace comfortably between bottom % portraits and top blastzone.
         float minY = floorY + 12.0f;
-        float platLimitY = rushSpawnPlatLimitY(g);
-        float maxY = rushSpawnMaxY(g);
+        float platLimitY = bttSpawnPlatLimitY(g);
+        float maxY = bttSpawnMaxY(g);
 
         int lim = g.platformCount > kMaxStagePlatforms ? kMaxStagePlatforms : g.platformCount;
         int eligPlats[kMaxStagePlatforms];
         int eligCount = 0;
         for (int i = 0; i < lim; i++)
         {
-            if (rushPlatformEligible(g, g.platforms[i], platLimitY))
+            if (bttPlatformEligible(g, g.platforms[i], platLimitY))
             {
                 eligPlats[eligCount++] = i;
             }
@@ -474,7 +474,7 @@ namespace extra {
 
         for (int attempt = 0; attempt < 8; attempt++)
         {
-            float r0 = rushRandRange(st.rng, 0.0f, 1.0f);
+            float r0 = bttRandRange(st.rng, 0.0f, 1.0f);
             u32 roll = st.rng;
             int pi = (eligCount > 0 && (roll % 5u) < 3u)
                          ? eligPlats[static_cast<int>((roll >> 3) % static_cast<u32>(eligCount))]
@@ -492,20 +492,20 @@ namespace extra {
                 if (hiY > maxY) hiY = maxY;
                 float loY = p.y + 7.5f;
                 if (loY > hiY) loY = hiY;
-                cy = rushRandRange(st.rng, loY, hiY);
+                cy = bttRandRange(st.rng, loY, hiY);
                 tier = 1;
             }
             else
             {
                 cx = safeL + r0 * (safeR - safeL);
-                cy = rushRandRange(st.rng, minY, floorY + 30.0f);
+                cy = bttRandRange(st.rng, minY, floorY + 30.0f);
                 tier = 0;
             }
             if (cy < minY) cy = minY;
             if (cy > maxY) cy = maxY;
 
             bool clear = true;
-            for (int k = 0; k < kRushActiveSlots && clear; k++)
+            for (int k = 0; k < kBttActiveSlots && clear; k++)
             {
                 if (k != slot && st.targets[k].active == 1)
                 {
@@ -521,7 +521,7 @@ namespace extra {
             if (clear) break;
         }
 
-        RushTarget& t = st.targets[slot];
+        BttTarget& t = st.targets[slot];
         t.x = cx;
         t.y = cy;
         t.radius = 4.8f;
@@ -532,10 +532,10 @@ namespace extra {
         return true;
     }
 
-    TM_RUSH_CORE_FN u8 rushCountLive(const ComboBreakState& st)
+    TM_BTT_CORE_FN u8 bttCountLive(const BttState& st)
     {
         u8 n = 0;
-        for (int i = 0; i < kRushMaxTargets; i++)
+        for (int i = 0; i < kBttMaxTargets; i++)
         {
             if (st.targets[i].active == 1) n++;
         }
@@ -544,11 +544,11 @@ namespace extra {
 
     // Pure centroid of live targets for native smoothed camera-subject framing
     // (100% independent of P1 movement so walking/dashing never kicks the target anchor).
-    inline bool rushCameraGoal(const ComboBreakState& st, float& outX, float& outY)
+    inline bool bttCameraGoal(const BttState& st, float& outX, float& outY)
     {
         float sx = 0.0f, sy = 0.0f;
         int n = 0;
-        for (int i = 0; i < kRushActiveSlots; i++)
+        for (int i = 0; i < kBttActiveSlots; i++)
         {
             if (st.targets[i].active == 1)
             {
@@ -567,19 +567,19 @@ namespace extra {
         return true;
     }
 
-    TM_RUSH_CORE_FN void rushBreakTarget(ComboBreakState& st, int slot)
+    TM_BTT_CORE_FN void bttBreakTarget(BttState& st, int slot)
     {
-        if (slot < 0 || slot >= kRushMaxTargets || st.targets[slot].active != 1 || st.finished)
+        if (slot < 0 || slot >= kBttMaxTargets || st.targets[slot].active != 1 || st.finished)
         {
             return;
         }
-        RushTarget& t = st.targets[slot];
+        BttTarget& t = st.targets[slot];
         st.multiplier = (st.chainFrames > 0)
-                            ? static_cast<u8>(st.multiplier < kRushMaxMult ? st.multiplier + 1 : kRushMaxMult)
+                            ? static_cast<u8>(st.multiplier < kBttMaxMult ? st.multiplier + 1 : kBttMaxMult)
                             : 1;
-        st.chainFrames = kRushChainMaxFrames;
+        st.chainFrames = kBttChainMaxFrames;
         st.score += 100u * static_cast<u32>(st.multiplier);
-        if (st.mode != kRushFree && st.score > st.bestScore)
+        if (st.mode != kBttFree && st.score > st.bestScore)
         {
             st.bestScore = st.score;
             st.newBest = 1u;
@@ -587,16 +587,16 @@ namespace extra {
         if (++st.streak > st.bestStreak) st.bestStreak = st.streak;
         st.breaks++;
         t.active = 2;
-        t.animFrames = kRushBurstFrames;
+        t.animFrames = kBttBurstFrames;
         t.cooldown = 0;
-        u8 ev = (st.multiplier == 4 || st.multiplier == kRushMaxMult) ? 2 : 1;
+        u8 ev = (st.multiplier == 4 || st.multiplier == kBttMaxMult) ? 2 : 1;
         if (ev > st.hitEvent) st.hitEvent = ev;
     }
 
-    TM_RUSH_CORE_FN void rushStepFrame(ComboBreakState& st, const StageGeometry& g, float fighterX, float fighterY)
+    TM_BTT_CORE_FN void bttStepFrame(BttState& st, const StageGeometry& g, float fighterX, float fighterY)
     {
         st.hitEvent = 0;
-        if (st.mode == kRushOff) return;
+        if (st.mode == kBttOff) return;
         st.tickCount++;
         if (st.finished) return;
 
@@ -605,16 +605,16 @@ namespace extra {
             st.multiplier = 1;
             st.streak = 0;
         }
-        if ((st.mode == kRushTimed30 || st.mode == kRushTimed60) && st.timerFrames > 0 && --st.timerFrames == 0)
+        if ((st.mode == kBttTimed30 || st.mode == kBttTimed60) && st.timerFrames > 0 && --st.timerFrames == 0)
         {
             st.finished = 1;
             st.hitEvent = 3;
             return;
         }
 
-        for (int i = 0; i < kRushActiveSlots; i++)
+        for (int i = 0; i < kBttActiveSlots; i++)
         {
-            RushTarget& t = st.targets[i];
+            BttTarget& t = st.targets[i];
             if (t.active == 1)
             {
                 if (t.animFrames < 20) t.animFrames++;
@@ -624,7 +624,7 @@ namespace extra {
                 if (t.animFrames > 0 && --t.animFrames == 0)
                 {
                     t.active = 0;
-                    t.cooldown = kRushRespawnDelay;
+                    t.cooldown = kBttRespawnDelay;
                 }
             }
             else if (t.cooldown > 0)
@@ -633,14 +633,14 @@ namespace extra {
             }
             else
             {
-                rushSpawnOne(st, i, g, fighterX, fighterY);
+                bttSpawnOne(st, i, g, fighterX, fighterY);
             }
         }
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
 #endif
-#undef TM_RUSH_CORE_FN
+#undef TM_BTT_CORE_FN
 #endif
 }
 }

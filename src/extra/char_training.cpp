@@ -1833,7 +1833,7 @@ namespace extra {
 #endif
 
         // =========================================================================
-        // Drill 1: Ness & Lucas PKT2 & Wall-Bonk Recovery (E1, Solo)
+        // Drill 1: Ness & Lucas PKT2 & Wall-Bonk Recovery (Solo)
         // =========================================================================
 #ifdef __MWERKS__
 #pragma dont_inline on
@@ -1891,7 +1891,7 @@ namespace extra {
         }
 
         // =========================================================================
-        // Drill 2: Link & Toon Link Bomb Self-Hit Recovery (E1, Solo)
+        // Drill 2: Link & Toon Link Bomb Self-Hit Recovery (Solo)
         // =========================================================================
         static void stepBombDrill(CharTrainingNet& net, const game::FighterRef& hmnRef, const soModuleEnumeration* hm,
                                   const game::Tracked* hmnTr, int ftKind, s32 frame)
@@ -1956,7 +1956,7 @@ namespace extra {
         }
 
         // =========================================================================
-        // Drill 3: Ice Climbers Handoff Zone Loop (E4, 2P)
+        // Drill 3: Ice Climbers Handoff Zone Loop (2P)
         // =========================================================================
         static void stepIcHandoffDrill(CharTrainingNet& net, const game::FighterRef& hmnRef,
                                        const game::FighterRef& cpuRef, bool haveCpu, const game::Tracked* hmnTr,
@@ -2075,7 +2075,7 @@ namespace extra {
         }
 
         // =========================================================================
-        // Drill 4: Yoshi DJ Armor Counter (E3, 2P)
+        // Drill 4: Yoshi DJ Armor Counter (2P)
         // =========================================================================
         static void stepYoshiArmorDrill(CharTrainingNet& net, const game::FighterRef& hmnRef,
                                         const game::FighterRef& cpuRef, bool haveCpu, const soModuleEnumeration* hm,
@@ -2149,7 +2149,7 @@ namespace extra {
         }
 
         // =========================================================================
-        // Drill 5: Luigi Misfire Store Reaction (E4, Solo)
+        // Drill 5: Luigi Misfire Store Reaction (Solo)
         // =========================================================================
         static void stepLuigiMisfireDrill(CharTrainingNet& net, const game::FighterRef& hmnRef,
                                           const soModuleEnumeration* hm, const game::Tracked* hmnTr, int ftKind,
@@ -2223,7 +2223,7 @@ namespace extra {
         }
 
         // =========================================================================
-        // Drill 6: Snake C4 Recovery (E1, Solo, backed by char_drill_snake_recovery_core.h)
+        // Drill 6: Snake C4 Recovery (Solo, backed by char_drill_snake_recovery_core.h)
         // =========================================================================
         static void formatSnakePanelB(SnakeDrillState& st)
         {
@@ -2440,7 +2440,7 @@ namespace extra {
         }
 
         // =========================================================================
-        // Drill 7: Olimar Pikmin Adaptation Lab (E4, 2P, backed by olimar_lab.h)
+        // Drill 7: Olimar Pikmin Adaptation Lab (2P, backed by olimar_lab.h)
         // =========================================================================
         static void formatOlimarPanelB(OlimarDrillState& st, bool commitHold)
         {
@@ -2699,7 +2699,7 @@ namespace extra {
         }
 
         // =========================================================================
-        // Drill 8: Wolf Flash Target & Shorten (E2, 2P, backed by wolf_flash_core.h)
+        // Drill 8: Wolf Flash Target & Shorten (2P, backed by wolf_flash_core.h)
         // =========================================================================
         static void formatWolfPanelB(WolfDrillState& st)
         {
@@ -3008,7 +3008,7 @@ namespace extra {
         }
 
         // =========================================================================
-        // Drill 9: Lucario Aura Sphere Cancel Lab (E4, 2P, backed by char_drill_lucario_asc_core.h)
+        // Drill 9: Lucario Aura Sphere Cancel Lab (2P, backed by char_drill_lucario_asc_core.h)
         // =========================================================================
         static void formatLucarioPanelB(LucarioDrillState& st)
         {
@@ -3225,7 +3225,7 @@ namespace extra {
         }
 
         // =========================================================================
-        // Drill 10: Fox & Falco Side-B Shorten (E2, Solo)
+        // Drill 10: Fox & Falco Side-B Shorten (Solo)
         // =========================================================================
         static void stepSpacieShortenDrill(CharTrainingNet& net, const game::FighterRef& hmnRef,
                                            const soModuleEnumeration* hm, const game::Tracked* hmnTr, int ftKind,
@@ -3285,7 +3285,7 @@ namespace extra {
         }
 
         // =========================================================================
-        // Drill 11: ZSS & Ivysaur Tether & Ledge-Hog Survival (E1, 2P)
+        // Drill 11: ZSS & Ivysaur Tether & Ledge-Hog Survival (2P)
         // =========================================================================
         static void stepTetherSurvivalDrill(CharTrainingNet& net, const game::FighterRef& hmnRef,
                                             const game::FighterRef& cpuRef, bool haveCpu, const soModuleEnumeration* hm,
@@ -3383,7 +3383,7 @@ namespace extra {
         }
 
         // =========================================================================
-        // Drill 12: Bowser & Giga Bowser Heavy Armor Punish (E3, 2P)
+        // Drill 12: Bowser & Giga Bowser Heavy Armor Punish (2P)
         // =========================================================================
         static void stepBowserArmorDrill(CharTrainingNet& net, const game::FighterRef& hmnRef,
                                          const game::FighterRef& cpuRef, bool haveCpu, const soModuleEnumeration* hm,
@@ -3456,7 +3456,7 @@ namespace extra {
         }
 
         // =========================================================================
-        // Drill 13: Ganondorf Dead Man's Volley Reflect (E3, 2P)
+        // Drill 13: Ganondorf Dead Man's Volley Reflect (2P)
         // =========================================================================
         static void stepGanonReflectDrill(CharTrainingNet& net, const game::FighterRef& hmnRef,
                                           const game::FighterRef& cpuRef, bool haveCpu, const soModuleEnumeration* hm,
@@ -3532,7 +3532,7 @@ namespace extra {
         }
 
         // =========================================================================
-        // Drill 14: Mr. Game & Watch Bucket Brake Survival (E3, Solo standby)
+        // Drill 14: Mr. Game & Watch Bucket Brake Survival (Solo standby)
         // =========================================================================
         static void stepGnwBucketDrill(CharTrainingNet& net, const game::FighterRef& hmnRef,
                                        const soModuleEnumeration* hm, const game::Tracked* hmnTr, int ftKind, s32 frame)
@@ -3598,7 +3598,7 @@ namespace extra {
         }
 
         // =========================================================================
-        // Drill 15: Mr. Game & Watch Judge Parity Reaction (E4, 2P)
+        // Drill 15: Mr. Game & Watch Judge Parity Reaction (2P)
         // =========================================================================
         static void stepGnwJudgeDrill(CharTrainingNet& net, const game::FighterRef& hmnRef,
                                       const game::FighterRef& cpuRef, bool haveCpu, const soModuleEnumeration* hm,
@@ -3671,7 +3671,7 @@ namespace extra {
         }
 
         // =========================================================================
-        // Drill 16: Mario Up-B Wall Jump Recovery (E1, Solo)
+        // Drill 16: Mario Up-B Wall Jump Recovery (Solo)
         // =========================================================================
         static void stepMarioWallJumpDrill(CharTrainingNet& net, const game::FighterRef& hmnRef,
                                            const soModuleEnumeration* hm, const game::Tracked* hmnTr, int ftKind,
@@ -3726,7 +3726,7 @@ namespace extra {
         }
 
         // =========================================================================
-        // Drill 17: Knuckles Wall Climb Recovery (E1, Solo)
+        // Drill 17: Knuckles Wall Climb Recovery (Solo)
         // =========================================================================
         static void stepKnucklesClimbDrill(CharTrainingNet& net, const game::FighterRef& hmnRef,
                                            const soModuleEnumeration* hm, const game::Tracked* hmnTr, int ftKind,
@@ -3795,7 +3795,7 @@ namespace extra {
         }
 
         // =========================================================================
-        // Drill 18: Ice Climbers Split-Nana Belay Recovery (E1, Solo)
+        // Drill 18: Ice Climbers Split-Nana Belay Recovery (Solo)
         // =========================================================================
         static void stepIcBelayDrill(CharTrainingNet& net, const game::FighterRef& hmnRef,
                                      const soModuleEnumeration* hm, const game::Tracked* hmnTr, int ftKind, s32 frame)
@@ -3908,7 +3908,7 @@ namespace extra {
         }
 
         // =========================================================================
-        // Drill 19: Lucas PSI Magnet Juggling (E4, 2P)
+        // Drill 19: Lucas PSI Magnet Juggling (2P)
         // =========================================================================
         static void stepLucasMagnetDrill(CharTrainingNet& net, const game::FighterRef& hmnRef,
                                          const game::FighterRef& cpuRef, bool haveCpu, const soModuleEnumeration* hm,

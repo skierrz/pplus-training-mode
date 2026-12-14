@@ -82,7 +82,7 @@ namespace extra {
             kDvdCloseAddr = addrs::dol::kDvdClose,
             kDvdReadPrioAddr = addrs::dol::kDvdReadPrio,
             kDvdChunkBytes = 4096,       // 4 KiB read chunk (~16 sync DVD calls vs ~61)
-            kDvdScratchBytes = kDvdChunkBytes + kRushLzRingSize, // 8 KiB temporary pool scratch
+            kDvdScratchBytes = kDvdChunkBytes + kBttLzRingSize, // 8 KiB temporary pool scratch
             kDvdMaxCompRead = 80 * 1024, // STGTARGETLv5 mip1 needs ~61 KiB, Lv1 needs ~55 KiB
             // Brawl Heap-0 resident SFX IDs (snd/snd_id.h):
             kSfxCountdownPip = 0x000A,    // snd_se_common_Countdown
@@ -100,12 +100,12 @@ namespace extra {
             u8 raw[0x3C]; // sizeof(DVDFileInfo) == 0x3C (OpenRVL DVD/dvd.h), 4-byte aligned for DI
         };
 
-        struct RushNet {
-            ComboBreakState st;
+        struct BttNet {
+            BttState st;
             StageGeometry geom;
             drills::Session* sess;
 #if TM_TEST_TELEMETRY
-            ComboBreakDebugBlock debug;
+            BttDebugBlock debug;
 #endif
             u8* targetTex; // 8 KiB GX_TF_CMPR 128x128 mip 1 from Brawl STGTARGETLv5.PAC (active only)
             float spawnX;
@@ -134,8 +134,8 @@ namespace extra {
             u32 releaseMask[kPorts];
         };
 
-        static RushNet* s_net = NULL;
-        static RushNet s_netBuf;
+        static BttNet* s_net = NULL;
+        static BttNet s_netBuf;
 
         // Smooth periodic approximation for gentle 3D target yaw/shatter spin (zero libm relocs).
         void unitWave16(float phase, float& outSin, float& outCos)
@@ -186,7 +186,7 @@ namespace extra {
                 {
                     outFail = 5u;
                 }
-                else if (!rushParseOuterArcEntry1(chunk, 256u, streamOff, compSize))
+                else if (!bttParseOuterArcEntry1(chunk, 256u, streamOff, compSize))
                 {
                     outFail = 6u;
                 }
@@ -196,8 +196,8 @@ namespace extra {
                 }
                 else
                 {
-                    RushTexStream st;
-                    rushTexStreamInit(st, ring, outTex);
+                    BttTexStream st;
+                    bttTexStreamInit(st, ring, outTex);
                     u32 maxAvail = fileLen - streamOff;
                     u32 limit = compSize < maxAvail ? compSize : maxAvail;
                     if (limit > static_cast<u32>(kDvdMaxCompRead)) limit = static_cast<u32>(kDvdMaxCompRead);
@@ -222,7 +222,7 @@ namespace extra {
                         if (got <= 0) { outFail = 7u; break; }
                         u32 ugot = static_cast<u32>(got);
                         u32 feed = ugot < want ? ugot : want;
-                        rushTexStreamFeed(st, chunk, feed);
+                        bttTexStreamFeed(st, chunk, feed);
                         pos += feed;
                         // A short read may leave pos unaligned for DVDReadPrio's (offset >> 2) shift.
                         if (ugot < want)
@@ -239,17 +239,17 @@ namespace extra {
             return ok;
         }
 
-        void releaseTargetTex(RushNet& net)
+        void releaseTargetTex(BttNet& net)
         {
             freeNetPtr(net.targetTex);
             net.texTried = 0u;
         }
 
-        void ensureTargetTex(RushNet& net)
+        void ensureTargetTex(BttNet& net)
         {
             if (net.targetTex != NULL || net.texTried != 0u) return;
             net.texTried = 1u;
-            u8* tex = static_cast<u8*>(allocNetTransientZero(kRushTexMip1Bytes));
+            u8* tex = static_cast<u8*>(allocNetTransientZero(kBttTexMip1Bytes));
             if (tex == NULL)
             {
                 TM_LOG("combo_break_rush: tex alloc failed (8 KiB)\n");
@@ -274,14 +274,14 @@ namespace extra {
                 freeNetPtr(tex);
                 return;
             }
-            DCFlushRange(tex, kRushTexMip1Bytes);
+            DCFlushRange(tex, kBttTexMip1Bytes);
             GXInvalidateTexAll();
             net.targetTex = tex;
         }
 
-        u32 loadModeBest(const RushNet& net, u8 mode)
+        u32 loadModeBest(const BttNet& net, u8 mode)
         {
-            int slot = rushBestSlotForMode(mode);
+            int slot = bttBestSlotForMode(mode);
             if (slot < 0 || net.sess == NULL)
             {
                 return 0u;
@@ -290,9 +290,9 @@ namespace extra {
             return drills::unpackBestDisplayValue(slot, raw);
         }
 
-        void saveBest(RushNet& net)
+        void saveBest(BttNet& net)
         {
-            int slot = rushBestSlotForMode(net.st.mode);
+            int slot = bttBestSlotForMode(net.st.mode);
             if (slot < 0 || net.sess == NULL || net.st.bestScore == 0u) return;
             u16 packed = drills::packBreakTargetsBest(net.st.bestScore);
             u16 m = drills::recordPerCharBest(net.sess, slot, drills::liveHumanGmKind(), packed);
@@ -302,10 +302,10 @@ namespace extra {
 
         u8 readTimeUpAction()
         {
-            return static_cast<u8>(kRushTimeUpResults);
+            return static_cast<u8>(kBttTimeUpResults);
         }
 
-        void clearTimeUpState(RushNet& net)
+        void clearTimeUpState(BttNet& net)
         {
             if (net.pausedByUs != 0u)
             {
@@ -324,17 +324,17 @@ namespace extra {
         }
 
 #if TM_TEST_TELEMETRY
-        void syncDebug(RushNet& net)
+        void syncDebug(BttNet& net)
         {
-            ComboBreakDebugBlock& d = net.debug;
-            const ComboBreakState& st = net.st;
-            d.magic = kRushDebugMagic;
-            d.version = kRushDebugVersion;
+            BttDebugBlock& d = net.debug;
+            const BttState& st = net.st;
+            d.magic = kBttDebugMagic;
+            d.version = kBttDebugVersion;
             d.mode = st.mode;
-            d.active = st.mode != kRushOff ? 1 : 0;
+            d.active = st.mode != kBttOff ? 1 : 0;
             d.finished = st.finished;
             d.multiplier = st.multiplier;
-            d.activeTargets = rushCountLive(st);
+            d.activeTargets = bttCountLive(st);
             d.stagePlatforms = net.geomReady ? static_cast<u8>(net.geom.platformCount) : 0;
             d.shapeOk = net.shapeOk;
             d.score = st.score;
@@ -343,9 +343,9 @@ namespace extra {
             d.breaks = st.breaks;
             d.chainFrames = st.chainFrames;
             d.timerFrames = st.timerFrames;
-            for (int i = 0; i < kRushMaxTargets; i++)
+            for (int i = 0; i < kBttMaxTargets; i++)
             {
-                const RushTarget& t = st.targets[i];
+                const BttTarget& t = st.targets[i];
                 bool live = (t.active == 1);
                 d.targetX[i] = live ? t.x : 0.0f;
                 d.targetY[i] = live ? t.y : 0.0f;
@@ -361,7 +361,7 @@ namespace extra {
             d.pad2 = 0u;
         }
 #else
-        inline void syncDebug(RushNet&) {}
+        inline void syncDebug(BttNet&) {}
 #endif
 
         void primaryPos(float& ox, float& oy, float& olr)
@@ -387,7 +387,7 @@ namespace extra {
             }
         }
 
-        void spawnBreakVfx(RushNet& net, float x, float y, bool bonus)
+        void spawnBreakVfx(BttNet& net, float x, float y, bool bonus)
         {
             if (!game::isRam(g_ecMgr)) return;
             Vec3f pos(x, y, 0.0f);
@@ -400,7 +400,7 @@ namespace extra {
             if (h1 != 0u || h2 != 0u) net.lastVfxOk = 1u;
         }
 
-        void playBreakSfx(RushNet& net, u8 ev)
+        void playBreakSfx(BttNet& net, u8 ev)
         {
             int h = -1;
             if (ev == 3u)
@@ -425,14 +425,14 @@ namespace extra {
             if (h >= 0) net.lastSfxOk = 1u;
         }
 
-        void checkAttackHits(RushNet& net, const soModuleEnumeration* m)
+        void checkAttackHits(BttNet& net, const soModuleEnumeration* m)
         {
             CollPartCursor cur;
             if (m == NULL || !collOpenModule(m->m_collisionAttackModule, kCollModAttack, cur)) return;
             int id = 0;
             while (const void* part = collNextActivePart(cur, id))
             {
-                if (!rushAttackPartHasKnockback(static_cast<int>(game::wordAt(part, kPartPower)),
+                if (!bttAttackPartHasKnockback(static_cast<int>(game::wordAt(part, kPartPower)),
                                                 static_cast<int>(game::wordAt(part, kPartKbg)),
                                                 static_cast<int>(game::wordAt(part, kPartFkb)),
                                                 static_cast<int>(game::wordAt(part, kPartBkb)),
@@ -451,13 +451,13 @@ namespace extra {
                     float sc = sf[28]; // kCollCapsuleScale = 0x70
                     if (sc > 0.0f && sc < 10.0f) r *= sc;
                 }
-                for (int k = 0; k < kRushActiveSlots; k++)
+                for (int k = 0; k < kBttActiveSlots; k++)
                 {
-                    if (rushHitboxHitsTarget(sf, sf + 13, r, net.st.targets[k]))
+                    if (bttHitboxHitsTarget(sf, sf + 13, r, net.st.targets[k]))
                     {
                         float tx = net.st.targets[k].x;
                         float ty = net.st.targets[k].y;
-                        rushBreakTarget(net.st, k);
+                        bttBreakTarget(net.st, k);
                         spawnBreakVfx(net, tx, ty, false);
                     }
                 }
@@ -465,7 +465,7 @@ namespace extra {
         }
 
         struct RushOwnerWalkCtx {
-            RushNet* net;
+            BttNet* net;
             const CollFighterSlot* slots;
         };
 
@@ -481,7 +481,7 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-        void scanHumanAttackHits(RushNet& net)
+        void scanHumanAttackHits(BttNet& net)
         {
             game::FighterRef refs[game::kMaxFighters];
             CollFighterSlot slots[game::kMaxFighters];
@@ -593,9 +593,9 @@ namespace extra {
             }
         }
 
-        void drawShatterShards3d(const RushTarget& t)
+        void drawShatterShards3d(const BttTarget& t)
         {
-            float prog = 1.0f - i2f(t.animFrames) / i2f(kRushBurstFrames);
+            float prog = 1.0f - i2f(t.animFrames) / i2f(kBttBurstFrames);
             u32 alpha = static_cast<u32>(f2i((1.0f - prog) * 245.0f)) & 0xFFu;
             float spread = t.radius * (0.45f + prog * 1.85f);
             float gravY = -3.8f * prog * prog;
@@ -624,7 +624,7 @@ namespace extra {
             GXEnd();
             GXSetZMode(TRUE, GX_LEQUAL, TRUE);
         }
-        void warpP1ToRegularSpawn(RushNet& net, float& outX, float& outY)
+        void warpP1ToRegularSpawn(BttNet& net, float& outX, float& outY)
         {
             if (!net.geomReady && queryStageGeometry(net.geom, true, true))
             {
@@ -665,19 +665,19 @@ namespace extra {
 
         void syncBttIsolation(u8 mode);
 
-        void rushRestartRun(RushNet& net, u8 mode, bool playSfx, bool saveOldBest = true)
+        void bttRestartRun(BttNet& net, u8 mode, bool playSfx, bool saveOldBest = true)
         {
-            bool wasActive = net.st.mode != kRushOff;
+            bool wasActive = net.st.mode != kBttOff;
             if (wasActive && saveOldBest)
             {
                 saveBest(net);
             }
             clearTimeUpState(net);
             net.stageLayoutDirty = 0u;
-            u8 clean = mode < kRushModeCount ? mode : static_cast<u8>(kRushOff);
-            if (clean == kRushOff)
+            u8 clean = mode < kBttModeCount ? mode : static_cast<u8>(kBttOff);
+            if (clean == kBttOff)
             {
-                rushInit(net.st, kRushOff, 0u, game::frameCounter() ^ 0x9E3779B9u);
+                bttInit(net.st, kBttOff, 0u, game::frameCounter() ^ 0x9E3779B9u);
                 if (wasActive)
                 {
                     if (ui::pages::practiceMenuState()->activeDrill == drills::kDrillBreakTargets)
@@ -685,14 +685,14 @@ namespace extra {
                         ui::pages::practiceMenuState()->activeDrill = static_cast<u8>(drills::kDrillNone);
                     }
                     drillPracticeSetExternalStandby(false);
-                    syncBttIsolation(kRushOff);
+                    syncBttIsolation(kBttOff);
                     releaseTargetTex(net);
                 }
                 syncDebug(net);
                 return;
             }
             u32 best = loadModeBest(net, clean);
-            rushInit(net.st, clean, best, game::frameCounter() ^ 0x9E3779B9u);
+            bttInit(net.st, clean, best, game::frameCounter() ^ 0x9E3779B9u);
             ui::pages::practiceMenuState()->activeDrill = static_cast<u8>(drills::kDrillBreakTargets);
             ui::pages::practiceMenuState()->mode = static_cast<u8>(clean >= 1u && clean <= 3u ? (clean - 1u) : 1u);
             ensureTargetTex(net);
@@ -705,9 +705,9 @@ namespace extra {
             }
             float sx = 0.0f, sy = 0.0f;
             warpP1ToRegularSpawn(net, sx, sy);
-            for (int i = 0; i < kRushActiveSlots; i++)
+            for (int i = 0; i < kBttActiveSlots; i++)
             {
-                rushSpawnOne(net.st, i, net.geom, sx, sy);
+                bttSpawnOne(net.st, i, net.geom, sx, sy);
             }
             bttMenuSyncState(clean, net.cameraMode);
             syncDebug(net);
@@ -717,14 +717,14 @@ namespace extra {
             }
         }
 
-        void bttOnModeChanged(u8 rushMode)
+        void bttOnModeChanged(u8 bttMode)
         {
-            RushNet* const net = s_net;
+            BttNet* const net = s_net;
             if (net == NULL)
             {
                 return;
             }
-            rushRestartRun(*net, rushMode, false);
+            bttRestartRun(*net, bttMode, false);
         }
 
         void bttOnCameraChanged(u8 camMode)
@@ -737,15 +737,15 @@ namespace extra {
 
         void bttOnRestartRun()
         {
-            if (s_net != NULL && s_net->st.mode != kRushOff)
+            if (s_net != NULL && s_net->st.mode != kBttOff)
             {
-                rushRestartRun(*s_net, s_net->st.mode, false);
+                bttRestartRun(*s_net, s_net->st.mode, false);
             }
         }
 
         void bttOnResetSettings()
         {
-            RushNet* const net = s_net;
+            BttNet* const net = s_net;
             if (net == NULL)
             {
                 return;
@@ -754,7 +754,7 @@ namespace extra {
             curatedIsolationResetLayer2(main::settings());
             main::settings().general.gameSpeed = 0;
             main::settings().general.frameAdvance = 0;
-            rushRestartRun(*net, static_cast<u8>(kRushDefaultMode), false);
+            bttRestartRun(*net, static_cast<u8>(kBttDefaultMode), false);
             main::extraStageOptionsChanged();
             lab::frameAdvanceChanged();
             storage::notice(storage::kNoticeOk, "BTT settings reset (Home Lab & PBs kept)");
@@ -770,7 +770,7 @@ namespace extra {
         u32 bttIsolationAllowFlags(u8 mode)
         {
             u32 flags = kCuratedAllowStageOptions | kCuratedResetLayer2;
-            if (mode == kRushFree)
+            if (mode == kBttFree)
             {
                 flags |= kCuratedAllowGameSpeed;
             }
@@ -779,7 +779,7 @@ namespace extra {
 
         void syncBttIsolation(u8 mode)
         {
-            if (mode != kRushOff)
+            if (mode != kBttOff)
             {
                 u32 allow = bttIsolationAllowFlags(mode);
                 if (!curatedIsolationIsActive())
@@ -816,23 +816,23 @@ namespace extra {
 
     void breakTargetsAttach()
     {
-        TM_STATIC_ASSERT(kRushBestSlot == drills::kDrillBreakTargets, tm_rush_best_slot_matches_drill_id);
-        TM_STATIC_ASSERT(kRushBestSlot30 == drills::kBestSlotBreakTargets30, tm_rush_best_slot30_matches);
+        TM_STATIC_ASSERT(kBttBestSlot == drills::kDrillBreakTargets, tm_rush_best_slot_matches_drill_id);
+        TM_STATIC_ASSERT(kBttBestSlot30 == drills::kBestSlotBreakTargets30, tm_rush_best_slot30_matches);
         memset(&s_netBuf, 0, sizeof(s_netBuf));
-        RushNet* const net = &s_netBuf;
+        BttNet* const net = &s_netBuf;
         s_net = net;
         net->sess = drills::sessionIn(main::services().settings());
         net->shapeOk = collShapeSupported() ? 1 : 0;
         net->padFresh = 1u;
 #if TM_TEST_TELEMETRY
-        net->debug.cmdMode = kRushCmdIdle;
+        net->debug.cmdMode = kBttCmdIdle;
 #endif
         u8 startMode = (net->sess != NULL && net->sess->drill == drills::kDrillBreakTargets)
-                           ? static_cast<u8>(kRushDefaultMode)
-                           : static_cast<u8>(kRushOff);
-        u32 best = startMode != kRushOff ? loadModeBest(*net, startMode) : 0u;
-        rushInit(net->st, startMode, best, 0x9E3779B9u);
-        if (startMode != kRushOff)
+                           ? static_cast<u8>(kBttDefaultMode)
+                           : static_cast<u8>(kBttOff);
+        u32 best = startMode != kBttOff ? loadModeBest(*net, startMode) : 0u;
+        bttInit(net->st, startMode, best, 0x9E3779B9u);
+        if (startMode != kBttOff)
         {
             if (net->sess != NULL) net->sess->drillRan = 1;
             ui::pages::practiceMenuState()->activeDrill = static_cast<u8>(drills::kDrillBreakTargets);
@@ -849,10 +849,10 @@ namespace extra {
 
     void breakTargetsDetach()
     {
-        RushNet* const net = s_net;
+        BttNet* const net = s_net;
         if (net != NULL)
         {
-            bool wasActive = net->st.mode != kRushOff;
+            bool wasActive = net->st.mode != kBttOff;
             clearTimeUpState(*net);
             if (wasActive)
             {
@@ -862,7 +862,7 @@ namespace extra {
                     ui::pages::practiceMenuState()->activeDrill = static_cast<u8>(drills::kDrillNone);
                 }
                 drillPracticeSetExternalStandby(false);
-                syncBttIsolation(kRushOff);
+                syncBttIsolation(kBttOff);
             }
             releaseTargetTex(*net);
         }
@@ -871,24 +871,24 @@ namespace extra {
 
     void breakTargetsReset()
     {
-        RushNet* const net = s_net;
-        if (net != NULL && net->st.mode != kRushOff)
+        BttNet* const net = s_net;
+        if (net != NULL && net->st.mode != kBttOff)
         {
-            rushRestartRun(*net, net->st.mode, false);
+            bttRestartRun(*net, net->st.mode, false);
         }
     }
 
     void breakTargetsSetActive(u8 mode)
     {
-        RushNet* const net = s_net;
+        BttNet* const net = s_net;
         if (net == NULL) return;
-        rushRestartRun(*net, mode, false);
+        bttRestartRun(*net, mode, false);
     }
 
     void breakTargetsOnStageLayoutChanged()
     {
-        RushNet* const net = s_net;
-        if (net == NULL || net->st.mode == kRushOff)
+        BttNet* const net = s_net;
+        if (net == NULL || net->st.mode == kBttOff)
         {
             return;
         }
@@ -901,17 +901,17 @@ namespace extra {
 
     bool breakTargetsActive()
     {
-        return s_net != NULL && s_net->st.mode != kRushOff;
+        return s_net != NULL && s_net->st.mode != kBttOff;
     }
 
     bool breakTargetsModalOpen()
     {
-        return s_net != NULL && s_net->st.mode != kRushOff && s_net->timeUpPhase != 0u;
+        return s_net != NULL && s_net->st.mode != kBttOff && s_net->timeUpPhase != 0u;
     }
 
     bool breakTargetsCameraEnabled()
     {
-        return s_net != NULL && s_net->st.mode != kRushOff && s_net->cameraMode == 0u;
+        return s_net != NULL && s_net->st.mode != kBttOff && s_net->cameraMode == 0u;
     }
 
     bool breakTargetsCameraGoal(float& outX, float& outY)
@@ -920,13 +920,13 @@ namespace extra {
         {
             return false;
         }
-        return rushCameraGoal(s_net->st, outX, outY);
+        return bttCameraGoal(s_net->st, outX, outY);
     }
 
     void breakTargetsPrepareSwap()
     {
-        RushNet* const net = s_net;
-        if (net != NULL && net->st.mode != kRushOff)
+        BttNet* const net = s_net;
+        if (net != NULL && net->st.mode != kBttOff)
         {
             clearTimeUpState(*net);
             saveBest(*net);
@@ -937,24 +937,24 @@ namespace extra {
 
     void breakTargetsOnFighterSwap()
     {
-        RushNet* const net = s_net;
+        BttNet* const net = s_net;
         if (net == NULL)
         {
             return;
         }
-        if (net->st.mode == kRushOff)
+        if (net->st.mode == kBttOff)
         {
             net->st.bestScore = 0u;
             syncDebug(*net);
             return;
         }
-        rushRestartRun(*net, net->st.mode, false, false);
+        bttRestartRun(*net, net->st.mode, false, false);
     }
 
     u32 breakTargetsHook(u32 phase, gfPadStatus* pads)
     {
-        RushNet* const net = s_net;
-        if (net == NULL || net->st.mode == kRushOff || pads == NULL)
+        BttNet* const net = s_net;
+        if (net == NULL || net->st.mode == kBttOff || pads == NULL)
         {
             return 0u;
         }
@@ -1020,7 +1020,7 @@ namespace extra {
                             game::playSound(kSfxNarrationNewRec, false);
                             net->newRecPlayed = 1u;
                         }
-                        net->timeUpPhase = (action == kRushTimeUpModeSelect) ? 3u : 2u;
+                        net->timeUpPhase = (action == kBttTimeUpModeSelect) ? 3u : 2u;
                         net->timeUpTicks = 0u;
                         net->waitRelease = 0xFFu;
                         net->modalAnim = 0u;
@@ -1035,7 +1035,7 @@ namespace extra {
                         lab::latchButtonsUntilReleased(pads);
                         if (act == 1)
                         {
-                            rushRestartRun(*net, net->st.mode, true);
+                            bttRestartRun(*net, net->st.mode, true);
                         }
                         else
                         {
@@ -1094,8 +1094,8 @@ namespace extra {
     void breakTargetsFrame()
     {
         if (s_net == NULL) return;
-        RushNet& net = *s_net;
-        int curSlot = rushBestSlotForMode(net.st.mode);
+        BttNet& net = *s_net;
+        int curSlot = bttBestSlotForMode(net.st.mode);
         if (curSlot >= 0 && net.sess != NULL && net.sess->resetBestsPending != 0u && net.st.bestScore > 0u
             && drills::getPerCharBest(net.sess, curSlot, drills::liveHumanGmKind()) == 0u)
         {
@@ -1105,18 +1105,18 @@ namespace extra {
         }
 #if TM_TEST_TELEMETRY
         u8 cmd = net.debug.cmdMode;
-        if (cmd != kRushCmdIdle)
+        if (cmd != kBttCmdIdle)
         {
-            net.debug.cmdMode = kRushCmdIdle;
-            if (cmd < kRushModeCount)
+            net.debug.cmdMode = kBttCmdIdle;
+            if (cmd < kBttModeCount)
             {
-                rushRestartRun(net, cmd, false);
+                bttRestartRun(net, cmd, false);
             }
-            else if (cmd == kRushCmdSnapTarget && net.st.mode != kRushOff)
+            else if (cmd == kBttCmdSnapTarget && net.st.mode != kBttOff)
             {
                 float fx, fy, flr;
                 primaryPos(fx, fy, flr);
-                RushTarget& t = net.st.targets[0];
+                BttTarget& t = net.st.targets[0];
                 t.x = fx + 10.0f * flr;
                 t.y = fy + 8.5f;
                 t.radius = 4.8f;
@@ -1125,14 +1125,14 @@ namespace extra {
                 t.animFrames = 12;
                 t.cooldown = 0;
             }
-            else if (cmd == kRushCmdForceFinish && net.st.mode != kRushOff && net.st.mode != kRushFree
+            else if (cmd == kBttCmdForceFinish && net.st.mode != kBttOff && net.st.mode != kBttFree
                      && !net.st.finished && net.timeUpPhase == 0u)
             {
                 net.st.timerFrames = 1u;
             }
         }
 #endif
-        if (net.st.mode == kRushOff || net.timeUpPhase != 0u)
+        if (net.st.mode == kBttOff || net.timeUpPhase != 0u)
         {
             syncDebug(net);
             return;
@@ -1143,13 +1143,13 @@ namespace extra {
             net.stageLayoutDirty--;
             if (net.stageLayoutDirty == 0u)
             {
-                rushRestartRun(net, net.st.mode, false);
+                bttRestartRun(net, net.st.mode, false);
                 return;
             }
         }
 
         bool needSpawnGeom = false;
-        for (int i = 0; i < kRushActiveSlots; i++)
+        for (int i = 0; i < kBttActiveSlots; i++)
         {
             if (net.st.targets[i].active == 0 && net.st.targets[i].cooldown == 0)
             {
@@ -1174,9 +1174,9 @@ namespace extra {
 
         u16 prevTimer = net.st.timerFrames;
         u8 prevFinished = net.st.finished;
-        rushStepFrame(net.st, net.geom, fx, fy);
+        bttStepFrame(net.st, net.geom, fx, fy);
 
-        if (net.st.mode != kRushFree && !net.st.finished && prevTimer > net.st.timerFrames
+        if (net.st.mode != kBttFree && !net.st.finished && prevTimer > net.st.timerFrames
             && net.st.timerFrames > 0u && net.st.timerFrames <= 300u && (net.st.timerFrames % 60u) == 0u)
         {
             u32 secs = static_cast<u32>(net.st.timerFrames) / 60u;
@@ -1216,21 +1216,21 @@ namespace extra {
 
     void breakTargetsDraw3d(const game::MatchState& match)
     {
-        if (s_net == NULL || s_net->st.mode == kRushOff || !match.running || match.paused || lab::menuOpen()) return;
+        if (s_net == NULL || s_net->st.mode == kBttOff || !match.running || match.paused || lab::menuOpen()) return;
         gfCameraManager* camMgr = beginWorld3dPass();
         if (camMgr == NULL) return;
-        RushNet& net = *s_net;
+        BttNet& net = *s_net;
 
-        float rads[kRushActiveSlots];
+        float rads[kBttActiveSlots];
         const float zFront = 0.0f;
         const float zBack = -0.50f;
 
         // Pass 1: Static front-facing 3D target rims, fallback faces, and shatter shards
         // depth-tested against Brawl's EFB on the 2D fight plane (z in [-0.50, 0.00]).
         GXSetZMode(TRUE, GX_LEQUAL, TRUE);
-        for (int i = 0; i < kRushActiveSlots; i++)
+        for (int i = 0; i < kBttActiveSlots; i++)
         {
-            const RushTarget& t = net.st.targets[i];
+            const BttTarget& t = net.st.targets[i];
             rads[i] = t.radius * (t.animFrames < 8 ? (0.4f + 0.075f * i2f(t.animFrames)) : 1.0f);
             if (t.active == 1)
             {
@@ -1261,16 +1261,16 @@ namespace extra {
             GXSetTevSwapModeTable(GX_TEV_SWAP0, GX_CH_RED, GX_CH_GREEN, GX_CH_BLUE, GX_CH_ALPHA);
 
             GXTexObj texObj;
-            reinterpret_cast<GxInitTexObjFn>(kGxInitTexObjAddr)(&texObj, net.targetTex, kRushTexWidth, kRushTexHeight,
+            reinterpret_cast<GxInitTexObjFn>(kGxInitTexObjAddr)(&texObj, net.targetTex, kBttTexWidth, kBttTexHeight,
                                                                 GX_TF_CMPR, GX_CLAMP, GX_CLAMP, FALSE);
             GXInitTexObjLOD(&texObj, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, FALSE, FALSE, GX_ANISO_1);
             GXLoadTexObj(&texObj, GX_TEXMAP0);
             // Overwriting GX_TEXMAP0 invalidates Brawl's ms::CharWriter static font texture cache.
             *reinterpret_cast<volatile u32*>(addrs::dol::kCharWriterTexCache) = GX_TEXMAP_NULL;
 
-            for (int i = 0; i < kRushActiveSlots; i++)
+            for (int i = 0; i < kBttActiveSlots; i++)
             {
-                const RushTarget& t = net.st.targets[i];
+                const BttTarget& t = net.st.targets[i];
                 if (t.active != 1) continue;
                 const gfx::Rgba tint = 0xFFFFFFFFu;
                 float r = rads[i];
@@ -1290,9 +1290,9 @@ namespace extra {
         }
 
         // Pass 3: Crisp front bevel rim outline for 480i CRT readability against bright skies.
-        for (int i = 0; i < kRushActiveSlots; i++)
+        for (int i = 0; i < kBttActiveSlots; i++)
         {
-            const RushTarget& t = net.st.targets[i];
+            const BttTarget& t = net.st.targets[i];
             if (t.active != 1) continue;
             drawRing3d(t.x, t.y, zFront + 0.02f, rads[i] * 1.02f, 0x0B121AF0u, 12);
         }
@@ -1326,10 +1326,10 @@ namespace extra {
 
         // Full-width Stadium Scoreboard Ribbon: frameless smoked broadcast band with
         // subtle 1px steel hairlines, DisplayFont score, and 3-column stats.
-        void drawBttResultsOverlay(const RushNet& net, float alpha)
+        void drawBttResultsOverlay(const BttNet& net, float alpha)
         {
             using namespace ui::style;
-            const ComboBreakState& st = net.st;
+            const BttState& st = net.st;
             const float xs = ui::layout::xsOf(gfx::widescreen());
             const float ribY = 156.0f, ribH = 150.0f, statTop = ribY + 104.0f;
             const float colSpan = 360.0f * xs, colLeft = 320.0f - colSpan * 0.5f, colW = colSpan / 3.0f;
@@ -1346,7 +1346,7 @@ namespace extra {
 
             char buf[32];
             drawOutlinedCapCenter(320.0f, ribY + 14.0f,
-                                  st.mode == kRushTimed30 ? "BREAK THE TARGETS! 30S" : "BREAK THE TARGETS! 60S",
+                                  st.mode == kBttTimed30 ? "BREAK THE TARGETS! 30S" : "BREAK THE TARGETS! 60S",
                                   0x1AD2B4FFu, 10.5f, 0.0f, alpha);
             snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(st.score));
             drawArcadeNum(320.0f, ribY + 34.0f, buf, st.newBest ? 0xFFF090FFu : 0xFFFFFFFFu,
@@ -1381,15 +1381,15 @@ namespace extra {
 
     void breakTargetsDraw(const game::MatchState& match)
     {
-        RushNet* const net = s_net;
-        if (net == NULL || net->st.mode == kRushOff || !match.running || match.paused || lab::menuOpen()
+        BttNet* const net = s_net;
+        if (net == NULL || net->st.mode == kBttOff || !match.running || match.paused || lab::menuOpen()
             || gfx::lineHeight(0.5f) <= 0.0f)
         {
             return;
         }
-        const ComboBreakState& st = net->st;
+        const BttState& st = net->st;
         const bool wide = gfx::widescreen();
-        const bool timed = (st.mode != kRushFree);
+        const bool timed = (st.mode != kBttFree);
         if (timed && !st.finished && st.timerFrames > 0u)
         {
             if (st.timerFrames <= 300u)
@@ -1437,7 +1437,7 @@ namespace extra {
         {
             gfx::fillRect(chainX - xs, chainY - 1.0f, chainW + 2.0f * xs, 5.0f, 0x080808D8u);
             gfx::fillRect(chainX, chainY, chainW, 3.0f, 0x242424B4u);
-            float fw = chainW * i2f(st.chainFrames) / i2f(kRushChainMaxFrames);
+            float fw = chainW * i2f(st.chainFrames) / i2f(kBttChainMaxFrames);
             gfx::Rgba fillCol = st.multiplier >= 7 ? cbBad : (st.multiplier >= 4 ? cbOkay : cbGood);
             gfx::fillRect(chainX, chainY, fw, 3.0f, fillCol);
             if (fw >= 2.0f * xs)
