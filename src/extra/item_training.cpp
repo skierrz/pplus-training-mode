@@ -160,11 +160,11 @@ namespace extra {
 
         static BaseItem* spawnAndGiveToFighter(ItemTrainingNet& net, Fighter* fighter, int entryId, s16 kind,
                                                float x, float y, float lr, bool rawProbe = false,
-                                               bool* outPermanentFail = NULL)
+                                               u8* outFailKind = NULL)
         {
-            if (outPermanentFail != NULL)
+            if (outFailKind != NULL)
             {
-                *outPermanentFail = false;
+                *outFailKind = 0u;
             }
             if (rawProbe)
             {
@@ -232,9 +232,9 @@ namespace extra {
                 if (res.pendingPreload == 0u)
                 {
                     net.spawnFailures++;
-                    if (outPermanentFail != NULL)
+                    if (outFailKind != NULL)
                     {
-                        *outPermanentFail = true;
+                        *outFailKind = (res.failNotice != NULL) ? 2u : 1u;
                     }
                     if (res.failNotice != NULL)
                     {
@@ -650,9 +650,9 @@ namespace extra {
         }
         if (action.requestSpawn && action.spawnKind >= 0 && inRam(p1Fighter))
         {
-            bool permanentFail = false;
+            u8 failKind = 0u;
             BaseItem* created = spawnAndGiveToFighter(*net, p1Fighter, p1EntryId, action.spawnKind, p1X, p1Y, p1Lr,
-                                                      false, &permanentFail);
+                                                      false, &failKind);
             if (inRam(created))
             {
                 itemTrainingCoreNotifySpawned(net->core, created->m_instanceId, action.spawnKind);
@@ -660,9 +660,9 @@ namespace extra {
                 p1Holding = 1;
                 p1HeldKind = action.spawnKind;
             }
-            else if (permanentFail)
+            else if (failKind != 0u)
             {
-                itemTrainingCoreNotifySpawnFailed(net->core);
+                itemTrainingCoreNotifySpawnFailed(net->core, failKind == 2u);
             }
         }
 

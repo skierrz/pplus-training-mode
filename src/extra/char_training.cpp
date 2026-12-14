@@ -4294,7 +4294,6 @@ namespace extra {
             s_net->pickerOpen = 0u;
             olimarLabPrepareSwap();
             resetActiveEngine(*s_net, false);
-            s_net->soloStandby = 0u;
             s_net->lastHmnFtKind = -1;
         }
     }
@@ -4303,7 +4302,6 @@ namespace extra {
     {
         if (s_net != NULL && s_net->active != 0u)
         {
-            s_net->soloStandby = 0u;
             s_net->lastHmnFtKind = -1;
             s_net->manualResetPending = 1u;
         }

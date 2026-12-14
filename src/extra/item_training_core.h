@@ -317,11 +317,14 @@ namespace extra {
         st.zdropSawPlatform = 0;
     }
 
-    inline void itemTrainingCoreNotifySpawnFailed(ItemTrainingCoreState& st)
+    inline void itemTrainingCoreNotifySpawnFailed(ItemTrainingCoreState& st, bool permanent = true)
     {
         st.manualSpawnQueued = 0;
         st.emptyFrames = 0;
-        st.spawnSuppressed = 1;
+        if (permanent)
+        {
+            st.spawnSuppressed = 1;
+        }
     }
 
     inline void itemTrainingCoreNotifyRemoved(ItemTrainingCoreState& st)
