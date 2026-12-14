@@ -453,9 +453,9 @@ namespace main {
         callMatchBool(offsetof(ExtraHooks, psaInspectorDraw), match, menuOpen);
     }
 
-    void extraTimingMeterDraw(const game::MatchState& match)
+    void extraTimingBarDraw(const game::MatchState& match)
     {
-        callMatch(offsetof(ExtraHooks, timingMeterDraw), match);
+        callMatch(offsetof(ExtraHooks, timingBarDraw), match);
     }
 
     u32 extraDrill(u32 phase, gfPadStatus* pads)

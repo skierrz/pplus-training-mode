@@ -1,4 +1,4 @@
-#include "extra/timing_meter.h"
+#include "extra/input_timing_bar.h"
 
 #include <cstdio>
 #include <so/ground/so_ground_module_impl.h>
@@ -37,14 +37,14 @@ namespace tm {
 namespace extra {
 #if TM_TEST_TELEMETRY
     enum {
-        kTimingMeterDebugMagic = 0x544D544Du, // "TMTM"
-        kTimingMeterDebugVersion = 1
+        kTimingBarDebugMagic = 0x544D544Du, // "TMTM"
+        kTimingBarDebugVersion = 1
     };
 
-    struct TimingMeterDebugSlot {
-        u8 active;        // TimingMeterPhase (0 hidden, 1 active, 2 hold)
-        u8 kind;          // TimingMeterKind (0 None, 1 LCancel, 2 Wavedash, 3 ActOut)
-        u8 outcome;       // TimingMeterOutcome (last outcome: 1 hit, 2 early, 3 late, 4 miss)
+    struct TimingBarDebugSlot {
+        u8 active;        // TimingBarPhase (0 hidden, 1 active, 2 hold)
+        u8 kind;          // TimingBarKind (0 None, 1 LCancel, 2 Wavedash, 3 ActOut)
+        u8 outcome;       // TimingBarOutcome (last outcome: 1 hit, 2 early, 3 late, 4 miss)
         u8 holdFrames;    // remaining hold frames
         s16 lastDelta;    // last outcome delta frames
         s16 actInFrames;  // latest framesUntilActionable reading
@@ -58,17 +58,17 @@ namespace extra {
         u32 drawCount;    // total frames rendered for this slot
     };
 
-    struct TimingMeterDebugBlock {
-        u32 magic;   // kTimingMeterDebugMagic ("TMTM")
-        u32 version; // kTimingMeterDebugVersion
+    struct TimingBarDebugBlock {
+        u32 magic;   // kTimingBarDebugMagic ("TMTM")
+        u32 version; // kTimingBarDebugVersion
         u32 frame;   // tracker frame
-        u8 mode;     // main::settings().osd.timingMeter
+        u8 mode;     // main::settings().osd.timingBar
         u8 pad[3];
-        TimingMeterDebugSlot slots[game::kMaxFighters];
+        TimingBarDebugSlot slots[game::kMaxFighters];
     };
 #endif
 
-    struct TimingMeterNet {
+    struct TimingBarNet {
         TimingSlotState slots[game::kMaxFighters];
         u32 prevButtons[game::kMaxFighters];
         u8 hasPrevButtons[game::kMaxFighters];
@@ -77,20 +77,20 @@ namespace extra {
         u8 glideKind[game::kMaxFighters];
         u8 lastMode;
 #if TM_TEST_TELEMETRY
-        TimingMeterDebugBlock debug;
+        TimingBarDebugBlock debug;
 #endif
     };
 
-    static TimingMeterNet* s_net = NULL;
-    static TimingMeterNet s_netBuf;
+    static TimingBarNet* s_net = NULL;
+    static TimingBarNet s_netBuf;
 
 #if TM_TEST_TELEMETRY
-    static void syncDebugSlot(TimingMeterNet& net, int p, s16 actIn)
+    static void syncDebugSlot(TimingBarNet& net, int p, s16 actIn)
     {
         const TimingSlotState& st = net.slots[p];
-        TimingMeterDebugSlot& d = net.debug.slots[p];
+        TimingBarDebugSlot& d = net.debug.slots[p];
         d.active = st.view.phase;
-        d.kind = st.view.phase != kTmPhaseHidden ? st.view.kind : st.lastKind;
+        d.kind = st.view.phase != kTbPhaseHidden ? st.view.kind : st.lastKind;
         d.outcome = st.lastOutcome;
         d.holdFrames = st.holdFrames;
         d.lastDelta = st.lastDelta;
@@ -102,19 +102,19 @@ namespace extra {
         d.actOutFlashes = st.actOutFlashes;
     }
 #else
-    static inline void syncDebugSlot(TimingMeterNet&, int, s16) {}
+    static inline void syncDebugSlot(TimingBarNet&, int, s16) {}
 #endif
 
-    void timingMeterReset()
+    void inputTimingBarReset()
     {
-        TimingMeterNet* const net = s_net;
+        TimingBarNet* const net = s_net;
         if (net == NULL)
         {
             return;
         }
         for (int i = 0; i < game::kMaxFighters; i++)
         {
-            tmResetSlot(net->slots[i]);
+            tbResetSlot(net->slots[i]);
             net->prevButtons[i] = 0u;
             net->hasPrevButtons[i] = 0u;
             net->glideCount[i] = 0u;
@@ -122,41 +122,41 @@ namespace extra {
         }
 #if TM_TEST_TELEMETRY
         memset(&net->debug, 0, sizeof(net->debug));
-        net->debug.magic = kTimingMeterDebugMagic;
-        net->debug.version = kTimingMeterDebugVersion;
+        net->debug.magic = kTimingBarDebugMagic;
+        net->debug.version = kTimingBarDebugVersion;
 #endif
     }
 
-    void timingMeterAttach()
+    void inputTimingBarAttach()
     {
         memset(&s_netBuf, 0, sizeof(s_netBuf));
-        TimingMeterNet* const net = &s_netBuf;
+        TimingBarNet* const net = &s_netBuf;
         s_net = net;
         if (net == NULL)
         {
             return;
         }
-        timingMeterReset();
+        inputTimingBarReset();
 #if TM_TEST_TELEMETRY
         TM_LOG("timing_meter: debug block at %08x\n", &net->debug);
 #endif
     }
 
-    void timingMeterDetach()
+    void inputTimingBarDetach()
     {
-        timingMeterReset();
+        inputTimingBarReset();
         s_net = NULL;
     }
 
-    void timingMeterFrame()
+    void inputTimingBarFrame()
     {
-        TimingMeterNet* net = s_net;
+        TimingBarNet* net = s_net;
         const ExtraFrameSnapshot* snap = extraFrameSnapshot();
         if (net == NULL || snap == NULL)
         {
             return;
         }
-        u8 mode = main::settings().osd.timingMeter;
+        u8 mode = main::settings().osd.timingBar;
         s32 f = snap->frame;
 #if TM_TEST_TELEMETRY
         net->debug.frame = static_cast<u32>(f >= 0 ? f : 0);
@@ -165,16 +165,16 @@ namespace extra {
 
         if (mode != net->lastMode)
         {
-            timingMeterReset();
+            inputTimingBarReset();
             net->lastMode = mode;
         }
-        if (mode == main::kTimingMeterOff)
+        if (mode == main::kTimingBarOff)
         {
             for (int i = 0; i < game::kMaxFighters; i++)
             {
-                net->slots[i].view.phase = kTmPhaseHidden;
+                net->slots[i].view.phase = kTbPhaseHidden;
 #if TM_TEST_TELEMETRY
-                net->debug.slots[i].active = kTmPhaseHidden;
+                net->debug.slots[i].active = kTbPhaseHidden;
 #endif
             }
             return;
@@ -229,7 +229,7 @@ namespace extra {
             net->hasPrevButtons[p] = 1u;
             in.guardEdge = guardEdge ? 1u : 0u;
             in.mode = mode;
-            int evCount = t->eventCount < kTmMaxEvents ? static_cast<int>(t->eventCount) : kTmMaxEvents;
+            int evCount = t->eventCount < kTbMaxEvents ? static_cast<int>(t->eventCount) : kTbMaxEvents;
             in.eventCount = static_cast<u8>(evCount);
             for (int k = 0; k < evCount; k++)
             {
@@ -239,10 +239,10 @@ namespace extra {
             }
 
             u32 prevEvCnt = net->slots[p].eventCount;
-            tmStepSlot(net->slots[p], in);
+            tbStepSlot(net->slots[p], in);
             if (!t->cpu && net->slots[p].eventCount != prevEvCnt)
             {
-                autoFadeNotifyRep(net->slots[p].lastOutcome == kTmOutcomeHit);
+                autoFadeNotifyRep(net->slots[p].lastOutcome == kTbOutcomeHit);
             }
             syncDebugSlot(*net, p, in.actIn);
         }
@@ -251,15 +251,15 @@ namespace extra {
     // Rock-steady 2D screen-space discrete frame-cell timing strip backed by
     // unified hud_draw::drawTimingBar (zero 3D ECB jitter, zero moving white needle,
     // zero missed L-Cancel empty-box bug).
-    void timingMeterDraw(const game::MatchState& match)
+    void inputTimingBarDraw(const game::MatchState& match)
     {
         (void)match;
     }
 
-    void timingMeterDraw2d(const game::MatchState& match)
+    void inputTimingBarDraw2d(const game::MatchState& match)
     {
-        TimingMeterNet* net = s_net;
-        u8 mode = main::settings().osd.timingMeter;
+        TimingBarNet* net = s_net;
+        u8 mode = main::settings().osd.timingBar;
 #if defined(TM_MODULE_EXTRA_DRILLS) || !defined(TM_MODULE_EXTRA2)
         const bool topHudActive = (drillHudHook(0, NULL) & 1u) != 0u;
 #elif defined(TM_MODULE_EXTRA_SCEN)
@@ -267,7 +267,7 @@ namespace extra {
 #else
         const bool topHudActive = false;
 #endif
-        if (net == NULL || !match.running || match.paused || mode == main::kTimingMeterOff
+        if (net == NULL || !match.running || match.paused || mode == main::kTimingBarOff
             || gfx::lineHeight(0.5f) <= 0.0f || topHudActive || !autoFadeCurrentFlags().showTimingBar)
         {
             return;
@@ -281,7 +281,7 @@ namespace extra {
         {
             if (cpuStandby && refs[i].cpu) continue;
             int p = refs[i].playerNo;
-            if (p >= 0 && p < game::kMaxFighters && net->slots[p].view.phase != kTmPhaseHidden)
+            if (p >= 0 && p < game::kMaxFighters && net->slots[p].view.phase != kTbPhaseHidden)
             {
                 chosenP = p;
                 if (!refs[i].cpu) break;
@@ -291,9 +291,9 @@ namespace extra {
 
         const TimingSlotState& st = net->slots[chosenP];
         const TimingBarView& v = st.view;
-        const bool isHold = (v.phase == kTmPhaseHold);
-        const bool hitFlashOn = (v.holdLeft > (st.holdMax > kTmHitFlashFrames ? st.holdMax - kTmHitFlashFrames : 0u));
-        float alpha = isHold ? tmHoldAlpha(v.holdLeft, st.holdMax, game::frozen()) : 1.0f;
+        const bool isHold = (v.phase == kTbPhaseHold);
+        const bool hitFlashOn = (v.holdLeft > (st.holdMax > kTbHitFlashFrames ? st.holdMax - kTbHitFlashFrames : 0u));
+        float alpha = isHold ? tbHoldAlpha(v.holdLeft, st.holdMax, game::frozen()) : 1.0f;
         if (alpha <= 0.02f) return;
 
         const u8 cbMode = ui::activeColorblindMode();
@@ -316,7 +316,7 @@ namespace extra {
         float targets[4];
         int targetCount = 0;
 
-        if (v.kind == kTmKindLCancel)
+        if (v.kind == kTbKindLCancel)
         {
             // Fixed 21-cell L-Cancel bar (7 Early Red | 7 Green Window | 7 Late Red).
             leftLbl = "Early";
@@ -349,7 +349,7 @@ namespace extra {
                 {
                     cells[i] = (i >= 7 && i <= 13) ? cGrn : cRed;
                 }
-                if (v.outcome == kTmOutcomeHit)
+                if (v.outcome == kTbOutcomeHit)
                 {
                     int pf = st.holdDelta < 1 ? 1 : (st.holdDelta > 7 ? 7 : static_cast<int>(st.holdDelta));
                     int hitCell = 14 - pf;
@@ -357,7 +357,7 @@ namespace extra {
                     if (hitFlashOn) { fx.flashCell = hitCell; fx.flashAlpha = 0.35f; }
                     snprintf(cap, sizeof(cap), "L-Cancel  f%d/7", pf);
                 }
-                else if (v.outcome == kTmOutcomeEarly)
+                else if (v.outcome == kTbOutcomeEarly)
                 {
                     int ef = st.holdDelta < 0 ? static_cast<int>(-st.holdDelta) : 1;
                     int ec = ef >= 7 ? 0 : (7 - ef);
@@ -377,7 +377,7 @@ namespace extra {
                 }
             }
         }
-        else if (v.kind == kTmKindWavedash)
+        else if (v.kind == kTbKindWavedash)
         {
             // Fixed 15-cell Wavedash bar: 7 Early Red | 8 Mint -> Gold -> Crimson Late.
             count = 15;
@@ -394,12 +394,12 @@ namespace extra {
             }
             for (int pi = 0; pi < static_cast<int>(st.wdHoldPressCount) && targetCount < 4; pi++)
             {
-                targets[targetCount++] = i2f(tmWavedashPointerCell(st, pi));
+                targets[targetCount++] = i2f(tbWavedashPointerCell(st, pi));
             }
             int d = st.holdDelta < 1 ? 1 : static_cast<int>(st.holdDelta);
             int hitCell = (6 + d) > 14 ? 14 : (6 + d);
             if (targetCount == 0) targets[targetCount++] = i2f(hitCell);
-            if (d == 1 && v.outcome == kTmOutcomeHit)
+            if (d == 1 && v.outcome == kTbOutcomeHit)
             {
                 if (hitFlashOn) { fx.flashCell = 7; fx.flashAlpha = 0.35f; }
                 strcpy(cap, "Wavedash  f1");

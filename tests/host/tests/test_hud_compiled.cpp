@@ -454,7 +454,7 @@ TEST(hud_compiled, info_display_all_values_presets_and_clock)
     CHECK(hasRunContaining("Sub: SpecialNLoop 1/1"));
     CHECK(hasRunContaining("Frame: 1/1"));
 
-    // Jumpsquat length conversion used by timing_meter.cpp (Fox 3f -> m_animLength 4, Bowser 8f -> 9).
+    // Jumpsquat length conversion used by input_timing_bar.cpp (Fox 3f -> m_animLength 4, Bowser 8f -> 9).
     game::MotionInfo js = {0, 0, 0.0f, 4, NULL};
     CHECK_EQ(3, game::motionFrameCount(js));
     js.length = 9;

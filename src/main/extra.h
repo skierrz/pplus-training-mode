@@ -130,8 +130,8 @@ namespace main {
         void (*diCompassDraw)(const game::MatchState& match, bool menuOpen);
         // Live read-only PSA AnimCmd 11-Thread & FSM Inspector (extra/psa_inspector.h).
         void (*psaInspectorDraw)(const game::MatchState& match, bool menuOpen);
-        // Overhead 3D Timing Helper Meter (extra/timing_meter.h).
-        void (*timingMeterDraw)(const game::MatchState& match);
+        // Overhead 3D Timing Helper Meter (extra/input_timing_bar.h).
+        void (*timingBarDraw)(const game::MatchState& match);
         // Native Skill Drill HUD & End-Screen Modal (extra/drill_hud.h).
         // pads != NULL: handle pad phase, return 1 if consumed; pads == NULL: bit 0 active, bit 1 modal open.
         u32 (*drillHook)(u32 phase, gfPadStatus* pads);
@@ -429,8 +429,8 @@ namespace main {
     void extraDiCompassDraw(const game::MatchState& match, bool menuOpen);
     // Live read-only PSA AnimCmd 11-Thread & FSM Inspector (extra/psa_inspector.h).
     void extraPsaInspectorDraw(const game::MatchState& match, bool menuOpen);
-    // Overhead 3D Timing Helper Meter (extra/timing_meter.h).
-    void extraTimingMeterDraw(const game::MatchState& match);
+    // Overhead 3D Timing Helper Meter (extra/input_timing_bar.h).
+    void extraTimingBarDraw(const game::MatchState& match);
     // Native Skill Drill HUD & End-Screen Modal (extra/drill_hud.h).
     // Status query bits (pads == NULL):
     //   bit 0 (1u): top drill/scenario HUD active

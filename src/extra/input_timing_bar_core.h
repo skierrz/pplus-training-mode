@@ -6,8 +6,7 @@
 #include "extra/net_alloc.h"
 #include "shared/game/status_ids.h"
 
-// Pure host-testable Overhead Timing Helper Meter core (L-Cancel, Wavedash,
-// Act-Out). Zero Brawl headers so logic compiles identically on PC (`make
+// Pure host-testable Input Timing Bar core (L-Cancel and Wavedash). Zero Brawl headers so logic compiles identically on PC (`make
 // check-host`) and PowerPC (MWCC 4.2).
 //
 // P+ 3.2.1 ground-truth mechanics:
@@ -20,53 +19,53 @@
 //  - Act-Out: driven by extra::framesUntilActionable() (extra/frame_data.h).
 namespace tm {
 namespace extra {
-    enum TimingMeterKind {
-        kTmKindNone = 0,
-        kTmKindLCancel = 1,
-        kTmKindWavedash = 2,
-        kTmKindActOut = 3
+    enum TimingBarKind {
+        kTbKindNone = 0,
+        kTbKindLCancel = 1,
+        kTbKindWavedash = 2,
+        kTbKindActOut = 3
     };
 
-    enum TimingMeterOutcome {
-        kTmOutcomeNone = 0,
-        kTmOutcomeHit = 1,   // clean L-Cancel / 1-2f Wavedash / Act-Out actionable flash
-        kTmOutcomeEarly = 2, // early L-Cancel press expired before landing
-        kTmOutcomeLate = 3,  // 3-4f Wavedash (acceptable, cyan/gold)
-        kTmOutcomeMiss = 4   // missed L-Cancel / >= 5f or whiffed Wavedash
+    enum TimingBarOutcome {
+        kTbOutcomeNone = 0,
+        kTbOutcomeHit = 1,   // clean L-Cancel / 1-2f Wavedash / Act-Out actionable flash
+        kTbOutcomeEarly = 2, // early L-Cancel press expired before landing
+        kTbOutcomeLate = 3,  // 3-4f Wavedash (acceptable, cyan/gold)
+        kTbOutcomeMiss = 4   // missed L-Cancel / >= 5f or whiffed Wavedash
     };
 
-    enum TimingMeterPhase {
-        kTmPhaseHidden = 0,
-        kTmPhaseActive = 1,
-        kTmPhaseHold = 2
+    enum TimingBarPhase {
+        kTbPhaseHidden = 0,
+        kTbPhaseActive = 1,
+        kTbPhaseHold = 2
     };
 
     enum {
-        kTmHoldFrames = 240,
-        kTmFullBrightFrames = 150,
-        kTmSettleFrames = 15,
-        kTmFadeOutFrames = 20,
-        kTmHitFlashFrames = 4,
-        kTmActFlashFrames = 20,
-        kTmLcWindowFrames = 7,
-        kTmMaxEvents = 8,
-        kTmModeOff = 0,
-        kTmModeLCancel = 1,
-        kTmModeWavedash = 2
+        kTbHoldFrames = 240,
+        kTbFullBrightFrames = 150,
+        kTbSettleFrames = 15,
+        kTbFadeOutFrames = 20,
+        kTbHitFlashFrames = 4,
+        kTbActFlashFrames = 20,
+        kTbLcWindowFrames = 7,
+        kTbMaxEvents = 8,
+        kTbModeOff = 0,
+        kTbModeLCancel = 1,
+        kTbModeWavedash = 2
     };
 
-    // High-contrast RGBA palette for the 3D overhead timing bar.
-    static const u32 kTmColGreen = 0x22C55EFFu;
-    static const u32 kTmColFlashGreen = 0x4ADE80FFu;
-    static const u32 kTmColAmber = 0xF59E0BFFu;
-    static const u32 kTmColGold = 0xFACC15FFu;
-    static const u32 kTmColCyan = 0x38BDF8FFu;
-    static const u32 kTmColRed = 0xEF4444FFu;
-    static const u32 kTmColNeutral = 0x64748BFFu;
+    // High-contrast RGBA palette for the Input Timing Bar.
+    static const u32 kTbColGreen = 0x22C55EFFu;
+    static const u32 kTbColFlashGreen = 0x4ADE80FFu;
+    static const u32 kTbColAmber = 0xF59E0BFFu;
+    static const u32 kTbColGold = 0xFACC15FFu;
+    static const u32 kTbColCyan = 0x38BDF8FFu;
+    static const u32 kTbColRed = 0xEF4444FFu;
+    static const u32 kTbColNeutral = 0x64748BFFu;
 
     // Matches kWdPlatformDeltaY in drill_wavedash_core.h: elevation change
     // distinguishing a jump-to-platform waveland from a flat-ground wavedash.
-    static const float kTmPlatformDeltaY = 3.0f;
+    static const float kTbPlatformDeltaY = 3.0f;
 
     struct TimingStatusEv {
         s16 status;
@@ -86,17 +85,17 @@ namespace extra {
         s32 lCancelCounter; // LA-Basic[90] at frame end
         u8 autoLCancel;     // 1 when P+ Auto L-Cancel rule is enabled
         u8 guardEdge;       // 1 on digital L/R/Z press edge this frame
-        u8 mode;            // main::TimingMeterMode
+        u8 mode;            // main::TimingBarMode
         u8 eventCount;
-        TimingStatusEv events[kTmMaxEvents];
+        TimingStatusEv events[kTbMaxEvents];
     };
 
     // Visual render state for one fighter on the current frame.
     struct TimingBarView {
-        u8 phase;        // TimingMeterPhase
-        u8 kind;         // TimingMeterKind
-        u8 outcome;      // TimingMeterOutcome
-        u8 holdLeft;     // remaining hold frames (when phase == kTmPhaseHold)
+        u8 phase;        // TimingBarPhase
+        u8 kind;         // TimingBarKind
+        u8 outcome;      // TimingBarOutcome
+        u8 holdLeft;     // remaining hold frames (when phase == kTbPhaseHold)
         u8 hasZone;      // 1 to draw green target zone band
         u8 isFlash;      // 1 for full-bar Act-Out actionable flash
         float ratio;     // primary fill/cursor ratio in [0, 1]
@@ -165,12 +164,12 @@ namespace extra {
         TimingBarView view;
     };
 
-    inline bool tmOutOfPlay(int s)
+    inline bool tbOutOfPlay(int s)
     {
         return s == game::kStatusDead || s == game::kStatusRebirth || s == game::kStatusStandby;
     }
 
-    inline int tmWavedashPointerCell(const TimingSlotState& st, int pressIdx)
+    inline int tbWavedashPointerCell(const TimingSlotState& st, int pressIdx)
     {
         if (pressIdx < 0 || pressIdx >= static_cast<int>(st.wdHoldPressCount))
         {
@@ -184,7 +183,7 @@ namespace extra {
         return cell;
     }
 
-    inline void tmResetSlot(TimingSlotState& st)
+    inline void tbResetSlot(TimingSlotState& st)
     {
         memset(&st, 0, sizeof(st));
     }
@@ -192,7 +191,7 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-    inline void tmStartHold(TimingSlotState& st, u8 kind, u8 outcome, s16 delta, float ratio, u32 color, u8 frames,
+    inline void tbStartHold(TimingSlotState& st, u8 kind, u8 outcome, s16 delta, float ratio, u32 color, u8 frames,
                             u8 flash)
     {
         st.holdKind = kind;
@@ -207,18 +206,18 @@ namespace extra {
         st.lastOutcome = outcome;
         st.lastDelta = delta;
         st.eventCount++;
-        if (outcome == kTmOutcomeHit)
+        if (outcome == kTbOutcomeHit)
         {
-            if (kind == kTmKindLCancel) st.lCancelHits++;
-            else if (kind == kTmKindWavedash) st.wavedashHits++;
-            else if (kind == kTmKindActOut) st.actOutFlashes++;
+            if (kind == kTbKindLCancel) st.lCancelHits++;
+            else if (kind == kTbKindWavedash) st.wavedashHits++;
+            else if (kind == kTbKindActOut) st.actOutFlashes++;
         }
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
 #endif
 
-    inline float tmHoldAlpha(u8 holdLeft, u8 holdMax, bool frozen)
+    inline float tbHoldAlpha(u8 holdLeft, u8 holdMax, bool frozen)
     {
         if (holdLeft == 0u)
         {
@@ -229,7 +228,7 @@ namespace extra {
             return 1.0f;
         }
         // Short flashes (e.g. ActOut 14-20f): instant 1.0 snap, smooth fade over final 40%.
-        if (holdMax <= kTmFullBrightFrames)
+        if (holdMax <= kTbFullBrightFrames)
         {
             u8 fade = static_cast<u8>((holdMax * 2u) / 5u);
             if (fade < 4u)
@@ -240,26 +239,26 @@ namespace extra {
         }
         // Calm persistence: instant 1f snap at 1.0 for 150f, settle smoothly
         // over 15f to 60% rest, then dissolve monotonically over the final 20f.
-        if (holdLeft <= kTmFadeOutFrames)
+        if (holdLeft <= kTbFadeOutFrames)
         {
-            return 0.60f * (static_cast<float>(holdLeft) / static_cast<float>(kTmFadeOutFrames));
+            return 0.60f * (static_cast<float>(holdLeft) / static_cast<float>(kTbFadeOutFrames));
         }
         u32 elapsed = holdLeft < holdMax ? static_cast<u32>(holdMax - holdLeft) : 0u;
-        if (elapsed < kTmFullBrightFrames)
+        if (elapsed < kTbFullBrightFrames)
         {
             return 1.0f;
         }
-        u32 settle = elapsed - kTmFullBrightFrames;
-        if (settle < kTmSettleFrames)
+        u32 settle = elapsed - kTbFullBrightFrames;
+        if (settle < kTbSettleFrames)
         {
-            return 1.0f - 0.40f * (static_cast<float>(settle) / static_cast<float>(kTmSettleFrames));
+            return 1.0f - 0.40f * (static_cast<float>(settle) / static_cast<float>(kTbSettleFrames));
         }
         return 0.60f;
     }
 
-    inline u32 tmFadeAlpha(u32 rgba, u8 holdLeft, u8 holdMax)
+    inline u32 tbFadeAlpha(u32 rgba, u8 holdLeft, u8 holdMax)
     {
-        float scale = tmHoldAlpha(holdLeft, holdMax, false);
+        float scale = tbHoldAlpha(holdLeft, holdMax, false);
         if (scale >= 0.999f)
         {
             return rgba;
@@ -273,10 +272,10 @@ namespace extra {
         return (rgba & 0xFFFFFF00u) | (a & 0xFFu);
     }
 
-    inline void tmStepSlot(TimingSlotState& st, const TimingStepInput& in)
+    inline void tbStepSlot(TimingSlotState& st, const TimingStepInput& in)
     {
         memset(&st.view, 0, sizeof(st.view));
-        if (in.mode != kTmModeLCancel && in.mode != kTmModeWavedash)
+        if (in.mode != kTbModeLCancel && in.mode != kTbModeWavedash)
         {
             st.lcInAerial = 0;
             st.lcLandingListen = 0;
@@ -286,15 +285,15 @@ namespace extra {
             return;
         }
 
-        const bool wantLc = (in.mode == kTmModeLCancel);
-        const bool wantWd = (in.mode == kTmModeWavedash);
+        const bool wantLc = (in.mode == kTbModeLCancel);
+        const bool wantWd = (in.mode == kTbModeWavedash);
 
         if (st.holdFrames > 0)
         {
             st.holdFrames--;
         }
 
-        const bool abortState = (in.hitstun > 0 || tmOutOfPlay(in.status));
+        const bool abortState = (in.hitstun > 0 || tbOutOfPlay(in.status));
         if (abortState)
         {
             st.lcInAerial = 0;
@@ -305,7 +304,7 @@ namespace extra {
             st.actTracking = 0;
         }
 
-        const int n = in.eventCount < kTmMaxEvents ? static_cast<int>(in.eventCount) : kTmMaxEvents;
+        const int n = in.eventCount < kTbMaxEvents ? static_cast<int>(in.eventCount) : kTbMaxEvents;
 
         // ---- 1. L-Cancel tracking (AttackAir 0x33 -> LandingAttackAir 0x18) ----
         bool lcJustTriggered = false;
@@ -356,13 +355,13 @@ namespace extra {
                         {
                             pf = 1;
                         }
-                        else if (pf > kTmLcWindowFrames)
+                        else if (pf > kTbLcWindowFrames)
                         {
-                            pf = kTmLcWindowFrames;
+                            pf = kTbLcWindowFrames;
                         }
-                        tmStartHold(st, kTmKindLCancel, kTmOutcomeHit, static_cast<s16>(pf),
-                                    i2f(pf) / static_cast<float>(kTmLcWindowFrames), kTmColGreen,
-                                    kTmHoldFrames, 0);
+                        tbStartHold(st, kTbKindLCancel, kTbOutcomeHit, static_cast<s16>(pf),
+                                    i2f(pf) / static_cast<float>(kTbLcWindowFrames), kTbColGreen,
+                                    kTbHoldFrames, 0);
                     }
                     else if (st.lcPressed != 0)
                     {
@@ -371,12 +370,12 @@ namespace extra {
                         {
                             early = 1;
                         }
-                        tmStartHold(st, kTmKindLCancel, kTmOutcomeEarly, static_cast<s16>(-early), 1.0f, kTmColAmber,
-                                    kTmHoldFrames, 0);
+                        tbStartHold(st, kTbKindLCancel, kTbOutcomeEarly, static_cast<s16>(-early), 1.0f, kTbColAmber,
+                                    kTbHoldFrames, 0);
                     }
                     else
                     {
-                        tmStartHold(st, kTmKindLCancel, kTmOutcomeMiss, 0, 1.0f, kTmColRed, kTmHoldFrames, 0);
+                        tbStartHold(st, kTbKindLCancel, kTbOutcomeMiss, 0, 1.0f, kTbColRed, kTbHoldFrames, 0);
                     }
                     st.lcInAerial = 0;
                     st.lcPressed = 0;
@@ -402,7 +401,7 @@ namespace extra {
                 }
                 if (in.lCancelCounter > 0)
                 {
-                    int left = in.lCancelCounter > kTmLcWindowFrames ? kTmLcWindowFrames : static_cast<int>(in.lCancelCounter);
+                    int left = in.lCancelCounter > kTbLcWindowFrames ? kTbLcWindowFrames : static_cast<int>(in.lCancelCounter);
                     st.lcPressed = 1;
                     st.lcEarlyExpired = 0;
                     st.lcWindowLeft = static_cast<s16>(left);
@@ -434,7 +433,7 @@ namespace extra {
                             {
                                 st.lcHoldPressFrames[st.lcHoldPressCount++] = in.frame;
                             }
-                            if (st.holdKind == kTmKindLCancel && st.holdOutcome == kTmOutcomeMiss
+                            if (st.holdKind == kTbKindLCancel && st.holdOutcome == kTbOutcomeMiss
                                 && st.lcHoldLate == 0)
                             {
                                 st.lcHoldLate = static_cast<s16>(lateF);
@@ -508,7 +507,7 @@ namespace extra {
                     {
                         dy = -dy;
                     }
-                    if (dy < kTmPlatformDeltaY)
+                    if (dy < kTbPlatformDeltaY)
                     {
                         st.wdHoldSquatStartFrame = st.wdSquatStartFrame;
                         st.wdHoldSquatLen = st.wdSquatLen;
@@ -520,18 +519,18 @@ namespace extra {
                         }
                         if (st.wdDelay <= 2)
                         {
-                            tmStartHold(st, kTmKindWavedash, kTmOutcomeHit, st.wdDelay, 0.72f, kTmColGreen,
-                                        kTmHoldFrames, 0);
+                            tbStartHold(st, kTbKindWavedash, kTbOutcomeHit, st.wdDelay, 0.72f, kTbColGreen,
+                                        kTbHoldFrames, 0);
                         }
                         else if (st.wdDelay <= 4)
                         {
-                            u32 col = st.wdDelay == 3 ? kTmColCyan : kTmColGold;
-                            tmStartHold(st, kTmKindWavedash, kTmOutcomeLate, st.wdDelay, 0.88f, col, kTmHoldFrames, 0);
+                            u32 col = st.wdDelay == 3 ? kTbColCyan : kTbColGold;
+                            tbStartHold(st, kTbKindWavedash, kTbOutcomeLate, st.wdDelay, 0.88f, col, kTbHoldFrames, 0);
                         }
                         else
                         {
-                            tmStartHold(st, kTmKindWavedash, kTmOutcomeMiss, st.wdDelay, 1.0f, kTmColRed,
-                                        kTmHoldFrames, 0);
+                            tbStartHold(st, kTbKindWavedash, kTbOutcomeMiss, st.wdDelay, 1.0f, kTbColRed,
+                                        kTbHoldFrames, 0);
                         }
                     }
                     st.wdPhase = 0;
@@ -548,7 +547,7 @@ namespace extra {
                         {
                             st.wdHoldPressFrames[pi] = st.wdPressFrames[pi];
                         }
-                        tmStartHold(st, kTmKindWavedash, kTmOutcomeMiss, st.wdDelay, 1.0f, kTmColRed, kTmHoldFrames, 0);
+                        tbStartHold(st, kTbKindWavedash, kTbOutcomeMiss, st.wdDelay, 1.0f, kTbColRed, kTbHoldFrames, 0);
                     }
                     st.wdPhase = 0;
                 }
@@ -606,21 +605,21 @@ namespace extra {
 
         st.actTracking = 0;
 
-        // ---- 3. Resolve render view: keep kTmPhaseHold rock-steady across jumps/aerials ----
-        // Never preempt a held result with an unrendered kTmPhaseActive state; only
+        // ---- 3. Resolve render view: keep kTbPhaseHold rock-steady across jumps/aerials ----
+        // Never preempt a held result with an unrendered kTbPhaseActive state; only
         // replace the displayed bar when the next completed L-Cancel/Wavedash lands.
         TimingBarView& v = st.view;
         const bool holdMatchesMode =
-            (wantLc && st.holdKind == kTmKindLCancel) || (wantWd && st.holdKind == kTmKindWavedash);
+            (wantLc && st.holdKind == kTbKindLCancel) || (wantWd && st.holdKind == kTbKindWavedash);
         if (st.holdFrames > 0 && holdMatchesMode)
         {
-            v.phase = kTmPhaseHold;
+            v.phase = kTbPhaseHold;
             v.kind = st.holdKind;
             v.outcome = st.holdOutcome;
             v.holdLeft = st.holdFrames;
             v.isFlash = st.holdFlash;
             v.ratio = st.holdRatio;
-            v.fillColor = tmFadeAlpha(st.holdColor, st.holdFrames, st.holdMax);
+            v.fillColor = tbFadeAlpha(st.holdColor, st.holdFrames, st.holdMax);
         }
     }
 }

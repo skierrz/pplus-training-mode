@@ -464,7 +464,7 @@ TEST(settings_reset, reset_settings_page_resets_only_target_page)
     main::settings() = dirty;
     CHECK(main::resetSettingsPage(ui::pages::P_HUD_OVERLAYS));
     Settings expected = dirty;
-    expected.osd.timingMeter = defaults.osd.timingMeter;
+    expected.osd.timingBar = defaults.osd.timingBar;
     expected.osd.movementFx = defaults.osd.movementFx;
     expected.osdPresets.movementFxStyle = defaults.osdPresets.movementFxStyle;
     expected.general.ledgeHud = defaults.general.ledgeHud;
@@ -829,7 +829,7 @@ TEST(settings_reset, sensible_defaults_contract)
     CHECK_EQ(static_cast<int>(main::kDefaultOsdBgColor), static_cast<int>(s.osd.bgColor));
     CHECK_EQ(static_cast<int>(main::kDefaultOsdAlpha), static_cast<int>(s.osd.bgAlpha));
     CHECK_EQ(static_cast<int>(main::kMenuAccentTeal), static_cast<int>(s.osd.menuAccent));
-    CHECK_EQ(static_cast<int>(main::kTimingMeterOff), static_cast<int>(s.osd.timingMeter));
+    CHECK_EQ(static_cast<int>(main::kTimingBarOff), static_cast<int>(s.osd.timingBar));
     CHECK_EQ(static_cast<int>(main::kMovementFxOff), static_cast<int>(s.osd.movementFx));
     CHECK_EQ(static_cast<int>(main::kMovementFxStyleFlash), static_cast<int>(s.osdPresets.movementFxStyle));
     CHECK_EQ(static_cast<int>(main::kColorblindOff), static_cast<int>(s.osd.colorblindMode));

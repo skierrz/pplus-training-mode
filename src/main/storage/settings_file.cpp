@@ -249,9 +249,9 @@ namespace storage {
             s.stageOptions.wolfFlashGuide = main::kWolfFlashOff;
             migrated = true;
         }
-        if (s.osd.timingMeter >= main::kTimingMeterCount)
+        if (s.osd.timingBar >= main::kTimingBarCount)
         {
-            s.osd.timingMeter = main::kTimingMeterOff;
+            s.osd.timingBar = main::kTimingBarOff;
             migrated = true;
         }
         copySessionFields(s, s_file + kFileCap, false);
@@ -475,15 +475,15 @@ namespace storage {
         {
             // Remap legacy pre-pre4 v2 enum layouts once before clamp/sanitize.
             static const u8 kOldTimingToNew[5] = {
-                main::kTimingMeterOff, main::kTimingMeterOff, main::kTimingMeterLCancel,
-                main::kTimingMeterWavedash, main::kTimingMeterOff
+                main::kTimingBarOff, main::kTimingBarOff, main::kTimingBarLCancel,
+                main::kTimingBarWavedash, main::kTimingBarOff
             };
-            if (s.osd.timingMeter < 5u)
+            if (s.osd.timingBar < 5u)
             {
-                u8 mapped = kOldTimingToNew[s.osd.timingMeter];
-                if (mapped != s.osd.timingMeter)
+                u8 mapped = kOldTimingToNew[s.osd.timingBar];
+                if (mapped != s.osd.timingBar)
                 {
-                    s.osd.timingMeter = mapped;
+                    s.osd.timingBar = mapped;
                     enumMigrated = true;
                 }
             }

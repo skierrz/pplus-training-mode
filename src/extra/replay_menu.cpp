@@ -365,7 +365,7 @@ namespace extra {
                 if ((o.flags & ui::kFlagScratch) == 0)
                 {
                     u16 off = o.offset;
-                    if (off == static_cast<u16>(offsetof(main::Settings, osd.timingMeter))
+                    if (off == static_cast<u16>(offsetof(main::Settings, osd.timingBar))
                         || off == static_cast<u16>(offsetof(main::Settings, osd.movementFx))
                         || off == static_cast<u16>(offsetof(main::Settings, osdPresets.movementFxStyle))
                         || off == static_cast<u16>(offsetof(main::Settings, inputViewerOpts.threatRange)))

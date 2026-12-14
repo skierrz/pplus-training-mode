@@ -18,7 +18,7 @@
 #include <string.h>
 
 #include "extra/drill_hud_core.h"
-#include "extra/timing_meter_core.h"
+#include "extra/input_timing_bar_core.h"
 #include "host/fakes.h"
 #include "host/mem.h"
 #include "host/prop.h"
@@ -1132,18 +1132,18 @@ namespace {
             failStep = 0;
             reason[0] = '\0';
             extra::TimingSlotState st;
-            extra::tmResetSlot(st);
+            extra::tbResetSlot(st);
 
             for (int i = 0; i < len; i++)
             {
                 const extra::TimingStepInput& in = seq[i];
                 u32 prevEvents = st.eventCount;
-                extra::tmStepSlot(st, in);
+                extra::tbStepSlot(st, in);
                 const extra::TimingBarView& v = st.view;
 
-                if (in.mode != extra::kTmModeLCancel && in.mode != extra::kTmModeWavedash)
+                if (in.mode != extra::kTbModeLCancel && in.mode != extra::kTbModeWavedash)
                 {
-                    if (v.phase != extra::kTmPhaseHidden || st.holdFrames != 0)
+                    if (v.phase != extra::kTbPhaseHidden || st.holdFrames != 0)
                     {
                         snprintf(reason, sizeof(reason), "mode %u not hidden (phase=%u hold=%u)",
                                  static_cast<unsigned>(in.mode), static_cast<unsigned>(v.phase),
@@ -1154,7 +1154,7 @@ namespace {
                     continue;
                 }
 
-                if (v.phase > extra::kTmPhaseHold || v.kind > extra::kTmKindWavedash || v.outcome > extra::kTmOutcomeMiss)
+                if (v.phase > extra::kTbPhaseHold || v.kind > extra::kTbKindWavedash || v.outcome > extra::kTbOutcomeMiss)
                 {
                     snprintf(reason, sizeof(reason), "view enum OOB phase=%u kind=%u out=%u",
                              static_cast<unsigned>(v.phase), static_cast<unsigned>(v.kind),
@@ -1178,11 +1178,11 @@ namespace {
                     failStep = static_cast<u32>(i);
                     return true;
                 }
-                if (st.holdFrames > extra::kTmHoldFrames || v.holdLeft > extra::kTmHoldFrames)
+                if (st.holdFrames > extra::kTbHoldFrames || v.holdLeft > extra::kTbHoldFrames)
                 {
                     snprintf(reason, sizeof(reason), "holdFrames=%u holdLeft=%u > %d",
                              static_cast<unsigned>(st.holdFrames), static_cast<unsigned>(v.holdLeft),
-                             static_cast<int>(extra::kTmHoldFrames));
+                             static_cast<int>(extra::kTbHoldFrames));
                     failStep = static_cast<u32>(i);
                     return true;
                 }
@@ -1211,11 +1211,11 @@ namespace {
                     failStep = static_cast<u32>(i);
                     return true;
                 }
-                u32 faded = extra::tmFadeAlpha(v.fillColor, st.holdFrames, st.holdMax);
+                u32 faded = extra::tbFadeAlpha(v.fillColor, st.holdFrames, st.holdMax);
                 if ((faded & 0xFFFFFF00u) != (v.fillColor & 0xFFFFFF00u)
                     || (faded & 0xFFu) > (v.fillColor & 0xFFu))
                 {
-                    snprintf(reason, sizeof(reason), "tmFadeAlpha corrupted color %08x -> %08x", v.fillColor, faded);
+                    snprintf(reason, sizeof(reason), "tbFadeAlpha corrupted color %08x -> %08x", v.fillColor, faded);
                     failStep = static_cast<u32>(i);
                     return true;
                 }
@@ -1651,7 +1651,7 @@ TEST(fuzz_timing_meter, adversarial_frames_platform_wavelands_nans_and_bar_bound
             else
             {
                 in.eventCount = static_cast<u8>(rng.u32Range(0u, 11u));
-                int fill = in.eventCount < extra::kTmMaxEvents ? static_cast<int>(in.eventCount) : extra::kTmMaxEvents;
+                int fill = in.eventCount < extra::kTbMaxEvents ? static_cast<int>(in.eventCount) : extra::kTbMaxEvents;
                 s16 cur = prevStatus;
                 for (int k = 0; k < fill; k++)
                 {
@@ -1679,9 +1679,9 @@ TEST(fuzz_timing_meter, adversarial_frames_platform_wavelands_nans_and_bar_bound
         totalFrames += kSteps;
 
         extra::TimingSlotState fresh;
-        extra::tmResetSlot(fresh);
+        extra::tbResetSlot(fresh);
         extra::TimingSlotState resetCopy = pred.finalState;
-        extra::tmResetSlot(resetCopy);
+        extra::tbResetSlot(resetCopy);
         CHECK_EQ(0, memcmp(&fresh, &resetCopy, sizeof(extra::TimingSlotState)));
 
         if ((s & 7) == 0)
@@ -1701,28 +1701,28 @@ TEST(fuzz_timing_meter, adversarial_frames_platform_wavelands_nans_and_bar_bound
             for (u32 b = 0; b < sizeof(kEndYs) / sizeof(kEndYs[0]); b++)
             {
                 float dy = kEndYs[b] - kStartYs[a];
-                if (dy == dy && dy > -extra::kTmPlatformDeltaY && dy < extra::kTmPlatformDeltaY)
+                if (dy == dy && dy > -extra::kTbPlatformDeltaY && dy < extra::kTbPlatformDeltaY)
                 {
                     continue;
                 }
                 extra::TimingSlotState st;
-                extra::tmResetSlot(st);
+                extra::tbResetSlot(st);
                 extra::TimingStepInput in;
                 memset(&in, 0, sizeof(in));
-                in.mode = extra::kTmModeWavedash;
+                in.mode = extra::kTbModeWavedash;
                 in.frame = 100;
                 in.posY = kStartYs[a];
                 in.status = game::kStatusJumpSquat;
                 in.eventCount = 1;
                 in.events[0].status = game::kStatusJumpSquat;
-                extra::tmStepSlot(st, in);
+                extra::tbStepSlot(st, in);
 
                 in.frame = 104;
                 in.status = game::kStatusJump;
                 in.eventCount = 1;
                 in.events[0].prev = game::kStatusJumpSquat;
                 in.events[0].status = game::kStatusJump;
-                extra::tmStepSlot(st, in);
+                extra::tbStepSlot(st, in);
 
                 in.frame = 112;
                 in.posY = kEndYs[b];
@@ -1732,10 +1732,10 @@ TEST(fuzz_timing_meter, adversarial_frames_platform_wavelands_nans_and_bar_bound
                 in.events[0].status = game::kStatusEscapeAir;
                 in.events[1].prev = game::kStatusEscapeAir;
                 in.events[1].status = game::kStatusLandingFallSpecial;
-                extra::tmStepSlot(st, in);
+                extra::tbStepSlot(st, in);
 
                 CHECK_EQ(0u, st.eventCount);
-                CHECK_EQ(static_cast<int>(extra::kTmPhaseHidden), static_cast<int>(st.view.phase));
+                CHECK_EQ(static_cast<int>(extra::kTbPhaseHidden), static_cast<int>(st.view.phase));
             }
         }
     }

@@ -5,7 +5,7 @@
 
 #include "extra/char_drill_snake_recovery_core.h"
 #include "extra/psa_inspector_core.h"
-#include "extra/timing_meter_core.h"
+#include "extra/input_timing_bar_core.h"
 #include "host/fixtures.h"
 #include "host/prop.h"
 #include "host/test.h"
@@ -39,7 +39,7 @@ namespace {
         in.prevStatus = prevSt;
         in.actIn = -1;
         in.jumpSquatLen = 4;
-        in.mode = kTmModeWavedash;
+        in.mode = kTbModeWavedash;
         return in;
     }
 
@@ -98,75 +98,75 @@ TEST(fuzzer_edge_cases, timing_meter_wavedash_savestate_rewind)
     // 1. Armed wdPhase == 2 at frame 500, then savestate rewinds to frame 100
     // with EscapeAir -> LandingFallSpecial: must NOT emit a false green hit.
     TimingSlotState st;
-    tmResetSlot(st);
+    tbResetSlot(st);
 
     TimingStepInput in = makeTmInput(497, tm::game::kStatusJumpSquat, tm::game::kStatusWait);
     addTmEv(in, tm::game::kStatusWait, tm::game::kStatusJumpSquat);
-    tmStepSlot(st, in);
+    tbStepSlot(st, in);
     CHECK_EQ(1, st.wdPhase);
 
     in = makeTmInput(500, tm::game::kStatusJump, tm::game::kStatusJumpSquat);
     addTmEv(in, tm::game::kStatusJumpSquat, tm::game::kStatusJump);
-    tmStepSlot(st, in);
+    tbStepSlot(st, in);
     CHECK_EQ(2, st.wdPhase);
     CHECK_EQ(500, st.wdAirStartFrame);
 
     in = makeTmInput(100, tm::game::kStatusLandingFallSpecial, tm::game::kStatusJump);
     addTmEv(in, tm::game::kStatusJump, tm::game::kStatusEscapeAir);
     addTmEv(in, tm::game::kStatusEscapeAir, tm::game::kStatusLandingFallSpecial);
-    tmStepSlot(st, in);
+    tbStepSlot(st, in);
     CHECK_EQ(0, st.wdPhase);
     CHECK_EQ(0u, st.wavedashHits);
     CHECK_EQ(0u, st.eventCount);
-    CHECK_EQ(static_cast<int>(kTmOutcomeNone), static_cast<int>(st.lastOutcome));
-    CHECK_EQ(static_cast<int>(kTmPhaseHidden), static_cast<int>(st.view.phase));
+    CHECK_EQ(static_cast<int>(kTbOutcomeNone), static_cast<int>(st.lastOutcome));
+    CHECK_EQ(static_cast<int>(kTbPhaseHidden), static_cast<int>(st.view.phase));
 
     // 2. Armed wdPhase == 2 at frame 500, savestate rewinds to frame 100 while
     // airborne in Jump with no events: wdPhase must clear rather than render
     // negative airElapsed as green.
-    tmResetSlot(st);
+    tbResetSlot(st);
     in = makeTmInput(500, tm::game::kStatusJump, tm::game::kStatusWait);
     addTmEv(in, tm::game::kStatusWait, tm::game::kStatusJumpSquat);
     addTmEv(in, tm::game::kStatusJumpSquat, tm::game::kStatusJump);
-    tmStepSlot(st, in);
+    tbStepSlot(st, in);
     CHECK_EQ(2, st.wdPhase);
 
     in = makeTmInput(100, tm::game::kStatusJump, tm::game::kStatusJump);
-    tmStepSlot(st, in);
+    tbStepSlot(st, in);
     CHECK_EQ(0, st.wdPhase);
-    CHECK_EQ(static_cast<int>(kTmPhaseHidden), static_cast<int>(st.view.phase));
+    CHECK_EQ(static_cast<int>(kTbPhaseHidden), static_cast<int>(st.view.phase));
 
     // 3. Armed wdPhase == 3 at frame 501, savestate rewinds to frame 100 with
     // LandingFallSpecial: must NOT grade stale wdPhase == 3.
-    tmResetSlot(st);
+    tbResetSlot(st);
     in = makeTmInput(500, tm::game::kStatusJump, tm::game::kStatusWait);
     addTmEv(in, tm::game::kStatusWait, tm::game::kStatusJumpSquat);
     addTmEv(in, tm::game::kStatusJumpSquat, tm::game::kStatusJump);
-    tmStepSlot(st, in);
+    tbStepSlot(st, in);
     in = makeTmInput(501, tm::game::kStatusEscapeAir, tm::game::kStatusJump);
     addTmEv(in, tm::game::kStatusJump, tm::game::kStatusEscapeAir);
-    tmStepSlot(st, in);
+    tbStepSlot(st, in);
     CHECK_EQ(3, st.wdPhase);
 
     in = makeTmInput(100, tm::game::kStatusLandingFallSpecial, tm::game::kStatusEscapeAir);
     addTmEv(in, tm::game::kStatusEscapeAir, tm::game::kStatusLandingFallSpecial);
-    tmStepSlot(st, in);
+    tbStepSlot(st, in);
     CHECK_EQ(0, st.wdPhase);
     CHECK_EQ(0u, st.wavedashHits);
     CHECK_EQ(0u, st.eventCount);
 
     // 4. Extreme signed frame span (INT_MAX - (-10)) must not overflow to <= 12.
-    tmResetSlot(st);
+    tbResetSlot(st);
     in = makeTmInput(-10, tm::game::kStatusJump, tm::game::kStatusWait);
     addTmEv(in, tm::game::kStatusWait, tm::game::kStatusJumpSquat);
     addTmEv(in, tm::game::kStatusJumpSquat, tm::game::kStatusJump);
-    tmStepSlot(st, in);
+    tbStepSlot(st, in);
     CHECK_EQ(2, st.wdPhase);
 
     in = makeTmInput(INT_MAX, tm::game::kStatusLandingFallSpecial, tm::game::kStatusJump);
     addTmEv(in, tm::game::kStatusJump, tm::game::kStatusEscapeAir);
     addTmEv(in, tm::game::kStatusEscapeAir, tm::game::kStatusLandingFallSpecial);
-    tmStepSlot(st, in);
+    tbStepSlot(st, in);
     CHECK_EQ(0, st.wdPhase);
     CHECK_EQ(0u, st.wavedashHits);
     CHECK_EQ(0u, st.eventCount);
@@ -177,9 +177,9 @@ TEST(fuzzer_edge_cases, timing_meter_wavedash_savestate_rewind)
     addTmEv(in, tm::game::kStatusJumpSquat, tm::game::kStatusJump);
     addTmEv(in, tm::game::kStatusJump, tm::game::kStatusEscapeAir);
     addTmEv(in, tm::game::kStatusEscapeAir, tm::game::kStatusLandingFallSpecial);
-    tmStepSlot(st, in);
+    tbStepSlot(st, in);
     CHECK_EQ(1u, st.wavedashHits);
-    CHECK_EQ(static_cast<int>(kTmOutcomeHit), static_cast<int>(st.lastOutcome));
+    CHECK_EQ(static_cast<int>(kTbOutcomeHit), static_cast<int>(st.lastOutcome));
     CHECK_EQ(1, st.lastDelta);
 }
 

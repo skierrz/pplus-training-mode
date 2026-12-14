@@ -6,7 +6,7 @@
 #include "extra/hitbox_heatmap_core.h"
 #include "extra/input_viewer_core.h"
 #include "extra/menu_descriptions.h"
-#include "extra/timing_meter_core.h"
+#include "extra/input_timing_bar_core.h"
 #include "host/card.h"
 #include "host/fakes.h"
 #include "host/log.h"
@@ -875,7 +875,7 @@ TEST(hitbox_heatmap, actionable_ground_frame_tracking_and_settings_sanitization)
 }
 } // namespace heatmap_unit
 
-// ---- test_timing_meter.cpp ----
+// ---- test_input_timing_bar.cpp ----
 namespace tmeter_unit {
 using namespace tm;
 using namespace tm::extra;
@@ -895,7 +895,7 @@ namespace {
 
     void addEv(TimingStepInput& in, s16 status, s16 prev, s16 lCancel = 0)
     {
-        if (in.eventCount < kTmMaxEvents)
+        if (in.eventCount < kTbMaxEvents)
         {
             TimingStatusEv& e = in.events[in.eventCount++];
             e.status = status;
@@ -905,358 +905,358 @@ namespace {
     }
 }
 
-TEST(timing_meter, lcancel_hit_early_miss_and_autocancel)
+TEST(input_timing_bar, lcancel_hit_early_miss_and_autocancel)
 {
     TimingSlotState st;
-    tmResetSlot(st);
+    tbResetSlot(st);
 
     // 1. Clean L-cancel hit on frame 3/7 (LA-Basic[90] = 5 on 0x33 -> 0x18).
-    TimingStepInput f1 = makeInput(10, game::kStatusAttackAir, game::kStatusJump, kTmModeLCancel);
+    TimingStepInput f1 = makeInput(10, game::kStatusAttackAir, game::kStatusJump, kTbModeLCancel);
     addEv(f1, game::kStatusAttackAir, game::kStatusJump, 0);
-    tmStepSlot(st, f1);
-    CHECK_EQ(static_cast<int>(kTmPhaseHidden), static_cast<int>(st.view.phase));
+    tbStepSlot(st, f1);
+    CHECK_EQ(static_cast<int>(kTbPhaseHidden), static_cast<int>(st.view.phase));
     CHECK_EQ(1, static_cast<int>(st.lcInAerial));
 
     // Press L -> LA-Basic[90] = 7 (still hidden mid-air until landing completes).
-    TimingStepInput f2 = makeInput(11, game::kStatusAttackAir, game::kStatusAttackAir, kTmModeLCancel);
+    TimingStepInput f2 = makeInput(11, game::kStatusAttackAir, game::kStatusAttackAir, kTbModeLCancel);
     f2.lCancelCounter = 7;
-    tmStepSlot(st, f2);
-    CHECK_EQ(static_cast<int>(kTmPhaseHidden), static_cast<int>(st.view.phase));
+    tbStepSlot(st, f2);
+    CHECK_EQ(static_cast<int>(kTbPhaseHidden), static_cast<int>(st.view.phase));
     CHECK_EQ(1, static_cast<int>(st.lcPressed));
 
     // Land on frame 3 of the 7f window (LA-Basic[90] = 5 -> pressFrame = 8 - 5 = 3).
-    TimingStepInput f3 = makeInput(13, game::kStatusLandingAttackAir, game::kStatusAttackAir, kTmModeLCancel);
+    TimingStepInput f3 = makeInput(13, game::kStatusLandingAttackAir, game::kStatusAttackAir, kTbModeLCancel);
     addEv(f3, game::kStatusLandingAttackAir, game::kStatusAttackAir, 5);
-    tmStepSlot(st, f3);
-    CHECK_EQ(static_cast<int>(kTmPhaseHold), static_cast<int>(st.view.phase));
-    CHECK_EQ(static_cast<int>(kTmKindLCancel), static_cast<int>(st.view.kind));
-    CHECK_EQ(static_cast<int>(kTmOutcomeHit), static_cast<int>(st.lastOutcome));
+    tbStepSlot(st, f3);
+    CHECK_EQ(static_cast<int>(kTbPhaseHold), static_cast<int>(st.view.phase));
+    CHECK_EQ(static_cast<int>(kTbKindLCancel), static_cast<int>(st.view.kind));
+    CHECK_EQ(static_cast<int>(kTbOutcomeHit), static_cast<int>(st.lastOutcome));
     CHECK_EQ(3, static_cast<int>(st.lastDelta));
-    CHECK_EQ(kTmHoldFrames, static_cast<int>(st.holdFrames));
-    CHECK_EQ(kTmColGreen, st.view.fillColor);
+    CHECK_EQ(kTbHoldFrames, static_cast<int>(st.holdFrames));
+    CHECK_EQ(kTbColGreen, st.view.fillColor);
     CHECK_EQ(1u, st.lCancelHits);
 
     // Jumping and throwing the next aerial must NEVER hide/preempt the held result!
-    TimingStepInput f4 = makeInput(15, game::kStatusAttackAir, game::kStatusJump, kTmModeLCancel);
+    TimingStepInput f4 = makeInput(15, game::kStatusAttackAir, game::kStatusJump, kTbModeLCancel);
     addEv(f4, game::kStatusAttackAir, game::kStatusJump, 0);
-    tmStepSlot(st, f4);
-    CHECK_EQ(static_cast<int>(kTmPhaseHold), static_cast<int>(st.view.phase));
-    CHECK_EQ(static_cast<int>(kTmKindLCancel), static_cast<int>(st.view.kind));
+    tbStepSlot(st, f4);
+    CHECK_EQ(static_cast<int>(kTbPhaseHold), static_cast<int>(st.view.phase));
+    CHECK_EQ(static_cast<int>(kTbKindLCancel), static_cast<int>(st.view.kind));
     CHECK_EQ(3, static_cast<int>(st.lastDelta));
 
-    // 2. Early press that expires before landing -> Amber (kTmOutcomeEarly).
-    tmResetSlot(st);
-    TimingStepInput e1 = makeInput(20, game::kStatusAttackAir, game::kStatusFall, kTmModeLCancel);
+    // 2. Early press that expires before landing -> Amber (kTbOutcomeEarly).
+    tbResetSlot(st);
+    TimingStepInput e1 = makeInput(20, game::kStatusAttackAir, game::kStatusFall, kTbModeLCancel);
     addEv(e1, game::kStatusAttackAir, game::kStatusFall, 0);
     e1.lCancelCounter = 7;
-    tmStepSlot(st, e1);
+    tbStepSlot(st, e1);
 
-    TimingStepInput e2 = makeInput(28, game::kStatusAttackAir, game::kStatusAttackAir, kTmModeLCancel);
+    TimingStepInput e2 = makeInput(28, game::kStatusAttackAir, game::kStatusAttackAir, kTbModeLCancel);
     e2.lCancelCounter = -1;
-    tmStepSlot(st, e2);
+    tbStepSlot(st, e2);
     CHECK_EQ(1, static_cast<int>(st.lcEarlyExpired));
 
-    TimingStepInput e3 = makeInput(29, game::kStatusLandingAttackAir, game::kStatusAttackAir, kTmModeLCancel);
+    TimingStepInput e3 = makeInput(29, game::kStatusLandingAttackAir, game::kStatusAttackAir, kTbModeLCancel);
     addEv(e3, game::kStatusLandingAttackAir, game::kStatusAttackAir, -2);
-    tmStepSlot(st, e3);
-    CHECK_EQ(static_cast<int>(kTmOutcomeEarly), static_cast<int>(st.lastOutcome));
+    tbStepSlot(st, e3);
+    CHECK_EQ(static_cast<int>(kTbOutcomeEarly), static_cast<int>(st.lastOutcome));
     CHECK_EQ(-3, static_cast<int>(st.lastDelta));
-    CHECK_EQ(kTmColAmber, st.view.fillColor);
+    CHECK_EQ(kTbColAmber, st.view.fillColor);
 
-    // 3. Missed L-cancel with no press -> Red (kTmOutcomeMiss).
-    tmResetSlot(st);
-    TimingStepInput m1 = makeInput(40, game::kStatusAttackAir, game::kStatusFall, kTmModeLCancel);
+    // 3. Missed L-cancel with no press -> Red (kTbOutcomeMiss).
+    tbResetSlot(st);
+    TimingStepInput m1 = makeInput(40, game::kStatusAttackAir, game::kStatusFall, kTbModeLCancel);
     addEv(m1, game::kStatusAttackAir, game::kStatusFall, 0);
-    tmStepSlot(st, m1);
+    tbStepSlot(st, m1);
 
-    TimingStepInput m2 = makeInput(45, game::kStatusLandingAttackAir, game::kStatusAttackAir, kTmModeLCancel);
+    TimingStepInput m2 = makeInput(45, game::kStatusLandingAttackAir, game::kStatusAttackAir, kTbModeLCancel);
     addEv(m2, game::kStatusLandingAttackAir, game::kStatusAttackAir, 0);
-    tmStepSlot(st, m2);
-    CHECK_EQ(static_cast<int>(kTmOutcomeMiss), static_cast<int>(st.lastOutcome));
+    tbStepSlot(st, m2);
+    CHECK_EQ(static_cast<int>(kTbOutcomeMiss), static_cast<int>(st.lastOutcome));
     CHECK_EQ(0, static_cast<int>(st.lastDelta));
-    CHECK_EQ(kTmColRed, st.view.fillColor);
+    CHECK_EQ(kTbColRed, st.view.fillColor);
 
     // 4. Autocanceled aerial (0x33 -> 0x16) must NOT trigger a miss.
-    tmResetSlot(st);
-    TimingStepInput ac1 = makeInput(60, game::kStatusAttackAir, game::kStatusFall, kTmModeLCancel);
+    tbResetSlot(st);
+    TimingStepInput ac1 = makeInput(60, game::kStatusAttackAir, game::kStatusFall, kTbModeLCancel);
     addEv(ac1, game::kStatusAttackAir, game::kStatusFall, 0);
-    tmStepSlot(st, ac1);
+    tbStepSlot(st, ac1);
 
-    TimingStepInput ac2 = makeInput(65, game::kStatusLanding, game::kStatusAttackAir, kTmModeLCancel);
+    TimingStepInput ac2 = makeInput(65, game::kStatusLanding, game::kStatusAttackAir, kTbModeLCancel);
     addEv(ac2, game::kStatusLanding, game::kStatusAttackAir, 0);
-    tmStepSlot(st, ac2);
-    CHECK_EQ(static_cast<int>(kTmPhaseHidden), static_cast<int>(st.view.phase));
+    tbStepSlot(st, ac2);
+    CHECK_EQ(static_cast<int>(kTbPhaseHidden), static_cast<int>(st.view.phase));
     CHECK_EQ(0u, st.eventCount);
 }
 
-TEST(timing_meter, wavedash_perfect_mid_late_and_whiff)
+TEST(input_timing_bar, wavedash_perfect_mid_late_and_whiff)
 {
     TimingSlotState st;
-    tmResetSlot(st);
+    tbResetSlot(st);
 
     // 1. P+ 1-frame earlier physics: 0x0A -> 0x0B -> 0x21 -> 0x19 all on one frame!
-    TimingStepInput f1 = makeInput(100, game::kStatusJumpSquat, 0, kTmModeWavedash);
+    TimingStepInput f1 = makeInput(100, game::kStatusJumpSquat, 0, kTbModeWavedash);
     f1.jumpSquatLen = 4;
     addEv(f1, game::kStatusJumpSquat, 0);
-    tmStepSlot(st, f1);
-    CHECK_EQ(static_cast<int>(kTmPhaseHidden), static_cast<int>(st.view.phase));
+    tbStepSlot(st, f1);
+    CHECK_EQ(static_cast<int>(kTbPhaseHidden), static_cast<int>(st.view.phase));
     CHECK_EQ(1, static_cast<int>(st.wdPhase));
 
-    TimingStepInput f2 = makeInput(104, game::kStatusLandingFallSpecial, game::kStatusJumpSquat, kTmModeWavedash);
+    TimingStepInput f2 = makeInput(104, game::kStatusLandingFallSpecial, game::kStatusJumpSquat, kTbModeWavedash);
     addEv(f2, game::kStatusJump, game::kStatusJumpSquat);
     addEv(f2, game::kStatusEscapeAir, game::kStatusJump);
     addEv(f2, game::kStatusLandingFallSpecial, game::kStatusEscapeAir);
-    tmStepSlot(st, f2);
-    CHECK_EQ(static_cast<int>(kTmPhaseHold), static_cast<int>(st.view.phase));
-    CHECK_EQ(static_cast<int>(kTmOutcomeHit), static_cast<int>(st.lastOutcome));
+    tbStepSlot(st, f2);
+    CHECK_EQ(static_cast<int>(kTbPhaseHold), static_cast<int>(st.view.phase));
+    CHECK_EQ(static_cast<int>(kTbOutcomeHit), static_cast<int>(st.lastOutcome));
     CHECK_EQ(1, static_cast<int>(st.lastDelta));
-    CHECK_EQ(kTmColGreen, st.view.fillColor);
+    CHECK_EQ(kTbColGreen, st.view.fillColor);
     CHECK_EQ(1u, st.wavedashHits);
 
     // Subsequent jumpsquat/airborne frames must keep the held Wavedash bar rock-steady!
-    TimingStepInput f3 = makeInput(106, game::kStatusJumpSquat, 0, kTmModeWavedash);
+    TimingStepInput f3 = makeInput(106, game::kStatusJumpSquat, 0, kTbModeWavedash);
     addEv(f3, game::kStatusJumpSquat, 0);
-    tmStepSlot(st, f3);
-    CHECK_EQ(static_cast<int>(kTmPhaseHold), static_cast<int>(st.view.phase));
-    CHECK_EQ(static_cast<int>(kTmKindWavedash), static_cast<int>(st.view.kind));
+    tbStepSlot(st, f3);
+    CHECK_EQ(static_cast<int>(kTbPhaseHold), static_cast<int>(st.view.phase));
+    CHECK_EQ(static_cast<int>(kTbKindWavedash), static_cast<int>(st.view.kind));
 
-    // 2. 3-frame wavedash -> Cyan (kTmOutcomeLate).
-    tmResetSlot(st);
-    TimingStepInput m1 = makeInput(120, game::kStatusJumpSquat, 0, kTmModeWavedash);
+    // 2. 3-frame wavedash -> Cyan (kTbOutcomeLate).
+    tbResetSlot(st);
+    TimingStepInput m1 = makeInput(120, game::kStatusJumpSquat, 0, kTbModeWavedash);
     addEv(m1, game::kStatusJumpSquat, 0);
-    tmStepSlot(st, m1);
+    tbStepSlot(st, m1);
 
-    TimingStepInput m2 = makeInput(124, game::kStatusJump, game::kStatusJumpSquat, kTmModeWavedash);
+    TimingStepInput m2 = makeInput(124, game::kStatusJump, game::kStatusJumpSquat, kTbModeWavedash);
     addEv(m2, game::kStatusJump, game::kStatusJumpSquat);
-    tmStepSlot(st, m2);
-    CHECK_EQ(static_cast<int>(kTmPhaseHidden), static_cast<int>(st.view.phase));
+    tbStepSlot(st, m2);
+    CHECK_EQ(static_cast<int>(kTbPhaseHidden), static_cast<int>(st.view.phase));
     CHECK_EQ(2, static_cast<int>(st.wdPhase));
 
-    TimingStepInput m3 = makeInput(126, game::kStatusLandingFallSpecial, game::kStatusJump, kTmModeWavedash);
+    TimingStepInput m3 = makeInput(126, game::kStatusLandingFallSpecial, game::kStatusJump, kTbModeWavedash);
     addEv(m3, game::kStatusEscapeAir, game::kStatusJump);
     addEv(m3, game::kStatusLandingFallSpecial, game::kStatusEscapeAir);
-    tmStepSlot(st, m3);
-    CHECK_EQ(static_cast<int>(kTmOutcomeLate), static_cast<int>(st.lastOutcome));
+    tbStepSlot(st, m3);
+    CHECK_EQ(static_cast<int>(kTbOutcomeLate), static_cast<int>(st.lastOutcome));
     CHECK_EQ(3, static_cast<int>(st.lastDelta));
-    CHECK_EQ(kTmColCyan, st.view.fillColor);
+    CHECK_EQ(kTbColCyan, st.view.fillColor);
 
-    // 3. 6-frame late wavedash -> Red (kTmOutcomeMiss).
-    tmResetSlot(st);
-    TimingStepInput l1 = makeInput(150, game::kStatusJumpSquat, 0, kTmModeWavedash);
+    // 3. 6-frame late wavedash -> Red (kTbOutcomeMiss).
+    tbResetSlot(st);
+    TimingStepInput l1 = makeInput(150, game::kStatusJumpSquat, 0, kTbModeWavedash);
     addEv(l1, game::kStatusJumpSquat, 0);
-    tmStepSlot(st, l1);
-    TimingStepInput l2 = makeInput(154, game::kStatusJump, game::kStatusJumpSquat, kTmModeWavedash);
+    tbStepSlot(st, l1);
+    TimingStepInput l2 = makeInput(154, game::kStatusJump, game::kStatusJumpSquat, kTbModeWavedash);
     addEv(l2, game::kStatusJump, game::kStatusJumpSquat);
-    tmStepSlot(st, l2);
-    TimingStepInput l3 = makeInput(159, game::kStatusLandingFallSpecial, game::kStatusJump, kTmModeWavedash);
+    tbStepSlot(st, l2);
+    TimingStepInput l3 = makeInput(159, game::kStatusLandingFallSpecial, game::kStatusJump, kTbModeWavedash);
     addEv(l3, game::kStatusEscapeAir, game::kStatusJump);
     addEv(l3, game::kStatusLandingFallSpecial, game::kStatusEscapeAir);
-    tmStepSlot(st, l3);
-    CHECK_EQ(static_cast<int>(kTmOutcomeMiss), static_cast<int>(st.lastOutcome));
+    tbStepSlot(st, l3);
+    CHECK_EQ(static_cast<int>(kTbOutcomeMiss), static_cast<int>(st.lastOutcome));
     CHECK_EQ(6, static_cast<int>(st.lastDelta));
-    CHECK_EQ(kTmColRed, st.view.fillColor);
+    CHECK_EQ(kTbColRed, st.view.fillColor);
 
     // 4. Upward airdodge whiff (0x21 -> 0x0E Fall) -> Red miss.
-    tmResetSlot(st);
-    TimingStepInput w1 = makeInput(180, game::kStatusJumpSquat, 0, kTmModeWavedash);
+    tbResetSlot(st);
+    TimingStepInput w1 = makeInput(180, game::kStatusJumpSquat, 0, kTbModeWavedash);
     addEv(w1, game::kStatusJumpSquat, 0);
-    tmStepSlot(st, w1);
-    TimingStepInput w2 = makeInput(184, game::kStatusEscapeAir, game::kStatusJumpSquat, kTmModeWavedash);
+    tbStepSlot(st, w1);
+    TimingStepInput w2 = makeInput(184, game::kStatusEscapeAir, game::kStatusJumpSquat, kTbModeWavedash);
     addEv(w2, game::kStatusJump, game::kStatusJumpSquat);
     addEv(w2, game::kStatusEscapeAir, game::kStatusJump);
-    tmStepSlot(st, w2);
-    TimingStepInput w3 = makeInput(212, game::kStatusFall, game::kStatusEscapeAir, kTmModeWavedash);
+    tbStepSlot(st, w2);
+    TimingStepInput w3 = makeInput(212, game::kStatusFall, game::kStatusEscapeAir, kTbModeWavedash);
     addEv(w3, game::kStatusFall, game::kStatusEscapeAir);
-    tmStepSlot(st, w3);
-    CHECK_EQ(static_cast<int>(kTmOutcomeMiss), static_cast<int>(st.lastOutcome));
-    CHECK_EQ(kTmColRed, st.view.fillColor);
+    tbStepSlot(st, w3);
+    CHECK_EQ(static_cast<int>(kTbOutcomeMiss), static_cast<int>(st.lastOutcome));
+    CHECK_EQ(kTbColRed, st.view.fillColor);
 }
 
-TEST(timing_meter, retired_modes_and_mode_switch_hide_stale_holds)
+TEST(input_timing_bar, retired_modes_and_mode_switch_hide_stale_holds)
 {
     TimingSlotState st;
-    tmResetSlot(st);
+    tbResetSlot(st);
 
     // Retired modes (3 = ActOut, 4 = Both) and Off (0) stay completely hidden.
     for (u8 retired = 3u; retired <= 4u; retired++)
     {
         TimingStepInput a = makeInput(200, game::kStatusAttackAir, game::kStatusJump, retired);
         addEv(a, game::kStatusAttackAir, game::kStatusJump, 0);
-        tmStepSlot(st, a);
-        CHECK_EQ(static_cast<int>(kTmPhaseHidden), static_cast<int>(st.view.phase));
+        tbStepSlot(st, a);
+        CHECK_EQ(static_cast<int>(kTbPhaseHidden), static_cast<int>(st.view.phase));
         CHECK_EQ(0, static_cast<int>(st.holdFrames));
     }
 
     // Complete an L-Cancel hit -> hold active; switching to Wavedash mode hides the stale L-Cancel hold.
-    TimingStepInput lc1 = makeInput(210, game::kStatusAttackAir, game::kStatusJump, kTmModeLCancel);
+    TimingStepInput lc1 = makeInput(210, game::kStatusAttackAir, game::kStatusJump, kTbModeLCancel);
     addEv(lc1, game::kStatusAttackAir, game::kStatusJump, 0);
-    tmStepSlot(st, lc1);
-    TimingStepInput lc2 = makeInput(213, game::kStatusLandingAttackAir, game::kStatusAttackAir, kTmModeLCancel);
+    tbStepSlot(st, lc1);
+    TimingStepInput lc2 = makeInput(213, game::kStatusLandingAttackAir, game::kStatusAttackAir, kTbModeLCancel);
     addEv(lc2, game::kStatusLandingAttackAir, game::kStatusAttackAir, 5);
-    tmStepSlot(st, lc2);
-    CHECK_EQ(static_cast<int>(kTmPhaseHold), static_cast<int>(st.view.phase));
+    tbStepSlot(st, lc2);
+    CHECK_EQ(static_cast<int>(kTbPhaseHold), static_cast<int>(st.view.phase));
 
-    TimingStepInput sw = makeInput(214, game::kStatusWait, game::kStatusLandingAttackAir, kTmModeWavedash);
-    tmStepSlot(st, sw);
-    CHECK_EQ(static_cast<int>(kTmPhaseHidden), static_cast<int>(st.view.phase));
+    TimingStepInput sw = makeInput(214, game::kStatusWait, game::kStatusLandingAttackAir, kTbModeWavedash);
+    tbStepSlot(st, sw);
+    CHECK_EQ(static_cast<int>(kTbPhaseHidden), static_cast<int>(st.view.phase));
 
     // Off mode clears hold cleanly.
-    TimingStepInput off = makeInput(250, game::kStatusAttackAir, game::kStatusJump, kTmModeOff);
+    TimingStepInput off = makeInput(250, game::kStatusAttackAir, game::kStatusJump, kTbModeOff);
     addEv(off, game::kStatusAttackAir, game::kStatusJump);
-    tmStepSlot(st, off);
-    CHECK_EQ(static_cast<int>(kTmPhaseHidden), static_cast<int>(st.view.phase));
+    tbStepSlot(st, off);
+    CHECK_EQ(static_cast<int>(kTbPhaseHidden), static_cast<int>(st.view.phase));
     CHECK_EQ(0, static_cast<int>(st.holdFrames));
 }
 
-TEST(timing_meter, platform_waveland_elevation_does_not_fire_red_wavedash_miss)
+TEST(input_timing_bar, platform_waveland_elevation_does_not_fire_red_wavedash_miss)
 {
     TimingSlotState st;
-    tmResetSlot(st);
+    tbResetSlot(st);
 
     // 1. Jump from main floor (y=0) and waveland onto a platform (y=27.2) 8f after
-    // takeoff: must NOT fire RED kTmOutcomeMiss Wavedash bar!
-    TimingStepInput p1 = makeInput(10, game::kStatusJumpSquat, game::kStatusWait, kTmModeWavedash);
+    // takeoff: must NOT fire RED kTbOutcomeMiss Wavedash bar!
+    TimingStepInput p1 = makeInput(10, game::kStatusJumpSquat, game::kStatusWait, kTbModeWavedash);
     p1.posY = 0.0f;
     addEv(p1, game::kStatusJumpSquat, game::kStatusWait);
-    tmStepSlot(st, p1);
+    tbStepSlot(st, p1);
 
-    TimingStepInput p2 = makeInput(14, game::kStatusJump, game::kStatusJumpSquat, kTmModeWavedash);
+    TimingStepInput p2 = makeInput(14, game::kStatusJump, game::kStatusJumpSquat, kTbModeWavedash);
     p2.posY = 2.0f;
     addEv(p2, game::kStatusJump, game::kStatusJumpSquat);
-    tmStepSlot(st, p2);
+    tbStepSlot(st, p2);
 
-    TimingStepInput p3 = makeInput(21, game::kStatusLandingFallSpecial, game::kStatusJump, kTmModeWavedash);
+    TimingStepInput p3 = makeInput(21, game::kStatusLandingFallSpecial, game::kStatusJump, kTbModeWavedash);
     p3.posY = 27.2f;
     addEv(p3, game::kStatusEscapeAir, game::kStatusJump);
     addEv(p3, game::kStatusLandingFallSpecial, game::kStatusEscapeAir);
-    tmStepSlot(st, p3);
+    tbStepSlot(st, p3);
     CHECK_EQ(0, static_cast<int>(st.wdPhase));
-    CHECK_EQ(static_cast<int>(kTmPhaseHidden), static_cast<int>(st.view.phase));
+    CHECK_EQ(static_cast<int>(kTbPhaseHidden), static_cast<int>(st.view.phase));
     CHECK_EQ(0u, st.eventCount);
 
     // 2. Jump from platform (y=27.2) and waveland down onto main floor (y=0.0):
     // also ignored as an elevated waveland (no false RED miss).
-    tmResetSlot(st);
-    TimingStepInput d1 = makeInput(40, game::kStatusJumpSquat, game::kStatusWait, kTmModeWavedash);
+    tbResetSlot(st);
+    TimingStepInput d1 = makeInput(40, game::kStatusJumpSquat, game::kStatusWait, kTbModeWavedash);
     d1.posY = 27.2f;
     addEv(d1, game::kStatusJumpSquat, game::kStatusWait);
-    tmStepSlot(st, d1);
+    tbStepSlot(st, d1);
 
-    TimingStepInput d2 = makeInput(44, game::kStatusJump, game::kStatusJumpSquat, kTmModeWavedash);
+    TimingStepInput d2 = makeInput(44, game::kStatusJump, game::kStatusJumpSquat, kTbModeWavedash);
     d2.posY = 29.0f;
     addEv(d2, game::kStatusJump, game::kStatusJumpSquat);
-    tmStepSlot(st, d2);
+    tbStepSlot(st, d2);
 
-    TimingStepInput d3 = makeInput(51, game::kStatusLandingFallSpecial, game::kStatusJump, kTmModeWavedash);
+    TimingStepInput d3 = makeInput(51, game::kStatusLandingFallSpecial, game::kStatusJump, kTbModeWavedash);
     d3.posY = 0.0f;
     addEv(d3, game::kStatusEscapeAir, game::kStatusJump);
     addEv(d3, game::kStatusLandingFallSpecial, game::kStatusEscapeAir);
-    tmStepSlot(st, d3);
+    tbStepSlot(st, d3);
     CHECK_EQ(0, static_cast<int>(st.wdPhase));
-    CHECK_EQ(static_cast<int>(kTmPhaseHidden), static_cast<int>(st.view.phase));
+    CHECK_EQ(static_cast<int>(kTbPhaseHidden), static_cast<int>(st.view.phase));
     CHECK_EQ(0u, st.eventCount);
 
     // 3. Flat-ground late wavedash (|dy| = 0.5 < 3.0f, e.g. slight slope or FoD drift)
-    // still reports RED kTmOutcomeMiss normally.
-    tmResetSlot(st);
-    TimingStepInput f1 = makeInput(80, game::kStatusJumpSquat, game::kStatusWait, kTmModeWavedash);
+    // still reports RED kTbOutcomeMiss normally.
+    tbResetSlot(st);
+    TimingStepInput f1 = makeInput(80, game::kStatusJumpSquat, game::kStatusWait, kTbModeWavedash);
     f1.posY = 10.0f;
     addEv(f1, game::kStatusJumpSquat, game::kStatusWait);
-    tmStepSlot(st, f1);
+    tbStepSlot(st, f1);
 
-    TimingStepInput f2 = makeInput(84, game::kStatusJump, game::kStatusJumpSquat, kTmModeWavedash);
+    TimingStepInput f2 = makeInput(84, game::kStatusJump, game::kStatusJumpSquat, kTbModeWavedash);
     f2.posY = 11.5f;
     addEv(f2, game::kStatusJump, game::kStatusJumpSquat);
-    tmStepSlot(st, f2);
+    tbStepSlot(st, f2);
 
-    TimingStepInput f3 = makeInput(89, game::kStatusLandingFallSpecial, game::kStatusJump, kTmModeWavedash);
+    TimingStepInput f3 = makeInput(89, game::kStatusLandingFallSpecial, game::kStatusJump, kTbModeWavedash);
     f3.posY = 10.5f;
     addEv(f3, game::kStatusEscapeAir, game::kStatusJump);
     addEv(f3, game::kStatusLandingFallSpecial, game::kStatusEscapeAir);
-    tmStepSlot(st, f3);
-    CHECK_EQ(static_cast<int>(kTmOutcomeMiss), static_cast<int>(st.lastOutcome));
+    tbStepSlot(st, f3);
+    CHECK_EQ(static_cast<int>(kTbOutcomeMiss), static_cast<int>(st.lastOutcome));
     CHECK_EQ(6, static_cast<int>(st.lastDelta));
-    CHECK_EQ(kTmColRed, st.view.fillColor);
+    CHECK_EQ(kTbColRed, st.view.fillColor);
 }
 
-TEST(timing_meter, jumpsquat_frame1_auto_lcancel_and_agt_not_miss)
+TEST(input_timing_bar, jumpsquat_frame1_auto_lcancel_and_agt_not_miss)
 {
     TimingSlotState st;
-    tmResetSlot(st);
+    tbResetSlot(st);
 
     // 1. JumpSquat frame tracking counts 1..4 cleanly without emitting an active unrendered view.
-    TimingStepInput js1 = makeInput(10, game::kStatusJumpSquat, game::kStatusWait, kTmModeWavedash);
+    TimingStepInput js1 = makeInput(10, game::kStatusJumpSquat, game::kStatusWait, kTbModeWavedash);
     js1.jumpSquatLen = 4;
     addEv(js1, game::kStatusJumpSquat, game::kStatusWait);
-    tmStepSlot(st, js1);
+    tbStepSlot(st, js1);
     CHECK_EQ(1, static_cast<int>(st.wdSquatFrames));
 
-    TimingStepInput js2 = makeInput(11, game::kStatusJumpSquat, game::kStatusJumpSquat, kTmModeWavedash);
+    TimingStepInput js2 = makeInput(11, game::kStatusJumpSquat, game::kStatusJumpSquat, kTbModeWavedash);
     js2.jumpSquatLen = 4;
-    tmStepSlot(st, js2);
+    tbStepSlot(st, js2);
     CHECK_EQ(2, static_cast<int>(st.wdSquatFrames));
 
-    TimingStepInput js3 = makeInput(12, game::kStatusJumpSquat, game::kStatusJumpSquat, kTmModeWavedash);
+    TimingStepInput js3 = makeInput(12, game::kStatusJumpSquat, game::kStatusJumpSquat, kTbModeWavedash);
     js3.jumpSquatLen = 4;
-    tmStepSlot(st, js3);
+    tbStepSlot(st, js3);
     CHECK_EQ(3, static_cast<int>(st.wdSquatFrames));
 
-    TimingStepInput js4 = makeInput(13, game::kStatusJumpSquat, game::kStatusJumpSquat, kTmModeWavedash);
+    TimingStepInput js4 = makeInput(13, game::kStatusJumpSquat, game::kStatusJumpSquat, kTbModeWavedash);
     js4.jumpSquatLen = 4;
-    tmStepSlot(st, js4);
+    tbStepSlot(st, js4);
     CHECK_EQ(4, static_cast<int>(st.wdSquatFrames));
 
     // 2. Auto L-Cancel rule still flashes RED MISS on the L-Cancel Timing Bar when landing unpressed.
-    tmResetSlot(st);
-    TimingStepInput alc1 = makeInput(40, game::kStatusAttackAir, game::kStatusFall, kTmModeLCancel);
+    tbResetSlot(st);
+    TimingStepInput alc1 = makeInput(40, game::kStatusAttackAir, game::kStatusFall, kTbModeLCancel);
     alc1.autoLCancel = 1;
     addEv(alc1, game::kStatusAttackAir, game::kStatusFall, 0);
-    tmStepSlot(st, alc1);
+    tbStepSlot(st, alc1);
 
-    TimingStepInput alc2 = makeInput(45, game::kStatusLandingAttackAir, game::kStatusAttackAir, kTmModeLCancel);
+    TimingStepInput alc2 = makeInput(45, game::kStatusLandingAttackAir, game::kStatusAttackAir, kTbModeLCancel);
     alc2.autoLCancel = 1;
     addEv(alc2, game::kStatusLandingAttackAir, game::kStatusAttackAir, 0);
-    tmStepSlot(st, alc2);
-    CHECK_EQ(static_cast<int>(kTmPhaseHold), static_cast<int>(st.view.phase));
-    CHECK_EQ(static_cast<int>(kTmOutcomeMiss), static_cast<int>(st.lastOutcome));
+    tbStepSlot(st, alc2);
+    CHECK_EQ(static_cast<int>(kTbPhaseHold), static_cast<int>(st.view.phase));
+    CHECK_EQ(static_cast<int>(kTbOutcomeMiss), static_cast<int>(st.lastOutcome));
     CHECK_EQ(1u, st.eventCount);
 
     // Still shows Early amber if player actively pressed too early with ALC on.
-    tmResetSlot(st);
-    TimingStepInput alce1 = makeInput(60, game::kStatusAttackAir, game::kStatusFall, kTmModeLCancel);
+    tbResetSlot(st);
+    TimingStepInput alce1 = makeInput(60, game::kStatusAttackAir, game::kStatusFall, kTbModeLCancel);
     alce1.autoLCancel = 1;
     alce1.lCancelCounter = 7;
     addEv(alce1, game::kStatusAttackAir, game::kStatusFall, 0);
-    tmStepSlot(st, alce1);
+    tbStepSlot(st, alce1);
 
-    TimingStepInput alce2 = makeInput(69, game::kStatusLandingAttackAir, game::kStatusAttackAir, kTmModeLCancel);
+    TimingStepInput alce2 = makeInput(69, game::kStatusLandingAttackAir, game::kStatusAttackAir, kTbModeLCancel);
     alce2.autoLCancel = 1;
     addEv(alce2, game::kStatusLandingAttackAir, game::kStatusAttackAir, -2);
-    tmStepSlot(st, alce2);
-    CHECK_EQ(static_cast<int>(kTmOutcomeEarly), static_cast<int>(st.lastOutcome));
-    CHECK_EQ(kTmColAmber, st.view.fillColor);
+    tbStepSlot(st, alce2);
+    CHECK_EQ(static_cast<int>(kTbOutcomeEarly), static_cast<int>(st.lastOutcome));
+    CHECK_EQ(kTbColAmber, st.view.fillColor);
 
     // 3. Aerial Glide Toss (EscapeAir -> ItemThrow) clears wdPhase without RED MISS.
-    tmResetSlot(st);
-    TimingStepInput agt1 = makeInput(100, game::kStatusJumpSquat, 0, kTmModeWavedash);
+    tbResetSlot(st);
+    TimingStepInput agt1 = makeInput(100, game::kStatusJumpSquat, 0, kTbModeWavedash);
     addEv(agt1, game::kStatusJumpSquat, 0);
-    tmStepSlot(st, agt1);
+    tbStepSlot(st, agt1);
 
-    TimingStepInput agt2 = makeInput(104, game::kStatusEscapeAir, game::kStatusJumpSquat, kTmModeWavedash);
+    TimingStepInput agt2 = makeInput(104, game::kStatusEscapeAir, game::kStatusJumpSquat, kTbModeWavedash);
     addEv(agt2, game::kStatusJump, game::kStatusJumpSquat);
     addEv(agt2, game::kStatusEscapeAir, game::kStatusJump);
-    tmStepSlot(st, agt2);
+    tbStepSlot(st, agt2);
     CHECK_EQ(3, static_cast<int>(st.wdPhase));
 
-    TimingStepInput agt3 = makeInput(106, game::kStatusItemThrow, game::kStatusEscapeAir, kTmModeWavedash);
+    TimingStepInput agt3 = makeInput(106, game::kStatusItemThrow, game::kStatusEscapeAir, kTbModeWavedash);
     addEv(agt3, game::kStatusItemThrow, game::kStatusEscapeAir);
-    tmStepSlot(st, agt3);
+    tbStepSlot(st, agt3);
     CHECK_EQ(0, static_cast<int>(st.wdPhase));
-    CHECK_EQ(static_cast<int>(kTmPhaseHidden), static_cast<int>(st.view.phase));
+    CHECK_EQ(static_cast<int>(kTbPhaseHidden), static_cast<int>(st.view.phase));
     CHECK_EQ(0u, st.eventCount);
 }
 
-TEST(timing_meter, osd_menu_row_and_description)
+TEST(input_timing_bar, osd_menu_row_and_description)
 {
     u8* block = host::fakes::block();
     memset(block, 0, iface::kSettingsBlockSize);
@@ -1266,8 +1266,8 @@ TEST(timing_meter, osd_menu_row_and_description)
     const int meterRow = 2;
     CHECK_STR("Input Timing Bar", ovlPage.options[meterRow].name);
     CHECK_EQ(static_cast<int>(ui::kKindChoice), static_cast<int>(ovlPage.options[meterRow].kind));
-    CHECK_EQ(static_cast<int>(main::kTimingMeterCount - 1), static_cast<int>(ovlPage.options[meterRow].max));
-    CHECK_EQ(static_cast<int>(main::kTimingMeterOff), static_cast<int>(ovlPage.options[meterRow].def));
+    CHECK_EQ(static_cast<int>(main::kTimingBarCount - 1), static_cast<int>(ovlPage.options[meterRow].max));
+    CHECK_EQ(static_cast<int>(main::kTimingBarOff), static_cast<int>(ovlPage.options[meterRow].def));
     CHECK(ovlPage.options[meterRow].enabled != NULL);
     const char* desc = extra::optionDesc(ui::pages::P_HUD_OVERLAYS, static_cast<u8>(meterRow));
     REQUIRE(desc != NULL && desc[0] != '\0');
@@ -1376,20 +1376,20 @@ TEST(display_viz, di_guides_deduped_arrows_study_gate_and_state_colors)
     CHECK_EQ(0xE63746AFu, ui::overlayTintRgba(2, main::kColorblindOff));
 }
 
-TEST(timing_meter, same_frame_aerial_edge_cancel_exempt_from_missed_lcancel)
+TEST(input_timing_bar, same_frame_aerial_edge_cancel_exempt_from_missed_lcancel)
 {
     // 1. Timing Bar: 0x33 -> 0x18 -> 0x0E Fall on the same frame with no trigger does not fire Miss.
     TimingSlotState tmSlot;
-    tmResetSlot(tmSlot);
-    TimingStepInput ti = makeInput(100, game::kStatusAttackAir, game::kStatusJumpAerial, kTmModeLCancel);
+    tbResetSlot(tmSlot);
+    TimingStepInput ti = makeInput(100, game::kStatusAttackAir, game::kStatusJumpAerial, kTbModeLCancel);
     addEv(ti, game::kStatusAttackAir, game::kStatusJumpAerial, 0);
-    tmStepSlot(tmSlot, ti);
+    tbStepSlot(tmSlot, ti);
 
-    TimingStepInput ti2 = makeInput(101, game::kStatusFall, game::kStatusAttackAir, kTmModeLCancel);
+    TimingStepInput ti2 = makeInput(101, game::kStatusFall, game::kStatusAttackAir, kTbModeLCancel);
     addEv(ti2, game::kStatusLandingAttackAir, game::kStatusAttackAir, 0);
     addEv(ti2, game::kStatusFall, game::kStatusLandingAttackAir, 0);
-    tmStepSlot(tmSlot, ti2);
-    CHECK_EQ(static_cast<int>(kTmKindNone), static_cast<int>(tmSlot.holdKind));
+    tbStepSlot(tmSlot, ti2);
+    CHECK_EQ(static_cast<int>(kTbKindNone), static_cast<int>(tmSlot.holdKind));
 
     // 2. Primary L-Cancel core engine: same-frame edge-cancel increments neither total nor misses.
     extra::LcCoreState lc;
@@ -1419,18 +1419,18 @@ TEST(timing_meter, same_frame_aerial_edge_cancel_exempt_from_missed_lcancel)
     CHECK_EQ(0u, lc.seq);
 
     // 3. Auto L-Cancel ON + early L press: same-frame edge-cancel still exempt (neither Auto hit nor amber Early).
-    tmResetSlot(tmSlot);
-    ti = makeInput(200, game::kStatusAttackAir, game::kStatusJumpAerial, kTmModeLCancel);
+    tbResetSlot(tmSlot);
+    ti = makeInput(200, game::kStatusAttackAir, game::kStatusJumpAerial, kTbModeLCancel);
     ti.autoLCancel = 1;
     ti.guardEdge = 1;
     addEv(ti, game::kStatusAttackAir, game::kStatusJumpAerial, 0);
-    tmStepSlot(tmSlot, ti);
-    ti2 = makeInput(201, game::kStatusFall, game::kStatusAttackAir, kTmModeLCancel);
+    tbStepSlot(tmSlot, ti);
+    ti2 = makeInput(201, game::kStatusFall, game::kStatusAttackAir, kTbModeLCancel);
     ti2.autoLCancel = 1;
     addEv(ti2, game::kStatusLandingAttackAir, game::kStatusAttackAir, 0);
     addEv(ti2, game::kStatusFall, game::kStatusLandingAttackAir, 0);
-    tmStepSlot(tmSlot, ti2);
-    CHECK_EQ(static_cast<int>(kTmKindNone), static_cast<int>(tmSlot.holdKind));
+    tbStepSlot(tmSlot, ti2);
+    CHECK_EQ(static_cast<int>(kTbKindNone), static_cast<int>(tmSlot.holdKind));
 
     extra::lcCoreResetAll(lc);
     memset(&li, 0, sizeof(li));
@@ -1649,85 +1649,85 @@ TEST(display_viz, state_colors_colorblind_perceptual_distance_audit)
         CHECK(cvdDeltaE(ui::overlayTintRgba(5u, m), ui::overlayTintRgba(7u, m), m) >= 20.0);
     }
 }
-TEST(timing_meter, wavedash_hold_snapshot_survives_next_jump_and_cleans_phases)
+TEST(input_timing_bar, wavedash_hold_snapshot_survives_next_jump_and_cleans_phases)
 {
     TimingSlotState st;
-    tmResetSlot(st);
+    tbResetSlot(st);
     // Complete a f1 wavedash starting at frame 100 (js=4 -> jump at 104, airdodge at 104, land at 105).
-    TimingStepInput in = makeInput(100, game::kStatusJumpSquat, game::kStatusWait, kTmModeWavedash);
+    TimingStepInput in = makeInput(100, game::kStatusJumpSquat, game::kStatusWait, kTbModeWavedash);
     in.jumpSquatLen = 4;
     addEv(in, game::kStatusJumpSquat, game::kStatusWait);
-    tmStepSlot(st, in);
+    tbStepSlot(st, in);
 
-    in = makeInput(104, game::kStatusEscapeAir, game::kStatusJump, kTmModeWavedash);
+    in = makeInput(104, game::kStatusEscapeAir, game::kStatusJump, kTbModeWavedash);
     in.guardEdge = 1u;
     addEv(in, game::kStatusJump, game::kStatusJumpSquat);
     addEv(in, game::kStatusEscapeAir, game::kStatusJump);
-    tmStepSlot(st, in);
+    tbStepSlot(st, in);
 
-    in = makeInput(105, game::kStatusLandingFallSpecial, game::kStatusEscapeAir, kTmModeWavedash);
+    in = makeInput(105, game::kStatusLandingFallSpecial, game::kStatusEscapeAir, kTbModeWavedash);
     addEv(in, game::kStatusLandingFallSpecial, game::kStatusEscapeAir);
-    tmStepSlot(st, in);
-    CHECK_EQ(static_cast<int>(kTmPhaseHold), static_cast<int>(st.view.phase));
+    tbStepSlot(st, in);
+    CHECK_EQ(static_cast<int>(kTbPhaseHold), static_cast<int>(st.view.phase));
     CHECK_EQ(100, static_cast<int>(st.wdHoldSquatStartFrame));
     CHECK_EQ(4, static_cast<int>(st.wdHoldSquatLen));
     CHECK_EQ(104, static_cast<int>(st.wdHoldAirStartFrame));
     CHECK_EQ(1, static_cast<int>(st.wdHoldPressCount));
-    CHECK_EQ(7, tmWavedashPointerCell(st, 0));
+    CHECK_EQ(7, tbWavedashPointerCell(st, 0));
 
     // Fox 3f JumpSquat reports motionFrameCount = 2 (mi.length - 1), yet actual jump starts at +3f.
     // Anchoring to wdHoldAirStartFrame guarantees Wavedash f1 -> cell 7 and Wavedash +1f -> cell 8 (never +1 off).
     TimingSlotState fox;
-    tmResetSlot(fox);
-    in = makeInput(200, game::kStatusJumpSquat, game::kStatusWait, kTmModeWavedash);
+    tbResetSlot(fox);
+    in = makeInput(200, game::kStatusJumpSquat, game::kStatusWait, kTbModeWavedash);
     in.jumpSquatLen = 2; // motionFrameCount(3f) == 2
     addEv(in, game::kStatusJumpSquat, game::kStatusWait);
-    tmStepSlot(fox, in);
+    tbStepSlot(fox, in);
     // Airborne starts at frame 203; press guard on frame 204 (+1f late -> wdDelay == 2 -> cell 8).
-    in = makeInput(203, game::kStatusJump, game::kStatusJumpSquat, kTmModeWavedash);
+    in = makeInput(203, game::kStatusJump, game::kStatusJumpSquat, kTbModeWavedash);
     addEv(in, game::kStatusJump, game::kStatusJumpSquat);
-    tmStepSlot(fox, in);
-    in = makeInput(204, game::kStatusEscapeAir, game::kStatusJump, kTmModeWavedash);
+    tbStepSlot(fox, in);
+    in = makeInput(204, game::kStatusEscapeAir, game::kStatusJump, kTbModeWavedash);
     in.guardEdge = 1u;
     addEv(in, game::kStatusEscapeAir, game::kStatusJump);
-    tmStepSlot(fox, in);
-    in = makeInput(205, game::kStatusLandingFallSpecial, game::kStatusEscapeAir, kTmModeWavedash);
+    tbStepSlot(fox, in);
+    in = makeInput(205, game::kStatusLandingFallSpecial, game::kStatusEscapeAir, kTbModeWavedash);
     addEv(in, game::kStatusLandingFallSpecial, game::kStatusEscapeAir);
-    tmStepSlot(fox, in);
+    tbStepSlot(fox, in);
     CHECK_EQ(2, static_cast<int>(fox.holdDelta));
     CHECK_EQ(203, static_cast<int>(fox.wdHoldAirStartFrame));
-    CHECK_EQ(8, tmWavedashPointerCell(fox, 0));
+    CHECK_EQ(8, tbWavedashPointerCell(fox, 0));
 
     // A brand-new JumpSquat at frame 150 with js=6 MUST NOT clobber the held snapshot.
-    in = makeInput(150, game::kStatusJumpSquat, game::kStatusWait, kTmModeWavedash);
+    in = makeInput(150, game::kStatusJumpSquat, game::kStatusWait, kTbModeWavedash);
     in.jumpSquatLen = 6;
     addEv(in, game::kStatusJumpSquat, game::kStatusWait);
-    tmStepSlot(st, in);
+    tbStepSlot(st, in);
     CHECK_EQ(150, static_cast<int>(st.wdSquatStartFrame));
     CHECK_EQ(6, static_cast<int>(st.wdSquatLen));
     CHECK_EQ(100, static_cast<int>(st.wdHoldSquatStartFrame));
     CHECK_EQ(4, static_cast<int>(st.wdHoldSquatLen));
 
     // wdPhase == 3 without matching EscapeAir exit event must drop back to idle when status changes.
-    in = makeInput(156, game::kStatusEscapeAir, game::kStatusJump, kTmModeWavedash);
+    in = makeInput(156, game::kStatusEscapeAir, game::kStatusJump, kTbModeWavedash);
     addEv(in, game::kStatusJump, game::kStatusJumpSquat);
     addEv(in, game::kStatusEscapeAir, game::kStatusJump);
-    tmStepSlot(st, in);
+    tbStepSlot(st, in);
     CHECK_EQ(3, static_cast<int>(st.wdPhase));
-    in = makeInput(157, game::kStatusWait, game::kStatusWait, kTmModeWavedash);
-    tmStepSlot(st, in);
+    in = makeInput(157, game::kStatusWait, game::kStatusWait, kTbModeWavedash);
+    tbStepSlot(st, in);
     CHECK_EQ(0, static_cast<int>(st.wdPhase));
 
     // lcLandingListen must clear on abortState and on mode switch away from L-Cancel.
     st.lcLandingListen = 1u;
-    in = makeInput(158, game::kStatusWait, game::kStatusWait, kTmModeWavedash);
-    tmStepSlot(st, in);
+    in = makeInput(158, game::kStatusWait, game::kStatusWait, kTbModeWavedash);
+    tbStepSlot(st, in);
     CHECK_EQ(0u, static_cast<unsigned>(st.lcLandingListen));
 
     st.lcLandingListen = 1u;
-    in = makeInput(159, game::kStatusDamage, game::kStatusWait, kTmModeLCancel);
+    in = makeInput(159, game::kStatusDamage, game::kStatusWait, kTbModeLCancel);
     in.hitstun = 10;
-    tmStepSlot(st, in);
+    tbStepSlot(st, in);
     CHECK_EQ(0u, static_cast<unsigned>(st.lcLandingListen));
 }
 } // namespace tmeter_unit
