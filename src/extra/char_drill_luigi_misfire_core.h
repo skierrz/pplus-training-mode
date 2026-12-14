@@ -493,8 +493,8 @@ namespace extra {
                 st.sawCharge = 1u;
                 st.chargeStartFrame = in.frame;
             }
-            // Track exact green-prime cue frame (0x113/0x117 with LA-Basic[91] >= 7 && LA-Bit[113] == 0).
-            if (st.sawPrimeFlash == 0u && isPrimedNow && in.laBit113 == 0u)
+            // Track exact green-prime cue frame (0x117 SpecialSHold when LA-Basic[91] >= 7 && LA-Bit[113] == 0).
+            if (inHold && st.sawPrimeFlash == 0u && isPrimedNow && in.laBit113 == 0u)
             {
                 st.sawPrimeFlash = 1u;
                 st.primeFrame = in.frame;
@@ -566,7 +566,7 @@ namespace extra {
                     st.prevLaBit113 = in.laBit113;
                     return false;
                 }
-                if (st.sawStoreInCharge != 0u && (in.motionKind == kLuigiSubMisfire || st.sawStoreLaunch == 2u))
+                if (st.sawStoreInCharge != 0u && in.motionKind == kLuigiSubMisfire)
                 {
                     s32 baseF = st.primeFrame != kCharNoFrame ? st.primeFrame
                                 : (st.chargeStartFrame != kCharNoFrame ? st.chargeStartFrame : in.frame);
@@ -576,6 +576,13 @@ namespace extra {
                     st.prevButtons = in.buttons;
                     st.prevLaBit113 = in.laBit113;
                     return true;
+                }
+                if (st.sawStoreInCharge != 0u && st.sawStoreLaunch == 2u)
+                {
+                    // Second launch was a normal missile instead of the stored misfire -> wait for misfire or reset.
+                    st.prevButtons = in.buttons;
+                    st.prevLaBit113 = in.laBit113;
+                    return false;
                 }
             }
             // Recovery Store mode: normal launch after storing keeps playing until recovery.

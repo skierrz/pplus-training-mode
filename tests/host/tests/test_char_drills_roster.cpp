@@ -15,7 +15,9 @@
 #include "extra/char_drill_gnw_core.h"
 #include "extra/char_drill_ic_belay_core.h"
 #include "extra/char_drill_ic_handoff_core.h"
+#include "extra/char_drill_lucario_asc_core.h"
 #include "extra/char_drill_lucas_magnet_core.h"
+#include "extra/char_drill_luigi_misfire_core.h"
 #include "extra/char_drill_spacie_shorten_core.h"
 #include "extra/char_drill_tether_survival_core.h"
 #include "extra/char_drill_wall_recovery_core.h"
@@ -2484,4 +2486,183 @@ TEST(char_drills_roster, regression_guards_spacie_mario_f20_and_ic_handoff)
     CHECK_EQ(1u, ic.streak);
     CHECK_EQ(kCharSfxSuccess, ica.sfxCue);
     CHECK(checkPanelBConcise(ic.panelB));
+}
+
+TEST(char_drills_roster, regression_guards_lucas_bowser_lucario_luigi_and_cpu_ko)
+{
+    StageGeometry bf = makeBattlefieldStageW2();
+
+    // 1. Lucario ASC: ascIsFullSphere strictly checks LA-Basic[65] >= 4 (ignores LA-Bit[62] Pass-Frame & LA-Basic[66]).
+    CHECK(!ascIsFullSphere(0, 4, 1u));
+    CHECK(!ascIsFullSphere(3, 4, 1u));
+    CHECK(ascIsFullSphere(4, 0, 0u));
+
+    // 2. Lucas Magnet: 0x11F pull + 0x121 release in one cast counts as 1 hit (never double-counted),
+    //    hitlag freezes postMagNonLagFrames monotonically, and 1-magnet KO in Chain goal does NOT pass.
+    {
+        LucasMagnetState st;
+        LucasMagnetConfig cfg;
+        LucasMagnetInput in;
+        LucasMagnetAction act;
+        lucasMagnetDefaults(cfg);
+        cfg.goal = kLucasGoalMagChain;
+        cfg.autoReset = 0u;
+        lucasMagnetReset(st, 0x4C4D3031u);
+        memset(&in, 0, sizeof(in));
+        in.ftKind = kLucasFtKind;
+        for (int f = 1; f <= 1 + kCharSetupSettleFrames; f++)
+        {
+            in.frame = f;
+            lucasMagnetStep(st, cfg, bf, in, act);
+        }
+        in.frame = 10;
+        in.hmnStatus = kLucasStMagHold; // 0x11F pull hit (must NOT count as release!)
+        in.hmnHitDealt = 1u;
+        in.cpuDamage = 35.0f;
+        in.cpuHitstun = 12;
+        lucasMagnetStep(st, cfg, bf, in, act);
+        CHECK_EQ(0u, st.magnetHits);
+
+        in.frame = 12;
+        in.hmnStatus = kLucasStMagRelease; // 0x121 release hit -> counts ONCE
+        in.hmnHitDealt = 1u;
+        in.hmnHitlag = 5;
+        in.cpuDamage = 43.0f;
+        in.cpuHitstun = 24;
+        lucasMagnetStep(st, cfg, bf, in, act);
+        CHECK_EQ(1u, st.magnetHits);
+
+        // Second frame inside same 0x121 cast with hitlag -> still 1 hit and JC timer stays 0 during hitlag.
+        in.frame = 13;
+        in.hmnHitDealt = 1u;
+        in.hmnHitlag = 4;
+        lucasMagnetStep(st, cfg, bf, in, act);
+        CHECK_EQ(1u, st.magnetHits);
+        CHECK_EQ(0u, st.postMagNonLagFrames);
+
+        // Hitlag ends -> 2 non-hitlag frames -> Jump-Cancel -> exact 2f JC timing.
+        in.hmnHitDealt = 0u;
+        in.hmnHitlag = 0;
+        in.frame = 14;
+        lucasMagnetStep(st, cfg, bf, in, act);
+        in.frame = 15;
+        lucasMagnetStep(st, cfg, bf, in, act);
+        in.frame = 16;
+        in.hmnStatus = game::kStatusJumpSquat;
+        lucasMagnetStep(st, cfg, bf, in, act);
+        CHECK_EQ(1u, st.sawJc);
+        CHECK_EQ(2, st.lastJcFrames);
+
+        // CPU dies after only 1 magnet in Chain goal -> neutral/miss, NEVER "Chain x1!" pass!
+        in.frame = 22;
+        in.cpuStatus = game::kStatusDead;
+        in.cpuOutOfPlay = 1u;
+        CHECK(lucasMagnetStep(st, cfg, bf, in, act));
+        CHECK(st.lastOutcome != kLucasOutChainPass);
+        CHECK_EQ(0u, st.streak);
+    }
+
+    // 3. Bowser Armor: verified P+ 3.2.1b armor statuses (0x119, 0x11A, Giga 0x11C, 0x118, 0x18) + stage-edge CPU guard.
+    {
+        CHECK(bowserMoveHasVerifiedArmor(kBowserFtBowser, 0x119, 0));
+        CHECK(bowserMoveHasVerifiedArmor(kBowserFtBowser, 0x11A, 0));
+        CHECK(bowserMoveHasVerifiedArmor(kBowserFtGiga, 0x118, 0));
+        CHECK(bowserMoveHasVerifiedArmor(kBowserFtGiga, game::kStatusLandingAttackAir, 0));
+        CHECK(bowserMoveHasVerifiedArmor(kBowserFtGiga, 0x11C, 0));
+        CHECK(!bowserMoveHasVerifiedArmor(kBowserFtBowser, 0x11C, 0));
+
+        BowserArmorState bs;
+        BowserArmorInput bi;
+        BowserArmorAction ba;
+        bowserArmorReset(bs, 0x424F3939u);
+        CharDrillStageBounds b;
+        charDrillStageBounds(bf, b);
+        memset(&bi, 0, sizeof(bi));
+        bi.ftKind = kBowserFtBowser;
+        bi.cpuX = b.rightX - 4.0f;
+        bi.hmnX = b.rightX + 18.0f; // Bowser offstage right -> CPU must NOT walk off right edge!
+        bs.phase = kRepActive;
+        bs.cpuSwingPhase = kBowserCpuApproach;
+        bowserStepCpuCadence(bs, b, bi, ba.cpuCmd);
+        CHECK(ba.cpuCmd.stickX <= 0.0f);
+    }
+
+    // 4. Luigi Misfire: prime flash anchors strictly on 0x117 (not 0x113), and Store & Release ignores 2nd normal launch.
+    {
+        LuigiMisfireState ls;
+        LuigiMisfireConfig lc;
+        LuigiMisfireInput li;
+        LuigiMisfireAction la;
+        luigiMisfireDefaults(lc);
+        lc.mode = kLuigiModeStoreAndRelease;
+        lc.primeRate = kLuigiPrimeAlways;
+        lc.autoReset = 0u;
+        luigiMisfireReset(ls, 0x4C553031u);
+        memset(&li, 0, sizeof(li));
+        li.ftKind = kLuigiFtKind;
+        for (int f = 1; f <= 1 + kCharSetupSettleFrames; f++)
+        {
+            li.frame = f;
+            luigiMisfireStep(ls, lc, bf, li, la);
+        }
+        li.frame = 10;
+        li.status = kLuigiStStart; // 0x113 startup: prime flash NOT visible yet!
+        li.laBasic91 = 7;
+        luigiMisfireStep(ls, lc, bf, li, la);
+        CHECK_EQ(0u, ls.sawPrimeFlash);
+
+        li.frame = 18;
+        li.status = kLuigiStHold; // 0x117 hold: prime flash begins here!
+        luigiMisfireStep(ls, lc, bf, li, la);
+        CHECK_EQ(1u, ls.sawPrimeFlash);
+        CHECK_EQ(18, ls.primeFrame);
+
+        li.frame = 26;
+        li.laBit113 = 1u; // stored in 8f
+        luigiMisfireStep(ls, lc, bf, li, la);
+        li.frame = 32;
+        li.status = kLuigiStLaunch;
+        li.motionKind = kLuigiSubNormal; // 1st launch (store exit)
+        CHECK(!luigiMisfireStep(ls, lc, bf, li, la));
+        li.frame = 40;
+        li.status = game::kStatusWait;
+        luigiMisfireStep(ls, lc, bf, li, la);
+        li.frame = 46;
+        li.status = kLuigiStLaunch;
+        li.motionKind = kLuigiSubNormal; // 2nd launch is STILL normal -> must NOT pass!
+        CHECK(!luigiMisfireStep(ls, lc, bf, li, la));
+        li.frame = 52;
+        li.status = game::kStatusWait;
+        luigiMisfireStep(ls, lc, bf, li, la);
+        li.frame = 58;
+        li.status = kLuigiStLaunch;
+        li.motionKind = kLuigiSubMisfire; // real stored misfire release -> PASS with 8f react!
+        li.laBit113 = 0u;
+        CHECK(luigiMisfireStep(ls, lc, bf, li, la));
+        CHECK_EQ(kLuigiOutStored, ls.lastOutcome);
+        CHECK_EQ(8, ls.lastReactFrames);
+    }
+
+    // 5. Mario Up-B Wall Jump: slanted wall X interpolates along spawnY.
+    {
+        StageGeometry slanted = bf;
+        slanted.hasWall[0] = true;
+        slanted.wallXAtMid[0] = slanted.leftLedge.x + 8.0f;
+        slanted.wallBottomY[0] = -80.0f;
+        MarioWallJumpState ms;
+        MarioWallJumpConfig mc;
+        MarioWallJumpInput mi;
+        MarioWallJumpAction ma;
+        marioWallJumpDefaults(mc);
+        mc.side = kCharSideLeft;
+        mc.depth = kMarioDepthDeep;
+        marioWallJumpReset(ms, 0x4D413939u);
+        memset(&mi, 0, sizeof(mi));
+        mi.ftKind = kMarioFtKind;
+        mi.frame = 1;
+        marioWallJumpStep(ms, mc, slanted, mi, ma);
+        CHECK(ma.requestWarp != 0u);
+        const float wallAtY = stageWallXAt(slanted, 0, ma.warpY);
+        CHECK(ma.warpX < wallAtY && ma.warpX >= wallAtY - 14.0f);
+    }
 }

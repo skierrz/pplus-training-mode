@@ -61,7 +61,8 @@ namespace drills {
         kBestSlotRecovery = 28, // Edgeguard > Role: Defense (Recovery Practice)
         kBestSlotCharTraining = 29,
         kBestSlotTechchaseDefense = 30, // Techchase > Role: Defense
-        kBestSlotUsedCount = 31
+        kBestSlotCharTrainingAlt = 31,  // Dual-drill fighters (G&W Judge, ICs Belay, Lucas Magnet)
+        kBestSlotUsedCount = 32
     };
 
     // Maps a DrillId to its persistent best slot (slots 18 & 19 are Max Combo

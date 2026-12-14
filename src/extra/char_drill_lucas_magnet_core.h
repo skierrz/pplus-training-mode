@@ -118,6 +118,8 @@ namespace extra {
         u8 phaseTimer;
         u8 activeSide;
         u8 inMagnet;
+        u8 countedReleaseThisCast;
+        u8 postMagNonLagFrames;
         u8 sawMagHit;
         u8 sawJc;
         u8 sawDjc;
@@ -198,6 +200,8 @@ namespace extra {
     static inline void lucasMagnetClearRepTransient(LucasMagnetState& st)
     {
         st.inMagnet = 0u;
+        st.countedReleaseThisCast = 0u;
+        st.postMagNonLagFrames = 0u;
         st.sawMagHit = 0u;
         st.sawJc = 0u;
         st.sawDjc = 0u;
@@ -449,6 +453,15 @@ namespace extra {
             lucasMagnetCommitOutcome(st, kLucasOutKo, act);
             return true;
         }
+        if (st.sawMagHit == 0u && charDrillIsDeadOrOut(in.cpuStatus, in.cpuOutOfPlay))
+        {
+            if (cfg.autoReset != 0u)
+            {
+                st.phase = kRepReset;
+                st.phaseTimer = static_cast<u8>(kCharResetBeatFrames);
+            }
+            return false;
+        }
 
         const float curCpuDmg = charDrillSanitize(in.cpuDamage, st.prevCpuDamage);
         const bool cpuDmgHit = (st.hasPrevDamage != 0u && curCpuDmg > st.prevCpuDamage + 0.1f);
@@ -475,12 +488,23 @@ namespace extra {
             if (st.inMagnet == 0u)
             {
                 st.inMagnet = 1u;
+                st.countedReleaseThisCast = 0u;
+                st.postMagNonLagFrames = 0u;
                 st.magOpenFrame = kCharNoFrame;
             }
-            if ((inMagHold || inMagRelease) && st.magOpenFrame == kCharNoFrame)
+            // P+ 3.2.1b FitLucas.pac: AllowSpecificInterrupt(Jump/AirJump) ONLY opens in 0x121 Release f2.
+            if (inMagRelease && st.magOpenFrame == kCharNoFrame)
             {
                 st.magOpenFrame = in.frame;
             }
+            if (st.countedReleaseThisCast != 0u && in.hmnHitlag <= 0 && st.postMagNonLagFrames < 99u)
+            {
+                st.postMagNonLagFrames++;
+            }
+        }
+        else
+        {
+            st.countedReleaseThisCast = 0u;
         }
 
         if (hitNow)
@@ -490,19 +514,26 @@ namespace extra {
             {
                 st.totalComboHits++;
             }
-            if (inMagNow || inMagRelease)
+            // Count ONLY 0x121 Release hits (once per cast) so 0x11F pull + 0x121 release
+            // from one Magnet never double-counts as Chain x2!.
+            if (inMagRelease)
             {
                 st.sawMagHit = 1u;
-                st.magHitFrame = in.frame;
-                if (st.magOpenFrame == kCharNoFrame)
+                if (st.countedReleaseThisCast == 0u)
                 {
-                    st.magOpenFrame = in.frame;
+                    st.countedReleaseThisCast = 1u;
+                    st.postMagNonLagFrames = 0u;
+                    st.magHitFrame = in.frame;
+                    if (st.magOpenFrame == kCharNoFrame)
+                    {
+                        st.magOpenFrame = in.frame;
+                    }
+                    if (st.magnetHits < 99u)
+                    {
+                        st.magnetHits++;
+                    }
+                    st.totalMagnets++;
                 }
-                if (st.magnetHits < 99u)
-                {
-                    st.magnetHits++;
-                }
-                st.totalMagnets++;
             }
             else if (st.sawMagHit != 0u && st.sawJc != 0u && inAerialNow)
             {
@@ -514,7 +545,7 @@ namespace extra {
             }
         }
 
-        // Jump-Cancel out of PSI Magnet (0x11F / 0x121 -> Jump).
+        // Jump-Cancel out of PSI Magnet (0x121 Release -> Jump).
         if (st.inMagnet != 0u && !lucasIsMagnetStatus(in.hmnStatus))
         {
             st.inMagnet = 0u;
@@ -522,11 +553,17 @@ namespace extra {
             {
                 st.sawJc = 1u;
                 st.jcFrame = in.frame;
-                const s32 refF = st.magHitFrame != kCharNoFrame ? st.magHitFrame : st.magOpenFrame;
-                const s32 rawDelta = (refF != kCharNoFrame && in.frame >= refF) ? (in.frame - refF) : 1;
-                // Subtract 4f Magnet hitlag when measuring post-hit JC frame delay.
-                const s32 eff = rawDelta > 4 ? (rawDelta - 4) : rawDelta;
-                st.lastJcFrames = static_cast<u8>(math::clampi(eff, 1, 99));
+                if (st.postMagNonLagFrames > 0u)
+                {
+                    st.lastJcFrames = st.postMagNonLagFrames;
+                }
+                else
+                {
+                    const s32 refF = st.magHitFrame != kCharNoFrame ? st.magHitFrame : st.magOpenFrame;
+                    const s32 rawDelta = (refF != kCharNoFrame && in.frame >= refF) ? (in.frame - refF) : 1;
+                    const s32 eff = rawDelta > 4 ? (rawDelta - 4) : rawDelta;
+                    st.lastJcFrames = static_cast<u8>(math::clampi(eff, 1, 99));
+                }
                 if (in.raBit33 != 0u)
                 {
                     st.sawDjc = 1u;
@@ -557,13 +594,32 @@ namespace extra {
             return true;
         }
 
-        // CPU KO during an active Magnet juggle passes immediately!
+        // CPU KO during an active Magnet sequence: grade honestly against the active goal.
         if (st.sawMagHit != 0u && charDrillIsDeadOrOut(in.cpuStatus, in.cpuOutOfPlay))
         {
-            const u8 out = (cfg.goal == kLucasGoalMagChain || st.magnetHits >= 2u)
-                               ? static_cast<u8>(kLucasOutChainPass)
-                               : ((st.sawDjc != 0u) ? static_cast<u8>(kLucasOutDjcAerial)
-                                                    : static_cast<u8>(kLucasOutAerialConfirm));
+            u8 out = kLucasOutDropped;
+            if (cfg.goal == kLucasGoalMagChain)
+            {
+                if (st.magnetHits >= 2u) out = kLucasOutChainPass;
+                else if (st.sawJc != 0u || st.sawAerialHit != 0u) out = kLucasOutLateJc;
+            }
+            else if (cfg.goal == kLucasGoalMagAerial)
+            {
+                if (st.sawJc != 0u && st.sawAerialHit != 0u)
+                {
+                    out = (st.sawDjc != 0u) ? static_cast<u8>(kLucasOutDjcAerial)
+                                            : static_cast<u8>(kLucasOutAerialConfirm);
+                }
+                else if (st.sawJc != 0u)
+                {
+                    out = kLucasOutLateJc;
+                }
+            }
+            else if (st.sawJc != 0u)
+            {
+                out = (st.lastJcFrames <= kLucasJcOkayMax) ? static_cast<u8>(kLucasOutCleanJc)
+                                                           : static_cast<u8>(kLucasOutLateJc);
+            }
             lucasMagnetCommitOutcome(st, out, act);
             return true;
         }

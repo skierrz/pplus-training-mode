@@ -392,7 +392,7 @@ namespace extra {
             const float ledgeX = rightSide ? b.rightX : b.leftX;
             const float ledgeY = rightSide ? b.rightY : b.leftY;
             const float outward = rightSide ? 1.0f : -1.0f;
-            act.hmnWarpX = math::clampf(ledgeX + outward * charDrillRandRange(st.rng, 16.0f, 26.0f),
+            act.hmnWarpX = math::clampf(ledgeX + outward * charDrillRandRange(st.rng, 10.0f, 16.0f),
                                         b.blastL + 22.0f, b.blastR - 22.0f);
             act.hmnWarpY = math::clampf(ledgeY - charDrillRandRange(st.rng, 8.0f, 20.0f),
                                         b.blastB + 28.0f, b.blastT - 28.0f);
@@ -684,6 +684,15 @@ namespace extra {
         {
             yoshiCommitOutcome(st, kYoshiOutKo, act);
             return true;
+        }
+        if (st.armorTanked == 0u && charDrillIsDeadOrOut(in.cpuStatus, in.cpuOutOfPlay))
+        {
+            if (cfg.autoReset != kYoshiResetManual)
+            {
+                st.phase = kRepReset;
+                st.phaseTimer = static_cast<u8>(kCharResetBeatFrames);
+            }
+            return false;
         }
 
         CharDrillStageBounds b;

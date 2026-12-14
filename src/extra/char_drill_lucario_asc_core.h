@@ -189,7 +189,11 @@ namespace extra {
 
     inline bool ascIsFullSphere(s32 laBasic65, s32 laBasic66, u8 laBit62)
     {
-        return laBasic65 >= 4 || laBasic66 >= 4 || laBit62 != 0u;
+        // Verified P+ 3.2.1b FitLucario.pac: LA-Basic[65] >= 4 is the authoritative
+        // full-sphere check (LA-Bit[62] is ground/air Pass-Frame; LA-Basic[66] has 0 refs).
+        (void)laBasic66;
+        (void)laBit62;
+        return laBasic65 >= 4;
     }
 
     inline bool ascIsDamageStatus(s16 st)

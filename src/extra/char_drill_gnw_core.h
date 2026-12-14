@@ -1096,6 +1096,16 @@ namespace extra {
             st.prevButtons = in.buttons;
             return true;
         }
+        if (st.inJudge == 0u && st.cueLatched == 0u && charDrillIsDeadOrOut(in.cpuStatus, in.cpuOutOfPlay))
+        {
+            if (cfg.autoReset != 0u)
+            {
+                st.phase = kRepReset;
+                st.phaseTimer = static_cast<u8>(kCharResetBeatFrames);
+            }
+            st.prevButtons = in.buttons;
+            return false;
+        }
 
         const float curCpuDmg = charDrillSanitize(in.cpuDamage, st.prevCpuDamage);
         const float cpuDmgDelta = st.hasPrevDamage != 0u ? (curCpuDmg - st.prevCpuDamage) : 0.0f;

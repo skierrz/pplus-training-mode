@@ -28,6 +28,9 @@
 #endif
 #include <string.h>
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
 #include "extra/char_drill_snake_recovery_core.h"
 #include "extra/char_drill_bomb_recovery_core.h"
 #include "extra/char_drill_bowser_armor_core.h"
@@ -56,6 +59,9 @@
 #include "extra/pplus_collision.h"
 #include "extra/stage_geom.h"
 #include "extra/wolf_flash_core.h"
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 #include "main/cpu/fighter_input.h"
 #include "main/cpu/options.h"
 #include "main/game/fighters.h"
@@ -111,6 +117,7 @@ namespace extra {
             kCollCliffBoxOffset = 0x3C,
             kBombNoInstanceId = -1,
             kPktArticleId = 2,
+            kSnakeC4ArticleId = 4,
             kOliCpuStand = 0,
             kOliCpuSurvDi = 1,
             kOliCpuRandDi = 2,
@@ -272,11 +279,15 @@ namespace extra {
             u8 readyAirborne;
             u8 readyHasLaunch;
             u8 warnKind;
-            u8 pad0[3];
+            u8 readyBombKind;
+            u8 readyPinNana;
+            u8 wasPaused;
             ui::style::ModalAnim pickerAnim;
             float readyX;
             float readyY;
             float readyLr;
+            float readyNanaX;
+            float readyNanaY;
             float deferredLaunchVx;
             float deferredLaunchVy;
             s16 deferredLaunchHitstun;
@@ -395,7 +406,8 @@ namespace extra {
             CharCpuPadCmd activeCpuCmd;
             u8 cpuHoldShield;
             u8 cpuIcMashMode;
-            u8 pad1[2];
+            u8 resumeFromPause;
+            u8 readySkipSettle;
         };
 
         static CharTrainingNet s_netBuf;
@@ -512,7 +524,12 @@ namespace extra {
             int gmKind = drills::liveHumanGmKind();
             if (gmKind >= 0)
             {
-                drills::recordPerCharBest(sess, drills::kBestSlotCharTraining, gmKind, candidate);
+                const u8 slot = (s_net != NULL
+                                 && (s_net->drillId == kCharDrillGnwJudge || s_net->drillId == kCharDrillIcBelay
+                                     || s_net->drillId == kCharDrillLucasMagnet))
+                                    ? static_cast<u8>(drills::kBestSlotCharTrainingAlt)
+                                    : static_cast<u8>(drills::kBestSlotCharTraining);
+                drills::recordPerCharBest(sess, slot, gmKind, candidate);
             }
         }
 
@@ -825,6 +842,10 @@ namespace extra {
             net.readyTotalFrames = 0u;
             net.readyAirborne = 0u;
             net.readyHasLaunch = 0u;
+            net.readyBombKind = 0u;
+            net.readyPinNana = 0u;
+            net.readySkipSettle = 0u;
+            net.resumeFromPause = 0u;
             net.warnKind = kCharWarnNone;
             memset(&net.activeCpuCmd, 0, sizeof(net.activeCpuCmd));
             sanitizeDrillCpuAndMech(net.drillId);
@@ -1306,6 +1327,7 @@ namespace extra {
         typedef void** (*ListAtFn)(void*, s32);
         typedef int (*ArtGetIdFn)(void*);
         typedef bool (*ArtIsActiveFn)(void*);
+        typedef void (*GenArtRemoveAllFn)(void*, s32, s32);
 
         static s32 listOpen(void* arr, ListAtFn& outAt)
         {
@@ -1363,6 +1385,25 @@ namespace extra {
                 }
             }
             return false;
+        }
+
+        static void removeFighterArticleAll(const soModuleEnumeration* m, s32 articleId)
+        {
+            if (m == NULL || !game::isRam(m->m_generateArticleManageModule))
+            {
+                return;
+            }
+            void* genArt = m->m_generateArticleManageModule;
+            u32* vt = *reinterpret_cast<u32**>(genArt);
+            if (!game::isRamWord(vt, 0x48))
+            {
+                return;
+            }
+            GenArtRemoveAllFn fn = reinterpret_cast<GenArtRemoveAllFn>(vt[0x48 / 4]);
+            if (game::isRam(reinterpret_cast<const void*>(fn)))
+            {
+                fn(genArt, articleId, 0);
+            }
         }
 
         static u8 readOlimarLineup(Fighter* fighter, const soModuleEnumeration* m, u8 outCol[4], u8 outMat[4])
@@ -1900,9 +1941,9 @@ namespace extra {
                 warpAirClean(hmnRef, net.u.pkt.act.warpX, net.u.pkt.act.warpY, pct, net.u.pkt.act.warpLr, true,
                              net.u.pkt.act.spendDoubleJump != 0u);
                 startReadyBeat(net, true, net.u.pkt.act.warpX, net.u.pkt.act.warpY, net.u.pkt.act.warpLr);
+                latchWarpButtonSuppress(net, net.u.pkt.act.requestSuppressMask);
                 net.warpCount++;
             }
-            latchWarpButtonSuppress(net, net.u.pkt.act.requestSuppressMask);
             playDrillAudio(net.u.pkt.act.sfxCue);
         }
 
@@ -1953,21 +1994,18 @@ namespace extra {
                              net.u.bomb.act.spendDoubleJump != 0u);
 #ifdef __MWERKS__
                 cleanupTrackedBomb(net);
-                if (net.u.bomb.act.requestBombSpawn != 0u && net.u.bomb.act.bombItemKind != 0u)
-                {
-                    spawnFighterBombInHand(hmnRef, hm, net.u.bomb.act.bombItemKind, net.u.bomb.act.warpX,
-                                           net.u.bomb.act.warpY, net.u.bomb.act.warpLr);
-                }
-                else if (hm != NULL && game::isRam(hm->m_itemManageModule) && hm->m_itemManageModule->isHaveItem(0u))
+                if (hm != NULL && game::isRam(hm->m_itemManageModule) && hm->m_itemManageModule->isHaveItem(0u))
                 {
                     u32 itemSlot = 0u;
                     hm->m_itemManageModule->removeItem(itemSlot);
                 }
 #endif
+                // Defer bomb spawn until ready hover ends so fuse does not tick down while frozen.
+                net.readyBombKind = (net.u.bomb.act.requestBombSpawn != 0u) ? net.u.bomb.act.bombItemKind : 0u;
                 startReadyBeat(net, true, net.u.bomb.act.warpX, net.u.bomb.act.warpY, net.u.bomb.act.warpLr);
+                latchWarpButtonSuppress(net, net.u.bomb.act.requestSuppressMask);
                 net.warpCount++;
             }
-            latchWarpButtonSuppress(net, net.u.bomb.act.requestSuppressMask);
             playDrillAudio(net.u.bomb.act.sfxCue);
         }
 
@@ -1990,6 +2028,10 @@ namespace extra {
             // Sync Nana Throw override & CPU Mash/DI (Layer-2 isolated).
             main::settings().fighterMechanics.nanaThrow = cfg.nanaThrow < kIcNanaThrowCount ? cfg.nanaThrow : 0u;
             net.cpuIcMashMode = cfg.cpuMashDi;
+            main::settings().cpu.options.tdi =
+                (cfg.cpuMashDi == kIcMashLight)
+                    ? cpu::kTdiSurvival
+                    : ((cfg.cpuMashDi == kIcMashHeavy) ? cpu::kTdiRandom : cpu::kTdiNone);
 
             Fighter* nana = NULL;
 #ifdef __MWERKS__
@@ -2072,6 +2114,7 @@ namespace extra {
                     float cpuPct = net.u.ic.act.applyCpuPercent != 0u ? net.u.ic.act.cpuTargetPct : 0.0f;
                     warpGroundClean(cpuRef, net.u.ic.act.cpuWarpX, net.u.ic.act.cpuWarpY, cpuPct, net.u.ic.act.cpuWarpLr);
                 }
+                latchWarpButtonSuppress(net, net.u.ic.act.requestSuppressMask);
                 net.warpCount++;
             }
             else if (net.nanaRepairPending != 0u && nana != NULL && net.hmnAir == 0u && net.hmnOop == 0u)
@@ -2086,7 +2129,6 @@ namespace extra {
                 }
 #endif
             }
-            latchWarpButtonSuppress(net, net.u.ic.act.requestSuppressMask);
             playDrillAudio(net.u.ic.act.sfxCue);
         }
 
@@ -2115,7 +2157,7 @@ namespace extra {
             in.hmnHitstun = static_cast<s16>(net.hmnState.hitstun);
             in.hmnAirborne = net.hmnAir;
             in.hmnOutOfPlay = net.hmnOop;
-            in.hmnHitDealt = (hmnTr != NULL && hmnTr->lastDealt.frame == frame) ? 1u : 0u;
+            in.hmnHitDealt = (hmnTr != NULL && hmnTr->lastDealt.frame == frame && hmnTr->lastDealt.shield == 0u) ? 1u : 0u;
             in.hmnX = net.hmnState.x;
             in.hmnY = net.hmnState.y;
             in.hmnDamage = net.hmnState.damage;
@@ -2158,9 +2200,9 @@ namespace extra {
                 {
                     warpGroundClean(cpuRef, net.u.yoshi.act.cpuWarpX, net.u.yoshi.act.cpuWarpY, 0.0f, net.u.yoshi.act.cpuWarpLr);
                 }
+                latchWarpButtonSuppress(net, net.u.yoshi.act.requestSuppressMask);
                 net.warpCount++;
             }
-            latchWarpButtonSuppress(net, net.u.yoshi.act.requestSuppressMask);
             playDrillAudio(net.u.yoshi.act.sfxCue);
         }
 
@@ -2216,9 +2258,9 @@ namespace extra {
                 {
                     warpGroundClean(hmnRef, net.u.luigi.act.warpX, net.u.luigi.act.warpY, 0.0f, net.u.luigi.act.warpLr);
                 }
+                latchWarpButtonSuppress(net, net.u.luigi.act.requestSuppressMask);
                 net.warpCount++;
             }
-            latchWarpButtonSuppress(net, net.u.luigi.act.requestSuppressMask);
             if (net.u.luigi.act.writeWorkVars != 0u && hm != NULL && game::isRam(hm->m_workManageModule))
             {
                 soWorkManageModule* work = hm->m_workManageModule;
@@ -2332,6 +2374,9 @@ namespace extra {
             st.core.out.refreshCount = 0u;
             st.core.out.lastSelfHitKind = kSnakeSelfHitNone;
             st.sawOffstage = 0u;
+#ifdef __MWERKS__
+            removeFighterArticleAll(game::fighterModules(hmnRef.fighter), kSnakeC4ArticleId);
+#endif
             warpAirClean(hmnRef, sx, sy, pct, -outDir, true, spendDj);
             startReadyBeat(net, true, sx, sy, -outDir);
             latchWarpButtonSuppress(net, kCdBtnAllAction);
@@ -2660,8 +2705,16 @@ namespace extra {
                     formatOlimarPanelB(st, true);
                     playDrillAudio(kCharSfxMiss);
                 }
-                st.phase = kRepReset;
-                st.phaseTimer = static_cast<u8>(kCharResetBeatFrames);
+                if (sc[4] == kOliResetManual)
+                {
+                    st.phase = kRepResult;
+                    st.phaseTimer = 1u;
+                }
+                else
+                {
+                    st.phase = kRepReset;
+                    st.phaseTimer = static_cast<u8>(kCharResetBeatFrames);
+                }
                 return;
             }
             const bool cpuDead = charDrillIsDeadOrOut(static_cast<s16>(net.cpuState.status), net.cpuOop);
@@ -2696,6 +2749,11 @@ namespace extra {
                     playDrillAudio(kCharSfxSuccess);
                     st.phase = kRepResult;
                     st.phaseTimer = static_cast<u8>(kCharResultBeatFrames);
+                }
+                else if (sc[4] == kOliResetManual)
+                {
+                    st.phase = kRepResult;
+                    st.phaseTimer = 1u;
                 }
                 else
                 {
@@ -2753,6 +2811,7 @@ namespace extra {
             else if (st.lastOutcome == 2u) { snprintf(v0, sizeof(v0), "Sourspot"); g0 = kCharGradeGold; }
             else if (st.lastOutcome == 3u) { snprintf(v0, sizeof(v0), "Missed"); g0 = kCharGradeRed; }
             else if (st.lastOutcome == 4u) { snprintf(v0, sizeof(v0), "SD"); g0 = kCharGradeRed; }
+            else if (st.lastOutcome == 5u) { snprintf(v0, sizeof(v0), "Wrong Len"); g0 = kCharGradeGold; }
             else { snprintf(v0, sizeof(v0), "Ready"); }
 
             const char* aStr = st.lastAngle < 3u ? kAng[st.lastAngle] : "Mid";
@@ -2786,17 +2845,15 @@ namespace extra {
             if (st.targetZone > 2u) st.targetZone = 1u;
             u8 shortenPick = (sc[1] == 2u) ? static_cast<u8>(charDrillRandU32(st.rng, 3u))
                                            : (sc[1] == 0u ? static_cast<u8>(charDrillRandU32(st.rng, 2u)) : 2u);
+            if (st.targetZone == 0u && sc[1] != 1u && shortenPick > 1u)
+            {
+                // Full-length Wolf Flash rises +15.3u even on Down angle; use shorten targets for grounded reps.
+                shortenPick = static_cast<u8>(charDrillRandU32(st.rng, 2u));
+            }
             st.targetShorten = shortenPick;
 
             const float dir = (st.activeSide == kCharSideRight) ? 1.0f : -1.0f;
-            float wolfX = 0.5f * (b.leftX + b.rightX) - dir * 18.0f;
             float wolfY = b.floorY;
-            if (st.targetZone == 2u)
-            {
-                wolfX = (dir > 0.0f) ? math::maxf(b.leftX + 14.0f, b.rightX - 24.0f)
-                                     : math::minf(b.rightX - 14.0f, b.leftX + 24.0f);
-            }
-            wolfX = math::clampf(wolfX, b.leftX + 10.0f, b.rightX - 10.0f);
 
             // Pick a guaranteed reachable Wolf Flash angle + shorten fraction!
             u8 goalAng = (st.targetZone == 0u) ? static_cast<u8>(kWolfAngleDown)
@@ -2805,14 +2862,25 @@ namespace extra {
             wolfFlashFullDelta(goalAng, rawDx, rawDy);
             float frac = (shortenPick == 0u) ? kWolfShortenFrac1 : ((shortenPick == 1u) ? kWolfShortenFrac2 : 1.0f);
 
-            float cpuX = math::clampf(wolfX + dir * (rawDx * frac + 2.0f), b.blastL + 24.0f, b.blastR - 24.0f);
+            float wolfX = 0.5f * (b.leftX + b.rightX) - dir * 18.0f;
+            float cpuX = 0.0f;
+            if (st.targetZone == 2u)
+            {
+                const float ledgeX = (dir > 0.0f) ? b.rightX : b.leftX;
+                const float avail = (dir > 0.0f ? b.blastR - ledgeX : ledgeX - b.blastL) - 24.0f;
+                const float maxOut = math::clampf(avail, 14.0f, 30.0f);
+                cpuX = math::clampf(ledgeX + dir * charDrillRandRange(st.rng, 14.0f, maxOut),
+                                    b.blastL + 24.0f, b.blastR - 24.0f);
+                wolfX = math::clampf(cpuX - dir * (rawDx * frac + 2.0f), b.leftX + 10.0f, b.rightX - 10.0f);
+            }
+            else
+            {
+                wolfX = math::clampf(wolfX, b.leftX + 10.0f, b.rightX - 10.0f);
+                cpuX = math::clampf(wolfX + dir * (rawDx * frac + 2.0f), b.leftX + 8.0f, b.rightX - 8.0f);
+            }
             float cpuY = (st.targetZone == 0u)
                              ? b.floorY
                              : math::clampf(wolfY + rawDy * frac - 2.0f, b.blastB + 28.0f, b.blastT - 30.0f);
-            if (st.targetZone == 0u)
-            {
-                cpuX = math::clampf(cpuX, b.leftX + 8.0f, b.rightX - 8.0f);
-            }
 
             float cpuPct = (sc[3] == 0u) ? 40.0f : ((sc[3] == 2u) ? 110.0f : 75.0f);
             warpGroundClean(hmnRef, wolfX, wolfY, 0.0f, dir);
@@ -2941,8 +3009,16 @@ namespace extra {
             if (haveCpu && st.sawFlash == 0u
                 && charDrillIsDeadOrOut(static_cast<s16>(net.cpuState.status), net.cpuOop))
             {
-                st.phase = kRepReset;
-                st.phaseTimer = static_cast<u8>(kCharResetBeatFrames);
+                if (sc[4] != 0u)
+                {
+                    st.phase = kRepReset;
+                    st.phaseTimer = static_cast<u8>(kCharResetBeatFrames);
+                }
+                else
+                {
+                    st.phase = kRepResult;
+                    st.phaseTimer = 1u;
+                }
                 return;
             }
 
@@ -3025,13 +3101,20 @@ namespace extra {
                                     : 100u;
                 bool sweet = sweetNow;
                 bool sour = !sweet && (st.sawSourspot != 0u || cpuDamaged || totalFlashDmg > 0.1f);
+                bool lenOk = (sc[1] == 0u) ? (st.lastLenPct < 88u) : ((sc[1] == 1u) ? (st.lastLenPct >= 85u) : true);
                 st.attempts++;
-                if (sweet)
+                if (sweet && lenOk)
                 {
                     st.lastOutcome = 1u;
                     drillBumpStreak(st.streak, st.bestStreak);
                     recordBestStreak(st.bestStreak);
                     playDrillAudio(kCharSfxSuccess);
+                }
+                else if (sweet && !lenOk)
+                {
+                    st.lastOutcome = 5u;
+                    st.streak = 0u;
+                    playDrillAudio(kCharSfxMiss);
                 }
                 else if (sour)
                 {
@@ -3117,9 +3200,8 @@ namespace extra {
             if (hm != NULL && game::isRam(hm->m_workManageModule))
             {
                 s32 lvl = (sc[1] == 0u) ? 0 : ((sc[1] == 1u) ? 2 : 3);
+                hm->m_workManageModule->setInt(0, kAscVarLaSphereFrames);
                 hm->m_workManageModule->setInt(lvl, kAscVarLaSphereLevel);
-                hm->m_workManageModule->setInt(lvl, kAscVarLaSphereStored);
-                hm->m_workManageModule->offFlag(kAscVarLaSphereFull);
             }
             ascResetTransient(st.core);
             latchWarpButtonSuppress(net, kCdBtnAllAction);
@@ -3175,8 +3257,17 @@ namespace extra {
             if (charDrillIsDeadOrOut(static_cast<s16>(net.hmnState.status), net.hmnOop)
                 || (haveCpu && charDrillIsDeadOrOut(static_cast<s16>(net.cpuState.status), net.cpuOop)))
             {
-                st.phase = kRepReset;
-                st.phaseTimer = static_cast<u8>(kCharResetBeatFrames);
+                ascResetTransient(st.core);
+                if (sc[4] != 0u)
+                {
+                    st.phase = kRepReset;
+                    st.phaseTimer = static_cast<u8>(kCharResetBeatFrames);
+                }
+                else
+                {
+                    st.phase = kRepResult;
+                    st.phaseTimer = 1u;
+                }
                 return;
             }
 
@@ -3305,15 +3396,7 @@ namespace extra {
             in.manualReset = net.manualResetPending;
             in.x = net.hmnState.x;
             in.y = net.hmnState.y;
-            if (in.status == kPktStRocket)
-            {
-                // Verified FT_NESS.REL 0x11f5c / FT_LUCAS.REL 0x11588: energy[3] holds exact 0x11C launch velocity.
-                readKineticSlotSpeed(hm, 3, in.vx, in.vy);
-            }
-            else
-            {
-                readSumSpeed(hm, in.vx, in.vy);
-            }
+            readSumSpeed(hm, in.vx, in.vy);
             if (hm != NULL && game::isRam(hm->m_workManageModule))
             {
                 in.raBasic0 = hm->m_workManageModule->getInt(kSpacieVarPhase);
@@ -3339,9 +3422,9 @@ namespace extra {
                     warpGroundClean(hmnRef, net.u.spacie.act.warpX, net.u.spacie.act.warpY, 0.0f,
                                     net.u.spacie.act.warpLr);
                 }
+                latchWarpButtonSuppress(net, net.u.spacie.act.requestSuppressMask);
                 net.warpCount++;
             }
-            latchWarpButtonSuppress(net, net.u.spacie.act.requestSuppressMask);
             playDrillAudio(net.u.spacie.act.sfxCue);
         }
 
@@ -3418,6 +3501,7 @@ namespace extra {
                                         net.u.tether.act.cpuWarpLr);
                     }
                 }
+                latchWarpButtonSuppress(net, net.u.tether.act.requestSuppressMask);
                 net.warpCount++;
             }
             else if (haveCpu && net.u.tether.act.cpuWarpToLedge != 0u)
@@ -3439,7 +3523,6 @@ namespace extra {
                     cm->m_workManageModule->offFlag(kRaCliffAutoFallBit);
                 }
             }
-            latchWarpButtonSuppress(net, net.u.tether.act.requestSuppressMask);
             playDrillAudio(net.u.tether.act.sfxCue);
         }
 
@@ -3468,7 +3551,7 @@ namespace extra {
             in.hmnHitstun = static_cast<s16>(net.hmnState.hitstun);
             in.hmnAirborne = net.hmnAir;
             in.hmnOutOfPlay = net.hmnOop;
-            in.hmnHitDealt = (hmnTr != NULL && hmnTr->lastDealt.frame == frame) ? 1u : 0u;
+            in.hmnHitDealt = (hmnTr != NULL && hmnTr->lastDealt.frame == frame && hmnTr->lastDealt.shield == 0u) ? 1u : 0u;
             in.hmnX = net.hmnState.x;
             in.hmnY = net.hmnState.y;
             in.hmnDamage = net.hmnState.damage;
@@ -3510,9 +3593,9 @@ namespace extra {
                 }
                 startReadyBeat(net, false, net.u.bowser.act.hmnWarpX, net.u.bowser.act.hmnWarpY,
                                net.u.bowser.act.hmnWarpLr);
+                latchWarpButtonSuppress(net, net.u.bowser.act.requestSuppressMask);
                 net.warpCount++;
             }
-            latchWarpButtonSuppress(net, net.u.bowser.act.requestSuppressMask);
             playDrillAudio(net.u.bowser.act.sfxCue);
         }
 
@@ -3586,9 +3669,9 @@ namespace extra {
                 }
                 startReadyBeat(net, false, net.u.ganon.act.hmnWarpX, net.u.ganon.act.hmnWarpY,
                                net.u.ganon.act.hmnWarpLr);
+                latchWarpButtonSuppress(net, net.u.ganon.act.requestSuppressMask);
                 net.warpCount++;
             }
-            latchWarpButtonSuppress(net, net.u.ganon.act.requestSuppressMask);
             playDrillAudio(net.u.ganon.act.sfxCue);
         }
 
@@ -3640,6 +3723,7 @@ namespace extra {
                                net.u.gnwBucket.act.warpLr, net.u.gnwBucket.act.applyLaunchVel != 0u,
                                net.u.gnwBucket.act.launchVx, net.u.gnwBucket.act.launchVy,
                                net.u.gnwBucket.act.launchHitstun);
+                latchWarpButtonSuppress(net, net.u.gnwBucket.act.requestSuppressMask);
                 net.warpCount++;
             }
             if (net.u.gnwBucket.act.writeWorkVars != 0u && hm != NULL && game::isRam(hm->m_workManageModule))
@@ -3654,7 +3738,6 @@ namespace extra {
                     hm->m_workManageModule->offFlag(kGnwVarVertFloatLock);
                 }
             }
-            latchWarpButtonSuppress(net, net.u.gnwBucket.act.requestSuppressMask);
             playDrillAudio(net.u.gnwBucket.act.sfxCue);
         }
 
@@ -3679,7 +3762,7 @@ namespace extra {
             in.hmnStatus = static_cast<s16>(net.hmnState.status);
             in.hmnHitstun = static_cast<s16>(net.hmnState.hitstun);
             in.hmnOutOfPlay = net.hmnOop;
-            in.hmnHitDealt = (hmnTr != NULL && hmnTr->lastDealt.frame == frame) ? 1u : 0u;
+            in.hmnHitDealt = (hmnTr != NULL && hmnTr->lastDealt.frame == frame && hmnTr->lastDealt.shield == 0u) ? 1u : 0u;
             in.manualReset = net.manualResetPending;
             in.buttons = readControllerButtons(hm);
             in.triggerButtons = readControllerTrigger(hm);
@@ -3716,6 +3799,7 @@ namespace extra {
                     warpGroundClean(cpuRef, net.u.gnwJudge.act.cpuWarpX, net.u.gnwJudge.act.cpuWarpY, 30.0f,
                                     net.u.gnwJudge.act.cpuWarpLr);
                 }
+                latchWarpButtonSuppress(net, net.u.gnwJudge.act.requestSuppressMask);
                 net.warpCount++;
             }
             if (net.u.gnwJudge.act.writeWorkVars != 0u && hm != NULL && game::isRam(hm->m_workManageModule))
@@ -3727,7 +3811,6 @@ namespace extra {
             {
                 hm->m_workManageModule->setInt(net.u.gnwJudge.act.setLaBasic67, kGnwVarJudgeNext);
             }
-            latchWarpButtonSuppress(net, net.u.gnwJudge.act.requestSuppressMask);
             playDrillAudio(net.u.gnwJudge.act.sfxCue);
         }
 
@@ -3780,9 +3863,9 @@ namespace extra {
                 net.warnKind = net.u.mario.act.stageLacksWall != 0u ? static_cast<u8>(kCharWarnNoWall)
                                                                     : static_cast<u8>(kCharWarnNone);
                 startReadyBeat(net, true, net.u.mario.act.warpX, net.u.mario.act.warpY, net.u.mario.act.warpLr);
+                latchWarpButtonSuppress(net, net.u.mario.act.requestSuppressMask);
                 net.warpCount++;
             }
-            latchWarpButtonSuppress(net, net.u.mario.act.requestSuppressMask);
             playDrillAudio(net.u.mario.act.sfxCue);
         }
 
@@ -3849,9 +3932,9 @@ namespace extra {
                 net.warnKind = net.u.knux.act.stageLacksWall != 0u ? static_cast<u8>(kCharWarnNoWall)
                                                                    : static_cast<u8>(kCharWarnNone);
                 startReadyBeat(net, true, net.u.knux.act.warpX, net.u.knux.act.warpY, net.u.knux.act.warpLr);
+                latchWarpButtonSuppress(net, net.u.knux.act.requestSuppressMask);
                 net.warpCount++;
             }
-            latchWarpButtonSuppress(net, net.u.knux.act.requestSuppressMask);
             playDrillAudio(net.u.knux.act.sfxCue);
         }
 
@@ -3945,8 +4028,12 @@ namespace extra {
                     }
                 }
 #endif
+                net.readyPinNana = 1u;
+                net.readyNanaX = net.u.icBelay.act.nanaWarpX;
+                net.readyNanaY = net.u.icBelay.act.nanaWarpY;
                 startReadyBeat(net, true, net.u.icBelay.act.popoWarpX, net.u.icBelay.act.popoWarpY,
                                net.u.icBelay.act.popoWarpLr);
+                latchWarpButtonSuppress(net, net.u.icBelay.act.requestSuppressMask);
                 net.warpCount++;
             }
             else if (net.nanaRepairPending != 0u && nana != NULL && net.hmnOop == 0u)
@@ -3964,7 +4051,6 @@ namespace extra {
                 }
 #endif
             }
-            latchWarpButtonSuppress(net, net.u.icBelay.act.requestSuppressMask);
             playDrillAudio(net.u.icBelay.act.sfxCue);
         }
 
@@ -4002,7 +4088,7 @@ namespace extra {
             in.hmnHitlag = hmnTr != NULL ? hmnTr->cur.hitlag : 0;
             in.hmnAirborne = net.hmnAir;
             in.hmnOutOfPlay = net.hmnOop;
-            in.hmnHitDealt = (hmnTr != NULL && hmnTr->lastDealt.frame == frame) ? 1u : 0u;
+            in.hmnHitDealt = (hmnTr != NULL && hmnTr->lastDealt.frame == frame && hmnTr->lastDealt.shield == 0u) ? 1u : 0u;
             in.hmnX = net.hmnState.x;
             in.hmnY = net.hmnState.y;
             if (hm != NULL && game::isRam(hm->m_workManageModule))
@@ -4035,9 +4121,9 @@ namespace extra {
                     warpGroundClean(cpuRef, net.u.lucasMag.act.cpuWarpX, net.u.lucasMag.act.cpuWarpY, cpuPct,
                                     net.u.lucasMag.act.cpuWarpLr);
                 }
+                latchWarpButtonSuppress(net, net.u.lucasMag.act.requestSuppressMask);
                 net.warpCount++;
             }
-            latchWarpButtonSuppress(net, net.u.lucasMag.act.requestSuppressMask);
             playDrillAudio(net.u.lucasMag.act.sfxCue);
         }
 
@@ -4065,6 +4151,37 @@ namespace extra {
             case kCharDrillIcBelay: return &net.u.icBelay.st.panelB;
             case kCharDrillLucasMagnet: return &net.u.lucasMag.st.panelB;
             default: return NULL;
+            }
+        }
+
+        static void activeDrillPhasePtr(CharTrainingNet& net, u8*& outPhase, u8*& outTimer, bool& outAutoResetOff)
+        {
+            const u8* sc = charScratch();
+            outPhase = NULL;
+            outTimer = NULL;
+            outAutoResetOff = false;
+            switch (net.drillId)
+            {
+            case kCharDrillSnakeC4:        outPhase = &net.u.snake.st.phase;     outTimer = &net.u.snake.st.phaseTimer;     outAutoResetOff = (sc[4] == 0u); break;
+            case kCharDrillOlimarPikmin:   outPhase = &net.u.olimar.phase;       outTimer = &net.u.olimar.phaseTimer;       outAutoResetOff = (sc[4] == kOliResetManual); break;
+            case kCharDrillWolfFlash:      outPhase = &net.u.wolf.st.phase;      outTimer = &net.u.wolf.st.phaseTimer;      outAutoResetOff = (sc[4] == 0u); break;
+            case kCharDrillLucarioAsc:     outPhase = &net.u.lucario.st.phase;   outTimer = &net.u.lucario.st.phaseTimer;   outAutoResetOff = (sc[4] == 0u); break;
+            case kCharDrillLuigiMisfire:   outPhase = &net.u.luigi.st.phase;     outTimer = &net.u.luigi.st.phaseTimer;     outAutoResetOff = (sc[5] == 0u); break;
+            case kCharDrillIcHandoff:      outPhase = &net.u.ic.st.phase;        outTimer = &net.u.ic.st.phaseTimer;        outAutoResetOff = (sc[5] == 0u); break;
+            case kCharDrillBombRecovery:   outPhase = &net.u.bomb.st.phase;      outTimer = &net.u.bomb.st.phaseTimer;      outAutoResetOff = (sc[5] == 0u); break;
+            case kCharDrillPkt2Recovery:   outPhase = &net.u.pkt.st.phase;       outTimer = &net.u.pkt.st.phaseTimer;       outAutoResetOff = (sc[4] == 0u); break;
+            case kCharDrillYoshiArmor:     outPhase = &net.u.yoshi.st.phase;     outTimer = &net.u.yoshi.st.phaseTimer;     outAutoResetOff = (sc[5] == kYoshiResetManual); break;
+            case kCharDrillSpacieShorten:  outPhase = &net.u.spacie.st.phase;    outTimer = &net.u.spacie.st.phaseTimer;    outAutoResetOff = (sc[4] == 0u); break;
+            case kCharDrillTetherSurvival: outPhase = &net.u.tether.st.phase;    outTimer = &net.u.tether.st.phaseTimer;    outAutoResetOff = (sc[4] == 0u); break;
+            case kCharDrillBowserArmor:    outPhase = &net.u.bowser.st.phase;    outTimer = &net.u.bowser.st.phaseTimer;    outAutoResetOff = (sc[4] == kBowserResetManual); break;
+            case kCharDrillGanonReflect:   outPhase = &net.u.ganon.st.phase;     outTimer = &net.u.ganon.st.phaseTimer;     outAutoResetOff = (sc[4] == 0u); break;
+            case kCharDrillGnwBucketBrake: outPhase = &net.u.gnwBucket.st.phase; outTimer = &net.u.gnwBucket.st.phaseTimer; outAutoResetOff = (sc[3] == 0u); break;
+            case kCharDrillGnwJudge:       outPhase = &net.u.gnwJudge.st.phase;  outTimer = &net.u.gnwJudge.st.phaseTimer;  outAutoResetOff = (sc[3] == 0u); break;
+            case kCharDrillMarioWallJump:  outPhase = &net.u.mario.st.phase;     outTimer = &net.u.mario.st.phaseTimer;     outAutoResetOff = (sc[3] == 0u); break;
+            case kCharDrillKnucklesClimb:  outPhase = &net.u.knux.st.phase;      outTimer = &net.u.knux.st.phaseTimer;      outAutoResetOff = (sc[3] == 0u); break;
+            case kCharDrillIcBelay:        outPhase = &net.u.icBelay.st.phase;   outTimer = &net.u.icBelay.st.phaseTimer;   outAutoResetOff = (sc[3] == 0u); break;
+            case kCharDrillLucasMagnet:    outPhase = &net.u.lucasMag.st.phase;  outTimer = &net.u.lucasMag.st.phaseTimer;  outAutoResetOff = (sc[4] == 0u); break;
+            default: break;
             }
         }
 
@@ -4347,6 +4464,10 @@ namespace extra {
         {
             return;
         }
+        if (match.paused || lab::menuOpen())
+        {
+            s_net->wasPaused = 1u;
+        }
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
         if (n <= 0)
@@ -4399,9 +4520,20 @@ namespace extra {
         }
         CharTrainingNet& net = *s_net;
         game::MatchState m = game::matchState();
-        if (!m.running || !m.training || m.paused || fighterSwapBusy() || net.pickerOpen != 0u)
+        if (m.paused || lab::menuOpen())
+        {
+            net.wasPaused = 1u;
+            return;
+        }
+        if (!m.running || !m.training || fighterSwapBusy() || net.pickerOpen != 0u)
         {
             return;
+        }
+        if (net.wasPaused != 0u)
+        {
+            net.wasPaused = 0u;
+            memset(&net.activeCpuCmd, 0, sizeof(net.activeCpuCmd));
+            latchWarpButtonSuppress(net, kCdBtnAllAction);
         }
 
         game::FighterRef refs[game::kMaxFighters];
@@ -4463,6 +4595,9 @@ namespace extra {
             {
                 net.readyFrames = 0u;
                 net.readyHasLaunch = 0u;
+                net.readyBombKind = 0u;
+                net.readyPinNana = 0u;
+                net.readySkipSettle = 0u;
             }
             else
             {
@@ -4484,9 +4619,20 @@ namespace extra {
                 if (earlyCancel)
                 {
                     net.readyFrames = 0u;
+                    net.readyPinNana = 0u;
+                    net.readySkipSettle = 1u;
+                    if (net.readyBombKind != 0u)
+                    {
+#ifdef __MWERKS__
+                        spawnFighterBombInHand(hmnRef, hm, net.readyBombKind, net.readyX, net.readyY, net.readyLr);
+#endif
+                        net.readyBombKind = 0u;
+                    }
                 }
                 else
                 {
+                    // Hold CPU neutral throughout both airborne and grounded ready beats.
+                    setCpuCmd(net, 1u, 0u, 0.0f, 0.0f);
                     if (net.readyAirborne != 0u && hm != NULL)
                     {
                         if (game::isRam(hm->m_postureModule))
@@ -4498,20 +4644,59 @@ namespace extra {
                         {
                             hm->m_kineticModule->clearSpeedAll();
                         }
-                    }
-                    else
-                    {
-                        // Grounded active-CPU neutral gate: hold CPU completely calm during ready beat.
-                        setCpuCmd(net, 1u, 0u, 0.0f, 0.0f);
+#ifdef __MWERKS__
+                        if (net.readyPinNana != 0u)
+                        {
+                            Fighter* nana = resolveIcPartner(hmnRef);
+                            const soModuleEnumeration* nm = (nana != NULL) ? game::fighterModules(nana) : NULL;
+                            if (nm != NULL)
+                            {
+                                if (game::isRam(nm->m_postureModule))
+                                {
+                                    Vec3f np(net.readyNanaX, net.readyNanaY, 0.0f);
+                                    nm->m_postureModule->setPos(&np);
+                                }
+                                if (game::isRam(nm->m_kineticModule))
+                                {
+                                    nm->m_kineticModule->clearSpeedAll();
+                                }
+                            }
+                        }
+#endif
+                        if (net.drillId == kCharDrillTetherSurvival && haveCpu && !wantStandby
+                            && net.cpuState.status == game::kStatusCliffWait && cm != NULL
+                            && game::isRam(cm->m_workManageModule))
+                        {
+                            if (cm->m_workManageModule->getInt(kRaCliffFallTimer) < 120)
+                            {
+                                cm->m_workManageModule->setInt(180, kRaCliffFallTimer);
+                            }
+                            cm->m_workManageModule->offFlag(kRaCliffAutoFallBit);
+                        }
                     }
                     net.readyFrames--;
-                    if (net.readyFrames == 0u && net.readyHasLaunch != 0u)
+                    if (net.readyFrames == 0u)
                     {
-                        net.readyHasLaunch = 0u;
+                        net.readyPinNana = 0u;
+                        if (net.readyBombKind != 0u)
+                        {
 #ifdef __MWERKS__
-                        applySyntheticLaunch(hmnRef, net.deferredLaunchVx, net.deferredLaunchVy,
-                                             net.deferredLaunchHitstun);
+                            spawnFighterBombInHand(hmnRef, hm, net.readyBombKind, net.readyX, net.readyY, net.readyLr);
 #endif
+                            net.readyBombKind = 0u;
+                        }
+                        if (net.readyHasLaunch != 0u)
+                        {
+                            net.readyHasLaunch = 0u;
+#ifdef __MWERKS__
+                            applySyntheticLaunch(hmnRef, net.deferredLaunchVx, net.deferredLaunchVy,
+                                                 net.deferredLaunchHitstun);
+#endif
+                        }
+                        else if (net.readyAirborne != 0u)
+                        {
+                            net.readySkipSettle = 1u;
+                        }
                     }
                     syncDebugBlock(net, hm);
                     return;
@@ -4524,6 +4709,54 @@ namespace extra {
         net.hmnLr = fighterFacing(hm);
         net.cpuAir = (cm != NULL && isFighterAir(cm)) ? 1u : 0u;
         net.cpuOop = (haveCpu && !wantStandby && game::outOfPlay(net.cpuState.status)) ? 1u : 0u;
+
+        u8* phasePtr = NULL;
+        u8* timerPtr = NULL;
+        bool autoResetOff = false;
+        activeDrillPhasePtr(net, phasePtr, timerPtr, autoResetOff);
+        if (net.readySkipSettle != 0u)
+        {
+            net.readySkipSettle = 0u;
+            if (phasePtr != NULL && *phasePtr == kRepSetup)
+            {
+                *phasePtr = kRepActive;
+                if (timerPtr != NULL)
+                {
+                    *timerPtr = 0u;
+                }
+            }
+        }
+        const bool hmnDeadOrStandby =
+            (net.hmnState.status == game::kStatusDead || net.hmnState.status == game::kStatusStandby);
+        const bool cpuDeadOrStandby =
+            (haveCpu && !wantStandby
+             && (net.cpuState.status == game::kStatusDead || net.cpuState.status == game::kStatusStandby));
+        const bool imminentWarp =
+            (net.manualResetPending != 0u)
+            || (phasePtr != NULL
+                && (*phasePtr == kRepIdle || (*phasePtr == kRepReset && (timerPtr == NULL || *timerPtr <= 1u))));
+        if (imminentWarp && (hmnDeadOrStandby || cpuDeadOrStandby))
+        {
+            if (phasePtr != NULL && *phasePtr == kRepReset && timerPtr != NULL && *timerPtr == 0u)
+            {
+                *timerPtr = 1u;
+            }
+            setCpuCmd(net, 0u, 0u, 0.0f, 0.0f);
+            syncDebugBlock(net, hm);
+            return;
+        }
+        if (net.manualResetPending == 0u && autoResetOff && phasePtr != NULL && *phasePtr == kRepResult
+            && (timerPtr == NULL || *timerPtr <= 1u)
+            && (net.hmnOop != 0u || (haveCpu && !wantStandby && net.cpuOop != 0u)))
+        {
+            if (timerPtr != NULL)
+            {
+                *timerPtr = 1u;
+            }
+            setCpuCmd(net, 0u, 0u, 0.0f, 0.0f);
+            syncDebugBlock(net, hm);
+            return;
+        }
 
         const game::Tracked* hmnTr = findTrackedByFighter(hmnRef.fighter);
         const game::Tracked* cpuTr = (haveCpu && !wantStandby) ? findTrackedByFighter(cpuRef.fighter) : NULL;
@@ -4896,7 +5129,7 @@ namespace extra {
         }
         if (net.drillId == kCharDrillIcHandoff && net.cpuIcMashMode != kIcMashOff)
         {
-            if (v.status >= game::kStatusCapturePulled && v.status <= game::kStatusCaptureThrown)
+            if (v.status >= game::kStatusCapturePulled && v.status < game::kStatusCaptureThrown)
             {
                 memset(&out, 0, sizeof(out));
                 u32 f = game::frameCounter();

@@ -544,6 +544,15 @@ namespace extra {
             ganonCommitOutcome(st, kGanonOutKo, 0u, 0u, act);
             return true;
         }
+        if (st.reflected == 0u && charDrillIsDeadOrOut(in.cpuStatus, in.cpuOutOfPlay))
+        {
+            if (cfg.autoReset != 0u)
+            {
+                st.phase = kRepReset;
+                st.phaseTimer = static_cast<u8>(kCharResetBeatFrames);
+            }
+            return false;
+        }
 
         ganonStepCpuScript(st, in, act.cpuCmd);
 
