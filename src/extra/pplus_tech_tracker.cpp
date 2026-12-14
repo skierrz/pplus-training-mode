@@ -190,8 +190,15 @@ namespace extra {
                 continue;
             }
 
-            // General Lab + Curated Z-Catch OSD ("Z-Catch\n%df") inside existing Glide Toss / Items slot.
+            if (ss.identityChanged || ss.outOfPlay != 0)
             {
+                net->pivotGrab[i].reset();
+                net->prevHadItem[i] = 0u;
+                net->itemReleaseFrame[i] = game::kNoFrame;
+            }
+            else
+            {
+                // General Lab + Curated Z-Catch OSD ("Z-Catch\n%df") inside existing Glide Toss / Items slot.
                 u8 hasItem = 0u;
                 if (ss.modules != NULL && game::isRam(ss.modules->m_itemManageModule))
                 {
@@ -215,33 +222,34 @@ namespace extra {
                     }
                 }
                 net->prevHadItem[i] = hasItem;
-            }
 
-            // Pivot Grab precision inside existing JC / Pivot Grab OSD slot (0 new rows).
-            if (postJcPivotOsd)
-            {
-                PivotGrabInput pgi;
-                memset(&pgi, 0, sizeof(pgi));
-                pgi.frame = f;
-                pgi.status = t->cur.status;
-                pgi.outOfPlay = ss.outOfPlay;
-                pgi.lr = ss.lrSign;
-                u8 evN = t->eventCount < kSogMaxEvents ? static_cast<u8>(t->eventCount) : static_cast<u8>(kSogMaxEvents);
-                pgi.eventCount = evN;
-                for (u8 k = 0; k < evN; k++)
+                // Pivot Grab precision inside existing JC / Pivot Grab OSD slot (0 new rows).
+                if (postJcPivotOsd)
                 {
-                    pgi.events[k].status = t->events[k].status;
-                    pgi.events[k].prev = t->events[k].prev;
-                }
-                if (net->pivotGrab[i].step(pgi))
-                {
-                    const PivotGrabResult& pg = net->pivotGrab[i].last;
-                    // JC Grab is already posted by main/lab_osd.cpp; post Pivot Grab and Dash Grab miss here.
-                    if (pg.outcome != kPgEvalJcGrab
-                        && !(missesOnly && pg.grade == kSogGradeEmerald))
+                    PivotGrabInput pgi;
+                    memset(&pgi, 0, sizeof(pgi));
+                    pgi.frame = f;
+                    pgi.status = t->cur.status;
+                    pgi.outOfPlay = ss.outOfPlay;
+                    pgi.lr = ss.lrSign;
+                    pgi.stickX = ss.hasBody ? ss.body.stickX : 0.0f;
+                    u8 evN = t->eventCount < kSogMaxEvents ? static_cast<u8>(t->eventCount) : static_cast<u8>(kSogMaxEvents);
+                    pgi.eventCount = evN;
+                    for (u8 k = 0; k < evN; k++)
                     {
-                        osd::post(t->playerNo, osd::kIdJumpCancel, gradeToOsdColor(pg.grade), "%s\n%s",
-                                  pg.title, pg.detail);
+                        pgi.events[k].status = t->events[k].status;
+                        pgi.events[k].prev = t->events[k].prev;
+                    }
+                    if (net->pivotGrab[i].step(pgi))
+                    {
+                        const PivotGrabResult& pg = net->pivotGrab[i].last;
+                        // JC Grab is already posted by main/lab_osd.cpp; post Pivot Grab and Dash Grab miss here.
+                        if (pg.outcome != kPgEvalJcGrab
+                            && !(missesOnly && pg.grade == kSogGradeEmerald))
+                        {
+                            osd::post(t->playerNo, osd::kIdJumpCancel, gradeToOsdColor(pg.grade), "%s\n%s",
+                                      pg.title, pg.detail);
+                        }
                     }
                 }
             }

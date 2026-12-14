@@ -560,4 +560,47 @@ TEST(wolf_flash, overlays_row_absorbs_wolf_guide_and_covers_all_45_fighters)
     CHECK_EQ(static_cast<u8>(extra::kFtoReachBox), fr.reach.kind);
     CHECK(nearF(fr.reach.r1, -10.0f) && nearF(fr.reach.r2, 50.0f));
     CHECK(nearF(fr.reach.angStartDeg, -15.0f) && nearF(fr.reach.angSpanDeg, 50.0f));
+
+    // Jigglypuff Rest contact ring latches Green on hit across active frames 2-4.
+    extra::fighterTechOverlayResetSlot(slot);
+    memset(&in, 0, sizeof(in));
+    in.valid = true;
+    in.overlayOn = true;
+    in.ftKind = extra::kFtEvalJigglypuff;
+    in.status = game::kStatusSpecialLw;
+    in.animFrame = 1.0f;
+    in.hitDealt = true;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK(fr.ring.active);
+    CHECK_EQ(static_cast<u8>(extra::kFtoColGood), fr.ring.colKind);
+    in.hitDealt = false;
+    for (int f = 2; f <= 4; f++)
+    {
+        in.animFrame = static_cast<float>(f);
+        extra::stepFighterTechOverlay(slot, in, fr);
+        CHECK(fr.ring.active);
+        CHECK_EQ(static_cast<u8>(extra::kFtoColGood), fr.ring.colKind);
+    }
+
+    // Symmetric teleport platform selection chooses by destination (destX, destY), not Y alone.
+    extra::fighterTechOverlayResetSlot(slot);
+    memset(&in, 0, sizeof(in));
+    in.valid = true;
+    in.overlayOn = true;
+    in.ftKind = extra::kFtEvalMewtwo;
+    in.status = game::kStatusSpecialHi;
+    in.x = 0.0f;
+    in.y = 0.0f;
+    in.lrSign = 1.0f;
+    in.stickX = 0.9f;
+    in.stickY = 0.4f;
+    extra::stepFighterTechOverlay(slot, in, fr);
+    CHECK(fr.ray.active);
+    CHECK_EQ(2u, static_cast<unsigned>(fr.ray.hasLip));
+    fr.ray.hasLip = 0u;
+    float bestD2 = 1.0e12f;
+    extra::ftoConsiderRayLip(fr.ray, -57.6f, -20.0f, 27.2f, bestD2);
+    extra::ftoConsiderRayLip(fr.ray, 20.0f, 57.6f, 27.2f, bestD2);
+    CHECK_EQ(1u, static_cast<unsigned>(fr.ray.hasLip));
+    CHECK(nearF(fr.ray.lipX0, 20.0f) && nearF(fr.ray.lipX1, 57.6f));
 }

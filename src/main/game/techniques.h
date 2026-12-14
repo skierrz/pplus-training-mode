@@ -109,6 +109,8 @@ namespace game {
             return t.flag == kPowershieldDone;
         case kTechBoostGrab:
             return t.flag == kDacusSuccess || t.flag == kDacusGatling;
+        case kTechSdi:
+            return t.a > 0;
         default:
             return false;
         }

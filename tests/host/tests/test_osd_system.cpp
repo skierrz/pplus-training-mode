@@ -20,6 +20,7 @@
 #include "main/ui/lab_menu.h"
 #include "main/ui/menu.h"
 #include "main/ui/menu_theme_core.h"
+#include "main/ui/osd.h"
 #include "main/ui/osd_place.h"
 #include "main/ui/osd_theme_core.h"
 #include "main/ui/pages/pages.h"
@@ -1118,10 +1119,12 @@ TEST(drill_osds, misses_only_filter_classifies_clean_successes_and_persists_bit1
     t.frame = 0;
     CHECK(!game::techniqueIsCleanSuccess(t));
 
-    // Informational OSDs (Combo, SDI, Lockout, Grab Breakout) are never suppressed.
-    t.kind = game::kTechCombo; t.frame = 1; t.flag = 1;
+    // SDI with >= 1 shift is a clean success; 0 shifts stays shown under Misses Only.
+    t.kind = game::kTechSdi; t.frame = 1; t.a = 0; t.b = 3;
     CHECK(!game::techniqueIsCleanSuccess(t));
-    t.kind = game::kTechSdi; t.frame = 1;
+    t.a = 1;
+    CHECK(game::techniqueIsCleanSuccess(t));
+    t.kind = game::kTechCombo; t.frame = 1; t.flag = 1;
     CHECK(!game::techniqueIsCleanSuccess(t));
     t.kind = game::kTechTechLockout; t.frame = 1;
     CHECK(!game::techniqueIsCleanSuccess(t));
@@ -1367,5 +1370,24 @@ TEST(osd_custom_slots, save_recall_step_and_legacy_migration)
 
     storage::detach();
     host::card::reset();
+}
+
+TEST(drill_osds, rolling_mode_coalesces_galint_hang_and_shield_adv_actual)
+{
+    // Same ledgedash Hang -> GALINT coalesces in Rolling mode; next ledgedash Hang does not overwrite GALINT.
+    CHECK(osd::rollingShouldCoalesce(osd::kIdGalint, 18, "Hang 2f", "Ledgedash\nGALINT +10f"));
+    CHECK(!osd::rollingShouldCoalesce(osd::kIdGalint, 18, "GALINT +10f", "Ledgedash\nHang 4f"));
+    CHECK(!osd::rollingShouldCoalesce(osd::kIdGalint, 120, "Hang 2f", "Ledgedash\nGALINT +10f"));
+
+    // Shield Adv "Actual:" correction replaces prior prediction; new prediction pushes fresh Rolling card.
+    CHECK(osd::rollingShouldCoalesce(osd::kIdFrameAdvantage, 24, "-3f", "Shield Adv.\nActual: -2f"));
+    CHECK(!osd::rollingShouldCoalesce(osd::kIdFrameAdvantage, 24, "-3f", "Shield Adv.\n+1f"));
+    CHECK(!osd::rollingShouldCoalesce(osd::kIdFrameAdvantage, 200, "-3f", "Shield Adv.\nActual: -2f"));
+
+    // Existing Combo and <= 20f SDI coalescing preserved; other techs always roll.
+    CHECK(osd::rollingShouldCoalesce(osd::kIdCombo, 100, "3 Hits", "Combo\n4 Hits"));
+    CHECK(osd::rollingShouldCoalesce(osd::kIdSdi, 12, "1/2 Shifts", "SDI\n2/3 Shifts"));
+    CHECK(!osd::rollingShouldCoalesce(osd::kIdSdi, 25, "1/2 Shifts", "SDI\n1/2 Shifts"));
+    CHECK(!osd::rollingShouldCoalesce(osd::kIdLCancel, 5, "Missed", "L-Cancel\nFrame 3/7"));
 }
 } // namespace drill_osds_unit

@@ -306,6 +306,7 @@ namespace main {
     bool extraAlterRow();
     void extraAlterEdited();
     bool extraLoaded();
+    bool extraHasLedgeHud();
     bool extraHasSettingsModal();
     // The Character RNG / Fighter Mechanics page. Without the extra module
     // nothing is forced and its rows are grey, as are a character's rows while

@@ -395,6 +395,7 @@ namespace extra {
         s16 status;
         u8 outOfPlay;
         float lr;
+        float stickX;
         u8 eventCount;
         SogStatusEv events[kSogMaxEvents];
     };
@@ -411,6 +412,9 @@ namespace extra {
         char detail[kSogTextLen];
     };
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     TM_SOG_FN void sogEmitPivotGrab(PivotGrabResult& last, u8 outcome, u8 pf, bool reversed, bool usedTurn, s32 frame)
     {
         memset(&last, 0, sizeof(last));
@@ -447,11 +451,32 @@ namespace extra {
         }
     }
 
+    TM_SOG_FN u8 sogFrameDelta1(s32 now, s32 start)
+    {
+        return math::clampU8(math::maxi(1, static_cast<int>((now - start) + 1)));
+    }
+
+    TM_SOG_FN bool sogTryEmitPivot(PivotGrabResult& last, u8 pf, bool reversed, bool usedTurn, s32 frame)
+    {
+        if (pf > kPgTurnGrabWindow)
+        {
+            return false;
+        }
+        const u8 oc = (pf <= kPgPivotPerfectMax) ? static_cast<u8>(kPgEvalPivotPerfect)
+                                                 : static_cast<u8>(kPgEvalPivotGood);
+        sogEmitPivotGrab(last, oc, pf, reversed, usedTurn, frame);
+        return true;
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
     struct PivotGrabEval {
         u8 dashActive;
         u8 turnActive;
         u8 inCatchDash;
         u8 catchDashReported;
+        u8 pivotAttempted;
         u8 inJumpSquatFromDash;
         s16 prevStatus;
         s32 lastDashFrame;
@@ -493,6 +518,7 @@ namespace extra {
                 turnActive = 0;
                 inCatchDash = 0;
                 catchDashReported = 0;
+                pivotAttempted = 0;
                 inJumpSquatFromDash = 0;
                 prevStatus = in.status;
                 return false;
@@ -546,19 +572,17 @@ namespace extra {
                 bool reversed = (curLr * preTurnLr < 0.0f) || (in.status == game::kStatusCatchTurn);
                 if (inCatchDash != 0)
                 {
-                    pf = math::clampU8(math::maxi(1, static_cast<int>((in.frame - catchDashStartFrame) + 1)));
+                    pf = sogFrameDelta1(in.frame, catchDashStartFrame);
                     reversed = true;
                 }
                 else if (turnActive != 0)
                 {
-                    pf = math::clampU8(math::maxi(1, static_cast<int>((in.frame - turnStartFrame) + 1)));
+                    pf = sogFrameDelta1(in.frame, turnStartFrame);
                 }
-                const u8 oc = (pf <= kPgPivotPerfectMax) ? static_cast<u8>(kPgEvalPivotPerfect)
-                                                         : static_cast<u8>(kPgEvalPivotGood);
-                emit(oc, pf, reversed, true, in.frame);
-                emitted = true;
+                emitted = sogTryEmitPivot(last, pf, reversed, true, in.frame);
                 inCatchDash = 0;
                 catchDashReported = 0;
+                pivotAttempted = 0;
                 turnActive = 0;
                 dashActive = 0;
                 inJumpSquatFromDash = 0;
@@ -567,16 +591,12 @@ namespace extra {
             {
                 if (turnActive != 0 && (curLr * preTurnLr < 0.0f))
                 {
-                    const u8 pf = math::clampU8(math::maxi(1, static_cast<int>((in.frame - turnStartFrame) + 1)));
-                    const u8 oc = (pf <= kPgPivotPerfectMax) ? static_cast<u8>(kPgEvalPivotPerfect)
-                                                             : static_cast<u8>(kPgEvalPivotGood);
-                    emit(oc, pf, true, false, in.frame);
-                    emitted = true;
+                    emitted = sogTryEmitPivot(last, sogFrameDelta1(in.frame, turnStartFrame), true, false, in.frame);
                 }
                 else if (inJumpSquatFromDash != 0 || prevStatus == game::kStatusJumpSquat)
                 {
                     const u8 pf = (jumpSquatStartFrame != kSogNoFrame)
-                                      ? math::clampU8(math::maxi(1, static_cast<int>((in.frame - jumpSquatStartFrame) + 1)))
+                                      ? sogFrameDelta1(in.frame, jumpSquatStartFrame)
                                       : static_cast<u8>(1);
                     emit(kPgEvalJcGrab, pf, false, false, in.frame);
                     emitted = true;
@@ -587,18 +607,26 @@ namespace extra {
             }
             else if ((in.status == game::kStatusCatchDash && prevStatus != game::kStatusCatchDash) || evCatchDash)
             {
-                inCatchDash = 1;
+                const bool fromBoostGrab = (prevStatus == game::kStatusAttackDash)
+                                           || sogEventMatches(in.events, in.eventCount, -1, game::kStatusAttackDash);
+                inCatchDash = fromBoostGrab ? 0u : 1u;
                 catchDashReported = 0;
                 catchDashStartFrame = in.frame;
-                preTurnLr = dashLr;
+                preTurnLr = (dashActive != 0 || turnActive != 0) ? dashLr : curLr;
+                pivotAttempted = (!fromBoostGrab && (turnActive != 0 || (in.stickX * preTurnLr <= -0.5f))) ? 1u : 0u;
                 turnActive = 0;
                 dashActive = 0;
                 inJumpSquatFromDash = 0;
             }
             else if (inCatchDash != 0)
             {
+                if (in.status == game::kStatusCatchDash && (in.stickX * preTurnLr <= -0.5f))
+                {
+                    pivotAttempted = 1u;
+                }
                 const s32 cdFrames = (in.frame - catchDashStartFrame) + 1;
-                if (catchDashReported == 0 && (in.status != game::kStatusCatchDash || cdFrames > kPgTurnGrabWindow))
+                if (catchDashReported == 0 && pivotAttempted != 0
+                    && (in.status != game::kStatusCatchDash || cdFrames > kPgTurnGrabWindow))
                 {
                     emit(kPgEvalDashGrab, 0, false, false, in.frame);
                     catchDashReported = 1;
@@ -608,6 +636,7 @@ namespace extra {
                 {
                     inCatchDash = 0;
                     catchDashReported = 0;
+                    pivotAttempted = 0;
                 }
             }
             else

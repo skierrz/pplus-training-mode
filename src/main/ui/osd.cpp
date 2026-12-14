@@ -332,12 +332,13 @@ namespace osd {
             {
                 // Pinned (default): every active tech refreshes in its exact slot
                 // (zero musical-chairs swapping; bottom bar snaps back to 100%).
-                // Rolling: push fresh FIFO cards per rep, coalescing live kIdCombo
-                // and same-hitlag multi-hit kIdSdi (<= 20f).
+                // Rolling: push fresh FIFO cards per rep, coalescing live kIdCombo,
+                // same-hitlag multi-hit kIdSdi, same-ledgedash Hang -> GALINT,
+                // and Shield Adv "Actual:" corrections.
                 bool coalesce = !rolling
                                     ? (m.id == id)
                                     : (m.id == id
-                                       && (id == kIdCombo || (id == kIdSdi && now - m.born <= kSdiCoalesceFrames)));
+                                       && rollingShouldCoalesce(id, now - m.born, m.lines > 1 ? m.text[1] : NULL, buf));
                 if (coalesce && (inPlace == NULL || m.born > inPlace->born || (m.born == inPlace->born && m.seq > inPlace->seq)))
                 {
                     inPlace = &m;

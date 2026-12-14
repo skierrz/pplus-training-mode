@@ -605,16 +605,71 @@ TEST(fighter_tech_eval, djc_yoshi_parry_egg_cancel_and_psi_magnet_pkt2)
     CHECK_STR("PSI Magnet", mag.title);
     CHECK_STR("f5 B-Rev", mag.detail);
 
+    // PKT2 waits past Frame 1 for actual post-launch vx/vy (no false Red Wrong Way on f1).
     fighterTechEvalStep(st, makeFtIn(10, kFtEvalNess, kFteStPsiPktHold, 0, 1));
-    FighterTechEvalInput pkt = makeFtIn(11, kFtEvalNess, kFteStPsiPktRocket, 0, 1);
-    pkt.x = -50.0f; pkt.y = -20.0f;
-    pkt.hasLedge = 1; pkt.ledgeX = 0.0f; pkt.ledgeY = 0.0f;
+    FighterTechEvalInput pktF1 = makeFtIn(11, kFtEvalNess, kFteStPsiPktRocket, 0, 1);
+    pktF1.x = -50.0f; pktF1.y = -20.0f;
+    pktF1.hasLedge = 1; pktF1.ledgeX = 0.0f; pktF1.ledgeY = 0.0f;
+    pktF1.vx = 0.0f; pktF1.vy = 0.0f;
+    CHECK(!fighterTechEvalStep(st, pktF1).fired);
+
+    // Frame 2 with settled post-launch velocity -> Emerald Sweetspot (Ness reach 92u).
+    FighterTechEvalInput pkt = pktF1;
+    pkt.frame = 12;
     pkt.vx = 5.0f; pkt.vy = 1.3f;
     FighterTechEvent pktEv = fighterTechEvalStep(st, pkt);
     CHECK(pktEv.fired);
     CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(pktEv.grade));
     CHECK_STR("PKT2", pktEv.title);
     CHECK_STR("Sweetspot", pktEv.detail);
+
+    // Ness reaches 88u (<= 92u), while Lucas at 80u (> 72u) grades Short; dimensional angle test.
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(20, kFtEvalNess, kFteStPsiPktRocket, 0, 1));
+    FighterTechEvalInput nessFar = makeFtIn(21, kFtEvalNess, kFteStPsiPktRocket, 0, 1);
+    nessFar.x = -88.0f; nessFar.y = -7.0f;
+    nessFar.hasLedge = 1; nessFar.ledgeX = 0.0f; nessFar.ledgeY = 0.0f;
+    nessFar.vx = 4.5f; nessFar.vy = 0.0f;
+    FighterTechEvent nessFarEv = fighterTechEvalStep(st, nessFar);
+    CHECK(nessFarEv.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(nessFarEv.grade));
+    CHECK_STR("Sweetspot", nessFarEv.detail);
+
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(30, kFtEvalLucas, kFteStPsiPktRocket, 0, 1));
+    FighterTechEvalInput lucasFar = makeFtIn(31, kFtEvalLucas, kFteStPsiPktRocket, 0, 1);
+    lucasFar.x = -88.0f; lucasFar.y = -7.0f; // 88u > 72u + 14u -> Short
+    lucasFar.hasLedge = 1; lucasFar.ledgeX = 0.0f; lucasFar.ledgeY = 0.0f;
+    lucasFar.vx = 4.5f; lucasFar.vy = 0.0f;
+    FighterTechEvent lucasFarEv = fighterTechEvalStep(st, lucasFar);
+    CHECK(lucasFarEv.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeRed), static_cast<int>(lucasFarEv.grade));
+    CHECK_STR("Short", lucasFarEv.detail);
+
+    // Dimensional high-angle vs off-angle check (slope comparison, not vy > ly).
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(40, kFtEvalNess, kFteStPsiPktRocket, 0, 1));
+    FighterTechEvalInput hiAng = makeFtIn(41, kFtEvalNess, kFteStPsiPktRocket, 0, 1);
+    hiAng.x = -50.0f; hiAng.y = -27.0f; // lx=50, ly=20 (slope 0.4)
+    hiAng.hasLedge = 1; hiAng.ledgeX = 0.0f; hiAng.ledgeY = 0.0f;
+    hiAng.vx = 1.5f; hiAng.vy = 4.0f; // slope 2.67 > 0.4 (even though vy=4 < ly=20!)
+    FighterTechEvent hiEv = fighterTechEvalStep(st, hiAng);
+    CHECK(hiEv.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeGold), static_cast<int>(hiEv.grade));
+    CHECK_STR("High Angle", hiEv.detail);
+
+    // Yoshi Egg Ledge-Cancel latches RA-Bit[17] (workBit2) during 0x114 before exit clears it.
+    fighterTechEvalReset(st);
+    FighterTechEvalInput yEgg = makeFtIn(50, kFtEvalYoshi, kStatusSpecialHi);
+    fighterTechEvalStep(st, yEgg);
+    yEgg.frame = 67; yEgg.workBit2 = 1;
+    fighterTechEvalStep(st, yEgg);
+    FighterTechEvalInput yFall = makeFtIn(68, kFtEvalYoshi, kStatusFall, 0, 1);
+    yFall.workBit2 = 0; // cleared by Brawl on exit
+    FighterTechEvent yEv = fighterTechEvalStep(st, yFall);
+    CHECK(yEv.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(yEv.grade));
+    CHECK_STR("Egg Ledge-Cancel", yEv.title);
 }
 
 TEST(fighter_tech_eval, squirtle_and_samus_archetypes)
@@ -698,15 +753,29 @@ TEST(fighter_tech_eval, tether_solarbeam_agt_asc_ike_sonic_glide_zs_ics_classic)
     CHECK_STR("Solarbeam", sbEv.title);
     CHECK_STR("Sweetspot", sbEv.detail);
 
-    // Diddy Banana AGT f1 + chain x2, Link Bomb AGT, R.O.B. Gyro AGT
+    // Diddy Banana AGT: 1-indexed matching kTechItemThrow (same-frame = f1 Perfect, +1f = f2 Good).
+    fighterTechEvalReset(st);
+    FighterTechEvalInput agt1 = makeFtIn(1, kFtEvalDiddy, kStatusItemThrow, 0, 1);
+    agt1.workInt = 2;
+    agt1.eventCount = 2;
+    agt1.events[0].status = kStatusEscapeAir; agt1.events[0].prev = kStatusFall;
+    agt1.events[1].status = kStatusItemThrow; agt1.events[1].prev = kStatusEscapeAir;
+    FighterTechEvent agtEv1 = fighterTechEvalStep(st, agt1);
+    CHECK(agtEv1.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(agtEv1.grade));
+    CHECK_STR("Banana AGT x2", agtEv1.title);
+    CHECK_STR("f1 Perfect", agtEv1.detail);
+    checkNoCountOrUniversal(agtEv1);
+
     fighterTechEvalReset(st);
     fighterTechEvalStep(st, makeFtIn(1, kFtEvalDiddy, kStatusEscapeAir, 0, 1));
     FighterTechEvalInput agt = makeFtIn(2, kFtEvalDiddy, kStatusItemThrow, 0, 1);
     agt.workInt = 2;
     FighterTechEvent agtEv = fighterTechEvalStep(st, agt);
     CHECK(agtEv.fired);
-    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(agtEv.grade));
+    CHECK_EQ(static_cast<int>(kFtTechGradeGold), static_cast<int>(agtEv.grade));
     CHECK_STR("Banana AGT x2", agtEv.title);
+    CHECK_STR("f2 Good", agtEv.detail);
     checkNoCountOrUniversal(agtEv);
 
     // Lucario ASC f1 Perfect
@@ -818,17 +887,58 @@ TEST(fighter_tech_eval, tether_solarbeam_agt_asc_ike_sonic_glide_zs_ics_classic)
     CHECK(fkEv.fired);
     CHECK_STR("Sweet Knee", fkEv.title);
 
-    fighterTechEvalStep(st, makeFtIn(10, kFtEvalFalcon, kStatusSpecialS, 0, 1));
+    // Grounded Raptor Boost / Falcon Kick -> Fall fires Edge Cancel; normal midair finish does NOT.
+    fighterTechEvalStep(st, makeFtIn(10, kFtEvalFalcon, kStatusSpecialS, 0, 0));
     FighterTechEvent rbEc = fighterTechEvalStep(st, makeFtIn(14, kFtEvalFalcon, kStatusFall, 0, 1));
     CHECK(rbEc.fired);
     CHECK_STR("Raptor Boost", rbEc.title);
     CHECK_STR("Edge Cancel", rbEc.detail);
 
-    fighterTechEvalStep(st, makeFtIn(20, kFtEvalFalcon, kStatusSpecialLw, 0, 1));
+    fighterTechEvalStep(st, makeFtIn(16, kFtEvalFalcon, kStatusSpecialS, 0, 1));
+    CHECK(!fighterTechEvalStep(st, makeFtIn(18, kFtEvalFalcon, kStatusFall, 0, 1)).fired);
+
+    fighterTechEvalStep(st, makeFtIn(20, kFtEvalFalcon, kStatusSpecialLw, 0, 0));
     FighterTechEvent fkEc = fighterTechEvalStep(st, makeFtIn(24, kFtEvalFalcon, kStatusFall, 0, 1));
     CHECK(fkEc.fired);
     CHECK_STR("Falcon Kick", fkEc.title);
     CHECK_STR("Edge Cancel", fkEc.detail);
+
+    fighterTechEvalStep(st, makeFtIn(26, kFtEvalFalcon, kStatusSpecialLw, 0, 1));
+    CHECK(!fighterTechEvalStep(st, makeFtIn(28, kFtEvalFalcon, kStatusFall, 0, 1)).fired);
+
+    // Midair Peach Turnip, Ganon Wizard's Foot, Sonic Spin Dash, and Puff Sing must NOT false-fire Edge Cancel.
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalPeach, kStatusSpecialLw, 0, 1));
+    CHECK(!fighterTechEvalStep(st, makeFtIn(5, kFtEvalPeach, kStatusFall, 0, 1)).fired);
+    fighterTechEvalStep(st, makeFtIn(10, kFtEvalPeach, kStatusSpecialLw, 0, 0));
+    CHECK(fighterTechEvalStep(st, makeFtIn(12, kFtEvalPeach, kStatusFall, 0, 1)).fired);
+
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalGanondorf, kStatusSpecialLw, 0, 1));
+    CHECK(!fighterTechEvalStep(st, makeFtIn(10, kFtEvalGanondorf, kStatusFall, 0, 1)).fired);
+    fighterTechEvalStep(st, makeFtIn(20, kFtEvalGanondorf, kStatusSpecialLw, 0, 0));
+    CHECK(fighterTechEvalStep(st, makeFtIn(22, kFtEvalGanondorf, kStatusFall, 0, 1)).fired);
+
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalSonic, kFteStSonicSpinDashAir, 0, 1));
+    CHECK(!fighterTechEvalStep(st, makeFtIn(10, kFtEvalSonic, kStatusFall, 0, 1)).fired);
+    fighterTechEvalStep(st, makeFtIn(20, kFtEvalSonic, kFteStSonicSpinRoll, 0, 0));
+    CHECK(fighterTechEvalStep(st, makeFtIn(22, kFtEvalSonic, kStatusFall, 0, 1)).fired);
+
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalJigglypuff, kStatusSpecialHi, 0, 1));
+    CHECK(!fighterTechEvalStep(st, makeFtIn(10, kFtEvalJigglypuff, kStatusFall, 0, 1)).fired);
+    fighterTechEvalStep(st, makeFtIn(20, kFtEvalJigglypuff, kStatusSpecialHi, 0, 0));
+    CHECK(fighterTechEvalStep(st, makeFtIn(22, kFtEvalJigglypuff, kStatusFall, 0, 1)).fired);
+
+    // Zelda Farore Cancel (0x11A cancel sub -> Fall) must NOT double-fire Edge Cancel.
+    fighterTechEvalReset(st);
+    FighterTechEvent zFc = fighterTechEvalStep(st, makeFtIn(1, kFtEvalZelda, kFteStZeldaFaroreEnd, kFteStZeldaSubFaroreHi, 1));
+    CHECK(zFc.fired);
+    CHECK_STR("Farore Cancel", zFc.title);
+    CHECK(!fighterTechEvalStep(st, makeFtIn(3, kFtEvalZelda, kStatusFall, 0, 1)).fired);
+
+    fighterTechEvalReset(st);
 
     FighterTechEvalInput pr = makeFtIn(3, kFtEvalJigglypuff, kStatusSpecialLw);
     pr.hitDealt = 1;
@@ -1216,21 +1326,53 @@ TEST(slideoff_grab_eval, pivot_grab_f1_4_precision_jc_grab_and_dash_grab)
     CHECK_EQ(static_cast<int>(kSogGradeEmerald), static_cast<int>(pg.last.grade));
     CHECK_STR("JC Grab", pg.last.title);
 
-    // Case 4: CatchDash held past 4f IC-Basic[23082] window -> Regular Dash Grab (Red)
+    // Case 4: Normal Dash Grab (no turnaround stick input) held past 4f stays silent!
     pg.reset();
     memset(&in, 0, sizeof(in));
-    in.frame = 30; in.status = kStatusDash; in.lr = 1.0f;
+    in.frame = 30; in.status = kStatusDash; in.lr = 1.0f; in.stickX = 1.0f;
     pg.step(in);
-    for (s32 f = 31; f <= 34; f++)
+    for (s32 f = 31; f <= 36; f++)
     {
-        in.frame = f; in.status = kStatusCatchDash;
+        in.frame = f; in.status = kStatusCatchDash; in.stickX = 0.0f;
         CHECK(!pg.step(in));
     }
-    in.frame = 35; in.status = kStatusCatchDash; // 5th frame > 4f window
+
+    // Case 5: Boost Grab (AttackDash -> CatchDash) held past 4f stays silent!
+    pg.reset();
+    memset(&in, 0, sizeof(in));
+    in.frame = 40; in.status = kStatusAttackDash; in.lr = 1.0f;
+    pg.step(in);
+    for (s32 f = 41; f <= 46; f++)
+    {
+        in.frame = f; in.status = kStatusCatchDash; in.stickX = -0.8f;
+        CHECK(!pg.step(in));
+    }
+
+    // Case 6: Attempted pivot (opposite stick input during CatchDash) past 4f -> Red Missed Pivot.
+    pg.reset();
+    memset(&in, 0, sizeof(in));
+    in.frame = 50; in.status = kStatusDash; in.lr = 1.0f; in.stickX = 1.0f;
+    pg.step(in);
+    for (s32 f = 51; f <= 54; f++)
+    {
+        in.frame = f; in.status = kStatusCatchDash; in.stickX = 0.0f;
+        CHECK(!pg.step(in));
+    }
+    in.frame = 55; in.status = kStatusCatchDash; in.stickX = -0.8f; // 5th frame late turnaround input
     CHECK(pg.step(in));
     CHECK_EQ(static_cast<int>(kPgEvalDashGrab), static_cast<int>(pg.last.outcome));
     CHECK_EQ(static_cast<int>(kSogGradeRed), static_cast<int>(pg.last.grade));
     CHECK_STR("Dash Grab", pg.last.title);
+
+    // Case 7: Late turnaround grab (> 4f after TurnRun start) never emits "f8/4 Good".
+    pg.reset();
+    memset(&in, 0, sizeof(in));
+    in.frame = 60; in.status = kStatusRun; in.lr = 1.0f;
+    pg.step(in);
+    in.frame = 61; in.status = kStatusTurnRun; in.lr = -1.0f;
+    pg.step(in);
+    in.frame = 68; in.status = kStatusCatch; in.lr = -1.0f;
+    CHECK(!pg.step(in));
 }
 
 } // namespace

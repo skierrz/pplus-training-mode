@@ -88,7 +88,6 @@ namespace ui {
                 {
                     return st;
                 }
-                break;
             }
         }
         return NULL;

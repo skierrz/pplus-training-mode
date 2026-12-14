@@ -313,6 +313,17 @@ namespace extra {
         fteEmit(ev, grade, fteStr(titleIdx), fteStr(detailIdx));
     }
 
+    TM_FTE_FN void fteEmitGreen(FighterTechEvent& ev, u8 titleIdx, u8 detailIdx)
+    {
+        fteEmitI(ev, kFtTechGradeEmerald, titleIdx, detailIdx);
+    }
+
+    TM_FTE_FN int fteFrames(s32 now, s32 start)
+    {
+        int d = static_cast<int>(now - start);
+        return d > 1 ? d : 1;
+    }
+
     TM_FTE_FN void fteEmitFrame(FighterTechEvent& ev, u8 grade, const char* title, int f, const char* suffix)
     {
         ev.fired = true;
@@ -354,6 +365,25 @@ namespace extra {
         const u8 n = in.eventCount < kFtTechMaxEvents ? in.eventCount : static_cast<u8>(kFtTechMaxEvents);
         for (u8 i = 0; i < n; i++) { if (in.events[i].status == status) return true; }
         return false;
+    }
+
+    TM_FTE_FN bool fteIsEdgeCancelFall(const FighterTechEvalInput& in)
+    {
+        return in.airborne != 0 && (in.status == game::kStatusFall || fteHasEv(in, game::kStatusFall));
+    }
+
+    TM_FTE_FN void fteFinishEdgeCancel(FighterTechEvent& ev, const FighterTechEvalInput& in, u8& slot, u8 titleIdx)
+    {
+        if (fteIsEdgeCancelFall(in))
+        {
+            fteEmitGreen(ev, titleIdx, kFsEdgeCancel);
+        }
+        slot = 0;
+    }
+
+    TM_FTE_FN bool fteIsItemThrowNow(const FighterTechEvalInput& in)
+    {
+        return in.status == game::kStatusItemThrow || fteHasEv(in, game::kStatusItemThrow);
     }
 
     // Per-move unstaled/stale-tolerant sweetspot damage midpoint for Marth & Roy true
@@ -466,22 +496,20 @@ namespace extra {
         const bool isGanon = (in.ftKind == kFtEvalGanondorf);
 
         if (isPeach) {
-            // Turnip Pull Edge-Cancel (0x115 -> 0x0E Fall airborne).
+            // Turnip Pull Edge-Cancel (grounded 0x115 -> 0x0E Fall airborne).
             if (in.status == game::kStatusSpecialLw) {
-                st.subPhase = 4;
+                st.subPhase = (in.airborne == 0) ? 4u : 0u;
             } else if (st.subPhase == 4) {
-                if ((in.status == game::kStatusFall || fteHasEv(in, game::kStatusFall)) && in.airborne != 0) {
-                    fteEmitI(ev, kFtTechGradeEmerald, kFsTurnipPull, kFsEdgeCancel);
-                }
-                st.subPhase = 0;
+                fteFinishEdgeCancel(ev, in, st.subPhase, kFsTurnipPull);
                 if (ev.fired) return;
             }
-            // Turnip AGT (EscapeAir -> ItemThrow airborne).
+            // Turnip AGT (EscapeAir -> ItemThrow airborne; 1-indexed to match kTechItemThrow).
             if (in.status == game::kStatusEscapeAir) {
                 if (st.subPhase != 5) { st.subPhase = 5; st.auxFrame = in.frame; }
-            } else if (st.subPhase == 5) {
-                if (in.status == game::kStatusItemThrow || fteHasEv(in, game::kStatusItemThrow)) {
-                    fteEmitGradedI(ev, kFsTurnipAgt, math::maxi(1, static_cast<int>(in.frame - st.auxFrame)), 1, 3);
+            } else if (st.subPhase == 5 || (fteIsItemThrowNow(in) && fteHasEv(in, game::kStatusEscapeAir))) {
+                if (fteIsItemThrowNow(in)) {
+                    const int af = (st.subPhase == 5) ? math::maxi(1, static_cast<int>(in.frame - st.auxFrame) + 1) : 1;
+                    fteEmitGradedI(ev, kFsTurnipAgt, af, 1, 3);
                 }
                 st.subPhase = 0;
                 if (ev.fired) return;
@@ -506,7 +534,7 @@ namespace extra {
                 }
                 return;
             } else if (st.subPhase == 2) {
-                const int lag = math::maxi(1, static_cast<int>(in.frame - st.auxFrame));
+                const int lag = fteFrames(in.frame, st.auxFrame);
                 const bool isAirTp = ((st.flags & 2u) != 0u);
                 if ((st.flags & 1u) == 0u) {
                     if (isAirTp) {
@@ -528,20 +556,17 @@ namespace extra {
         }
 
         if (isGanon) {
-            // Wizard's Foot Edge-Cancel (0x115 / 0x11E -> 0x0E airborne).
+            // Wizard's Foot Edge-Cancel (grounded 0x115 / 0x11E -> 0x0E airborne).
             if (in.status == game::kStatusSpecialLw || in.status == kFteStGanonWizFootEnd) {
-                st.subPhase = 6;
+                st.subPhase = (in.airborne == 0) ? 6u : 0u;
             } else if (st.subPhase == 6) {
-                if ((in.status == game::kStatusFall || fteHasEv(in, game::kStatusFall)) && in.airborne != 0) {
-                    fteEmitI(ev, kFtTechGradeEmerald, kFsWizardsFoot, kFsEdgeCancel);
-                }
-                st.subPhase = 0;
+                fteFinishEdgeCancel(ev, in, st.subPhase, kFsWizardsFoot);
                 if (ev.fired) return;
             }
             // Flame Choke grab connect.
             if ((in.status == kFteStGanonChokeGrab || in.status == kFteStGanonChokeAir)
                 && st.prevStatus != in.status) {
-                fteEmitI(ev, kFtTechGradeEmerald, kFsFlameChoke, kFsHit);
+                fteEmitGreen(ev, kFsFlameChoke, kFsHit);
                 return;
             }
         }
@@ -587,14 +612,14 @@ namespace extra {
                 if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame; st.flags &= ~2u; }
                 if (in.selfDamageDelta > 0.0f && in.hitstun == 0 && (st.flags & 2u) == 0u) {
                     st.flags |= 2u;
-                    fteEmitI(ev, kFtTechGradeEmerald, kFsDjArmor, kFsTanked);
+                    fteEmitGreen(ev, kFsDjArmor, kFsTanked);
                     return;
                 }
             } else if (st.phase == 1 && (in.status == game::kStatusAttackAir || fteHasEv(in, game::kStatusAttackAir))) {
                 if ((st.flags & 2u) != 0u) {
-                    fteEmitI(ev, kFtTechGradeEmerald, kFsDjArmor, kFsCounter);
+                    fteEmitGreen(ev, kFsDjArmor, kFsCounter);
                 } else {
-                    fteEmitGradedI(ev, kFsDjcAerial, math::maxi(1, static_cast<int>(in.frame - st.startFrame)), 2, 5, kFsInstant);
+                    fteEmitGradedI(ev, kFsDjcAerial, fteFrames(in.frame, st.startFrame), 2, 5, kFsInstant);
                 }
                 st.phase = 0;
                 st.flags &= ~2u;
@@ -605,17 +630,19 @@ namespace extra {
             }
 
             // Egg Ledge-Cancel (0x114 spawns egg at f19; <19f deletes egg -> Red Too Early)
-            // vs Yoshi Bomb Ledge-Cancel (0x11F <=18f Emerald).
+            // vs Yoshi Bomb Ledge-Cancel (0x11F <=18f Emerald). Latch RA-Bit[17] (workBit2)
+            // while inside 0x114 since Brawl clears RA-Bits on status exit.
             if (in.status == game::kStatusSpecialHi || in.status == kFteStYoshiEggLand) {
                 const u8 wantSub = static_cast<u8>(in.status == game::kStatusSpecialHi ? 2 : 4);
-                if (st.subPhase != wantSub) { st.subPhase = wantSub; st.auxFrame = in.frame; }
+                if (st.subPhase != wantSub) { st.subPhase = wantSub; st.auxFrame = in.frame; st.flags &= ~8u; }
+                if (wantSub == 2 && in.workBit2 != 0) { st.flags |= 8u; }
             } else if (st.subPhase == 2 || st.subPhase == 4) {
-                const int cf = math::maxi(1, static_cast<int>(in.frame - st.auxFrame));
+                const int cf = fteFrames(in.frame, st.auxFrame);
                 const bool exitedAir = (in.status == game::kStatusFall || in.status == game::kStatusJumpAerial
                                         || in.status == game::kStatusAttackAir);
                 if (exitedAir && cf <= 34) {
                     if (st.subPhase == 2) {
-                        const bool spawned = (in.workBit2 != 0) || (cf >= 19);
+                        const bool spawned = ((st.flags & 8u) != 0u) || (in.workBit2 != 0) || (cf >= 19);
                         if (spawned) fteEmitFrameI(ev, cf <= 24 ? kFtTechGradeEmerald : kFtTechGradeGold, kFsEggLedgeCancel, cf, kFsCancel);
                         else fteEmitI(ev, kFtTechGradeRed, kFsEggLedgeCancel, kFsTooEarly);
                     } else {
@@ -623,6 +650,7 @@ namespace extra {
                     }
                 }
                 st.subPhase = 0;
+                st.flags &= ~8u;
             }
             return;
         }
@@ -631,7 +659,7 @@ namespace extra {
         if (in.status == game::kStatusJumpAerial) {
             if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame; }
         } else if (st.phase == 1 && (in.status == game::kStatusAttackAir || fteHasEv(in, game::kStatusAttackAir))) {
-            fteEmitGradedI(ev, kFsDjcAerial, math::maxi(1, static_cast<int>(in.frame - st.startFrame)), 2, 5, kFsInstant);
+            fteEmitGradedI(ev, kFsDjcAerial, fteFrames(in.frame, st.startFrame), 2, 5, kFsInstant);
             st.phase = 0;
             return;
         } else if (st.phase == 1) {
@@ -676,7 +704,7 @@ namespace extra {
             }
         } else if (st.subPhase == 3 || st.subPhase == 4) {
             if (fteIsJump(in.status)) {
-                const int cf = math::maxi(1, static_cast<int>(in.frame - st.auxFrame));
+                const int cf = fteFrames(in.frame, st.auxFrame);
                 fteEmitGradedI(ev, kFsPsiMagnet, cf, 2, 4, kFsJc);
             }
             st.subPhase = 0;
@@ -684,39 +712,38 @@ namespace extra {
             if (ev.fired) return;
         }
 
-        // PKT2 Wall-Bonk Refresh (0x11D -> 0x0E -> 0x114).
-        if (in.status == kFteStPsiPktBonk) {
-            st.flags |= 4u;
-        } else if ((st.flags & 4u) != 0u) {
-            if (in.status == game::kStatusSpecialHi) {
+        // PKT2 Launch Angle & Reach: wait past Frame 1 of 0x11C so post-launch vx/vy
+        // are settled (Ness ~92u reach, Lucas ~72u reach).
+        if (in.status == kFteStPsiPktRocket) {
+            if (st.prevStatus != kFteStPsiPktRocket) {
                 st.flags &= ~4u;
-                fteEmitI(ev, kFtTechGradeEmerald, kFsPkt2, kFsWallBonk);
-                return;
-            }
-            if (in.airborne == 0 || (in.status != game::kStatusFall && in.status != game::kStatusFallAerial)) {
-                st.flags &= ~4u;
-            }
-        }
-
-        if (in.status == kFteStPsiPktRocket && st.prevStatus != kFteStPsiPktRocket) {
-            if (in.hasLedge != 0) {
-                const float lx = in.ledgeX - in.x;
-                const float ly = in.ledgeY - (in.y + 7.0f);
+            } else if ((st.flags & 4u) == 0u) {
                 const float vx = (in.hasPkt != 0) ? (in.x - in.pktX) : in.vx;
                 const float vy = (in.hasPkt != 0) ? ((in.y + 7.0f) - in.pktY) : in.vy;
-                const float reach = isLucas ? 82.0f : 78.0f;
-                const float distSq = lx * lx + ly * ly;
-                const float dot = lx * vx + ly * vy;
-                const float cross = math::absf(lx * vy - ly * vx);
                 const float vSq = vx * vx + vy * vy;
-                const bool aligned = (dot > 0.0f) && (vSq > 0.001f) && (cross * cross <= distSq * vSq * 0.0625f);
-                if (aligned && distSq <= reach * reach) fteEmitI(ev, kFtTechGradeEmerald, kFsPkt2, kFsSweetspot);
-                else if (dot > 0.0f && distSq <= (reach + 14.0f) * (reach + 14.0f))
-                    fteEmitI(ev, kFtTechGradeGold, kFsPkt2, vy > ly ? kFsHighAngle : kFsOffAngle);
-                else fteEmitI(ev, kFtTechGradeRed, kFsPkt2, dot <= 0.0f ? kFsWrongWay : kFsShort);
-            } else {
-                fteEmitI(ev, in.vy > 0.0f ? kFtTechGradeEmerald : kFtTechGradeGold, kFsPkt2, in.vy > 0.0f ? kFsSweetAngle : kFsLowAngle);
+                if (vSq > 0.25f || in.animFrame >= 4.0f) {
+                    st.flags |= 4u;
+                    if (in.hasLedge != 0) {
+                        const float lx = in.ledgeX - in.x;
+                        const float ly = in.ledgeY - (in.y + 7.0f);
+                        const float reach = isLucas ? 72.0f : 92.0f;
+                        const float distSq = lx * lx + ly * ly;
+                        const float dot = lx * vx + ly * vy;
+                        const float signedCross = lx * vy - ly * vx;
+                        const bool aligned = (dot > 0.0f) && (vSq > 0.001f)
+                                             && (signedCross * signedCross <= distSq * vSq * 0.0625f);
+                        const bool highAngle = (lx >= 0.0f ? signedCross : -signedCross) > 0.0f;
+                        if (aligned && distSq <= reach * reach) fteEmitGreen(ev, kFsPkt2, kFsSweetspot);
+                        else if (dot > 0.0f && distSq <= (reach + 14.0f) * (reach + 14.0f))
+                            fteEmitI(ev, kFtTechGradeGold, kFsPkt2, highAngle ? kFsHighAngle : kFsOffAngle);
+                        else fteEmitI(ev, kFtTechGradeRed, kFsPkt2, dot <= 0.0f ? kFsWrongWay : kFsShort);
+                    } else {
+                        fteEmitI(ev, vy > 0.0f ? kFtTechGradeEmerald : kFtTechGradeGold, kFsPkt2, vy > 0.0f ? kFsSweetAngle : kFsLowAngle);
+                    }
+                }
             }
+        } else {
+            st.flags &= ~4u;
         }
     }
 
@@ -732,7 +759,7 @@ namespace extra {
         } else if (st.subPhase == 2) {
             st.subPhase = 0;
             if (fteIsJump(in.status)) {
-                fteEmitGradedI(ev, kFsWithdrawJc, math::maxi(1, static_cast<int>(in.frame - st.auxFrame)), 2, 4);
+                fteEmitGradedI(ev, kFsWithdrawJc, fteFrames(in.frame, st.auxFrame), 2, 4);
                 return;
             }
         }
@@ -742,7 +769,7 @@ namespace extra {
             return;
         }
         if (st.phase == 1) {
-            const int tf = math::maxi(1, static_cast<int>(in.frame - st.startFrame));
+            const int tf = fteFrames(in.frame, st.startFrame);
             const float avx = math::absf(in.vx);
             const s16 s = in.status;
             if (s == game::kStatusJumpSquat) {
@@ -803,12 +830,12 @@ namespace extra {
             else if (bf >= 43 && bf <= 46 && st.dirSign != 0 && sx == -st.dirSign && (st.flags & 1u) == 0u) st.flags |= 2u;
             if ((st.flags & 4u) == 0u && math::absf(in.vx) >= 2.80f && bf >= 41) {
                 st.flags |= 4u;
-                fteEmitI(ev, kFtTechGradeEmerald, kFsSwd, kFsSwdPerf);
+                fteEmitGreen(ev, kFsSwd, kFsSwdPerf);
             }
             return;
         } else if (st.phase == 1) {
             if ((st.flags & 4u) == 0u) {
-                if (math::absf(in.vx) >= 2.80f) fteEmitI(ev, kFtTechGradeEmerald, kFsSwd, kFsSwdPerf);
+                if (math::absf(in.vx) >= 2.80f) fteEmitGreen(ev, kFsSwd, kFsSwdPerf);
                 else if ((st.flags & 2u) != 0u) fteEmitI(ev, kFtTechGradeRed, kFsSwd, kFsLateReversal);
                 else if (st.dirSign != 0 && (st.flags & 1u) == 0u) fteEmitI(ev, kFtTechGradeRed, kFsSwd, kFsEarlyNoRev);
             }
@@ -822,7 +849,7 @@ namespace extra {
             st.phase = 2;
         } else if (st.phase == 2) {
             if (in.status == game::kStatusLanding || in.status == game::kStatusLandingLight || fteHasEv(in, game::kStatusLanding)) {
-                fteEmitI(ev, kFtTechGradeEmerald, kFsMissile, kFsCancel);
+                fteEmitGreen(ev, kFsMissile, kFsCancel);
             }
             st.phase = 0;
             if (ev.fired) return;
@@ -897,7 +924,7 @@ namespace extra {
 
         if (isZss) {
             if (in.status == kFteStZssFootstool && st.prevStatus != kFteStZssFootstool) {
-                fteEmitI(ev, kFtTechGradeEmerald, kFsFlipJump, kFsFootstool);
+                fteEmitGreen(ev, kFsFlipJump, kFsFootstool);
                 return;
             }
             if (in.status == kFteStZssDivekick && in.hitDealt != 0 && (st.flags & 4u) == 0u) {
@@ -913,7 +940,7 @@ namespace extra {
                                  || (in.animFrame >= 30.0f) || (in.hitDamage >= 6.0f);
                 if (tip) {
                     st.flags |= 8u;
-                    fteEmitI(ev, kFtTechGradeEmerald, kFsPlasmaWhip, kFsTipper);
+                    fteEmitGreen(ev, kFsPlasmaWhip, kFsTipper);
                     return;
                 }
             }
@@ -952,7 +979,7 @@ namespace extra {
                 st.flags |= 4u;
                 const bool met = (in.hitSweetspot != 0)
                                  || (in.animFrame > 0.0f ? (in.animFrame <= 17.0f) : (in.hitDamage >= 12.5f));
-                if (met) { fteEmitI(ev, kFtTechGradeEmerald, kFsFireDair, kFsMeteor); return; }
+                if (met) { fteEmitGreen(ev, kFsFireDair, kFsMeteor); return; }
             }
             if (in.status != game::kStatusAttackAir) st.flags &= ~4u;
         }
@@ -963,21 +990,31 @@ namespace extra {
                 if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame; }
             } else if (in.status == game::kStatusEscapeF || in.status == game::kStatusEscapeB) {
                 if (st.phase != 3) { st.phase = 3; st.startFrame = in.frame; }
-            } else if ((st.phase == 1 || st.phase == 3) && (in.status == game::kStatusItemThrow || fteHasEv(in, game::kStatusItemThrow))) {
-                const int af = math::maxi(1, static_cast<int>(in.frame - st.startFrame));
-                if (st.phase == 3) {
-                    fteEmitGradedI(ev, kFsGlideToss, af, 2, 5);
-                } else {
-                    const int ch = (in.workInt > 0) ? static_cast<int>(in.workInt) : static_cast<int>(++st.chainCount);
-                    const u8 baseIdx = isDiddy ? static_cast<u8>(kFsBananaAgt)
-                                               : (isRob ? static_cast<u8>(kFsGyroAgt) : static_cast<u8>(kFsBombAgt));
-                    char title[kFtTechTextLen];
-                    int p = fteCopy(title, 0, kFtTechTextLen, fteStr(baseIdx));
-                    if (ch >= 2) { p = fteCopy(title, p, kFtTechTextLen, fteStr(kFsMulX)); fteAppendInt(title, p, kFtTechTextLen, ch); }
-                    fteEmitGraded(ev, title, af, 1, 3);
+            } else if (fteIsItemThrowNow(in)) {
+                u8 mode = st.phase;
+                if (mode == 0) {
+                    if (fteHasEv(in, game::kStatusEscapeAir)) mode = 2;
+                    else if (fteHasEv(in, game::kStatusEscapeF) || fteHasEv(in, game::kStatusEscapeB)) mode = 4;
+                }
+                if (mode != 0) {
+                    const int af = (mode == 1 || mode == 3)
+                                       ? math::maxi(1, static_cast<int>(in.frame - st.startFrame) + 1)
+                                       : 1;
+                    if (mode >= 3) {
+                        fteEmitGradedI(ev, kFsGlideToss, af, 2, 5);
+                    } else {
+                        const int ch = (in.workInt > 0) ? static_cast<int>(in.workInt) : static_cast<int>(++st.chainCount);
+                        const u8 baseIdx = isDiddy ? static_cast<u8>(kFsBananaAgt)
+                                                   : (isRob ? static_cast<u8>(kFsGyroAgt) : static_cast<u8>(kFsBombAgt));
+                        char title[kFtTechTextLen];
+                        int p = fteCopy(title, 0, kFtTechTextLen, fteStr(baseIdx));
+                        if (ch >= 2) { p = fteCopy(title, p, kFtTechTextLen, fteStr(kFsMulX)); fteAppendInt(title, p, kFtTechTextLen, ch); }
+                        fteEmitGraded(ev, title, af, 1, 3);
+                    }
+                    st.phase = 0;
+                    return;
                 }
                 st.phase = 0;
-                return;
             } else if (st.phase == 1 || st.phase == 3) {
                 st.phase = 0;
             }
@@ -987,7 +1024,7 @@ namespace extra {
             if ((isLink || isToonLink) && in.status == game::kStatusAirLasso && in.hitDealt != 0 && (st.flags & 2u) == 0u) {
                 st.flags |= 2u;
                 const bool retractTip = isLink && (in.hitDamage >= 7.5f || in.hitSweetspot != 0);
-                fteEmitI(ev, kFtTechGradeEmerald, kFsZair, retractTip ? kFsTipper : kFsHit);
+                fteEmitGreen(ev, kFsZair, retractTip ? kFsTipper : kFsHit);
                 return;
             }
             if (in.status != game::kStatusAirLasso) st.flags &= ~2u;
@@ -1011,7 +1048,7 @@ namespace extra {
             } else if (st.phase == 1) {
                 if (in.status == kFteStLucarioAscCancel || in.status == game::kStatusEscapeF
                     || in.status == game::kStatusEscapeB || fteHasEv(in, kFteStLucarioAscCancel)) {
-                    fteEmitGradedI(ev, kFsAsc, math::maxi(1, static_cast<int>(in.frame - st.startFrame)), 1, 3);
+                    fteEmitGradedI(ev, kFsAsc, fteFrames(in.frame, st.startFrame), 1, 3);
                 }
                 st.phase = 0;
             }
@@ -1027,9 +1064,9 @@ namespace extra {
                 return;
             } else if (st.phase == 1) {
                 if (in.status == game::kStatusWallJump || fteHasEv(in, game::kStatusWallJump)) {
-                    fteEmitI(ev, kFtTechGradeEmerald, kFsQdWalljump, kFsPerfect);
+                    fteEmitGreen(ev, kFsQdWalljump, kFsPerfect);
                 } else if (fteIsJump(in.status) || fteHasEv(in, game::kStatusJumpSquat)) {
-                    fteEmitGradedI(ev, kFsQuickDrawJc, math::maxi(1, static_cast<int>(in.frame - st.startFrame)), 2, 4);
+                    fteEmitGradedI(ev, kFsQuickDrawJc, fteFrames(in.frame, st.startFrame), 2, 4);
                 }
                 st.phase = 0;
                 if (ev.fired) return;
@@ -1037,10 +1074,10 @@ namespace extra {
             if (in.status == kFteStIkeQdEnd) {
                 if (in.motionKind == kFteStIkeSubQdCrit && (st.flags & 1u) == 0u) {
                     st.flags |= 1u;
-                    fteEmitI(ev, kFtTechGradeEmerald, kFsQdCritical, kFsCritical);
+                    fteEmitGreen(ev, kFsQdCritical, kFsCritical);
                 } else if ((in.motionKind == kFteStIkeSubQdHit || in.workInt2 == kFteStIkeSubQdHit) && (st.flags & 2u) == 0u) {
                     st.flags |= 2u;
-                    fteEmitI(ev, kFtTechGradeEmerald, kFsQdHit, kFsHit);
+                    fteEmitGreen(ev, kFsQdHit, kFsHit);
                 }
             } else {
                 st.flags &= ~3u;
@@ -1052,16 +1089,7 @@ namespace extra {
                 st.subPhase = 1;
             } else if (st.subPhase == 1) {
                 if (in.status == kFteStSonicHomingBounce) {
-                    fteEmitI(ev, kFtTechGradeEmerald, kFsHoming, kFsFastBounce);
-                }
-                st.subPhase = 0;
-                if (ev.fired) return;
-            }
-            if (in.status == kFteStSonicSpinDashAir) {
-                st.subPhase = 2;
-            } else if (st.subPhase == 2) {
-                if ((in.status == game::kStatusFall || fteHasEv(in, game::kStatusFall)) && in.airborne != 0) {
-                    fteEmitI(ev, kFtTechGradeEmerald, kFsSpinDash, kFsEdgeCancel);
+                    fteEmitGreen(ev, kFsHoming, kFsFastBounce);
                 }
                 st.subPhase = 0;
                 if (ev.fired) return;
@@ -1069,6 +1097,12 @@ namespace extra {
             const bool inSpin = (in.status == game::kStatusSpecialS || in.status == game::kStatusSpecialLw
                                  || in.status == kFteStSonicSpinS || in.status == kFteStSonicSpinRoll
                                  || in.status == kFteStSonicSpinTurn || in.status == kFteStSonicSpinHold);
+            if (inSpin || in.status == kFteStSonicSpinDashAir) {
+                st.subPhase = (in.airborne == 0) ? 2u : 0u;
+            } else if (st.subPhase == 2) {
+                fteFinishEdgeCancel(ev, in, st.subPhase, kFsSpinDash);
+                if (ev.fired) return;
+            }
             if (inSpin) { if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame; } }
             else if (st.phase == 1) {
                 if (in.status == kFteStSonicSpinJump) {
@@ -1076,7 +1110,7 @@ namespace extra {
                     const u8 g = avx >= 3.2f ? static_cast<u8>(kFtTechGradeEmerald) : (avx >= 2.4f ? static_cast<u8>(kFtTechGradeGold) : static_cast<u8>(kFtTechGradeRed));
                     fteEmitI(ev, g, kFsSpinshot, g == kFtTechGradeEmerald ? kFsOptimal : (g == kFtTechGradeGold ? kFsGood : kFsWeak));
                 } else if (fteIsJump(in.status)) {
-                    const int cf = math::maxi(1, static_cast<int>(in.frame - st.startFrame));
+                    const int cf = fteFrames(in.frame, st.startFrame);
                     fteEmitFrameI(ev, cf <= 2 ? kFtTechGradeEmerald : kFtTechGradeGold, kFsSpinDashJc, cf, cf <= 2 ? kFsPerfect : kFsGood);
                 }
                 st.phase = 0;
@@ -1097,7 +1131,7 @@ namespace extra {
                 if (in.status == game::kStatusAttackAir || in.status == game::kStatusJumpAerial
                     || in.status == game::kStatusWallJump || in.status == kFteStKnucklesWallCling
                     || in.status == kFteStKnucklesGlideCancelS) {
-                    fteEmitGradedI(ev, kFsGlideCancel, math::maxi(1, static_cast<int>(in.frame - st.startFrame)), 2, 5);
+                    fteEmitGradedI(ev, kFsGlideCancel, fteFrames(in.frame, st.startFrame), 2, 5);
                 }
                 st.phase = 0;
                 if (ev.fired) return;
@@ -1109,7 +1143,7 @@ namespace extra {
                 if (in.status == game::kStatusWallJump || in.status == game::kStatusCliffCatchMove
                     || in.status == game::kStatusCliffCatch || in.status == game::kStatusAttackAir
                     || in.status == 0x6A) {
-                    const int wf = math::maxi(1, static_cast<int>(in.frame - st.auxFrame));
+                    const int wf = fteFrames(in.frame, st.auxFrame);
                     fteEmitFrameI(ev, wf <= 3 ? kFtTechGradeEmerald : kFtTechGradeGold, kFsWallClimb, wf, wf <= 3 ? kFsCrisp : kFsClimb);
                 }
                 st.subPhase = 0;
@@ -1122,7 +1156,7 @@ namespace extra {
                 if (st.subPhase != 2) { st.subPhase = 2; st.auxFrame = in.frame; }
             } else if (st.subPhase == 2) {
                 if (in.status == kFteStKnucklesSpinJump) {
-                    fteEmitGradedI(ev, kFsSpinJump, math::maxi(1, static_cast<int>(in.frame - st.auxFrame)), 2, 5);
+                    fteEmitGradedI(ev, kFsSpinJump, fteFrames(in.frame, st.auxFrame), 2, 5);
                 }
                 st.subPhase = 0;
             }
@@ -1134,7 +1168,7 @@ namespace extra {
             if (in.status == game::kStatusGlideEnd && in.motionKind == kFteStCharizardSubGlideTurn && (st.flags & 1u) == 0u) {
                 st.flags |= 1u;
                 st.phase = 0;
-                fteEmitI(ev, kFtTechGradeEmerald, kFsGlideTurn, kFsPerfect);
+                fteEmitGreen(ev, kFsGlideTurn, kFsPerfect);
                 return;
             }
             if (in.status != game::kStatusGlideEnd) st.flags &= ~1u;
@@ -1142,7 +1176,7 @@ namespace extra {
                 if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame; }
             } else if (st.phase == 1) {
                 if (in.status == game::kStatusGlideEnd || in.status == game::kStatusGlideAttack) {
-                    fteEmitGradedI(ev, kFsGlideCancel, math::maxi(1, static_cast<int>(in.frame - st.startFrame)), 2, 5);
+                    fteEmitGradedI(ev, kFsGlideCancel, fteFrames(in.frame, st.startFrame), 2, 5);
                 }
                 st.phase = 0;
             }
@@ -1161,7 +1195,7 @@ namespace extra {
             } else if (st.phase == 1) {
                 if (in.status == game::kStatusAttackAir || in.status == game::kStatusFly
                     || in.status == game::kStatusGlideEnd || in.status == game::kStatusGlideAttack) {
-                    fteEmitGradedI(ev, kFsGlideCancel, math::maxi(1, static_cast<int>(in.frame - st.startFrame)), 2, 5);
+                    fteEmitGradedI(ev, kFsGlideCancel, fteFrames(in.frame, st.startFrame), 2, 5);
                 }
                 st.phase = 0;
             }
@@ -1175,7 +1209,7 @@ namespace extra {
             if (in.status == game::kStatusAttackAir || in.status == game::kStatusJumpAerial
                 || in.status == game::kStatusLanding || in.status == game::kStatusGlideAttack
                 || in.status == game::kStatusGlideEnd) {
-                fteEmitGradedI(ev, kFsGlideCancel, math::maxi(1, static_cast<int>(in.frame - st.startFrame)), 2, 5);
+                fteEmitGradedI(ev, kFsGlideCancel, fteFrames(in.frame, st.startFrame), 2, 5);
             }
             st.phase = 0;
         }
@@ -1204,12 +1238,12 @@ namespace extra {
                 }
                 if (isCancelSub && (st.flags & 1u) == 0u) {
                     st.flags |= 1u;
-                    fteEmitI(ev, kFtTechGradeEmerald, kFsFaroreCancel, kFsPerfect);
+                    fteEmitGreen(ev, kFsFaroreCancel, kFsPerfect);
                     return;
                 }
             } else if (st.phase == 1) {
-                if ((in.status == game::kStatusFall || fteHasEv(in, game::kStatusFall)) && in.airborne != 0) {
-                    fteEmitI(ev, kFtTechGradeEmerald, kFsFarore, kFsEdgeCancel);
+                if ((st.flags & 1u) == 0u && fteIsEdgeCancelFall(in)) {
+                    fteEmitGreen(ev, kFsFarore, kFsEdgeCancel);
                 }
                 st.phase = 0;
                 st.flags &= ~1u;
@@ -1237,9 +1271,9 @@ namespace extra {
             if (in.status == kFteStSheikNeedleCancel || in.status == game::kStatusEscapeF
                 || in.status == game::kStatusEscapeB) {
                 if (st.auxFrame != kFtTechNoFrame) {
-                    fteEmitGradedI(ev, kFsNeedleCancel, math::maxi(1, static_cast<int>(in.frame - st.auxFrame)), 2, 5);
+                    fteEmitGradedI(ev, kFsNeedleCancel, fteFrames(in.frame, st.auxFrame), 2, 5);
                 } else {
-                    fteEmitI(ev, kFtTechGradeEmerald, kFsNeedleCancel, kFsStored);
+                    fteEmitGreen(ev, kFsNeedleCancel, kFsStored);
                 }
             } else if (in.status == kFteStSheikNeedleThrow) {
                 fteEmitI(ev, kFtTechGradeRed, kFsNeedleCancel, kFsDroppedThrow);
@@ -1257,7 +1291,7 @@ namespace extra {
         // Belay outcome: fire strictly once on the actual 0x119 Linked vs 0x118 Solo branch
         // (never double-fire on 0x114 startup + resolution; silent for intentional Sopo / Solo Nana).
         if (in.status == kFteStIcBelayLinked && st.prevStatus != kFteStIcBelayLinked) {
-            fteEmitI(ev, kFtTechGradeEmerald, kFsBelay, kFsLinked);
+            fteEmitGreen(ev, kFsBelay, kFsLinked);
             return;
         }
         if (in.status == kFteStIcBelaySolo && st.prevStatus != kFteStIcBelaySolo) {
@@ -1272,7 +1306,7 @@ namespace extra {
         if ((selfGrab && st.subPhase != 1) || (partGrab && st.subPhase != 2)) {
             const u8 nextPhase = static_cast<u8>(selfGrab ? 1 : 2), prevPhase = static_cast<u8>(selfGrab ? 2 : 1);
             if (st.subPhase == prevPhase && st.auxFrame != kFtTechNoFrame) {
-                const int hf = math::maxi(1, static_cast<int>(in.frame - st.auxFrame));
+                const int hf = fteFrames(in.frame, st.auxFrame);
                 if (hf <= 42) fteEmitFrameI(ev, hf <= 24 ? kFtTechGradeEmerald : kFtTechGradeGold, kFsIcHandoff, hf, hf <= 24 ? kFsTight : kFsValid);
             }
             st.subPhase = nextPhase;
@@ -1286,7 +1320,7 @@ namespace extra {
                                 && !(fteIsIdleMovement(in.status) && fteIsIdleMovement(in.partnerStatus));
         if (realDesync) {
             if (st.auxCounter < 255) st.auxCounter++;
-            if (st.auxCounter > 6 && (st.flags & 2u) == 0u) { st.flags |= 2u; fteEmitI(ev, kFtTechGradeEmerald, kFsIcDesync, kFsActive); }
+            if (st.auxCounter > 6 && (st.flags & 2u) == 0u) { st.flags |= 2u; fteEmitGreen(ev, kFsIcDesync, kFsActive); }
         } else {
             st.auxCounter = 0;
             st.flags &= ~2u;
@@ -1320,19 +1354,14 @@ namespace extra {
             }
             if (in.status == game::kStatusAttack && in.motionKind == 0x4A && in.workInt2 >= 23 && (st.flags & 1u) == 0u) {
                 st.flags |= 1u;
-                fteEmitI(ev, kFtTechGradeEmerald, kFsGentleman, kFsClean);
+                fteEmitGreen(ev, kFsGentleman, kFsClean);
                 return;
             }
             if (in.status != game::kStatusAttack) st.flags &= ~1u;
-            if (in.status == game::kStatusSpecialS) {
-                st.phase = 1;
-            } else if (in.status == game::kStatusSpecialLw) {
-                st.phase = 2;
+            if (in.status == game::kStatusSpecialS || in.status == game::kStatusSpecialLw) {
+                st.phase = (in.airborne == 0) ? static_cast<u8>(in.status == game::kStatusSpecialS ? 1 : 2) : 0u;
             } else if (st.phase == 1 || st.phase == 2) {
-                if ((in.status == game::kStatusFall || fteHasEv(in, game::kStatusFall)) && in.airborne != 0) {
-                    fteEmitI(ev, kFtTechGradeEmerald, st.phase == 1 ? kFsRaptorBoost : kFsFalconKick, kFsEdgeCancel);
-                }
-                st.phase = 0;
+                fteFinishEdgeCancel(ev, in, st.phase, st.phase == 1 ? kFsRaptorBoost : kFsFalconKick);
             }
             return;
         }
@@ -1342,7 +1371,7 @@ namespace extra {
                 if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame; st.flags &= ~3u; }
                 if (in.hitDealt != 0 && (st.flags & 1u) == 0u) {
                     st.flags |= 1u;
-                    fteEmitI(ev, kFtTechGradeEmerald, kFsRest, kFsHit);
+                    fteEmitGreen(ev, kFsRest, kFsHit);
                 } else if ((st.flags & 3u) == 0u && (in.frame - st.startFrame) >= 3) {
                     st.flags |= 2u;
                     fteEmitI(ev, kFtTechGradeRed, kFsRest, kFsWhiff);
@@ -1355,12 +1384,9 @@ namespace extra {
                 if (ev.fired) return;
             }
             if (in.status == game::kStatusSpecialHi) {
-                st.subPhase = 1;
+                st.subPhase = (in.airborne == 0) ? 1u : 0u;
             } else if (st.subPhase == 1) {
-                if ((in.status == game::kStatusFall || fteHasEv(in, game::kStatusFall)) && in.airborne != 0) {
-                    fteEmitI(ev, kFtTechGradeEmerald, kFsSing, kFsEdgeCancel);
-                }
-                st.subPhase = 0;
+                fteFinishEdgeCancel(ev, in, st.subPhase, kFsSing);
             }
             return;
         }
@@ -1368,11 +1394,11 @@ namespace extra {
             // Luigi: fix inverted LA-Bit[113] (workBit==1 means Stored, NOT Triggered!).
             if (in.status == kFteStLuigiMisfireLaunch && st.prevStatus != kFteStLuigiMisfireLaunch) {
                 if (in.workBit != 0) {
-                    fteEmitI(ev, kFtTechGradeEmerald, kFsMisfire, kFsStored);
+                    fteEmitGreen(ev, kFsMisfire, kFsStored);
                     return;
                 }
                 if (in.motionKind == kFteStLuigiSubMisfire || in.workInt >= 7 || in.hitDamage >= 25.0f) {
-                    fteEmitI(ev, kFtTechGradeEmerald, kFsMisfire, kFsTriggered);
+                    fteEmitGreen(ev, kFsMisfire, kFsTriggered);
                     return;
                 }
             }
@@ -1386,11 +1412,11 @@ namespace extra {
             // Snake: Cypher Cancel anchored on 0x117 f5 (+4 ticks, valid exits {0x118,0x33,0x112,0x115,0x113}, NO 0x21!),
             // Sticky C4 (0x12F), and Cypher Refresh (LA-Bit[61] 1 -> 0 while airborne).
             if (in.status == kFteStSnakeStickyC4 && st.prevStatus != kFteStSnakeStickyC4) {
-                fteEmitI(ev, kFtTechGradeEmerald, kFsStickyC4, kFsStuck);
+                fteEmitGreen(ev, kFsStickyC4, kFsStuck);
                 return;
             }
             if (st.prevWorkBit2 != 0 && in.workBit2 == 0 && in.airborne != 0) {
-                fteEmitI(ev, kFtTechGradeEmerald, kFsCypher, kFsRefreshed);
+                fteEmitGreen(ev, kFsCypher, kFsRefreshed);
                 return;
             }
             if (in.status == kFteStSnakeCypherHang) {
@@ -1399,7 +1425,7 @@ namespace extra {
                 if (in.status == kFteStSnakeCypherCut || in.status == game::kStatusAttackAir
                     || in.status == game::kStatusSpecialN || in.status == game::kStatusSpecialLw
                     || in.status == game::kStatusSpecialS) {
-                    const int cf = math::maxi(1, static_cast<int>(in.frame - st.startFrame));
+                    const int cf = fteFrames(in.frame, st.startFrame);
                     fteEmitGradedI(ev, kFsCypherCancel, cf, 2, 5, kFsCancel);
                 }
                 st.phase = 0;
@@ -1410,7 +1436,7 @@ namespace extra {
             // Mr. Game & Watch: Judge, Up-B Parachute Aerial (f30 IASA), & Bucket Air Brake (0x119).
             if (in.status == kFteStGnwBucketBrake && st.prevStatus != kFteStGnwBucketBrake
                 && in.airborne != 0 && math::absf(in.vx) >= 1.2f) {
-                fteEmitI(ev, kFtTechGradeEmerald, kFsBucket, kFsAirBrake);
+                fteEmitGreen(ev, kFsBucket, kFsAirBrake);
                 return;
             }
             if (in.status == game::kStatusSpecialHi) {
@@ -1427,7 +1453,7 @@ namespace extra {
                 if (st.phase != 1) {
                     st.phase = 1;
                     st.flags &= ~1u;
-                    if (in.workInt == 8) { st.flags |= 1u; fteEmitI(ev, kFtTechGradeEmerald, kFsJudge9, kFs9Hammer); }
+                    if (in.workInt == 8) { st.flags |= 1u; fteEmitGreen(ev, kFsJudge9, kFs9Hammer); }
                     else if (in.workInt == 0) { st.flags |= 1u; fteEmitI(ev, kFtTechGradeRed, kFsJudge1, kFsSelfHit); }
                 } else if (in.hitDealt != 0 && (st.flags & 1u) == 0u && in.workInt >= 1 && in.workInt <= 7) {
                     st.flags |= 1u;
@@ -1445,7 +1471,7 @@ namespace extra {
     {
         if (st.phase == 1u && in.status != game::kStatusSpecialN) {
             if ((in.status == game::kStatusWait || fteHasEv(in, game::kStatusWait)) && in.airborne == 0) {
-                fteEmitI(ev, kFtTechGradeEmerald, kFsPluckNil, kFs0fLand);
+                fteEmitGreen(ev, kFsPluckNil, kFs0fLand);
             } else if (in.status == game::kStatusLanding || in.status == game::kStatusLandingLight
                        || fteHasEv(in, game::kStatusLanding)) {
                 fteEmitI(ev, kFtTechGradeRed, kFsPluckNil, kFs4fLag);
@@ -1455,7 +1481,7 @@ namespace extra {
             const int dt = static_cast<int>(in.frame - st.startFrame);
             if ((in.status == game::kStatusFall || fteHasEv(in, game::kStatusFall) || in.airborne != 0)
                 && dt >= 1 && dt <= 9) {
-                fteEmitI(ev, kFtTechGradeEmerald, kFsPluckCancel, kFsEdgeCancel);
+                fteEmitGreen(ev, kFsPluckCancel, kFsEdgeCancel);
             }
             st.phase = 0u;
         } else if (st.phase == 3u && in.status != game::kStatusSpecialLw) {
@@ -1491,7 +1517,7 @@ namespace extra {
                 if (in.workBit != 0) st.flags |= 1u;
                 return;
             } else if (st.phase == 1) {
-                const int dt = math::maxi(1, static_cast<int>(in.frame - st.startFrame));
+                const int dt = fteFrames(in.frame, st.startFrame);
                 if (in.status == game::kStatusWallJump || fteHasEv(in, game::kStatusWallJump)) {
                     fteEmitFrameI(ev, kFtTechGradeEmerald, kFsUpBWallJump, dt + 1, kFsPerfect);
                 } else if ((st.flags & 1u) != 0u && (in.status == game::kStatusFallSpecial || in.status == game::kStatusLandingFallSpecial)) {
@@ -1505,7 +1531,7 @@ namespace extra {
             if (in.status == game::kStatusAttackAir && in.motionKind == kFtTechMotAirF && in.hitDealt != 0 && (st.flags & 2u) == 0u) {
                 st.flags |= 2u;
                 const bool dunk = (in.animFrame > 0.0f) ? (in.animFrame >= 18.0f) : (in.hitDamage <= 15.4f);
-                fteEmitI(ev, kFtTechGradeEmerald, kFsFair, dunk ? kFsDunk : kFsSweetspot);
+                fteEmitGreen(ev, kFsFair, dunk ? kFsDunk : kFsSweetspot);
             } else if (in.status != game::kStatusAttackAir) {
                 st.flags &= ~2u;
             }
@@ -1557,7 +1583,7 @@ namespace extra {
                 if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame; }
                 return;
             } else if (st.phase == 1) {
-                const int dt = math::maxi(1, static_cast<int>(in.frame - st.startFrame));
+                const int dt = fteFrames(in.frame, st.startFrame);
                 if (in.status == game::kStatusWait || in.status == game::kStatusLanding || in.status == game::kStatusFall
                     || fteHasEv(in, game::kStatusWait)) {
                     fteEmitGradedI(ev, kFsCutterDash, math::maxi(1, dt - 22), 2, 6, kFsCancel);
@@ -1589,7 +1615,7 @@ namespace extra {
             }
             return;
         } else if (st.phase == 1) {
-            const int dt = math::maxi(1, static_cast<int>(in.frame - st.startFrame));
+            const int dt = fteFrames(in.frame, st.startFrame);
             const bool isQac = ((st.flags & 1u) != 0u);
             if (isQac) {
                 if (in.status == game::kStatusLandingFallSpecial || in.status == game::kStatusFallSpecial) {
@@ -1598,7 +1624,7 @@ namespace extra {
                     fteEmitGradedI(ev, kFsQac, dt, 2, 5, kFsCancel);
                 }
             } else if (in.status == game::kStatusFall && in.airborne != 0) {
-                fteEmitI(ev, kFtTechGradeEmerald, kFsQac, kFsEdgeCancel);
+                fteEmitGreen(ev, kFsQac, kFsEdgeCancel);
             }
             st.phase = 0;
             st.flags = 0;
@@ -1628,7 +1654,7 @@ namespace extra {
             } else if (st.phase == 2) {
                 if (in.status == game::kStatusCliffCatchMove || in.status == game::kStatusCliffCatch
                     || fteHasEv(in, game::kStatusCliffCatchMove)) {
-                    fteEmitI(ev, kFtTechGradeEmerald, kFsFortressHog, kFsLedgeSnap);
+                    fteEmitGreen(ev, kFsFortressHog, kFsLedgeSnap);
                 }
                 st.phase = 0;
                 if (ev.fired) return;
@@ -1637,7 +1663,7 @@ namespace extra {
             }
             // Koopa Klaw: 0x11C -> 0x11E grab, 0x11C slash hit, and Bowser-only 0x121 sub 0x1B Air Hop.
             if (in.status == kFteStBowserKlawGrab && st.prevStatus != kFteStBowserKlawGrab) {
-                fteEmitI(ev, kFtTechGradeEmerald, kFsKoopaKlaw, kFsGrab);
+                fteEmitGreen(ev, kFsKoopaKlaw, kFsGrab);
                 return;
             }
             if (in.status == kFteStBowserKlawStart && in.hitDealt != 0 && (st.flags & 1u) == 0u) {
@@ -1649,7 +1675,7 @@ namespace extra {
             if (!isGiga && in.status == kFteStBowserKlawThrow && in.motionKind == kFteStBowserSubAirHop
                 && in.vy >= 1.5f && (st.flags & 2u) == 0u) {
                 st.flags |= 2u;
-                fteEmitI(ev, kFtTechGradeEmerald, kFsKoopaKlaw, kFsAirHop);
+                fteEmitGreen(ev, kFsKoopaKlaw, kFsAirHop);
             } else if (in.status != kFteStBowserKlawThrow) {
                 st.flags &= ~2u;
             }
@@ -1669,11 +1695,11 @@ namespace extra {
                     return;
                 }
             } else if (st.phase == 1) {
-                const int dt = math::maxi(1, static_cast<int>(in.frame - st.startFrame));
+                const int dt = fteFrames(in.frame, st.startFrame);
                 if (in.status == kFteStWarioShoulderJc) {
                     fteEmitGradedI(ev, kFsShoulderBash, dt, 8, 14, kFsJc);
                 } else if (isMan && in.status == kFteStWarioManSquatCancel) {
-                    fteEmitI(ev, kFtTechGradeEmerald, kFsShoulderBash, kFsSquatCancel);
+                    fteEmitGreen(ev, kFsShoulderBash, kFsSquatCancel);
                 }
                 st.phase = 0;
                 st.flags &= ~1u;
@@ -1712,7 +1738,7 @@ namespace extra {
         } else if (st.subPhase == 2) {
             if (in.status == game::kStatusCliffCatchMove || in.status == game::kStatusCliffCatch
                 || fteHasEv(in, game::kStatusCliffCatchMove)) {
-                fteEmitI(ev, kFtTechGradeEmerald, kFsSuperJump, kFsLedgeSnap);
+                fteEmitGreen(ev, kFsSuperJump, kFsLedgeSnap);
             }
             st.subPhase = 0;
         } else {
@@ -1729,7 +1755,7 @@ namespace extra {
         if (!fighterHasUniqueTech(in.ftKind) || in.outOfPlay != 0 || in.status == game::kStatusDead || in.hitstun > 0) {
             if (in.ftKind == kFtEvalSnake && in.outOfPlay == 0 && in.status != game::kStatusDead
                 && st.prevWorkBit2 != 0 && in.workBit2 == 0 && in.airborne != 0) {
-                fteEmitI(ev, kFtTechGradeEmerald, kFsCypher, kFsRefreshed);
+                fteEmitGreen(ev, kFsCypher, kFsRefreshed);
             }
             if (st.lastFtKind != static_cast<s16>(in.ftKind) || in.outOfPlay != 0 || in.status == game::kStatusDead) {
                 fighterTechEvalReset(st);

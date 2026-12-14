@@ -150,7 +150,7 @@ namespace extra {
         s16 lastFtKind, lastStatus;
         u8 pulseFrames, pulseTotal, pulseColKind;
         u8 contactFrames, contactTotal, contactColKind;
-        u8 wallClingFrames, ivyTethersLeft, prevWorkBit0;
+        u8 wallClingFrames, ivyTethersLeft, prevWorkBit0, restHitLatched;
         float contactX, contactY, contactR;
         WolfFlashSlot wolf;
     };
@@ -262,6 +262,24 @@ namespace extra {
         }
         outDx = defX * lrSign;
         outDy = defY;
+    }
+
+    TM_FTO_FN void ftoConsiderRayLip(TechRayGuide& ray, float leftX, float rightX, float platY, float& bestD2)
+    {
+        float dy = ray.ey - platY;
+        if (dy < 0.0f) dy = -dy;
+        if (dy > 6.0f || ray.ex < leftX - 4.0f || ray.ex > rightX + 4.0f) return;
+        float cx = ray.ex < leftX ? leftX : (ray.ex > rightX ? rightX : ray.ex);
+        float dx = ray.ex - cx;
+        float d2 = dx * dx + dy * dy;
+        if (d2 < bestD2)
+        {
+            bestD2 = d2;
+            ray.hasLip = 1u;
+            ray.lipX0 = leftX;
+            ray.lipX1 = rightX;
+            ray.lipY = platY;
+        }
     }
 
     TM_FTO_FN void ftoSetPulse(FighterTechOverlaySlot& s, u8 colKind, u8 frames)
@@ -379,16 +397,16 @@ namespace extra {
                     float dx = 0.0f, dy = 1.0f;
                     ftoAimDir(in.stickX, in.stickY, in.lrSign, rs.defHoriz ? 1.0f : 0.0f, rs.defHoriz ? 0.0f : 1.0f, dx, dy);
                     ftoSetRay(out.ray, chestX, chestY, chestX + dx * rs.dist, chestY + dy * rs.dist, rs.endR, rs.col);
-                    if (rs.checkLip != 0u && in.hasPlatform)
+                    if (rs.checkLip != 0u)
                     {
-                        float dyP = out.ray.ey - in.platY;
-                        if (dyP < 0.0f) dyP = -dyP;
-                        if (dyP <= 6.0f && out.ray.ex >= in.platX0 - 4.0f && out.ray.ex <= in.platX1 + 4.0f)
+                        if (in.hasPlatform)
                         {
-                            out.ray.hasLip = 1u;
-                            out.ray.lipX0 = in.platX0;
-                            out.ray.lipX1 = in.platX1;
-                            out.ray.lipY = in.platY;
+                            float bestD2 = 1.0e12f;
+                            ftoConsiderRayLip(out.ray, in.platX0, in.platX1, in.platY, bestD2);
+                        }
+                        else
+                        {
+                            out.ray.hasLip = 2u; // caller resolves closest stage platform to (ex, ey)
                         }
                     }
                     break;
@@ -550,6 +568,10 @@ namespace extra {
         const int ft = in.ftKind;
         const s16 st = in.status;
         const bool stChanged = (st != s.lastStatus);
+        if (stChanged || st != game::kStatusSpecialLw)
+        {
+            s.restHitLatched = 0u;
+        }
         const float chestX = in.hasBodyCenter ? in.bodyCx : in.x;
         const float chestY = in.hasBodyCenter ? in.bodyCy : (in.y + 6.5f);
 
@@ -833,7 +855,12 @@ namespace extra {
         }
         else if (ft == kFtEvalJigglypuff && st == game::kStatusSpecialLw && in.animFrame >= 1.0f && in.animFrame <= 4.0f)
         {
-            ftoSetContact(s, chestX, chestY, kFtoPuffRestRadius, (in.hitDealt && !in.shieldHit) ? kFtoColGood : kFtoColBad, 10u);
+            if (in.hitDealt && !in.shieldHit)
+            {
+                s.restHitLatched = 1u;
+            }
+            ftoSetContact(s, chestX, chestY, kFtoPuffRestRadius,
+                          s.restHitLatched != 0u ? kFtoColGood : kFtoColBad, 10u);
         }
         else if (ft == kFtEvalLucario
                  && (st == kFteStLucarioCharge || st == kFteStLucarioChargeMax || st == kFteStLucarioAscCancel

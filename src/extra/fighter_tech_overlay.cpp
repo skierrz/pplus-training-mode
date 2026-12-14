@@ -960,31 +960,27 @@ namespace extra {
                 in.artMaxTimer = kFtoBombFuseMax;
             }
 #endif
-            if (hasGeom && geom.platformCount > 0
-                && (ft == kFtEvalMewtwo || ft == kFtEvalZelda || ft == kFtEvalSheik || ft == kFtEvalMetaKnight))
-            {
-                float bestDy = 1.0e9f;
-                int pc = geom.platformCount < kMaxStagePlatforms ? geom.platformCount : kMaxStagePlatforms;
-                for (int k = 0; k < pc; k++)
-                {
-                    if (!geom.platforms[k].valid) continue;
-                    float dy = geom.platforms[k].y - in.y;
-                    if (dy < 0.0f) dy = -dy;
-                    if (dy < bestDy)
-                    {
-                        bestDy = dy;
-                        in.hasPlatform = true;
-                        in.platX0 = geom.platforms[k].leftX;
-                        in.platX1 = geom.platforms[k].rightX;
-                        in.platY = geom.platforms[k].y;
-                    }
-                }
-            }
-
             FighterTechOverlaySlot& slot = net->slots[p];
             FighterTechOverlayFrame& fr = net->frames[p];
             bool prevWolfGhost = slot.wolf.ghostCaptured;
             stepFighterTechOverlay(slot, in, fr);
+            if (fr.ray.hasLip == 2u)
+            {
+                fr.ray.hasLip = 0u;
+                if (hasGeom && geom.platformCount > 0)
+                {
+                    float bestD2 = 1.0e12f;
+                    int pc = geom.platformCount < kMaxStagePlatforms ? geom.platformCount : kMaxStagePlatforms;
+                    for (int k = 0; k < pc; k++)
+                    {
+                        if (geom.platforms[k].valid)
+                        {
+                            ftoConsiderRayLip(fr.ray, geom.platforms[k].leftX, geom.platforms[k].rightX,
+                                              geom.platforms[k].y, bestD2);
+                        }
+                    }
+                }
+            }
 #if TM_TEST_TELEMETRY
             if (ft == kFtEvalWolf)
             {

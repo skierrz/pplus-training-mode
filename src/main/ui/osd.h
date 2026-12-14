@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string.h>
 #include <types.h>
 
 #include "main/gfx/draw.h"
@@ -72,6 +73,44 @@ namespace osd {
             return kWhite;
         }
         return angle < 22.0f ? kGreen : kYellow;
+    }
+
+    // Rolling OSD stacking coalesces same-id updates that belong to one rep:
+    // live kIdCombo, same-hitlag multi-hit kIdSdi (<= 20f), same-ledgedash
+    // Hang -> GALINT (kIdGalint <= 90f), and Shield Adv "Actual:" corrections.
+    inline bool rollingShouldCoalesce(int id, s32 ageFrames, const char* existingLine1, const char* incomingBuf)
+    {
+        if (id == kIdCombo)
+        {
+            return true;
+        }
+        if (id == kIdSdi)
+        {
+            return ageFrames <= 20;
+        }
+        if (id == kIdGalint)
+        {
+            return existingLine1 != NULL && ageFrames <= 90
+                   && existingLine1[0] == 'H' && existingLine1[1] == 'a' && existingLine1[2] == 'n'
+                   && existingLine1[3] == 'g' && existingLine1[4] == ' ';
+        }
+        if (id == kIdFrameAdvantage)
+        {
+            if (incomingBuf == NULL || ageFrames > 180)
+            {
+                return false;
+            }
+            for (const char* p = incomingBuf; *p != '\0'; p++)
+            {
+                if (*p == '\n')
+                {
+                    return p[1] == 'A' && p[2] == 'c' && p[3] == 't' && p[4] == 'u' && p[5] == 'a'
+                           && p[6] == 'l' && p[7] == ':';
+                }
+            }
+            return false;
+        }
+        return false;
     }
 
     struct Message;

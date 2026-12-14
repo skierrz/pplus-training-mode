@@ -144,7 +144,7 @@ namespace lab {
         case game::kTechCliffwait:
             // Suppress redundant Ledgedash text OSD when the dedicated Ledgedash HUD is active,
             // and consolidate onto single kIdGalint slot so 1 ledgedash never consumes 2 cards.
-            if (settings().general.ledgeHud != 0)
+            if (settings().general.ledgeHud != 0 && main::extraHasLedgeHud())
             {
                 break;
             }
@@ -159,7 +159,7 @@ namespace lab {
             }
             break;
         case game::kTechGalint:
-            if (settings().general.ledgeHud != 0)
+            if (settings().general.ledgeHud != 0 && main::extraHasLedgeHud())
             {
                 break;
             }
