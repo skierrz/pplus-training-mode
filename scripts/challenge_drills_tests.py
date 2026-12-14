@@ -238,9 +238,8 @@ class BreakTargetsRunner:
         e.neutral(0)
         lab = LT.Lab(e, [])
         lab.open_menu()
-        # Wavedash opens directly on Tab 0 ("Wavedash"); enter pane and toggle row 1 ("Target Zone").
+        # Wavedash opens directly on Tab 0 ("Wavedash"); enter pane and toggle row 0 ("Target Zone").
         lab.tap(["A"])
-        lab.down(1)
         lab.tap(stick=LT.RIGHT)
         lab.close_menu()
         e.advance(10)
