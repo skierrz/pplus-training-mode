@@ -198,8 +198,8 @@ TEST(prop_ui, settings_area_reset_isolation_and_rebalance_weights)
 {
     Rng rng(0x5E770002u);
 
-    u8 blockDef[iface::kSettingsBlockSize];
-    memset(blockDef, 0, sizeof(blockDef));
+    u8* blockDef = host::fakes::block();
+    memset(blockDef, 0, iface::kSettingsBlockSize);
     main::loadSettings(blockDef);
     main::Settings defaults = main::settings();
 

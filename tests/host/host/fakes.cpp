@@ -38,6 +38,7 @@
 #include "main/ui/osd.h"
 #include "menu/game/select.h"
 #include "menu/services.h"
+#include "menu/session.h"
 #include "shared/game/frame.h"
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
@@ -105,6 +106,8 @@ namespace fakes {
         s_trackerFrame = 0;
         s_frozen = false;
         s_block = NULL;
+        tm::main::bindSettings(NULL);
+        tm::menu::attachSession(NULL);
         s_osdCount = 0;
         s_osdPlayer = -1;
         s_osdId = -1;
