@@ -905,6 +905,7 @@ namespace extra {
         }
         if (s_state.activePreset == kScenarioGrabDefense)
         {
+            in.hmnDamage = hmnFs.damage;
             in.hmnClatter = haveHmnBody ? hmnBody.clatter : 0.0f;
             if (game::isRam(hm->m_controllerModule))
             {
@@ -993,7 +994,18 @@ namespace extra {
         tcdIn.cpuAirborne = in.cpuAir ? 1u : 0u;
         tcdIn.cpuOutOfPlay = in.cpuOutOfPlay ? 1u : 0u;
         tcdIn.manualResetEdge = (!firstActivation && manualReset) ? 1u : 0u;
-        tcdIn.stageReady = in.geom.floor.valid ? 1u : 0u;
+        const bool hmnDs = (in.hmnStatus == game::kStatusDead || in.hmnStatus == game::kStatusStandby);
+        const bool cpuDs = (in.cpuStatus == game::kStatusDead || in.cpuStatus == game::kStatusStandby);
+        const bool tcdCanWarp = !hmnDs && !cpuDs;
+        const bool tcdSettled =
+            tcdCanWarp && !in.hmnOutOfPlay && !in.cpuOutOfPlay && !in.hmnAir && !in.cpuAir
+            && (net->tcdState.phase != kTcdStage
+                || (net->tcdState.phaseTimer >= kTcdStageSettleFrames
+                    && ((math::absf(in.hmnStickX) < 0.35f && math::absf(in.hmnStickY) < 0.35f
+                         && in.hmnStatus == game::kStatusWait)
+                        || net->tcdState.phaseTimer >= 30u)))
+            && (net->tcdState.phase != kTcdReset || net->tcdState.phaseTimer >= kTcdResetPulseFrames);
+        tcdIn.stageReady = (in.geom.floor.valid && tcdSettled) ? 1u : 0u;
         tcdIn.hmnX = in.hmnX;
         tcdIn.hmnY = in.hmnY;
         tcdIn.hmnVx = in.hmnVx;
@@ -1040,6 +1052,14 @@ namespace extra {
 
         if (net->tcdOut.requestReset != 0u)
         {
+            if (!tcdCanWarp)
+            {
+                // Defer warp until Brawl finishes Dead/Standby KO cleanup into Rebirth.
+                net->tcdState.phase = kTcdReset;
+                net->tcdState.phaseTimer = 0u;
+                net->tcdLaunchApplied = 0u;
+                return;
+            }
             s_state.resolvedSide = resolveScenarioSide(cfg.side, s_state.altSideToggle, s_state.rng);
             dir = s_state.resolvedSide == kScenarioSideLeft ? -1.0f : 1.0f;
             hmnAnchorX = cx - dir * span;
@@ -1305,6 +1325,25 @@ namespace extra {
         in.hmnAttackActive = fighterHasActiveHitbox(hmnRef.fighter)
                              || (hmnFs.status >= game::kStatusCatch && hmnFs.status <= game::kStatusCatchTurn);
         enrichScenarioInput(net, cfg, hmnRef, hm, hmnFs, hmnBody, haveHmnBody, in);
+        if (net->state.activePreset == kScenarioGrabDefense && cfg.grabAction == kGrabActStand)
+        {
+            game::Body cpuBody;
+            if (game::readBody(cpuRef.fighter, cpuBody))
+            {
+                in.hmnClatter = cpuBody.clatter;
+            }
+            if (game::isRam(cm->m_controllerModule))
+            {
+                u32 entry = game::wordAt(cm->m_controllerModule, 0x10);
+                if (game::isRam(reinterpret_cast<const void*>(entry)))
+                {
+                    float pf = *reinterpret_cast<const float*>(entry + 0x10);
+                    float pm = *reinterpret_cast<const float*>(entry + 0x14);
+                    if (pf >= 0.1f && pf <= 20.0f) in.hmnClatterPerFrame = pf;
+                    if (pm >= 0.5f && pm <= 50.0f) in.hmnClatterPerMash = pm;
+                }
+            }
+        }
 
         in.cpuStatus = cpuFs.status;
         in.cpuHitlag = readFighterHitlag(cm);

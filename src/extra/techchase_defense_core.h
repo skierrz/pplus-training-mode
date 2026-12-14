@@ -463,8 +463,8 @@ namespace extra {
     static inline void tcdEvaluateChaserAi(TechchaseDefState& st, const TechchaseDefInput& in,
                                            TechchaseDefChaserCmd& cmd)
     {
-        static const float kGrabRange = 13.0f;
-        static const float kAttackRange = 16.0f;
+        static const float kGrabRange = 9.5f;
+        static const float kAttackRange = 12.5f;
 
         cmd.active = 1u;
         cmd.intent = kTcdIntentIdle;
@@ -490,8 +490,15 @@ namespace extra {
             return;
         }
 
-        float dx = in.hmnX - in.cpuX;
-        float absDx = math::absf(dx);
+        float chaseX = in.hmnX;
+        if ((st.activeOption == kTcdOptRollLeft || st.activeOption == kTcdOptRollRight)
+            && in.hmnStatus == game::kStatusPassiveFb
+            && math::absf(in.hmnX - in.cpuX) > kGrabRange)
+        {
+            chaseX = st.targetX;
+        }
+        float dx = chaseX - in.cpuX;
+        float absDx = math::absf(in.hmnX - in.cpuX);
         float toward = dx >= 0.0f ? 1.0f : -1.0f;
         bool facingTarget = (in.cpuLr * toward) >= 0.0f;
 
@@ -889,8 +896,16 @@ namespace extra {
                                    : static_cast<u32>(kTcEscapeTimeoutFrames);
                 if (waitDiff >= static_cast<u32>(kTcEscapeTimeoutFrames))
                 {
-                    tcdCommitResult(st, kTcdGradePunished, kTcToolNone,
-                                    static_cast<u16>(kTcEscapeTimeoutFrames), out);
+                    if (math::absf(in.hmnX - in.cpuX) > 16.5f)
+                    {
+                        tcdCommitResult(st, kTcdGradeEscapedTight, kTcToolDash,
+                                        static_cast<u16>(kTcEscapeTimeoutFrames), out);
+                    }
+                    else
+                    {
+                        tcdCommitResult(st, kTcdGradePunished, kTcToolNone,
+                                        static_cast<u16>(kTcEscapeTimeoutFrames), out);
+                    }
                     break;
                 }
             }

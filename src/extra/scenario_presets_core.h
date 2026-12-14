@@ -829,6 +829,7 @@ namespace extra {
         float hmnClatter;
         float hmnClatterPerFrame;
         float hmnClatterPerMash;
+        float hmnDamage;
         float hmnKbVx;
         float hmnKbVy;
         u32 ccDetHitCount;

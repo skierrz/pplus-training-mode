@@ -541,6 +541,13 @@ namespace extra {
                 }
                 else if (act.doWarp)
                 {
+                    // Defer CPU warp until Brawl's Dead coroutine finishes into Rebirth (0xBE).
+                    if (fs.status == game::kStatusDead || fs.status == game::kStatusStandby)
+                    {
+                        st.koResetTimer = 1;
+                        copyDebugSlot(p, ref.fighter);
+                        continue;
+                    }
                     s_rng ^= game::frameCounter() * 0x9E3779B9u;
                     float wx = st.anchorX;
                     float wy = st.anchorY;
@@ -566,6 +573,8 @@ namespace extra {
                         dmg = i2f(cfg.fixedDamageMode != main::kComboDmgCpu ? cfg.fixedDamage
                                                                             : main::settings().cpu.percent);
                     }
+                    bool haveFaceX = false;
+                    float faceHmnX = 0.0f;
 #if defined(TM_MODULE_EXTRA2) && !defined(TM_MODULE_EXTRA_SCEN)
                     bool customEdgeguard = false;
 #else
@@ -582,24 +591,43 @@ namespace extra {
                                 float nextHy = net->hmnAnchors[hp].y;
                                 if (scenarioPresetsComboLabNextAnchors(geom, s_rng, nextHx, nextHy, wx, wy, dmg))
                                 {
-                                    net->hmnAnchors[hp].x = nextHx;
-                                    net->hmnAnchors[hp].y = nextHy;
-                                    net->hmnAnchors[hp].valid = true;
+                                    if (act.resetP1)
+                                    {
+                                        net->hmnAnchors[hp].x = nextHx;
+                                        net->hmnAnchors[hp].y = nextHy;
+                                        net->hmnAnchors[hp].valid = true;
+                                    }
+                                    faceHmnX = act.resetP1 ? nextHx : net->hmnAnchors[hp].x;
+                                    haveFaceX = true;
                                 }
                                 break;
                             }
                         }
                     }
 #endif
+                    if (!haveFaceX)
+                    {
+                        for (int h = 0; h < n; h++)
+                        {
+                            int hp = refs[h].playerNo;
+                            if (!refs[h].cpu && hp >= 0 && hp < game::kMaxFighters && net->hmnAnchors[hp].valid)
+                            {
+                                faceHmnX = net->hmnAnchors[hp].x;
+                                haveFaceX = true;
+                                break;
+                            }
+                        }
+                    }
+                    float cpuLr = haveFaceX ? (faceHmnX >= wx ? 1.0f : -1.0f) : 0.0f;
                     if (!customEdgeguard)
                     {
                         if (act.warpFalling)
                         {
-                            warpAirClean(ref, wx, wy, dmg, 0.0f, true, false);
+                            warpAirClean(ref, wx, wy, dmg, cpuLr, true, false);
                         }
                         else
                         {
-                            warpGroundClean(ref, wx, wy, dmg, 0.0f, true, -1, true);
+                            warpGroundClean(ref, wx, wy, dmg, cpuLr, true, -1, true);
                         }
                         cpu::optionsResetSlot(p);
                     }
@@ -613,6 +641,12 @@ namespace extra {
                         {
                             int hp = refs[h].playerNo;
                             if (refs[h].cpu || hp < 0 || hp >= game::kMaxFighters || !net->hmnAnchors[hp].valid)
+                            {
+                                continue;
+                            }
+                            game::FighterState hfs;
+                            if (!game::readState(refs[h], hfs)
+                                || hfs.status == game::kStatusDead || hfs.status == game::kStatusStandby)
                             {
                                 continue;
                             }

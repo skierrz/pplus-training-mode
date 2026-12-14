@@ -997,6 +997,12 @@ namespace extra {
             return ui::pages::techchaseDefMenuState()->role == kTcRoleOffense;
         }
 
+        bool techchaseOffenseInvisDelayEnabled()
+        {
+            return techchaseOffenseEnabled()
+                   && ui::pages::scenarioMenuState()->techInvisMode == main::kTechInvisCpu;
+        }
+
         bool techchaseDefenseEnabled()
         {
             return ui::pages::techchaseDefMenuState()->role == kTcRoleDefense;
@@ -1567,7 +1573,9 @@ namespace extra {
                         || (rr.page == ui::pages::P_TECH && rr.row == 7))
                     {
                         o.flags |= ui::kFlagHideWhenDisabled;
-                        o.enabled = techchaseOffenseEnabled;
+                        o.enabled = (rr.page == ui::pages::P_SCENARIOS && rr.row == 16)
+                                        ? techchaseOffenseInvisDelayEnabled
+                                        : techchaseOffenseEnabled;
                     }
                 }
                 if (s_activeMode == kCurModeCc && rr.page == kSynthPage && rr.row == kSynthRandomPercent)

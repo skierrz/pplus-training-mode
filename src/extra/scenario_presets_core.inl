@@ -132,7 +132,7 @@ namespace extra {
             {
             case kScenarioComboLab:
                 comboCfg.enabled = 1;
-                comboCfg.fixPosition = 1;
+                comboCfg.fixPosition = cfg.autoReset != 0 ? 1 : 0;
                 comboCfg.recoveryTrainer = 0;
                 comboCfg.resetTarget = main::kComboResetBoth;
                 comboCfg.resetDelay = main::kComboDelay30;
@@ -561,8 +561,8 @@ namespace extra {
         if (len < 0.05f) return kGrabDiNone;
         float ux = kbVx / len;
         float uy = kbVy / len;
-        // Pure vertical throws on Auto: either full horizontal L/R gives maximum 18-deg trajectory shift.
-        if (goal == kGrabDiAuto && math::absf(uy) > 0.85f)
+        // Pure vertical throws on Auto or Survival: either full horizontal L/R gives maximum 18-deg trajectory shift.
+        if ((goal == kGrabDiAuto || goal == kGrabDiSurvival) && math::absf(uy) > 0.85f)
         {
             float ax = math::absf(stickX);
             if (ax >= 0.70f) return kGrabDiGood;
@@ -583,8 +583,10 @@ namespace extra {
         }
         else
         {
-            float towardCpu = cpuX >= hmnX ? 1.0f : -1.0f;
-            float awaySign = (uy >= 0.0f ? -1.0f : 1.0f) * towardCpu;
+            // Derive away/in direction from horizontal launch velocity when non-vertical so
+            // back-throws (launching past the thrower) grade DI Away vs DI In accurately.
+            float towardSrc = math::absf(ux) > 0.25f ? (ux >= 0.0f ? -1.0f : 1.0f) : (cpuX >= hmnX ? 1.0f : -1.0f);
+            float awaySign = (uy >= 0.0f ? -1.0f : 1.0f) * towardSrc;
             wantTurn = (effGoal == kGrabDiIn) ? awaySign : -awaySign;
         }
         float cross = ux * stickY - uy * stickX;
@@ -1154,8 +1156,16 @@ namespace extra {
             }
             bool edgeMixupChanged = cfg.edgeguardMixup != prev.edgeguardMixup;
             bool edgeAutoChanged = cfg.autoReset != prev.autoReset;
+            if (cfg.preset == kScenarioComboLab)
+            {
+                // Preserve user-tuned Combo Lab trainer/CPU settings across Random % or Auto-Reset toggles.
+                if (edgeAutoChanged)
+                {
+                    s.comboTrainer.fixPosition = cfg.autoReset != 0 ? 1 : 0;
+                }
+            }
             bool needReapply =
-                extChanged
+                (extChanged && cfg.preset != kScenarioComboLab)
                 || (cfg.preset == kScenarioShieldPressure && (cfg.oosAction != prev.oosAction || cfg.shieldRole != prev.shieldRole))
                 || (cfg.preset == kScenarioTechchase && techOptsChanged)
                 || (cfg.preset == kScenarioShieldDrop && cfg.shieldDropAttack != prev.shieldDropAttack)
@@ -1625,7 +1635,8 @@ namespace extra {
         else if (p == kScenarioGrabDefense)
         {
             formatStreakRow(st, out.rows[2]);
-            if (cfg.grabAction >= kGrabActRandThrow && cfg.grabAction <= kGrabActDThrow)
+            if (cfg.grabAction >= kGrabActRandThrow && cfg.grabAction <= kGrabActDThrow
+                && (!st.sawGrabEscape || st.grabDiGrade != kGrabDiNone))
             {
                 if (st.grabDiGrade >= kGrabDiGood && st.grabDiGrade <= kGrabDiBad)
                 {
