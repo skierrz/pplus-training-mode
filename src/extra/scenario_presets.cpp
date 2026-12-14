@@ -1073,6 +1073,7 @@ namespace extra {
                 if (cur == drills::kDrillItemTraining)
                 {
                     memset(ui::pages::itemMenuState(), 0, sizeof(ui::pages::ItemMenuState));
+                    ui::menuScratch()[ui::kItemFuseScratchOffset] = 0u;
                     drillHudSyncItemConfig();
                 }
                 storage::notice(storage::kNoticeOk, "Drill settings reset");

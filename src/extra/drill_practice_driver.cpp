@@ -84,7 +84,6 @@ namespace extra {
             u8 prevType[kPorts];
             u8 externalStandby;
             u8 camAnchorValid;
-            u8 ledgeDownHoldSuppress;
             u32 prevHeld[kPorts];
             u32 suppressMask[kPorts];
             Fighter* camAnchorCpu;
@@ -429,10 +428,9 @@ namespace extra {
                     fm->m_groundModule->setCliffCheck(soGroundShapeImpl::Cliff_Check_Always, 0);
                 }
             }
-            if (s_net != NULL)
-            {
-                s_net->ledgeDownHoldSuppress = 10u;
-            }
+            // Suppress carried-over held Down/stick via lab::onFighterPad until released
+            // so holding Down across D-Pad Left/Right or auto-snap cannot fastfall-SD off ledge.
+            lab::latchResetActionGuard(hmn.port, true);
         }
 
         static void resetSubsystems(bool exitStandby)
@@ -710,7 +708,6 @@ namespace extra {
             if (phase == iface::kPadsSystem)
             {
                 memset(net.suppressMask, 0, sizeof(net.suppressMask));
-                net.ledgeDownHoldSuppress = 0u;
                 net.padFresh = 1u;
                 net.prevConn = 0u;
             }
@@ -761,19 +758,10 @@ namespace extra {
                 game::clearPadBits(pads[i], net.suppressMask[i]);
                 consumed = true;
             }
-            if (net.ledgeDownHoldSuppress > 0u && pads[i].m_stickY < -16)
-            {
-                pads[i].m_stickY = 0;
-                consumed = true;
-            }
         }
         if (phase == iface::kPadsSystem)
         {
             net.padFresh = 0u;
-            if (net.ledgeDownHoldSuppress > 0u)
-            {
-                net.ledgeDownHoldSuppress--;
-            }
         }
         return consumed;
     }

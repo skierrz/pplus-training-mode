@@ -1030,7 +1030,7 @@ namespace extra {
 
     void placeCpuStanding(const game::FighterRef& ref, float x, float y, float lr, bool resetSlot)
     {
-        warpGroundClean(ref, x, y, i2f(main::settings().cpu.percent), lr, false, -1, true);
+        warpGroundClean(ref, x, y, i2f(main::settings().cpu.percent), lr, false, -1, false);
         if (resetSlot && ref.playerNo >= 0 && ref.playerNo < game::kMaxFighters)
         {
             cpu::optionsResetSlot(ref.playerNo);
@@ -1110,7 +1110,12 @@ namespace extra {
             }
             else if (placeOnStage)
             {
-                placeCpuStanding(refs[i], cx + 16.0f, fy, -1.0f, true);
+                game::FighterState cpuFs;
+                if (!game::readState(refs[i], cpuFs)
+                    || (cpuFs.status != game::kStatusDead && cpuFs.status != game::kStatusStandby))
+                {
+                    placeCpuStanding(refs[i], cx + 16.0f, fy, -1.0f, true);
+                }
             }
         }
     }
