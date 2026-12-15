@@ -767,6 +767,7 @@ def _run_generators(force_gen=False):
 def _run_python_checks():
     scripts = [
         "test_pack_rel.py",
+        "test_package_nightly.py",
         "test_perf_budget.py",
         "test_ppc_stack_and_profile.py",
         "test_tm_cli.py",
