@@ -103,6 +103,7 @@
 #endif
 #include "main/extra.h"
 #include "main/game/code_menu.h"
+#include "main/game/olimar_warp.h"
 #include "main/game/overlays.h"
 #include "main/game/training_controller.h"
 #include "main/game/training_damage.h"
@@ -854,10 +855,11 @@ namespace extra2 {
         fighterSwapGrid,
         fighterSwapDrawPageOverlay,
 #if TM_E2_HAS_CHAR_LAB
-        fighterKitsInputOp
+        fighterKitsInputOp,
 #else
-        NULL
+        NULL,
 #endif
+        game::warpOlimarPikminOp
     };
 
     // Training-only backing buffer for MenuDescNet inside the loaded Slot-2

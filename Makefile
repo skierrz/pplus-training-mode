@@ -157,8 +157,8 @@ EXTRA_BUDGET        ?= 344064
 EXTRA_REPLAY_BUDGET ?= 73728
 EXTRA_LAB_BUDGET    ?= 356352
 EXTRA_SCEN_BUDGET   ?= 344064
-EXTRA_DRILLS_BUDGET ?= 278528
-EXTRA_CHAR_BUDGET   ?= 352256
+EXTRA_DRILLS_BUDGET ?= 286720
+EXTRA_CHAR_BUDGET   ?= 360448
 # Peak split-stream relocation tail buffer during OSLinkFixed (current peak is
 # ~35 KiB across Normal/PERF=1/TELEMETRY=0; 64 KiB cap catches any split-stream
 # regression well below MenuInstance's 0x79A60 = 498,272 B free ceiling).
@@ -190,7 +190,7 @@ EXTRA_REPLAY_CORE_SRCS := src/extra/brep_player.cpp src/extra/brep_tramp_install
 EXTRA2_SHARED_MAIN_SRCS := src/main/lab_menu_driver.cpp src/main/ui/settings_modal.cpp \
                            src/main/game/code_menu.cpp src/main/game/training_controller.cpp \
                            src/main/game/training_damage.cpp src/main/game/overlays.cpp \
-                           src/main/ui/pages/scenarios.cpp
+                           src/main/game/olimar_warp.cpp src/main/ui/pages/scenarios.cpp
 EXTRA2_LAB_MAIN_SRCS := src/main/record/hud.cpp src/main/savestate/snapshot_tms.cpp \
                         src/main/ui/pages/recording.cpp src/main/ui/pages/olimar.cpp \
                         src/main/ui/pages/slot_odds.cpp src/main/ui/pages/recording_slots.cpp \

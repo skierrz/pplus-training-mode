@@ -15,8 +15,10 @@
 #include <string.h>
 
 #include "main/cpu/view.h"
+#include "main/extra.h"
 #include "main/game/body.h"
 #include "main/game/fighters.h"
+#include "main/game/olimar_warp.h"
 #include "main/game/status_ids.h"
 #include "main/lab.h"
 #include "shared/game/mem.h"
@@ -114,7 +116,7 @@ namespace record {
     // Warp, update facing, conditionally attach ground, force status/correct,
     // restore jump/air transition groups, clear velocity/knockback/controller,
     // and restore shield health.
-    static bool place(Fighter* f, const Saved& s, bool mirror, bool isCpu)
+    static bool place(Fighter* f, int ftKind, const Saved& s, bool mirror, bool isCpu)
     {
         soModuleEnumeration* m = const_cast<soModuleEnumeration*>(game::fighterModules(f));
         if (m == NULL || !game::isRam(m->m_postureModule) || !game::isRam(m->m_statusModule)
@@ -191,18 +193,22 @@ namespace record {
         {
             cpu::setShieldHealth(f, s.shield);
         }
+        if (ftKind == game::kOlimarFtKind)
+        {
+            main::extraWarpOlimarPikmin(f, targetStatus == game::kStatusFall ? game::kOlimarFlagAirborne : 0u);
+        }
         return true;
     }
 
     static bool restoreOne(const game::FighterRef& ref, const Saved& s, bool mirror, const int* extra, int sideIdx)
     {
-        if (!place(ref.fighter, s, mirror, ref.cpu))
+        if (!place(ref.fighter, game::fighterKind(ref.entryId, false), s, mirror, ref.cpu))
         {
             return false;
         }
         if (ref.partner != NULL)
         {
-            place(ref.partner, s, mirror, true);
+            place(ref.partner, game::fighterKind(ref.entryId, true), s, mirror, true);
         }
         if (!ref.cpu)
         {

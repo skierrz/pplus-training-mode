@@ -175,6 +175,14 @@ namespace extra {
         }
     }
 
+    void extra2OlimarWarp(Fighter* olimar, u32 flags)
+    {
+        if (s_extra2 != NULL && s_extra2->olimarWarpOp != NULL)
+        {
+            s_extra2->olimarWarpOp(olimar, flags);
+        }
+    }
+
     // The match module's version and interface version (its data), the
     // tracker's frame and slot 0's status (its functions), and the trace
     // switch (its zero-filled data).
@@ -529,6 +537,10 @@ namespace extra {
             return (s_extra2 != NULL && s_extra2->fighterKitsInputOp != NULL)
                        ? s_extra2->fighterKitsInputOp(op - 21u, static_cast<int>(arg))
                        : 0u;
+        }
+        else if (op == 26u)
+        {
+            extra2OlimarWarp(static_cast<Fighter*>(const_cast<void*>(ptr)), arg);
         }
         return 0u;
     }

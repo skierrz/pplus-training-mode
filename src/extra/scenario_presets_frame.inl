@@ -582,6 +582,10 @@ namespace extra {
             m->m_groundModule->setShapeSafePos(&p2, 0);
         }
         clearWarpIntang(ref);
+        if (game::fighterKind(ref.entryId, false) == game::kOlimarFtKind)
+        {
+            game::warpOlimarPikminOp(ref.fighter, game::kOlimarFlagAirborne);
+        }
         if (ref.partner != NULL && ref.partner != ref.fighter)
         {
             const soModuleEnumeration* pm = game::fighterModules(ref.partner);

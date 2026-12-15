@@ -54,6 +54,7 @@
 #include "main/game/fighters.h"
 #include "main/game/freeze.h"
 #include "main/game/motion.h"
+#include "main/game/olimar_warp.h"
 #include "main/game/pad_inmatch.h"
 #include "main/game/tech_frames.h"
 #include "main/game/tracker.h"
