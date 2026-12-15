@@ -1109,6 +1109,7 @@ namespace extra {
                 pm->mode = 0u;
                 memcpy(&pm->psAttackMode, &defCfg.psAttackMode, 9);
                 ui::menuScratch()[ui::kPsMoveScratchOffset] = defCfg.psMovement;
+                ui::menuScratch()[ui::kLedgeStartScratchOffset] = defCfg.ledgeStartMode;
                 drillPracticeApplyMenu();
                 coreDrillEnginesRepReset();
                 floatPsResetTransient();

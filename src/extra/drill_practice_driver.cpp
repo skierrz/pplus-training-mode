@@ -61,6 +61,8 @@ namespace extra {
             kRaCliffAutoFallBit = 0x22000012,
             kParamWalkSpeedMax = 3003,
             kParamGroundBrake = 3004,
+            kParamGravity = 3023,
+            kParamMaxFall = 3024,
             kCollCliffBoxOffset = 0x3C,
             kFlagStandby = 1 << 0,
             kFlagTargetCam = 1 << 1,
@@ -361,7 +363,7 @@ namespace extra {
             putCpuStandby(refs, n, want, geom, keepPrimaryCam, placeOnStage);
         }
 
-        static void snapHumanToLedge(const game::FighterRef& hmn, const LedgeInfo& ledge, bool zeroGrabs)
+        static void snapHumanToLedge(const game::FighterRef& hmn, const LedgeInfo& ledge, bool zeroGrabs, u8 startMode)
         {
             const soModuleEnumeration* ms[2] = {
                 game::fighterModules(hmn.fighter),
@@ -372,6 +374,7 @@ namespace extra {
                 return;
             }
             CliffHangBox box = {-4.0f, 9.0f, 10.0f, 10.0f};
+            float ecbHalf = 3.5f;
             if (game::isRam(ms[0]->m_groundModule) && !ms[0]->m_groundModule->isNull())
             {
                 ms[0]->m_groundModule->selectCliffHangData(0, 0);
@@ -384,6 +387,13 @@ namespace extra {
                     box.offsetY = f[1];
                     box.width = f[2];
                     box.height = f[3];
+                }
+                float lx = ms[0]->m_groundModule->getLeftPos(0).m_x;
+                float rx = ms[0]->m_groundModule->getRightPos(0).m_x;
+                float half = (rx - lx) * 0.5f;
+                if (math::isFinitef(half) && half >= 1.5f && half <= 12.0f)
+                {
+                    ecbHalf = half;
                 }
             }
 
@@ -401,7 +411,21 @@ namespace extra {
             }
 
             float sx, sy;
-            computeCliffSnapSpawn(ledge.x, ledge.y, ledge.dir, box, sx, sy);
+            if (startMode == kLedgeStartOnLedge)
+            {
+                computeCliffSnapSpawn(ledge.x, ledge.y, ledge.dir, box, sx, sy);
+            }
+            else
+            {
+                float gravity = 0.10f;
+                float maxFall = 2.0f;
+                if (game::isRam(hmn.fighter->m_moduleAccesser))
+                {
+                    gravity = extraConstFloat(hmn.fighter->m_moduleAccesser, kParamGravity);
+                    maxFall = extraConstFloat(hmn.fighter->m_moduleAccesser, kParamMaxFall);
+                }
+                computeCliffDropSpawn(ledge.x, ledge.y, ledge.dir, box, gravity, maxFall, ecbHalf, sx, sy);
+            }
             placeFalling(hmn, sx, sy, i2f(main::settings().general.playerPercent), ledge.dir, true, false);
 
             for (int k = 0; k < 2; k++)
@@ -494,6 +518,7 @@ namespace extra {
             }
             memcpy(&pm->psAttackMode, &net.cfg.psAttackMode, 9);
             ui::menuScratch()[ui::kPsMoveScratchOffset] = net.cfg.psMovement;
+            ui::menuScratch()[ui::kLedgeStartScratchOffset] = net.cfg.ledgeStartMode;
         }
     }
 
@@ -610,6 +635,7 @@ namespace extra {
         const ui::pages::PracticeMenuState* pm = ui::pages::practiceMenuState();
         memcpy(&net->cfg.psAttackMode, &pm->psAttackMode, 9);
         net->cfg.psMovement = ui::menuScratch()[ui::kPsMoveScratchOffset];
+        net->cfg.ledgeStartMode = ui::menuScratch()[ui::kLedgeStartScratchOffset];
         sanitizePracticeConfig(net->cfg);
         if (net->cfg.psAttackMode != prev.psAttackMode || net->cfg.psHeight != prev.psHeight
             || net->cfg.psMovement != prev.psMovement)
@@ -627,9 +653,12 @@ namespace extra {
                 net->sub.target[i].patrolDir = 1.0f;
             }
         }
-        if (net->cfg.ledgeResetSide != prev.ledgeResetSide || net->cfg.ledgeInvulnLimit != prev.ledgeInvulnLimit)
+        if (net->cfg.ledgeResetSide != prev.ledgeResetSide || net->cfg.ledgeInvulnLimit != prev.ledgeInvulnLimit
+            || net->cfg.ledgeStartMode != prev.ledgeStartMode)
         {
             net->sub.ledge.snapPending = 1u;
+            net->sub.ledge.waitGrace = 0u;
+            net->sub.ledge.snapRetries = 0u;
         }
         if (net->cfg.ledgeAutoReset != prev.ledgeAutoReset)
         {
@@ -942,7 +971,7 @@ namespace extra {
                 const LedgeInfo& clg = (ldg.activeSide == 0u) ? geom.leftLedge : geom.rightLedge;
                 // Every auto-reset or D-Pad snap begins a fresh rep with 0 ledge grabs;
                 // manual in-rep regrabs still obey P+ 5-Grab Limit unless Unlimited is set.
-                snapHumanToLedge(*hmn, clg, true);
+                snapHumanToLedge(*hmn, clg, true, net.cfg.ledgeStartMode);
                 coreDrillEnginesRepReset();
             }
         }

@@ -92,8 +92,8 @@ TABLES = {
         "Powershield CPU attack: Neutral B projectile or physical jab.",
         "Short-hop projectile height (Low, Mid, High, Ground, or Random).",
         "Delay between Powershield CPU attacks (Slow to Random).",
-        "Which ledge Ledgedash snaps onto (D-Pad Left/Right flips side).",
-        "Auto-snap P1 back to ledge after each ledgedash or SD.",
+        "Which ledge Ledgedash resets onto (D-Pad Left/Right flips side).",
+        "Auto-reset P1 to ledge after each rep or SD (allows mid-rep regrabs).",
         "Enforce P+ 5-grab ledgegrab limit or grant unlimited refresh.",
         "CPU target for L-Cancel hitlag practice (Off to Moving).",
         "CPU target for Float/Hover/DJC aerials (Off to Moving).",
@@ -490,7 +490,7 @@ TABLES = {
         "OSD style, position, Max OSDs, and popup cards for this mode.",
         "Menu style, accent, drill audio, safe D-Pad bindings, and frame controls.",
         # 14..18: Drill Tab-0 category descs
-        "Ledge side, auto-reset, ledgegrab limit, swap, and Speed & Stage.",
+        "Start position, ledge side, auto-reset, grab limit, and Speed & Stage.",
         "Target zone, 1f grace, reset, fighter swap, and Speed & Stage.",
         "Practice dummy, quick reset, fighter swap, and Speed & Stage.",
         "Practice dummy, quick reset, Float & DJC swap, and Speed & Stage.",
@@ -573,6 +573,8 @@ TABLES = {
         "Count 1f late short-hop wavedashes as perfect for sound and streak.",
         # 79: Slide-Off Open-Sky Timing Cue toggle
         "Show open-sky Ready and NOW! timing cue.",
+        # 80: Ledgedash Start mode (Drop to Ledge / On Ledge)
+        "Fall naturally onto the ledge, or snap directly onto it.",
     ],
     "kSavestatesDesc": [
         "Pick active quick savestate slot (1-8) for quick save and load.",
