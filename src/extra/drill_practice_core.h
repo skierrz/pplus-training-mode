@@ -865,18 +865,34 @@ namespace extra {
         return dist;
     }
 
+    enum {
+        kWdZoneFlashFrames = 18,
+        kWdHitRingFrames = 12,
+        kWdMissHoldFrames = 20,
+        kWdMissFadeFrames = 8,
+        kWdMissTotalFrames = kWdMissHoldFrames + kWdMissFadeFrames
+    };
+
     struct WdZoneState {
         u8 active;
         u8 lastOutcome;
         u8 flashFrames;
         u8 respawnPending;
         u8 syncedSeq;
+        u8 fxKind;
+        u8 fxFrames;
+        u8 fxMaxFrames;
         float originX;
         float minX;
         float maxX;
         float y;
         float dir;
         float maxWdDist;
+        float fxFootX;
+        float fxPadMinX;
+        float fxPadMaxX;
+        float fxPadY;
+        float fxMissDir;
         u32 lastSeenWdSeq;
         u32 attempts;
         u32 hits;
@@ -956,8 +972,32 @@ namespace extra {
             z.streak = 0u;
         }
         z.lastOutcome = out;
-        z.flashFrames = 18u;
+        z.flashFrames = static_cast<u8>(kWdZoneFlashFrames);
         z.respawnPending = 1u;
+        z.fxFootX = endX;
+        z.fxPadMinX = z.minX;
+        z.fxPadMaxX = z.maxX;
+        z.fxPadY = z.y;
+        z.fxKind = out;
+        z.fxMaxFrames = (out == kWdZoneHit) ? static_cast<u8>(kWdHitRingFrames)
+                                            : static_cast<u8>(kWdMissTotalFrames);
+        z.fxFrames = z.fxMaxFrames;
+        if (out == kWdZoneHit)
+        {
+            z.fxMissDir = 0.0f;
+        }
+        else if (endX < z.minX)
+        {
+            z.fxMissDir = 1.0f;
+        }
+        else if (endX > z.maxX)
+        {
+            z.fxMissDir = -1.0f;
+        }
+        else
+        {
+            z.fxMissDir = 0.0f;
+        }
         return out;
     }
 
@@ -974,6 +1014,56 @@ namespace extra {
             return true;
         }
         return false;
+    }
+
+    inline void wdZoneTickFx(WdZoneState& z)
+    {
+        if (z.fxFrames > 0u)
+        {
+            z.fxFrames--;
+            if (z.fxFrames == 0u)
+            {
+                z.fxKind = kWdZoneNone;
+            }
+        }
+    }
+
+    inline float wdZoneFxAlpha(u8 fxKind, u8 fxFrames, u8 fxMaxFrames)
+    {
+        if (fxKind == kWdZoneNone || fxFrames == 0u || fxMaxFrames == 0u)
+        {
+            return 0.0f;
+        }
+        if (fxKind == kWdZoneHit)
+        {
+            float u = static_cast<float>(fxFrames) / static_cast<float>(fxMaxFrames);
+            if (u > 1.0f) u = 1.0f;
+            return u * u;
+        }
+        if (fxFrames > kWdMissFadeFrames)
+        {
+            return 1.0f;
+        }
+        return static_cast<float>(fxFrames) / static_cast<float>(kWdMissFadeFrames + 1);
+    }
+
+    inline void wdZoneHitRingRadii(u8 fxFrames, u8 fxMaxFrames, float& rIn, float& rOut)
+    {
+        if (fxFrames == 0u || fxMaxFrames == 0u)
+        {
+            rIn = 0.0f;
+            rOut = 0.0f;
+            return;
+        }
+        float t = static_cast<float>(fxMaxFrames - fxFrames) / static_cast<float>(fxMaxFrames);
+        if (t < 0.0f) t = 0.0f;
+        if (t > 1.0f) t = 1.0f;
+        float inv = 1.0f - t;
+        float e = 1.0f - inv * inv;
+        rOut = 2.2f + e * 6.8f;
+        float thick = 1.25f - 0.55f * e;
+        rIn = rOut - thick;
+        if (rIn < 0.4f) rIn = 0.4f;
     }
 
     // Exponentially damped, velocity-clamped anchor filter for native spatial-target

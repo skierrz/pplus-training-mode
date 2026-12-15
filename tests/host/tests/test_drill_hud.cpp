@@ -763,3 +763,123 @@ TEST(drill_hud, dpad_diagonal_reject_blocks_rocked_down_into_left_or_right)
     // No rising edge -> false.
     CHECK(!drillDpadCleanEdge(0u, kLeft, kLeft, kAll));
 }
+
+TEST(drill_hud, wavedash_short_hop_1f_grace_truthful_timing_and_separate_zone)
+{
+    // Settings bit default: Short-Hop 1f Grace defaults On (bit clear) and toggles cleanly.
+    main::Settings s;
+    memset(&s, 0, sizeof(s));
+    CHECK(main::wdShortHopGraceEnabled(s));
+    s.osdPresets.flags |= main::kOsdFlagWdNoShGrace;
+    CHECK(!main::wdShortHopGraceEnabled(s));
+
+    // 1. Short-hop 1f Late (jumpsquatToDodge == 2, shortHop == 1):
+    //    Grace On -> Perfect grade & streak, YET honest "WAVEDASH f2" / "1f Late" text!
+    WdCoreState wd;
+    wdCoreResetAll(wd);
+    WdFrameInput wi;
+    memset(&wi, 0, sizeof(wi));
+    wi.frame = 10;
+    wi.status = game::kStatusJumpSquat;
+    wi.eventCount = 1;
+    wi.events[0].status = game::kStatusJumpSquat;
+    wi.events[0].prev = game::kStatusWait;
+    wdCoreStep(wd, wi);
+
+    memset(&wi, 0, sizeof(wi));
+    wi.frame = 13;
+    wi.status = game::kStatusJump;
+    wi.eventCount = 1;
+    wi.events[0].status = game::kStatusJump;
+    wi.events[0].prev = game::kStatusJumpSquat;
+    wi.events[0].flags = kWdCoreShortHopFlag;
+    wdCoreStep(wd, wi);
+
+    memset(&wi, 0, sizeof(wi));
+    wi.frame = 14; // jumpsquatToDodge = 14 - 13 + 1 = 2 (1f Late)
+    wi.status = game::kStatusLandingFallSpecial;
+    wi.stickX = 0.90f;
+    wi.stickY = -0.35f;
+    wi.eventCount = 2;
+    wi.events[0].status = game::kStatusEscapeAir;
+    wi.events[0].prev = game::kStatusJump;
+    wi.events[1].status = game::kStatusLandingFallSpecial;
+    wi.events[1].prev = game::kStatusEscapeAir;
+    wdCoreStep(wd, wi);
+
+    memset(&wi, 0, sizeof(wi));
+    wi.frame = 24;
+    wi.status = game::kStatusWait;
+    wi.x = 18.0f;
+    wi.eventCount = 1;
+    wi.events[0].status = game::kStatusWait;
+    wi.events[0].prev = game::kStatusLandingFallSpecial;
+    CHECK(wdCoreStep(wd, wi));
+    CHECK_EQ(1, static_cast<int>(wd.last.shortHop));
+    CHECK_EQ(2, static_cast<int>(wd.last.jumpsquatToDodge));
+    CHECK(wdIsPerfectTiming(wd.last, true));
+    CHECK(!wdIsPerfectTiming(wd.last, false));
+    CHECK_EQ(1u, static_cast<unsigned>(wd.stats.wdPerfect));
+
+    DrillHudState hud;
+    drillHudInit(hud, drills::kDrillWavedash, 0);
+    DrillEngineFeed feed = emptyFeed();
+    feed.wd = &wd;
+    feed.wdNoShortHopGrace = 0u; // Grace On
+    CHECK(drillHudStep(hud, feed));
+    CHECK_EQ(static_cast<int>(kDrillGradePerfect), static_cast<int>(hud.lastGrade));
+    // Honest timing readout: NEVER falsified to "PERFECT f1"!
+    CHECK(strstr(hud.lastFeedback, "f2") != NULL);
+    CHECK(strstr(hud.lastFeedback, "PERFECT f1") == NULL);
+
+    WdPanelBTiming pt = classifyWdPanelBTiming(wd.last, true);
+    CHECK_EQ(1, static_cast<int>(pt.kind));       // 1 = "Nf Late"
+    CHECK_EQ(1, static_cast<int>(pt.lateFrames)); // "1f Late", NEVER "Perfect f1"!
+    CHECK_EQ(static_cast<int>(kDrillGradePerfect), static_cast<int>(pt.grade));
+
+    // 2. Grace Off: same short-hop f2 grades Good (not Perfect).
+    drillHudInit(hud, drills::kDrillWavedash, 0);
+    feed.wdNoShortHopGrace = 1u;
+    CHECK(drillHudStep(hud, feed));
+    CHECK_EQ(static_cast<int>(kDrillGradeGood), static_cast<int>(hud.lastGrade));
+    WdPanelBTiming ptOff = classifyWdPanelBTiming(wd.last, false);
+    CHECK_EQ(static_cast<int>(kDrillGradeGood), static_cast<int>(ptOff.grade));
+
+    // 3. Full-hop f2 NEVER gets short-hop grace even when Grace is On!
+    WdResult fullHop = wd.last;
+    fullHop.shortHop = 0u;
+    CHECK(!wdIsPerfectTiming(fullHop, true));
+
+    // 4. Target Zone outcome NEVER overwrites Panel B truthful Timing; Zone uses plain Smash words.
+    WdResult f1Res = wd.last;
+    f1Res.jumpsquatToDodge = 1;
+    WdPanelBTiming ptF1 = classifyWdPanelBTiming(f1Res, true);
+    CHECK_EQ(0, static_cast<int>(ptF1.kind)); // 0 = Perfect f1
+    CHECK_EQ(static_cast<int>(kDrillGradePerfect), static_cast<int>(ptF1.grade));
+
+    u8 zGrade = 0u;
+    CHECK_EQ(1, static_cast<int>(classifyWdZonePanelB(1u, 1u, zGrade)));
+    CHECK_EQ(static_cast<int>(kDrillGradePerfect), static_cast<int>(zGrade));
+    CHECK_EQ(2, static_cast<int>(classifyWdZonePanelB(2u, 1u, zGrade)));
+    CHECK_EQ(static_cast<int>(kDrillGradeMiss), static_cast<int>(zGrade));
+    CHECK_EQ(3, static_cast<int>(classifyWdZonePanelB(3u, 1u, zGrade)));
+    CHECK_EQ(static_cast<int>(kDrillGradeMiss), static_cast<int>(zGrade));
+    CHECK_EQ(0, static_cast<int>(classifyWdZonePanelB(0u, 0u, zGrade)));
+    CHECK_EQ(static_cast<int>(kDrillGradeNone), static_cast<int>(zGrade));
+
+    // Feedback text for zone misses says "TOO SHORT" / "TOO FAR" (zero "OVERSHOOT").
+    drillHudInit(hud, drills::kDrillWavedash, 0);
+    feed.wdNoShortHopGrace = 0u;
+    feed.wdZoneActive = 1u;
+    feed.wdZoneAttempts = 1u;
+    feed.wdZoneOutcome = 3u;
+    CHECK(drillHudStep(hud, feed));
+    CHECK(strcmp(hud.lastFeedback, "TOO FAR") == 0);
+    CHECK(strstr(hud.lastFeedback, "OVERSHOOT") == NULL);
+
+    drillHudInit(hud, drills::kDrillWavedash, 0);
+    feed.wdZoneAttempts = 1u;
+    feed.wdZoneOutcome = 2u;
+    CHECK(drillHudStep(hud, feed));
+    CHECK(strcmp(hud.lastFeedback, "TOO SHORT") == 0);
+}

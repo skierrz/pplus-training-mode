@@ -58,8 +58,9 @@ namespace extra {
         const PsSlot* ps;
         const FootstoolAgtState* fa;
         u8 wdZoneActive;
-        u8 wdZoneOutcome; // 0=None, 1=Hit, 2=Short, 3=Overshoot
+        u8 wdZoneOutcome; // 0=None, 1=Hit, 2=Short, 3=TooFar
         u32 wdZoneAttempts;
+        u8 wdNoShortHopGrace; // 0=Short-Hop 1f Grace On (default), 1=Off
         bool autoLCancel;
         bool ineligibleFighter;
     };
@@ -146,8 +147,8 @@ namespace extra {
         "EARLY PS %df\0"          // 29
         "LATE PS +%df\0"          // 30
         "PICK FLOAT & DJC CAST\0" // 31
-        "ZONE SHORT\0"            // 32
-        "ZONE OVERSHOOT\0"        // 33
+        "TOO SHORT\0"             // 32
+        "TOO FAR\0"               // 33
         "FOOTSTOOL LOCK!\0"       // 34
         "AIR FOOTSTOOL\0"         // 35
         "FOOTSTOOL\0"             // 36
@@ -407,6 +408,7 @@ namespace extra {
                     const WdResult& r = f.wd->last;
                     if (r.outcome == kWdOutcomeSuccess)
                     {
+                        bool isPerf = wdIsPerfectTiming(r, f.wdNoShortHopGrace == 0u);
                         if (f.wdZoneActive != 0u && f.wdZoneAttempts > 0u
                             && (f.wdZoneOutcome == 2u || f.wdZoneOutcome == 3u))
                         {
@@ -418,9 +420,9 @@ namespace extra {
                         {
                             bool wl = (r.kind == kWdKindWaveland);
                             arg = wl ? r.airdodgeAirFrames : r.jumpsquatToDodge;
-                            mop = arg == 1 ? 1 : 0;
+                            mop = isPerf ? 1 : 0;
                             msg = wl ? 9 : (arg == 1 ? 7 : 8);
-                            ev = arg == 1 ? 4 : 3;
+                            ev = isPerf ? 4 : 3;
                             if (!wl && r.angleDeg > 0.0f)
                             {
                                 useWdAngle = true;
@@ -730,6 +732,86 @@ namespace extra {
             return cellCount - 1;
         }
         return -1;
+    }
+
+    // Pure host-testable Wavedash Panel B Timing + Zone classifier.
+    // Row 0 (Timing) ALWAYS reports truthful execution timing regardless of Target Zone
+    // outcome; Row 2 (Zone) reports "Hit!", "Too Short", "Too Far", or "--".
+    struct WdPanelBTiming {
+        u8 grade;       // DrillGrade (Perfect / Good / Warn / Miss)
+        s16 lateFrames; // 0 = f1, >0 = Nf Late, <0 = Early -Nf
+        u8 kind;        // 0=f1, 1=late, 2=earlyN, 3=early, 4=noDodge, 5=lateDodge, 6=airdodge, 7=zair, 8=miss
+    };
+
+    inline WdPanelBTiming classifyWdPanelBTiming(const WdResult& r, bool shortHopGrace)
+    {
+        WdPanelBTiming out;
+        out.grade = kDrillGradeMiss;
+        out.lateFrames = 0;
+        out.kind = 8u;
+        if (r.outcome == kWdOutcomeSuccess)
+        {
+            int f = (r.kind == kWdKindWaveland) ? r.airdodgeAirFrames : r.jumpsquatToDodge;
+            if (f < 1) f = 1;
+            if (f == 1)
+            {
+                out.grade = kDrillGradePerfect;
+                out.lateFrames = 0;
+                out.kind = 0u;
+            }
+            else
+            {
+                out.lateFrames = static_cast<s16>(f - 1);
+                out.grade = wdIsPerfectTiming(r, shortHopGrace)
+                                ? static_cast<u8>(kDrillGradePerfect)
+                                : (f <= 3 ? static_cast<u8>(kDrillGradeGood) : static_cast<u8>(kDrillGradeWarn));
+                out.kind = 1u;
+            }
+        }
+        else if (r.outcome == kWdMissNoAirdodge)
+        {
+            if (r.earlyGuardFrames > 0)
+            {
+                out.lateFrames = static_cast<s16>(-static_cast<int>(r.earlyGuardFrames));
+                out.kind = 2u;
+            }
+            else
+            {
+                out.kind = r.earlyGuardInSquat != 0 ? 3u : 4u;
+            }
+        }
+        else if (r.outcome == kWdMissLateAirdodge)
+        {
+            out.kind = 5u;
+        }
+        else if (r.outcome == kWdMissUpwardAirdodge)
+        {
+            out.kind = 6u;
+        }
+        else if (r.outcome == kWdMissZairTether)
+        {
+            out.grade = kDrillGradeWarn;
+            out.kind = 7u;
+        }
+        return out;
+    }
+
+    // Classifies Panel B Zone accuracy (0=None, 1=Hit!, 2=Too Short, 3=Too Far)
+    // without embedding duplicate display literals outside kLiveStr.
+    inline u8 classifyWdZonePanelB(u8 zoneOutcome, u32 zoneAttempts, u8& outGrade)
+    {
+        if (zoneAttempts == 0u || zoneOutcome == 0u)
+        {
+            outGrade = kDrillGradeNone;
+            return 0u;
+        }
+        if (zoneOutcome == 1u)
+        {
+            outGrade = kDrillGradePerfect;
+            return 1u;
+        }
+        outGrade = kDrillGradeMiss;
+        return zoneOutcome == 2u ? 2u : 3u;
     }
 }
 }

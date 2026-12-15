@@ -1,6 +1,8 @@
 #include "extra/drill_practice_driver.h"
 
 #include <GX/GXGeometry.h>
+#include <GX/GXHardware.h>
+#include <GX/GXPixel.h>
 #include <GX/GXTypes.h>
 #include <ft/fighter.h>
 #include <gf/gf_pad_status.h>
@@ -951,6 +953,8 @@ namespace extra {
             if (net.cfg.wdTargetZone == 0u)
             {
                 z.active = 0u;
+                z.fxFrames = 0u;
+                z.fxKind = kWdZoneNone;
             }
             else
             {
@@ -960,16 +964,8 @@ namespace extra {
                     z.lastSeenWdSeq = ws->seq;
                     z.syncedSeq = 1u;
                 }
-                bool respawn = false;
-                if (z.flashFrames > 0u)
-                {
-                    z.flashFrames--;
-                }
-                else if (z.respawnPending != 0u)
-                {
-                    z.respawnPending = 0u;
-                    respawn = true;
-                }
+                wdZoneTickFx(z);
+                bool respawn = wdZoneTickFlash(z);
                 if (!z.active || respawn)
                 {
                     float brake = 0.08f, walkMax = 1.5f;
@@ -1233,10 +1229,69 @@ namespace extra {
         }
     }
 
-    // Draws the Wavedash / Waveland target zone in the 3D main world camera
-    // pass (call only when s_camera == kMainCamera): gold floor bracket with
-    // crisp upward end caps, subtle translucent emerald-teal vertical landing
-    // beam, and Brawl-outlined TARGET cue (480i CRT-safe, zero wireframe box).
+    namespace {
+        inline void wdVtx3d(float x, float y, float z, gfx::Rgba col)
+        {
+            WGPIPE.f = x;
+            WGPIPE.f = y;
+            WGPIPE.f = z;
+            WGPIPE.ui = col;
+        }
+
+        inline gfx::Rgba wdWithAlpha(gfx::Rgba rgb, u8 a)
+        {
+            return (rgb & 0xFFFFFF00u) | static_cast<gfx::Rgba>(a);
+        }
+
+        static gfx::Rgba wdBrightenRgb(gfx::Rgba rgb)
+        {
+            u32 r = (rgb >> 24) & 0xFFu;
+            u32 g = (rgb >> 16) & 0xFFu;
+            u32 b = (rgb >> 8) & 0xFFu;
+            r += ((255u - r) * 108u) >> 8;
+            g += ((255u - g) * 108u) >> 8;
+            b += ((255u - b) * 108u) >> 8;
+            return (r << 24) | (g << 16) | (b << 8);
+        }
+
+        static void wdUnitPoint24(int idx, float& ox, float& oz)
+        {
+            static const float kCos24[7] = {
+                1.0f, 0.9659258f, 0.8660254f, 0.7071068f, 0.5f, 0.2588190f, 0.0f
+            };
+            int i = idx % 24;
+            if (i < 0) i += 24;
+            int q = i / 6;
+            int k = i % 6;
+            float a = kCos24[k];
+            float b = kCos24[6 - k];
+            if (q == 0)
+            {
+                ox = a;
+                oz = b;
+            }
+            else if (q == 1)
+            {
+                ox = -b;
+                oz = a;
+            }
+            else if (q == 2)
+            {
+                ox = -a;
+                oz = -b;
+            }
+            else
+            {
+                ox = b;
+                oz = -a;
+            }
+        }
+    }
+
+    // Draws the Wavedash / Waveland target zone as a true 3D horizontal floor
+    // pad (z = -9u..+9u at y + 0.15u) receding in Brawl's 3D camera, with crisp
+    // rails, upward-fading corner light curtains, a 12f emerald floor shockwave
+    // ring on hit, and a 3D foot-stop tick + directional chevron on miss.
     void drillPracticeDraw(const game::MatchState& match)
     {
         if (s_net == NULL || !match.running || match.paused || lab::menuOpen())
@@ -1249,71 +1304,245 @@ namespace extra {
         {
             return;
         }
-        if (beginWorld3dPass() == NULL)
+        gfCameraManager* camMgr = beginWorld3dPass();
+        if (camMgr == NULL)
         {
             return;
         }
+        GXSetZMode(TRUE, GX_LEQUAL, FALSE);
 
         const u8 cbMode = ui::activeColorblindMode();
         const int stateIdx = z.flashFrames > 0u ? (z.lastOutcome == kWdZoneHit ? 1 : 2) : 0;
-        gfx::Rgba pal[4];
-        if (cbMode == main::kColorblindOff)
+        gfx::Rgba baseRgb = ui::gradeColor(ui::kGradeOkay, cbMode) & 0xFFFFFF00u;
+        if (stateIdx == 1)
         {
-            static const gfx::Rgba kStd[3][4] = {
-                {0x22C8A808u, 0x18A68C68u, 0xFFD300E8u, 0xFFE248FFu}, // Idle emerald-teal beam + gold bracket
-                {0x4CE68814u, 0x2AC870A4u, 0x62F498F0u, 0xFFE866FFu}, // Hit flash
-                {0xFF665814u, 0xC83A308Cu, 0xFF7060E8u, 0xFF8C7CF8u}  // Short / Overshoot flash
-            };
-            memcpy(pal, kStd[stateIdx], sizeof(pal));
+            baseRgb = ui::gradeColor(ui::kGradeGood, cbMode) & 0xFFFFFF00u;
         }
-        else
+        else if (stateIdx == 2)
         {
-            const gfx::Rgba good = ui::gradeColor(ui::kGradeGood, cbMode) & 0xFFFFFF00u;
-            const gfx::Rgba okay = ui::gradeColor(ui::kGradeOkay, cbMode) & 0xFFFFFF00u;
-            const gfx::Rgba bad = ui::gradeColor(ui::kGradeBad, cbMode) & 0xFFFFFF00u;
-            const gfx::Rgba beamRgb = stateIdx == 2 ? bad : good;
-            const gfx::Rgba floorRgb = stateIdx == 1 ? good : (stateIdx == 2 ? bad : okay);
-            pal[0] = beamRgb | (stateIdx == 0 ? 0x08u : 0x14u);
-            pal[1] = beamRgb | (stateIdx == 0 ? 0x68u : 0xA0u);
-            pal[2] = floorRgb | 0xECu;
-            pal[3] = (stateIdx == 1 ? okay : floorRgb) | 0xFFu;
+            baseRgb = ui::stateColor(ui::kStateColorStrike, cbMode) & 0xFFFFFF00u;
         }
-        const float x0 = z.minX, x1 = z.maxX, y0 = z.y + 0.10f;
-        const float yBar = y0 + 0.85f;
-        const float yCap = y0 + 3.20f;
-        const float yBeam = y0 + 5.60f;
-        const float postW = 0.42f;
-        const gfx::Rgba darkEdge = 0x0A1016F0u;
+        const gfx::Rgba hiRgb = wdBrightenRgb(baseRgb);
+        const float pulse = z.flashFrames > 0u ? (i2f(z.flashFrames) / i2f(kWdZoneFlashFrames)) : 0.0f;
 
-        // 1. Subtle translucent emerald-teal vertical landing beam above floor bar.
+        const float x0 = z.minX;
+        const float x1 = z.maxX;
+        const float padW = x1 - x0;
+        const float zBack = -9.0f;
+        const float zFront = 9.0f;
+        const float yFloor = z.y + 0.15f;
+        const float yRail = yFloor + 0.03f;
+        const float yLine = yFloor + 0.06f;
+
+        // 1. Translucent horizontal stage-floor fill (~27-34% idle alpha, boosted on pulse).
+        const u8 fillBackA = static_cast<u8>(0x44u + static_cast<u32>(pulse * 34.0f));
+        const u8 fillFrontA = static_cast<u8>(0x56u + static_cast<u32>(pulse * 38.0f));
+        const gfx::Rgba colFillBack = wdWithAlpha(baseRgb, fillBackA);
+        const gfx::Rgba colFillFront = wdWithAlpha(baseRgb, fillFrontA);
         GXBegin(GX_QUADS, GX_VTXFMT1, 4);
-        emitQuad3d(x0 + postW, x1 - postW, yBeam, yBar, pal[0], pal[1]);
+        wdVtx3d(x0, yFloor, zBack, colFillBack);
+        wdVtx3d(x1, yFloor, zBack, colFillBack);
+        wdVtx3d(x1, yFloor, zFront, colFillFront);
+        wdVtx3d(x0, yFloor, zFront, colFillFront);
         GXEnd();
 
-        // 2. Dark 480i casing behind the gold floor bar and upward end caps.
-        const float pad = 0.24f;
-        GXBegin(GX_QUADS, GX_VTXFMT1, 12);
-        emitQuad3d(x0 - pad, x1 + pad, yBar + pad, y0 - pad, darkEdge, darkEdge);
-        emitQuad3d(x0 - pad, x0 + postW + pad, yCap + pad, y0 - pad, darkEdge, darkEdge);
-        emitQuad3d(x1 - postW - pad, x1 + pad, yCap + pad, y0 - pad, darkEdge, darkEdge);
+        // 2. Crisp horizontal perimeter rails (front/back + left/right landing boundaries).
+        const float railZ = 0.65f;
+        float railX = 0.55f;
+        if (padW > 0.0f && railX > padW * 0.25f)
+        {
+            railX = padW * 0.25f;
+        }
+        const gfx::Rgba colRailFront = wdWithAlpha(baseRgb, 0xE8u);
+        const gfx::Rgba colRailBack = wdWithAlpha(baseRgb, 0xB8u);
+        const gfx::Rgba colSideFront = wdWithAlpha(hiRgb, 0xF0u);
+        const gfx::Rgba colSideBack = wdWithAlpha(hiRgb, 0xC4u);
+        GXBegin(GX_QUADS, GX_VTXFMT1, 16);
+        // Front rail
+        wdVtx3d(x0, yRail, zFront - railZ, colRailFront);
+        wdVtx3d(x1, yRail, zFront - railZ, colRailFront);
+        wdVtx3d(x1, yRail, zFront, colRailFront);
+        wdVtx3d(x0, yRail, zFront, colRailFront);
+        // Back rail
+        wdVtx3d(x0, yRail, zBack, colRailBack);
+        wdVtx3d(x1, yRail, zBack, colRailBack);
+        wdVtx3d(x1, yRail, zBack + railZ, colRailBack);
+        wdVtx3d(x0, yRail, zBack + railZ, colRailBack);
+        // Left boundary rail
+        wdVtx3d(x0, yRail, zBack + railZ, colSideBack);
+        wdVtx3d(x0 + railX, yRail, zBack + railZ, colSideBack);
+        wdVtx3d(x0 + railX, yRail, zFront - railZ, colSideFront);
+        wdVtx3d(x0, yRail, zFront - railZ, colSideFront);
+        // Right boundary rail
+        wdVtx3d(x1 - railX, yRail, zBack + railZ, colSideBack);
+        wdVtx3d(x1, yRail, zBack + railZ, colSideBack);
+        wdVtx3d(x1, yRail, zFront - railZ, colSideFront);
+        wdVtx3d(x1 - railX, yRail, zFront - railZ, colSideFront);
         GXEnd();
 
-        // 3. Solid gold floor bar + crisp upward end caps (>= 2px thick on 480i CRT).
-        GXBegin(GX_QUADS, GX_VTXFMT1, 12);
-        emitQuad3d(x0, x1, yBar, y0, pal[3], pal[2]);
-        emitQuad3d(x0, x0 + postW, yCap, y0, pal[3], pal[2]);
-        emitQuad3d(x1 - postW, x1, yCap, y0, pal[3], pal[2]);
+        // Outer floor rim highlight stroke (2.3px at 480i CRT, zero black casing).
+        const gfx::Rgba colRimFront = wdWithAlpha(hiRgb, 0xF4u);
+        const gfx::Rgba colRimBack = wdWithAlpha(hiRgb, 0xC0u);
+        GXSetLineWidth(14, 0);
+        GXBegin(GX_LINESTRIP, GX_VTXFMT1, 5);
+        wdVtx3d(x0, yLine, zFront, colRimFront);
+        wdVtx3d(x1, yLine, zFront, colRimFront);
+        wdVtx3d(x1, yLine, zBack, colRimBack);
+        wdVtx3d(x0, yLine, zBack, colRimBack);
+        wdVtx3d(x0, yLine, zFront, colRimFront);
         GXEnd();
 
-        // Crisp floor rail & upward cap strokes (width 16 = 2.67 px).
-        gfx::lineBegin(GX_LINESTRIP, 4, 16);
-        gfx::vertex(x0 + 0.5f * postW, yCap, pal[3]);
-        gfx::vertex(x0 + 0.5f * postW, y0 + 0.5f * (yBar - y0), pal[3]);
-        gfx::vertex(x1 - 0.5f * postW, y0 + 0.5f * (yBar - y0), pal[3]);
-        gfx::vertex(x1 - 0.5f * postW, yCap, pal[3]);
+        // 3. Thin upward-fading corner light curtains (4.6u tall, smooth fade to 0 at top).
+        const float curtainH = 4.6f;
+        float finX = padW * 0.24f;
+        if (finX < 1.2f) finX = 1.2f;
+        if (finX > 2.6f) finX = 2.6f;
+        const float finZ = 2.8f;
+        const float corners[4][4] = {
+            {x0, zFront,  1.0f, -1.0f},
+            {x1, zFront, -1.0f, -1.0f},
+            {x0, zBack,   1.0f,  1.0f},
+            {x1, zBack,  -1.0f,  1.0f}
+        };
+        const gfx::Rgba colTop = wdWithAlpha(baseRgb, 0x00u);
+        GXBegin(GX_QUADS, GX_VTXFMT1, 32);
+        for (int c = 0; c < 4; c++)
+        {
+            const bool isFront = (c < 2);
+            const float cx = corners[c][0];
+            const float cz = corners[c][1];
+            const float sx = corners[c][2];
+            const float sz = corners[c][3];
+            const u8 baseA = static_cast<u8>((isFront ? 0x76u : 0x52u)
+                                             + static_cast<u32>(pulse * (isFront ? 36.0f : 26.0f)));
+            const u8 tipA = static_cast<u8>((static_cast<u32>(baseA) * 140u) >> 8);
+            const gfx::Rgba colCorner = wdWithAlpha(baseRgb, baseA);
+            const gfx::Rgba colTip = wdWithAlpha(baseRgb, tipA);
+            // X-axis curtain fin
+            wdVtx3d(cx, yFloor, cz, colCorner);
+            wdVtx3d(cx + sx * finX, yFloor, cz, colTip);
+            wdVtx3d(cx + sx * finX, yFloor + curtainH, cz, colTop);
+            wdVtx3d(cx, yFloor + curtainH, cz, colTop);
+            // Z-axis curtain fin
+            wdVtx3d(cx, yFloor, cz, colCorner);
+            wdVtx3d(cx, yFloor, cz + sz * finZ, colTip);
+            wdVtx3d(cx, yFloor + curtainH, cz + sz * finZ, colTop);
+            wdVtx3d(cx, yFloor + curtainH, cz, colTop);
+        }
         GXEnd();
 
-        endWorld3dPass();
+        // Slender vertical corner seam light filaments fading cleanly to 0 at top.
+        const gfx::Rgba colSeamTop = wdWithAlpha(hiRgb, 0x00u);
+        GXSetLineWidth(10, 0);
+        GXBegin(GX_LINES, GX_VTXFMT1, 8);
+        for (int c = 0; c < 4; c++)
+        {
+            const bool isFront = (c < 2);
+            const float cx = corners[c][0];
+            const float cz = corners[c][1];
+            const gfx::Rgba colSeamBot = wdWithAlpha(hiRgb, isFront ? 0xCCu : 0x90u);
+            wdVtx3d(cx, yFloor, cz, colSeamBot);
+            wdVtx3d(cx, yFloor + curtainH, cz, colSeamTop);
+        }
+        GXEnd();
+
+        // 4. Hit emerald floor shockwave ring (12f) OR Miss foot-stop tick + floor chevron.
+        if (z.fxFrames > 0u && z.fxKind != kWdZoneNone)
+        {
+            const float fxA = wdZoneFxAlpha(z.fxKind, z.fxFrames, z.fxMaxFrames);
+            if (fxA > 0.01f)
+            {
+                if (z.fxKind == kWdZoneHit)
+                {
+                    float rIn = 0.0f, rOut = 0.0f;
+                    wdZoneHitRingRadii(z.fxFrames, z.fxMaxFrames, rIn, rOut);
+                    const gfx::Rgba hitRgb = ui::gradeColor(ui::kGradeGood, cbMode) & 0xFFFFFF00u;
+                    const gfx::Rgba hitHi = wdBrightenRgb(hitRgb);
+                    const gfx::Rgba colOut = wdWithAlpha(hitRgb, static_cast<u8>(fxA * 236.0f));
+                    const gfx::Rgba colIn = wdWithAlpha(hitRgb, static_cast<u8>(fxA * 28.0f));
+                    const gfx::Rgba colRim = wdWithAlpha(hitHi, static_cast<u8>(fxA * 255.0f));
+                    const float cx = z.fxFootX;
+                    const float cy = z.fxPadY + 0.21f;
+
+                    GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT1, 50);
+                    for (int k = 0; k <= 24; k++)
+                    {
+                        float ux = 0.0f, uz = 0.0f;
+                        wdUnitPoint24(k, ux, uz);
+                        wdVtx3d(cx + ux * rOut, cy, uz * rOut, colOut);
+                        wdVtx3d(cx + ux * rIn, cy, uz * rIn, colIn);
+                    }
+                    GXEnd();
+
+                    GXSetLineWidth(14, 0);
+                    GXBegin(GX_LINESTRIP, GX_VTXFMT1, 25);
+                    for (int k = 0; k <= 24; k++)
+                    {
+                        float ux = 0.0f, uz = 0.0f;
+                        wdUnitPoint24(k, ux, uz);
+                        wdVtx3d(cx + ux * rOut, cy + 0.03f, uz * rOut, colRim);
+                    }
+                    GXEnd();
+                }
+                else
+                {
+                    const gfx::Rgba missRgb = ui::stateColor(ui::kStateColorStrike, cbMode) & 0xFFFFFF00u;
+                    const gfx::Rgba missHi = wdBrightenRgb(missRgb);
+                    const gfx::Rgba colFill = wdWithAlpha(missRgb, static_cast<u8>(fxA * 232.0f));
+                    const gfx::Rgba colCore = wdWithAlpha(missHi, static_cast<u8>(fxA * 255.0f));
+                    const float fx = z.fxFootX;
+                    const float cy = z.fxPadY + 0.22f;
+                    const float tickHalfX = 0.42f;
+                    const float tickHalfZ = 4.4f;
+
+                    // 3D foot-stop tick mark flat on the floor at the fighter's actual stop X.
+                    GXBegin(GX_QUADS, GX_VTXFMT1, 4);
+                    wdVtx3d(fx - tickHalfX, cy, -tickHalfZ, colFill);
+                    wdVtx3d(fx + tickHalfX, cy, -tickHalfZ, colFill);
+                    wdVtx3d(fx + tickHalfX, cy, tickHalfZ, colFill);
+                    wdVtx3d(fx - tickHalfX, cy, tickHalfZ, colFill);
+                    GXEnd();
+
+                    GXSetLineWidth(14, 0);
+                    GXBegin(GX_LINES, GX_VTXFMT1, 2);
+                    wdVtx3d(fx, cy + 0.03f, -tickHalfZ, colCore);
+                    wdVtx3d(fx, cy + 0.03f, tickHalfZ, colCore);
+                    GXEnd();
+
+                    // Clean directional floor chevron pointing toward the missed pad.
+                    if (z.fxMissDir != 0.0f)
+                    {
+                        const float d = z.fxMissDir;
+                        const float baseX = fx + d * 1.8f;
+                        const float tipX = fx + d * 5.8f;
+                        const float armW = 1.15f;
+                        const float armZ = 3.6f;
+
+                        GXBegin(GX_QUADS, GX_VTXFMT1, 8);
+                        // Back arm
+                        wdVtx3d(baseX, cy, -armZ, colFill);
+                        wdVtx3d(baseX + d * armW, cy, -armZ, colFill);
+                        wdVtx3d(tipX, cy, 0.0f, colFill);
+                        wdVtx3d(tipX - d * armW, cy, 0.0f, colFill);
+                        // Front arm
+                        wdVtx3d(baseX + d * armW, cy, armZ, colFill);
+                        wdVtx3d(baseX, cy, armZ, colFill);
+                        wdVtx3d(tipX - d * armW, cy, 0.0f, colFill);
+                        wdVtx3d(tipX, cy, 0.0f, colFill);
+                        GXEnd();
+
+                        GXSetLineWidth(14, 0);
+                        GXBegin(GX_LINESTRIP, GX_VTXFMT1, 3);
+                        wdVtx3d(baseX + d * armW, cy + 0.03f, -armZ, colCore);
+                        wdVtx3d(tipX, cy + 0.03f, 0.0f, colCore);
+                        wdVtx3d(baseX + d * armW, cy + 0.03f, armZ, colCore);
+                        GXEnd();
+                    }
+                }
+            }
+        }
+
+        endWorld3dPass(camMgr, true);
 #if TM_TEST_TELEMETRY
         net.debug.drawCalls++;
 #endif

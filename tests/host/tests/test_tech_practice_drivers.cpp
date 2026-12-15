@@ -846,3 +846,71 @@ TEST(tech_practice_drivers, regression_heavy_ps_stall_edge_cancel_adapter_and_al
         CHECK_EQ(1u, slot.last.djcLandedClean);
     }
 }
+
+TEST(tech_practice, wavedash_3d_zone_hit_ring_and_miss_chevron_fx)
+{
+    StageGeometry geom = mkBattlefieldGeom();
+    WdZoneState z;
+    wdZoneReset(z);
+
+    // 1. Hit: 12f expanding emerald floor shockwave ring, monotonic alpha -> 0 and radius expansion.
+    CHECK(spawnWavedashZone(z, 0.0f, 0.0f, 1.0f, 0.080f, geom, 1.60f));
+    const float mid = 0.5f * (z.minX + z.maxX);
+    CHECK_EQ(static_cast<u8>(kWdZoneHit), scoreWavedashZone(z, mid, true));
+    CHECK_EQ(static_cast<u8>(kWdZoneHit), z.fxKind);
+    CHECK_EQ(static_cast<u8>(kWdHitRingFrames), z.fxFrames);
+    CHECK(fabsf(z.fxFootX - mid) < 0.001f);
+    CHECK(fabsf(z.fxMissDir) < 0.001f);
+
+    float prevAlpha = 1.1f;
+    float prevOut = 0.0f;
+    for (int f = 0; f < kWdHitRingFrames; f++)
+    {
+        float a = wdZoneFxAlpha(z.fxKind, z.fxFrames, z.fxMaxFrames);
+        float rIn = 0.0f, rOut = 0.0f;
+        wdZoneHitRingRadii(z.fxFrames, z.fxMaxFrames, rIn, rOut);
+        CHECK(a > 0.0f && a < prevAlpha);
+        CHECK(rOut > prevOut && rIn >= 0.4f && rIn < rOut);
+        prevAlpha = a;
+        prevOut = rOut;
+        wdZoneTickFx(z);
+    }
+    CHECK_EQ(static_cast<u8>(0), z.fxFrames);
+    CHECK_EQ(static_cast<u8>(kWdZoneNone), z.fxKind);
+    CHECK_EQ(0.0f, wdZoneFxAlpha(z.fxKind, z.fxFrames, z.fxMaxFrames));
+
+    // 2. Miss Too Short (facing right -> pad on right): chevron points +1.0f, holds 20f, fades 8f.
+    CHECK_EQ(static_cast<u8>(kWdZoneShort), scoreWavedashZone(z, z.minX - 3.0f, true));
+    CHECK_EQ(static_cast<u8>(kWdMissTotalFrames), z.fxFrames);
+    CHECK(fabsf(z.fxMissDir - 1.0f) < 0.001f);
+    for (int f = 0; f < kWdMissHoldFrames; f++)
+    {
+        CHECK(fabsf(wdZoneFxAlpha(z.fxKind, z.fxFrames, z.fxMaxFrames) - 1.0f) < 0.001f);
+        wdZoneTickFx(z);
+    }
+    prevAlpha = 1.0f;
+    for (int f = 0; f < kWdMissFadeFrames; f++)
+    {
+        float a = wdZoneFxAlpha(z.fxKind, z.fxFrames, z.fxMaxFrames);
+        CHECK(a > 0.0f && a < prevAlpha);
+        prevAlpha = a;
+        wdZoneTickFx(z);
+    }
+    CHECK_EQ(static_cast<u8>(0), z.fxFrames);
+
+    // 3. Miss Too Far (facing right -> slid past maxX): chevron points -1.0f back to pad.
+    CHECK_EQ(static_cast<u8>(kWdZoneOvershoot), scoreWavedashZone(z, z.maxX + 3.0f, true));
+    CHECK(fabsf(z.fxMissDir + 1.0f) < 0.001f);
+
+    // 4. Failed wavedash inside pad X: foot-stop tick without misleading arrow (fxMissDir == 0).
+    CHECK_EQ(static_cast<u8>(kWdZoneShort), scoreWavedashZone(z, mid, false));
+    CHECK(fabsf(z.fxMissDir) < 0.001f);
+
+    // 5. Left-facing pad (near right edge): Too Short points -1.0f, Too Far points +1.0f.
+    CHECK(spawnWavedashZone(z, 62.0f, 0.0f, 1.0f, 0.025f, geom, 1.10f));
+    CHECK(z.dir < 0.0f);
+    CHECK_EQ(static_cast<u8>(kWdZoneShort), scoreWavedashZone(z, z.maxX + 2.0f, true));
+    CHECK(fabsf(z.fxMissDir + 1.0f) < 0.001f);
+    CHECK_EQ(static_cast<u8>(kWdZoneOvershoot), scoreWavedashZone(z, z.minX - 2.0f, true));
+    CHECK(fabsf(z.fxMissDir - 1.0f) < 0.001f);
+}

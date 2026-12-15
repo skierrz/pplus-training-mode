@@ -121,8 +121,8 @@ namespace extra {
                 "Wavedash\0"     // 10
                 "Timing\0"       // 11
                 "Angle\0"        // 12
-                "Short\0"        // 13
-                "Overshoot\0"    // 14
+                "Too Short\0"    // 13
+                "Too Far\0"      // 14
                 "Perfect f1\0"   // 15
                 "No Dodge\0"     // 16
                 "Late Dodge\0"   // 17
@@ -202,7 +202,9 @@ namespace extra {
                 "Missed Tech\0"  // 91
                 "Teched\0"       // 92
                 "Clean\0"        // 93
-                "Airborne";      // 94
+                "Airborne\0"     // 94
+                "Zone\0"         // 95
+                "Hit!";          // 96
             return drillNthStr(kLiveStr, idx);
 #endif
         }
@@ -349,83 +351,46 @@ namespace extra {
                 capStr = liveStr(10);
                 lbl0 = liveStr(11);
                 lbl1 = liveStr(12);
+                const bool wdGrace = main::wdShortHopGraceEnabled(main::settings());
                 const WdCoreState* wd = slot >= 0 ? coreDrillWavedashState(slot) : NULL;
                 if (st.totalAtt > 0u && wd != NULL && wd->seq > 0u)
                 {
                     const WdResult& r = wd->last;
                     ptrCell = wdTimingBarPointerCell(r, cellCount);
-                    col0 = cbBad;
-                    if (r.outcome == kWdOutcomeSuccess)
+                    const WdPanelBTiming pt = classifyWdPanelBTiming(r, wdGrace);
+                    col0 = pt.grade == kDrillGradePerfect
+                               ? cbGood
+                               : (pt.grade == kDrillGradeGood
+                                      ? cbOkay
+                                      : (pt.grade == kDrillGradeWarn ? ui::remapGradeColor(kHudWarn, cbMode) : cbBad));
+                    if (pt.kind == 0u)
                     {
-                        int f = (r.kind == kWdKindWaveland) ? r.airdodgeAirFrames : r.jumpsquatToDodge;
-                        if (f < 1) f = 1;
-                        if (f == 1)
-                        {
-                            snprintf(caption, sizeof(caption), "Wavedash  f1");
-                        }
-                        else
-                        {
-                            snprintf(caption, sizeof(caption), "Wavedash  +%df", f - 1);
-                        }
+                        snprintf(caption, sizeof(caption), "Wavedash  f1");
                         capStr = caption;
-                        const WdZoneState* wz = wdTargetCue ? drillPracticeWdZone() : NULL;
-                        if (wz != NULL && wz->active != 0u && wz->attempts > 0u
-                            && (wz->lastOutcome == kWdZoneShort || wz->lastOutcome == kWdZoneOvershoot))
-                        {
-                            v0 = wz->lastOutcome == kWdZoneShort ? liveStr(13) : liveStr(14);
-                            col0 = cbBad;
-                        }
-                        else
-                        {
-                            if (f == 1)
-                            {
-                                v0 = liveStr(15);
-                                col0 = cbGood;
-                            }
-                            else
-                            {
-                                snprintf(val0, sizeof(val0), "%df Late", f - 1);
-                                v0 = val0;
-                                col0 = f <= 3 ? cbOkay : ui::remapGradeColor(kHudWarn, cbMode);
-                            }
-                        }
+                        v0 = liveStr(15);
                     }
-                    else if (r.outcome == kWdMissNoAirdodge)
+                    else if (pt.kind == 1u)
                     {
-                        if (r.earlyGuardFrames > 0)
-                        {
-                            snprintf(caption, sizeof(caption), "Wavedash  -%df", static_cast<int>(r.earlyGuardFrames));
-                            snprintf(val0, sizeof(val0), "Early -%df", static_cast<int>(r.earlyGuardFrames));
-                            v0 = val0;
-                        }
-                        else
-                        {
-                            snprintf(caption, sizeof(caption), "Wavedash  MISS");
-                            v0 = r.earlyGuardInSquat != 0 ? liveStr(8) : liveStr(16);
-                        }
+                        snprintf(caption, sizeof(caption), "Wavedash  +%df", static_cast<int>(pt.lateFrames));
                         capStr = caption;
+                        snprintf(val0, sizeof(val0), "%df Late", static_cast<int>(pt.lateFrames));
+                        v0 = val0;
+                    }
+                    else if (pt.kind == 2u)
+                    {
+                        int ef = static_cast<int>(-pt.lateFrames);
+                        snprintf(caption, sizeof(caption), "Wavedash  -%df", ef);
+                        capStr = caption;
+                        snprintf(val0, sizeof(val0), "Early -%df", ef);
+                        v0 = val0;
                     }
                     else
                     {
                         snprintf(caption, sizeof(caption), "Wavedash  MISS");
                         capStr = caption;
-                        if (r.outcome == kWdMissLateAirdodge)
-                        {
-                            v0 = liveStr(17);
-                        }
-                        else if (r.outcome == kWdMissUpwardAirdodge)
-                        {
-                            v0 = liveStr(18);
-                        }
-                        else if (r.outcome == kWdMissZairTether)
-                        {
-                            v0 = liveStr(19);
-                            col0 = ui::remapGradeColor(kHudWarn, cbMode);
-                        }
-                        else
-                        {
-                            v0 = liveStr(20);
-                        }
+                        static const u8 kMissStr[6] = {8, 16, 17, 18, 19, 20};
+                        int mi = static_cast<int>(pt.kind) - 3;
+                        v0 = liveStr(kMissStr[mi >= 0 && mi < 6 ? mi : 5]);
                     }
                     v1 = formatAngleDeg(val1, sizeof(val1), r.angleDeg);
                     if (r.angleDeg > 0.0f && math::isFinitef(r.angleDeg))
@@ -437,6 +402,34 @@ namespace extra {
                 {
                     v0 = liveStr(21);
                     v1 = liveStr(22);
+                }
+                if (wdTargetCue)
+                {
+                    lbl2 = liveStr(95);
+                    const WdZoneState* wz = drillPracticeWdZone();
+                    if (wz != NULL && wz->attempts > 0u && wz->lastOutcome != kWdZoneNone)
+                    {
+                        if (wz->lastOutcome == kWdZoneHit)
+                        {
+                            v2 = liveStr(96);
+                            col2 = cbGood;
+                        }
+                        else if (wz->lastOutcome == kWdZoneShort)
+                        {
+                            v2 = liveStr(13);
+                            col2 = cbBad;
+                        }
+                        else
+                        {
+                            v2 = liveStr(14);
+                            col2 = cbBad;
+                        }
+                    }
+                    else
+                    {
+                        v2 = liveStr(22);
+                        col2 = kHudTextValue;
+                    }
                 }
             }
             else if (d == drills::kDrillLCancel)
@@ -1398,6 +1391,10 @@ namespace extra {
                 s.general.ledgeGalint = 1;
                 s.general.ledgePanel = 1;
             }
+            if (cur == drills::kDrillWavedash)
+            {
+                s.osdPresets.flags &= static_cast<u8>(~main::kOsdFlagWdNoShGrace);
+            }
             if (cur == drills::kDrillFootstool)
             {
                 s.cpu.options.control = cpu::kControlLab;
@@ -1672,6 +1669,7 @@ namespace extra {
                 break;
             case drills::kDrillWavedash:
                 feed.wd = coreDrillWavedashState(slot);
+                feed.wdNoShortHopGrace = main::wdShortHopGraceEnabled(main::settings()) ? 0u : 1u;
                 if (drillPracticeConfig().wdTargetZone != 0u)
                 {
                     const WdZoneState* wz = drillPracticeWdZone();
