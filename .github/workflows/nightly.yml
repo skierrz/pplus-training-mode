@@ -1,0 +1,373 @@
+name: Nightly Builds
+
+on:
+  schedule:
+    - cron: "0 9 * * *"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git branch, tag, or commit to build"
+        required: false
+        default: "dev"
+        type: string
+      release_tag:
+        description: "GitHub pre-release tag to create or update (e.g. nightly or nightly-exp)"
+        required: false
+        default: "nightly"
+        type: string
+      force:
+        description: "Build and publish even if the target tag already matches this commit"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nightly-build-${{ inputs.release_tag || 'nightly' }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish:
+    name: Build, Verify, and Publish Nightly Pre-Release
+    runs-on: windows-latest
+    steps:
+      - name: Validate and resolve workflow inputs
+        id: params
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_REF: ${{ inputs.ref }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+          INPUT_FORCE: ${{ inputs.force }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ref = if ([string]::IsNullOrWhiteSpace($env:INPUT_REF)) { "dev" } else { $env:INPUT_REF.Trim() }
+          $tag = if ([string]::IsNullOrWhiteSpace($env:INPUT_TAG)) { "nightly" } else { $env:INPUT_TAG.Trim() }
+          $force = if ($env:EVENT_NAME -eq "workflow_dispatch" -and $env:INPUT_FORCE -eq "true") { "true" } else { "false" }
+
+          if ($ref -notmatch '^[A-Za-z0-9._/-]+$' -or $ref.Contains('..') -or $ref.StartsWith('-') -or $ref.StartsWith('/') -or $ref.EndsWith('/')) {
+            Write-Error "Invalid ref: $ref"
+            exit 1
+          }
+          if ($tag -notmatch '^[A-Za-z0-9._-]+$' -or $tag.Contains('..') -or $tag.StartsWith('-') -or $tag.StartsWith('.')) {
+            Write-Error "Invalid release_tag: $tag"
+            exit 1
+          }
+
+          "ref=$ref" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "release_tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "force=$force" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Resolved event=$($env:EVENT_NAME) ref=$ref release_tag=$tag force=$force"
+
+      - name: Check whether target ref changed since last published release
+        id: check
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_REF: ${{ steps.params.outputs.ref }}
+          RELEASE_TAG: ${{ steps.params.outputs.release_tag }}
+          FORCE_BUILD: ${{ steps.params.outputs.force }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $false
+
+          $headSha = (& gh api "repos/$($env:GITHUB_REPOSITORY)/commits/$($env:TARGET_REF)" --jq ".sha" 2>$null)
+          if ($LASTEXITCODE -ne 0 -or -not $headSha) {
+            Write-Error "Failed to resolve target ref '$($env:TARGET_REF)' to a commit SHA."
+            exit 1
+          }
+          $headSha = $headSha.Trim()
+          if ($headSha -notmatch '^[0-9a-f]{40}$') {
+            Write-Error "Unexpected commit SHA returned for '$($env:TARGET_REF)': $headSha"
+            exit 1
+          }
+          $headShort = $headSha.Substring(0, 7)
+
+          $tagSha = ""
+          $tagObjJson = (& gh api "repos/$($env:GITHUB_REPOSITORY)/git/ref/tags/$($env:RELEASE_TAG)" 2>$null) -join "`n"
+          if ($LASTEXITCODE -eq 0 -and $tagObjJson) {
+            $tagObj = $tagObjJson | ConvertFrom-Json
+            if ($tagObj.object.type -eq "commit") {
+              $tagSha = $tagObj.object.sha
+            } elseif ($tagObj.object.type -eq "tag") {
+              $annotJson = (& gh api "repos/$($env:GITHUB_REPOSITORY)/git/tags/$($tagObj.object.sha)" 2>$null) -join "`n"
+              if ($LASTEXITCODE -eq 0 -and $annotJson) {
+                $tagSha = ($annotJson | ConvertFrom-Json).object.sha
+              }
+            }
+          }
+
+          $releaseComplete = $false
+          $relJson = (& gh api "repos/$($env:GITHUB_REPOSITORY)/releases/tags/$($env:RELEASE_TAG)" 2>$null) -join "`n"
+          if ($LASTEXITCODE -eq 0 -and $relJson) {
+            $rel = $relJson | ConvertFrom-Json
+            $assetNames = @($rel.assets | ForEach-Object { $_.name })
+            $expected = @(
+              "TrainingMode-$($env:RELEASE_TAG)-Packed-SD.zip",
+              "TrainingMode-$($env:RELEASE_TAG)-SD-card-files.zip",
+              "TrainingMode.rel"
+            )
+            $allPresent = $true
+            foreach ($name in $expected) {
+              if ($assetNames -notcontains $name) { $allPresent = $false }
+            }
+            $bodyHasCommit = ($null -ne $rel.body) -and $rel.body.Contains($headSha)
+            if (-not $rel.draft -and $allPresent -and $bodyHasCommit) {
+              $releaseComplete = $true
+            }
+          }
+
+          $shouldBuild = "true"
+          if ($env:FORCE_BUILD -ne "true" -and $tagSha -eq $headSha -and $releaseComplete) {
+            $shouldBuild = "false"
+            Write-Host "No changes since last published $($env:RELEASE_TAG) ($headShort). Skipping build."
+          } else {
+            $tagShort = if ($tagSha.Length -ge 7) { $tagSha.Substring(0, 7) } else { "none" }
+            Write-Host "Building $($env:RELEASE_TAG): head=$headShort tag=$tagShort complete=$releaseComplete force=$($env:FORCE_BUILD)"
+          }
+
+          "should_build=$shouldBuild" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "head_sha=$headSha" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "head_short=$headShort" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Checkout repository with submodules
+        if: steps.check.outputs.should_build == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.check.outputs.head_sha }}
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Setup Python 3.10
+        if: steps.check.outputs.should_build == 'true'
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.10"
+
+      - name: Configure GNU make and POSIX utilities
+        if: steps.check.outputs.should_build == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $gitUsrBin = "C:\Program Files\Git\usr\bin"
+          if (-not (Test-Path "$gitUsrBin\sh.exe")) {
+            Write-Error "Expected Git POSIX utilities at $gitUsrBin"
+            exit 1
+          }
+          $gitUsrBin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          $env:PATH = "$gitUsrBin;$env:PATH"
+
+          if (-not (Get-Command make -ErrorAction SilentlyContinue)) {
+            choco install make -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          $chocoBin = "C:\ProgramData\chocolatey\bin"
+          if (Test-Path $chocoBin) {
+            $chocoBin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+            $env:PATH = "$chocoBin;$env:PATH"
+          }
+
+          "PYTHON=python" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+          make --version | Select-Object -First 2
+          sh -c "pwd -W && which sed awk tr sha256sum"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $probe = "all:`n`t@pwd -W && echo MAKE_SHELL_OK"
+          $probeOut = ($probe | make -f - 2>&1) -join "`n"
+          if ($LASTEXITCODE -ne 0 -or $probeOut -notmatch "MAKE_SHELL_OK") {
+            Write-Error "GNU make failed to run POSIX sh recipe: $probeOut"
+            exit 1
+          }
+          python --version
+
+      - name: Cache CodeWarrior 4.2 and elf2rel toolchain
+        if: steps.check.outputs.should_build == 'true'
+        uses: actions/cache@v6
+        with:
+          path: |
+            tools/MWCC4_2
+            tools/elf2rel.exe
+          key: toolchain-win-${{ hashFiles('scripts/fetch-tools.sh') }}
+
+      - name: Fetch and verify CodeWarrior 4.2 and elf2rel
+        if: steps.check.outputs.should_build == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          sh scripts/fetch-tools.sh
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Compute nightly version watermark
+        id: build_meta
+        if: steps.check.outputs.should_build == 'true'
+        shell: pwsh
+        env:
+          HEAD_SHORT: ${{ steps.check.outputs.head_short }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $nowUtc = (Get-Date).ToUniversalTime()
+          $mmdd = $nowUtc.ToString("MMdd")
+          $dateUtc = $nowUtc.ToString("yyyy-MM-dd")
+          $mark = "P+TM n-$mmdd-$($env:HEAD_SHORT)"
+          if ($mark.Length -gt 20 -or $mark -notmatch '^P\+TM n-[0-9]{4}-[0-9a-f]{7}$') {
+            Write-Error "Invalid computed version mark: '$mark' (len=$($mark.Length))"
+            exit 1
+          }
+          "version_mark=$mark" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "build_date_utc=$dateUtc" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Computed version_mark='$mark' ($($mark.Length) chars) date=$dateUtc"
+
+      - name: Run full 3-config release verification gate
+        if: steps.check.outputs.should_build == 'true'
+        shell: pwsh
+        env:
+          VERSION_MARK: ${{ steps.build_meta.outputs.version_mark }}
+          PYTHON: python
+        run: |
+          $ErrorActionPreference = "Stop"
+          python scripts/verify_release.py --clean --jobs 4 --version-mark "$env:VERSION_MARK"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Download base SD package and build nightly assets
+        if: steps.check.outputs.should_build == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_REF: ${{ steps.params.outputs.ref }}
+          RELEASE_TAG: ${{ steps.params.outputs.release_tag }}
+          VERSION_MARK: ${{ steps.build_meta.outputs.version_mark }}
+          BUILD_DATE_UTC: ${{ steps.build_meta.outputs.build_date_utc }}
+          HEAD_SHA: ${{ steps.check.outputs.head_sha }}
+          PREV_TAG: v1.0.1-pre4
+        run: |
+          $ErrorActionPreference = "Stop"
+          $baseDir = Join-Path $env:RUNNER_TEMP "nightly-base"
+          $distDir = Join-Path $env:RUNNER_TEMP "nightly-dist"
+          if (Test-Path $baseDir) { Remove-Item -Recurse -Force $baseDir }
+          if (Test-Path $distDir) { Remove-Item -Recurse -Force $distDir }
+          New-Item -ItemType Directory -Path $baseDir | Out-Null
+
+          gh release download "$env:PREV_TAG" `
+            --repo "$env:GITHUB_REPOSITORY" `
+            --pattern "*Dolphin-sd.zip" `
+            --dir "$baseDir"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $zips = @(Get-ChildItem -Path $baseDir -Filter "*Dolphin-sd.zip" -File)
+          if ($zips.Count -ne 1) {
+            Write-Error "Expected exactly 1 *Dolphin-sd.zip from $($env:PREV_TAG), found $($zips.Count)."
+            exit 1
+          }
+          $baseZip = $zips[0].FullName
+
+          python scripts/package_nightly.py `
+            --tag "$env:RELEASE_TAG" `
+            --rel "build/release/TrainingMode.rel" `
+            --version-mark "$env:VERSION_MARK" `
+            --commit "$env:HEAD_SHA" `
+            --ref "$env:TARGET_REF" `
+            --base-sd-zip "$baseZip" `
+            --out "$distDir" `
+            --prev-tag "$env:PREV_TAG" `
+            --repo-slug "$env:GITHUB_REPOSITORY" `
+            --build-date "$env:BUILD_DATE_UTC" `
+            --delete-base-zip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          if (Test-Path (Join-Path $distDir "sd.raw")) {
+            Write-Error "Temporary sd.raw was not removed before upload."
+            exit 1
+          }
+          Get-ChildItem -Path $distDir | Format-Table Name, Length -AutoSize
+
+      - name: Create or update rolling GitHub pre-release
+        if: steps.check.outputs.should_build == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_REF: ${{ steps.params.outputs.ref }}
+          RELEASE_TAG: ${{ steps.params.outputs.release_tag }}
+          VERSION_MARK: ${{ steps.build_meta.outputs.version_mark }}
+          BUILD_DATE_UTC: ${{ steps.build_meta.outputs.build_date_utc }}
+          HEAD_SHA: ${{ steps.check.outputs.head_sha }}
+          HEAD_SHORT: ${{ steps.check.outputs.head_short }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $false
+
+          $distDir = Join-Path $env:RUNNER_TEMP "nightly-dist"
+          $packedZip = Join-Path $distDir "TrainingMode-$($env:RELEASE_TAG)-Packed-SD.zip"
+          $filesZip = Join-Path $distDir "TrainingMode-$($env:RELEASE_TAG)-SD-card-files.zip"
+          $relBin = Join-Path $distDir "TrainingMode.rel"
+          $notesFile = Join-Path $distDir "release-notes.md"
+
+          foreach ($f in @($packedZip, $filesZip, $relBin, $notesFile)) {
+            if (-not (Test-Path $f)) {
+              Write-Error "Missing expected release artifact: $f"
+              exit 1
+            }
+          }
+
+          $title = if ($env:RELEASE_TAG -eq "nightly") {
+            "Nightly ($($env:BUILD_DATE_UTC) - $($env:HEAD_SHORT))"
+          } else {
+            "$($env:RELEASE_TAG) ($($env:BUILD_DATE_UTC) - $($env:HEAD_SHORT))"
+          }
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          gh release view "$env:RELEASE_TAG" --repo "$env:GITHUB_REPOSITORY" *> $null
+          $releaseExists = ($LASTEXITCODE -eq 0)
+
+          if (-not $releaseExists) {
+            git tag -fa "$env:RELEASE_TAG" "$env:HEAD_SHA" -m "Nightly build $($env:VERSION_MARK) ($($env:HEAD_SHORT))"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            git push origin "refs/tags/$($env:RELEASE_TAG)" --force
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+            gh release create "$env:RELEASE_TAG" `
+              --repo "$env:GITHUB_REPOSITORY" `
+              --prerelease `
+              --latest=false `
+              --verify-tag `
+              --title "$title" `
+              --notes-file "$notesFile" `
+              "$packedZip" `
+              "$filesZip" `
+              "$relBin"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            gh release upload "$env:RELEASE_TAG" `
+              --repo "$env:GITHUB_REPOSITORY" `
+              --clobber `
+              "$packedZip" `
+              "$filesZip" `
+              "$relBin"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+            git tag -fa "$env:RELEASE_TAG" "$env:HEAD_SHA" -m "Nightly build $($env:VERSION_MARK) ($($env:HEAD_SHORT))"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            git push origin "refs/tags/$($env:RELEASE_TAG)" --force
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+            gh release edit "$env:RELEASE_TAG" `
+              --repo "$env:GITHUB_REPOSITORY" `
+              --draft=false `
+              --prerelease `
+              --latest=false `
+              --title "$title" `
+              --notes-file "$notesFile"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Clean temporary packaging directory
+        if: always() && steps.check.outputs.should_build == 'true'
+        shell: pwsh
+        run: |
+          foreach ($dir in @("nightly-base", "nightly-dist")) {
+            $p = Join-Path $env:RUNNER_TEMP $dir
+            if (Test-Path $p) { Remove-Item -Recurse -Force $p }
+          }

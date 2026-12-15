@@ -56,6 +56,7 @@ Or as a one-off command from any prompt:
 | `make V=1` | Same, printing full compiler and linker commands |
 | `make PERF=1` | Instrumented benchmark build (`build/perf/TrainingMode.rel`, used by `make PERF=1 test-perf`) |
 | `make TELEMETRY=0` | Release build stripping test-only RAM telemetry blocks (`build/release/TrainingMode.rel`) |
+| `make VERSION_MARK="<label>"` | Override the on-screen version watermark via generated `$(BUILD)/version_mark.h` (up to 24 printable ASCII chars, keeping tracked files clean) |
 | `make verify-release` | Full release gate: builds `Normal`, `PERF=1`, and `TELEMETRY=0` (9 ELFs each; 0 warnings + budgets + `PERF=1` `main` headroom `>= 512 B` + PowerPC stack checks on every config), runs ELF `.symtab` + PPC `lis`/`addi`/`ori` telemetry scrub on `build/release/`, runs `make check-host`, and verifies all `scripts/gen_*.py --check` tables |
 | `make check-host` | Regenerates compressed tables, runs Python tooling/guardrail checks, and executes native 32-bit Visual Studio PC logic tests into `build/host/` (with incremental `/sourceDependencies` object caching) |
 | `make fuzz-host` | Runs 77 deterministic property and shrinking stateful fuzzer tests across 23 C++ test groups under ASan and MSVC `/RTCsu`, plus `tests/host/test_tm_cli_fuzz.py`, codec parity, and PPC stack checks |
@@ -64,6 +65,10 @@ Or as a one-off command from any prompt:
 | `make tools` | Populate `tools/` (no-op if already up to date) |
 
 Emulator targets (`make install`, `make run`, `make test-*`) are documented in [testing.md](testing.md).
+
+### Nightly Builds and Version Watermarks
+
+Passing `VERSION_MARK="<label>"` to `make` (or `--version-mark "<label>"` to `scripts/verify_release.py`) writes a build-local `$(BUILD)/version_mark.h` header via `scripts/write_version_mark.py` instead of modifying `src/shared/version.h`. Default builds without `VERSION_MARK` use `P+TM v1.0.1-dev`. Automated rolling pre-releases run daily from `dev` via `.github/workflows/nightly.yml` (with manual `workflow_dispatch` inputs for custom `ref`, `release_tag`, and `force`), using `scripts/verify_release.py` and `scripts/package_nightly.py` to publish `TrainingMode-<tag>-Packed-SD.zip`, `TrainingMode-<tag>-SD-card-files.zip`, and `TrainingMode.rel`.
 
 ## Memory Budgets and Compiler Flags
 
