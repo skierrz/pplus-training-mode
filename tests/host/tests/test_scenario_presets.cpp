@@ -699,7 +699,7 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     CHECK_EQ(static_cast<int>(kOosGrab), static_cast<int>(clean.oosAction));
     CHECK_EQ(static_cast<int>(kLtSpawnCloseLow), static_cast<int>(clean.ledgetechSpawn));
     CHECK_EQ(static_cast<int>(kLtDjAvailable), static_cast<int>(clean.ledgetechDj));
-    CHECK_EQ(static_cast<int>(kLtAtkDsmash), static_cast<int>(clean.ledgetechAttack));
+    CHECK_EQ(static_cast<int>(kLtAtkFsmash), static_cast<int>(clean.ledgetechAttack));
     CHECK_EQ(static_cast<int>(kSdPlatLeft), static_cast<int>(clean.shieldDropPlat));
     CHECK_EQ(static_cast<int>(kSdSpaceClose), static_cast<int>(clean.shieldDropSpacing));
     CHECK_EQ(static_cast<int>(kSdFaceToward), static_cast<int>(clean.shieldDropFacing));
@@ -764,8 +764,8 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     CHECK(strcmp(scen.options[30].name, "CPU Swing") == 0);
     CHECK(strcmp(scen.options[31].name, "Spawn Position") == 0);
     CHECK(strcmp(scen.options[32].name, "P1 Double Jump") == 0);
-    CHECK(strcmp(scen.options[33].name, "CPU Edgeguard") == 0);
-    CHECK_EQ(static_cast<int>(kLtAtkDsmash), static_cast<int>(scen.options[33].def));
+    CHECK(strcmp(scen.options[33].name, "CPU Attack") == 0);
+    CHECK_EQ(static_cast<int>(kLtAtkFsmash), static_cast<int>(scen.options[33].def));
     CHECK(strcmp(scen.options[34].name, "Platform") == 0);
     CHECK(strcmp(scen.options[35].name, "CPU Attack") == 0);
     CHECK(strcmp(scen.options[36].name, "CPU Spacing") == 0);
@@ -977,17 +977,17 @@ TEST(scenario_presets, tightened_spawn_spacings_for_grab_ledgetech_slideoff_and_
     float grabDx = fabsf(sp.cpuX - sp.hmnX);
     CHECK(grabDx >= 5.5f && grabDx <= 7.0f);
 
-    // Ledgetech: CPU spawns right at the ledge lip (4.0 - 5.0u inward), facing offstage.
+    // Ledgetech: CPU spawns right at the ledge lip (4.0 - 6.0u inward for default F-Smash), facing offstage.
     computeScenarioSpawns(kScenarioLedgetech, kScenarioSideRight, kMultiHitUpAir, fd, sp);
     CHECK(sp.valid);
     float rightLipDist = fd.rightLedge.x - sp.cpuX;
-    CHECK(rightLipDist >= 3.8f && rightLipDist <= 5.2f);
+    CHECK(rightLipDist >= 3.8f && rightLipDist <= 6.0f);
     CHECK(sp.cpuLr > 0.0f);
 
     computeScenarioSpawns(kScenarioLedgetech, kScenarioSideLeft, kMultiHitUpAir, fd, sp);
     CHECK(sp.valid);
     float leftLipDist = sp.cpuX - fd.leftLedge.x;
-    CHECK(leftLipDist >= 3.8f && leftLipDist <= 5.2f);
+    CHECK(leftLipDist >= 3.8f && leftLipDist <= 6.0f);
     CHECK(sp.cpuLr < 0.0f);
 
     // Slide-Off: tightened spacing (~8.5 - 9.5u) on both FD floor and Battlefield platform.
@@ -1722,7 +1722,7 @@ TEST(scenario_presets, edgeguard_ledgetech_shield_defense_shield_drop_and_underp
     ScenarioSpawns sp;
     computeScenarioSpawnsEx(lt, -1, rng, bf, sp);
     CHECK(sp.hmnRevivalPlat);
-    CHECK(fabsf((bf.rightLedge.x - sp.cpuX) - 4.2f) < 0.1f);
+    CHECK(fabsf((bf.rightLedge.x - sp.cpuX) - 4.5f) < 0.1f);
     CHECK(shouldHoldLedgetechActive(kLtTimeHoldActive, true, false, false, false));
     CHECK(!shouldHoldLedgetechActive(kLtTimeHoldActive, true, true, false, false));  // hit releases freeze
     CHECK(!shouldHoldLedgetechActive(kLtTimeHoldActive, true, false, true, false));  // ledge grab releases freeze
@@ -2038,19 +2038,20 @@ TEST(scenario_presets, panel_b_stat_plates_cover_all_seven_remaining_scenarios)
     CHECK(formatScenarioStatPlate(st, ltCfg, plate));
     checkPlateAsciiAndBounds(plate);
     CHECK(strcmp(plate.rows[0].value, "Ready") == 0);
-    CHECK(strcmp(plate.rows[1].label, "Attack") == 0 && strcmp(plate.rows[1].value, "Random") == 0);
+    CHECK(strcmp(plate.rows[1].label, "Attack") == 0 && strcmp(plate.rows[1].value, "CPU Rand") == 0);
 
     st.resetCount = 4;
     st.completionCount = 3;
     st.scenarioStreak = 3;
     st.scenarioBest = 5;
+    st.liveCpuFtKind = 0x13; // Falco
     st.resolvedLedgetechAttack = kLtAtkDsmash;
     st.sawWallTech = true;
     CHECK(formatScenarioStatPlate(st, ltCfg, plate));
     checkPlateAsciiAndBounds(plate);
     CHECK(strcmp(plate.rows[0].value, "Wall Tech") == 0);
     CHECK_EQ(kScenarioPlateGreen, plate.rows[0].valueColor);
-    CHECK(strcmp(plate.rows[1].value, "D-Smash") == 0);
+    CHECK(strcmp(plate.rows[1].value, "Falco D-Sm") == 0);
     CHECK(strcmp(plate.rows[2].label, "Streak") == 0 && strcmp(plate.rows[2].value, "3 (Best 5)") == 0);
 
     // 5. Slide-Off: Ready vs Slide-Off green, Plat %u vs No Plat amber, Cleared.
@@ -2336,8 +2337,7 @@ TEST(scenario_presets, ledgetech_spacing_offset_clamps_to_stage_floor_and_widens
         for (int off = -8; off <= 12; off += 2)
         {
             ScenarioConfig cfg = makeCfg(kScenarioLedgetech, 1, kScenarioSideRight);
-            cfg.ledgetechPreset = kLtBelowCustom;
-            cfg.ledgetechAttack = kLtAtkDair; // base 3.8u -> hits lower clamp 1.8 at -8
+            cfg.ledgetechAttack = kLtAtkDtilt; // base 4.0u -> hits lower clamp 1.8 at -8
             cfg.spacingOffset = static_cast<s8>(off);
             ScenarioSpawns sp;
             computeScenarioSpawnsEx(cfg, -1, rng, g, sp);
@@ -2347,9 +2347,9 @@ TEST(scenario_presets, ledgetech_spacing_offset_clamps_to_stage_floor_and_widens
             CHECK(sp.cpuX >= g.floor.leftX + 1.79f && sp.cpuX <= g.floor.rightX - 1.79f);
 
             // Farther inward offset shifts CPU strictly more inward until clamped.
-            cfg.ledgetechAttack = kLtAtkFsmash; // base 6.0u
+            cfg.ledgetechAttack = kLtAtkFsmash; // base 5.5u (medium)
             computeScenarioSpawnsEx(cfg, -1, rng, g, sp);
-            float expected = 6.0f + static_cast<float>(off);
+            float expected = 5.5f + static_cast<float>(off);
             if (expected < 1.8f) expected = 1.8f;
             if (expected > maxInward) expected = maxInward;
             CHECK(fabsf((g.rightLedge.x - sp.cpuX) - expected) < 0.05f);
@@ -2785,19 +2785,12 @@ TEST(scenario_presets, m3_primitives_css_defaults_lucas_override_staling_idle_ga
     c.sdiPreset = kSdiPresetCustom;
     CHECK_EQ(0xFF, static_cast<int>(scenarioCanonicalCpuGmKind(c)));
 
+    // Ledgetech uses whatever CPU fighter is loaded across all 45 fighters (no hardcoded canonical CPU).
     c = makeCfg(kScenarioLedgetech);
-    c.ledgetechMode = kLtModeBelowLedge;
-    c.ledgetechPreset = kLtBelowMarthFsmash;
-    CHECK_EQ(0x13, static_cast<int>(scenarioCanonicalCpuGmKind(c))); // Marth
-    c.ledgetechPreset = kLtBelowRoyFsmash;
-    CHECK_EQ(0x32, static_cast<int>(scenarioCanonicalCpuGmKind(c))); // Roy
-    c.ledgetechMode = kLtModeOffstageSpike;
-    c.ledgetechPreset = kLtSpikeFalcoDair;
-    CHECK_EQ(0x15, static_cast<int>(scenarioCanonicalCpuGmKind(c))); // Falco
-    c.ledgetechPreset = kLtSpikeDkDair;
-    CHECK_EQ(0x01, static_cast<int>(scenarioCanonicalCpuGmKind(c))); // DK
-    c.ledgetechPreset = kLtSpikeGanonDair;
-    CHECK_EQ(0x16, static_cast<int>(scenarioCanonicalCpuGmKind(c))); // Ganondorf
+    c.ledgetechAttack = kLtAtkFsmash;
+    CHECK_EQ(0xFF, static_cast<int>(scenarioCanonicalCpuGmKind(c)));
+    c.ledgetechAttack = kLtAtkOffDair;
+    CHECK_EQ(0xFF, static_cast<int>(scenarioCanonicalCpuGmKind(c)));
 }
 
 TEST(scenario_presets, m3_sdi_hitlag_strict_counter_all_presets_and_repeat_tips)
@@ -2972,8 +2965,7 @@ TEST(scenario_presets, m3_ledgetech_offstage_spike_and_press_vs_wall_diagnostics
     // 1. Mode 1 (Offstage Spike): revival spawn capped <= 50u from ledge, Hold Active hovers CPU offstage,
     //    Timed Swing runs offstage -> fires D-Air -> sets kCpuFlagDone to hand off recovery to PPlusAi!
     ScenarioConfig spCfg = makeCfg(kScenarioLedgetech);
-    spCfg.ledgetechMode = kLtModeOffstageSpike;
-    spCfg.ledgetechPreset = kLtSpikeFalcoDair;
+    spCfg.ledgetechAttack = kLtAtkOffDair;
     spCfg.ledgetechTiming = kLtTimeHoldActive;
     spCfg.ledgetechStart = kLtStartRevival;
     ScenarioSpawns sp;
@@ -2990,8 +2982,7 @@ TEST(scenario_presets, m3_ledgetech_offstage_spike_and_press_vs_wall_diagnostics
     scenarioCpuStateReset(cs);
     memset(&ci, 0, sizeof(ci));
     ci.preset = kScenarioLedgetech;
-    ci.ledgetechMode = kLtModeOffstageSpike;
-    ci.ledgetechPreset = kLtSpikeFalcoDair;
+    ci.ledgetechAttack = kLtAtkOffDair;
     ci.ledgetechTiming = kLtTimeTimed;
     ci.leniency = ui::pages::kLeniencyNormal;
     ci.cpuCanAct = true;
@@ -4186,10 +4177,10 @@ TEST(scenario_presets, pass_d_ledgetech_wall_geom_trigger_lockout_sdi_and_smart_
     CHECK(cout.active);
     CHECK(cout.stickX > 0.2f); // walks back toward ledge anchor
 
-    // Offstage Spike Timed clears kCpuFlagDone when CPU lands onstage.
+    // Offstage D-Air Timed clears kCpuFlagDone when CPU lands onstage.
     scenarioCpuStateReset(cst);
     cst.flags = 1u << 2; // kCpuFlagDone
-    cin.ledgetechMode = kLtModeOffstageSpike;
+    cin.ledgetechAttack = kLtAtkOffDair;
     cin.cpuAir = false;
     cin.cpuCanAct = true;
     stepScenarioCpu(cin, cst, cout);
@@ -4385,19 +4376,17 @@ TEST(scenario_presets, bair_direction_auto_reset_off_streaks_and_weird_recovery_
     main::Settings s;
     memset(&s, 0, sizeof(s));
 
-    // 1. Ledgetech Drop-Zone Bair & Edgeguard Defense Aerial emit BAIR (-cpuLr), not Fair (+cpuLr).
+    // 1. Ledgetech Ledge-Drop B-Air & Edgeguard Defense Aerial emit BAIR (-cpuLr), not Fair (+cpuLr).
     ScenarioCpuState cs;
     scenarioCpuStateReset(cs);
     ScenarioCpuInput ci;
     memset(&ci, 0, sizeof(ci));
     ci.preset = kScenarioLedgetech;
-    ci.ledgetechMode = kLtModeBelowLedge;
-    ci.ledgetechPreset = kLtBelowCustom;
-    ci.ledgetechAttack = kLtAtkDropBair;
+    ci.ledgetechAttack = kLtAtkLedgeBair;
     ci.cpuLr = 1.0f; // facing right -> Bair must push C-Stick LEFT (-1.0)
     ci.cpuAir = true;
     ci.outward = 1.0f;
-    cs.phase = 2;
+    cs.phase = 3;
     ScenarioCpuOutput co;
     stepScenarioCpu(ci, cs, co);
     CHECK(co.active);
@@ -4458,22 +4447,21 @@ TEST(scenario_presets, bair_direction_auto_reset_off_streaks_and_weird_recovery_
     CHECK(co.active);
     CHECK(co.stickY < -0.5f);
 
-    // Ledgetech Timed re-space uses unified preset inset (Marth F-Smash = 7.5u, NOT 6.0u)
-    // and honors custom calibrated ledgetechInset; capsule pocket helper works on both ledges.
+    // Ledgetech Timed re-space uses fighter-aware initial inset (Marth F-Smash = 7.5u)
+    // and honors calibrated ledgetechInset for all fighters; capsule pocket helper works on both ledges.
     {
         ScenarioCpuState lts;
         scenarioCpuStateReset(lts);
         ScenarioCpuInput lti;
         memset(&lti, 0, sizeof(lti));
         lti.preset = kScenarioLedgetech;
-        lti.ledgetechMode = kLtModeBelowLedge;
-        lti.ledgetechPreset = kLtBelowMarthFsmash;
+        lti.cpuFtKind = 0x11; // Marth
         lti.ledgetechAttack = kLtAtkFsmash;
         lti.ledgetechTiming = kLtTimeTimed;
         lti.ledgeX = bf.rightLedge.x;
         lti.ledgeY = bf.rightLedge.y;
         lti.outward = 1.0f;
-        lti.cpuX = bf.rightLedge.x - 3.5f; // too close to ledge (target is 7.5u inward)
+        lti.cpuX = bf.rightLedge.x - 3.5f; // too close to ledge (Marth F-Smash target is 7.5u inward)
         lti.cpuY = bf.rightLedge.y;
         lti.cpuLr = 1.0f;
         lti.cpuCanAct = true;
@@ -4484,8 +4472,10 @@ TEST(scenario_presets, bair_direction_auto_reset_off_streaks_and_weird_recovery_
         CHECK(lto.active);
         CHECK(lto.stickX < -0.1f); // walks back inward toward 7.5u anchor
 
-        CHECK(fabsf(ledgetechEffectiveInwardOffset(kLtModeBelowLedge, kLtBelowMarthFsmash, kLtAtkFsmash) - 7.5f) < 0.01f);
-        CHECK(fabsf(ledgetechEffectiveInwardOffset(kLtModeBelowLedge, kLtBelowMarthDtilt, kLtAtkDtilt) - 4.0f) < 0.01f);
+        CHECK(fabsf(ledgetechInitialInwardOffset(0x11, kLtAtkFsmash) - 7.5f) < 0.01f);
+        CHECK(fabsf(ledgetechInitialInwardOffset(0x11, kLtAtkDtilt) - 4.5f) < 0.01f);
+        CHECK(fabsf(ledgetechInitialInwardOffset(0x13, kLtAtkDsmash) - 4.5f) < 0.01f);
+        CHECK(fabsf(ledgetechInitialInwardOffset(0x25, kLtAtkFsmash) - 4.0f) < 0.01f);
         CHECK(ledgetechCapsuleOverlapsPocket(bf.rightLedge.x + 2.0f, bf.rightLedge.x + 8.0f, -6.0f, 6.0f,
                                              bf.rightLedge.x, 0.0f, 1.0f));
         CHECK(!ledgetechCapsuleOverlapsPocket(bf.rightLedge.x - 10.0f, bf.rightLedge.x - 1.0f, -6.0f, 6.0f,
@@ -5183,20 +5173,20 @@ TEST(scenario_presets, regression_combo_lab_grab_defense_and_techchase_fixes)
         CHECK_EQ(70u, static_cast<u32>(s.cpu.options.techChance[0]));
     }
 
-    // 6. Ledgetech Mode/Leniency & Multi-Hit SDI Leniency re-apply required P1 percent/lock overrides.
+    // 6. Ledgetech Offstage D-Air / Leniency & Multi-Hit SDI Leniency re-apply required P1 percent/lock overrides.
     {
         main::Settings s;
         memset(&s, 0, sizeof(s));
         ScenarioState ltSt;
         scenarioStateInit(ltSt);
         ScenarioConfig ltCfg = makeCfg(kScenarioLedgetech);
-        ltCfg.ledgetechMode = kLtModeBelowLedge;
+        ltCfg.ledgetechAttack = kLtAtkFsmash;
         ltCfg.leniency = 1u; // Normal
         applyScenarioConfig(ltSt, ltCfg, s);
         CHECK_EQ(1u, static_cast<u32>(s.general.lockPlayerPercent));
         CHECK_EQ(60u, static_cast<u32>(s.general.playerPercent));
 
-        ltCfg.ledgetechMode = kLtModeOffstageSpike;
+        ltCfg.ledgetechAttack = kLtAtkOffDair;
         applyScenarioConfig(ltSt, ltCfg, s);
         CHECK_EQ(1u, static_cast<u32>(s.general.lockPlayerPercent));
         CHECK_EQ(75u, static_cast<u32>(s.general.playerPercent));
@@ -5205,7 +5195,7 @@ TEST(scenario_presets, regression_combo_lab_grab_defense_and_techchase_fixes)
         applyScenarioConfig(ltSt, ltCfg, s);
         CHECK_EQ(90u, static_cast<u32>(s.general.playerPercent));
 
-        ltCfg.ledgetechMode = kLtModeBelowLedge;
+        ltCfg.ledgetechAttack = kLtAtkFsmash;
         applyScenarioConfig(ltSt, ltCfg, s);
         CHECK_EQ(1u, static_cast<u32>(s.general.lockPlayerPercent));
         CHECK_EQ(60u, static_cast<u32>(s.general.playerPercent));
@@ -5327,4 +5317,81 @@ TEST(scenario_presets, shield_drop_tilts_upsmash_custom_mix_and_shield_health)
     cin.cpuCanAct = true;
     stepScenarioCpu(cin, cpuSt, cpuOut);
     CHECK((cpuOut.buttons & cpu::button::kGuard) == 0u);
+}
+
+TEST(scenario_presets, ledgetech_loaded_cpu_attacks_panel_b_and_calibration_across_45_fighters)
+{
+    StageGeometry bf = makeBattlefieldGeometry();
+    main::Settings s;
+    memset(&s, 0, sizeof(s));
+    ScenarioState st;
+    ScenarioStepInput in;
+    ScenarioStepAction act;
+    ScenarioHudPlate plate;
+
+    // 1. Every playable P+ 3.2.1b ftKind (0x00..0x31) renders an honest "<LiveCPU> <Move>" Panel B
+    //    value fitting cleanly inside the 24-byte row buffer with zero mismatched fighter names.
+    static const u8 kUnusedKinds[] = {0x1C, 0x24, 0x28, 0x2A, 0x2B};
+    for (int fk = 0; fk <= 0x31; fk++)
+    {
+        bool unused = false;
+        for (int u = 0; u < 5; u++) if (fk == kUnusedKinds[u]) unused = true;
+        if (unused) continue;
+        const char* nm = scenarioShortFighterName(fk);
+        REQUIRE(nm != NULL && nm[0] != '\0');
+        CHECK(strcmp(nm, "CPU") != 0);
+        CHECK(strlen(nm) <= 8u);
+        for (u8 atk = 0; atk < kLtAtkRandom; atk++)
+        {
+            scenarioStateInit(st);
+            ScenarioConfig cfg = makeCfg(kScenarioLedgetech);
+            cfg.ledgetechAttack = atk;
+            in = makeIdleInput(bf);
+            in.cpuFtKind = fk;
+            stepScenario(st, cfg, in, s, act);
+            CHECK(act.warpCpu);
+            CHECK_EQ(fk, static_cast<int>(st.liveCpuFtKind));
+            CHECK(formatScenarioStatPlate(st, cfg, plate));
+            CHECK(strncmp(plate.rows[1].value, nm, strlen(nm)) == 0);
+            CHECK(strlen(plate.rows[1].value) <= 15u);
+        }
+    }
+
+    // Spot-check exact honest labels across distinct fighters.
+    scenarioStateInit(st);
+    ScenarioConfig marthFsm = makeCfg(kScenarioLedgetech);
+    marthFsm.ledgetechAttack = kLtAtkFsmash;
+    in = makeIdleInput(bf);
+    in.cpuFtKind = 0x11; // Marth
+    stepScenario(st, marthFsm, in, s, act);
+    CHECK(formatScenarioStatPlate(st, marthFsm, plate));
+    CHECK(strcmp(plate.rows[1].value, "Marth F-Sm") == 0);
+    // Live capsule calibration overrides Rep 2+ spawn inset unconditionally for ALL fighters (no preset gate!).
+    in.ltCalibInset = 11.2f;
+    st.pendingReset = true;
+    stepScenario(st, marthFsm, in, s, act);
+    CHECK_NEAR(bf.rightLedge.x - 11.2f, act.spawns.cpuX, 0.05f);
+
+    // Falco D-Smash, DK Offstage D-Air, Puff Ledge-Drop B-Air.
+    marthFsm.ledgetechAttack = kLtAtkDsmash;
+    in.cpuFtKind = 0x13; // Falco
+    in.ltCalibInset = 0.0f;
+    st.pendingReset = true;
+    stepScenario(st, marthFsm, in, s, act);
+    CHECK(formatScenarioStatPlate(st, marthFsm, plate));
+    CHECK(strcmp(plate.rows[1].value, "Falco D-Sm") == 0);
+
+    marthFsm.ledgetechAttack = kLtAtkOffDair;
+    in.cpuFtKind = 0x01; // Donkey Kong
+    st.pendingReset = true;
+    stepScenario(st, marthFsm, in, s, act);
+    CHECK(formatScenarioStatPlate(st, marthFsm, plate));
+    CHECK(strcmp(plate.rows[1].value, "DK D-Air") == 0);
+
+    marthFsm.ledgetechAttack = kLtAtkLedgeBair;
+    in.cpuFtKind = 0x25; // Jigglypuff
+    st.pendingReset = true;
+    stepScenario(st, marthFsm, in, s, act);
+    CHECK(formatScenarioStatPlate(st, marthFsm, plate));
+    CHECK(strcmp(plate.rows[1].value, "Puff B-Air") == 0);
 }

@@ -262,7 +262,7 @@ namespace extra {
             case kScenarioLedgetech:
                 cpuOpts.tech = cpu::kTechNone;
                 s.general.moveStaling = 0;
-                if (cfg.ledgetechMode == kLtModeOffstageSpike)
+                if (ledgetechIsOffstageDair(cfg.ledgetechAttack))
                 {
                     u16 pct = cfg.leniency == 0 ? 90u : (cfg.leniency == 2 ? 60u : 75u);
                     s.general.playerPercent = pct;
@@ -433,45 +433,83 @@ namespace extra {
         return techTdi < kTechTdiCount ? kMap[techTdi] : static_cast<u8>(cpu::kTdiRandom);
     }
 
+    static const char* nulIdxStr(const char* p, int idx);
+
+    const char* scenarioShortFighterName(int ftKind)
+    {
+        // Indexed directly by P+ 3.2.1b ftKind (0x00..0x31), <= 8 chars so "<Fighter> <Move>"
+        // fits Panel B at 16:9, 4:3, and 480i CRT with zero clipping.
+        static const char kShortNames[] =
+            "Mario\0DK\0Link\0Samus\0Yoshi\0Kirby\0Fox\0Pika\0"
+            "Luigi\0Falcon\0Ness\0Bowser\0Peach\0Zelda\0Sheik\0ICs\0"
+            "ICs\0Marth\0G&W\0Falco\0Ganon\0Wario\0MK\0Pit\0"
+            "ZSS\0Olimar\0Lucas\0Diddy\0CPU\0Zard\0Squirtle\0Ivysaur\0"
+            "Dedede\0Lucario\0Ike\0R.O.B.\0CPU\0Puff\0Mewtwo\0Roy\0"
+            "CPU\0T.Link\0CPU\0CPU\0Wolf\0Knuckles\0Snake\0Sonic\0"
+            "Giga B.\0Wario-M";
+        if (ftKind < 0 || ftKind > 0x31)
+        {
+            return "CPU";
+        }
+        return nulIdxStr(kShortNames, ftKind);
+    }
+
     float ledgetechCpuInwardOffset(u8 atk)
     {
-        static const u8 kOffsets10[9] = {42, 45, 50, 60, 55, 65, 65, 55, 55};
-        return i2fScale(atk < 9 ? kOffsets10[atk] : 42, 0.1f);
+        // Default medium-reach inward offsets (x0.1u): F-Smash, D-Smash, D-Tilt, F-Tilt, Offstage D-Air, Ledge B-Air.
+        static const u8 kOffsets10[6] = {55, 45, 40, 50, 60, 50};
+        return i2fScale(atk < 6 ? kOffsets10[atk] : 55, 0.1f);
+    }
+
+    float ledgetechInitialInwardOffset(int cpuFtKind, u8 atk)
+    {
+        if (atk == kLtAtkOffDair) return 6.0f;
+        if (atk == kLtAtkLedgeBair) return 5.0f;
+        // Classify by P+ 3.2.1b horizontal ledge-hanging reach for Rep 1 before live capsule calibration takes over.
+        // 0 = Compact, 1 = Medium, 2 = Long/Disjoint.
+        static const u8 kReachClass[0x32] = {
+            1, 2, 2, 1, 1, 0, 1, 0, // 0x00..0x07 Mario, DK, Link, Samus, Yoshi, Kirby, Fox, Pikachu
+            1, 1, 0, 2, 1, 1, 1, 0, // 0x08..0x0F Luigi, Falcon, Ness, Bowser, Peach, Zelda, Sheik, Popo
+            0, 2, 0, 1, 2, 0, 0, 1, // 0x10..0x17 Nana, Marth, G&W, Falco, Ganon, Wario, MK, Pit
+            2, 0, 0, 1, 1, 2, 0, 2, // 0x18..0x1F ZSS, Olimar, Lucas, Diddy, -, Zard, Squirtle, Ivysaur
+            2, 1, 2, 1, 1, 0, 2, 2, // 0x20..0x27 Dedede, Lucario, Ike, ROB, -, Puff, Mewtwo, Roy
+            1, 1, 1, 1, 1, 1, 2, 1, // 0x28..0x2F -, T.Link, -, -, Wolf, Knuckles, Snake, Sonic
+            2, 0                    // 0x30..0x31 Giga Bowser, Wario-Man
+        };
+        u8 rc = (cpuFtKind >= 0 && cpuFtKind < 0x32) ? kReachClass[cpuFtKind] : 1u;
+        static const u8 kTable10[3][4] = {
+            {40, 35, 32, 38}, // Compact: F-Sm, D-Sm, D-Tilt, F-Tilt
+            {55, 45, 40, 50}, // Medium
+            {75, 50, 45, 60}  // Long/Disjoint (Marth/Roy/Ike/Dedede/Ivysaur/Bowser/DK/ZSS)
+        };
+        return i2fScale(atk < 4 ? kTable10[rc][atk] : 50, 0.1f);
     }
 
 #pragma dont_inline on
-    u8 ledgetechPresetAttack(u8 mode, u8 preset, u8 customAtk)
+    u8 ledgetechPresetAttack(u8 mode, u8, u8 customAtk)
     {
         if (mode == kLtModeOffstageSpike)
         {
-            return kLtAtkDair;
+            return kLtAtkOffDair;
         }
-        static const u8 kMap[4] = {kLtAtkFsmash, kLtAtkDtilt, kLtAtkFsmash, kLtAtkDsmash};
-        if (preset < 4)
-        {
-            return kMap[preset];
-        }
-        return customAtk < kLtAtkRandom ? customAtk : static_cast<u8>(kLtAtkDsmash);
+        return customAtk < kLtAtkRandom ? customAtk : static_cast<u8>(kLtAtkFsmash);
     }
 
-    float ledgetechEffectiveInwardOffset(u8 mode, u8 preset, u8 customAtk)
+    float ledgetechEffectiveInwardOffset(u8 mode, u8, u8 customAtk)
     {
-        if (mode == kLtModeOffstageSpike)
+        if (mode == kLtModeOffstageSpike || ledgetechIsOffstageDair(customAtk))
         {
             return 6.0f;
         }
-        static const u8 kBelowOff10[4] = {75, 40, 75, 45}; // Marth F-Sm, Marth D-Tilt, Roy F-Sm, Falco D-Sm
-        if (preset < 4)
-        {
-            return i2fScale(kBelowOff10[preset], 0.1f);
-        }
-        u8 atk = customAtk < kLtAtkRandom ? customAtk : static_cast<u8>(kLtAtkDsmash);
+        u8 atk = customAtk < kLtAtkRandom ? customAtk : static_cast<u8>(kLtAtkFsmash);
         return ledgetechCpuInwardOffset(atk);
     }
 
     float ledgetechEffectiveInwardOffset(const ScenarioConfig& cfg)
     {
-        return ledgetechEffectiveInwardOffset(cfg.ledgetechMode, cfg.ledgetechPreset, cfg.ledgetechAttack);
+        return ledgetechEffectiveInwardOffset(ledgetechIsOffstageDair(cfg.ledgetechAttack) ? kLtModeOffstageSpike
+                                                                                          : kLtModeBelowLedge,
+                                             0u, cfg.ledgetechAttack);
     }
 
     bool ledgetechCapsuleOverlapsPocket(float xMin, float xMax, float yMin, float yMax, float ledgeX, float ledgeY,
@@ -496,20 +534,14 @@ namespace extra {
         return clampf(desired, 1.8f, maxInset);
     }
 
-    u8 ledgetechMoveStartup(u8 mode, u8 preset, u8 customAtk)
+    u8 ledgetechMoveStartup(u8 mode, u8, u8 customAtk)
     {
-        if (mode == kLtModeOffstageSpike)
+        if (mode == kLtModeOffstageSpike || ledgetechIsOffstageDair(customAtk))
         {
-            static const u8 kSpikeSt[4] = {5, 16, 16, 10};
-            return preset < 4 ? kSpikeSt[preset] : 10u;
+            return 10u;
         }
-        static const u8 kBelowSt[4] = {10, 7, 12, 7};
-        if (preset < 4)
-        {
-            return kBelowSt[preset];
-        }
-        static const u8 kCustomSt[9] = {8, 7, 8, 11, 12, 12, 12, 12, 14};
-        return customAtk < kLtAtkRandom ? kCustomSt[customAtk] : 8u;
+        static const u8 kSt[6] = {10, 7, 7, 8, 10, 12};
+        return customAtk < 6 ? kSt[customAtk] : 10u;
     }
 
     u8 scenarioCanonicalCpuGmKind(const ScenarioConfig& cfg)
@@ -518,16 +550,6 @@ namespace extra {
         {
             static const u8 kSdiGm[kSdiPresetCount] = {0x07, 0x1B, 0x20, 0x2B, 0x07, 0xFF};
             return cfg.sdiPreset < kSdiPresetCount ? kSdiGm[cfg.sdiPreset] : 0xFFu;
-        }
-        if (cfg.preset == kScenarioLedgetech)
-        {
-            if (cfg.ledgetechMode == kLtModeOffstageSpike)
-            {
-                static const u8 kSpkGm[kLtSpikeCount] = {0x15, 0x01, 0x16, 0xFF};
-                return cfg.ledgetechPreset < kLtSpikeCount ? kSpkGm[cfg.ledgetechPreset] : 0xFFu;
-            }
-            static const u8 kBlwGm[kLtBelowCount] = {0x13, 0x13, 0x32, 0x15, 0xFF};
-            return cfg.ledgetechPreset < kLtBelowCount ? kBlwGm[cfg.ledgetechPreset] : 0xFFu;
         }
         if (cfg.preset == kScenarioSlideOff)
         {
@@ -1134,6 +1156,7 @@ namespace extra {
         st.lastCorrectWritten[0] = 0xFF;
         st.lastCorrectWritten[1] = 0xFF;
         st.techReactionFrames = -1;
+        st.liveCpuFtKind = -1;
     }
 
     void scenarioTransientReset(ScenarioState& st)
@@ -1214,7 +1237,8 @@ namespace extra {
                 (cfg.preset == kScenarioShieldPressure && cfg.shieldRole != prev.shieldRole)
                 || (cfg.preset == kScenarioEdgeguard && cfg.edgeguardRole != prev.edgeguardRole)
                 || (cfg.preset == kScenarioTechchase && cfg.techchaseRole != prev.techchaseRole)
-                || (cfg.preset == kScenarioLedgetech && cfg.ledgetechMode != prev.ledgetechMode)
+                || (cfg.preset == kScenarioLedgetech
+                    && (ledgetechIsOffstageDair(cfg.ledgetechAttack) != ledgetechIsOffstageDair(prev.ledgetechAttack)))
                 || (cfg.preset == kScenarioMultiHitSdi && cfg.sdiPreset != prev.sdiPreset)
                 || (cfg.preset == kScenarioSlideOff && cfg.slideOffPreset != prev.slideOffPreset)
                 || (cfg.preset == kScenarioCrouchCancel && (cfg.ccPreset != prev.ccPreset || cfg.ccPercent != prev.ccPercent))
@@ -1356,8 +1380,8 @@ namespace extra {
         "Base\0Axe / UCF\0Shai\0"
         // 87..90: slide-off outcome labels
         "Slid Off\0Tech Roll\0Launched\0Stuck\0"
-        // 91..98: ledgetech attack labels
-        "D-Smash\0D-Tilt\0F-Tilt\0F-Smash\0Drop Dair\0Neutral B\0Side B\0Random\0"
+        // 91..98: ledgetech attack short tokens (91..97 match LedgetechAttack 0..6)
+        "F-Sm\0D-Sm\0D-Tilt\0F-Tilt\0D-Air\0B-Air\0Rand\0Random\0"
         // 99..102: ledgetech below presets
         "Marth F-Sm\0Marth D-Tlt\0Roy F-Sm\0Falco D-Sm\0"
         // 103..105: ledgetech spike presets
@@ -1672,24 +1696,13 @@ namespace extra {
                 u8 resIdx = st.ltPhase == kLtNoContest ? 147u : (st.sawWallTech ? 42u : 23u);
                 u32 resCol = (st.ltPhase != kLtNoContest && st.sawWallTech) ? kScenarioPlateGreen : kScenarioPlateMuted;
                 setRowI(out.rows[0], 10, resIdx, resCol);
-                if (cfg.ledgetechMode == kLtModeOffstageSpike)
-                {
-                    setRowI(out.rows[1], 14,
-                            cfg.ledgetechPreset < 3 ? static_cast<u8>(103u + cfg.ledgetechPreset) : static_cast<u8>(43u),
-                            kScenarioPlateWhite);
-                }
-                else if (cfg.ledgetechPreset < 4)
-                {
-                    setRowI(out.rows[1], 15, static_cast<u8>(99u + cfg.ledgetechPreset), kScenarioPlateWhite);
-                }
-                else
-                {
-                    u8 atk = (cfg.ledgetechAttack == kLtAtkRandom && st.resetCount > 0u) ? st.resolvedLedgetechAttack
-                                                                                         : cfg.ledgetechAttack;
-                    u8 sIdx = atk < 7u ? static_cast<u8>(91u + atk)
-                                       : (atk == kLtAtkDropBair ? 145u : (atk == kLtAtkLedgeBair ? 146u : 98u));
-                    setRowI(out.rows[1], 15, sIdx, kScenarioPlateWhite);
-                }
+                u8 atk = (cfg.ledgetechAttack == kLtAtkRandom && st.resetCount > 0u) ? st.resolvedLedgetechAttack
+                                                                                     : cfg.ledgetechAttack;
+                u8 tokIdx = atk < kLtAtkCount ? static_cast<u8>(91u + atk) : 97u;
+                out.rows[1].label = plateStr(ledgetechIsOffstageDair(atk) ? 14 : 15);
+                snprintf(out.rows[1].value, sizeof(out.rows[1].value), "%s %s",
+                         scenarioShortFighterName(st.liveCpuFtKind), plateStr(tokIdx));
+                out.rows[1].valueColor = kScenarioPlateWhite;
             }
         }
         else if (p == kScenarioGrabDefense)

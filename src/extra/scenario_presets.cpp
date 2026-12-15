@@ -135,7 +135,7 @@ namespace extra {
             kOosGrab,            // oosAction
             kLtSpawnCloseLow,    // ledgetechSpawn
             kLtDjAvailable,      // ledgetechDj
-            kLtAtkDsmash,        // ledgetechAttack
+            kLtAtkFsmash,        // ledgetechAttack
             kSdPlatLeft,         // shieldDropPlat
             kSdSpaceClose,       // shieldDropSpacing
             kSdFaceToward,       // shieldDropFacing

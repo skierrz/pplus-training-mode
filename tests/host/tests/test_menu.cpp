@@ -3805,30 +3805,22 @@ TEST(lab_menu, curated_menu_sdi_and_ledgetech_4_tabs_and_canonical_cpu_swap)
         CHECK(d != NULL && d[0] != '\0');
     }
 
-    // 2. Ledgetech & Walltech 4-tab menu: Mode toggles Below-Ledge vs Offstage Spike preset rows & canonical CPU label.
+    // 2. Ledgetech 4-tab menu: loaded-CPU-driven CPU Attack row (7 attacks), no hardcoded character presets.
     sm->preset = 6;
-    ext->ledgetechMode = extra::kLtModeBelowLedge;
-    ext->ledgetechPreset = extra::kLtBelowMarthFsmash;
-    s_testCpuMatched = false;
+    sm->ledgetechAttack = extra::kLtAtkFsmash;
+    sm->ledgetechTiming = extra::kLtTimeHoldActive;
     CHECK(extra::curatedMenuInstall(extra::kCurModeLedgetech, &cbs));
     const ui::Page& ltMain = *menu.pages[extra::kCurPageMain];
     sc = ui::menuScope();
     REQUIRE(sc != NULL);
     CHECK(strcmp(ltMain.title, "Ledgetech") == 0);
-    // Row 1 = Below-Ledge Preset (enabled), Row 2 = Offstage Spike Preset (disabled), Row 4 = Load Preset CPU ("Marth").
-    CHECK(ltMain.options[1].enabled());
-    CHECK(!ltMain.options[2].enabled());
-    CHECK(ltMain.options[4].enabled());
-    CHECK(strcmp(static_cast<const char*>(ltMain.options[4].data), "Marth") == 0);
-
-    // Switching Mode to Offstage Spike via onChange resets ledgetechPreset to 0 (Falco) and swaps visible Preset row.
-    ext->ledgetechPreset = 2;
-    ext->ledgetechMode = extra::kLtModeOffstageSpike;
-    ltMain.options[0].onChange();
-    CHECK_EQ(0, static_cast<int>(ext->ledgetechPreset));
-    CHECK(!ltMain.options[1].enabled());
-    CHECK(ltMain.options[2].enabled());
-    CHECK(strcmp(static_cast<const char*>(ltMain.options[4].data), "Falco") == 0);
+    CHECK_EQ(9, static_cast<int>(ltMain.count));
+    CHECK(strcmp(ltMain.options[0].name, "CPU Attack") == 0);
+    CHECK_EQ(extra::kLtAtkCount - 1, ltMain.options[0].max);
+    // Row 3 = Difficulty: hidden in Always Active + grounded attack, visible in Offstage D-Air or Timed.
+    CHECK(ltMain.options[3].enabled != NULL && !ltMain.options[3].enabled());
+    sm->ledgetechAttack = extra::kLtAtkOffDair;
+    CHECK(ltMain.options[3].enabled());
 
     for (u8 r = 0; r < ltMain.count; r++)
     {
@@ -4564,12 +4556,10 @@ TEST(lab_menu, menu_consolidation_empty_slot_skip_and_overlay_reset)
     sm->grabAction = 6; // Stand (P1 Grabs)
     CHECK(!ui::pages::kScenarios.options[41].enabled());
 
-    //    (d) Ledgetech: Difficulty hides in Below-Ledge + Always Active, shows in Timed or Offstage Spike.
+    //    (d) Ledgetech: Difficulty hides in grounded Always Active, shows in Timed or Offstage D-Air.
     sm->preset = ui::pages::kPresetLedgetech;
     sm->ledgetechTiming = 0; // Always Active
-    ui::pages::ScenarioExtMenuState* ext = ui::pages::scenarioExtMenuState();
-    memset(static_cast<void*>(ext), 0, sizeof(*ext));
-    ext->ledgetechMode = 0; // Below-Ledge
+    sm->ledgetechAttack = extra::kLtAtkFsmash;
     CHECK(extra::curatedMenuInstall(extra::kCurModeLedgetech, NULL));
     const ui::Page* ltMain = ui::labMenu().pages[extra::kCurPageMain];
     REQUIRE(ltMain != NULL);
@@ -4579,11 +4569,11 @@ TEST(lab_menu, menu_consolidation_empty_slot_skip_and_overlay_reset)
         if (ltMain->options[r].name != NULL && strcmp(ltMain->options[r].name, "Difficulty") == 0) diffRow = r;
     }
     REQUIRE(diffRow >= 0 && ltMain->options[diffRow].enabled != NULL);
-    CHECK(!ltMain->options[diffRow].enabled()); // Below-Ledge + Always Active -> hidden!
+    CHECK(!ltMain->options[diffRow].enabled()); // Grounded + Always Active -> hidden!
     sm->ledgetechTiming = 1; // Timed
     CHECK(ltMain->options[diffRow].enabled());
     sm->ledgetechTiming = 0;
-    ext->ledgetechMode = 1; // Offstage Spike
+    sm->ledgetechAttack = extra::kLtAtkOffDair; // Offstage D-Air
     CHECK(ltMain->options[diffRow].enabled());
     CHECK(extra::curatedMenuUninstall());
 

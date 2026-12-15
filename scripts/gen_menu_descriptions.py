@@ -77,7 +77,7 @@ TABLES = {
         "Always Active holds the hitbox at ledge; Timed swings on approach.",
         "Offstage spawn position for Ledgetech.",
         "P1 double jump available or spent.",
-        "CPU edgeguard attack for Ledgetech.",
+        "Attack the loaded CPU uses at the ledge (auto-spaced per fighter).",
         "Left, Right, Top, or Random platform (Up cycles).",
         "Active CPU shield pressure below platform, or Off.",
         "CPU spacing below the Shield Drop platform.",
@@ -511,7 +511,7 @@ TABLES = {
         "Stage hazards, platforms, character RNG, and mechanics.",
         # 30..31: Tab-0 category descs (SDI Training, Ledgetech)
         "Classic P+ SDI drills, pass window, CPU swap, and Speed & Stage.",
-        "Below-ledge edgeguards, offstage spikes, CPU swing, and Speed & Stage.",
+        "CPU attack, swing timing, spawn position, and Speed & Stage.",
         # 32..38: Synthetic row descs for SDI / Ledgetech
         "Scale setup timing, percents, and grading strictness.",
         "Pick a classic P+ SDI matchup or Custom for your current CPU.",

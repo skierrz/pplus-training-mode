@@ -401,6 +401,8 @@ WORDS = {
     ("adaptive_cpu.cpp", "adaptiveRpsLabel(v.dominantRps)"): returned("extra/adaptive_cpu_core.h", "adaptiveRpsLabel"),
     ("scenario_presets_core.inl", "nulIdxStr(kEgDists, cfg.edgeguardDist)"): ["Mid", "Deep", "High", "Rand"],
     ("scenario_presets_core.inl", "nulIdxStr(kEgDjs, cfg.edgeguardDj)"): ["DJ", "NoDJ", "Rnd"],
+    ("scenario_presets_core.inl", "scenarioShortFighterName(st.liveCpuFtKind)"): ["Knuckles", "Squirtle", "Wario-M"],
+    ("scenario_presets_core.inl", "plateStr(tokIdx)"): ["F-Sm", "D-Sm", "D-Tilt", "F-Tilt", "D-Air", "B-Air", "Rand"],
     ("drill_hud.cpp", "fcName"): ["Float Cancel", "Hover Cancel", "Dead Man's Float"],
     ("scenario_presets.cpp", "spStr(9 + nextSlot)"): ["Left", "Right", "Top"],
     ("char_drill_spacie_shorten_core.h", "spacieTierName(st.activeTargetTier)"): ["Short", "Mid", "Long", "Full"],
@@ -657,7 +659,7 @@ FILE_RULES = {
     ],
     "extra/scenario_presets_core.inl": [
         _take_rule(lambda l: l.func in ("scenarioSetRow", "setRowS") and l.name == "snprintf" and l.arg == 2 and l.text == "%s"),
-        _take_rule(lambda l: l.func == "scenarioCanonicalCpuName"),
+        _take_rule(lambda l: l.func in ("scenarioCanonicalCpuName", "scenarioShortFighterName")),
         Rule(lambda l: l.func == "scenarioRepeatTipText",
              emit=lambda c, l: [c.item("fit", l, part, scale_for_cap(8.5), 0, 420.0, 0.0)
                                 for part in l.text.split("\0") if part]),

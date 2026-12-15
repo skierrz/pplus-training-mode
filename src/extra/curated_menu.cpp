@@ -561,9 +561,20 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 3},        // Random Spacing
             {kSynthPage, kSynthSubMenu},        // Speed & Stage >
             {ui::pages::P_SCENARIOS, 43},       // Reset Rep
+            {ui::pages::P_STAGE_CAST, 0},       // Fighter Swap >
+
+            // [242..250] Ledgetech Main (9 rows; 8-9 visible, loaded-CPU-driven across all 45 fighters)
+            {ui::pages::P_SCENARIOS, 33},       // CPU Attack
+            {ui::pages::P_SCENARIOS, 30},       // CPU Swing
+            {ui::pages::P_SCENARIOS, 31},       // Spawn Position
+            {kSynthPage, kSynthLeniency},       // Difficulty (Timed or Offstage D-Air)
+            {ui::pages::P_SCENARIOS, 1},        // Auto-Reset
+            {ui::pages::P_SCENARIOS, 3},        // Random Spacing
+            {kSynthPage, kSynthSubMenu},        // Speed & Stage >
+            {ui::pages::P_SCENARIOS, 43},       // Reset Rep
             {ui::pages::P_STAGE_CAST, 0}        // Fighter Swap >
         };
-        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 242, tm_curated_row_pool_count);
+        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 251, tm_curated_row_pool_count);
 
         // Track-1 clean Visuals templates (6-8 default visible rows -> 0 default scroll;
         // Overlays & Cues and Debug & Collision scope cleanly to P1 in Solo modes).
@@ -719,8 +730,8 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             130, 143,
-             kCurModeLedgetech, kCurVisFocused, 13, 7,
+             242, 143,
+             kCurModeLedgetech, kCurVisFocused, 9, 7,
              60, 39, 25, 51, 8, 31, 23, 24, 32, 0},
 
             // 12: Slide-Off
@@ -942,8 +953,8 @@ namespace extra {
         bool leniencyEnabled()
         {
             if (s_activeMode == kCurModeLedgetech
-                && ui::pages::scenarioExtMenuState()->ledgetechMode == kLtModeBelowLedge
-                && ui::pages::scenarioMenuState()->ledgetechTiming == kLtTimeHoldActive)
+                && ui::pages::scenarioMenuState()->ledgetechTiming == kLtTimeHoldActive
+                && !ledgetechIsOffstageDair(ui::pages::scenarioMenuState()->ledgetechAttack))
             {
                 return false;
             }
@@ -1815,12 +1826,6 @@ namespace extra {
                     && o.offset == kScenarioScratchOffset + offsetof(ScenarioMenuState, multiHitMove))
                 {
                     return scenarioExtMenuState()->sdiPreset != kSdiPresetCustom;
-                }
-                if (s_activeMode == kCurModeLedgetech && (o.flags & ui::kFlagScratch) != 0
-                    && o.offset == kScenarioScratchOffset + offsetof(ScenarioMenuState, ledgetechAttack))
-                {
-                    const ScenarioExtMenuState* ext = scenarioExtMenuState();
-                    return !(ext->ledgetechMode == kLtModeBelowLedge && ext->ledgetechPreset == kLtBelowCustom);
                 }
                 if (s_activeMode == kCurModeSlideOff && (o.flags & ui::kFlagScratch) != 0
                     && o.offset == kScenarioScratchOffset + offsetof(ScenarioMenuState, slideOffAttack))

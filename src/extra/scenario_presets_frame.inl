@@ -1640,8 +1640,7 @@ namespace extra {
                              || cfg.shieldDefAttack != s_state.lastCfg.shieldDefAttack
                              || cfg.techPosition != s_state.lastCfg.techPosition
                              || cfg.sdiPreset != s_state.lastCfg.sdiPreset
-                             || cfg.ledgetechMode != s_state.lastCfg.ledgetechMode
-                             || cfg.ledgetechPreset != s_state.lastCfg.ledgetechPreset
+                             || cfg.ledgetechAttack != s_state.lastCfg.ledgetechAttack
                              || cfg.slideOffPreset != s_state.lastCfg.slideOffPreset
                              || cfg.ccPreset != s_state.lastCfg.ccPreset;
         bool needPlatforms =
@@ -1744,6 +1743,15 @@ namespace extra {
             solveCcCutoffCached(net, hmnRef, cpuRef, hmnFtKind, cpuFtKind, s_state.resolvedCcAtk);
             in.ccLiveCutoffPct = net->ccCachePct;
             in.ccLiveCutoffValid = net->ccCacheValid;
+        }
+        if ((s_state.activePreset == kScenarioLedgetech || cfg.preset == kScenarioLedgetech)
+            && net->ltMeasValid && net->ltMeasFtKind == static_cast<s16>(cpuFtKind))
+        {
+            u8 targetAtk = (cfg.ledgetechAttack < kLtAtkRandom) ? cfg.ledgetechAttack : s_state.resolvedLedgetechAttack;
+            if (net->ltMeasAtk == targetAtk && !ledgetechIsOffstageDair(targetAtk))
+            {
+                in.ltCalibInset = net->ltMeasInset;
+            }
         }
         ScenarioStepAction& act = net->scratchAct;
         main::Settings& s = main::settings();
@@ -1927,7 +1935,8 @@ namespace extra {
         bool hmnOnLedge = hmnFs.status >= game::kStatusCliffCatchMove && hmnFs.status <= game::kStatusCliffWait;
         bool hasActiveHb = fighterHasActiveHitbox(cpuRef.fighter);
         bool ltCapsuleInPocket = false;
-        if (s_state.activePreset == kScenarioLedgetech && cfg.ledgetechMode == kLtModeBelowLedge && in.geom.hasLedges)
+        if (s_state.activePreset == kScenarioLedgetech && !ledgetechIsOffstageDair(s_state.resolvedLedgetechAttack)
+            && in.geom.hasLedges)
         {
             bool leftSide = s_state.resolvedSide == kScenarioSideLeft;
             const LedgeInfo& ledge = leftSide ? in.geom.leftLedge : in.geom.rightLedge;
@@ -1976,9 +1985,12 @@ namespace extra {
                         && shouldHoldLedgetechActive(cfg.ledgetechTiming, hasActiveHb,
                                                      hmnHitOrLag, hmnOnLedge, in.hmnOutOfPlay);
         bool cpuHitOrLag = in.cpuHitstun > 0 || in.cpuHitlag > 0;
+        u8 effLtMode = ledgetechIsOffstageDair(s_state.resolvedLedgetechAttack)
+                           ? static_cast<u8>(kLtModeOffstageSpike)
+                           : static_cast<u8>(kLtModeBelowLedge);
         bool wantHover = s_state.activePreset == kScenarioLedgetech
                          && ((wantHold && in.cpuAir && !cpuHitOrLag)
-                             || shouldHoverLedgetechSpike(cfg.ledgetechMode, cfg.ledgetechTiming, in.cpuAir,
+                             || shouldHoverLedgetechSpike(effLtMode, cfg.ledgetechTiming, in.cpuAir,
                                                           hmnHitOrLag, hmnOnLedge, in.hmnOutOfPlay, cpuHitOrLag));
         setMotionFrozen(net, cpuRef.fighter, cm, wantHold, wantHover);
 
@@ -2082,8 +2094,9 @@ namespace extra {
             {
                 bool cpuOnPlat = s_state.hasPlatform && (!in.geom.floor.valid || sp.cpuY > in.geom.floor.centerY + 2.0f);
                 float spawnCpuX = sp.cpuX;
-                if (s_state.activePreset == kScenarioLedgetech && cfg.ledgetechMode == kLtModeBelowLedge
-                    && cfg.ledgetechPreset >= 4 && in.geom.hasLedges && net->ltMeasValid
+                if (s_state.activePreset == kScenarioLedgetech
+                    && !ledgetechIsOffstageDair(s_state.resolvedLedgetechAttack)
+                    && in.geom.hasLedges && net->ltMeasValid
                     && net->ltMeasFtKind == static_cast<s16>(cpuFtKind)
                     && net->ltMeasAtk == s_state.resolvedLedgetechAttack)
                 {
@@ -2254,7 +2267,7 @@ namespace extra {
         in.rng = geomNextRng(s_state.rng) ^ game::frameCounter();
         in.cpuFtKind = game::fighterKind(who.entryId, who.sub);
         in.hmnFtKind = game::fighterKind(refs[hi].entryId, false);
-        if (p == kScenarioLedgetech && cfg.ledgetechPreset >= 4 && net->ltMeasValid
+        if (p == kScenarioLedgetech && net->ltMeasValid
             && net->ltMeasFtKind == static_cast<s16>(in.cpuFtKind)
             && net->ltMeasAtk == s_state.resolvedLedgetechAttack)
         {

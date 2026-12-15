@@ -147,7 +147,7 @@ namespace extra {
 
     void computeScenarioSpawnsEx(const ScenarioConfig& rawCfg, int cpuFtKind, u32& rng, const StageGeometry& geom,
                                  ScenarioSpawns& out, const TechCustomSpot* customSpot, int hmnFtKind,
-                                 const EdgeguardCustomHmnSpot* egCustom)
+                                 const EdgeguardCustomHmnSpot* egCustom, float ltCalibInset)
     {
         memset(&out, 0, sizeof(out));
         if (!geom.floor.valid)
@@ -356,7 +356,8 @@ namespace extra {
             u8 spawnMode = cfg.ledgetechSpawn == kLtSpawnRandom ? static_cast<u8>(geomNextRng(rng) % 4u)
                                                                 : cfg.ledgetechSpawn;
             float minOut = (hmnFtKind == 0x0A || hmnFtKind == 0x1A) ? 16.0f : 6.0f;
-            if (cfg.ledgetechMode == kLtModeOffstageSpike)
+            u8 effLtAtk = cfg.ledgetechAttack < kLtAtkRandom ? cfg.ledgetechAttack : static_cast<u8>(kLtAtkFsmash);
+            if (ledgetechIsOffstageDair(effLtAtk))
             {
                 // Close Low, Deep Low, Far Out, High (aligned honestly to kLedgetechSpawns labels).
                 static const s8 kSpkPos[4][2] = {{10, -10}, {14, -24}, {28, -6}, {18, 10}};
@@ -418,7 +419,9 @@ namespace extra {
                 float outDist = maxWallOut >= minOut ? clampf(wantOut, minOut, minf(50.0f, maxWallOut))
                                                      : maxf(0.0f, maxWallOut);
                 float maxInward = minf(22.0f, halfW * 0.45f);
-                float inwardOff = clampf(ledgetechEffectiveInwardOffset(cfg) + i2f(cfg.spacingOffset), 1.8f, maxInward);
+                float baseInset = ltCalibInset > 0.5f ? ltCalibInset
+                                                      : ledgetechInitialInwardOffset(cpuFtKind, effLtAtk);
+                float inwardOff = clampf(baseInset + i2f(cfg.spacingOffset), 1.8f, maxInward);
                 float cx = clampFloorX(geom, ledge.x - outward * inwardOff, 1.8f);
                 setSpawnPair(out, outerRefX + outward * outDist, hy, -outward, cx, ledge.y, outward);
             }
@@ -648,11 +651,11 @@ namespace extra {
 
     static void triggerWarp(ScenarioState& st, const ScenarioConfig& cfg, int cpuFtKind, const StageGeometry& geom,
                             const main::Settings& s, ScenarioStepAction& act, bool warpHmn, bool warpCpu,
-                            int hmnFtKind = -1)
+                            int hmnFtKind = -1, float ltCalibInset = 0.0f)
     {
         st.resolvedMultiHit = resolveMultiHitMove(cfg.multiHitMove, cpuFtKind);
         st.resolvedLedgetechAttack = cfg.ledgetechAttack == kLtAtkRandom
-                                         ? static_cast<u8>(geomNextRng(st.rng) % 9u)
+                                         ? static_cast<u8>(geomNextRng(st.rng) % 6u)
                                          : cfg.ledgetechAttack;
         st.resolvedShieldDefAtk = cfg.shieldDefAttack == kShieldDefRandom
                                       ? static_cast<u8>(geomNextRng(st.rng) % 5u)
@@ -677,7 +680,8 @@ namespace extra {
         resolvedCfg.shieldDropAttack = st.resolvedShieldDropAtk;
         resolvedCfg.slideOffAttack = st.resolvedSlideOffAtk;
         ScenarioSpawns sp;
-        computeScenarioSpawnsEx(resolvedCfg, cpuFtKind, st.rng, geom, sp, &st.techCustom, hmnFtKind, &st.egCustomHmn);
+        computeScenarioSpawnsEx(resolvedCfg, cpuFtKind, st.rng, geom, sp, &st.techCustom, hmnFtKind, &st.egCustomHmn,
+                                ltCalibInset);
         if (!sp.valid)
         {
             return;
@@ -1170,7 +1174,7 @@ namespace extra {
                 graceLim = 0;
             }
         }
-        else if (autoReset && (hmnDanger || (cfg.ledgetechMode == kLtModeBelowLedge && cpuDanger)))
+        else if (autoReset && (hmnDanger || (!ledgetechIsOffstageDair(st.resolvedLedgetechAttack) && cpuDanger)))
         {
             wantReset = true;
         }
@@ -2647,6 +2651,10 @@ namespace extra {
         {
             return;
         }
+        if (in.cpuFtKind >= 0)
+        {
+            st.liveCpuFtKind = static_cast<s16>(in.cpuFtKind);
+        }
 
         if (in.ccLiveCutoffValid != 0u)
         {
@@ -2659,7 +2667,7 @@ namespace extra {
             {
                 return;
             }
-            triggerWarp(st, cfg, in.cpuFtKind, in.geom, s, act, true, true, in.hmnFtKind);
+            triggerWarp(st, cfg, in.cpuFtKind, in.geom, s, act, true, true, in.hmnFtKind, in.ltCalibInset);
             return;
         }
 
@@ -3018,7 +3026,7 @@ namespace extra {
             }
             else
             {
-                triggerWarp(st, cfg, in.cpuFtKind, in.geom, s, act, resetHmn, resetCpu, in.hmnFtKind);
+                triggerWarp(st, cfg, in.cpuFtKind, in.geom, s, act, resetHmn, resetCpu, in.hmnFtKind, in.ltCalibInset);
             }
         }
     }

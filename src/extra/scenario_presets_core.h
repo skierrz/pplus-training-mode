@@ -540,17 +540,15 @@ namespace extra {
     };
 
     enum LedgetechAttack {
-        kLtAtkDsmash = 0,
-        kLtAtkDtilt = 1,
-        kLtAtkFtilt = 2,
-        kLtAtkFsmash = 3,
-        kLtAtkDair = 4,      // Drop-Zone Dair
-        kLtAtkNeutralB = 5,
-        kLtAtkSideB = 6,
-        kLtAtkDropBair = 7,  // Drop-Zone Bair
-        kLtAtkLedgeBair = 8, // Ledge-Drop Bair
-        kLtAtkRandom = 9,
-        kLtAtkCount = 10
+        kLtAtkFsmash = 0,
+        kLtAtkDsmash = 1,
+        kLtAtkDtilt = 2,
+        kLtAtkFtilt = 3,
+        kLtAtkOffDair = 4,   // Offstage D-Air (hover in Always Active, run-off in Timed)
+        kLtAtkDair = 4,      // alias
+        kLtAtkLedgeBair = 5, // Ledge-Drop B-Air
+        kLtAtkRandom = 6,
+        kLtAtkCount = 7
     };
 
     enum ShieldDropPlat {
@@ -888,6 +886,8 @@ namespace extra {
         s16 lastAdvValue;
         u8 lastAdvShield;
         s32 lastAdvFrame;
+        // Live-calibrated Ledgetech inward offset from CPU's active attack capsules (>0 overrides initial guess).
+        float ltCalibInset;
 
         // Stage geometry for current frame
         StageGeometry geom;
@@ -1238,7 +1238,13 @@ namespace extra {
     }
     u8 resolveTechEscapeCounter(u8 techEscape);
     u8 resolveTechTdi(u8 techTdi);
+    inline bool ledgetechIsOffstageDair(u8 atk)
+    {
+        return atk == kLtAtkOffDair;
+    }
+    const char* scenarioShortFighterName(int ftKind);
     float ledgetechCpuInwardOffset(u8 atk);
+    float ledgetechInitialInwardOffset(int cpuFtKind, u8 atk);
     float ledgetechEffectiveInwardOffset(u8 mode, u8 preset, u8 customAtk);
     float ledgetechEffectiveInwardOffset(const ScenarioConfig& cfg);
     bool ledgetechCapsuleOverlapsPocket(float xMin, float xMax, float yMin, float yMax, float ledgeX, float ledgeY,
@@ -1323,7 +1329,7 @@ namespace extra {
     // Computes live stage-geometry spawns for any preset with full option support.
     void computeScenarioSpawnsEx(const ScenarioConfig& rawCfg, int cpuFtKind, u32& rng, const StageGeometry& geom,
                                  ScenarioSpawns& out, const TechCustomSpot* customSpot = NULL, int hmnFtKind = -1,
-                                 const EdgeguardCustomHmnSpot* egCustom = NULL);
+                                 const EdgeguardCustomHmnSpot* egCustom = NULL, float ltCalibInset = 0.0f);
 
     // Convenience overload preserving simple 5-arg call sites.
     inline void computeScenarioSpawns(u8 preset, u8 side, u8 multiHitMove, const StageGeometry& geom,
