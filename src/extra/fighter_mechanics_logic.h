@@ -67,11 +67,13 @@ namespace extra {
         kVarSamusBeam = 0x10000063,     // LA-Basic[99], 0=Plasma, 1=Ice
         kVarSamusAirBombs = 0x10000043, // LA-Basic[67], 0..2
 
-        // Mewtwo (FitMewtwo.pac / ft_mewtwo.rel): Shadow Ball (LA-Basic[64..65];
-        // LA-Bit[62] is the shared ground/air special Pass Frame flag and must
-        // not be overwritten), Hover active flag, used flag & frames (status 0x120).
+        // Mewtwo (FitMewtwo.pac / ft_mewtwo.rel): Shadow Ball (LA-Basic[64..66]
+        // + LA-Bit[61]; LA-Bit[62] is the shared ground/air special Pass Frame
+        // flag and must not be overwritten), Hover active/used flags & frames (0x120).
         kVarMewtwoBallFrames = 0x10000040,  // LA-Basic[64], 0..127
         kVarMewtwoShadowBall = 0x10000041,  // LA-Basic[65], -1..6
+        kVarMewtwoBallStored = 0x10000042,  // LA-Basic[66], -1..6
+        kVarMewtwoBallHas = 0x1200003D,     // LA-Bit[61]
         kVarMewtwoHoverActive = 0x12000061, // LA-Bit[97]
         kVarMewtwoHoverUsed = 0x12000073,   // LA-Bit[115] (HasUsedHover, FitMewtwo.pac)
         kVarMewtwoHoverFrames = 0x20000002, // RA-Basic[2]
@@ -79,11 +81,13 @@ namespace extra {
         kMewtwoHoverMaxFrames = 60,
 
         // Lucario (FitLucario.pac / ft_lucario.rel): P+ Aura Charges (0..120),
-        // Aura Sphere frame/level (LA-Basic[64..65]) and full-charge flag (LA-Bit[70];
-        // LA-Bit[62] is the shared ground/air special Pass Frame flag).
+        // Aura Sphere frame/level/stored (LA-Basic[64..66]), stored flag (LA-Bit[61]),
+        // and full-charge glow flag (LA-Bit[70]; LA-Bit[62] is Pass Frame).
         kVarLucarioAura = 0x1100001B,         // LA-Float[27], 0.0 / 60.0 / 120.0
         kVarLucarioSphereFrames = 0x10000040, // LA-Basic[64], 0..16
         kVarLucarioSphere = 0x10000041,       // LA-Basic[65], -1..4
+        kVarLucarioSphereStored = 0x10000042, // LA-Basic[66], -1..4
+        kVarLucarioSphereHas = 0x1200003D,    // LA-Bit[61]
         kVarLucarioSphereFull = 0x12000046,   // LA-Bit[70]
 
         // Wario (ft_wario.rel / FitWario.pac): Waft frames, stage, full flag.
@@ -310,9 +314,13 @@ namespace extra {
             MR(kFtSamus, samusAirBombs, main::kMechToggleCount, kOpInt, kVarSamusAirBombs, 0, 0, 0, 0),
             MR(kFtMewtwo, mewtwoShadowBall, main::kCharge3Count, kOpInt, kVarMewtwoBallFrames, 0, 64, 127, 0),
             MR(kFtMewtwo, mewtwoShadowBall, main::kCharge3Count, kOpInt, kVarMewtwoShadowBall, -1, 3, 6, 0),
+            MR(kFtMewtwo, mewtwoShadowBall, main::kCharge3Count, kOpInt, kVarMewtwoBallStored, -1, 3, 6, 0),
+            MR(kFtMewtwo, mewtwoShadowBall, main::kCharge3Count, kOpFlag, kVarMewtwoBallHas, 0, 1, 1, 0),
             MR(kFtLucario, lucarioAura, main::kLucarioAuraCount, kOpFloat, kVarLucarioAura, 0, 60, 120, 0),
             MR(kFtLucario, lucarioSphere, main::kCharge2Count, kOpInt, kVarLucarioSphereFrames, 0, 16, 0, 0),
             MR(kFtLucario, lucarioSphere, main::kCharge2Count, kOpInt, kVarLucarioSphere, -1, 4, 0, 0),
+            MR(kFtLucario, lucarioSphere, main::kCharge2Count, kOpInt, kVarLucarioSphereStored, -1, 4, 0, 0),
+            MR(kFtLucario, lucarioSphere, main::kCharge2Count, kOpFlag, kVarLucarioSphereHas, 0, 1, 0, 0),
             MR(kFtLucario, lucarioSphere, main::kCharge2Count, kOpFlag, kVarLucarioSphereFull, 0, 1, 0, 0),
             MR(kFtWario, warioWaft, main::kCharge3Count, kOpInt | kScale30, kVarWarioWaftFrames, 0, 60, 120, 0),
             MR(kFtWario, warioWaft, main::kCharge3Count, kOpInt, kVarWarioWaftStage, 0, 2, 3, 0),

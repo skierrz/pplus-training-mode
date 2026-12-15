@@ -339,7 +339,8 @@ TEST(fighter_truth, fighter_mechanics_work_vars_and_cross_subsystem_constants)
     CHECK_EQ(static_cast<u32>(kTtStLucarioCharge), static_cast<u32>(kAscStSpecialNHold));
     CHECK_EQ(static_cast<u32>(kTtStLucarioAscCancel), static_cast<u32>(kAscStSpecialNCancel));
 
-    // Verify neither Lucario Aura Sphere nor Mewtwo Shadow Ball ever touches LA-Bit[62] (Pass Frame).
+    // Verify neither Lucario Aura Sphere nor Mewtwo Shadow Ball ever touches LA-Bit[62] (Pass Frame),
+    // while keeping stored charge level (LA-Basic[66]) and stored flag (LA-Bit[61]) intact.
     {
         main::FighterMechanicsSettings fms;
         memset(&fms, 0, sizeof(fms));
@@ -348,24 +349,26 @@ TEST(fighter_truth, fighter_mechanics_work_vars_and_cross_subsystem_constants)
         FighterPlan p;
         buildFighterPlan(kFtLucario, 0, false, fms, p);
         bool sawBit70 = false;
+        bool sawStored = false;
+        bool sawHas = false;
         for (int i = 0; i < p.count; i++)
         {
             CHECK(p.ops[i].id != 0x1200003Eu);
-            CHECK(p.ops[i].id != 0x1200003Du);
-            CHECK(p.ops[i].id != 0x10000042u);
-            if (p.ops[i].id == 0x12000046u)
-            {
-                sawBit70 = true;
-            }
+            if (p.ops[i].id == 0x10000042u) sawStored = true;
+            if (p.ops[i].id == 0x1200003Du) sawHas = true;
+            if (p.ops[i].id == 0x12000046u) sawBit70 = true;
         }
-        CHECK(sawBit70);
+        CHECK(sawStored && sawHas && sawBit70);
         buildFighterPlan(kFtMewtwo, 0, false, fms, p);
+        sawStored = false;
+        sawHas = false;
         for (int i = 0; i < p.count; i++)
         {
             CHECK(p.ops[i].id != 0x1200003Eu);
-            CHECK(p.ops[i].id != 0x1200003Du);
-            CHECK(p.ops[i].id != 0x10000042u);
+            if (p.ops[i].id == 0x10000042u) sawStored = true;
+            if (p.ops[i].id == 0x1200003Du) sawHas = true;
         }
+        CHECK(sawStored && sawHas);
     }
 
     CHECK_EQ(0x10000042u, static_cast<u32>(kVarWarioWaftStage));

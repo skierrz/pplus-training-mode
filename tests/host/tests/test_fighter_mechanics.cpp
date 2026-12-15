@@ -207,57 +207,59 @@ TEST(fighter_mechanics, every_tier2_fighter_work_var_mappings)
     CHECK_EQ(4, findOp(plan, extra::kOpInt, extra::kVarSamusCharge)->intValue);
     CHECK_EQ(0, findOp(plan, extra::kOpInt, extra::kVarSamusBeam)->intValue);
 
-    // Mewtwo Shadow Ball: Empty (0/-1), Half (64/3), Full (127/6) - never touches
-    // LA-Basic[66], LA-Bit[61], or LA-Bit[62] (shared special Pass Frame flag).
+    // Mewtwo Shadow Ball: Empty (0/-1/-1/off), Half (64/3/3/on), Full (127/6/6/on) -
+    // never touches LA-Bit[62] (shared special Pass Frame flag).
     memset(&s, 0, sizeof(s));
     s.mewtwoShadowBall = main::kCharge3Empty;
     extra::buildFighterPlan(extra::kFtMewtwo, 0, false, s, plan);
-    CHECK_EQ(2, plan.count);
+    CHECK_EQ(4, plan.count);
     CHECK_EQ(0, findOp(plan, extra::kOpInt, extra::kVarMewtwoBallFrames)->intValue);
     CHECK_EQ(-1, findOp(plan, extra::kOpInt, extra::kVarMewtwoShadowBall)->intValue);
-    CHECK(findOp(plan, extra::kOpInt, 0x10000042u) == NULL);
-    CHECK(findOp(plan, extra::kOpFlag, 0x1200003Du) == NULL);
+    CHECK_EQ(-1, findOp(plan, extra::kOpInt, extra::kVarMewtwoBallStored)->intValue);
+    CHECK_EQ(0, findOp(plan, extra::kOpFlag, extra::kVarMewtwoBallHas)->flagValue);
     CHECK(findOp(plan, extra::kOpFlag, 0x1200003Eu) == NULL);
     s.mewtwoShadowBall = main::kCharge3Half;
     extra::buildFighterPlan(extra::kFtMewtwo, 0, false, s, plan);
-    CHECK_EQ(2, plan.count);
+    CHECK_EQ(4, plan.count);
     CHECK_EQ(64, findOp(plan, extra::kOpInt, extra::kVarMewtwoBallFrames)->intValue);
     CHECK_EQ(3, findOp(plan, extra::kOpInt, extra::kVarMewtwoShadowBall)->intValue);
+    CHECK_EQ(3, findOp(plan, extra::kOpInt, extra::kVarMewtwoBallStored)->intValue);
+    CHECK_EQ(1, findOp(plan, extra::kOpFlag, extra::kVarMewtwoBallHas)->flagValue);
     CHECK(findOp(plan, extra::kOpFlag, 0x1200003Eu) == NULL);
     s.mewtwoShadowBall = main::kCharge3Full;
     extra::buildFighterPlan(extra::kFtMewtwo, 0, false, s, plan);
-    CHECK_EQ(2, plan.count);
+    CHECK_EQ(4, plan.count);
     CHECK_EQ(127, findOp(plan, extra::kOpInt, extra::kVarMewtwoBallFrames)->intValue);
     CHECK_EQ(6, findOp(plan, extra::kOpInt, extra::kVarMewtwoShadowBall)->intValue);
-    CHECK(findOp(plan, extra::kOpInt, 0x10000042u) == NULL);
-    CHECK(findOp(plan, extra::kOpFlag, 0x1200003Du) == NULL);
+    CHECK_EQ(6, findOp(plan, extra::kOpInt, extra::kVarMewtwoBallStored)->intValue);
+    CHECK_EQ(1, findOp(plan, extra::kOpFlag, extra::kVarMewtwoBallHas)->flagValue);
     CHECK(findOp(plan, extra::kOpFlag, 0x1200003Eu) == NULL);
 
-    // Lucario: Aura Charges (0/60/120) + Aura Sphere (LA-Basic[64..65] + LA-Bit[70])
-    // - never touches LA-Basic[66], LA-Bit[61], or LA-Bit[62] (Pass Frame).
+    // Lucario: Aura Charges (0/60/120) + Aura Sphere (LA-Basic[64..66] + LA-Bit[61] + LA-Bit[70])
+    // - never touches LA-Bit[62] (Pass Frame).
     memset(&s, 0, sizeof(s));
     s.lucarioAura = main::kAura2;
     s.lucarioSphere = main::kCharge2Full;
     extra::buildFighterPlan(extra::kFtLucario, 0, false, s, plan);
-    CHECK_EQ(4, plan.count);
+    CHECK_EQ(6, plan.count);
     CHECK_NEAR(120.0f, findOp(plan, extra::kOpFloat, extra::kVarLucarioAura)->floatValue, 0.001f);
     CHECK_EQ(16, findOp(plan, extra::kOpInt, extra::kVarLucarioSphereFrames)->intValue);
     CHECK_EQ(4, findOp(plan, extra::kOpInt, extra::kVarLucarioSphere)->intValue);
+    CHECK_EQ(4, findOp(plan, extra::kOpInt, extra::kVarLucarioSphereStored)->intValue);
+    CHECK_EQ(1, findOp(plan, extra::kOpFlag, extra::kVarLucarioSphereHas)->flagValue);
     CHECK_EQ(1, findOp(plan, extra::kOpFlag, extra::kVarLucarioSphereFull)->flagValue);
-    CHECK(findOp(plan, extra::kOpInt, 0x10000042u) == NULL);
-    CHECK(findOp(plan, extra::kOpFlag, 0x1200003Du) == NULL);
     CHECK(findOp(plan, extra::kOpFlag, 0x1200003Eu) == NULL);
 
     s.lucarioAura = main::kAura1;
     s.lucarioSphere = main::kCharge2Empty;
     extra::buildFighterPlan(extra::kFtLucario, 0, false, s, plan);
-    CHECK_EQ(4, plan.count);
+    CHECK_EQ(6, plan.count);
     CHECK_NEAR(60.0f, findOp(plan, extra::kOpFloat, extra::kVarLucarioAura)->floatValue, 0.001f);
     CHECK_EQ(0, findOp(plan, extra::kOpInt, extra::kVarLucarioSphereFrames)->intValue);
     CHECK_EQ(-1, findOp(plan, extra::kOpInt, extra::kVarLucarioSphere)->intValue);
+    CHECK_EQ(-1, findOp(plan, extra::kOpInt, extra::kVarLucarioSphereStored)->intValue);
+    CHECK_EQ(0, findOp(plan, extra::kOpFlag, extra::kVarLucarioSphereHas)->flagValue);
     CHECK_EQ(0, findOp(plan, extra::kOpFlag, extra::kVarLucarioSphereFull)->flagValue);
-    CHECK(findOp(plan, extra::kOpInt, 0x10000042u) == NULL);
-    CHECK(findOp(plan, extra::kOpFlag, 0x1200003Du) == NULL);
     CHECK(findOp(plan, extra::kOpFlag, 0x1200003Eu) == NULL);
 
     // Wario Waft: Empty (0, 0, off), Half (1800, 2, off), Full (3600, 3, on)
