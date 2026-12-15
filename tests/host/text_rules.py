@@ -284,6 +284,8 @@ NUMBERS = {
     ("scenario_presets_core.inl", "+%uf Late"): ["99"],
     ("scenario_presets_core.inl", "Over %u%%"): ["201"],
     ("scenario_presets_core.inl", "Under %u%%"): ["201"],
+    ("scenario_presets_core.inl", "Punish +%uf"): ["45"],
+    ("scenario_presets_core.inl", "Saved %uf Lag"): ["45"],
     ("scenario_presets.cpp", "Edge Distance: %d"): ["14"],
     ("char_drill_lucario_asc_core.h", "Late (+%df)"): ["15"],
     ("char_drill_lucario_asc_core.h", "Early (-%df)"): ["15"],
@@ -685,6 +687,9 @@ FILE_RULES = {
         Rule(lambda l: l.func in ("spStr", "scen_detail::spStr") and "\0" in l.text,
              emit=lambda c, l: [c.item("squeeze", l, part, scale_for_cap(13.0), 0, 108.0, 0.0)
                                 for part in l.text.split("\0") if part]),
+        _fit_rule(lambda l: l.func == "drawSlideOffTimingCue" and l.text == "NOW!", 15.0, 360.0),
+        _fit_rule(lambda l: l.func == "drawSlideOffTimingCue" and l.text == "Ready...", 11.0, 360.0),
+        _fit_rule(lambda l: l.func == "drawSlideOffTimingCue", 8.5, 360.0),
         _fit_rule(lambda l: l.func == "scenarioPresetsDraw" and ("pTxt" in l.stmt or "MOVE CPU:" in l.text or "MOVE PLAYER:" in l.text),
                   8.5, 420.0),
         _squeeze_rule(lambda l: l.func == "scenarioPresetsDraw" and l.name == "snprintf" and l.arg == 2,

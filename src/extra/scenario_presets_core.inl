@@ -1562,7 +1562,9 @@ namespace extra {
         // 150..158: Edgeguard Offense & Defense Panel B labels
         "Edgeguard!\0Recovered\0Ledge Grabbed\0KO'd\0Mix\0Hold Ledge\0Smash Ledge\0Offstage Air\0Stage Ctrl\0"
         // 159..168: Crouch Cancel overhaul Panel B labels / formats
-        "Punished!\0CC Only\0Grabbed\0Good Read!\0True CC\0Ground Tech\0Over %u%%\0Under %u%%\0Cutoff\0ASDI Tech";
+        "Punished!\0CC Only\0Grabbed\0Good Read!\0True CC\0Ground Tech\0Over %u%%\0Under %u%%\0Cutoff\0ASDI Tech\0"
+        // 169..178: Self-teaching Slide-Off Panel B outcomes, savings, & coaching cues
+        "Slid Off!\0Tech Rolled\0No ASDI-Down\0Stopped Short\0Punish +%uf\0Saved %uf Lag\0Tip\0Hold C-Down\0No L/R\0DI Out";
 #endif
 
     static const char* plateStr(int idx)
@@ -1799,33 +1801,72 @@ namespace extra {
         else if (p == kScenarioSlideOff)
         {
             formatStreakRow(st, out.rows[2]);
-            if (st.slideOutcome >= kSlideOutPass && st.slideOutcome <= kSlideOutStuck)
+            if (st.slideOutcome == kSlideOutPunished)
             {
-                setRowI(out.rows[0], 10, static_cast<u8>(87u + (st.slideOutcome - 1u)),
+                setRowI(out.rows[0], 10, 159, kScenarioPlateGreen);
+            }
+            else if (st.slideOutcome >= kSlideOutPass && st.slideOutcome <= kSlideOutStuck)
+            {
+                setRowI(out.rows[0], 10, static_cast<u8>(169u + (st.slideOutcome - kSlideOutPass)),
                         st.slideOutcome == kSlideOutPass ? kScenarioPlateGreen : kScenarioPlateRed);
             }
             else
             {
-                setRowI(out.rows[0], 10, st.sawSlideOff ? 37 : 23,
+                setRowI(out.rows[0], 10, st.sawSlideOff ? 169 : 23,
                         st.sawSlideOff ? kScenarioPlateGreen : kScenarioPlateMuted);
             }
-            if (st.slideEvalOutcome == 1u)
+
+            if (st.slideOutcome == kSlideOutPunished)
             {
-                setRowI(out.rows[1], 13, 70, kScenarioPlateGreen);
+                fmtRow1(out.rows[1], 11, 173, kScenarioPlateGreen,
+                        st.slidePunishElapsed > 0u ? st.slidePunishElapsed : 1u);
             }
-            else if (st.slideEvalOutcome == 2u)
+            else if (st.slideOutcome == kSlideOutPass)
             {
-                u32 tCol = st.slideEvalWasted <= 3u ? kScenarioPlateGold : kScenarioPlateRed;
-                fmtRow1(out.rows[1], 13, 71, tCol, st.slideEvalWasted > 0u ? st.slideEvalWasted : 1u);
+                if (st.slideEvalOutcome == 1u)
+                {
+                    setRowI(out.rows[1], 13, 70, kScenarioPlateGreen);
+                }
+                else if (st.slideEvalOutcome == 2u)
+                {
+                    u32 tCol = st.slideEvalWasted <= 3u ? kScenarioPlateGold : kScenarioPlateRed;
+                    fmtRow1(out.rows[1], 13, 71, tCol, st.slideEvalWasted > 0u ? st.slideEvalWasted : 1u);
+                }
+                else if (st.slideSavedLag > 0u)
+                {
+                    fmtRow1(out.rows[1], 21, 174, kScenarioPlateGreen, st.slideSavedLag);
+                }
+                else if (st.slidePunishFrames > 0u)
+                {
+                    fmtRow1(out.rows[1], 11, 55, kScenarioPlateGold, st.slidePunishFrames);
+                }
+                else
+                {
+                    setRowI(out.rows[1], 13, 24, kScenarioPlateMuted);
+                }
             }
-            else if (st.slidePunishFrames > 0u) fmtRow1(out.rows[1], 11, 55, kScenarioPlateGold, st.slidePunishFrames);
+            else if (st.slideOutcome == kSlideOutLaunched)
+            {
+                setRowI(out.rows[1], 175, 176, kScenarioPlateAmber);
+            }
+            else if (st.slideOutcome == kSlideOutTechRoll)
+            {
+                setRowI(out.rows[1], 175, 177, kScenarioPlateAmber);
+            }
+            else if (st.slideOutcome == kSlideOutStuck)
+            {
+                setRowI(out.rows[1], 175, 178, kScenarioPlateAmber);
+            }
             else if (st.hasPlatform)
             {
                 int ed = math::clampFloatToS32(st.slideEdgeDist + 0.5f, 0, 999);
                 fmtRow2(out.rows[1], 12, 56, kScenarioPlateWhite, static_cast<unsigned>(ed < 1 ? 9 : ed),
                         st.resolvedPlatformSlot + 1u);
             }
-            else setRowI(out.rows[1], 12, 36, kScenarioPlateAmber);
+            else
+            {
+                setRowI(out.rows[1], 12, 36, kScenarioPlateAmber);
+            }
         }
         else if (p == kScenarioLedgetech)
         {

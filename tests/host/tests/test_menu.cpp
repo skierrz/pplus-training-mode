@@ -1709,14 +1709,14 @@ TEST(menu, compressed_option_descriptions_decode_all_pages_and_bounds)
         CHECK(strlen(d) > 10);
     }
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT), 11u) == NULL);
-    // Curated descriptions table lives at pageId == P_COUNT + 1 (98 entries); P_COUNT + 2 is out of bounds.
-    for (int cd = 0; cd < 98; cd++)
+    // Curated descriptions table lives at pageId == P_COUNT + 1 (99 entries); P_COUNT + 2 is out of bounds.
+    for (int cd = 0; cd < 99; cd++)
     {
         const char* d = extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), static_cast<u8>(cd));
         REQUIRE(d != NULL);
         CHECK(strlen(d) > 10);
     }
-    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 98) == NULL);
+    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 99) == NULL);
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 2), 0) == NULL);
 
     // Exact verbatim spot checks across shared and unique strings.
@@ -4033,14 +4033,18 @@ TEST(lab_menu, curated_menu_all_sixteen_modes_4_tabs_and_m4_scenario_scopes)
     CHECK(grabPg.options[1].enabled());
     CHECK(grabPg.options[2].enabled());
 
-    // Slide-Off hides Attack row unless Custom preset, and shows canonical Marth -> Roy CPU label (row 2).
+    // Slide-Off hides Attack row unless Custom preset, shows canonical Marth -> Roy CPU label (row 2),
+    // and exposes toggleable Open-Sky Timing Cue (row 4, default On).
     sm->preset = 7;
     ext->slideOffPreset = extra::kSlidePresetMarth;
     CHECK(extra::curatedMenuInstall(extra::kCurModeSlideOff, &cbs));
     const ui::Page& slidePg = *ui::labMenu().pages[extra::kCurPageMain];
+    CHECK_EQ(10, static_cast<int>(slidePg.count));
     CHECK(ui::menuScope()->hideOption(extra::kCurPageMain, slidePg.options[1]));
     CHECK(slidePg.options[2].enabled());
     CHECK(strcmp(static_cast<const char*>(slidePg.options[2].data), "Marth") == 0);
+    CHECK(strcmp(slidePg.options[4].name, "Timing Cue") == 0);
+    CHECK_EQ(1, static_cast<int>(slidePg.options[4].def));
     ext->slideOffPreset = extra::kSlidePresetCustom;
     extra::curatedMenuSyncDynamic();
     CHECK(!ui::menuScope()->hideOption(extra::kCurPageMain, slidePg.options[1]));

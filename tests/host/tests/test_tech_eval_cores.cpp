@@ -1273,6 +1273,34 @@ TEST(slideoff_grab_eval, slideoff_f1_perfect_waveland_and_late_aerial)
     CHECK_EQ(2, static_cast<int>(ev.last.wastedFrames));
     CHECK_EQ(1, static_cast<int>(ev.last.viaMissFoot));
     CHECK_STR("+2f Late", ev.last.detail);
+
+    // Case 3: Tumble hit (0x45 DamageFly) on platform -> ASDI-down slide-off into Fall -> f1 Perfect Aerial
+    ev.reset();
+    memset(&in, 0, sizeof(in));
+    in.frame = 30; in.status = kStatusDamageFly; in.onPlatform = 1; in.airborne = 1; in.hitlag = 4; in.hitstun = 24;
+    CHECK(!ev.step(in));
+    in.frame = 31; in.status = kStatusFall; in.onPlatform = 0; in.airborne = 1; in.hitlag = 0; in.hitstun = 0;
+    in.actionable = 1; in.vx = 2.6f;
+    CHECK(!ev.step(in));
+    in.frame = 31; in.status = kStatusAttackAir; in.actionable = 1;
+    // Next frame immediate aerial on first actionable frame
+    in.frame = 32; in.status = kStatusAttackAir; in.actionable = 1;
+    CHECK(ev.step(in));
+    CHECK(ev.last.fired);
+    CHECK_EQ(static_cast<int>(kSoEvalLate), static_cast<int>(ev.last.outcome));
+    CHECK_EQ(static_cast<int>(kSoKindAerial), static_cast<int>(ev.last.counterKind));
+    CHECK_EQ(1, static_cast<int>(ev.last.wastedFrames));
+
+    // Case 4: Tumble hit launched upward (vy > 0.35 off platform without sliding) must NOT false-fire!
+    ev.reset();
+    memset(&in, 0, sizeof(in));
+    in.frame = 40; in.status = kStatusDamageFly; in.onPlatform = 1; in.airborne = 1; in.hitlag = 4;
+    CHECK(!ev.step(in));
+    in.frame = 41; in.status = kStatusDamageFly; in.onPlatform = 0; in.airborne = 1; in.hitlag = 0; in.vy = 2.2f;
+    CHECK(!ev.step(in));
+    in.frame = 42; in.status = kStatusAttackAir; in.onPlatform = 0; in.airborne = 1; in.actionable = 1;
+    CHECK(!ev.step(in));
+    CHECK(!ev.last.fired);
 }
 
 TEST(slideoff_grab_eval, pivot_grab_f1_4_precision_jc_grab_and_dash_grab)

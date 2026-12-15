@@ -118,6 +118,35 @@ namespace extra {
         return scenarioHasStatPlate(preset) || s_net->shortcutHintTimer > 0 || preset != s_net->prevHintPreset;
     }
 
+    static void drawSlideOffTimingCue(const ScenarioState& st, const ScenarioConfig& cfg, bool wide)
+    {
+        if (st.activePreset != kScenarioSlideOff || cfg.slideTimingCue == 0u || lab::menuOpen()
+            || st.slideCuePhase == kSlideCueHidden)
+        {
+            return;
+        }
+        const float maxW = 360.0f * ui::layout::xsOf(wide);
+        const bool frozen = game::frozen();
+        if (st.slideCuePhase == kSlideCueReady)
+        {
+            const float alpha = frozen ? 1.0f : 0.94f;
+            drawOutlinedCapCenter(320.0f, 56.0f, "Ready...", 0xF2F2F2FFu, 11.0f, maxW, alpha);
+            const char* dirCue = st.slideOutDir >= 0.0f ? "Hold C-Down + DI ->" : "Hold C-Down + <- DI";
+            drawOutlinedCapCenter(320.0f, 74.0f, dirCue, 0xDCDCDCFFu, 8.5f, maxW, alpha * 0.92f);
+        }
+        else if (st.slideCuePhase == kSlideCueNow)
+        {
+            float alpha = frozen ? 1.0f : (st.slideCueTimer >= 6u ? 1.0f : (i2f(st.slideCueTimer) / 6.0f));
+            if (alpha <= 0.01f)
+            {
+                return;
+            }
+            const u8 cbMode = ui::activeColorblindMode();
+            const gfx::Rgba nowCol = ui::gradeColor(ui::kGradeGood, cbMode);
+            drawOutlinedCapCenter(320.0f, 56.0f, "NOW!", nowCol, 15.0f, maxW, alpha);
+        }
+    }
+
     bool scenarioPresetsWants3dDraw()
     {
         return s_net != NULL && s_net->state.activePreset == kScenarioSlideOff && s_net->state.hasPlatform;
@@ -267,29 +296,35 @@ namespace extra {
             drawShortcutHint(pTxt, kShortcutHintFrames - 6, wide);
             return;
         }
+        ScenarioConfig drawCfg;
+        readMenuConfigInto(drawCfg);
+        bool slideCueActive = (st.activePreset == kScenarioSlideOff && drawCfg.slideTimingCue != 0u
+                               && !lab::menuOpen() && st.slideCuePhase != kSlideCueHidden);
         u8 hintRole = st.activePreset == kScenarioEdgeguard
                           ? ui::pages::scenarioExtMenuState()->edgeguardRole
                           : (st.activePreset == kScenarioTechchase ? ui::pages::techchaseDefMenuState()->role
                                                                    : m->shieldRole);
-        tickAndDrawScenarioHint(net, st, hintRole, wide);
-        if (net->shortcutHintTimer == 0 && !lab::menuOpen() && st.tipTimer > 0u && st.activeTipReason != kFailNone)
+        if (!slideCueActive)
         {
-            const char* tip = scenarioRepeatTipText(st.activeTipReason);
-            if (tip != NULL)
+            tickAndDrawScenarioHint(net, st, hintRole, wide);
+            if (net->shortcutHintTimer == 0 && !lab::menuOpen() && st.tipTimer > 0u && st.activeTipReason != kFailNone)
             {
-                drawShortcutHint(tip, st.tipTimer, wide);
+                const char* tip = scenarioRepeatTipText(st.activeTipReason);
+                if (tip != NULL)
+                {
+                    drawShortcutHint(tip, st.tipTimer, wide);
+                }
             }
         }
+        drawSlideOffTimingCue(st, drawCfg, wide);
         if (!scenarioHasStatPlate(st.activePreset))
         {
             return;
         }
         if (st.activePreset != kScenarioTechchase)
         {
-            ScenarioConfig cfg;
-            readMenuConfigInto(cfg);
             ScenarioHudPlate plate;
-            if (!formatScenarioStatPlate(st, cfg, plate))
+            if (!formatScenarioStatPlate(st, drawCfg, plate))
             {
                 return;
             }

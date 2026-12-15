@@ -918,7 +918,9 @@ namespace extra {
                                && (in.sdiRoutineId == kSdiRtFoxUthrow
                                    || (in.sdiRoutineId == kSdiRtAuto && in.multiHitMove == kMultiHitAuto
                                        && in.cpuFtKind == 0x06)))
-                              || (in.preset == kScenarioEdgeguard && in.edgeguardRole == kEgRoleDefense);
+                              || (in.preset == kScenarioEdgeguard && in.edgeguardRole == kEgRoleDefense)
+                              || (in.preset == kScenarioSlideOff && in.hasPlatform
+                                  && in.slideOffAttack != kSlideAtkOnPlatFtilt && in.cpuAir);
         if (in.idleGateActive && !bypassIdleGate)
         {
             out.active = true;
@@ -1115,6 +1117,14 @@ namespace extra {
                 float hopX = stickDivClamp(dx, 14.0f, 0.45f);
                 if (st.phase == 0)
                 {
+                    if (in.cpuAir && !in.hmnAir && in.hmnHitstun == 0)
+                    {
+                        // Synced rep start: CPU spawned mid-jump below platform, swing right as it reaches hitband.
+                        st.flags = 0;
+                        cpuSetPhase(st, 4, 1);
+                        out.stickX = stickDivClamp(dx, 10.0f, 0.75f);
+                        return;
+                    }
                     if (cpuGndAct && !in.hmnAir && in.hmnHitstun == 0)
                     {
                         bool isFair = in.slideOffAttack == kSlideAtkUnderFair;
@@ -1137,7 +1147,7 @@ namespace extra {
                     }
                     else if (!lowPlat && st.timer < 5) cpuEmit(out, cpu::button::kJump, airX, 0.0f);
                     else if (lowPlat
-                                 ? (in.cpuY >= in.hmnY - (in.slideOffAttack == kSlideAtkUnderUair ? 15.0f : 12.0f)
+                                 ? ((st.timer >= 3 && in.cpuY >= in.hmnY - (in.slideOffAttack == kSlideAtkUnderUair ? 12.0f : 10.0f))
                                     || st.timer >= 6)
                                  : (in.cpuY >= in.hmnY
                                                    - (in.slideOffAttack == kSlideAtkUnderUair

@@ -226,6 +226,25 @@ namespace extra {
 #pragma dont_inline on
 #endif
 
+        inline bool sogIsPlatHitStatus(s16 s)
+        {
+            return s == game::kStatusDamage
+                   || s == game::kStatusDamageFly
+                   || s == game::kStatusDamageFlyRoll
+                   || s == game::kStatusDamageFall
+                   || (s >= game::kStatusDown && s <= game::kStatusDownWaitContinue)
+                   || s == game::kStatusPassive;
+        }
+
+        inline bool sogIsTumblePlatStatus(s16 s)
+        {
+            return s == game::kStatusDamageFly
+                   || s == game::kStatusDamageFlyRoll
+                   || s == game::kStatusDamageFall
+                   || (s >= game::kStatusDown && s <= game::kStatusDownWaitContinue)
+                   || s == game::kStatusPassive;
+        }
+
         inline bool step(const SlideOffTimingInput& in)
         {
             last.fired = false;
@@ -239,11 +258,13 @@ namespace extra {
 
             const bool ev43To44 = sogEventMatches(in.events, in.eventCount, game::kStatusDamage, game::kStatusDamageAir);
             const bool ev43ToMf = sogEventMatches(in.events, in.eventCount, game::kStatusDamage, game::kStatusMissFoot);
+            const bool evToFall = sogEventMatches(in.events, in.eventCount, -1, game::kStatusFall);
+            const bool evToMf = sogEventMatches(in.events, in.eventCount, -1, game::kStatusMissFoot);
 
             if (phase == 0)
             {
                 const bool onPlat = (in.onPlatform != 0) || (prevOnPlatform != 0);
-                if (in.onPlatform != 0 && in.status == game::kStatusDamage)
+                if (in.onPlatform != 0 && sogIsPlatHitStatus(in.status))
                 {
                     phase = 1;
                     viaMissFoot = 0;
@@ -252,7 +273,7 @@ namespace extra {
                     prevStatus = in.status;
                     return false;
                 }
-                if (onPlat && (ev43To44 || ev43ToMf))
+                if (onPlat && (ev43To44 || ev43ToMf || (sogIsTumblePlatStatus(prevStatus) && (evToFall || evToMf))))
                 {
                     phase = 1;
                     viaMissFoot = 0;
@@ -262,11 +283,18 @@ namespace extra {
 
             if (phase == 1)
             {
-                const bool slid44 = ev43To44 || (prevStatus == game::kStatusDamage
-                                                 && in.status == game::kStatusDamageAir && in.airborne != 0);
-                const bool slidMf = ev43ToMf || (prevStatus == game::kStatusDamage
-                                                 && in.status == game::kStatusMissFoot);
-                if (slid44 || slidMf)
+                const bool fromGrounded = (prevStatus == game::kStatusDamage);
+                const bool fromTumble = sogIsTumblePlatStatus(prevStatus);
+                const bool slid44 = ev43To44
+                                    || ((fromGrounded || fromTumble) && in.status == game::kStatusDamageAir
+                                        && in.airborne != 0 && in.onPlatform == 0);
+                const bool slidMf = ev43ToMf
+                                    || ((fromGrounded || fromTumble)
+                                        && (in.status == game::kStatusMissFoot || evToMf));
+                const bool slidFall = (fromGrounded || fromTumble) && in.airborne != 0 && in.onPlatform == 0
+                                      && (in.status == game::kStatusFall || evToFall
+                                          || soEvalClassifyCounter(in.status) != kSoKindNone);
+                if (slid44 || slidMf || slidFall)
                 {
                     exitSpeed = math::absf(in.vx);
                     slideDir = static_cast<s8>((in.vx < 0.0f) ? -1 : 1);
@@ -275,7 +303,13 @@ namespace extra {
                     firstActionableFrame = kSogNoFrame;
                     phase = 2;
                 }
-                else if (in.status != game::kStatusDamage)
+                else if (in.onPlatform == 0 && in.airborne != 0 && in.hitlag <= 0 && in.vy > 0.35f
+                         && (in.status == game::kStatusDamageFly || in.status == game::kStatusDamageFlyRoll))
+                {
+                    // Launched upward off the platform in tumble (no ASDI-down slide-off).
+                    phase = 0;
+                }
+                else if (!sogIsPlatHitStatus(in.status))
                 {
                     phase = 0;
                 }

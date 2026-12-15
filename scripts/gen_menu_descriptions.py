@@ -592,6 +592,8 @@ TABLES = {
         "Swap CPU to Pikachu and practice SDI against U-Air follow-ups.",
         "Swap CPU to Meta Knight and practice SDI out of Mach Tornado.",
         "Swap CPU to Ness and practice SDI up-and-away out of PK Fire.",
+        # 97: Slide-Off Open-Sky Timing Cue toggle
+        "Show open-sky Ready and NOW! timing cue above the platform.",
     ],
     "kSavestatesDesc": [
         "Pick active quick savestate slot (1-8) for quick save and load.",

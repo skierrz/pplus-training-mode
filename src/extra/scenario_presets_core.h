@@ -282,7 +282,14 @@ namespace extra {
         kSlideOutPass = 1,
         kSlideOutTechRoll = 2,
         kSlideOutLaunched = 3,
-        kSlideOutStuck = 4
+        kSlideOutStuck = 4,
+        kSlideOutPunished = 5
+    };
+
+    enum SlideCuePhase {
+        kSlideCueHidden = 0,
+        kSlideCueReady = 1,
+        kSlideCueNow = 2
     };
 
     enum CcSituation {
@@ -819,12 +826,14 @@ namespace extra {
         bool hmnRevivalPlat;
         bool hmnDownWait;
         bool hmnTumbleDrop;
+        bool hmnSlideLag;
         float cpuX;
         float cpuY;
         float cpuLr;
         bool cpuFalling;
         bool cpuTumbleDrop;
         bool cpuDownWait;
+        bool cpuSlideRise;
         bool hasPlatform;
         u8 resolvedPlatformSlot;
         u8 resolvedTechPos;
@@ -1066,6 +1075,8 @@ namespace extra {
         u8 slideOutcome;
         u8 slideEvalOutcome; // 0=none, 1=f1 Perfect, 2=+Kf Late
         u8 slideEvalWasted;  // wasted frames (>0 when slideEvalOutcome == 2)
+        u8 slideSavedLag;    // hitstun frames saved on platform slide-off
+        u8 slidePunishElapsed; // frames from slide-off to hitting/grabbing CPU
         bool sawGrabEscape;
         u16 grabOptFrames;
         u8 grabSpeedPct;
@@ -1122,6 +1133,10 @@ namespace extra {
         bool slideSawSlideState;
         u8 slideFailTimer;
         u8 slidePunishFrames;
+        u8 slideCuePhase;  // SlideCuePhase (Hidden / Ready / NOW!)
+        u8 slideCueTimer;  // elapsed in Ready, or countdown 18..0 in NOW!
+        u8 slidePrevHitstun; // last non-zero hitstun observed prior to slide-off
+        u8 slidePunishTick;  // frames elapsed during kSlidePunishWin
         u8 ccPhase;        // CcPhase
         u8 ccCpuActFrames;
         u8 ccSawCpuGrab;   // 1 if CPU entered Catch/CatchDash during current CC vs Grab rep

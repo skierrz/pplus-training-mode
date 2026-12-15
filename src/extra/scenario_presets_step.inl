@@ -449,7 +449,18 @@ namespace extra {
                                ? clampf(hx + intoPlat * minf(9.0f, maxf(5.5f, platW - 6.0f)), plat.leftX + 3.0f,
                                         plat.rightX - 3.0f)
                                : clampFloorX(geom, hx + intoPlat * (effAtk == kSlideAtkUnderFair ? 5.0f : 2.0f), 8.0f);
-                setSpawnPair(out, hx, plat.y, intoPlat, cx, onPlat ? plat.y : floorY, -intoPlat);
+                bool syncRise = !onPlat && cfg.slideOffStart != kSlideStartTumble;
+                float cy = onPlat ? plat.y : (syncRise ? maxf(floorY + 2.0f, plat.y - 18.0f) : floorY);
+                setSpawnPair(out, hx, plat.y, intoPlat, cx, cy, -intoPlat);
+                if (syncRise)
+                {
+                    out.cpuFalling = true;
+                    out.cpuSlideRise = true;
+                    if (cfg.slideOffStart == kSlideStartStanding)
+                    {
+                        out.hmnSlideLag = true;
+                    }
+                }
             }
             else
             {
@@ -738,6 +749,13 @@ namespace extra {
         st.resetCount++;
         st.pendingReset = false;
         clearCycleTrackers(st);
+        if (cfg.preset == kScenarioSlideOff)
+        {
+            st.slideCuePhase = (cfg.slideTimingCue != 0u && st.hasPlatform)
+                                   ? static_cast<u8>(kSlideCueReady)
+                                   : static_cast<u8>(kSlideCueHidden);
+            st.slideCueTimer = 0u;
+        }
         if (cfg.preset == kScenarioEdgeguard && cfg.edgeguardRole == kEgRoleDefense)
         {
             st.egDefPhase = kEgDefLaunch;
@@ -2153,16 +2171,42 @@ namespace extra {
 
     static bool isSlideEligibleStatus(int s)
     {
-        return s == game::kStatusDamage || (s >= 0x4A && s <= 0x4E) || s == game::kStatusPassive
+        return s == game::kStatusDamage || s == game::kStatusDamageAir
+               || s == game::kStatusDamageFly || s == game::kStatusDamageFlyRoll
+               || s == game::kStatusDamageFall || (s >= 0x4A && s <= 0x4E) || s == game::kStatusPassive
                || s == game::kStatusLanding || s == game::kStatusLandingLight;
     }
 
-    static void stepSlideOffCase(ScenarioState& st, const ScenarioStepInput& in, bool hmnFree, bool autoReset,
-                                 u16 specGrace, u16& graceLim)
+    static void stepSlideOffCase(ScenarioState& st, const ScenarioConfig& cfg, const ScenarioStepInput& in,
+                                 bool hmnFree, bool autoReset, u16 specGrace, u16& graceLim)
     {
         bool newHit = in.hmnHitThisFrame
                       || (in.hmnDamageHitlag && (!st.prevInDamageHitlag || in.hmnHitlag > st.prevHmnHitlag))
                       || (st.slidePhase == kSlideWaitHit && in.hmnHitstun > 0);
+        if (cfg.slideTimingCue == 0u || !st.hasPlatform)
+        {
+            st.slideCuePhase = kSlideCueHidden;
+            st.slideCueTimer = 0u;
+        }
+        else if (newHit)
+        {
+            // Impact beat: 12f crisp full-alpha NOW! hold + 6f smooth monotonic fade-out.
+            st.slideCuePhase = kSlideCueNow;
+            st.slideCueTimer = 18u;
+        }
+        else if (st.slideCuePhase == kSlideCueReady)
+        {
+            if (st.slideCueTimer < 255u) st.slideCueTimer++;
+        }
+        else if (st.slideCuePhase == kSlideCueNow)
+        {
+            if (!in.hmnDamageHitlag)
+            {
+                if (st.slideCueTimer > 0u) st.slideCueTimer--;
+                if (st.slideCueTimer == 0u) st.slideCuePhase = kSlideCueHidden;
+            }
+        }
+
         if (newHit)
         {
             // Multi-hit aerial / Auto-Reset: Off re-open cleanly into kSlideHitstun and clear stale eval overlay.
@@ -2170,11 +2214,15 @@ namespace extra {
             st.slideFailTimer = 0;
             st.slidePhaseTimer = 0u;
             st.slidePunishFrames = 0u;
+            st.slidePunishTick = 0u;
+            st.slidePrevHitstun = in.hmnHitstun > 0
+                                      ? static_cast<u8>(in.hmnHitstun > 99 ? 99 : in.hmnHitstun)
+                                      : 0u;
             st.slideEvalOutcome = 0u;
             st.slideEvalWasted = 0u;
             st.graceFrames = 0;
         }
-        if (in.hmnY <= st.slideTargetPlatY + 4.0f
+        if (in.hmnY <= st.slideTargetPlatY + 4.5f
             && (isSlideEligibleStatus(in.hmnStatus) || (!in.hmnAir && st.sinceResetFrames >= 1u)))
         {
             st.slideSawSlideState = true;
@@ -2203,13 +2251,22 @@ namespace extra {
                                      || in.hmnStatus == game::kStatusFly || in.hmnStatus == game::kStatusAttackAir
                                      || (in.hmnStatus >= game::kStatusSpecialN && in.hmnStatus <= game::kStatusSpecialLw)
                                      || in.hmnStatus == game::kStatusMissFoot || isLedgeStatus(in.hmnStatus));
-            bool fallNow = in.hmnEnteredFall || in.hmnStatus == game::kStatusFall || f1CancelSlide;
+            bool groundedSlideAir = (st.prevHmnStatus == game::kStatusDamage
+                                     && in.hmnStatus == game::kStatusDamageAir && in.hmnAir);
+            bool fallNow = in.hmnEnteredFall || in.hmnStatus == game::kStatusFall
+                           || in.hmnEnteredMissFoot || groundedSlideAir || f1CancelSlide;
             bool techRollNow = in.hmnEnteredTechRoll || in.hmnStatus == game::kStatusPassiveFb;
-            bool fromSlide = in.hmnHitstun > 0 || isSlideEligibleStatus(st.prevHmnStatus)
-                             || isTumbleStatus(st.prevHmnStatus);
-            if (st.slideSawSlideState && crossedLip && in.hmnY <= st.slideTargetPlatY + 4.0f
+            bool fromSlide = in.hmnHitstun > 0 || st.slidePrevHitstun > 0u
+                             || isSlideEligibleStatus(st.prevHmnStatus) || isTumbleStatus(st.prevHmnStatus);
+            if (st.slideSawSlideState && crossedLip && in.hmnY <= st.slideTargetPlatY + 4.5f
                 && fallNow && fromSlide)
             {
+                u8 saved = in.hmnHitstun > 0
+                               ? static_cast<u8>(in.hmnHitstun > 99 ? 99 : in.hmnHitstun)
+                               : st.slidePrevHitstun;
+                st.slideSavedLag = saved;
+                st.slidePunishElapsed = 0u;
+                st.slidePunishTick = 0u;
                 st.slideOutcome = kSlideOutPass;
                 st.sawSlideOff = true;
                 st.slidePhase = kSlidePunishWin;
@@ -2227,7 +2284,7 @@ namespace extra {
                 st.graceFrames = 0;
                 recordRepTip(st, false, kFailSlideTechRoll);
             }
-            else if (in.hmnAir && isTumbleStatus(in.hmnStatus) && (!st.hasPlatform || in.hmnY > st.slideTargetPlatY + 4.0f))
+            else if (in.hmnAir && isTumbleStatus(in.hmnStatus) && (!st.hasPlatform || in.hmnY > st.slideTargetPlatY + 4.5f))
             {
                 if (++st.slideFailTimer >= 15u)
                 {
@@ -2263,13 +2320,20 @@ namespace extra {
             {
                 st.slideFailTimer = 0;
             }
+            if (in.hmnHitstun > 0)
+            {
+                st.slidePrevHitstun = static_cast<u8>(in.hmnHitstun > 99 ? 99 : in.hmnHitstun);
+            }
         }
         else if (st.slidePhase == kSlidePunishWin)
         {
+            if (st.slidePunishTick < 255u) st.slidePunishTick++;
             if (st.slidePunishFrames > 0u)
             {
                 if (cpuHitOrGrabbed(in))
                 {
+                    st.slideOutcome = kSlideOutPunished;
+                    st.slidePunishElapsed = st.slidePunishTick > 0u ? st.slidePunishTick : 1u;
                     st.slidePunishFrames = 0u;
                     st.slidePhase = kSlideResolved;
                     st.slidePhaseTimer = 0u;
@@ -2296,7 +2360,8 @@ namespace extra {
         else if (st.slidePhase == kSlideResolved)
         {
             if (st.slidePhaseTimer < 255u) st.slidePhaseTimer++;
-            bool settled = st.slideOutcome != kSlideOutPass
+            bool passed = (st.slideOutcome == kSlideOutPass || st.slideOutcome == kSlideOutPunished);
+            bool settled = !passed
                            || ((!in.hmnAir || (in.geom.floor.valid && in.hmnY > in.geom.floor.centerY + 80.0f))
                                && hmnFree
                                && (in.hmnActionable || isDownOrTechStatus(in.hmnStatus) || isTumbleStatus(in.hmnStatus)))
@@ -2304,13 +2369,19 @@ namespace extra {
                            || st.graceFrames > 0;
             if (settled)
             {
-                graceLim = (st.slideOutcome == kSlideOutPass) ? specGrace : 15u;
+                graceLim = passed ? specGrace : 15u;
                 if (!autoReset && st.graceFrames + 1u >= graceLim)
                 {
                     st.slidePhase = kSlideWaitHit;
                     st.slideFailTimer = 0;
                     st.slidePhaseTimer = 0u;
                     st.slideSawSlideState = false;
+                    st.slidePrevHitstun = 0u;
+                    st.slidePunishTick = 0u;
+                    st.slideCuePhase = (cfg.slideTimingCue != 0u && st.hasPlatform)
+                                           ? static_cast<u8>(kSlideCueReady)
+                                           : static_cast<u8>(kSlideCueHidden);
+                    st.slideCueTimer = 0u;
                     st.graceFrames = 0;
                     st.autoResetRepDone++;
                     graceLim = 0;
@@ -3014,7 +3085,7 @@ namespace extra {
             break;
 
         case kScenarioSlideOff:
-            stepSlideOffCase(st, in, hmnFree, autoReset, specGrace, graceLim);
+            stepSlideOffCase(st, cfg, in, hmnFree, autoReset, specGrace, graceLim);
             break;
 
         case kScenarioGrabDefense:

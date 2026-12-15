@@ -411,13 +411,16 @@ TEST(scenario_presets, platform_selection_and_fd_fallback_for_shield_drop_and_sl
     CHECK(fabsf(sp.cpuY) < 0.1f);
 
     // Slide-Off on Battlefield defaults to Marth U-Air (Under-Platform Up Air):
-    // HMN at 9u from inner platform lip (20.0 + 9.0 = 29.0), CPU on floor underneath.
+    // HMN at 9u from inner platform lip (20.0 + 9.0 = 29.0) in brief landing lag,
+    // CPU synced mid-jump rising below platform for ~10-14f reaction window.
     computeScenarioSpawns(kScenarioSlideOff, kScenarioSideRight, kMultiHitUpAir, bf, sp);
     CHECK(sp.valid);
     CHECK(sp.hasPlatform);
     CHECK(sp.hmnX >= 27.0f && sp.hmnX <= 31.0f);
     CHECK(fabsf(sp.hmnY - 27.2f) < 0.1f);
-    CHECK(fabsf(sp.cpuY - 0.0f) < 0.1f);
+    CHECK(sp.hmnSlideLag);
+    CHECK(sp.cpuFalling && sp.cpuSlideRise);
+    CHECK(sp.cpuY > 2.0f && sp.cpuY < sp.hmnY);
 
     // Slide-Off Custom + On-Plat Ftilt places CPU on the platform beside HMN.
     ScenarioConfig onPlatSlide = makeCfg(kScenarioSlideOff, 1, kScenarioSideRight, kMultiHitUpAir);
@@ -2072,7 +2075,7 @@ TEST(scenario_presets, panel_b_stat_plates_cover_all_seven_remaining_scenarios)
     st.completionCount = 1;
     CHECK(formatScenarioStatPlate(st, makeCfg(kScenarioSlideOff), plate));
     checkPlateAsciiAndBounds(plate);
-    CHECK(strcmp(plate.rows[0].value, "Slide-Off") == 0);
+    CHECK(strcmp(plate.rows[0].value, "Slid Off!") == 0);
     CHECK_EQ(kScenarioPlateGreen, plate.rows[0].valueColor);
     CHECK(strcmp(plate.rows[1].value, "9u  P1") == 0);
 
@@ -2628,7 +2631,7 @@ TEST(scenario_presets, slide_off_random_rolls_all_four_attacks)
         }
         else
         {
-            CHECK(act.spawns.cpuY < 1.0f);
+            CHECK(act.spawns.cpuY < act.spawns.hmnY && act.spawns.cpuSlideRise);
             sawUnderSpawn = true;
         }
     }
@@ -3246,6 +3249,74 @@ TEST(scenario_presets, m4_slideoff_real_pass_multihit_techroll_tip_and_punish_sh
     }
     CHECK_EQ(static_cast<int>(kFailSlideTechRoll), static_cast<int>(st.activeTipReason));
     CHECK(scenarioRepeatTipText(kFailSlideTechRoll) != NULL);
+
+    // 3. Grounded non-tumble slide-off (0x43 -> 0x44), Punished! upgrade, self-teaching Panel B, & Timing Cue FSM.
+    scenarioStateInit(st);
+    cfg = makeCfg(kScenarioSlideOff);
+    cfg.slideTimingCue = 1u;
+    in = makeIdleInput(bf);
+    stepScenario(st, cfg, in, s, act);
+    CHECK(act.spawns.cpuSlideRise && act.spawns.hmnSlideLag);
+    CHECK_EQ(static_cast<int>(kSlideCueReady), static_cast<int>(st.slideCuePhase));
+
+    // Grounded 0x43 hit triggers NOW! (18f: 12f hold + 6f fade) and grades 0x43 -> 0x44 slide-off cleanly!
+    in.hmnAir = false;
+    in.hmnStatus = game::kStatusDamage;
+    in.hmnDamageHitlag = true;
+    in.hmnHitlag = 5;
+    in.hmnHitstun = 16;
+    in.hmnX = st.slideTargetEdgeX - st.slideOutDir * 2.0f;
+    in.hmnY = st.slideTargetPlatY;
+    stepScenario(st, cfg, in, s, act);
+    CHECK_EQ(static_cast<int>(kSlideCueNow), static_cast<int>(st.slideCuePhase));
+    CHECK_EQ(18u, static_cast<unsigned>(st.slideCueTimer));
+
+    // While in hitlag, NOW! holds at 18 without ticking down prematurely.
+    in.hmnHitlag = 4;
+    stepScenario(st, cfg, in, s, act);
+    CHECK_EQ(18u, static_cast<unsigned>(st.slideCueTimer));
+
+    // Slide off platform edge from 0x43 -> 0x44 (grounded non-tumble slide-off!) -> Slid Off! + Saved 15f Lag!
+    in.hmnDamageHitlag = false;
+    in.hmnHitlag = 0;
+    in.hmnAir = true;
+    in.hmnStatus = game::kStatusDamageAir;
+    in.hmnHitstun = 15;
+    in.hmnX = st.slideTargetEdgeX + st.slideOutDir * 1.5f;
+    stepScenario(st, cfg, in, s, act);
+    CHECK_EQ(static_cast<int>(kSlideOutPass), static_cast<int>(st.slideOutcome));
+    CHECK_EQ(15u, static_cast<unsigned>(st.slideSavedLag));
+    ScenarioHudPlate plate;
+    CHECK(formatScenarioStatPlate(st, cfg, plate));
+    CHECK(strcmp(plate.rows[0].value, "Slid Off!") == 0);
+    CHECK(strcmp(plate.rows[1].value, "Saved 15f Lag") == 0);
+
+    // Punish CPU during punish window -> upgrades cleanly to Punished! + Punish +Nf!
+    in.cpuHitstun = 12;
+    stepScenario(st, cfg, in, s, act);
+    CHECK_EQ(static_cast<int>(kSlideOutPunished), static_cast<int>(st.slideOutcome));
+    CHECK(formatScenarioStatPlate(st, cfg, plate));
+    CHECK(strcmp(plate.rows[0].value, "Punished!") == 0);
+    CHECK(strcmp(plate.rows[1].value, "Punish +1f") == 0);
+
+    // Self-teaching Panel B coaching cues on all 3 fail outcomes:
+    st.slideOutcome = kSlideOutLaunched;
+    CHECK(formatScenarioStatPlate(st, cfg, plate));
+    CHECK(strcmp(plate.rows[0].value, "No ASDI-Down") == 0);
+    CHECK(strcmp(plate.rows[1].value, "Hold C-Down") == 0);
+    st.slideOutcome = kSlideOutTechRoll;
+    CHECK(formatScenarioStatPlate(st, cfg, plate));
+    CHECK(strcmp(plate.rows[0].value, "Tech Rolled") == 0);
+    CHECK(strcmp(plate.rows[1].value, "No L/R") == 0);
+    st.slideOutcome = kSlideOutStuck;
+    CHECK(formatScenarioStatPlate(st, cfg, plate));
+    CHECK(strcmp(plate.rows[0].value, "Stopped Short") == 0);
+    CHECK(strcmp(plate.rows[1].value, "DI Out") == 0);
+
+    // Timing Cue: Off hides the cue completely.
+    cfg.slideTimingCue = 0u;
+    stepScenario(st, cfg, in, s, act);
+    CHECK_EQ(static_cast<int>(kSlideCueHidden), static_cast<int>(st.slideCuePhase));
 }
 
 TEST(scenario_presets, m4_cc_presets_percents_punish_and_intang_flash)

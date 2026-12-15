@@ -1400,8 +1400,27 @@ namespace extra {
         soi.hitlag = static_cast<s16>(in.hmnHitlag);
         soi.hitstun = static_cast<s16>(in.hmnHitstun);
         soi.airborne = in.hmnAir ? 1 : 0;
-        soi.onPlatform = (s_state.hasPlatform && !in.hmnAir
-                          && math::absf(in.hmnY - s_state.slideTargetPlatY) <= 4.0f) ? 1 : 0;
+        bool nearPlat = false;
+        if (s_state.hasPlatform && math::absf(in.hmnY - s_state.slideTargetPlatY) <= 4.5f)
+        {
+            for (int pi = 0; pi < in.geom.platformCount && pi < kMaxStagePlatforms; pi++)
+            {
+                const StagePlatform& pl = in.geom.platforms[pi];
+                if (pl.valid && math::absf(pl.y - s_state.slideTargetPlatY) <= 3.0f
+                    && in.hmnX >= pl.leftX - 1.0f && in.hmnX <= pl.rightX + 1.0f)
+                {
+                    nearPlat = true;
+                    break;
+                }
+            }
+        }
+        bool platHitSt = (in.hmnStatus == game::kStatusDamage
+                          || in.hmnStatus == game::kStatusDamageFly
+                          || in.hmnStatus == game::kStatusDamageFlyRoll
+                          || in.hmnStatus == game::kStatusDamageFall
+                          || (in.hmnStatus >= game::kStatusDown && in.hmnStatus <= game::kStatusDownWaitContinue)
+                          || in.hmnStatus == game::kStatusPassive);
+        soi.onPlatform = (nearPlat && (!in.hmnAir || in.hmnHitlag > 0 || platHitSt)) ? 1 : 0;
         soi.actionable = in.hmnActionable ? 1 : 0;
         soi.outOfPlay = in.hmnOutOfPlay ? 1 : 0;
         soi.vx = in.hmnVx;
@@ -2072,8 +2091,9 @@ namespace extra {
             else
             {
                 bool hmnOnPlat = s_state.hasPlatform && (!in.geom.floor.valid || sp.hmnY > in.geom.floor.centerY + 2.0f);
-                warpGroundClean(hmnRef, sp.hmnX, sp.hmnY, hmnDmg, sp.hmnLr, false,
-                                sp.hmnDownWait ? static_cast<int>(game::kStatusDownWait) : -1, hmnOnPlat);
+                int hmnTargetSt = sp.hmnDownWait ? static_cast<int>(game::kStatusDownWait)
+                                                 : (sp.hmnSlideLag ? static_cast<int>(game::kStatusLanding) : -1);
+                warpGroundClean(hmnRef, sp.hmnX, sp.hmnY, hmnDmg, sp.hmnLr, false, hmnTargetSt, hmnOnPlat);
             }
             s_placedPlayer[0] = static_cast<s8>(hmnRef.playerNo);
 
@@ -2099,8 +2119,15 @@ namespace extra {
             }
             else if (sp.cpuFalling)
             {
-                warpAirClean(cpuRef, sp.cpuX, sp.cpuY, cpuDmg, sp.cpuLr, act.refreshCpuAir, false,
-                             sp.cpuTumbleDrop ? static_cast<int>(game::kStatusDamageFall) : -1);
+                int cpuTargetSt = sp.cpuTumbleDrop ? static_cast<int>(game::kStatusDamageFall)
+                                                   : (sp.cpuSlideRise ? static_cast<int>(game::kStatusJump) : -1);
+                warpAirClean(cpuRef, sp.cpuX, sp.cpuY, cpuDmg, sp.cpuLr, act.refreshCpuAir, false, cpuTargetSt);
+                if (sp.cpuSlideRise)
+                {
+                    // Re-enter Jump after warpSingle's clearSpeedAll() so Brawl applies
+                    // the fighter's native full-hop upward velocity immediately.
+                    forceStatus(cpuRef.fighter, game::kStatusJump);
+                }
                 if (sp.cpuTumbleDrop)
                 {
                     setXlu(cm, 28);

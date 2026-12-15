@@ -101,7 +101,8 @@ namespace extra {
             kSynthWdShGrace = 37,
             kSynthSdEditMix = 38,
             kSynthSdiRoutine = 39,
-            kSynthSdiMatchup = 40
+            kSynthSdiMatchup = 40,
+            kSynthSlideTimingCue = 41
         };
 
         struct RowRef {
@@ -210,7 +211,8 @@ namespace extra {
             "On Plat D-Air\0"            // 67
             "On Plat F-Tilt\0"           // 68
             "Routine\0"                  // 69
-            "Matchup Preset";            // 70
+            "Matchup Preset\0"           // 70
+            "Timing Cue";                // 71
 #endif
 
         const char* curDesc(int idx)
@@ -587,9 +589,21 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 3},        // Random Spacing
             {kSynthPage, kSynthSubMenu},        // Speed & Stage >
             {ui::pages::P_SCENARIOS, 43},       // Reset Rep
+            {ui::pages::P_STAGE_CAST, 0},       // Fighter Swap >
+
+            // [260..269] Slide-Off Main (10 rows; 9 visible in Preset, 10 in Custom; Timing Cue default On)
+            {kSynthPage, kSynthSlidePreset},    // Preset
+            {ui::pages::P_SCENARIOS, 39},       // CPU Attack (Custom only)
+            {kSynthPage, kSynthSwapCpu},        // Load Preset CPU
+            {ui::pages::P_SCENARIOS, 2},        // Side
+            {kSynthPage, kSynthSlideTimingCue}, // Timing Cue (On / Off, default On)
+            {ui::pages::P_SCENARIOS, 1},        // Auto-Reset
+            {ui::pages::P_SCENARIOS, 3},        // Random Spacing
+            {kSynthPage, kSynthSubMenu},        // Speed & Stage >
+            {ui::pages::P_SCENARIOS, 43},       // Reset Rep
             {ui::pages::P_STAGE_CAST, 0}        // Fighter Swap >
         };
-        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 260, tm_curated_row_pool_count);
+        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 270, tm_curated_row_pool_count);
 
         // Track-1 clean Visuals templates (6-8 default visible rows -> 0 default scroll;
         // Overlays & Cues and Debug & Collision scope cleanly to P1 in Solo modes).
@@ -755,8 +769,8 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             150, 159,
-             kCurModeSlideOff, kCurVisFocused, 9, 8,
+             260, 159,
+             kCurModeSlideOff, kCurVisFocused, 10, 8,
              60, 40, 25, 52, 8, 39, 23, 24, 32, 0},
 
             // 13: Crouch Cancel
@@ -1624,6 +1638,17 @@ namespace extra {
                 o.max = kCurPageAux;
                 o.name = curStr(70);
                 break;
+            case kSynthSlideTimingCue:
+                o.kind = ui::kKindToggle;
+                o.flags = ui::kFlagScratch;
+                o.offset = static_cast<u16>(
+                    ui::kScenarioAuxScratchOffset + offsetof(ui::pages::ScenarioAuxMenuState, slideTimingCue));
+                o.min = 0;
+                o.max = 1;
+                o.def = 1;
+                o.name = curStr(71);
+                o.onChange = scenarioExtChanged;
+                break;
             default:
                 break;
             }
@@ -2139,11 +2164,11 @@ namespace extra {
                     }
                     return curDesc(51);
                 }
-                static const u8 kSynthDesc[41] = {
+                static const u8 kSynthDesc[42] = {
                     5, 6, 0xFE, 26, 27, 28, 29, 0xFD, 32, 33, 34, 35, 36, 37, 38, 44, 45, 46, 47, 48, 49, 46,
-                    55, 56, 57, 58, 60, 61, 66, 67, 68, 69, 70, 71, 72, 73, 77, 78, 79, 86, 87
+                    55, 56, 57, 58, 60, 61, 66, 67, 68, 69, 70, 71, 72, 73, 77, 78, 79, 86, 87, 98
                 };
-                if (ref.row >= 41) return NULL;
+                if (ref.row >= 42) return NULL;
                 u8 idx = kSynthDesc[ref.row];
                 if (idx == 0xFE) idx = s_activeMode == kCurModeBtt ? 7 : (s_activeMode == kCurModeItemTraining ? 59 : 25);
                 else if (idx == 0xFD) idx = d.resetDescIdx;
