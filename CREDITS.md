@@ -26,7 +26,7 @@ For the exact file-by-file attribution table and license texts, see [THIRD_PARTY
 
 [ProjectPunch](https://github.com/WispSSBM/ProjectPunch) by **Wisp** is the pioneering Project+ training plugin (MIT license). Because Project+ does not have enough memory to run both plugins simultaneously, P+TMM carries over ProjectPunch's core training tools with Wisp's blessing.
 
-- **Adapted:** Frame advance and hold-to-run timing; freezing game tasks during frame advance; fighter status and animation-command tracking; on-hit and on-shield frame advantage; ledgedash and wavedash tracking, GALINT, and the ledgedash frame bar; action overlays and the **Movement** overlay preset (adapted from ProjectPunch); the invisible-tech trainer; and the fighter-state rows of the Info Display.
+- **Adapted:** Frame advance and hold-to-run timing; freezing game tasks during frame advance; fighter status and animation-command tracking; on-hit and on-shield frame advantage; ledgedash and wavedash tracking, GALINT, and the ledgedash frame bar; color overlays and the **Movement** overlay preset (adapted from ProjectPunch); the invisible-tech trainer; and the fighter-state rows of the Info Display.
 
 ProjectPunch's invisible-tech trainer draws on **ilikepizza107**'s "Partially Invisible Techs" script (GameBanana script 12025).
 

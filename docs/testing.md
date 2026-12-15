@@ -140,7 +140,7 @@ Most suites accept a per-target `*_ARGS` variable (shown in parentheses below) s
 | `make test-grab-visualizer` | 3D grab, search/tether, and item-pickup collision overlays (`GRAB_VIZ_ARGS`) |
 | `make test-psa-inspector` | Live PSA AnimCmd 11-thread & FSM Inspector in 16:9 and 4:3 (`PSA_ARGS`) |
 | `make test-hud-theme-meter` | `Controls > Menu Accent` presets and Custom SD `.ini` Themes (`/Project+/tm/themes/custom.ini`), Input Timing Bar (`TMTM`), and 16:9 / 4:3 multi-HUD stress layouts (`HUD_THEME_METER_ARGS`) |
-| `make test-char-training` | Character Training (`XCHR`): filtered CSS rebuild, 21-fighter / 19-drill suite via `TMCX`, 1-tap Drill Picker, `Start -> Z` retry, `D-Pad Left` reset, mid-match Fighter Swap rebind, dual-drill switching (G&W, Ice Climbers, Lucas), and clean LIFO unload (`CHAR_TRAINING_ARGS`) |
+| `make test-char-training` | Reserved `XCHR` module suite (module currently hidden from Boot Mode Select in `pre4`) (`CHAR_TRAINING_ARGS`) |
 | `make test-study-tools` | Study Tools (`TMSM`: Move & Kill % Lab, Attack Stat Editor live MEM2 patch + undo, Share Setup Code), Lab Aids (`TMWB`/`TMAF`: Tech Guide, Warm-Up Playlist, Fade Aids on Streak, Threat Range, Proximity Trigger), and Techchase Defense (`TMSC`) (`STUDY_TOOLS_ARGS`) |
 | `make test-heatmap-cc` | Record on First Input, CC hitstun, and Hitbox Heatmap (`HEATMAP_CC_ARGS`) |
 | `make test-cpu-ledge-adaptive` | On-Ledge options, clatter escape, Adaptive CPU, and 45-fighter Tech Tracker (`CPU_LEDGE_ADAPTIVE_ARGS`) |
@@ -160,7 +160,7 @@ Most suites accept a per-target `*_ARGS` variable (shown in parentheses below) s
 | `make PERF=1 test-perf` | Emulated Wii per-frame CPU and render benchmarks across overlays, savestates, and recording (`PERF_ARGS`, requires `PERF=1`) |
 | `make test-torture` | 14-category live Dolphin stress and torture suite (`TORTURE_ARGS`, e.g. `--bucket 1..5` or `--case <name>`) |
 | `make test-roster-sweep` | Shorthand for Torture Bucket 5: full 45-fighter swap/costume sweep (`cat12`) and live `MenuDef` + `menuScratch()` disjointness guard (`cat13`) (`ROSTER_SWEEP_ARGS`) |
-| `make test-chaos-matrix` | 18 curated modes (All Modes rows 2-19) x complex fighter archetypes under Strict Wii MMU (`CHAOS_ARGS`; Character Training row 20 is covered by `test-char-training`) |
+| `make test-chaos-matrix` | 18 curated modes (All Modes rows 2-19) x complex fighter archetypes under Strict Wii MMU (`CHAOS_ARGS`) |
 
 ## Harness Architecture Notes
 

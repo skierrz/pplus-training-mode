@@ -60,7 +60,7 @@ Project+ on Dolphin stores its virtual SD card in `sd.raw`. Use Dolphin's built-
 
 ### On a Wii
 
-Dolphin is the primary test target; Wii compatibility is actively maintained via strict MMU, DSP LLE, and heap checks, though real Wii hardware is not yet thoroughly tested. Console feedback is welcome on Discord or GitHub Issues.
+Dolphin is the primary test target; strict Wii-compatibility suites covering MMU, accurate CPU cache, DSP LLE, and heap checks pass in Dolphin, though physical Wii hardware is not thoroughly tested yet. Console reports are welcome on Discord or GitHub Issues.
 
 1. Power off the Wii and insert its SD card into your computer.
 2. Open `Project+/pf/plugins/` on the SD card.
@@ -91,7 +91,7 @@ P+TMM enhances Brawl's native **Vault -> Replays** browser so you can watch and 
 1. Copy your Project+ / Brawlback `.bin` replay files (including `YYYY-MM/` date subfolders) or same-build Brawl Online `.brep` replay files into `/Project+/replays/` on your SD card (or unpack `sd.raw`, copy them into `Project+/replays/`, and pack `sd.raw` back).
 2. Open **Replays** right below **Training Lab** on the Boot Menu's **All Modes** tab (or navigate to Brawl's **Vault -> Replays**), verify **Takeover: On** in the Vault footer, and launch any replay.
 3. During playback:
-   - Press **Start** (`+`) to open the 3-tab Replay Pause Menu (**Replay**, **Visuals**, **OSDs**) and toggle takeover or choose which port (`P1`-`P4`) to control.
+   - Press **Start** (`+`) to open the 3-tab Replay Pause Menu (**Playback**, **Visuals**, **OSDs**) and toggle takeover or choose which port (`P1`-`P4`) to control.
    - In **Watch** mode: press **Z** to pause/resume playback, **R** to step `+1f` while paused (or hold **R** for `4x` fast-forward while playing), **X** / **Y** to jump between stock markers, **B** to hide/show the HUD, or press your takeover trigger to take control live.
    - In **Live Takeover**: press **D-Pad Left** (or **Start -> Z**) for an instant retry from the takeover point, **Start** for the Replay Pause Menu (**Return to Watch** is Row 1), or export the moment as a `.tmr` training setup.
 
