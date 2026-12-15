@@ -1444,6 +1444,171 @@ def sc_wolf_flash(emu, notes):
     return fails
 
 
+def read_olimar_pikmin_state(emu, fv):
+    """Return [{ptr, list, color, x, y, lr, status, air}, ...] across PikminManager lists 0..2."""
+    f = fv._entry()["fighter"]
+    if not emu.is_ram(f):
+        return []
+    mgr = f + 0x1FD08
+    if emu.u32(mgr) != 0x80B19960:
+        return []
+    out = []
+    seen_ptrs = set()
+    for list_idx, off in ((0, 0x00), (1, 0x80), (2, 0x100)):
+        packed = emu.u32(mgr + off + 0x04)
+        top = (packed >> 22) & 0x1F
+        size = (packed >> 12) & 0x1F
+        if top == 0x1F or size == 0 or size > 10:
+            continue
+        units = emu.read(mgr + off + 0x08, 10 * 12)
+        idx = top
+        seen_idx = set()
+        while 0 <= idx < 10 and idx not in seen_idx and len(seen_idx) < size:
+            seen_idx.add(idx)
+            base = idx * 12
+            pik = struct.unpack_from(">I", units, base + 4)[0]
+            nxt = struct.unpack_from(">b", units, base + 9)[0]
+            if emu.is_ram(pik) and pik not in seen_ptrs:
+                seen_ptrs.add(pik)
+                acc = emu.ptr(pik + 0x60)
+                enum_ptr = emu.ptr(acc + 0xD8) if acc else 0
+                if enum_ptr:
+                    mods = emu.read(enum_ptr, 0x78)
+                    posture = TC.u32(mods, 0x0C)
+                    sit = TC.u32(mods, 0x14)
+                    st_mod = TC.u32(mods, 0x70)
+                    if emu.is_ram(posture) and emu.is_ram(sit) and emu.is_ram(st_mod):
+                        px, py = struct.unpack(">2f", emu.read(posture + 0x0C, 8))
+                        plr = struct.unpack(">f", emu.read(posture + 0x40, 4))[0]
+                        out.append({
+                            "ptr": pik, "list": list_idx,
+                            "color": TC.s32(emu.read(pik + 0x24FC, 4), 0),
+                            "x": px, "y": py, "lr": plr,
+                            "air": emu.u32(sit + 0x2C) == 2,
+                            "status": TC.s32(emu.read(st_mod + 0x34, 4), 0),
+                        })
+            idx = nxt
+    return out
+
+
+def sc_olimar_warp(emu, notes):
+    """Verify Training Lab Place CPU (real D-Pad Down) and Move CPU drag warp CPU Olimar's Pikmin cleanly."""
+    fails = []
+    emu.neutral(0)
+    if nav.scene(emu)[0] == "scMelee":
+        nav.finish_training(emu)
+    if nav.scene(emu)[0] != "scSelctCharacter":
+        nav.boot_to_training_css(emu)
+
+    nav.start_quick_match(emu, stage="final_destination", p1=CHARS["fox"], cpu=CHARS["olimar"], seed_rng=True)
+    emu.neutral(0)
+    settings = TC.find_settings(emu)
+    emu.h.call("write_mem", addr=settings + TC.SET_CPU_PERCENT, hex="000000")
+    TC.write_u8(emu, settings + TC.SET_CPU_OPTIONS, 0)
+    TC.write_u8(emu, settings + TC.SET_FRAME_ADVANCE, 0)
+    TC.wait_game_frames(emu, 30)
+
+    p1 = CT.FighterView(emu, 0)
+    cpu = CT.FighterView(emu, 1)
+    CT.wait_idle(emu, p1, 120)
+    piks0 = read_olimar_pikmin_state(emu, cpu)
+    base_count = len(piks0)
+    if base_count < 3:
+        fails.append(f"CPU Olimar started with only {base_count} Pikmin")
+        return fails
+
+    def move_p1_to(target_x, max_frames=90):
+        for _ in range(max_frames):
+            x = p1.posture()["x"]
+            if abs(x - target_x) < 6.0:
+                break
+            emu.hold(0, stick=RIGHT if target_x > x else LEFT)
+            TC.wait_game_frames(emu, 1)
+        emu.neutral(0)
+        CT.wait_idle(emu, p1, 60)
+
+    # 1. Place CPU via real D-Pad Down on the far right, then check immediate + 45f follow stability.
+    move_p1_to(48.0)
+    emu.press(0, buttons=["DDOWN"], frames=3)
+    emu.neutral(0)
+    TC.wait_game_frames(emu, 3)
+    cx_r0 = cpu.posture()["x"]
+    piks_r0 = read_olimar_pikmin_state(emu, cpu)
+    TC.wait_game_frames(emu, 45)
+    cx_r45 = cpu.posture()["x"]
+    piks_r45 = read_olimar_pikmin_state(emu, cpu)
+    r_ok = (cx_r0 > 20.0 and len(piks_r0) == base_count and len(piks_r45) == base_count
+            and all(abs(p["x"] - cx_r0) < 35.0 and p["x"] > 0.0 and p["y"] >= -5.0 for p in piks_r0)
+            and all(abs(p["x"] - cx_r45) < 35.0 and p["x"] > 0.0 and p["y"] >= -5.0 for p in piks_r45))
+    if not r_ok:
+        fails.append(
+            f"Place CPU right: cpu={cx_r0:.1f}->{cx_r45:.1f} "
+            f"p0={[round(p['x'], 1) for p in piks_r0]} p45={[round(p['x'], 1) for p in piks_r45]}"
+        )
+
+    # 2. Place CPU via real D-Pad Down on the far left (cross-stage teleport).
+    move_p1_to(-48.0)
+    emu.press(0, buttons=["DDOWN"], frames=3)
+    emu.neutral(0)
+    TC.wait_game_frames(emu, 3)
+    cx_l0 = cpu.posture()["x"]
+    piks_l0 = read_olimar_pikmin_state(emu, cpu)
+    TC.wait_game_frames(emu, 45)
+    cx_l45 = cpu.posture()["x"]
+    piks_l45 = read_olimar_pikmin_state(emu, cpu)
+    l_ok = (cx_l0 < -20.0 and len(piks_l0) == base_count and len(piks_l45) == base_count
+            and all(abs(p["x"] - cx_l0) < 35.0 and p["x"] < 0.0 and p["y"] >= -5.0 for p in piks_l0)
+            and all(abs(p["x"] - cx_l45) < 35.0 and p["x"] < 0.0 and p["y"] >= -5.0 for p in piks_l45))
+    if not l_ok:
+        fails.append(
+            f"Place CPU left: cpu={cx_l0:.1f}->{cx_l45:.1f} "
+            f"p0={[round(p['x'], 1) for p in piks_l0]} p45={[round(p['x'], 1) for p in piks_l45]}"
+        )
+
+    # 3. Move CPU drag across center (exercises main::extraWarpOlimarPikmin -> backendHook op 26).
+    TC.write_u8(emu, settings + TC.SET_CPU_OPTIONS, 1)
+    TC.wait_game_frames(emu, 2)
+    lab = LT.Lab(emu, [])
+    lab.find_settings()
+    lab.open_menu()
+    lab.menu_nav_to("CPU > Move CPU")
+    lab.tap(["A"])
+    lab.close_menu()
+    TC.wait_game_frames(emu, 4)
+    # Drag CPU Olimar across stage center to the right and slightly up, then release Move CPU.
+    emu.hold(0, stick=(240, 175))
+    TC.wait_game_frames(emu, 65)
+    emu.neutral(0)
+    cp_drag = cpu.posture()
+    cx_drag, cy_drag = cp_drag["x"], cp_drag["y"]
+    piks_drag = read_olimar_pikmin_state(emu, cpu)
+    # Toggle Move CPU off via A on the same row.
+    lab.open_menu()
+    lab.menu_nav_to("CPU > Move CPU")
+    lab.tap(["A"])
+    lab.close_menu()
+    TC.wait_game_frames(emu, 50)
+    cx_land = cpu.posture()["x"]
+    piks_land = read_olimar_pikmin_state(emu, cpu)
+    TC.write_u8(emu, settings + TC.SET_CPU_OPTIONS, 0)
+    TC.wait_game_frames(emu, 2)
+    drag_ok = (cx_drag > 10.0 and len(piks_drag) == base_count and len(piks_land) == base_count
+               and all(abs(p["x"] - cx_drag) < 15.0 and abs(p["y"] - cy_drag) < 15.0 for p in piks_drag)
+               and all(abs(p["x"] - cx_land) < 35.0 and p["x"] > 0.0 and p["y"] >= -5.0 for p in piks_land))
+    if not drag_ok:
+        fails.append(
+            f"Move CPU drag: drag=({cx_drag:.1f},{cy_drag:.1f}) pdrag={[(round(p['x'],1),round(p['y'],1)) for p in piks_drag]} "
+            f"land={cx_land:.1f} pland={[round(p['x'], 1) for p in piks_land]}"
+        )
+
+    notes.append(
+        f"olimar-warp: count={base_count} placeR={cx_r45:.1f}->{[round(p['x'], 1) for p in piks_r45]} "
+        f"placeL={cx_l45:.1f}->{[round(p['x'], 1) for p in piks_l45]} "
+        f"moveDrag=({cx_drag:.1f},{cy_drag:.1f})->land={cx_land:.1f}:{[round(p['x'], 1) for p in piks_land]}"
+    )
+    return fails
+
+
 SCENARIOS = [
     ("peach", sc_peach),
     ("gnw", sc_gnw),
@@ -1462,6 +1627,7 @@ SCENARIOS = [
     ("ganondorf", sc_ganondorf),
     ("olimar", sc_olimar),
     ("olimar-lab", sc_olimar_lab),
+    ("olimar-warp", sc_olimar_warp),
     ("wolf-flash", sc_wolf_flash),
 ]
 

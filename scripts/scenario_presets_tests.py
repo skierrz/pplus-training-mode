@@ -39,6 +39,7 @@ CHARS = {
     "marth": (0x13, 0x11),
     "wario": (0x17, 0x15),
     "meta_knight": (0x18, 0x16),
+    "olimar": (0x1A, 0x18),
     "lucas": (0x1B, 0x19),
     "ivysaur": (0x22, 0x2C),
     "jigglypuff": (0x27, 0x23),
@@ -1898,6 +1899,204 @@ def scenario_crouch_cancel_dash_in_marth(r, sb):
     return res
 
 
+def read_olimar_pikmin(emu, fighter_ptr):
+    """Read all active Pikmin across ftPikmin's PikminManager lists 0..2 (+0x1FD08)."""
+    if not emu.is_ram(fighter_ptr):
+        return []
+    mgr = fighter_ptr + 0x1FD08
+    if emu.u32(mgr) != 0x80B19960:
+        return []
+    out = []
+    seen_ptrs = set()
+    for list_idx, off in ((0, 0x00), (1, 0x80), (2, 0x100)):
+        packed = emu.u32(mgr + off + 0x04)
+        top = (packed >> 22) & 0x1F
+        size = (packed >> 12) & 0x1F
+        if top == 0x1F or size == 0 or size > 10:
+            continue
+        units = emu.read(mgr + off + 0x08, 10 * 12)
+        idx = top
+        seen_idx = set()
+        while 0 <= idx < 10 and idx not in seen_idx and len(seen_idx) < size:
+            seen_idx.add(idx)
+            base = idx * 12
+            pik = struct.unpack_from(">I", units, base + 4)[0]
+            nxt = struct.unpack_from(">b", units, base + 9)[0]
+            if emu.is_ram(pik) and pik not in seen_ptrs:
+                seen_ptrs.add(pik)
+                acc = emu.ptr(pik + 0x60)
+                enum_ptr = emu.ptr(acc + 0xD8) if acc else 0
+                if enum_ptr:
+                    mods = emu.read(enum_ptr, 0x78)
+                    posture = struct.unpack_from(">I", mods, 0x0C)[0]
+                    sit = struct.unpack_from(">I", mods, 0x14)[0]
+                    status_mod = struct.unpack_from(">I", mods, 0x70)[0]
+                    if emu.is_ram(posture) and emu.is_ram(sit) and emu.is_ram(status_mod):
+                        px, py = struct.unpack(">2f", emu.read(posture + 0x0C, 8))
+                        plr = struct.unpack(">f", emu.read(posture + 0x40, 4))[0]
+                        p_air = (emu.u32(sit + 0x2C) == 2)
+                        p_st = struct.unpack(">i", emu.read(status_mod + 0x34, 4))[0]
+                        color = struct.unpack(">i", emu.read(pik + 0x24FC, 4))[0]
+                        out.append({
+                            "ptr": pik, "list": list_idx, "color": color,
+                            "x": px, "y": py, "lr": plr, "air": p_air, "status": p_st,
+                        })
+            idx = nxt
+    return out
+
+
+def scenario_olimar_edgeguard_pikmin_warp(r, sb):
+    """Verify Olimar Pikmin warp with Olimar across Edgeguard Trainer side flips,
+    Random Side resets, thrown/clinging recall, and airborne Defense warps."""
+    res = CT.Result("olimar-edgeguard-pikmin-warp")
+    h_en = r.g.entry(CT.P1)
+    sb.set_menu(SCEN_OFF)
+    r.emu.advance(10)
+
+    def oli_state():
+        hf = r.g.fighter(h_en)
+        return hf, read_olimar_pikmin(r.emu, h_en["fighters"][0])
+
+    # Pluck until Olimar has at least 4 live Pikmin (spawns with 3).
+    for _ in range(3):
+        _, piks = oli_state()
+        if len(piks) >= 4:
+            break
+        r.emu.press(0, ["B"], frames=3, after=22)
+    hf0, piks0 = oli_state()
+    base_count = len(piks0)
+    res.row("Olimar starts with >=4 live Pikmin", ">=4",
+            f"count={base_count} colors={[p['color'] for p in piks0]}",
+            base_count >= 4)
+
+    def all_near(hf, piks, max_dx=35.0, same_sign=True, min_y=-5.0):
+        if len(piks) != base_count:
+            return False
+        for p in piks:
+            if abs(p["x"] - hf["x"]) > max_dx:
+                return False
+            if same_sign and (p["x"] * hf["x"] <= 0.0):
+                return False
+            if min_y is not None and p["y"] < min_y:
+                return False
+        return True
+
+    # 1. Right -> Left grounded Offense flip + 45f follow-history stability check.
+    sb.set_menu(SCEN_EDGEGUARD, auto_reset=1, side=SIDE_RIGHT, eg_setup=EG_SETUP_SPAWN, eg_role=EG_ROLE_OFFENSE)
+    r.emu.advance(3)
+    hf_r0, piks_r0 = oli_state()
+    r.emu.advance(45)
+    hf_r45, piks_r45 = oli_state()
+    res.row("Edgeguard Right: Pikmin warp & hold 45f", "all right, dx<35",
+            f"oli={hf_r0['x']:.1f}->{hf_r45['x']:.1f} x0={[round(p['x'], 1) for p in piks_r0]} x45={[round(p['x'], 1) for p in piks_r45]}",
+            hf_r0["x"] > 55.0 and all_near(hf_r0, piks_r0) and all_near(hf_r45, piks_r45))
+
+    sb.set_menu(SCEN_EDGEGUARD, auto_reset=1, side=SIDE_LEFT, eg_setup=EG_SETUP_SPAWN, eg_role=EG_ROLE_OFFENSE)
+    r.emu.advance(3)
+    hf_l0, piks_l0 = oli_state()
+    r.emu.advance(45)
+    hf_l45, piks_l45 = oli_state()
+    res.row("Edgeguard Right->Left flip: Pikmin warp & hold 45f", "all left, dx<35, y>=-5",
+            f"oli={hf_l0['x']:.1f}->{hf_l45['x']:.1f} x0={[round(p['x'], 1) for p in piks_l0]} x45={[round(p['x'], 1) for p in piks_l45]}",
+            hf_l0["x"] < -55.0 and all_near(hf_l0, piks_l0) and all_near(hf_l45, piks_l45))
+
+    # 2. Edgeguard Random Side across real D-Pad Left manual resets.
+    sb.set_menu(SCEN_EDGEGUARD, auto_reset=1, side=SIDE_RANDOM, eg_setup=EG_SETUP_SPAWN, eg_role=EG_ROLE_OFFENSE)
+    r.emu.advance(3)
+    saw_left = False
+    saw_right = False
+    rand_ok = True
+    rand_log = []
+    for rep in range(8):
+        if rep > 0:
+            prev_resets = sb.read()["resetCount"]
+            r.emu.press(0, ["DLEFT"], frames=3, after=3)
+            if sb.read()["resetCount"] == prev_resets:
+                r.emu.advance(4)
+        hf_a, piks_a = oli_state()
+        r.emu.advance(30)
+        hf_b, piks_b = oli_state()
+        if hf_a["x"] < -50.0:
+            saw_left = True
+        elif hf_a["x"] > 50.0:
+            saw_right = True
+        ok_rep = (abs(hf_a["x"]) > 50.0) and all_near(hf_a, piks_a) and all_near(hf_b, piks_b)
+        if not ok_rep:
+            rand_ok = False
+        rand_log.append((round(hf_a["x"], 1), [round(p["x"], 1) for p in piks_b]))
+    res.row("Edgeguard Random Side (8 D-Pad Left resets): 0 stranded", "both sides & all near",
+            f"L={saw_left} R={saw_right} ok={rand_ok} sample={rand_log[:3]}",
+            saw_left and saw_right and rand_ok)
+
+    # 3. Thrown Pikmin (List 2) recalled cleanly back to List 0 on side flip.
+    sb.set_menu(SCEN_EDGEGUARD, auto_reset=1, side=SIDE_RIGHT, eg_setup=EG_SETUP_SPAWN, eg_role=EG_ROLE_OFFENSE)
+    r.emu.advance(6)
+    r.emu.press(0, ["B"], stick=(255, 128), frames=3, after=10)
+    _, piks_thrown = oli_state()
+    had_detached = any(p["list"] != 0 for p in piks_thrown)
+    sb.set_menu(SCEN_EDGEGUARD, auto_reset=1, side=SIDE_LEFT, eg_setup=EG_SETUP_SPAWN, eg_role=EG_ROLE_OFFENSE)
+    r.emu.advance(3)
+    hf_rec0, piks_rec0 = oli_state()
+    r.emu.advance(35)
+    hf_rec35, piks_rec35 = oli_state()
+    all_list0 = all(p["list"] == 0 for p in piks_rec0)
+    res.row("Thrown Pikmin recalled to List 0 on side flip", "detached->all list0 left",
+            f"detached={had_detached} list0={all_list0} x0={[round(p['x'], 1) for p in piks_rec0]} x35={[round(p['x'], 1) for p in piks_rec35]}",
+            had_detached and all_list0 and all_near(hf_rec0, piks_rec0) and all_near(hf_rec35, piks_rec35))
+
+    # 3b. Active SpecialSCling (status 23) recalled cleanly and remains throwable (slot 3 restored).
+    c_en = r.g.entry(CT.CPU)
+    sb.set_menu(SCEN_COMBO_LAB, auto_reset=0, side=SIDE_RIGHT)
+    r.emu.advance(10)
+    hf_c, cf_c = r.g.fighter(h_en), r.g.fighter(c_en)
+    stick_to_cpu = (255, 128) if cf_c["x"] > hf_c["x"] else (0, 128)
+    r.emu.press(0, ["B"], stick=stick_to_cpu, frames=3, after=0)
+    saw_cling = False
+    for _ in range(45):
+        r.emu.advance(1)
+        _, piks_cl = oli_state()
+        if any(p["status"] == 23 for p in piks_cl):
+            saw_cling = True
+            break
+    sb.set_menu(SCEN_EDGEGUARD, auto_reset=1, side=SIDE_LEFT, eg_setup=EG_SETUP_SPAWN, eg_role=EG_ROLE_OFFENSE)
+    r.emu.advance(3)
+    hf_cl0, piks_cl0 = oli_state()
+    r.emu.advance(30)
+    hf_cl30, piks_cl30 = oli_state()
+    # Throw after cling recall to prove link slot 3 points cleanly back to Olimar (no null parent deref).
+    r.emu.press(0, ["B"], stick=(255, 128), frames=3, after=10)
+    _, piks_post_throw = oli_state()
+    rethrow_ok = any(p["list"] != 0 for p in piks_post_throw)
+    res.row("SpecialSCling (st=23) recalled to List 0 & re-throwable", "cling->list0 left & rethrow",
+            f"cling={saw_cling} list0={all(p['list'] == 0 for p in piks_cl0)} rethrow={rethrow_ok} "
+            f"x0={[round(p['x'], 1) for p in piks_cl0]} x30={[round(p['x'], 1) for p in piks_cl30]}",
+            saw_cling and all(p["list"] == 0 for p in piks_cl0) and rethrow_ok
+            and all_near(hf_cl0, piks_cl0) and all_near(hf_cl30, piks_cl30))
+
+    # 4. Edgeguard Defense (Olimar warped offstage airborne right <-> left).
+    sb.set_menu(SCEN_EDGEGUARD, auto_reset=1, side=SIDE_RIGHT, eg_setup=EG_SETUP_SPAWN,
+                eg_dist=EG_DIST_MID, eg_role=EG_ROLE_DEFENSE)
+    r.emu.advance(2)
+    hf_dr, piks_dr = oli_state()
+    sb.set_menu(SCEN_EDGEGUARD, auto_reset=1, side=SIDE_LEFT, eg_setup=EG_SETUP_SPAWN,
+                eg_dist=EG_DIST_MID, eg_role=EG_ROLE_DEFENSE)
+    r.emu.advance(2)
+    hf_dl, piks_dl = oli_state()
+    def_ok = (hf_dr["x"] > 80.0 and hf_dl["x"] < -80.0
+              and all_near(hf_dr, piks_dr, max_dx=15.0, same_sign=True, min_y=None)
+              and all_near(hf_dl, piks_dl, max_dx=15.0, same_sign=True, min_y=None)
+              and all(abs(p["y"] - hf_dr["y"]) < 15.0 for p in piks_dr)
+              and all(abs(p["y"] - hf_dl["y"]) < 15.0 for p in piks_dl))
+    res.row("Edgeguard Defense airborne offstage warp R->L", "tight group at Olimar",
+            f"R=({hf_dr['x']:.1f},{hf_dr['y']:.1f})->{[(round(p['x'],1),round(p['y'],1)) for p in piks_dr]} "
+            f"L=({hf_dl['x']:.1f},{hf_dl['y']:.1f})->{[(round(p['x'],1),round(p['y'],1)) for p in piks_dl]}",
+            def_ok)
+
+    sb.set_menu(SCEN_OFF)
+    r.emu.advance(3)
+    return res
+
+
 ALL_SCENARIOS = [
     "off-snapshot-restore",
     "combo-lab",
@@ -1928,6 +2127,7 @@ ALL_SCENARIOS = [
     "multihit-sdi-auto-wario",
     "multihit-sdi-auto-meta-knight",
     "multihit-sdi-auto-fox",
+    "olimar-edgeguard-pikmin-warp",
 ]
 
 
@@ -2101,6 +2301,12 @@ def cmd_test_scenarios(rest):
                     step = "ledgetech-djc-tether"
                     ensure_match("battlefield", "fox", p1_name="ness")
                     run_one("ledgetech-djc-tether", lambda: scenario_ledgetech_djc_tether(r, sb))
+
+                if "olimar-edgeguard-pikmin-warp" in wanted:
+                    step = "olimar-edgeguard-pikmin-warp"
+                    ensure_match("final_destination", "fox", p1_name="olimar")
+                    run_one("olimar-edgeguard-pikmin-warp",
+                            lambda: scenario_olimar_edgeguard_pikmin_warp(r, sb))
 
                 step = "finish"
                 emu.h.call("resume")
