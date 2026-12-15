@@ -31,10 +31,15 @@ A free, open-source practice lab for **Project+ v3.2.1** with savestates, live r
 
 Download the latest release from [GitHub Releases](https://github.com/skierrz/pplus-training-mode/releases) (your normal Project+ netplay setup stays untouched):
 
-- **Brawl Online (`v0.2.47+`):** Unzip `TrainingMode-<version>-Dolphin-sd.zip` outside Downloads -> **Games** -> **Add mod folder** -> **Add** -> **right-click -> Play offline** *(or pick it from **Play -> Launch**; do not click **Create room**)*.
-- **Brawlback:** Drag `TrainingMode-<version>-Dolphin-sd.zip` onto **Settings -> Configs** (do not extract) -> **Play -> Offline** -> **P+ Training Mode Mod (P+TMM)**.
+- **Brawl Online (`v0.2.47+`):** Unzip `TrainingMode-<version>-Dolphin-sd.zip` outside Downloads -> **Games** -> **Add mod folder** -> select the folder -> **Add**.
+- **Brawlback:** Open **Settings -> Configs** and drag `TrainingMode-<version>-Dolphin-sd.zip` directly onto the window without extracting it.
 - **Standalone Dolphin:** Unzip `sd.raw` -> set as Dolphin's **SD Card Path** (**Insert SD Card** and **Allow Writes to SD Card** ON, **Automatically Sync with Folder** OFF) -> launch **Project+ Offline Launcher**.
 - **Wii or Existing P+ SD Card:** Copy `TrainingMode.rel` into `Project+/pf/plugins/`. Delete `TrainingMode.rel` to uninstall.
+
+### How to Launch
+
+- **Brawl Online:** Open the **Games** tab in the left sidebar -> find P+TMM in the **right-hand games sidebar** *(click `<<` at the top if collapsed; click the star icon to pin it)* -> **right-click** the entry -> **Play offline** *(do not click **Create room**; return to **Play** for normal netplay)*.
+- **Brawlback:** Click **Play** in the left sidebar -> click the **Offline** tab at the top right -> choose **P+ Training Mode Mod (P+TMM)** in the **Game** dropdown -> click **Play offline** *(switch back to **Netplay** -> **Project+** for netplay)*.
 
 See [docs/install.md](docs/install.md) for manual Brawl Online `Add game` paths, custom Brawlback `sd.raw` setup, Dolphin SD Card Sync steps, and `.bin`/`.brep` replay folders.
 

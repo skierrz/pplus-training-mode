@@ -19,7 +19,6 @@ Adding P+TMM through Brawl Online's **Games** tab keeps your normal Project+ net
 1. Download `TrainingMode-<version>-Dolphin-sd.zip` from [GitHub Releases](https://github.com/skierrz/pplus-training-mode/releases) and extract it to a permanent folder outside Downloads (it contains `sd.raw` and `Launcher/Project+ Offline Launcher.dol`).
 2. Open Brawl Online, select the **Games** tab in the left sidebar, and click **Add mod folder** in the right sidebar.
 3. Choose the extracted folder and click **Add**. Brawl Online automatically detects `Launcher/Project+ Offline Launcher.dol`, `sd.raw`, and your Brawl disc from Settings.
-4. Launch offline by **right-clicking** the entry in **Games** (or on a Home game chip) and clicking **Play offline**, or choose it from the arrow on the **Launch** button on the **Play** page. Custom added games launch offline automatically; do not click **Create room**.
 
 ### Manual setup (`Add game` with your own patched `sd.raw`)
 
@@ -32,7 +31,16 @@ Adding P+TMM through Brawl Online's **Games** tab keeps your normal Project+ net
      - **macOS:** `~/Library/Application Support/Brawl Online/netplay/User/Launcher/Project+ Offline Launcher.dol`
      - **Linux:** `~/.config/Brawl Online/netplay/User/Launcher/Project+ Offline Launcher.dol`
      - *(Or `<Game Files folder>/User/Launcher/Project+ Offline Launcher.dol` if you moved Game Files in Brawl Online Settings.)*
-4. Click **Add**, then launch via right-click -> **Play offline** (or the **Launch** dropdown on **Play**). Do not click **Create room**.
+4. Click **Add**.
+
+### How to launch in Brawl Online
+
+Custom-added games live on the **Games** tab (they do not appear on the **Play** screen, and left-clicking opens a room panel that only shows **Create room**).
+
+1. Open the **Games** tab in Brawl Online's left sidebar.
+2. Find your P+TMM entry in the **right-hand games sidebar** *(if it is collapsed to icons, click the `<<` button at the top of that sidebar to expand it; click the **star** icon on the entry to pin it to the top)*.
+3. **Right-click** the P+TMM entry in that right-hand sidebar and click **Play offline**. *(Do **not** click **Create room** - P+TMM is offline-only.)*
+4. To play normal Project+ netplay again, just return to **Play** as usual.
 
 ---
 
@@ -45,14 +53,20 @@ Do not replace your **Fresh Project+ SD card** under Brawlback **Settings -> Gam
 1. Download `TrainingMode-<version>-Dolphin-sd.zip` from [GitHub Releases](https://github.com/skierrz/pplus-training-mode/releases) (it includes an embedded Brawlback `game.json` alongside `sd.raw`).
 2. Open Brawlback **Settings -> Configs** and drag and drop the `.zip` directly onto the window without extracting it (or click **Browse** and select the `.zip`).
 3. Wait for Brawlback to finish importing **P+ Training Mode Mod (P+TMM)**.
-4. On the **Play** screen, switch to the **Offline** tab, select **P+ Training Mode Mod (P+TMM)**, and click **Play offline**. Switch back to **Project+** on the **Netplay** tab for rollback netplay.
 
 ### Using your own patched `sd.raw`
 
 1. Follow the Dolphin steps under Option 4 below on a separate copy of your Project+ v3.2.1 `sd.raw` and store it in a permanent folder outside Downloads.
 2. In Brawlback, open **Settings -> Configs** and drag and drop `TrainingMode-Brawlback-config.json` (included inside `TrainingMode-<version>-SD-card-files.zip`) onto the window.
 3. When Brawlback prompts for the SD card image, pick your patched `sd.raw`.
-4. Launch **P+ Training Mode Mod (P+TMM)** from the **Play -> Offline** tab.
+
+### How to launch in Brawlback
+
+1. Click **Play** in Brawlback's left sidebar.
+2. At the top of the right-hand panel, click the **Offline** tab (next to **Netplay**).
+3. Open the **Game** dropdown and select **P+ Training Mode Mod (P+TMM)**.
+4. Click **Play offline** *(Brawlback automatically boots the bundled `Project+ Offline Launcher.dol`)*.
+5. To switch back to regular Project+ rollback netplay, click the **Netplay** tab and select **Project+** in the **Game** dropdown.
 
 ---
 
