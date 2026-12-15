@@ -512,13 +512,13 @@ TABLES = {
         # 30..31: Tab-0 category descs (SDI Training, Ledgetech)
         "Loaded-CPU routine, instant matchup presets, difficulty, and Speed & Stage.",
         "CPU attack, swing timing, spawn position, and Speed & Stage.",
-        # 32..38: Synthetic row descs for SDI / Ledgetech
+        # 32..38: Synthetic row descs for SDI / Shield Drop / Slide-Off
         "Scale setup timing, percents, and grading strictness.",
-        "Pick a classic P+ SDI matchup or Custom for your current CPU.",
-        "Direct fires U-Smash; Dair Confirm chains Dair into U-Smash.",
-        "Below-Ledge drills edgeguards; Offstage Spike drills walltech.",
-        "Pick a classic edgeguard matchup or Custom for any attack.",
-        "Pick a classic offstage spike or Custom Dair setup.",
+        "SDI routine for the loaded CPU.",
+        "Classic P+ drills (swaps CPU on confirm).",
+        "Pick attacks for Shield Drop Custom Mix.",
+        "Include this move in Custom Mix.",
+        "Swaps CPU and loads this SDI drill.",
         "Hot-swap the CPU fighter to this preset's matchup opponent.",
         # 39..43: Tab-0 category descs (Slide-Off, CC, Shield Drop, OoS, Grab)
         "Classic platform slide-off setups, CPU swap, and Speed & Stage.",
@@ -571,29 +571,8 @@ TABLES = {
         "Infinite stops Grenades, Bombs, and Bob-ombs from exploding on a timer.",
         # 78: Wavedash Short-Hop 1f Grace toggle
         "Count 1f late short-hop wavedashes as perfect for sound and streak.",
-        # 79..85: Shield Drop Edit Attack Mix subpage
-        "Choose which attacks appear in Shield Drop Custom Mix.",
-        "Include below-platform full-hop U-Air in Custom Mix.",
-        "Include below-platform SHFFL aerial in Custom Mix.",
-        "Include below-platform Up-Tilt in Custom Mix.",
-        "Include below-platform Up-Smash in Custom Mix.",
-        "Include on-platform SHFFL D-Air in Custom Mix.",
-        "Include on-platform F-Tilt in Custom Mix.",
-        # 85..96: SDI Routine, Matchup Preset >, and 10 curated matchup drills
-        "Multi-hit or follow-up SDI routine for the currently loaded CPU.",
-        "Pick a classic P+ matchup drill (swaps CPU automatically on confirm).",
-        "Swap CPU to Fox and practice escaping U-Throw -> U-Air hit 2.",
-        "Swap CPU to Fox and practice SDI out of SHFFL Drill -> Shine.",
-        "Swap CPU to Lucas and practice SDI against Offense Up U-Smash.",
-        "Swap CPU to Lucas and practice SDI out of D-Air -> Offense Up U-Smash.",
-        "Swap CPU to Squirtle and practice survival SDI on U-Smash.",
-        "Swap CPU to Sonic and practice SDI out of multi-hit U-Smash.",
-        "Swap CPU to Peach and practice SDI out of multi-hit D-Smash.",
-        "Swap CPU to Pikachu and practice SDI against U-Air follow-ups.",
-        "Swap CPU to Meta Knight and practice SDI out of Mach Tornado.",
-        "Swap CPU to Ness and practice SDI up-and-away out of PK Fire.",
-        # 97: Slide-Off Open-Sky Timing Cue toggle
-        "Show open-sky Ready and NOW! timing cue above the platform.",
+        # 79: Slide-Off Open-Sky Timing Cue toggle
+        "Show open-sky Ready and NOW! timing cue.",
     ],
     "kSavestatesDesc": [
         "Pick active quick savestate slot (1-8) for quick save and load.",

@@ -499,6 +499,7 @@ namespace extra {
             return NULL;
         }
         buf[0] = '\0';
+#if !defined(TM_MODULE_EXTRA2) || defined(TM_MODULE_EXTRA_SCEN)
         if (targetPageId == kCurPageAux)
         {
             if (curatedMenuActiveMode() == kCurModeShieldDrop)
@@ -511,16 +512,15 @@ namespace extra {
                 snprintf(buf, cap, n == 1 ? "1 Move" : "%d Moves", n);
                 return buf;
             }
-#if !defined(TM_MODULE_EXTRA2) || defined(TM_MODULE_EXTRA_SCEN)
             if (curatedMenuActiveMode() == kCurModeSdi)
             {
                 u8 pIdx = ui::pages::scenarioAuxMenuState()->sdiMatchupPreset;
                 const SdiMatchupPresetDesc* pd = sdiMatchupPresetAt(pIdx);
                 return copyStr(buf, cap, pd != NULL ? pd->shortLabel : "10 Drills");
             }
-#endif
             return NULL;
         }
+#endif
         const main::Settings& s = main::settings();
 
         if (targetPageId >= ui::pages::P_CONTROLS && targetPageId <= ui::pages::P_SLOTS)

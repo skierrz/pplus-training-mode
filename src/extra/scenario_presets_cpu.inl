@@ -352,13 +352,14 @@ namespace extra {
             return;
         }
 
-        if (rt == kSdiRtLucasUsmash || rt == kSdiRtSquirtleUsm || rt == kSdiRtSonicUsm)
+        if (rt == kSdiRtLucasUsmash || rt == kSdiRtSquirtleUsm || rt == kSdiRtSonicUsm || rt == kSdiRtPeachDsmash)
         {
-            if (tickCooldown(st) || cpuWaitDelay(st, in.rng, 10, 19)) return;
-            if (st.phase == 1 && cpuGndAct
-                && !cpuApproachOrFace(in, absDx, toward, rt == kSdiRtSonicUsm ? 6.0f : 6.5f, 0.72f, true, out))
+            bool isPeach = (rt == kSdiRtPeachDsmash);
+            if (tickCooldown(st) || cpuWaitDelay(st, in.rng, isPeach ? 8 : 10, isPeach ? 16 : 19)) return;
+            float range = (rt == kSdiRtSonicUsm || isPeach) ? 6.0f : 6.5f;
+            if (st.phase == 1 && cpuGndAct && !cpuApproachOrFace(in, absDx, toward, range, 0.72f, true, out))
             {
-                cpuCStick(out, 0.0f, 1.0f);
+                cpuCStick(out, 0.0f, isPeach ? -1.0f : 1.0f);
                 cpuSetPhase(st, 2);
             }
             else if (st.phase == 2 && !in.cpuAir && cpuGndAct && in.hmnHitstun == 0 && ++st.timer >= 36)
@@ -383,21 +384,6 @@ namespace extra {
                 {
                     cpuResetPhase(st, 24, true);
                 }
-            }
-            return;
-        }
-
-        if (rt == kSdiRtPeachDsmash)
-        {
-            if (tickCooldown(st) || cpuWaitDelay(st, in.rng, 8, 16)) return;
-            if (st.phase == 1 && cpuGndAct && !cpuApproachOrFace(in, absDx, toward, 6.0f, 0.70f, true, out))
-            {
-                cpuCStick(out, 0.0f, -1.0f);
-                cpuSetPhase(st, 2);
-            }
-            else if (st.phase == 2 && !in.cpuAir && cpuGndAct && in.hmnHitstun == 0 && ++st.timer >= 34)
-            {
-                cpuResetPhase(st, 22, true);
             }
             return;
         }

@@ -30,7 +30,7 @@ namespace extra {
             kCurMaxVis = 14,
             kCurMaxPref = 16,
             kCurMaxSub = 20,
-            kCurMaxAux = 12,
+            kCurMaxAux = 10,
             kBttModeScratchTimed60 = 1,  // 0 = Timed 30s, 1 = Timed 60s, 2 = Infinite
             kBttModeScratchInfinite = 2,
             kSynthPage = 0xFEu
@@ -865,12 +865,14 @@ namespace extra {
             ui::MenuAction railUtils[kCurUtilCount];
             u8 visCount;
             u8 prefCount;
+#if !defined(TM_MODULE_EXTRA2) || defined(TM_MODULE_EXTRA_SCEN)
 #ifdef __MWERKS__
-            char sdiRoutineBuf[kSdiMaxFighterRoutines * 20];
+            char sdiRoutineBuf[4 * 20];
 #else
             const char* sdiRoutinePtrs[kSdiMaxFighterRoutines];
 #endif
             s16 sdiLabelsFtKind;
+#endif
         };
 
         static CuratedMenuNet* s_net = NULL;
@@ -1150,21 +1152,6 @@ namespace extra {
             return activeCanonicalCpuGmKind() != 0xFFu;
         }
 
-        bool sdiLucasSetupEnabled()
-        {
-            return ui::pages::scenarioExtMenuState()->sdiPreset == kSdiPresetLucasUsmash;
-        }
-
-        bool ltModeBelowEnabled()
-        {
-            return ui::pages::scenarioExtMenuState()->ledgetechMode == kLtModeBelowLedge;
-        }
-
-        bool ltModeSpikeEnabled()
-        {
-            return ui::pages::scenarioExtMenuState()->ledgetechMode == kLtModeOffstageSpike;
-        }
-
         bool grabThrowModeEnabled()
         {
             u8 a = ui::pages::scenarioMenuState()->grabAction;
@@ -1198,13 +1185,6 @@ namespace extra {
             main::extraScenarioCall(main::kScenarioChanged);
             syncSwapCpuLabel();
             syncTechchaseSubpageTitle();
-        }
-
-        void ltModeChanged()
-        {
-            ui::pages::scenarioExtMenuState()->ledgetechPreset = 0;
-            main::extraScenarioCall(main::kScenarioChanged);
-            syncSwapCpuLabel();
         }
 
         void swapCanonicalCpuPressed()
@@ -1300,6 +1280,7 @@ namespace extra {
 #endif
         }
 
+#if !defined(TM_MODULE_EXTRA2) || defined(TM_MODULE_EXTRA_SCEN)
         void sdiPresetPick0() { pickSdiMatchupPreset(0u); }
         void sdiPresetPick1() { pickSdiMatchupPreset(1u); }
         void sdiPresetPick2() { pickSdiMatchupPreset(2u); }
@@ -1310,6 +1291,7 @@ namespace extra {
         void sdiPresetPick7() { pickSdiMatchupPreset(7u); }
         void sdiPresetPick8() { pickSdiMatchupPreset(8u); }
         void sdiPresetPick9() { pickSdiMatchupPreset(9u); }
+#endif
 
         void itemFocusChanged()
         {
@@ -1400,13 +1382,10 @@ namespace extra {
             TM_L("Targets") TM_L("Follow P1")
             TM_L("Still") TM_L("Pace")
             TM_L("Strict") TM_L("Normal") TM_L("Forgiving")
-            TM_L("Fox U-Throw") TM_L("Lucas U-Smash") TM_L("Squirtle U-Smash")
-            TM_L("Sonic U-Smash") TM_L("Fox Drill") TM_L("Custom")
-            TM_L("Direct") TM_L("Dair Confirm")
-            TM_L("Below-Ledge") TM_L("Offstage Spike")
-            TM_L("Marth F-Smash") TM_L("Marth D-Tilt") TM_L("Roy F-Smash")
-            TM_L("Falco D-Smash") TM_L("Custom")
-            TM_L("Falco Dair") TM_L("DK Dair") TM_L("Ganon Dair") TM_L("Custom")
+            TM_L("") TM_L("") TM_L("") TM_L("") TM_L("") TM_L("")
+            TM_L("") TM_L("") TM_L("") TM_L("")
+            TM_L("") TM_L("") TM_L("") TM_L("") TM_L("")
+            TM_L("") TM_L("") TM_L("") TM_L("")
             TM_L("Marth Uair") TM_L("Roy Uair") TM_L("Fox Uair") TM_L("Custom")
             TM_L("Close Pressure") TM_L("CPU Dash-In") TM_L("Attack vs Grab") TM_L("CC Cutoff %")
             TM_L("D-Tilt") TM_L("F-Tilt") TM_L("Mix")
@@ -1462,47 +1441,41 @@ namespace extra {
             static const u8 kExt = ui::pages::kScenarioExtScratchOffset;
             static const u8 kItm = ui::kItemScratchOffset;
             static const u8 kTcd = ui::kTechchaseDefScratchOffset;
-            static const ChoiceDesc kChoices[27] = {
+            static const ChoiceDesc kChoices[22] = {
                 {kSynthBttMode, ui::kFlagScratch, ui::kBttModeScratchOffset, 3, kBttModeScratchTimed60, 0, 1, 0, 0},
                 {kSynthBttCam, ui::kFlagScratch, ui::kBttCameraScratchOffset, 2, 0, 1, 2, 0, 3},
                 {kSynthPsMove, ui::kFlagScratch | ui::kFlagHideWhenDisabled, ui::kPsMoveScratchOffset, 2, 0, 2, 3, 1, 5},
-                {kSynthLeniency, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, leniency), 3, 1, 3, 4, 8, 7},
-                {kSynthSdiPreset, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, sdiPreset), kSdiPresetCount, 0, 4, 4, 0, 10},
-                {kSynthSdiLucasSetup, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, sdiLucasSetup), kSdiLucasSetupCount, 0, 5, 4, 2, 16},
-                {kSynthLtMode, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, ledgetechMode), kLtModeCount, 0, 0, 5, 0, 18},
-                {kSynthLtBelowPreset, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, ledgetechPreset), kLtBelowCount, 0, 4, 4, 3, 20},
-                {kSynthLtSpikePreset, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, ledgetechPreset), kLtSpikeCount, 0, 4, 4, 4, 25},
+                {kSynthLeniency, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, leniency), 3, 1, 3, 4, 5, 7},
                 {kSynthSlidePreset, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, slideOffPreset), kSlidePresetCount, 0, 4, 4, 0, 29},
                 {kSynthCcPreset, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, ccPreset), kCcSitCount, 0, 24, 4, 0, 33},
                 {kSynthCcMove, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, ccMove), kCcAtkCount, 0, 25, 4, 0, 93},
                 {kSynthCcRandomDelay, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, ccRandomDelay), 2, 0, 18, 4, 0, 106},
-                {kSynthCcPercent, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, ccPercent), kCcPctCount, 1, 7, 4, 6, 101},
-                {kSynthGrabDiGoal, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, grabDiGoal), kGrabDiGoalCount, 0, 8, 4, 5, 44},
-                {kSynthGrabMixup, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, grabMixup), kGrabMixCount, 0, 9, 4, 5, 48},
-                {kSynthItemFocus, ui::kFlagScratch, kItm + offsetof(ui::pages::ItemMenuState, focus), 5, 0, 11, 6, 0, 55},
-                {kSynthItemChoice, ui::kFlagScratch, kItm + offsetof(ui::pages::ItemMenuState, itemChoice), 9, 0, 12, 7, 0, 60},
-                {kSynthItemRefill, ui::kFlagScratch, kItm + offsetof(ui::pages::ItemMenuState, refillMode), 2, 0, 13, 7, 0, 69},
-                {kSynthItemDummy, ui::kFlagScratch, kItm + offsetof(ui::pages::ItemMenuState, dummyMode), 4, 0, 14, 7, 0, 71},
+                {kSynthCcPercent, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, ccPercent), kCcPctCount, 1, 7, 4, 3, 101},
+                {kSynthGrabDiGoal, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, grabDiGoal), kGrabDiGoalCount, 0, 8, 4, 2, 44},
+                {kSynthGrabMixup, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, grabMixup), kGrabMixCount, 0, 9, 4, 2, 48},
+                {kSynthItemFocus, ui::kFlagScratch, kItm + offsetof(ui::pages::ItemMenuState, focus), 5, 0, 11, 5, 0, 55},
+                {kSynthItemChoice, ui::kFlagScratch, kItm + offsetof(ui::pages::ItemMenuState, itemChoice), 9, 0, 12, 6, 0, 60},
+                {kSynthItemRefill, ui::kFlagScratch, kItm + offsetof(ui::pages::ItemMenuState, refillMode), 2, 0, 13, 6, 0, 69},
+                {kSynthItemDummy, ui::kFlagScratch, kItm + offsetof(ui::pages::ItemMenuState, dummyMode), 4, 0, 14, 6, 0, 71},
                 {kSynthRandomPercent, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, randomPercent), 4, 0, 17, 4, 0, 75},
                 {kSynthEgRole, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, edgeguardRole), kEgRoleCount, 0, 19, 4, 0, 79},
-                {kSynthEgCpuGuard, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, edgeguardCpuGuard), kEgCpuGuardCount, 0, 20, 4, 9, 81},
-                {kSynthEgP1Dj, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kScen + offsetof(ui::pages::ScenarioMenuState, edgeguardDj), kEgDjCount, 0, 21, 4, 10, 86},
+                {kSynthEgCpuGuard, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, edgeguardCpuGuard), kEgCpuGuardCount, 0, 20, 4, 6, 81},
+                {kSynthEgP1Dj, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kScen + offsetof(ui::pages::ScenarioMenuState, edgeguardDj), kEgDjCount, 0, 21, 4, 7, 86},
                 {kSynthTcRole, ui::kFlagScratch, kTcd + offsetof(ui::pages::TechchaseDefMenuState, role), kTcRoleCount, 0, 19, 4, 0, 79},
-                {kSynthTcDefStyle, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kTcd + offsetof(ui::pages::TechchaseDefMenuState, chaserStyle), 4, 0, 22, 4, 11, 89},
-                {kSynthItemFuse, ui::kFlagScratch, ui::kItemFuseScratchOffset, 2, 0, 26, 7, 0, 108}
+                {kSynthTcDefStyle, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kTcd + offsetof(ui::pages::TechchaseDefMenuState, chaserStyle), 4, 0, 22, 4, 8, 89},
+                {kSynthItemFuse, ui::kFlagScratch, ui::kItemFuseScratchOffset, 2, 0, 26, 6, 0, 108}
             };
-            static void (*const kCbs[8])() = {
-                NULL, bttModeChanged, bttCameraChanged, psMoveChanged, scenarioExtChanged, ltModeChanged,
+            static void (*const kCbs[7])() = {
+                NULL, bttModeChanged, bttCameraChanged, psMoveChanged, scenarioExtChanged,
                 itemFocusChanged, itemOptionChanged
             };
-            static bool (*const kEns[12])() = {
-                NULL, psMoveEnabled, sdiLucasSetupEnabled, ltModeBelowEnabled, ltModeSpikeEnabled, grabThrowModeEnabled,
-                ccPercentEnabled, NULL, leniencyEnabled, edgeguardDefenseEnabled, edgeguardDefenseSpawnEnabled,
-                techchaseDefenseEnabled
+            static bool (*const kEns[9])() = {
+                NULL, psMoveEnabled, grabThrowModeEnabled, ccPercentEnabled, NULL, leniencyEnabled,
+                edgeguardDefenseEnabled, edgeguardDefenseSpawnEnabled, techchaseDefenseEnabled
             };
             ui::Option o;
             memset(&o, 0, sizeof(o));
-            for (int i = 0; i < 27; i++)
+            for (int i = 0; i < 22; i++)
             {
                 if (kChoices[i].synthId == synthId)
                 {
@@ -1978,6 +1951,7 @@ namespace extra {
             s_scope.blockDpadDownFa = (d.flags & kCmBlockDpadDownAlways) != 0u;
             syncSwapCpuLabel();
             syncTechchaseSubpageTitle();
+#if !defined(TM_MODULE_EXTRA2) || defined(TM_MODULE_EXTRA_SCEN)
             if (s_activeMode == kCurModeSdi)
             {
                 int cpuFt = liveCpuFtKindNow();
@@ -1986,6 +1960,7 @@ namespace extra {
                     syncSdiRoutineOption(cpuFt);
                 }
             }
+#endif
         }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -2166,7 +2141,7 @@ namespace extra {
                 }
                 static const u8 kSynthDesc[42] = {
                     5, 6, 0xFE, 26, 27, 28, 29, 0xFD, 32, 33, 34, 35, 36, 37, 38, 44, 45, 46, 47, 48, 49, 46,
-                    55, 56, 57, 58, 60, 61, 66, 67, 68, 69, 70, 71, 72, 73, 77, 78, 79, 86, 87, 98
+                    55, 56, 57, 58, 60, 61, 66, 67, 68, 69, 70, 71, 72, 73, 77, 78, 35, 33, 34, 79
                 };
                 if (ref.row >= 42) return NULL;
                 u8 idx = kSynthDesc[ref.row];
@@ -2232,8 +2207,8 @@ namespace extra {
             if (pageId == kCurPageSub && row < s_net->subPage.count) return descForRowRef(kRowPool[d.subStart + row], d);
             if (pageId == kCurPageAux && row < s_net->auxPage.count)
             {
-                if (s_activeMode == kCurModeShieldDrop && row < kSdResMoveCount) return curDesc(80 + row);
-                if (s_activeMode == kCurModeSdi && row < kSdiMatchupPresetCount) return curDesc(88 + row);
+                if (s_activeMode == kCurModeShieldDrop && row < kSdResMoveCount) return curDesc(36);
+                if (s_activeMode == kCurModeSdi && row < kSdiMatchupPresetCount) return curDesc(37);
                 return NULL;
             }
             if (pageId == kCurPageVisuals && row < s_net->visCount) return descForRowRef(s_net->visSrcActive[row], d);

@@ -226,16 +226,6 @@ namespace extra {
 #pragma dont_inline on
 #endif
 
-        inline bool sogIsPlatHitStatus(s16 s)
-        {
-            return s == game::kStatusDamage
-                   || s == game::kStatusDamageFly
-                   || s == game::kStatusDamageFlyRoll
-                   || s == game::kStatusDamageFall
-                   || (s >= game::kStatusDown && s <= game::kStatusDownWaitContinue)
-                   || s == game::kStatusPassive;
-        }
-
         inline bool sogIsTumblePlatStatus(s16 s)
         {
             return s == game::kStatusDamageFly
@@ -243,6 +233,11 @@ namespace extra {
                    || s == game::kStatusDamageFall
                    || (s >= game::kStatusDown && s <= game::kStatusDownWaitContinue)
                    || s == game::kStatusPassive;
+        }
+
+        inline bool sogIsPlatHitStatus(s16 s)
+        {
+            return s == game::kStatusDamage || sogIsTumblePlatStatus(s);
         }
 
         inline bool step(const SlideOffTimingInput& in)

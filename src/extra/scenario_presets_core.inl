@@ -1084,60 +1084,35 @@ namespace extra {
         {
             return 0;
         }
+        static const u8 kSpec[8][4] = {
+            {0x06, kSdiRtFoxUthrow,    kSdiRtFoxDrillShine, kSdiRtDair},     // Fox
+            {0x1A, kSdiRtLucasUsmash,  kSdiRtLucasDairUsm,  kSdiRtNair},     // Lucas
+            {0x1E, kSdiRtSquirtleUsm,  kSdiRtDair,          0u},             // Squirtle
+            {0x2F, kSdiRtSonicUsm,     kSdiRtUair,          kSdiRtNair},     // Sonic
+            {0x0C, kSdiRtPeachDsmash,  kSdiRtDair,          0u},             // Peach
+            {0x07, kSdiRtPikaUair,     kSdiRtFair,          kSdiRtDair},     // Pikachu
+            {0x16, kSdiRtMkTornado,    kSdiRtSideB,         kSdiRtRapidJab}, // Meta Knight
+            {0x0A, kSdiRtNessPkFire,   kSdiRtFair,          0u}              // Ness
+        };
         int n = 0;
-        // Verified P+ 3.2.1b character-specific multi-hit / follow-up routines.
-        switch (cpuFtKind)
+        for (int i = 0; i < 8; i++)
         {
-        case 0x06: // Fox
-            if (n < maxOut) outIds[n++] = kSdiRtFoxUthrow;
-            if (n < maxOut) outIds[n++] = kSdiRtFoxDrillShine;
-            if (n < maxOut) outIds[n++] = kSdiRtDair;
-            return n;
-        case 0x1A: // Lucas
-            if (n < maxOut) outIds[n++] = kSdiRtLucasUsmash;
-            if (n < maxOut) outIds[n++] = kSdiRtLucasDairUsm;
-            if (n < maxOut) outIds[n++] = kSdiRtNair;
-            return n;
-        case 0x1E: // Squirtle
-            if (n < maxOut) outIds[n++] = kSdiRtSquirtleUsm;
-            if (n < maxOut) outIds[n++] = kSdiRtDair;
-            return n;
-        case 0x2F: // Sonic
-            if (n < maxOut) outIds[n++] = kSdiRtSonicUsm;
-            if (n < maxOut) outIds[n++] = kSdiRtUair;
-            if (n < maxOut) outIds[n++] = kSdiRtNair;
-            return n;
-        case 0x0C: // Peach
-            if (n < maxOut) outIds[n++] = kSdiRtPeachDsmash;
-            if (n < maxOut) outIds[n++] = kSdiRtDair;
-            return n;
-        case 0x07: // Pikachu
-            if (n < maxOut) outIds[n++] = kSdiRtPikaUair;
-            if (n < maxOut) outIds[n++] = kSdiRtFair;
-            if (n < maxOut) outIds[n++] = kSdiRtDair;
-            return n;
-        case 0x16: // Meta Knight
-            if (n < maxOut) outIds[n++] = kSdiRtMkTornado;
-            if (n < maxOut) outIds[n++] = kSdiRtSideB;
-            if (n < maxOut) outIds[n++] = kSdiRtRapidJab;
-            return n;
-        case 0x0A: // Ness
-            if (n < maxOut) outIds[n++] = kSdiRtNessPkFire;
-            if (n < maxOut) outIds[n++] = kSdiRtFair;
-            return n;
-        default:
-            break;
+            if (static_cast<int>(kSpec[i][0]) == cpuFtKind)
+            {
+                for (int j = 1; j < 4 && n < maxOut; j++)
+                {
+                    if (kSpec[i][j] != 0u) outIds[n++] = kSpec[i][j];
+                }
+                return n;
+            }
         }
         // All other playable fighters: verified best multi-hit move from P+ 3.2.1b PACs + clean fallbacks.
         u8 best = multiHitMoveToRoutineId(bestMultiHitMoveForFighter(cpuFtKind));
-        if (n < maxOut) outIds[n++] = best;
+        outIds[n++] = best;
         static const u8 kFallbacks[2] = {kSdiRtDair, kSdiRtNair};
         for (int i = 0; i < 2 && n < maxOut; i++)
         {
-            if (kFallbacks[i] != best)
-            {
-                outIds[n++] = kFallbacks[i];
-            }
+            if (kFallbacks[i] != best) outIds[n++] = kFallbacks[i];
         }
         return n;
     }
@@ -1540,10 +1515,8 @@ namespace extra {
         "Slid Off\0Tech Roll\0Launched\0Stuck\0"
         // 91..98: ledgetech attack short tokens (91..97 match LedgetechAttack 0..6)
         "F-Sm\0D-Sm\0D-Tilt\0F-Tilt\0D-Air\0B-Air\0Rand\0Random\0"
-        // 99..102: ledgetech below presets
-        "Marth F-Sm\0Marth D-Tlt\0Roy F-Sm\0Falco D-Sm\0"
-        // 103..105: ledgetech spike presets
-        "Falco D-Air\0DK D-Air\0Ganon D-Air\0"
+        // 99..105: reserved (legacy hardcoded Ledgetech character presets retired)
+        "\0\0\0\0\0\0\0"
         // 106..108: ledgetech pass labels
         "Wall Tech\0Walljump Tech\0Ceiling Tech\0"
         // 109..112: grab DI goals
