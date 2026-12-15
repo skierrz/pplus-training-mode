@@ -313,7 +313,7 @@ def run_lab_isolation():
             ("Crouch Cancelling",  16, False, "falco",  "fox",    "final_destination"),
             ("Float / Hover",      17, True,  "peach",  "fox",    "final_destination"),
             ("Footstool",          18, False, "falco",  "fox",    "battlefield"),
-            ("Item Training",      19, False, "diddy",  "fox",    "battlefield"),
+            ("Item Training",      19, False, "diddy_kong", "fox", "battlefield"),
         ]
         for title, row_idx, _solo, p1, cpu, stage in curated_rows:
             nav.finish_training(emu)
