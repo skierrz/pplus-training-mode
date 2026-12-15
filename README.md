@@ -32,7 +32,18 @@ A free, open-source training lab plugin for **Project+ v3.2.1** that expands Bra
 
 ## Installation
 
-### Option 1: Brawlback (One-Step Game Config)
+### Option 1: Brawl Online (`v0.2.47+`, Games / Add Mod Folder)
+
+Brawl Online enables SD card writes by default and isolates the Wii save store per custom game, keeping your normal Project+ netplay card and save untouched.
+
+1. Download `TrainingMode-<version>-Dolphin-sd.zip` from [Releases](https://github.com/skierrz/pplus-training-mode/releases) and extract it to a permanent folder outside Downloads (it contains `sd.raw` and `Launcher/Project+ Offline Launcher.dol`).
+2. In Brawl Online, open the **Games** tab in the left sidebar and click **Add mod folder** in the right sidebar.
+3. Select the extracted folder and click **Add**. Brawl Online automatically detects `Launcher/Project+ Offline Launcher.dol`, `sd.raw`, and your Brawl disc from Settings.
+4. **Right-click** the entry in **Games** (or on a Home game chip) and click **Play offline**, or choose it from the arrow on the **Launch** button on the **Play** page. Do not click **Create room**.
+
+*(Using your own patched `sd.raw`? Open **Games -> Add game**, click **Use my Brawl disc** under **Disc image**, set **SD card image** to your patched `sd.raw`, and set **Mod launcher** to `Project+ Offline Launcher.dol` - leaving **Mod launcher** blank or selecting Netplay Launcher loads `NETPLAY.GCT`, where P+TMM stays disabled. See [docs/install.md](docs/install.md) for default Brawl Online launcher paths on Windows, macOS, and Linux.)*
+
+### Option 2: Brawlback (One-Step Game Config)
 
 Do not replace your **Fresh Project+ SD card** under **Settings -> Game Files**; importing a separate game config keeps your regular Project+ rollback setup untouched.
 
@@ -40,16 +51,16 @@ Do not replace your **Fresh Project+ SD card** under **Settings -> Game Files**;
 2. Open Brawlback **Settings -> Configs** and drag and drop the `.zip` directly onto the window without extracting it (or click **Browse** and select the `.zip`).
 3. On the **Play** screen, switch to the **Offline** tab, select **P+ Training Mode Mod (P+TMM)**, and click **Play offline**. Switch back to **Project+** on the **Netplay** tab for rollback netplay.
 
-*(Already have an `sd.raw` with P+TMM installed? Keep it in a permanent folder outside Downloads, drag `TrainingMode-Brawlback-config.json` from [Releases](https://github.com/skierrz/pplus-training-mode/releases) onto **Settings -> Configs**, and pick your `sd.raw` when prompted.)*
+*(Already have an `sd.raw` with P+TMM installed? Keep it in a permanent folder outside Downloads, drag `TrainingMode-Brawlback-config.json` from `TrainingMode-<version>-SD-card-files.zip` onto **Settings -> Configs**, and pick your `sd.raw` when prompted.)*
 
-### Option 2: Pre-Packed SD Card Image (Standalone Project+ Dolphin)
+### Option 3: Pre-Packed SD Card Image (Standalone Project+ Dolphin)
 
 1. Download the pre-packed Dolphin SD archive (`TrainingMode-<version>-Dolphin-sd.zip`) from [Releases](https://github.com/skierrz/pplus-training-mode/releases) or grab the latest test build in the [P+TMM Discord](https://discord.gg/WHNtJd2KAJ).
 2. Extract `sd.raw` to a separate folder.
 3. In Dolphin (**Config -> Wii -> SD Card Settings**), point **SD Card Path** at that `sd.raw`, enable **Insert SD Card** and **Allow Writes to SD Card**, and uncheck **Automatically Sync with Folder**.
 4. Launch **Project+ Offline Launcher** with your Super Smash Bros. Brawl (USA, `RSBE01` rev 2) ISO.
 
-### Option 3: Add to an Existing Project+ v3.2.1 Build (Dolphin or Wii)
+### Option 4: Add to an Existing Project+ v3.2.1 Build (Dolphin or Wii)
 
 Download `TrainingMode.rel` (or `TrainingMode-<version>-SD-card-files.zip`) from [Releases](https://github.com/skierrz/pplus-training-mode/releases) and copy `TrainingMode.rel` into `Project+/pf/plugins/` on your SD card.
 
@@ -64,7 +75,7 @@ Delete `TrainingMode.rel` to uninstall. No other files in your Project+ build ar
 
 - **Project+ v3.2.1**
 - **Super Smash Bros. Brawl** (USA, `RSBE01` rev 2) disc image
-- **Brawlback**, **Dolphin**, or **Wii** (Dolphin is the primary test target; strict Wii-compatibility suites covering MMU, accurate CPU cache, DSP LLE, and heap checks pass in Dolphin, though physical Wii hardware is not thoroughly tested yet)
+- **Brawl Online**, **Brawlback**, **Dolphin**, or **Wii** (Dolphin is the primary test target; strict Wii-compatibility suites covering MMU, accurate CPU cache, DSP LLE, and heap checks pass in Dolphin, though physical Wii hardware is not thoroughly tested yet)
 - **Offline play only** (do not use on netplay)
 
 ---
@@ -151,7 +162,7 @@ See the **[Full Feature Reference](docs/features.md)** for the complete list of 
 |---|---|
 | [docs/features.md](docs/features.md) | Exhaustive reference of all 18 curated modes, 21 OSDs, visualizers, study tools, items, and cast controls |
 | [CHANGELOG.md](CHANGELOG.md) | Full release history and detailed changes since `v1.0.1-pre3` |
-| [docs/install.md](docs/install.md) | Brawlback, Dolphin, `sd.raw`, and Wii installation |
+| [docs/install.md](docs/install.md) | Brawl Online, Brawlback, Dolphin, `sd.raw`, and Wii installation |
 | [docs/files.md](docs/files.md) | SD card `/Project+/tm/` layout, layout v2 settings (20 areas), v2 per-character bests, and `.tmr` recordings |
 | [docs/formats.md](docs/formats.md) | Binary container specifications (`TMPK` packed RELs, `TMSF`/`TMBF`/`TMRF` files, share codes, `.brep`/`.bin` replays) |
 | [docs/limitations.md](docs/limitations.md) | Current limitations, offline-only scope, and hardware testing status |
@@ -176,7 +187,7 @@ make verify-release      # run full 3-config build, headroom, generator, and hos
 ## Community and Bug Reports
 
 - **Discord:** [Join the P+TMM Discord](https://discord.gg/WHNtJd2KAJ) for test builds, discussion, and setup help.
-- **Bug Reports:** Open a [GitHub Issue](https://github.com/skierrz/pplus-training-mode/issues) with your platform (Dolphin or Wii), fighter, stage, settings, and steps to reproduce.
+- **Bug Reports:** Open a [GitHub Issue](https://github.com/skierrz/pplus-training-mode/issues) with your platform (Brawl Online, Brawlback, Dolphin, or Wii), fighter, stage, settings, and steps to reproduce.
 
 ---
 

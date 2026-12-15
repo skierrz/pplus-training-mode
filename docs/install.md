@@ -10,7 +10,33 @@ Before installing:
 
 ---
 
-## Option 1: On Brawlback (One-Step Game Config)
+## Option 1: On Brawl Online (`v0.2.47+`, Games / Add Mod Folder)
+
+Brawl Online enables SD card writes by default and isolates the Wii NAND save store per custom game, so your normal Project+ netplay card and save stay untouched.
+
+### Add mod folder (pre-packed archive - recommended)
+
+1. Download `TrainingMode-<version>-Dolphin-sd.zip` from [GitHub Releases](https://github.com/skierrz/pplus-training-mode/releases) and extract it to a permanent folder outside Downloads. The folder includes `sd.raw` and `Launcher/Project+ Offline Launcher.dol`.
+2. Open Brawl Online, select the **Games** tab in the left sidebar, and click **Add mod folder** in the right sidebar.
+3. Choose the extracted folder and click **Add**. Brawl Online automatically detects `Launcher/Project+ Offline Launcher.dol`, `sd.raw`, and your Brawl disc from Settings.
+4. Launch offline by **right-clicking** the entry in **Games** (or on a Home game chip) and clicking **Play offline**, or choose it from the arrow on the **Launch** button on the **Play** page. Custom added games launch offline automatically; do not click **Create room**.
+
+### Manual setup (`Add game` with your own patched `sd.raw`)
+
+1. Follow the Dolphin steps under Option 4 below on a separate copy of your Project+ v3.2.1 `sd.raw` and store it in a permanent folder outside Downloads. Never modify Brawl Online's regular Project+ netplay SD card.
+2. In Brawl Online, open the **Games** tab and click **Add game**.
+3. Click **Use my Brawl disc** under **Disc image**, set **SD card image** to your patched `sd.raw`, and set **Mod launcher** to `Project+ Offline Launcher.dol`.
+   - **Important:** Do **not** leave **Mod launcher** blank and do **not** pick `Project+ Netplay Launcher.dol`. Leaving it blank causes Brawl Online to lock onto `/Project+/NETPLAY.GCT`, where P+TMM stays disabled.
+   - Brawl Online already stores `Project+ Offline Launcher.dol` at:
+     - **Windows:** `%APPDATA%\Brawl Online\netplay\User\Launcher\Project+ Offline Launcher.dol`
+     - **macOS:** `~/Library/Application Support/Brawl Online/netplay/User/Launcher/Project+ Offline Launcher.dol`
+     - **Linux:** `~/.config/Brawl Online/netplay/User/Launcher/Project+ Offline Launcher.dol`
+     - *(Or `<Game Files folder>/User/Launcher/Project+ Offline Launcher.dol` if you moved Game Files in Brawl Online Settings.)*
+4. Click **Add**, then launch via right-click -> **Play offline** (or the **Launch** dropdown on **Play**). Do not click **Create room**.
+
+---
+
+## Option 2: On Brawlback (One-Step Game Config)
 
 Do not replace your **Fresh Project+ SD card** under Brawlback **Settings -> Game Files**; importing a separate game config leaves your regular Project+ rollback setup untouched.
 
@@ -23,14 +49,14 @@ Do not replace your **Fresh Project+ SD card** under Brawlback **Settings -> Gam
 
 ### Using your own patched `sd.raw`
 
-1. Follow the Dolphin steps under Option 3 below on a separate copy of your Project+ v3.2.1 `sd.raw` and store it in a permanent folder outside Downloads.
-2. In Brawlback, open **Settings -> Configs** and drag and drop `TrainingMode-Brawlback-config.json` (from Releases or `TrainingMode-<version>-SD-card-files.zip`) onto the window.
+1. Follow the Dolphin steps under Option 4 below on a separate copy of your Project+ v3.2.1 `sd.raw` and store it in a permanent folder outside Downloads.
+2. In Brawlback, open **Settings -> Configs** and drag and drop `TrainingMode-Brawlback-config.json` (included inside `TrainingMode-<version>-SD-card-files.zip`) onto the window.
 3. When Brawlback prompts for the SD card image, pick your patched `sd.raw`.
 4. Launch **P+ Training Mode Mod (P+TMM)** from the **Play -> Offline** tab.
 
 ---
 
-## Option 2: Pre-Packed SD Card Image (Standalone Project+ Dolphin)
+## Option 3: Pre-Packed SD Card Image (Standalone Project+ Dolphin)
 
 1. Download the pre-packed Dolphin SD archive (`TrainingMode-<version>-Dolphin-sd.zip`) from [GitHub Releases](https://github.com/skierrz/pplus-training-mode/releases) or the [P+TMM Discord](https://discord.gg/WHNtJd2KAJ).
 2. Extract `sd.raw` to a separate local folder.
@@ -39,7 +65,7 @@ Do not replace your **Fresh Project+ SD card** under Brawlback **Settings -> Gam
 
 ---
 
-## Option 3: Add `TrainingMode.rel` to an Existing Project+ v3.2.1 Build
+## Option 4: Add `TrainingMode.rel` to an Existing Project+ v3.2.1 Build
 
 Download `TrainingMode.rel` from [GitHub Releases](https://github.com/skierrz/pplus-training-mode/releases).
 
@@ -109,7 +135,7 @@ Delete `TrainingMode.rel` from `Project+/pf/plugins/` (and optionally `/Project+
 
 Ask in the [P+TMM Discord](https://discord.gg/WHNtJd2KAJ) or open a [GitHub Issue](https://github.com/skierrz/pplus-training-mode/issues) with:
 
-- Whether you are on Brawlback, Dolphin, or a Wii, and which Project+ v3.2.1 download you are using.
+- Whether you are on Brawl Online, Brawlback, Dolphin, or a Wii, and which Project+ v3.2.1 download you are using.
 - Fighter, stage, settings, and exact steps to reproduce.
 - On Dolphin, the end of **View -> Show Log** if the game froze or crashed.
 
