@@ -2,7 +2,9 @@
 
 #include <cstdio>
 
+#ifndef TM_MODULE_EXTRA_LAB
 #include "extra/curated_menu.h"
+#endif
 #ifdef TM_MODULE_EXTRA
 #include "extra/menu_descriptions.h"
 #endif
@@ -287,10 +289,12 @@ namespace extra {
                 counts[c] = total;
             }
             u8 singleCat = ui::pages::primedPoolCategory();
+#ifndef TM_MODULE_EXTRA_LAB
             if (singleCat >= cpu::kListCount && curatedMenuActiveMode() == kCurModeShieldPressure)
             {
                 singleCat = cpu::kListShield;
             }
+#endif
             if (singleCat < cpu::kListCount)
             {
                 int n = counts[singleCat];

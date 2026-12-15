@@ -914,7 +914,7 @@ namespace replayVault {
         else
         {
             memset(&ctrl, 0, sizeof(ctrl));
-            ctrl.drillSuccessSound = game::kDrillSfxSuccessCoin;
+            ctrl.drillSuccessSound = game::kDrillSfxSuccessConfirm;
             ctrl.drillMissSound = game::kDrillSfxMissBeep;
             ctrl.hideShortReplays = s_v->hideShortOn ? 1u : 0u;
         }
