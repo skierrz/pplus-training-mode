@@ -16,9 +16,9 @@ Adding P+TMM through Brawl Online's **Games** tab keeps your normal Project+ net
 
 ### Add mod folder (pre-packed archive - recommended)
 
-1. Download `TrainingMode-<version>-Dolphin-sd.zip` from [GitHub Releases](https://github.com/skierrz/pplus-training-mode/releases) and extract it to a permanent folder outside Downloads (it contains `sd.raw` and `Launcher/Project+ Offline Launcher.dol`).
-2. Open Brawl Online, select the **Games** tab in the left sidebar, and click **Add mod folder** in the right sidebar.
-3. Choose the extracted folder and click **Add**. Brawl Online automatically detects `Launcher/Project+ Offline Launcher.dol`, `sd.raw`, and your Brawl disc from Settings.
+1. Download `TrainingMode-<version>-Dolphin-sd.zip` from [GitHub Releases](https://github.com/skierrz/pplus-training-mode/releases) and unzip it anywhere you will not delete it (like Documents or Desktop). It already includes `sd.raw` and `Launcher/Project+ Offline Launcher.dol`.
+2. Open Brawl Online, click **Games** (left side), and click **Add mod folder** (bottom-right).
+3. Pick the folder you just unzipped and click **Add**. Brawl Online automatically detects `Launcher/Project+ Offline Launcher.dol`, `sd.raw`, and your Brawl disc from Settings.
 
 ### Manual setup (`Add game` with your own patched `sd.raw`)
 
@@ -37,9 +37,9 @@ Adding P+TMM through Brawl Online's **Games** tab keeps your normal Project+ net
 
 Custom-added games live on the **Games** tab (they do not appear on the **Play** screen, and left-clicking opens a room panel that only shows **Create room**).
 
-1. Open the **Games** tab in Brawl Online's left sidebar.
-2. Find your P+TMM entry in the **right-hand games sidebar** *(if it is collapsed to icons, click the `<<` button at the top of that sidebar to expand it; click the **star** icon on the entry to pin it to the top)*.
-3. **Right-click** the P+TMM entry in that right-hand sidebar and click **Play offline**. *(Do **not** click **Create room** - P+TMM is offline-only.)*
+1. Click **Games** in Brawl Online's left sidebar.
+2. Find your P+TMM entry in the **right-hand games list** *(if it is collapsed to icons, click the `<<` button at the top of that list to expand it; click the **star** icon on the entry to pin it to the top)*.
+3. **Right-click** the P+TMM entry in that right-hand list and click **Play offline** *(do **not** click **Create room** - P+TMM is offline-only; if Brawl Online shows a Cobalt icon on the entry, ignore it - that is a cosmetic icon quirk from sharing Project+'s offline launcher and still launches P+TMM)*.
 4. To play normal Project+ netplay again, just return to **Play** as usual.
 
 ---
