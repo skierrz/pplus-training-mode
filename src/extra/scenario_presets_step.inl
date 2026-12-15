@@ -450,7 +450,7 @@ namespace extra {
                                         plat.rightX - 3.0f)
                                : clampFloorX(geom, hx + intoPlat * (effAtk == kSlideAtkUnderFair ? 5.0f : 2.0f), 8.0f);
                 bool syncRise = !onPlat && cfg.slideOffStart != kSlideStartTumble;
-                float cy = onPlat ? plat.y : (syncRise ? maxf(floorY + 2.0f, plat.y - 18.0f) : floorY);
+                float cy = onPlat ? plat.y : (syncRise ? maxf(floorY + 1.5f, plat.y - 25.0f) : floorY);
                 setSpawnPair(out, hx, plat.y, intoPlat, cx, cy, -intoPlat);
                 if (syncRise)
                 {
@@ -751,7 +751,7 @@ namespace extra {
         clearCycleTrackers(st);
         if (cfg.preset == kScenarioSlideOff)
         {
-            st.slideCuePhase = (cfg.slideTimingCue != 0u && st.hasPlatform)
+            st.slideCuePhase = cfg.slideTimingCue != 0u
                                    ? static_cast<u8>(kSlideCueReady)
                                    : static_cast<u8>(kSlideCueHidden);
             st.slideCueTimer = 0u;
@@ -2183,7 +2183,7 @@ namespace extra {
         bool newHit = in.hmnHitThisFrame
                       || (in.hmnDamageHitlag && (!st.prevInDamageHitlag || in.hmnHitlag > st.prevHmnHitlag))
                       || (st.slidePhase == kSlideWaitHit && in.hmnHitstun > 0);
-        if (cfg.slideTimingCue == 0u || !st.hasPlatform)
+        if (cfg.slideTimingCue == 0u)
         {
             st.slideCuePhase = kSlideCueHidden;
             st.slideCueTimer = 0u;
@@ -2378,7 +2378,7 @@ namespace extra {
                     st.slideSawSlideState = false;
                     st.slidePrevHitstun = 0u;
                     st.slidePunishTick = 0u;
-                    st.slideCuePhase = (cfg.slideTimingCue != 0u && st.hasPlatform)
+                    st.slideCuePhase = cfg.slideTimingCue != 0u
                                            ? static_cast<u8>(kSlideCueReady)
                                            : static_cast<u8>(kSlideCueHidden);
                     st.slideCueTimer = 0u;
@@ -2386,6 +2386,18 @@ namespace extra {
                     st.autoResetRepDone++;
                     graceLim = 0;
                 }
+            }
+        }
+        if (st.slidePhase == kSlidePunishWin || st.slidePhase == kSlideResolved)
+        {
+            if (st.slideCuePhase == kSlideCueNow && st.slideCueTimer > 4u)
+            {
+                st.slideCueTimer = 4u;
+            }
+            else if (st.slideCuePhase == kSlideCueReady)
+            {
+                st.slideCuePhase = kSlideCueHidden;
+                st.slideCueTimer = 0u;
             }
         }
     }

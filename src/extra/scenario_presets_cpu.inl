@@ -1016,9 +1016,30 @@ namespace extra {
             }
             if (in.shieldDropAttack == kSdResOnPlatDair)
             {
-                if (stepShDairFastfall(in, st, out, dx, absDx, toward, 11.0f, 0.70f, 0.0f))
+                if (st.phase == 1)
                 {
-                    cpuResetPhase(st, 24, true);
+                    if (!cpuGndAct) return;
+                    if (cpuApproachOrFace(in, absDx, toward, 8.5f, 0.70f, true, out)) return;
+                    cpuEmit(out, cpu::button::kJump, toward * 0.45f, 0.0f);
+                    st.flags = 0;
+                    cpuSetPhase(st, 2);
+                }
+                else if (st.phase == 2)
+                {
+                    st.timer++;
+                    if (in.cpuAir)
+                    {
+                        cpuCStick(out, 0.0f, -1.0f);
+                        cpuSetPhase(st, 3);
+                    }
+                    else if (st.timer >= 10) cpuSetPhase(st, 1);
+                    else out.stickX = toward * 0.45f;
+                }
+                else
+                {
+                    // Avoid stickY=-1 fastfall on platforms so CPU lands on shield instead of dropping through.
+                    if (in.cpuAir) out.stickX = stickDivClamp(dx, 8.0f, 0.85f);
+                    else if (cpuGndAct) cpuResetPhase(st, 24, true);
                 }
                 return;
             }
@@ -1105,9 +1126,9 @@ namespace extra {
                 {
                     if (in.cpuAir && !in.hmnAir && in.hmnHitstun == 0)
                     {
-                        // Synced rep start: CPU spawned mid-jump below platform, swing right as it reaches hitband.
+                        // Synced rep start: CPU spawned mid-jump below platform; swing after ~6f rise for ~11-14f hit.
                         st.flags = 0;
-                        cpuSetPhase(st, 4, 1);
+                        cpuSetPhase(st, 5, 1);
                         out.stickX = stickDivClamp(dx, 10.0f, 0.75f);
                         return;
                     }
@@ -1120,26 +1141,33 @@ namespace extra {
                         cpuSetPhase(st, (in.hmnY - in.cpuY) < 24.5f ? 4 : 1, 1);
                     }
                 }
-                else if (st.phase == 1 || st.phase == 4)
+                else if (st.phase == 1 || st.phase == 4 || st.phase == 5)
                 {
                     bool lowPlat = (st.phase == 4);
+                    bool syncAir = (st.phase == 5);
                     st.timer++;
                     float airX = stickDivClamp(dx, 10.0f, 0.85f);
                     if (!in.cpuAir)
                     {
-                        if (!lowPlat) cpuEmit(out, cpu::button::kJump, hopX, 0.0f);
+                        if (!lowPlat && !syncAir) cpuEmit(out, cpu::button::kJump, hopX, 0.0f);
                         else out.stickX = hopX;
                         if (st.timer >= 12) cpuResetPhase(st, 0, false);
                     }
-                    else if (!lowPlat && st.timer < 5) cpuEmit(out, cpu::button::kJump, airX, 0.0f);
-                    else if (lowPlat
-                                 ? ((st.timer >= 3 && in.cpuY >= in.hmnY - (in.slideOffAttack == kSlideAtkUnderUair ? 12.0f : 10.0f))
-                                    || st.timer >= 6)
-                                 : (in.cpuY >= in.hmnY
-                                                   - (in.slideOffAttack == kSlideAtkUnderUair
-                                                          ? (in.cpuVy > 2.2f ? 24.0f : 13.0f)
-                                                          : 9.0f)
-                                    || (st.timer >= 16 && in.cpuVy <= 0.4f)))
+                    else if (!lowPlat && !syncAir && st.timer < 5) cpuEmit(out, cpu::button::kJump, airX, 0.0f);
+                    else if (syncAir
+                                 ? ((st.timer >= 6
+                                     && in.cpuY >= in.hmnY - (in.slideOffAttack == kSlideAtkUnderUair ? 11.0f : 9.0f))
+                                    || st.timer >= 9)
+                                 : (lowPlat
+                                        ? ((st.timer >= 3
+                                            && in.cpuY >= in.hmnY
+                                                              - (in.slideOffAttack == kSlideAtkUnderUair ? 12.0f : 10.0f))
+                                           || st.timer >= 6)
+                                        : (in.cpuY >= in.hmnY
+                                                          - (in.slideOffAttack == kSlideAtkUnderUair
+                                                                 ? (in.cpuVy > 2.2f ? 24.0f : 13.0f)
+                                                                 : 9.0f)
+                                           || (st.timer >= 16 && in.cpuVy <= 0.4f))))
                     {
                         emitAirAtk(out, in.slideOffAttack == kSlideAtkUnderFair ? 1
                                             : (in.slideOffAttack == kSlideAtkUnderNair ? 0 : 2),

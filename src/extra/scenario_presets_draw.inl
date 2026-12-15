@@ -130,9 +130,9 @@ namespace extra {
         if (st.slideCuePhase == kSlideCueReady)
         {
             const float alpha = frozen ? 1.0f : 0.94f;
-            drawOutlinedCapCenter(320.0f, 56.0f, "Ready...", 0xF2F2F2FFu, 11.0f, maxW, alpha);
+            drawOutlinedCapCenter(320.0f, 78.0f, "Ready...", 0xF2F2F2FFu, 11.5f, maxW, alpha);
             const char* dirCue = st.slideOutDir >= 0.0f ? "Hold C-Down + DI ->" : "Hold C-Down + <- DI";
-            drawOutlinedCapCenter(320.0f, 74.0f, dirCue, 0xDCDCDCFFu, 8.5f, maxW, alpha * 0.92f);
+            drawOutlinedCapCenter(320.0f, 97.0f, dirCue, 0xDCDCDCFFu, 9.0f, maxW, alpha * 0.94f);
         }
         else if (st.slideCuePhase == kSlideCueNow)
         {
@@ -143,7 +143,7 @@ namespace extra {
             }
             const u8 cbMode = ui::activeColorblindMode();
             const gfx::Rgba nowCol = ui::gradeColor(ui::kGradeGood, cbMode);
-            drawOutlinedCapCenter(320.0f, 56.0f, "NOW!", nowCol, 15.0f, maxW, alpha);
+            drawOutlinedCapCenter(320.0f, 80.0f, "NOW!", nowCol, 16.0f, maxW, alpha);
         }
     }
 

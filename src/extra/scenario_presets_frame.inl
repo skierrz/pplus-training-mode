@@ -2036,8 +2036,9 @@ namespace extra {
         float cpuDownY = game::isRam(cm->m_groundModule) ? cm->m_groundModule->getDownPos(0).m_y : cpuFs.y;
         bool wantNoPassSlide = s_state.activePreset == kScenarioSlideOff && s_state.hasPlatform
                                && s_state.resolvedSlideOffAtk != kSlideAtkOnPlatFtilt && in.cpuAir
-                               && (cpuFs.status == game::kStatusAttackAir || in.cpuVy < -0.1f)
-                               && cpuDownY > s_state.slideTargetPlatY - 2.0f;
+                               && (s_state.sinceResetFrames <= 2u
+                                   || ((cpuFs.status == game::kStatusAttackAir || in.cpuVy < -0.1f)
+                                       && cpuDownY > s_state.slideTargetPlatY - 2.0f));
         bool wantNoPassSd = s_state.activePreset == kScenarioShieldDrop && s_state.hasPlatform
                             && !s_state.sdOnPlat && s_state.resolvedShieldDropAtk != kSdResOff && in.cpuAir
                             && (cpuFs.status == game::kStatusAttackAir || in.cpuVy < -0.1f)
@@ -2119,14 +2120,23 @@ namespace extra {
             }
             else if (sp.cpuFalling)
             {
-                int cpuTargetSt = sp.cpuTumbleDrop ? static_cast<int>(game::kStatusDamageFall)
-                                                   : (sp.cpuSlideRise ? static_cast<int>(game::kStatusJump) : -1);
+                int cpuTargetSt = sp.cpuTumbleDrop ? static_cast<int>(game::kStatusDamageFall) : -1;
                 warpAirClean(cpuRef, sp.cpuX, sp.cpuY, cpuDmg, sp.cpuLr, act.refreshCpuAir, false, cpuTargetSt);
                 if (sp.cpuSlideRise)
                 {
-                    // Re-enter Jump after warpSingle's clearSpeedAll() so Brawl applies
-                    // the fighter's native full-hop upward velocity immediately.
+                    // Apply native Jump velocity first, then re-anchor the ECB and disable
+                    // pass-through platform landing after changeStatusForce so warping
+                    // downward from above a platform cannot snag the platform lip.
                     forceStatus(cpuRef.fighter, game::kStatusJump);
+                    if (game::isRam(cm->m_groundModule) && game::isRam(cm->m_postureModule))
+                    {
+                        Vec3f jp3 = cm->m_postureModule->getPos();
+                        Vec2f jp2(jp3.m_x, jp3.m_y);
+                        cm->m_groundModule->initRhombus(0);
+                        cm->m_groundModule->relocate(&jp2, 0);
+                        cm->m_groundModule->setShapeSafePos(&jp2, 0);
+                    }
+                    setSlideNoPass(net, cm, true);
                 }
                 if (sp.cpuTumbleDrop)
                 {
