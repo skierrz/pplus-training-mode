@@ -311,9 +311,9 @@ TEST(stage_options, settings_storage_round_trip_and_sanitization)
     CHECK_EQ(4, static_cast<int>(main::settings().stageOptions.platformMode));
     main::setStagePlatformRowPreset(extra::kPresetNone);
 
-    // Stage transition / match attach resets stage-specific fields (hazards, platformMode,
+    // Stage transition / match attach resets stage-specific platform choices (platformMode,
     // fodLeft, fodRight) so Smashville Right (4) never bleeds into Dream Land (3) or Generic Freeze (1),
-    // while preserving non-stage guides and lab item choices.
+    // while preserving cross-stage choices (hazards, guides, and lab item choices).
     main::StageOptionsSettings& so2 = main::settings().stageOptions;
     so2.hazards = main::kStageHazardOff;
     so2.platformMode = 4u;
@@ -324,7 +324,7 @@ TEST(stage_options, settings_storage_round_trip_and_sanitization)
     so2.labItemChoice = 5u;
     so2.labItemFuse = 1u;
     extra::stageOptionsResetPerStage(so2);
-    CHECK_EQ(static_cast<int>(main::kStageHazardDefault), static_cast<int>(so2.hazards));
+    CHECK_EQ(static_cast<int>(main::kStageHazardOff), static_cast<int>(so2.hazards));
     CHECK_EQ(0, static_cast<int>(so2.platformMode));
     CHECK_EQ(static_cast<int>(main::kFodDefault), static_cast<int>(so2.fodLeft));
     CHECK_EQ(static_cast<int>(main::kFodDefault), static_cast<int>(so2.fodRight));

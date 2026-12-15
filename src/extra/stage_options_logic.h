@@ -403,14 +403,13 @@ namespace extra {
         return d;
     }
 
-    // Resets stage-specific layout/hazard choices on match attach or stage
+    // Resets stage-specific platform layout choices on match attach or stage
     // transition so one stage's platformMode (e.g. Smashville Right = 4) never
     // bleeds onto another stage (e.g. Dream Land Blow Right = 3 or Generic Freeze = 1).
-    // Preserves non-stage guides and lab item choices (wolfFlashGuide, ledgeGrabBox,
+    // Preserves cross-stage choices (hazards, wolfFlashGuide, ledgeGrabBox,
     // labItemChoice, labItemFuse).
     inline void stageOptionsResetPerStage(main::StageOptionsSettings& so)
     {
-        so.hazards = main::kStageHazardDefault;
         so.platformMode = 0u;
         so.fodLeft = main::kFodDefault;
         so.fodRight = main::kFodDefault;

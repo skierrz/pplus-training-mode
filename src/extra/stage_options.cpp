@@ -910,7 +910,6 @@ namespace extra {
             restoreGlobalHazardOff(*s_live);
             freeNetPtr(s_live);
         }
-        stageOptionsResetPerStage(main::settings().stageOptions);
         main::setStagePlatformRowPreset(kPresetNone);
     }
 
