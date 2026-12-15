@@ -16,6 +16,9 @@
 #ifndef TM_VERSION_MARK
 #define TM_VERSION_MARK "P+TM v1.0.1-dev"
 #endif
+#ifndef TM_NIGHTLY
+#define TM_NIGHTLY 0
+#endif
 
 // C++03 compile-time assertion (MWCC 4.2 has no static_assert): an array of
 // negative size fails to compile.

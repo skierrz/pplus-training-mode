@@ -214,6 +214,7 @@ def check_builds(make_cmd, env, args, expected_mark):
             f"-j{args.jobs}",
             "SLOT2=all",
             f"VERSION_MARK={args.version_mark}",
+            f"NIGHTLY={'1' if args.nightly else '0'}",
         ] + extra_vars + ["all"]
         rc, out = run_cmd(cmd, env)
         warnings = find_warnings(out)
@@ -247,6 +248,14 @@ def check_builds(make_cmd, env, args, expected_mark):
         if not os.path.exists(rel_abs):
             errors.append(f"missing {rel_relpath}")
         else:
+            hdr_abs = os.path.join(REPO_ROOT, build_rel, "version_mark.h")
+            want_nightly_line = f"#define TM_NIGHTLY {1 if args.nightly else 0}"
+            if not os.path.isfile(hdr_abs):
+                errors.append(f"missing {build_rel}/version_mark.h")
+            else:
+                with open(hdr_abs, "r", encoding="utf-8") as hf:
+                    if want_nightly_line not in hf.read():
+                        errors.append(f"{build_rel}/version_mark.h missing {want_nightly_line!r}")
             with open(rel_abs, "rb") as f:
                 raw_rel = f.read()
             if mark_bytes not in raw_rel:
@@ -283,11 +292,23 @@ def check_builds(make_cmd, env, args, expected_mark):
     return all_ok, results, size_rows, rel_info, ""
 
 
-def check_host_tests(make_cmd, env, host_dump):
-    cmd = [make_cmd, "--no-print-directory", "check-host", "HOST_ARGS=--require-compiler"]
+def check_host_tests(make_cmd, env, host_dump, nightly=False, only_cpp=False):
+    host_args = ["--require-compiler"]
+    if only_cpp:
+        host_args.append("--only-cpp")
+    host_args.append("--nightly" if nightly else "--no-nightly")
+    sub_env = dict(env)
+    sub_env["NIGHTLY"] = "1" if nightly else "0"
+    cmd = [
+        make_cmd,
+        "--no-print-directory",
+        "check-host",
+        f"NIGHTLY={'1' if nightly else '0'}",
+        "HOST_ARGS=" + " ".join(host_args),
+    ]
     if host_dump:
         cmd.append(f"HOST_DUMP={host_dump}")
-    rc, out = run_cmd(cmd, env)
+    rc, out = run_cmd(cmd, sub_env)
     summary_line = ""
     for line in reversed(out.splitlines()):
         s = line.strip()
@@ -304,7 +325,8 @@ def check_host_tests(make_cmd, env, host_dump):
     if not ok:
         tail = [ln.strip() for ln in out.splitlines() if ln.strip() and not ln.strip().startswith("make[")][-4:]
         summary_line = " | ".join(tail)[:160]
-    return ok, ("host tests", "PASS" if ok else "FAIL", summary_line or f"exit {rc}")
+    label = f"host tests (NIGHTLY={'1' if nightly else '0'})"
+    return ok, (label, "PASS" if ok else "FAIL", summary_line or f"exit {rc}")
 
 
 def check_generators(env):
@@ -512,6 +534,11 @@ def main():
         default=os.environ.get("VERSION_MARK", ""),
         help="Override TM_VERSION_MARK across all 3 build configs and host tests.",
     )
+    ap.add_argument(
+        "--nightly",
+        action="store_true",
+        help="Build all 3 configs with NIGHTLY=1 (re-exposing experimental nightly features).",
+    )
     ap.add_argument("--skip-host", action="store_true", help="Skip make check-host.")
     args = ap.parse_args()
 
@@ -524,6 +551,7 @@ def main():
 
     env = build_env()
     env["VERSION_MARK"] = args.version_mark
+    env["NIGHTLY"] = "1" if args.nightly else "0"
     make_cmd = resolve_make(args.make_cmd, env)
 
     summary_rows = []
@@ -552,9 +580,12 @@ def main():
         summary_rows.append((f"guardrails ({cfg_label})", "PASS" if g_ok else "FAIL", detail))
 
     if not args.skip_host:
-        host_ok, host_row = check_host_tests(make_cmd, env, args.host_dump)
-        overall_ok = overall_ok and host_ok
-        summary_rows.append(host_row)
+        host0_ok, host0_row = check_host_tests(make_cmd, env, args.host_dump, nightly=False, only_cpp=False)
+        overall_ok = overall_ok and host0_ok
+        summary_rows.append(host0_row)
+        host1_ok, host1_row = check_host_tests(make_cmd, env, args.host_dump, nightly=True, only_cpp=True)
+        overall_ok = overall_ok and host1_ok
+        summary_rows.append(host1_row)
 
     gen_ok, gen_rows = check_generators(env)
     overall_ok = overall_ok and gen_ok
@@ -568,6 +599,7 @@ def main():
         print_table("Module Footprints", ["Config", "Module", "Loaded", "Budget", "Headroom"], fmt_sizes)
 
     print(f"\nVersion Mark: {expected_mark}")
+    print(f"Build Channel: {'Nightly (NIGHTLY=1)' if args.nightly else 'Stable (NIGHTLY=0)'}")
     if rel_info:
         rel_path, rel_size, rel_sha = rel_info
         print(f"\nArtifact: {rel_path}")

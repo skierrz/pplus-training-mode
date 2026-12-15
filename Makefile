@@ -275,9 +275,14 @@ EXTRA_EXPORTS := $(BUILD)/extra/exports.lst
 NEGATIVE := $(BUILD)/negative
 
 # Optional build-time override for TM_VERSION_MARK (written to $(BUILD)/version_mark.h
-# so spaces never pass through shell or MWCC CLI quoting).
+# so spaces never pass through shell or MWCC CLI quoting) and NIGHTLY=1 experimental flag.
 VERSION_MARK ?=
 export VERSION_MARK
+NIGHTLY ?= 0
+ifneq ($(filter-out 0 1,$(NIGHTLY)),)
+$(error NIGHTLY must be 0 or 1 (got $(NIGHTLY)))
+endif
+export NIGHTLY
 VERSION_MARK_HDR := $(BUILD)/version_mark.h
 
 # Paths before -I- are searched for "quoted" includes only; the rest for both.
@@ -302,6 +307,9 @@ CXXFLAGS += -DTM_PERF=1
 endif
 ifeq ($(TELEMETRY),0)
 CXXFLAGS += -DTM_TEST_TELEMETRY=0
+endif
+ifeq ($(NIGHTLY),1)
+CXXFLAGS += -DTM_NIGHTLY=1
 endif
 # -r1: partial link (elf2rel resolves game symbols); -m: module entry point.
 LDFLAGS  := -lcf $(LCF) -r1 -fp hard -m _prolog -g -strip_partial -code_merging all,aggressive
@@ -358,7 +366,7 @@ all: $(GEN_FILES) $(VERSION_MARK_HDR) $(BUILT_REL)
 __version_mark_force:
 
 $(VERSION_MARK_HDR): __version_mark_force
-	$(Q)MSYS2_ARG_CONV_EXCL='*' $(PYTHON) scripts/write_version_mark.py --out $@
+	$(Q)MSYS2_ARG_CONV_EXCL='*' $(PYTHON) scripts/write_version_mark.py --out $@ $(if $(filter 1,$(NIGHTLY)),--nightly,--no-nightly)
 
 gen: $(GEN_FILES)
 

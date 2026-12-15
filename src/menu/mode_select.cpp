@@ -226,12 +226,15 @@ namespace modeSelect {
     };
 #undef TM_LROW
 
-    // 3 clean Boot Menu tabs: All Modes (23) | Scenarios (10) | Tech & Arcade (8).
+    // 3 Boot Menu tabs: All Modes (23 stable / 24 nightly) | Scenarios (10) | Tech & Arcade (8 stable / 9 nightly).
     static const u8 kAllModesIndices[] = {
         kIdxLab,         kIdxReplays,        kIdxComboLab,    kIdxTechchase,     kIdxEdgeguard,
         kIdxShieldPressure, kIdxLCancel,     kIdxWavedash,    kIdxLedgedash,     kIdxPowershield,
         kIdxBreakTargets, kIdxShieldDrop,  kIdxLedgetech,   kIdxSlideOff,      kIdxGrabDefense,
         kIdxMultiHitSdi, kIdxCrouchCancel,       kIdxFloatDjc,  kIdxFootstool,  kIdxItemTraining,
+#if defined(TM_NIGHTLY) && TM_NIGHTLY
+        kIdxCharTraining,
+#endif
         kIdxQuickSetup,  kIdxSavedSetups,    kIdxCredits
     };
     static const u8 kScenariosIndices[] = {
@@ -240,7 +243,11 @@ namespace modeSelect {
     };
     static const u8 kTechArcadeIndices[] = {
         kIdxLCancel, kIdxWavedash, kIdxLedgedash, kIdxPowershield, kIdxFloatDjc, kIdxFootstool,
-        kIdxItemTraining, kIdxBreakTargets
+        kIdxItemTraining,
+#if defined(TM_NIGHTLY) && TM_NIGHTLY
+        kIdxCharTraining,
+#endif
+        kIdxBreakTargets
     };
 
 #ifdef __MWERKS__
