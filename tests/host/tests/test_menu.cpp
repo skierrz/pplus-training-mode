@@ -5243,6 +5243,15 @@ TEST(lab_menu, signed_min_fast_step_and_confirm_and_highlights)
     CHECK(cpuPg.options[15].enabled());
     CHECK_EQ(0, ui::optionValue(menu, cpuPg.options[15]));
     CHECK(ui::menu_detail::optionHighlighted(menu, ui::pages::P_CPU, cpuPg.options[15]));
+    // Even when disabled under CPU AI == Vanilla, Recovery still syncs scratch so disabled render is never stale.
+    main::settings().cpu.options.control = cpu::kControlTraining;
+    main::settings().cpu.options.recovery = cpu::kRecoveryGame;
+    CHECK(!cpuPg.options[15].enabled());
+    CHECK_EQ(1, ui::optionValue(menu, cpuPg.options[15]));
+    CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_CPU, cpuPg.options[15]));
+    main::settings().cpu.options.control = cpu::kControlLab;
+    main::settings().cpu.options.recovery = cpu::kRecoveryPPlusAi;
+    CHECK(cpuPg.options[15].enabled());
     main::settings().controls.drillSuccessSound = 0;
     main::settings().controls.drillMissSound = 0;
     main::settings().controls.replayTakeover = 0;

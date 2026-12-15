@@ -132,7 +132,7 @@ namespace modeSelect {
                 "Practice follow-ups with random",
                 "DI (Directional Influence), techs,",
                 "and P+ AI recovery auto-resets.",
-                "Savestates On", "Auto-Reset", "D-Pad L/R: Load / Save State"),
+                "Savestates On", "Auto-Reset", "D-Pad Left / Right: Load & Save"),
         TM_LROW(Techchase, "Techchase", kRowScenario, extra::kScenarioTechchase,
                 "React to random tech rolls and",
                 "getup options after knockdowns.",

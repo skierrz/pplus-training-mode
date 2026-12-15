@@ -359,12 +359,8 @@ namespace pages {
 
     static bool cpuRecoveryScratchGate()
     {
-        if (!cpuLabControl())
-        {
-            return false;
-        }
         menuScratch()[kCpuRecoveryScratchOffset] = cpuRecoveryMap(main::settings().cpu.options.recovery);
-        return true;
+        return cpuLabControl();
     }
 
     static void cpuRecoveryScratchChanged()

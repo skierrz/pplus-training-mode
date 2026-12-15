@@ -3040,6 +3040,24 @@ TEST(recording_file, browser_readable_sort_custom_name_costumes_replay_tag_and_d
     }
     in.pressed = 0x0100; // GCC A (1st tap) -> askDelete
     menu::setupBrowser::step(0, in, starting);
+    // Directional cancel during confirm MUST NOT fall through to page/back/confirm on the same frame:
+    // press D-Pad Right + L (pagePrev) simultaneously while armed -> disarms confirm & moves target to 1,
+    // staying open and never jumping pages or deleting.
+    in.held = 0x0002; // D-Pad Right (target 0 -> 1, clears confirm)
+    in.pressed = 0x0040; // GCC L (pagePrev) on the same frame
+    menu::setupBrowser::step(0, in, starting);
+    CHECK(menu::setupBrowser::isOpen());
+    CHECK(!starting);
+    in.held = 0;
+    in.pressed = 0;
+    menu::setupBrowser::step(0, in, starting);
+    // Step target back Left (1 -> 0), then 2-tap A to confirm delete of target 0 cleanly.
+    in.held = 0x0001; // D-Pad Left (target 1 -> 0)
+    menu::setupBrowser::step(0, in, starting);
+    in.held = 0;
+    menu::setupBrowser::step(0, in, starting);
+    in.pressed = 0x0100; // GCC A (1st tap) -> askDelete
+    menu::setupBrowser::step(0, in, starting);
     in.pressed = 0x0100; // GCC A (2nd tap) -> doDelete
     menu::setupBrowser::step(0, in, starting);
     for (int i = 0; i < 8; i++)

@@ -650,7 +650,8 @@ namespace setupBrowser {
             }
             s_waitRelease = false;
         }
-        if (s_confirm)
+        const bool wasConfirm = s_confirm;
+        if (wasConfirm)
         {
             if (in.pressed & map.confirm)
             {
@@ -685,7 +686,7 @@ namespace setupBrowser {
         {
             stepDeleteTarget(1);
         }
-        if (s_confirm)
+        if (wasConfirm)
         {
             return;
         }
