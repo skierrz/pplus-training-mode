@@ -65,27 +65,36 @@ class FatWriter(sd_extract.Fat):
 
     def _alloc(self, count):
         """`count` free clusters (zeroed on disk), chained; returns the first."""
+        if count <= 0:
+            return 0
         got = []
-        c = max(self.hint, 2)
         limit = self.nclusters
+        usable = limit - 2
+        if usable <= 0:
+            raise IOError("the image is full")
+        c = self.hint if 2 <= self.hint < limit else 2
         scanned = 0
         while len(got) < count:
+            if scanned >= usable:
+                raise IOError("the image is full")
             if c >= limit:
                 c = 2
-            if self._next(c) == 0 and c not in got:
+            if self._next(c) == 0:
                 got.append(c)
             c += 1
             scanned += 1
-            if scanned > limit:
-                raise IOError("the image is full")
         for i, cl in enumerate(got):
             self._set(cl, got[i + 1] if i + 1 < len(got) else EOC)
             self._write(self._cluster_off(cl), bytes(self.csize))
-        self.hint = got[-1] + 1
+        self.hint = got[-1] + 1 if got[-1] + 1 < limit else 2
         return got[0]
 
     def _free_chain(self, c):
+        seen = set()
         for cl in list(self._chain(c)):
+            if cl in seen:
+                break
+            seen.add(cl)
             self._set(cl, 0)
 
     def _write_chain(self, first, data):
@@ -114,14 +123,26 @@ class FatWriter(sd_extract.Fat):
         if 0 < self.fsinfo < 0xFFFF:
             free = sum(1 for c in range(2, self.nclusters) if self._next(c) == 0)
             sec = bytearray(self._read(self.fsinfo * self.bps, 512))
-            if sec[0:4] == b"RRaA":
-                struct.pack_into("<II", sec, 488, free, self.hint)
+            if sec[0:4] == b"RRaA" and sec[484:488] == b"rrAa":
+                hint = self.hint if 2 <= self.hint < self.nclusters else 2
+                struct.pack_into("<II", sec, 488, free, hint)
                 self._write(self.fsinfo * self.bps, bytes(sec))
         self.f.flush()
 
     def close(self):
-        self.flush()
-        self.f.close()
+        if self.f and not self.f.closed:
+            self.flush()
+            self.f.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        if exc_type is None:
+            self.close()
+        elif self.f and not self.f.closed:
+            self.f.close()
+        return False
 
     # ---- directory entries ----
 
@@ -138,6 +159,9 @@ class FatWriter(sd_extract.Fat):
             if e[11] == ATTR_LFN:
                 pending.append(off)
                 lfn.insert(0, e[1:11] + e[14:26] + e[28:32])
+                continue
+            if e[11] & 0x08:
+                pending, lfn = [], []
                 continue
             if lfn:
                 n = b"".join(lfn).decode("utf-16-le", "replace").split("\x00")[0]
@@ -174,26 +198,59 @@ class FatWriter(sd_extract.Fat):
         raise IOError("no free short name")
 
     def _free_run(self, clus, count):
-        """Offsets of `count` consecutive free slots, growing the directory if needed."""
-        while True:
-            run = []
-            for off, e in self._dir_entries(clus):
-                if e[0] in (0, 0xE5):
-                    if run and off != run[-1] + 32:
-                        run = []
-                    run.append(off)
-                    if len(run) == count:
-                        return run
-                else:
-                    run = []
-            last = self._dir_clusters(clus)[-1]
-            new = self._alloc(1)
-            self._set(last, new)
+        """Offsets of `count` consecutive logical directory slots, growing the directory if needed.
+
+        Never skips past a 0x00 end-of-directory marker (which would hide new entries
+        from readers that stop scanning at 0x00), and preserves a trailing 0x00 slot
+        whenever writing past the previous end-of-directory inside an existing cluster.
+        """
+        entries = self._dir_entries(clus)
+        slots_per_cluster = self.csize // 32
+        run = []
+        for idx, (off, e) in enumerate(entries):
+            if e[0] == 0xE5:
+                run.append(off)
+                if len(run) == count:
+                    return run
+            elif e[0] == 0:
+                tail = [o for o, _ in entries[idx:]]
+                if len(run) + len(tail) >= count:
+                    chosen = run + tail[:count - len(run)]
+                    after_idx = idx + (count - len(run))
+                    if after_idx < len(entries):
+                        self._write(entries[after_idx][0], b"\x00" * 32)
+                    return chosen
+                rem = count - len(run) - len(tail)
+                need_clusters = (rem + slots_per_cluster - 1) // slots_per_cluster
+                last = self._dir_clusters(clus)[-1]
+                new_first = self._alloc(need_clusters)
+                self._set(last, new_first)
+                extra = []
+                for cl in self._chain(new_first):
+                    base = self._cluster_off(cl)
+                    for i in range(0, self.csize, 32):
+                        extra.append(base + i)
+                return run + tail + extra[:rem]
+            else:
+                run = []
+        rem = count - len(run)
+        need_clusters = (rem + slots_per_cluster - 1) // slots_per_cluster
+        last = self._dir_clusters(clus)[-1]
+        new_first = self._alloc(need_clusters)
+        self._set(last, new_first)
+        extra = []
+        for cl in self._chain(new_first):
+            base = self._cluster_off(cl)
+            for i in range(0, self.csize, 32):
+                extra.append(base + i)
+        return run + extra[:rem]
 
     def _add_entry(self, clus, name, attr, first, size):
         short = self._make_short(clus, name)
         units = name.encode("utf-16-le")
-        chars = [units[i:i + 2] for i in range(0, len(units), 2)] + [b"\x00\x00"]
+        chars = [units[i:i + 2] for i in range(0, len(units), 2)]
+        if len(chars) % 13:
+            chars.append(b"\x00\x00")
         while len(chars) % 13:
             chars.append(b"\xff\xff")
         parts = [chars[i:i + 13] for i in range(0, len(chars), 13)]
@@ -225,7 +282,9 @@ class FatWriter(sd_extract.Fat):
         clus = 0
         for part in [p for p in path.replace("\\", "/").split("/") if p]:
             for name, d, c, _ in self.listdir(clus):
-                if name.lower() == part.lower() and d:
+                if name.lower() == part.lower():
+                    if not d:
+                        raise NotADirectoryError(path)
                     clus = c
                     break
             else:
@@ -256,14 +315,29 @@ class FatWriter(sd_extract.Fat):
         folder, _, name = path.replace("\\", "/").rpartition("/")
         clus = self._dir_of(folder, True)
         slots, entry = self._locate(clus, name)
-        first = self._alloc((len(data) + self.csize - 1) // self.csize) if data else 0
+        if slots and (entry[11] & ATTR_DIR):
+            raise IsADirectoryError(path)
+        need = (len(data) + self.csize - 1) // self.csize if data else 0
+        old = 0
+        if slots:
+            old = (struct.unpack_from("<H", entry, 20)[0] << 16) | struct.unpack_from("<H", entry, 26)[0]
+        if need > 0:
+            free_now = sum(1 for c in range(2, self.nclusters) if self._next(c) == 0)
+            old_len = len(list(self._chain(old))) if old else 0
+            if free_now < need:
+                if free_now + old_len < need:
+                    raise IOError("the image is full")
+                if old:
+                    self._free_chain(old)
+                    old = 0
+        first = self._alloc(need) if need else 0
         if data:
             self._write_chain(first, data)
         if slots:
-            old = (struct.unpack_from("<H", entry, 20)[0] << 16) | struct.unpack_from("<H", entry, 26)[0]
             if old:
                 self._free_chain(old)
             e = bytearray(entry)
+            e[11] = (e[11] & ~0x01) | ATTR_ARCHIVE
             struct.pack_into("<H", e, 20, first >> 16)
             struct.pack_into("<H", e, 26, first & 0xFFFF)
             struct.pack_into("<I", e, 28, len(data))
