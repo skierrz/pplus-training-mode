@@ -84,8 +84,10 @@ namespace extra {
     }
 
     static const u32 kHitPropOffColors[kHitPropCount] = {
-        kHitboxColorNormal, kHitboxColorSweetspot, kHitboxColorSourspot, kHitboxColorMeteor,
-        kHitboxColorTranscendent, kHitboxColorUnblockable, kHitboxColorGrab
+        static_cast<u32>(kHitboxColorNormal), static_cast<u32>(kHitboxColorSweetspot),
+        static_cast<u32>(kHitboxColorSourspot), static_cast<u32>(kHitboxColorMeteor),
+        static_cast<u32>(kHitboxColorTranscendent), static_cast<u32>(kHitboxColorUnblockable),
+        static_cast<u32>(kHitboxColorGrab)
     };
     // High bit 0x10 selects ui::gradeColor(low nibble); otherwise ui::stateColor(low nibble).
     static const u8 kHitPropCbMap[kHitPropCount] = {
