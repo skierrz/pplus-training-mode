@@ -106,7 +106,7 @@ namespace main {
         u8 menuStyle;      // MenuStyle (0: Sidebar, 1: Top Tabs)
         u8 skipReadyGo;       // 0: Off (default); 1: Skip 62f "READY... GO!" lockout in Training
         u8 replayTakeover;    // 0: Off; 1: Replay Takeover in local sqReplay (default On)
-        u8 drillSuccessSound; // game::DrillSuccessCue (0 Off, 1 Coin [def], 2 Chime, 3 Confirm, 4 Impact)
+        u8 drillSuccessSound; // game::DrillSuccessCue (0 Off, 1 Confirm [def], 2 Chime, 3 Clang, 4 Snap)
         u8 drillMissSound;    // game::DrillMissCue (0 Off, 1 Beep [def], 2 Tick, 3 Buzz)
         u8 hideShortReplays;  // 0: Off; 1: Hide <30s SD replays in SD Replays browser (default On)
         u8 snapbackFilter;    // 0: Off (default); 1: OEM GameCube stick snapback compensation

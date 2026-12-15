@@ -89,7 +89,7 @@ namespace extra {
             kSfxCountdownPip = 0x000A,    // snd_se_common_Countdown
             kSfxCapsuleBreak = 0x1F7A,    // snd_se_item_Capsule_break
             kSfxPunchHitL = 0x003D,       // snd_se_common_punch_hit_l
-            kSfxJustImpact = 0x000D,      // snd_se_common_JustImpact
+            kSfxJustImpact = 0x00D9,      // snd_se_common_JustShield
             kSfxGuardBreak = 0x0062,      // snd_se_common_GuardBreak
             kSfxNarrationNewRec = 0x1FD2, // snd_se_narration_newrecord
             kSfxNarrationTimeup = 0x1FDC, // snd_se_narration_timeup

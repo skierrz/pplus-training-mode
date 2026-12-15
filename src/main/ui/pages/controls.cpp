@@ -154,7 +154,7 @@ namespace pages {
         TM_L("P+ Teal") TM_L("Brawl Navy") TM_L("Subspace Violet") TM_L("Crimson Steel") TM_L("SD Custom")
     TM_LABELS_END
     TM_LABELS_BEGIN(kDrillSuccessSfx)
-        TM_L("Off") TM_L("Coin") TM_L("Chime") TM_L("Confirm") TM_L("Impact")
+        TM_L("Off") TM_L("Confirm") TM_L("Chime") TM_L("Clang") TM_L("Snap")
     TM_LABELS_END
     TM_LABELS_BEGIN(kDrillMissSfx)
         TM_L("Off") TM_L("Beep") TM_L("Tick") TM_L("Buzz")
@@ -179,7 +179,7 @@ namespace pages {
         TM_CHOICE_P("D-Pad Right", controls.dpadRight, kDpadRight, 2, savestate::kRightSaveState, NULL),
         TM_CHOICE_P("Menu Style", controls.menuStyle, kMenuStyle, main::kMenuStyleCount, main::kMenuStyleRail, NULL),
         TM_CHOICE_P("Menu Accent", osd.menuAccent, kMenuAccentLabels, main::kMenuAccentCount, main::kMenuAccentTeal, NULL),
-        TM_CHOICE_P("Drill Success Sound", controls.drillSuccessSound, kDrillSuccessSfx, game::kDrillSfxSuccessCount, game::kDrillSfxSuccessCoin, drillSuccessSoundChanged),
+        TM_CHOICE_P("Drill Success Sound", controls.drillSuccessSound, kDrillSuccessSfx, game::kDrillSfxSuccessCount, game::kDrillSfxSuccessConfirm, drillSuccessSoundChanged),
         TM_CHOICE_P("Drill Miss Sound", controls.drillMissSound, kDrillMissSfx, game::kDrillSfxMissCount, game::kDrillSfxMissBeep, drillMissSoundChanged),
         TM_TOGGLE("Skip Ready... Go!", controls.skipReadyGo, 0, NULL),
         TM_TOGGLE("Replay Takeover", controls.replayTakeover, 1, NULL),

@@ -867,23 +867,25 @@ TEST(settings_file, a_controls_area_without_menu_style_defaults_to_rail_c)
 
 // Upgrading kAreaControls from 12 bytes (pre-drill-SFX) to 14 bytes is silent
 // (no upgrade prompt), defaults Success to Coin (1) & Miss to Beep (1), and
-// maps strictly to permanent Heap-0 Brawl SEs with 0.80f Coin & 11f Beep auto-stop.
+// maps strictly to permanent Heap-0 Brawl SEs with 0.85f Clang & 11f Beep auto-stop.
 TEST(settings_file, controls_area_drill_sfx_silent_upgrade_and_heap0_specs)
 {
     int id = -1;
     float vol = 0.0f;
     int autoStop = -1;
     CHECK(!game::drillSuccessCueSpec(game::kDrillSfxSuccessOff, id, vol));
-    CHECK(game::drillSuccessCueSpec(game::kDrillSfxSuccessCoin, id, vol));
-    CHECK_EQ(0x1EF7, id);
-    CHECK(vol > 0.79f && vol < 0.81f);
-    CHECK(game::drillSuccessCueSpec(game::kDrillSfxSuccessChime, id, vol));
-    CHECK_EQ(0x1EF1, id);
-    CHECK(vol > 0.99f);
     CHECK(game::drillSuccessCueSpec(game::kDrillSfxSuccessConfirm, id, vol));
     CHECK_EQ(0x0013, id);
-    CHECK(game::drillSuccessCueSpec(game::kDrillSfxSuccessImpact, id, vol));
-    CHECK_EQ(0x000D, id);
+    CHECK(vol > 0.99f);
+    CHECK(game::drillSuccessCueSpec(game::kDrillSfxSuccessChime, id, vol));
+    CHECK_EQ(0x2051, id);
+    CHECK(vol > 0.99f);
+    CHECK(game::drillSuccessCueSpec(game::kDrillSfxSuccessClang, id, vol));
+    CHECK_EQ(0x00D9, id);
+    CHECK(vol > 0.84f && vol < 0.86f);
+    CHECK(game::drillSuccessCueSpec(game::kDrillSfxSuccessSnap, id, vol));
+    CHECK_EQ(0x0001, id);
+    CHECK(vol > 0.99f);
 
     CHECK(!game::drillMissCueSpec(game::kDrillSfxMissOff, id, autoStop));
     CHECK(game::drillMissCueSpec(game::kDrillSfxMissBeep, id, autoStop));
@@ -898,7 +900,8 @@ TEST(settings_file, controls_area_drill_sfx_silent_upgrade_and_heap0_specs)
 
     Settings defaults, chosen;
     saveChosen(defaults, chosen);
-    CHECK_EQ(static_cast<int>(game::kDrillSfxSuccessCoin), static_cast<int>(defaults.controls.drillSuccessSound));
+    CHECK_EQ(static_cast<int>(game::kDrillSfxSuccessConfirm), static_cast<int>(defaults.controls.drillSuccessSound));
+    CHECK_EQ(1, static_cast<int>(defaults.controls.drillSuccessSound));
     CHECK_EQ(static_cast<int>(game::kDrillSfxMissBeep), static_cast<int>(defaults.controls.drillMissSound));
     main::settings().controls.drillSuccessSound = game::kDrillSfxSuccessChime;
     main::settings().controls.drillMissSound = game::kDrillSfxMissBuzz;
@@ -912,7 +915,7 @@ TEST(settings_file, controls_area_drill_sfx_silent_upgrade_and_heap0_specs)
     CHECK_EQ(static_cast<int>(game::kDrillSfxMissBuzz), static_cast<int>(main::settings().controls.drillMissSound));
     storage::detach();
 
-    // Truncate kAreaControls to 12 bytes (pre-drill-SFX): silent upgrade, defaults to Coin + Beep.
+    // Truncate kAreaControls to 12 bytes (pre-drill-SFX): silent upgrade, defaults to Confirm + Beep.
     const char* newest = header(kFileB)->sequence > header(kFileA)->sequence ? kFileB : kFileA;
     storage::AreaEntry* controls = areaEntry(newest, storage::kAreaControls);
     REQUIRE(controls != NULL);
@@ -922,7 +925,7 @@ TEST(settings_file, controls_area_drill_sfx_silent_upgrade_and_heap0_specs)
 
     boot();
     CHECK(!storage::settingsUpgradePending());
-    CHECK_EQ(static_cast<int>(game::kDrillSfxSuccessCoin),
+    CHECK_EQ(static_cast<int>(game::kDrillSfxSuccessConfirm),
              static_cast<int>(main::settings().controls.drillSuccessSound));
     CHECK_EQ(static_cast<int>(game::kDrillSfxMissBeep), static_cast<int>(main::settings().controls.drillMissSound));
     storage::detach();

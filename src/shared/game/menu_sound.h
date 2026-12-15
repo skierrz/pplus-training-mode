@@ -146,10 +146,10 @@ namespace game {
     // for graded Curated Drills & Scenarios (silent in freeform General Lab).
     enum DrillSuccessCue {
         kDrillSfxSuccessOff = 0,
-        kDrillSfxSuccessCoin,    // 0x1EF7 snd_se_Watch_coin_get (dry, vol 0.80f) [default]
-        kDrillSfxSuccessChime,   // 0x1EF1
-        kDrillSfxSuccessConfirm, // 0x0013
-        kDrillSfxSuccessImpact,  // 0x000D
+        kDrillSfxSuccessConfirm, // 0x0013 SND_SE_SYSTEM_FIXED_L (dry, vol 1.00f) [default]
+        kDrillSfxSuccessChime,   // 0x2051 snd_se_menu_mach_in (dry, vol 1.00f)
+        kDrillSfxSuccessClang,   // 0x00D9 snd_se_common_JustShield (dry, vol 0.85f)
+        kDrillSfxSuccessSnap,    // 0x0001 snd_se_system_fixed (dry, vol 1.00f)
         kDrillSfxSuccessCount
     };
 
@@ -167,20 +167,20 @@ namespace game {
 
     inline bool drillSuccessCueSpec(u8 choice, int& outId, float& outVol)
     {
-        outVol = (choice == kDrillSfxSuccessCoin) ? 0.80f : 1.0f;
+        outVol = (choice == kDrillSfxSuccessClang) ? 0.85f : 1.0f;
         switch (choice)
         {
-        case kDrillSfxSuccessCoin:
-            outId = 0x1EF7;
-            return true;
-        case kDrillSfxSuccessChime:
-            outId = 0x1EF1;
-            return true;
         case kDrillSfxSuccessConfirm:
             outId = 0x0013;
             return true;
-        case kDrillSfxSuccessImpact:
-            outId = 0x000D;
+        case kDrillSfxSuccessChime:
+            outId = 0x2051;
+            return true;
+        case kDrillSfxSuccessClang:
+            outId = 0x00D9;
+            return true;
+        case kDrillSfxSuccessSnap:
+            outId = 0x0001;
             return true;
         default:
             outId = -1;

@@ -633,7 +633,7 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(ctrls.options[6].name, "Menu Style") == 0);
     CHECK(strcmp(ctrls.options[7].name, "Menu Accent") == 0);
     CHECK(strcmp(ctrls.options[8].name, "Drill Success Sound") == 0);
-    CHECK_EQ(static_cast<int>(game::kDrillSfxSuccessCoin), static_cast<int>(ctrls.options[8].def));
+    CHECK_EQ(static_cast<int>(game::kDrillSfxSuccessConfirm), static_cast<int>(ctrls.options[8].def));
     CHECK(strcmp(ctrls.options[9].name, "Drill Miss Sound") == 0);
     CHECK_EQ(static_cast<int>(game::kDrillSfxMissBeep), static_cast<int>(ctrls.options[9].def));
     CHECK(strcmp(ctrls.options[10].name, "Skip Ready... Go!") == 0);
