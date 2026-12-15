@@ -85,24 +85,37 @@ jobs:
           }
           $headShort = $headSha.Substring(0, 7)
 
+          function Invoke-GhOptional([string[]]$GhArgs) {
+            $prevEap = $ErrorActionPreference
+            $ErrorActionPreference = "Continue"
+            try {
+              $out = (& gh @GhArgs 2>$null) -join "`n"
+              $rc = $LASTEXITCODE
+            } finally {
+              $ErrorActionPreference = $prevEap
+              $global:LASTEXITCODE = 0
+            }
+            return [pscustomobject]@{ ExitCode = $rc; Output = $out }
+          }
+
           $tagSha = ""
-          $tagObjJson = (& gh api "repos/$($env:GITHUB_REPOSITORY)/git/ref/tags/$($env:RELEASE_TAG)" 2>$null) -join "`n"
-          if ($LASTEXITCODE -eq 0 -and $tagObjJson) {
-            $tagObj = $tagObjJson | ConvertFrom-Json
+          $tagRes = Invoke-GhOptional @("api", "repos/$($env:GITHUB_REPOSITORY)/git/ref/tags/$($env:RELEASE_TAG)")
+          if ($tagRes.ExitCode -eq 0 -and $tagRes.Output) {
+            $tagObj = $tagRes.Output | ConvertFrom-Json
             if ($tagObj.object.type -eq "commit") {
               $tagSha = $tagObj.object.sha
             } elseif ($tagObj.object.type -eq "tag") {
-              $annotJson = (& gh api "repos/$($env:GITHUB_REPOSITORY)/git/tags/$($tagObj.object.sha)" 2>$null) -join "`n"
-              if ($LASTEXITCODE -eq 0 -and $annotJson) {
-                $tagSha = ($annotJson | ConvertFrom-Json).object.sha
+              $annotRes = Invoke-GhOptional @("api", "repos/$($env:GITHUB_REPOSITORY)/git/tags/$($tagObj.object.sha)")
+              if ($annotRes.ExitCode -eq 0 -and $annotRes.Output) {
+                $tagSha = ($annotRes.Output | ConvertFrom-Json).object.sha
               }
             }
           }
 
           $releaseComplete = $false
-          $relJson = (& gh api "repos/$($env:GITHUB_REPOSITORY)/releases/tags/$($env:RELEASE_TAG)" 2>$null) -join "`n"
-          if ($LASTEXITCODE -eq 0 -and $relJson) {
-            $rel = $relJson | ConvertFrom-Json
+          $relRes = Invoke-GhOptional @("api", "repos/$($env:GITHUB_REPOSITORY)/releases/tags/$($env:RELEASE_TAG)")
+          if ($relRes.ExitCode -eq 0 -and $relRes.Output) {
+            $rel = $relRes.Output | ConvertFrom-Json
             $assetNames = @(
               $rel.assets |
                 Where-Object { $_.state -eq "uploaded" -and $_.size -gt 0 } |
@@ -135,6 +148,8 @@ jobs:
           "should_build=$shouldBuild" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "head_sha=$headSha" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "head_short=$headShort" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          $global:LASTEXITCODE = 0
+          exit 0
 
       - name: Checkout repository with submodules
         if: steps.check.outputs.should_build == 'true'
@@ -191,10 +206,13 @@ jobs:
             exit 1
           }
 
-          make --version | Select-Object -First 2
+          $makeVer = & make --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $makeVer | Select-Object -First 2
           sh -c "pwd -W && command -v make sed awk tr sha256sum grep git"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           $probeRaw = @'
           export VERSION_MARK
@@ -212,6 +230,8 @@ jobs:
             exit 1
           }
           Write-Host $probeOut
+          $global:LASTEXITCODE = 0
+          exit 0
 
       - name: Cache CodeWarrior 4.2 and elf2rel toolchain
         if: steps.check.outputs.should_build == 'true'
@@ -348,10 +368,19 @@ jobs:
           }
 
           git config user.name "github-actions[bot]"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          gh release view "$env:RELEASE_TAG" --repo "$env:GITHUB_REPOSITORY" *> $null
-          $releaseExists = ($LASTEXITCODE -eq 0)
+          $prevEap = $ErrorActionPreference
+          $ErrorActionPreference = "Continue"
+          try {
+            & gh release view "$env:RELEASE_TAG" --repo "$env:GITHUB_REPOSITORY" *> $null
+            $releaseExists = ($LASTEXITCODE -eq 0)
+          } finally {
+            $ErrorActionPreference = $prevEap
+            $global:LASTEXITCODE = 0
+          }
 
           if (-not $releaseExists) {
             git tag -fa "$env:RELEASE_TAG" "$env:HEAD_SHA" -m "Nightly build $($env:VERSION_MARK) ($($env:HEAD_SHORT))"
@@ -393,6 +422,8 @@ jobs:
               --notes-file "$notesFile"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+          $global:LASTEXITCODE = 0
+          exit 0
 
       - name: Clean temporary packaging directory
         if: always() && steps.check.outputs.should_build == 'true'
