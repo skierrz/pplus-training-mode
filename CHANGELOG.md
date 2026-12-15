@@ -6,7 +6,7 @@ For the complete list of current features, see [docs/features.md](docs/features.
 
 ---
 
-## [v1.0.1-pre4] - Upcoming
+## [v1.0.1-pre4] - 2026-12-15
 
 Major update for **Project+ v3.2.1** (offline). Brings native **Vault -> Replays** streaming and live Replay Takeover, overhauled scenarios and skill drills, 45-fighter tech guides, universal Lab Items, in-match Study Tools, cleaner menus and audio, expanded Wii memory headroom, and the new P+TMM logo by **ilikepizza107**.
 
