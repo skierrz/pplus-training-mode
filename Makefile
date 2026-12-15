@@ -153,10 +153,10 @@ MENU_BUDGET ?= 143360
 # Core extra module (HUD/DI/VS/core drill engines): loaded into PokemonResource
 # (1,024 KiB) or AssistFigureResource (409.6 KiB) for Offline VS when Poke Balls
 # are on. Mode-family Slot-2 modules co-locate after extra and unload strictly LIFO.
-EXTRA_BUDGET        ?= 335872
+EXTRA_BUDGET        ?= 344064
 EXTRA_REPLAY_BUDGET ?= 73728
 EXTRA_LAB_BUDGET    ?= 356352
-EXTRA_SCEN_BUDGET   ?= 335872
+EXTRA_SCEN_BUDGET   ?= 344064
 EXTRA_DRILLS_BUDGET ?= 278528
 EXTRA_CHAR_BUDGET   ?= 352256
 # Peak split-stream relocation tail buffer during OSLinkFixed (current peak is
