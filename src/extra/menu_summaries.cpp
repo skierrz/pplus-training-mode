@@ -20,6 +20,7 @@
 #include "main/ui/lab_menu.h"
 #include "main/ui/pages/cpu_rows.h"
 #include "main/ui/pages/pages.h"
+#include "main/ui/pages/scenarios.h"
 #include "main/ui/suggested_osds.h"
 
 // Live right-aligned value summaries for Lab Menu submenu rows (extra module ->
@@ -495,6 +496,20 @@ namespace extra {
             return NULL;
         }
         buf[0] = '\0';
+        if (targetPageId == kCurPageAux)
+        {
+            if (curatedMenuActiveMode() == kCurModeShieldDrop)
+            {
+                int n = countBits32(ui::pages::scenarioAuxMenuState()->shieldDropMixMask & 0x3Fu);
+                if (n <= 0)
+                {
+                    return copyStr(buf, cap, "None");
+                }
+                snprintf(buf, cap, n == 1 ? "1 Move" : "%d Moves", n);
+                return buf;
+            }
+            return NULL;
+        }
         const main::Settings& s = main::settings();
 
         if (targetPageId >= ui::pages::P_CONTROLS && targetPageId <= ui::pages::P_SLOTS)

@@ -20,7 +20,8 @@ namespace extra {
         kCurPageVisuals = ui::pages::P_COUNT + 1,
         kCurPagePrefs = ui::pages::P_COUNT + 2,
         kCurPageSub = ui::pages::P_COUNT + 3,
-        kCurPageCount = ui::pages::P_COUNT + 4
+        kCurPageAux = ui::pages::P_COUNT + 4,
+        kCurPageCount = ui::pages::P_COUNT + 5
     };
 
     TM_STATIC_ASSERT(static_cast<int>(kCurPageCount) <= static_cast<int>(ui::kMaxPages), tm_curated_pages_fit_menu_state);

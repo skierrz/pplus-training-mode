@@ -30,6 +30,7 @@ namespace extra {
             kCurMaxVis = 14,
             kCurMaxPref = 16,
             kCurMaxSub = 20,
+            kCurMaxAux = 12,
             kBttModeScratchTimed60 = 1,  // 0 = Timed 30s, 1 = Timed 60s, 2 = Infinite
             kBttModeScratchInfinite = 2,
             kSynthPage = 0xFEu
@@ -97,7 +98,8 @@ namespace extra {
             kSynthTcDefStyle = 34,
             kSynthTcDefReact = 35,
             kSynthItemFuse = 36,
-            kSynthWdShGrace = 37
+            kSynthWdShGrace = 37,
+            kSynthSdEditMix = 38
         };
 
         struct RowRef {
@@ -197,7 +199,14 @@ namespace extra {
             "Restart Drill\0"            // 58
             "Reset Item Settings\0"      // 59
             "Setup\0"                    // 60
-            "Character";                 // 61
+            "Character\0"                // 61
+            "Edit Attack Mix\0"          // 62
+            "Below U-Air\0"              // 63
+            "Below SHFFL\0"              // 64
+            "Below U-Tilt\0"             // 65
+            "Below U-Smash\0"            // 66
+            "On Plat D-Air\0"            // 67
+            "On Plat F-Tilt";            // 68
 #endif
 
         const char* curDesc(int idx)
@@ -540,9 +549,21 @@ namespace extra {
             {kSynthPage, kSynthWdShGrace},      // Short-Hop 1f Grace
             {kSynthPage, kSynthRestart},        // Restart Drill
             {ui::pages::P_STAGE_CAST, 0},       // Fighter Swap >
-            {kSynthPage, kSynthSubMenu}         // Speed & Stage >
+            {kSynthPage, kSynthSubMenu},        // Speed & Stage >
+
+            // [232..241] Shield Drop Main (10 rows; 9-10 visible)
+            {ui::pages::P_SCENARIOS, 34},       // Platform
+            {ui::pages::P_SCENARIOS, 35},       // CPU Attack
+            {kSynthPage, kSynthSdEditMix},      // Edit Attack Mix > (Custom Mix only)
+            {ui::pages::P_SCENARIOS, 36},       // CPU Spacing
+            {ui::pages::P_SCENARIOS, 37},       // CPU Facing
+            {ui::pages::P_SCENARIOS, 1},        // Auto-Reset
+            {ui::pages::P_SCENARIOS, 3},        // Random Spacing
+            {kSynthPage, kSynthSubMenu},        // Speed & Stage >
+            {ui::pages::P_SCENARIOS, 43},       // Reset Rep
+            {ui::pages::P_STAGE_CAST, 0}        // Fighter Swap >
         };
-        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 232, tm_curated_row_pool_count);
+        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 242, tm_curated_row_pool_count);
 
         // Track-1 clean Visuals templates (6-8 default visible rows -> 0 default scroll;
         // Overlays & Cues and Debug & Collision scope cleanly to P1 in Solo modes).
@@ -728,8 +749,8 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             181, 0,
-             kCurModeShieldDrop, kCurVisNoDi, 9, 6,
+             232, 0,
+             kCurModeShieldDrop, kCurVisNoDi, 10, 6,
              60, 43, 25, 54, 8, 41, 23, 24, 32, 0},
 
             // 15: Shield Pressure
@@ -792,12 +813,14 @@ namespace extra {
             ui::Option visOpts[kCurMaxVis];
             ui::Option prefOpts[kCurMaxPref];
             ui::Option subOpts[kCurMaxSub];
+            ui::Option auxOpts[kCurMaxAux];
             RowRef visSrcActive[kCurMaxVis];
             RowRef prefSrcActive[kCurMaxPref];
             ui::Page mainPage;
             ui::Page visualPage;
             ui::Page prefPage;
             ui::Page subPage;
+            ui::Page auxPage;
             const char* tabLabels[kCurCatCount];
             ui::MenuAction railUtils[kCurUtilCount];
             u8 visCount;
@@ -956,6 +979,11 @@ namespace extra {
         bool shieldDefenseEnabled()
         {
             return ui::pages::scenarioMenuState()->shieldRole == 1u;
+        }
+
+        bool sdCustomMixEnabled()
+        {
+            return ui::pages::scenarioMenuState()->shieldDropAttack == kSdAtkCustomMix;
         }
 
         bool techchaseOffenseEnabled()
@@ -1442,6 +1470,13 @@ namespace extra {
                 o.data = &kSynthChoiceBlob[110];
 #endif
                 break;
+            case kSynthSdEditMix:
+                o.kind = ui::kKindMenu;
+                o.flags = ui::kFlagHideWhenDisabled;
+                o.max = kCurPageAux;
+                o.name = curStr(62);
+                o.enabled = sdCustomMixEnabled;
+                break;
             default:
                 break;
             }
@@ -1698,6 +1733,32 @@ namespace extra {
             net.prefPage.title = curStr(49);
             net.prefPage.options = net.prefOpts;
             net.prefPage.count = net.prefCount;
+
+            // 5. Mode-specific auxiliary subpage (Shield Drop Edit Attack Mix)
+            net.auxPage.title = curStr(0);
+            net.auxPage.options = net.auxOpts;
+            net.auxPage.count = 0u;
+            if (s_activeMode == kCurModeShieldDrop)
+            {
+                const u16 mixOff = static_cast<u16>(
+                    ui::kScenarioAuxScratchOffset + offsetof(ui::pages::ScenarioAuxMenuState, shieldDropMixMask));
+                for (int i = 0; i < kSdResMoveCount; i++)
+                {
+                    ui::Option o;
+                    memset(&o, 0, sizeof(o));
+                    o.kind = ui::kKindToggle;
+                    o.flags = ui::kFlagScratch | ui::kFlagBit;
+                    o.offset = mixOff;
+                    o.min = static_cast<s16>(1u << i);
+                    o.max = 1;
+                    o.def = 0; // highlights active ON moves green cleanly
+                    o.name = curStr(63 + i);
+                    o.onChange = scenarioExtChanged;
+                    net.auxOpts[i] = o;
+                }
+                net.auxPage.title = curStr(62);
+                net.auxPage.count = kSdResMoveCount;
+            }
         }
 
         void syncDynamicScope()
@@ -1912,11 +1973,11 @@ namespace extra {
                     }
                     return curDesc(51);
                 }
-                static const u8 kSynthDesc[38] = {
+                static const u8 kSynthDesc[39] = {
                     5, 6, 0xFE, 26, 27, 28, 29, 0xFD, 32, 33, 34, 35, 36, 37, 38, 44, 45, 46, 47, 48, 49, 46,
-                    55, 56, 57, 58, 60, 61, 66, 67, 68, 69, 70, 71, 72, 73, 77, 78
+                    55, 56, 57, 58, 60, 61, 66, 67, 68, 69, 70, 71, 72, 73, 77, 78, 79
                 };
-                if (ref.row >= 38) return NULL;
+                if (ref.row >= 39) return NULL;
                 u8 idx = kSynthDesc[ref.row];
                 if (idx == 0xFE) idx = s_activeMode == kCurModeBtt ? 7 : (s_activeMode == kCurModeItemTraining ? 59 : 25);
                 else if (idx == 0xFD) idx = d.resetDescIdx;
@@ -1978,6 +2039,11 @@ namespace extra {
                 return descForRowRef(kRowPool[d.mainStart + row], d);
             }
             if (pageId == kCurPageSub && row < s_net->subPage.count) return descForRowRef(kRowPool[d.subStart + row], d);
+            if (pageId == kCurPageAux && row < s_net->auxPage.count)
+            {
+                if (s_activeMode == kCurModeShieldDrop && row < kSdResMoveCount) return curDesc(80 + row);
+                return NULL;
+            }
             if (pageId == kCurPageVisuals && row < s_net->visCount) return descForRowRef(s_net->visSrcActive[row], d);
             if (pageId == kCurPagePrefs && row < s_net->prefCount) return descForRowRef(s_net->prefSrcActive[row], d);
             return NULL;
@@ -2053,6 +2119,7 @@ namespace extra {
             net->pages[kCurPageVisuals] = &net->visualPage;
             net->pages[kCurPagePrefs] = &net->prefPage;
             net->pages[kCurPageSub] = &net->subPage;
+            net->pages[kCurPageAux] = &net->auxPage;
         }
         populateComposedPages(*net, net->pages, d);
 

@@ -673,6 +673,7 @@ TEST(olimar_lab, menu_scratch_regions_are_disjoint_and_olimar_preserves_btt_and_
         {"CpuRecovery", ui::kCpuRecoveryScratchOffset, 1u},
         {"CpuControl", ui::kCpuControlScratchOffset, 1u},
         {"CpuShieldTiming", ui::kCpuShieldTimingScratchOffset, 1u},
+        {"ScenarioAux", ui::kScenarioAuxScratchOffset, 8u},
     };
     const u32 n = static_cast<u32>(sizeof(regions) / sizeof(regions[0]));
     for (u32 i = 0; i < n; i++)

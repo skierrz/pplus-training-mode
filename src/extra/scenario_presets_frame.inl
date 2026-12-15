@@ -1982,14 +1982,19 @@ namespace extra {
                                                           hmnHitOrLag, hmnOnLedge, in.hmnOutOfPlay, cpuHitOrLag));
         setMotionFrozen(net, cpuRef.fighter, cm, wantHold, wantHover);
 
-        // Under-Platform Slide-Off: disable CPU platform pass-through landing
-        // only while attacking or descending above the target platform lip.
+        // Under-Platform Slide-Off & Shield Drop (below-platform aerials):
+        // disable CPU platform pass-through landing while attacking or descending
+        // above the target platform lip so CPU drops cleanly back to floor.
         float cpuDownY = game::isRam(cm->m_groundModule) ? cm->m_groundModule->getDownPos(0).m_y : cpuFs.y;
-        bool wantNoPass = s_state.activePreset == kScenarioSlideOff && s_state.hasPlatform
-                          && s_state.resolvedSlideOffAtk != kSlideAtkOnPlatFtilt && in.cpuAir
-                          && (cpuFs.status == game::kStatusAttackAir || in.cpuVy < -0.1f)
-                          && cpuDownY > s_state.slideTargetPlatY - 2.0f;
-        setSlideNoPass(net, cm, wantNoPass);
+        bool wantNoPassSlide = s_state.activePreset == kScenarioSlideOff && s_state.hasPlatform
+                               && s_state.resolvedSlideOffAtk != kSlideAtkOnPlatFtilt && in.cpuAir
+                               && (cpuFs.status == game::kStatusAttackAir || in.cpuVy < -0.1f)
+                               && cpuDownY > s_state.slideTargetPlatY - 2.0f;
+        bool wantNoPassSd = s_state.activePreset == kScenarioShieldDrop && s_state.hasPlatform
+                            && !s_state.sdOnPlat && s_state.resolvedShieldDropAtk != kSdResOff && in.cpuAir
+                            && (cpuFs.status == game::kStatusAttackAir || in.cpuVy < -0.1f)
+                            && cpuDownY > s_state.sdPlatY - 2.0f;
+        setSlideNoPass(net, cm, wantNoPassSlide || wantNoPassSd);
 
         const ScenarioSpawns& sp = act.spawns;
         const bool ccKeepLiveDmg =

@@ -571,6 +571,14 @@ TABLES = {
         "Infinite stops Grenades, Bombs, and Bob-ombs from exploding on a timer.",
         # 78: Wavedash Short-Hop 1f Grace toggle
         "Count 1f late short-hop wavedashes as perfect for sound and streak.",
+        # 79..85: Shield Drop Edit Attack Mix subpage
+        "Choose which attacks appear in Shield Drop Custom Mix.",
+        "Include below-platform full-hop U-Air in Custom Mix.",
+        "Include below-platform SHFFL aerial in Custom Mix.",
+        "Include below-platform Up-Tilt in Custom Mix.",
+        "Include below-platform Up-Smash in Custom Mix.",
+        "Include on-platform SHFFL D-Air in Custom Mix.",
+        "Include on-platform F-Tilt in Custom Mix.",
     ],
     "kSavestatesDesc": [
         "Pick active quick savestate slot (1-8) for quick save and load.",

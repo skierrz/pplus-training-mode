@@ -316,7 +316,11 @@ namespace extra {
                 float platMid = 0.5f * (plat.leftX + plat.rightX);
                 float platW = plat.rightX - plat.leftX;
                 float inward = platMid >= centerX ? -1.0f : 1.0f;
-                if (cfg.shieldDropAttack == kSdAtkOnPlat)
+                // When called from triggerWarp, resolvedCfg.shieldDropAttack carries
+                // the resolved ShieldDropResolvedAtk (kSdResOnPlatDair/Ftilt = 4/5);
+                // direct computeScenarioSpawns callers pass kSdAtkOnPlat (4).
+                bool onPlat = (cfg.shieldDropAttack == kSdResOnPlatDair || cfg.shieldDropAttack == kSdResOnPlatFtilt);
+                if (onPlat)
                 {
                     float gap = clampf(9.0f + i2f(cfg.spacingOffset), 5.0f, maxf(5.0f, minf(16.0f, platW - 6.0f)));
                     float hx = clampf(platMid - inward * (gap * 0.45f), plat.leftX + 3.0f, plat.rightX - 3.0f);
@@ -653,9 +657,7 @@ namespace extra {
         st.resolvedShieldDefAtk = cfg.shieldDefAttack == kShieldDefRandom
                                       ? static_cast<u8>(geomNextRng(st.rng) % 5u)
                                       : cfg.shieldDefAttack;
-        st.resolvedShieldDropAtk = cfg.shieldDropAttack == kSdAtkRandom
-                                       ? static_cast<u8>(geomNextRng(st.rng) % 3u)
-                                       : cfg.shieldDropAttack;
+        st.resolvedShieldDropAtk = resolveShieldDropRepAttack(cfg.shieldDropAttack, cfg.shieldDropMixMask, st.rng);
         st.resolvedSlideOffAtk = cfg.slideOffPreset < kSlidePresetCustom
                                      ? static_cast<u8>(kSlideAtkUnderUair)
                                      : (cfg.slideOffAttack == kSlideAtkRandom
@@ -684,7 +686,7 @@ namespace extra {
         st.resolvedPlatformSlot = sp.resolvedPlatformSlot;
         st.resolvedTechPos = sp.resolvedTechPos;
         st.sdPlatY = sp.hmnY;
-        st.sdOnPlat = sp.hasPlatform && st.resolvedShieldDropAtk == kSdAtkOnPlat;
+        st.sdOnPlat = sp.hasPlatform && shieldDropResolvedIsOnPlat(st.resolvedShieldDropAtk);
         if (cfg.preset == kScenarioSlideOff)
         {
             bool leftSide = st.resolvedSide == kScenarioSideLeft;
@@ -1983,7 +1985,8 @@ namespace extra {
         else if (st.sdBlockedHit && st.sdPhase == kSdWaitShield && st.sdSinceStunFrames < 99u) st.sdSinceStunFrames++;
 
         // Explicit CPU post-landing shield punish phase machine (24f window -> flash intangible).
-        if (cfg.shieldDropAttack != kSdAtkOff)
+        const bool sdCpuActive = st.resolvedShieldDropAtk != kSdResOff;
+        if (sdCpuActive)
         {
             if (st.sdCpuPunishPhase == kSdCpuIdle && isAttackOrSpecial(in.cpuStatus))
             {
@@ -2036,7 +2039,7 @@ namespace extra {
             {
                 st.sdPhase = kSdResolved;
                 st.graceFrames = 0;
-                if (st.sdCpuPunishPhase == kSdCpuFlashed && cfg.shieldDropAttack != kSdAtkOff)
+                if (st.sdCpuPunishPhase == kSdCpuFlashed && sdCpuActive)
                 {
                     st.sdExitKind = kSdExitLate;
                     st.sdLateFrames = st.sdCpuActFrames > 0u ? st.sdCpuActFrames : 1u;

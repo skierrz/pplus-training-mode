@@ -1709,14 +1709,14 @@ TEST(menu, compressed_option_descriptions_decode_all_pages_and_bounds)
         CHECK(strlen(d) > 10);
     }
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT), 11u) == NULL);
-    // Curated descriptions table lives at pageId == P_COUNT + 1 (79 entries); P_COUNT + 2 is out of bounds.
-    for (int cd = 0; cd < 79; cd++)
+    // Curated descriptions table lives at pageId == P_COUNT + 1 (86 entries); P_COUNT + 2 is out of bounds.
+    for (int cd = 0; cd < 86; cd++)
     {
         const char* d = extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), static_cast<u8>(cd));
         REQUIRE(d != NULL);
         CHECK(strlen(d) > 10);
     }
-    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 79) == NULL);
+    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 86) == NULL);
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 2), 0) == NULL);
 
     // Exact verbatim spot checks across shared and unique strings.
@@ -4545,15 +4545,15 @@ TEST(lab_menu, menu_consolidation_empty_slot_skip_and_overlay_reset)
     CHECK(main::settings().cpu.options.counterAir != 0);
     CHECK(main::settings().cpu.options.counterShield != 0);
 
-    //    (b) Shield Drop: On-Plat hides both CPU Spacing (36) and CPU Facing (37); Off hides CPU Facing only.
+    //    (b) Shield Drop: On Plat Pressure (4) hides both CPU Spacing (36) and CPU Facing (37); Off (7) hides CPU Facing only.
     sm->preset = ui::pages::kPresetShieldDrop;
-    sm->shieldDropAttack = 0; // Full-Hop U-Air
+    sm->shieldDropAttack = 0; // Full Hop U-Air
     CHECK(ui::pages::kScenarios.options[36].enabled());
     CHECK(ui::pages::kScenarios.options[37].enabled());
-    sm->shieldDropAttack = 2; // On-Plat
+    sm->shieldDropAttack = 4; // On Plat Pressure
     CHECK(!ui::pages::kScenarios.options[36].enabled());
     CHECK(!ui::pages::kScenarios.options[37].enabled());
-    sm->shieldDropAttack = 4; // Off
+    sm->shieldDropAttack = 7; // Off
     CHECK(ui::pages::kScenarios.options[36].enabled());
     CHECK(!ui::pages::kScenarios.options[37].enabled());
 
@@ -5517,6 +5517,55 @@ TEST(lab_menu, factual_menu_descriptions_match_live_options_and_scope)
     CHECK(strstr(dpL, "None") != NULL && strstr(dpL, "Off") == NULL);
     CHECK(strstr(dpR, "None") != NULL && strstr(dpR, "Off") == NULL);
 
+    main::setExtraHooks(NULL);
+    storage::detach();
+}
+
+TEST(lab_menu, shield_drop_edit_attack_mix_subpage_and_summary)
+{
+    storage::detach();
+    memset(&main::settings(), 0, sizeof(main::settings()));
+    ui::pages::ScenarioMenuState* sm = ui::pages::scenarioMenuState();
+    ui::pages::ScenarioAuxMenuState* aux = ui::pages::scenarioAuxMenuState();
+    memset(sm, 0, sizeof(*sm));
+    memset(aux, 0, sizeof(*aux));
+    aux->shieldDropMixMask = extra::kSdMixAllMask;
+
+    CHECK(extra::curatedMenuInstall(extra::kCurModeShieldDrop, NULL));
+    const ui::Page* mainPg = ui::labMenu().pages[extra::kCurPageMain];
+    const ui::Page* auxPg = ui::labMenu().pages[extra::kCurPageAux];
+    REQUIRE(mainPg != NULL && auxPg != NULL);
+    CHECK_EQ(10, static_cast<int>(mainPg->count));
+    CHECK_EQ(6, static_cast<int>(auxPg->count));
+
+    // Edit Attack Mix row (idx 2) hides unless CPU Attack == Custom Mix (6).
+    sm->shieldDropAttack = extra::kSdAtkFullHopUair;
+    CHECK(mainPg->options[2].enabled != NULL && !mainPg->options[2].enabled());
+    sm->shieldDropAttack = extra::kSdAtkCustomMix;
+    CHECK(mainPg->options[2].enabled());
+
+    // Exact move names (no double-hyphenated "Under-" prefixes).
+    static const char* const kExpected[6] = {
+        "Below U-Air", "Below SHFFL", "Below U-Tilt", "Below U-Smash", "On Plat D-Air", "On Plat F-Tilt"
+    };
+    for (int i = 0; i < 6; i++)
+    {
+        CHECK(strcmp(auxPg->options[i].name, kExpected[i]) == 0);
+        CHECK(strstr(auxPg->options[i].name, "Under-") == NULL);
+    }
+
+    // Summary formatting: None / 1 Move / N Moves.
+    char buf[24];
+    aux->shieldDropMixMask = 0u;
+    CHECK(strcmp(extra::menuSubmenuSummary(extra::kCurPageAux, buf, sizeof(buf)), "None") == 0);
+    aux->shieldDropMixMask = extra::kSdMixBelowUtilt;
+    CHECK(strcmp(extra::menuSubmenuSummary(extra::kCurPageAux, buf, sizeof(buf)), "1 Move") == 0);
+    aux->shieldDropMixMask = extra::kSdMixBelowUtilt | extra::kSdMixBelowUsmash | extra::kSdMixOnPlatFtilt;
+    CHECK(strcmp(extra::menuSubmenuSummary(extra::kCurPageAux, buf, sizeof(buf)), "3 Moves") == 0);
+    aux->shieldDropMixMask = extra::kSdMixAllMask;
+    CHECK(strcmp(extra::menuSubmenuSummary(extra::kCurPageAux, buf, sizeof(buf)), "6 Moves") == 0);
+
+    CHECK(extra::curatedMenuUninstall());
     main::setExtraHooks(NULL);
     storage::detach();
 }

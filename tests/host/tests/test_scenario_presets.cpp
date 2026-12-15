@@ -5225,3 +5225,106 @@ TEST(scenario_presets, regression_combo_lab_grab_defense_and_techchase_fixes)
         CHECK_EQ(55u, static_cast<u32>(s.general.playerPercent));
     }
 }
+
+TEST(scenario_presets, shield_drop_tilts_upsmash_custom_mix_and_shield_health)
+{
+    StageGeometry bf = makeBattlefieldGeometry();
+    main::Settings s;
+    memset(&s, 0, sizeof(s));
+    s.cpu.options.shieldHealth = 0; // stale 0 must never cause bogus shield-break animation
+    ScenarioState st;
+    scenarioStateInit(st);
+
+    // 1. Shield Drop and Slide-Off both keep CPU shieldHealth full when infiniteShields is On.
+    ScenarioConfig cfg = makeCfg(kScenarioShieldDrop);
+    cfg.shieldDropAttack = kSdAtkUpTilt;
+    applyScenarioConfig(st, cfg, s);
+    CHECK_EQ(static_cast<int>(cpu::kShieldsOn), static_cast<int>(s.cpu.options.infiniteShields));
+    CHECK_EQ(static_cast<int>(cpu::kShieldFull), static_cast<int>(s.cpu.options.shieldHealth));
+
+    // 2. Resolved attack mapping covers all 8 CPU Attack choices and u8 Custom Mix bitmask.
+    u32 rng = 7u;
+    CHECK_EQ(static_cast<int>(kSdResBelowUair), static_cast<int>(resolveShieldDropRepAttack(kSdAtkFullHopUair, 0u, rng)));
+    CHECK_EQ(static_cast<int>(kSdResBelowShffl), static_cast<int>(resolveShieldDropRepAttack(kSdAtkShfflAerial, 0u, rng)));
+    CHECK_EQ(static_cast<int>(kSdResBelowUtilt), static_cast<int>(resolveShieldDropRepAttack(kSdAtkUpTilt, 0u, rng)));
+    CHECK_EQ(static_cast<int>(kSdResBelowUsmash), static_cast<int>(resolveShieldDropRepAttack(kSdAtkUpSmash, 0u, rng)));
+    CHECK_EQ(static_cast<int>(kSdResOff), static_cast<int>(resolveShieldDropRepAttack(kSdAtkOff, 0x3Fu, rng)));
+
+    // Single-bit custom mix resolves deterministically to that exact move.
+    CHECK_EQ(static_cast<int>(kSdResBelowUtilt),
+             static_cast<int>(resolveShieldDropRepAttack(kSdAtkCustomMix, kSdMixBelowUtilt, rng)));
+    CHECK_EQ(static_cast<int>(kSdResBelowUsmash),
+             static_cast<int>(resolveShieldDropRepAttack(kSdAtkCustomMix, kSdMixBelowUsmash, rng)));
+    CHECK_EQ(static_cast<int>(kSdResOnPlatDair),
+             static_cast<int>(resolveShieldDropRepAttack(kSdAtkCustomMix, kSdMixOnPlatDair, rng)));
+    CHECK_EQ(static_cast<int>(kSdResOnPlatFtilt),
+             static_cast<int>(resolveShieldDropRepAttack(kSdAtkCustomMix, kSdMixOnPlatFtilt, rng)));
+    // Empty mask safely resolves to Off (CPU stands idle rather than surprising the player).
+    CHECK_EQ(static_cast<int>(kSdResOff),
+             static_cast<int>(resolveShieldDropRepAttack(kSdAtkCustomMix, 0u, rng)));
+
+    // Custom Mix with only On-Plat F-Tilt spawns CPU on the platform; Below U-Smash spawns on the floor.
+    ScenarioConfig mixOn = makeCfg(kScenarioShieldDrop);
+    mixOn.shieldDropAttack = kSdAtkCustomMix;
+    mixOn.shieldDropMixMask = kSdMixOnPlatFtilt;
+    mixOn.shieldDropPlat = kSdPlatLeft;
+    ScenarioStepInput in = makeIdleInput(bf);
+    ScenarioStepAction act;
+    scenarioStateInit(st);
+    stepScenario(st, mixOn, in, s, act);
+    CHECK(act.warpHmn && act.warpCpu);
+    CHECK_EQ(static_cast<int>(kSdResOnPlatFtilt), static_cast<int>(st.resolvedShieldDropAtk));
+    CHECK_NEAR(27.2f, act.spawns.cpuY, 0.1f);
+
+    ScenarioConfig mixUnder = makeCfg(kScenarioShieldDrop);
+    mixUnder.shieldDropAttack = kSdAtkCustomMix;
+    mixUnder.shieldDropMixMask = kSdMixBelowUsmash;
+    mixUnder.shieldDropPlat = kSdPlatLeft;
+    scenarioStateInit(st);
+    stepScenario(st, mixUnder, in, s, act);
+    CHECK(act.warpHmn && act.warpCpu);
+    CHECK_EQ(static_cast<int>(kSdResBelowUsmash), static_cast<int>(st.resolvedShieldDropAtk));
+    CHECK_NEAR(0.0f, act.spawns.cpuY, 0.1f);
+
+    // 3. CPU input scripts: Up-Tilt holds up + A; Up-Smash flicks C-Stick Up; neither presses Guard in air.
+    ScenarioCpuInput cin;
+    memset(&cin, 0, sizeof(cin));
+    cin.preset = kScenarioShieldDrop;
+    cin.hasPlatform = true;
+    cin.targetPlatY = 27.2f;
+    cin.hmnX = -38.8f;
+    cin.hmnY = 27.2f;
+    cin.cpuX = -38.8f;
+    cin.cpuY = 0.0f;
+    cin.cpuStatus = 0x00;
+    cin.cpuCanAct = true;
+    cin.hmnStatus = game::kStatusGuard;
+    cin.shieldDropAttack = kSdResBelowUtilt;
+    ScenarioCpuState cpuSt;
+    ScenarioCpuOutput cpuOut;
+    scenarioCpuStateReset(cpuSt);
+    cpuSt.phase = 1; // past initial wait delay
+    stepScenarioCpu(cin, cpuSt, cpuOut);
+    CHECK(cpuOut.active);
+    CHECK(cpuOut.stickY > 0.5f && cpuOut.stickY < 0.7f);
+    CHECK((cpuOut.buttons & cpu::button::kAttack) != 0u);
+    CHECK((cpuOut.buttons & cpu::button::kGuard) == 0u);
+
+    scenarioCpuStateReset(cpuSt);
+    cpuSt.phase = 1;
+    cin.shieldDropAttack = kSdResBelowUsmash;
+    stepScenarioCpu(cin, cpuSt, cpuOut);
+    CHECK(cpuOut.active);
+    CHECK(cpuOut.stickY > 0.9f);
+    CHECK((cpuOut.buttons & (cpu::button::kAttack | cpu::button::kSmash)) == (cpu::button::kAttack | cpu::button::kSmash));
+    CHECK((cpuOut.buttons & cpu::button::kGuard) == 0u);
+
+    // Airborne CPU after shield drop never presses Guard even when holdShieldWin is true.
+    cin.holdShieldWin = true;
+    cin.cpuAir = true;
+    cin.cpuY = 12.0f;
+    cin.cpuStatus = 0x0E; // Fall
+    cin.cpuCanAct = true;
+    stepScenarioCpu(cin, cpuSt, cpuOut);
+    CHECK((cpuOut.buttons & cpu::button::kGuard) == 0u);
+}

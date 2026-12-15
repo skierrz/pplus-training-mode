@@ -238,16 +238,19 @@ namespace extra {
                 break;
 
             case kScenarioShieldDrop:
-                if (cfg.shieldDropAttack != kSdAtkOff)
+                if (cfg.shieldDropAttack != kSdAtkOff
+                    && !(cfg.shieldDropAttack == kSdAtkCustomMix && (cfg.shieldDropMixMask & kSdMixAllMask) == 0u))
                 {
                     cpuOpts.autoLCancel = 1;
                     cpuOpts.infiniteShields = cpu::kShieldsOn;
+                    cpuOpts.shieldHealth = cpu::kShieldFull;
                 }
                 break;
 
             case kScenarioSlideOff:
                 cpuOpts.autoLCancel = 1;
                 cpuOpts.infiniteShields = cpu::kShieldsOn;
+                cpuOpts.shieldHealth = cpu::kShieldFull;
                 if (cfg.slideOffPreset < kSlidePresetCustom)
                 {
                     static const u8 kSlidePcts[3] = {95, 90, 75}; // Marth, Roy, Fox
@@ -375,6 +378,42 @@ namespace extra {
             kCounterShieldRandom,       kCounterShieldCustomPool
         };
         return oosAction < kOosCount ? kMap[oosAction] : static_cast<u8>(kCounterShieldGrab);
+    }
+
+    u8 resolveShieldDropRepAttack(u8 attackMode, u8 mixMask, u32& rng)
+    {
+        switch (attackMode)
+        {
+        case kSdAtkFullHopUair: return kSdResBelowUair;
+        case kSdAtkShfflAerial: return kSdResBelowShffl;
+        case kSdAtkUpTilt:      return kSdResBelowUtilt;
+        case kSdAtkUpSmash:     return kSdResBelowUsmash;
+        case kSdAtkOnPlat:
+            return (geomNextRng(rng) & 1u) != 0u ? static_cast<u8>(kSdResOnPlatFtilt)
+                                                 : static_cast<u8>(kSdResOnPlatDair);
+        case kSdAtkRandom:
+            return static_cast<u8>(geomNextRng(rng) % kSdResMoveCount);
+        case kSdAtkCustomMix:
+        {
+            u8 m = static_cast<u8>(mixMask & kSdMixAllMask);
+            if (m == 0u)
+            {
+                return kSdResOff;
+            }
+            u8 picks[kSdResMoveCount];
+            int cnt = 0;
+            for (int i = 0; i < kSdResMoveCount; i++)
+            {
+                if ((m & (1u << i)) != 0u)
+                {
+                    picks[cnt++] = static_cast<u8>(i);
+                }
+            }
+            return picks[geomNextRng(rng) % static_cast<u32>(cnt)];
+        }
+        default:
+            return kSdResOff;
+        }
     }
 
     u8 resolveTechEscapeCounter(u8 techEscape)
@@ -992,7 +1031,7 @@ namespace extra {
         return multiHitMove;
     }
 
-    TM_STATIC_ASSERT(sizeof(ScenarioConfig) == 56, tm_scenario_cfg_size);
+    TM_STATIC_ASSERT(sizeof(ScenarioConfig) == 60, tm_scenario_cfg_size);
 
     void sanitizeScenarioConfigInto(const ScenarioConfig& raw, ScenarioConfig& c)
     {
@@ -1044,6 +1083,10 @@ namespace extra {
                                  ? 14u
                                  : (raw.tcdReactionDelay > 22u ? 22u : raw.tcdReactionDelay);
         c.ccRandomDelay = raw.ccRandomDelay != 0 ? 1u : 0u;
+        c.shieldDropMixMask = static_cast<u8>(raw.shieldDropMixMask & kSdMixAllMask);
+        c.sdiRoutine = raw.sdiRoutine;
+        c.sdiMatchupPreset = raw.sdiMatchupPreset;
+        c.slideTimingCue = raw.slideTimingCue != 0 ? 1u : 0u;
     }
 
     u8 resolveScenarioSide(u8 sideMode, u8& altToggle, u32& rng)
@@ -1133,8 +1176,15 @@ namespace extra {
                                  && offsetof(ScenarioConfig, variance) == 35
                                  && offsetof(ScenarioConfig, spacingOffset) == 36,
                              tm_scen_nonlayout_field_offsets);
-            bool extChanged = bytesDiffer(&prev.leniency, &cfg.leniency, sizeof(ScenarioConfig) - offsetof(ScenarioConfig, leniency));
-            if (cfg.preset == kScenarioOff || (!bytesDiffer(&prev, &cfg, 36) && !extChanged))
+            bool extChanged = bytesDiffer(&prev.leniency, &cfg.leniency,
+                                          offsetof(ScenarioConfig, slideTimingCue) - offsetof(ScenarioConfig, leniency));
+            bool cueOnlyChanged = !extChanged && !bytesDiffer(&prev, &cfg, 36)
+                                  && prev.slideTimingCue != cfg.slideTimingCue;
+            if (cfg.preset == kScenarioOff || (!bytesDiffer(&prev, &cfg, 36) && !extChanged && !cueOnlyChanged))
+            {
+                return false;
+            }
+            if (cueOnlyChanged)
             {
                 return false;
             }
@@ -1175,7 +1225,9 @@ namespace extra {
                 || (cfg.preset == kScenarioTechchase && techOptsChanged)
                 || (cfg.preset == kScenarioLedgetech && cfg.leniency != prev.leniency)
                 || (cfg.preset == kScenarioMultiHitSdi && cfg.leniency != prev.leniency)
-                || (cfg.preset == kScenarioShieldDrop && cfg.shieldDropAttack != prev.shieldDropAttack)
+                || (cfg.preset == kScenarioShieldDrop
+                    && (cfg.shieldDropAttack != prev.shieldDropAttack
+                        || cfg.shieldDropMixMask != prev.shieldDropMixMask))
                 || (cfg.preset == kScenarioEdgeguard && (edgeMixupChanged || edgeAutoChanged));
             if (needReapply)
             {

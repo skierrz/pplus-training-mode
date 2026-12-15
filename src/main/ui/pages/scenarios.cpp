@@ -123,11 +123,11 @@ namespace pages {
     static bool scenarioShieldDropActive() { return presetIs(kPresetShieldDrop); }
     static bool scenarioSdSpacingActive()
     {
-        return presetFieldEq(kPresetShieldDrop, offsetof(ScenarioMenuState, shieldDropAttack), 2, false);
+        return presetFieldEq(kPresetShieldDrop, offsetof(ScenarioMenuState, shieldDropAttack), 4, false);
     }
     static bool scenarioSdFacingActive()
     {
-        return scenarioSdSpacingActive() && scenarioMenuState()->shieldDropAttack != 4;
+        return scenarioSdSpacingActive() && scenarioMenuState()->shieldDropAttack != 7;
     }
     static bool scenarioLedgetechActive() { return presetIs(kPresetLedgetech); }
     static bool scenarioSlideOffActive() { return presetIs(kPresetSlideOff); }
@@ -203,7 +203,8 @@ namespace pages {
     TM_LABELS_END
     TM_LABELS_BEGIN(kShieldDropPlats) TM_L("Left") TM_L("Right") TM_L("Top") TM_L("Random") TM_LABELS_END
     TM_LABELS_BEGIN(kShieldDropAttacks)
-        TM_L("Full Hop Uair") TM_L("SHFFL Aerial") TM_L("On-Plat") TM_L("Random") TM_L("Off")
+        TM_L("Full Hop U-Air") TM_L("SHFFL Aerial") TM_L("Up-Tilt") TM_L("Up-Smash")
+        TM_L("On Plat Pressure") TM_L("Random Mix") TM_L("Custom Mix") TM_L("Off")
     TM_LABELS_END
     TM_LABELS_BEGIN(kShieldDropSpacing) TM_L("Close") TM_L("Under") TM_L("Far") TM_L("Random") TM_LABELS_END
     TM_LABELS_BEGIN(kShieldDropFacing) TM_L("Toward") TM_L("Away") TM_L("Random") TM_LABELS_END
@@ -302,7 +303,7 @@ namespace pages {
         TM_SCEN_CHOICE("CPU Edgeguard", ledgetechAttack, kLedgetechAttacks, 10, 0, scenarioLedgetechActive),
         // Shield Drop rows
         TM_SCEN_CHOICE("Platform", shieldDropPlat, kShieldDropPlats, 4, 0, scenarioShieldDropActive),
-        TM_SCEN_CHOICE("CPU Attack", shieldDropAttack, kShieldDropAttacks, 5, 0, scenarioShieldDropActive),
+        TM_SCEN_CHOICE("CPU Attack", shieldDropAttack, kShieldDropAttacks, 8, 0, scenarioShieldDropActive),
         TM_SCEN_CHOICE("CPU Spacing", shieldDropSpacing, kShieldDropSpacing, 4, 0, scenarioSdSpacingActive),
         TM_SCEN_CHOICE("CPU Facing", shieldDropFacing, kShieldDropFacing, 3, 0, scenarioSdFacingActive),
         // Slide-Off rows

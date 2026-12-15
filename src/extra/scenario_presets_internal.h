@@ -148,6 +148,8 @@ namespace extra {
         float ltMeasInset;
         bool lucasOffenseForced;
         bool swapSuspended;
+        ui::pages::ScenarioAuxMenuState savedAux;
+        bool hasSavedAux;
     };
 
     enum RestoreRuntimeMode {

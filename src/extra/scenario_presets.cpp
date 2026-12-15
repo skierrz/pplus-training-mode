@@ -106,6 +106,7 @@ namespace extra {
         const ui::pages::ScenarioMenuState* m = ui::pages::scenarioMenuState();
         const ui::pages::ScenarioExtMenuState* e = ui::pages::scenarioExtMenuState();
         const ui::pages::TechchaseDefMenuState* td = ui::pages::techchaseDefMenuState();
+        const ui::pages::ScenarioAuxMenuState* aux = ui::pages::scenarioAuxMenuState();
         ScenarioConfig raw;
         memset(&raw, 0, sizeof(raw));
         memcpy(&raw, m, sizeof(*m));
@@ -114,6 +115,10 @@ namespace extra {
         raw.techchaseRole = td->role;
         raw.tcdChaserStyle = td->chaserStyle;
         raw.tcdReactionDelay = td->reactionDelay;
+        raw.shieldDropMixMask = aux->shieldDropMixMask;
+        raw.sdiRoutine = aux->sdiRoutine;
+        raw.sdiMatchupPreset = aux->sdiMatchupPreset;
+        raw.slideTimingCue = aux->slideTimingCue;
         sanitizeScenarioConfigInto(raw, out);
     }
 
@@ -179,9 +184,17 @@ namespace extra {
             kTcdReactionDefault,
             0u
         };
+        static const ui::pages::ScenarioAuxMenuState kAuxDef = {
+            kSdMixAllMask, // shieldDropMixMask (all 6 moves)
+            0u,            // sdiRoutine (first routine for loaded CPU)
+            0xFFu,         // sdiMatchupPreset (current CPU / none)
+            1u,            // slideTimingCue (On)
+            {0u, 0u, 0u, 0u}
+        };
         memcpy(ui::pages::scenarioMenuState(), &kDef, sizeof(kDef));
         memcpy(ui::pages::scenarioExtMenuState(), &kExtDef, sizeof(kExtDef));
         memcpy(ui::pages::techchaseDefMenuState(), &kTcdDef, sizeof(kTcdDef));
+        memcpy(ui::pages::scenarioAuxMenuState(), &kAuxDef, sizeof(kAuxDef));
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -515,6 +528,11 @@ namespace extra {
         // Suspend rep stepping only when a scenario is actually active (matching
         // fighter_swap.cpp's hadActiveScenario so Lab swaps never wedge swapSuspended).
         net->swapSuspended = (m->preset != kScenarioOff);
+        if (net->swapSuspended)
+        {
+            net->savedAux = *ui::pages::scenarioAuxMenuState();
+            net->hasSavedAux = true;
+        }
         ScenarioConfig offCfg;
         memset(&offCfg, 0, sizeof(offCfg));
         offCfg.preset = kScenarioOff;
@@ -550,6 +568,11 @@ namespace extra {
         }
         memcpy(ui::pages::scenarioMenuState(), &saved, sizeof(saved));
         memcpy(ui::pages::scenarioExtMenuState(), &savedExt, sizeof(savedExt));
+        if (net->hasSavedAux)
+        {
+            *ui::pages::scenarioAuxMenuState() = net->savedAux;
+            net->hasSavedAux = false;
+        }
         applyConfigAndPercents(net->state, NULL);
         syncScenarioGuards(net, net->state.activePreset);
         net->tcdActive = 0u;

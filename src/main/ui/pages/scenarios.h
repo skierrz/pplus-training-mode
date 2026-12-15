@@ -200,6 +200,31 @@ namespace pages {
     {
         return reinterpret_cast<TechchaseDefMenuState*>(menuScratch() + kTechchaseDefScratchOffset);
     }
+
+    // Session-only Shield Drop custom mix, SDI filtered routine / matchup preset,
+    // and Slide-Off timing cue state (8 B at kScenarioAuxScratchOffset).
+    struct ScenarioAuxMenuState {
+        u8 shieldDropMixMask; // 6-bit mask: Below U-Air/SHFFL/U-Tilt/U-Smash + On Plat D-Air/F-Tilt (def 0x3F)
+        u8 sdiRoutine;        // 0..N index into loaded CPU's verified P+ 3.2.1b SDI routines
+        u8 sdiMatchupPreset;  // 0..9 curated matchup preset index (0xFF = custom / current CPU)
+        u8 slideTimingCue;    // 0 = Off, 1 = On (default 1)
+        u8 pad[4];
+
+        ScenarioAuxMenuState& operator=(const ScenarioAuxMenuState& o)
+        {
+            memcpy(this, &o, sizeof(*this));
+            return *this;
+        }
+    };
+
+    TM_STATIC_ASSERT(sizeof(ScenarioAuxMenuState) == 8, tm_scen_aux_menu_state_8b);
+    TM_STATIC_ASSERT(kScenarioAuxScratchOffset + sizeof(ScenarioAuxMenuState) <= kScratchBytes,
+                     tm_scen_aux_scratch_fits_menu_scratch);
+
+    inline ScenarioAuxMenuState* scenarioAuxMenuState()
+    {
+        return reinterpret_cast<ScenarioAuxMenuState*>(menuScratch() + kScenarioAuxScratchOffset);
+    }
 }
 }
 }

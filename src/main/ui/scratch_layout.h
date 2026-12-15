@@ -47,7 +47,8 @@ namespace ui {
         kCpuRecoveryScratchOffset = 153,      // [153]     CPU: Recovery UI order (P+ AI/Game AI/Off)
         kCpuControlScratchOffset = 154,       // [154]     CPU: CPU AI UI order (Lab/Vanilla)
         kCpuShieldTimingScratchOffset = 155,  // [155]     CPU Counters: OoS Counter Timing UI order (Full Move/First Gap)
-        kScratchBytes = 156
+        kScenarioAuxScratchOffset = 156,      // [156..163] Scenario mix/routine/cue session knobs (8 B)
+        kScratchBytes = 164
     };
 
     TM_STATIC_ASSERT(kFighterSwapScratchOffsetBase >= kFrameEditCopyScratchOffset + 24,
@@ -76,9 +77,15 @@ namespace ui {
                      tm_scratch_char_train_slots_fit);
     TM_STATIC_ASSERT(kTechchaseDefScratchOffset >= kCharTrainScratchOffset + 8,
                      tm_scratch_tcd_after_char_train);
+    TM_STATIC_ASSERT(kTechchaseDefScratchOffset + 4 <= kScratchBytes,
+                     tm_scratch_tcd_slots_fit);
     TM_STATIC_ASSERT(kOsdPosScratchOffset >= kTechchaseDefScratchOffset + 4,
                      tm_scratch_osd_pos_after_tcd);
     TM_STATIC_ASSERT(kCpuShieldTimingScratchOffset + 1 <= kScratchBytes,
                      tm_scratch_leftmost_slots_fit);
+    TM_STATIC_ASSERT(kScenarioAuxScratchOffset >= kCpuShieldTimingScratchOffset + 1,
+                     tm_scratch_scen_aux_after_leftmost);
+    TM_STATIC_ASSERT(kScenarioAuxScratchOffset + 8 <= kScratchBytes,
+                     tm_scratch_scen_aux_slots_fit);
 }
 }

@@ -239,10 +239,34 @@ namespace extra {
         kSdAtkShAerial = 0,   // legacy alias
         kSdAtkShfflAerial = 1,
         kSdAtkTilt = 1,       // legacy alias
-        kSdAtkOnPlat = 2,
-        kSdAtkRandom = 3,
-        kSdAtkOff = 4,
-        kSdAtkCount = 5
+        kSdAtkUpTilt = 2,
+        kSdAtkUpSmash = 3,
+        kSdAtkOnPlat = 4,
+        kSdAtkRandom = 5,
+        kSdAtkCustomMix = 6,
+        kSdAtkOff = 7,
+        kSdAtkCount = 8
+    };
+
+    enum ShieldDropResolvedAtk {
+        kSdResBelowUair = 0,
+        kSdResBelowShffl = 1,
+        kSdResBelowUtilt = 2,
+        kSdResBelowUsmash = 3,
+        kSdResOnPlatDair = 4,
+        kSdResOnPlatFtilt = 5,
+        kSdResOff = 6,
+        kSdResMoveCount = 6
+    };
+
+    enum ShieldDropMixBit {
+        kSdMixBelowUair   = 1u << 0,
+        kSdMixBelowShffl  = 1u << 1,
+        kSdMixBelowUtilt  = 1u << 2,
+        kSdMixBelowUsmash = 1u << 3,
+        kSdMixOnPlatDair  = 1u << 4,
+        kSdMixOnPlatFtilt = 1u << 5,
+        kSdMixAllMask     = 0x3Fu
     };
 
     enum SlideOffPreset {
@@ -745,6 +769,11 @@ namespace extra {
         u8 techchaseRole;        // TechchaseRole (0 = Offense, 1 = Defense)
         u8 tcdChaserStyle;       // TechchaseChaserStyle (0..3)
         u8 tcdReactionDelay;     // 14..22 frames (default 16)
+        // Extended session-only Scenario options (mirrors ScenarioAuxMenuState).
+        u8 shieldDropMixMask;    // 6-bit ShieldDropMixBit mask (default kSdMixAllMask)
+        u8 sdiRoutine;           // dynamic index into current CPU's P+ 3.2.1b SDI routines
+        u8 sdiMatchupPreset;     // curated SDI matchup preset (0..9, 0xFF = custom / current CPU)
+        u8 slideTimingCue;       // 0 = Off, 1 = On (default 1)
     };
 
     struct ScenarioSpawns {
@@ -968,6 +997,7 @@ namespace extra {
         float prevHmnX;
         float prevHmnY;
         int prevCpuStatus;
+        s16 liveCpuFtKind; // live CPU ftKind (-1 if unknown), persists across rep warps
         bool sdiNoContest; // mirrored from repNoContest for streak preservation across warp
 
         // Contiguous event telemetry / frozen Panel B display block
@@ -1201,6 +1231,11 @@ namespace extra {
         return c;
     }
     u8 resolveOosCounterShield(u8 oosAction);
+    u8 resolveShieldDropRepAttack(u8 attackMode, u8 mixMask, u32& rng);
+    inline bool shieldDropResolvedIsOnPlat(u8 resAtk)
+    {
+        return resAtk == kSdResOnPlatDair || resAtk == kSdResOnPlatFtilt;
+    }
     u8 resolveTechEscapeCounter(u8 techEscape);
     u8 resolveTechTdi(u8 techTdi);
     float ledgetechCpuInwardOffset(u8 atk);

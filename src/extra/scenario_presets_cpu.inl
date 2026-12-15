@@ -966,35 +966,47 @@ namespace extra {
 
         case kScenarioShieldDrop:
         {
-            if (in.shieldDropAttack == kSdAtkOff) return;
+            if (in.shieldDropAttack >= kSdResOff) return;
             out.active = true;
-            if (in.holdShieldWin && !in.cpuAir)
+            if (in.holdShieldWin && !in.cpuAir && cpuGndAct)
             {
                 out.buttons = cpu::button::kGuard;
                 return;
             }
             if (tickCooldown(st) || cpuWaitDelay(st, in.rng, 18, 22)) return;
-            if (in.shieldDropAttack == kSdAtkOnPlat)
+            if (in.shieldDropAttack == kSdResOnPlatFtilt)
             {
-                // On-Platform Pressure: latch SHFFL Nair/Dair vs grounded F-Tilt once per rep (no frame flicker).
-                if (st.phase == 1 && (st.flags & kCpuFlagDone) == 0u)
-                {
-                    st.flags |= kCpuFlagDone;
-                    if ((in.rng & 3u) == 0u) st.flags |= kCpuFlagUsedDj;
-                }
-                if ((st.flags & kCpuFlagUsedDj) != 0u)
-                {
-                    runGroundPoke(in, st, out, 1, absDx, toward);
-                    if (st.phase == 0) st.flags = 0u;
-                    return;
-                }
+                runGroundPoke(in, st, out, 1, absDx, toward);
+                if (st.phase == 0) st.flags = 0u;
+                return;
+            }
+            if (in.shieldDropAttack == kSdResOnPlatDair)
+            {
                 if (stepShDairFastfall(in, st, out, dx, absDx, toward, 11.0f, 0.70f, 0.0f))
                 {
                     cpuResetPhase(st, 24, true);
                 }
                 return;
             }
-            // Height-matched Full-Hop U-Air (0) or SHFFL Aerial (1) from floor under platform.
+            if (in.shieldDropAttack == kSdResBelowUtilt || in.shieldDropAttack == kSdResBelowUsmash)
+            {
+                if (!cpuGndAct) return;
+                float reach = in.shieldDropAttack == kSdResBelowUtilt ? 6.5f : 7.0f;
+                if (cpuApproachOrFace(in, absDx, toward, reach, 0.65f, false, out)) return;
+                if (in.shieldDropAttack == kSdResBelowUtilt)
+                {
+                    emitScaled(out, kBtnAtk, toward, 0, 11);
+                    cpuResetPhase(st, 30, true);
+                }
+                else
+                {
+                    emitScaled(out, kBtnCStk, toward, 0, 20);
+                    cpuResetPhase(st, 34, true);
+                }
+                st.flags = 0u;
+                return;
+            }
+            // Height-matched Below U-Air (0) or Below SHFFL (1) from floor under platform.
             float platY = in.targetPlatY > 1.0f ? in.targetPlatY : in.hmnY;
             float dy = platY - in.cpuY;
             if (st.phase == 1)
@@ -1009,7 +1021,7 @@ namespace extra {
             {
                 st.timer++;
                 float airX = stickDivClamp(dx, 10.0f, 0.85f);
-                bool fullHop = in.shieldDropAttack == kSdAtkFullHopUair || dy > 22.0f;
+                bool fullHop = in.shieldDropAttack == kSdResBelowUair || dy > 22.0f;
                 if (!in.cpuAir)
                 {
                     if (fullHop) cpuEmit(out, cpu::button::kJump, airX, 0.0f);
@@ -1028,7 +1040,7 @@ namespace extra {
                 }
                 else if (in.cpuY >= platY - 14.0f || (st.timer >= 16 && in.cpuVy <= 0.3f))
                 {
-                    if (in.shieldDropAttack == kSdAtkFullHopUair) cpuCStick(out, 0.0f, 1.0f);
+                    if (in.shieldDropAttack == kSdResBelowUair) cpuCStick(out, 0.0f, 1.0f);
                     else cpuEmit(out, cpu::button::kAttack, 0.0f, 0.0f);
                     cpuSetPhase(st, 3);
                 }
