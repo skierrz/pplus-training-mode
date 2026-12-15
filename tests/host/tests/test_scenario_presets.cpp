@@ -714,7 +714,7 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     REQUIRE(disp.count == 13);
     CHECK(strcmp(disp.options[0].name, "Hitboxes") == 0);
     CHECK(strcmp(disp.options[1].name, "Hitbox Colors") == 0);
-    CHECK(strcmp(disp.options[3].name, "Overlays & Bars") == 0);
+    CHECK(strcmp(disp.options[3].name, "Overlays & Cues") == 0);
     CHECK_EQ(ui::pages::P_HUD_OVERLAYS, disp.options[3].max);
     CHECK(strcmp(disp.options[4].name, "Combo Counter") == 0);
     CHECK(strcmp(disp.options[8].name, "Frame Meter") == 0);
@@ -727,7 +727,7 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     REQUIRE(hudOvl.count == 10);
     CHECK(strcmp(hudOvl.options[2].name, "Input Timing Bar") == 0);
     CHECK(strcmp(hudOvl.options[3].name, "Movement FX") == 0);
-    CHECK(strcmp(hudOvl.options[5].name, "Fighter Bars") == 0);
+    CHECK(strcmp(hudOvl.options[5].name, "Overhead Indicators") == 0);
     CHECK(strcmp(hudOvl.options[6].name, "Ledgedash HUD") == 0);
     CHECK(strcmp(hudOvl.options[8].name, "Fighter-Specific Tech") == 0);
     CHECK(strcmp(hudOvl.options[9].name, "Threat Range") == 0);

@@ -324,7 +324,7 @@ def sc_threat_range_proximity(t):
     lab = t.lab
 
     lab.open_menu()
-    lab.menu_nav_to("Display > Overlays & Bars > Threat Range")
+    lab.menu_nav_to("Display > Overlays & Cues > Threat Range")
     for _ in range(3):
         tap(e, "DRIGHT", frames=2, after=5)
     lab.close_menu()

@@ -31,6 +31,7 @@ namespace pages {
     // a Scenarios jump row; cleared on consumption or when visiting CPU Counters.
     void primePoolCategory(u8 cat);
     void clearPoolCategoryPrime(u8 matchCat);
+    u8 primedPoolCategory();
 }
 }
 }

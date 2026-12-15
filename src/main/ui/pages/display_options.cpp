@@ -184,7 +184,7 @@ namespace pages {
                         "Hitbox Colors", kHitboxColors, NULL, hitboxColorsEnabled),
         TM_ROW_CHOICE_P(::tm::ui::kFlagScratch, kDiDisplayScratchOffset, main::kDiGuideModeCount + 1, 0,
                         "DI Display", kDiDisplayChoices, diDisplayRowChanged, diDisplayRowGate),
-        TM_MENU("Overlays & Bars", P_HUD_OVERLAYS),
+        TM_MENU("Overlays & Cues", P_HUD_OVERLAYS),
         TM_CHOICE_P("Combo Counter", general.comboCounter, kComboCounterModes, main::kComboCounterModeCount, 0, NULL),
         TM_ROW_CHOICE_P(0, TM_FIELD(display.inputViewer), 4, 0, "Input Viewer", kWho, NULL, main::extraLoaded),
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(inputViewerOpts.mode), 2, 0,
@@ -202,8 +202,8 @@ namespace pages {
     };
 
     static const Option kHudOverlaysRows[] = {
-        TM_MENU("P1 Action Overlays", P_P1_OVERLAYS),
-        TM_MENU("CPU Action Overlays", P_CPU_OVERLAYS),
+        TM_MENU("Player Color Overlays", P_P1_OVERLAYS),
+        TM_MENU("CPU Color Overlays", P_CPU_OVERLAYS),
         TM_ROW_CHOICE_P(0, TM_FIELD(osd.timingBar), main::kTimingBarCount, main::kTimingBarOff,
                         "Input Timing Bar", kTimingBar, NULL, main::extraLoaded),
         TM_ROW_CHOICE_P(0, TM_FIELD(osd.movementFx), main::kMovementFxCount, main::kMovementFxOff,
@@ -211,7 +211,7 @@ namespace pages {
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(osdPresets.movementFxStyle),
                         main::kMovementFxStyleCount, main::kMovementFxStyleFlash, "Effect Style", kSparkleStyle, NULL,
                         movementFxStyleEnabled),
-        TM_MENU("Fighter Bars", P_COMBO_METERS),
+        TM_MENU("Overhead Indicators", P_COMBO_METERS),
         TM_TOGGLE("Ledgedash HUD", general.ledgeHud, 0, NULL),
         TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(general.ledgePanel), 0, 1, 1,
                "Show Summary", NULL, NULL, ledgeHudChildEnabled),
@@ -262,8 +262,8 @@ namespace pages {
                      display_row_count);
 
     extern const Page kDisplayOptions = TM_PAGE("Display", kRows);
-    extern const Page kHudOverlays = TM_PAGE("Overlays & Bars", kHudOverlaysRows);
-    extern const Page kComboMeters = TM_PAGE("Fighter Bars", kComboMetersRows);
+    extern const Page kHudOverlays = TM_PAGE("Overlays & Cues", kHudOverlaysRows);
+    extern const Page kComboMeters = TM_PAGE("Overhead Indicators", kComboMetersRows);
     extern const Page kDebug = TM_PAGE("Debug & Collision", kDebugRows);
 #else
 #define TM_PAGE_GEN_DISPLAY_OPTIONS

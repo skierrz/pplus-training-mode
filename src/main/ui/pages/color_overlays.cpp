@@ -134,8 +134,8 @@ namespace pages {
     static const Option kCpuRows[] = {TM_OVERLAY_PAGE(1, cpuPreset, cpuGroup)};
     TM_STATIC_ASSERT(TM_COUNT(kHmnRows) + TM_COUNT(kCpuRows) == kOverlayRowCount, overlay_row_count);
 
-    extern const Page kP1Overlays = TM_PAGE("P1 Action Overlays", kHmnRows);
-    extern const Page kCpuOverlays = TM_PAGE("CPU Action Overlays", kCpuRows);
+    extern const Page kP1Overlays = TM_PAGE("Player Color Overlays", kHmnRows);
+    extern const Page kCpuOverlays = TM_PAGE("CPU Color Overlays", kCpuRows);
 #undef TM_OVERLAY_PAGE
 #undef TM_GROUP
 #else

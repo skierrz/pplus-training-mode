@@ -64,7 +64,7 @@ namespace extra {
             5,  // Input Viewer
             6,  // Remapped Buttons (conditional)
             7,  // Button Labels (conditional)
-            3,  // Overlays & Bars >
+            3,  // Overlays & Cues >
             10, // Match HUD
             11, // Colorblind Mode
             12  // Debug & Collision >
@@ -77,7 +77,7 @@ namespace extra {
         };
 
         static const char* const kReplayTabLabels[kReplayCatCount] = {
-            "Replay",
+            "Playback",
             "Visuals",
             "OSDs"
         };

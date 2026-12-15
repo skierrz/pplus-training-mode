@@ -608,6 +608,11 @@ namespace pages {
             s_pendingPoolCat = 0xFFu;
         }
     }
+
+    u8 primedPoolCategory()
+    {
+        return s_pendingPoolCat;
+    }
 #ifdef __MWERKS__
 #pragma force_active reset
 #endif

@@ -34,6 +34,7 @@
 #include "main/ui/menu_internal.h"
 #include "main/ui/menu_theme_core.h"
 #include "main/ui/osd.h"
+#include "main/ui/pages/cpu_rows.h"
 #include "main/ui/pages/fighter_swap.h"
 #include "main/ui/pages/pages.h"
 #include "main/ui/pages/scenarios.h"
@@ -663,7 +664,7 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(disp.options[1].name, "Hitbox Colors") == 0);
     CHECK((disp.options[1].flags & ui::kFlagHideWhenDisabled) != 0);
     CHECK(strcmp(disp.options[2].name, "DI Display") == 0);
-    CHECK(strcmp(disp.options[3].name, "Overlays & Bars") == 0);
+    CHECK(strcmp(disp.options[3].name, "Overlays & Cues") == 0);
     CHECK_EQ(ui::pages::P_HUD_OVERLAYS, disp.options[3].max);
     CHECK(strcmp(disp.options[4].name, "Combo Counter") == 0);
     CHECK_EQ(ui::kKindChoice, static_cast<int>(disp.options[4].kind));
@@ -687,10 +688,11 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
 
     const ui::Page& ovl = ui::pages::kHudOverlays;
     REQUIRE(ovl.count == 10);
-    CHECK(strcmp(ovl.options[0].name, "P1 Action Overlays") == 0);
+    CHECK(strcmp(ovl.options[0].name, "Player Color Overlays") == 0);
+    CHECK(strcmp(ovl.options[1].name, "CPU Color Overlays") == 0);
     CHECK(strcmp(ovl.options[2].name, "Input Timing Bar") == 0);
     CHECK(strcmp(ovl.options[3].name, "Movement FX") == 0);
-    CHECK(strcmp(ovl.options[5].name, "Fighter Bars") == 0);
+    CHECK(strcmp(ovl.options[5].name, "Overhead Indicators") == 0);
     CHECK(strcmp(ovl.options[6].name, "Ledgedash HUD") == 0);
     CHECK(strcmp(ovl.options[8].name, "Fighter-Specific Tech") == 0);
     CHECK(strcmp(ovl.options[9].name, "Threat Range") == 0);
@@ -2129,7 +2131,7 @@ TEST(lab_menu, stream1_cstick_live_di_aiming_and_display_lab_debug_structure)
     main::settings().display.heatmap = 0;
     main::settings().general.diDisplay = 0;
     static const char* const kExpectedDisp[9] = {
-        "Hitboxes", "DI Display", "Overlays & Bars", "Combo Counter",
+        "Hitboxes", "DI Display", "Overlays & Cues", "Combo Counter",
         "Input Viewer", "Frame Meter", "Match HUD", "Colorblind Mode", "Debug & Collision"
     };
     const ui::Page& disp = ui::pages::kDisplayOptions;
@@ -2147,10 +2149,10 @@ TEST(lab_menu, stream1_cstick_live_di_aiming_and_display_lab_debug_structure)
     }
     CHECK_EQ(9, vis);
 
-    // Display > Overlays & Bars is a calm 7-row visible Track-1 menu (Movement FX / Ledgedash children stay hidden).
+    // Display > Overlays & Cues is a calm 7-row visible Track-1 menu (Movement FX / Ledgedash children stay hidden).
     static const char* const kExpectedOvl[7] = {
-        "P1 Action Overlays", "CPU Action Overlays", "Input Timing Bar",
-        "Movement FX", "Fighter Bars", "Ledgedash HUD", "Fighter-Specific Tech"
+        "Player Color Overlays", "CPU Color Overlays", "Input Timing Bar",
+        "Movement FX", "Overhead Indicators", "Ledgedash HUD", "Fighter-Specific Tech"
     };
     const ui::Page& ovl = ui::pages::kHudOverlays;
     REQUIRE(ovl.count == 10);
@@ -2310,7 +2312,7 @@ TEST(lab_menu, minimal_alt_press_footer_and_curated_damage_reset_a)
     st.depth = 1;
     st.stack[0] = extra::kCurPageMain;
     st.stack[1] = extra::kCurPageSub;
-    st.cursor[extra::kCurPageSub] = 3; // SDI Stage & Rules: P1 Damage
+    st.cursor[extra::kCurPageSub] = 1; // SDI Speed & Stage: P1 Damage
     main::settings().general.playerPercent = 65;
     host::canvas::clear();
     ui::menuDraw(curMenu, st);
@@ -2913,6 +2915,25 @@ TEST(menu_summaries, real_extra_submenu_summaries_fit_and_track_state)
     CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_OLIMAR, buf, sizeof(buf)), "Default") == 0);
     CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_LAB_ITEMS, buf, sizeof(buf)), "Default") == 0);
 
+    // P_COUNTER_POOL: multi-category Lab shows "N Active" / "None"; single-category primed mixes show "N Moves" / "1 Move" / "None".
+    ui::pages::clearPoolCategoryPrime(0xFFu);
+    memset(main::settings().cpuTables.poolBits, 0, sizeof(main::settings().cpuTables.poolBits));
+    CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_COUNTER_POOL, buf, sizeof(buf)), "None") == 0);
+    main::settings().cpuTables.poolBits[cpu::kListGround][0] = 0x03u; // 2 ground
+    main::settings().cpuTables.poolBits[cpu::kListAir][0] = 0x01u;    // 1 air
+    main::settings().cpuTables.poolBits[cpu::kListShield][0] = 0x1Fu; // 5 shield
+    CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_COUNTER_POOL, buf, sizeof(buf)), "8 Active") == 0);
+    ui::pages::primePoolCategory(cpu::kListShield);
+    CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_COUNTER_POOL, buf, sizeof(buf)), "5 Moves") == 0);
+    main::settings().cpuTables.poolBits[cpu::kListShield][0] = 0x01u;
+    CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_COUNTER_POOL, buf, sizeof(buf)), "1 Move") == 0);
+    main::settings().cpuTables.poolBits[cpu::kListShield][0] = 0x00u;
+    CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_COUNTER_POOL, buf, sizeof(buf)), "None") == 0);
+    ui::pages::clearPoolCategoryPrime(0xFFu);
+    extra::menuDescAttach();
+    CHECK(strcmp(extra::optionDesc(ui::pages::P_CPU_COUNTERS, 6), "Edit moves for Ground, Air, and Shield mixes.") == 0);
+    extra::menuDescDetach();
+
     // P_LAB_ITEMS tracks explicit item choice, infinite fuse, and Start Holding Item cleanly.
     main::settings().stageOptions.labItemChoice = main::kLabItemSnakeGrenade;
     CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_LAB_ITEMS, buf, sizeof(buf)), "Snake Grenade") == 0);
@@ -3442,7 +3463,7 @@ TEST(lab_menu, btt_draft1_curated_menu_four_categories_presets_and_isolation)
     CHECK(menuCanvasDrew("OSDs"));
     CHECK(menuCanvasDrew("Preferences"));
     CHECK(menuCanvasDrew("Fighter Swap"));
-    CHECK(menuCanvasDrew("Stage & Speed"));
+    CHECK(menuCanvasDrew("Speed & Stage"));
     CHECK(!menuCanvasDrew("Hazards"));
     CHECK(menuCanvasDrew("Reset BTT Settings"));
     CHECK(menuCanvasDrew("Return to Mode Select"));
@@ -3555,7 +3576,7 @@ TEST(lab_menu, btt_draft1_curated_menu_four_categories_presets_and_isolation)
     st.cursor[extra::kCurPagePrefs] = 7; // Reset BTT Settings
     host::canvas::clear();
     ui::menuDraw(menu, st);
-    CHECK(menuCanvasDrew("Targets"));
+    CHECK(menuCanvasDrew("Setup"));
     CHECK(menuCanvasDrew("Visuals"));
     CHECK(menuCanvasDrew("OSDs"));
     CHECK(menuCanvasDrew("Preferences"));
@@ -3621,10 +3642,10 @@ TEST(lab_menu, curated_menu_all_nine_flagships_4_tabs_dynamic_solo_and_adv_toler
     ui::resetLabMenuLayout();
     ui::setMenuScope(NULL);
 
-    static const char* const kExpectedTabs[extra::kCurModeCount] = {
-        NULL, "Targets", "Ledgedash", "Wavedash", "L-Cancel",
-        "Float & DJC", "Powershield", "Combo", "Techchase", "Edgeguard",
-        "SDI", "Ledgetech", "Slide-Off", "Crouch Cancel", "Shield Drop",
+    static const char* const kExpectedTitles[extra::kCurModeCount] = {
+        NULL, "Break the Targets", "Ledgedash", "Wavedash", "L-Cancel",
+        "Float & DJC", "Powershield", "Combo Lab", "Techchase", "Edgeguard",
+        "SDI Training", "Ledgetech", "Slide-Off", "Crouch Cancel", "Shield Drop",
         "Shield Pressure", "Grab Defense", "Footstool", "Item Training",
         "Character"
     };
@@ -3640,7 +3661,8 @@ TEST(lab_menu, curated_menu_all_nine_flagships_4_tabs_dynamic_solo_and_adv_toler
         CHECK_EQ(static_cast<int>(m), static_cast<int>(extra::curatedMenuActiveMode()));
         const ui::MenuDef& menu = ui::labMenu();
         CHECK_EQ(4, static_cast<int>(menu.categoryCount));
-        CHECK(strcmp(menu.tabLabels[0], kExpectedTabs[m]) == 0);
+        CHECK(strcmp(menu.tabLabels[0], "Setup") == 0);
+        CHECK(strcmp(menu.pages[extra::kCurPageMain]->title, kExpectedTitles[m]) == 0);
         CHECK(strcmp(menu.tabLabels[1], "Visuals") == 0);
         CHECK(strcmp(menu.tabLabels[2], "OSDs") == 0);
         CHECK(strcmp(menu.tabLabels[3], "Preferences") == 0);
@@ -3914,15 +3936,28 @@ TEST(lab_menu, curated_menu_all_sixteen_modes_4_tabs_and_m4_scenario_scopes)
         CHECK(!sawWolf);
         CHECK(strcmp(menu.utilities[0].name, "Reset Mode Settings") != 0);
     }
-    // Fighter-Specific Tech now lives universally in Display > Overlays & Bars (Row 8),
-    // so Edgeguard's Stage & Rules subpage no longer duplicates a one-off Wolf Flash Guide row.
-    // Edgeguard Offense exposes Auto-Reset alongside CPU Damage while keeping P1 Damage Defense-only.
+    // Fighter-Specific Tech now lives universally in Display > Overlays & Cues (Row 8),
+    // so Edgeguard's Speed & Stage subpage no longer duplicates a one-off Wolf Flash Guide row.
+    // Edgeguard promotes Auto-Reset & Random Spacing onto Tab 0 (Setup); Speed & Stage keeps CPU Damage Offense-only and P1 Damage Defense-only.
     ext->edgeguardRole = extra::kEgRoleOffense;
     CHECK(extra::curatedMenuInstall(extra::kCurModeEdgeguard, &cbs));
     {
+        const ui::Page& mainPg = *ui::labMenu().pages[extra::kCurPageMain];
+        bool sawAutoResetMain = false;
+        bool sawRandSpacingMain = false;
+        for (u8 r = 0; r < mainPg.count; r++)
+        {
+            const ui::Option& o = mainPg.options[r];
+            bool visible = (o.enabled == NULL || o.enabled());
+            if (strcmp(o.name, "Auto-Reset") == 0 && visible) sawAutoResetMain = true;
+            if (strcmp(o.name, "Random Spacing") == 0 && visible) sawRandSpacingMain = true;
+        }
+        CHECK(sawAutoResetMain);
+        CHECK(sawRandSpacingMain);
+
         const ui::Page& subPg = *ui::labMenu().pages[extra::kCurPageSub];
         bool sawWolf = false;
-        bool sawAutoReset = false;
+        bool sawAutoResetSub = false;
         bool sawCpuDmg = false;
         bool sawP1DmgHidden = false;
         for (u8 r = 0; r < subPg.count; r++)
@@ -3933,9 +3968,9 @@ TEST(lab_menu, curated_menu_all_sixteen_modes_4_tabs_and_m4_scenario_scopes)
             {
                 sawWolf = true;
             }
-            else if (strcmp(o.name, "Auto-Reset") == 0 && visible)
+            else if (strcmp(o.name, "Auto-Reset") == 0)
             {
-                sawAutoReset = true;
+                sawAutoResetSub = true;
             }
             else if (strcmp(o.name, "CPU Damage") == 0 && visible)
             {
@@ -3947,7 +3982,7 @@ TEST(lab_menu, curated_menu_all_sixteen_modes_4_tabs_and_m4_scenario_scopes)
             }
         }
         CHECK(!sawWolf);
-        CHECK(sawAutoReset);
+        CHECK(!sawAutoResetSub);
         CHECK(sawCpuDmg);
         CHECK(sawP1DmgHidden);
     }
@@ -4291,17 +4326,22 @@ TEST(lab_menu, phase4_general_lab_reorg_and_audit_contracts)
     {
         u8 mode = extra::curatedModeForScenario(sc);
         REQUIRE(extra::curatedMenuInstall(mode, NULL));
+        const ui::Page* mainPg = ui::labMenu().pages[extra::kCurPageMain];
         const ui::Page* sub = ui::labMenu().pages[extra::kCurPageSub];
-        bool hasJitter = false;
+        bool hasAutoResetMain = false;
+        bool hasJitterMain = false;
+        for (int r = 0; r < mainPg->count; r++)
+        {
+            if (strcmp(mainPg->options[r].name, "Auto-Reset") == 0) hasAutoResetMain = true;
+            if (strcmp(mainPg->options[r].name, "Random Spacing") == 0) hasJitterMain = true;
+        }
+        CHECK(hasAutoResetMain);
+        CHECK(hasJitterMain);
         for (int r = 0; r < sub->count; r++)
         {
-            if (strcmp(sub->options[r].name, "Random Spacing") == 0)
-            {
-                hasJitter = true;
-                break;
-            }
+            CHECK(strcmp(sub->options[r].name, "Auto-Reset") != 0);
+            CHECK(strcmp(sub->options[r].name, "Random Spacing") != 0);
         }
-        CHECK(hasJitter);
     }
     CHECK(extra::curatedMenuUninstall());
 
@@ -4643,9 +4683,9 @@ TEST(menu, fast_step_page_jump_and_curated_z_reset_parity)
         if (mode == extra::kCurModeTechchase)
         {
             const ui::Page* sub = ui::labMenu().pages[extra::kCurPageSub];
-            REQUIRE(sub != NULL && sub->count == 18);
-            CHECK(strcmp(sub->options[2].name, "Move CPU") == 0);
-            CHECK(strcmp(sub->options[3].name, "Move Player") == 0);
+            REQUIRE(sub != NULL && sub->count == 16);
+            CHECK(strcmp(sub->options[1].name, "Move CPU") == 0);
+            CHECK(strcmp(sub->options[2].name, "Move Player") == 0);
         }
     }
     CHECK(extra::curatedMenuUninstall());
@@ -4810,10 +4850,10 @@ TEST(lab_menu, playtest_polish_rail_entry_parked_resume_and_dynamic_footers)
     CHECK(!menuCanvasDrew("Resume"));
     CHECK(!menuCanvasDrew("Back"));
     CHECK(!menuCanvasDrew("START"));
-    CHECK(menuCanvasDrew("Return to Fighter Bars."));
+    CHECK(menuCanvasDrew("Return to Overhead Indicators."));
     CHECK(menuCanvasDrew("Display"));
-    CHECK(menuCanvasDrew("Overlays & Bars"));
-    CHECK(menuCanvasDrew("Fighter Bars"));
+    CHECK(menuCanvasDrew("Overlays & Cues"));
+    CHECK(menuCanvasDrew("Overhead Indicators"));
     CHECK(menuCanvasDrew(">"));
     // Flush pane-width subpage header rule draws at depth > 0 across kRailPaneLeft..kLabInnerRight.
     bool sawSubHdrRule = false;
@@ -4848,7 +4888,7 @@ TEST(lab_menu, playtest_polish_rail_entry_parked_resume_and_dynamic_footers)
     host::canvas::clear();
     ui::menuDraw(menu, st);
     CHECK(menuCanvasDrew("Training Lab"));
-    CHECK(menuCanvasDrew("Fighter Bars"));
+    CHECK(menuCanvasDrew("Overhead Indicators"));
     CHECK(menuCanvasDrew("Back"));
     CHECK(menuCanvasDrew("START"));
 
@@ -5311,9 +5351,9 @@ TEST(lab_menu, visibility_gates_solo_summaries_and_curated_dpad_scoping)
     CHECK(ui::menuScope()->blockDpadDownFa);
     ui::pages::techchaseDefMenuState()->role = 0; // Offense
     main::settings().cpu.options.control = cpu::kControlTraining;
-    CHECK(!ui::labMenu().pages[extra::kCurPageSub]->options[11].enabled()); // Mixup Weights gated on cpuLabControl
+    CHECK(!ui::labMenu().pages[extra::kCurPageSub]->options[9].enabled()); // Mixup Weights gated on cpuLabControl
     main::settings().cpu.options.control = cpu::kControlLab;
-    CHECK(ui::labMenu().pages[extra::kCurPageSub]->options[11].enabled());
+    CHECK(ui::labMenu().pages[extra::kCurPageSub]->options[9].enabled());
     CHECK(extra::curatedMenuUninstall());
 
     // 4. Lab page child gates: Stage & Cast, Tech & Getup, CPU Counters, Recording After Playback.
@@ -5405,10 +5445,10 @@ TEST(lab_menu, factual_menu_descriptions_match_live_options_and_scope)
     CHECK(strstr(dpUp, "(Lab)") != NULL);
     CHECK(strstr(dpDown, "(2P)") != NULL && strstr(dpDown, "(Lab)") != NULL);
 
-    // 3. Techchase Defense Stage & Rules omits hidden Random Spacing / Random %.
+    // 3. Techchase Defense Speed & Stage omits hidden Random Spacing / Random %.
     CHECK(extra::curatedMenuInstall(extra::kCurModeTechchase, NULL));
     ui::pages::techchaseDefMenuState()->role = 1; // Defense
-    const char* tcSub = ui::menuScope()->optionDesc(extra::kCurPageMain, 7, NULL);
+    const char* tcSub = ui::menuScope()->optionDesc(extra::kCurPageMain, 9, NULL);
     REQUIRE(tcSub != NULL);
     CHECK(strstr(tcSub, "Random Spacing") == NULL && strstr(tcSub, "Random %") == NULL);
 

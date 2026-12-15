@@ -153,7 +153,7 @@ TABLES = {
         "Draw active attack hitboxes and hurtboxes.",
         "Sweetspots (gold/blue/purple/cyan/green) or Priority (hitbox ID order).",
         "Draw slim live DI launch arc with optional hitstun-cached guides.",
-        "Action Overlays, Input Timing Bar, Movement FX, and Fighter Bars.",
+        "Color Overlays, Input Timing Bar, Movement FX, and Overhead Indicators.",
         "Combo hit counter: Off, True (0f gap), or String (up to 45f gap).",
         "Show live multi-controller sticks, triggers, and buttons.",
         "Show Action maps custom controls to GCC; Show Button shows physical buttons.",
@@ -161,7 +161,7 @@ TABLES = {
         "Show live move startup, active, and lag frame strip.",
         "Show move startup, active, and IASA numbers (Off, Frame Adv, or Always).",
         "Show full Brawl HUD (On), top Timer Only (hides fighter plates), or Off.",
-        "Adjusts OSDs, Frame Meter, DI guides, Input Timing Bar, and Action Overlays.",
+        "Adjusts OSDs, Frame Meter, DI guides, Input Timing Bar, and Color Overlays.",
         "Hitbox debug, models, stage collision, PSA, and Info Display.",
     ],
     "kOsdDesc": [
@@ -202,19 +202,19 @@ TABLES = {
         "Timing for grounded glide tosses and aerial item throws.",
     ],
     "kComboMetersDesc": [
-        "Overhead bar showing remaining hitlag, hitstun, and shieldstun frames.",
-        "Overhead bar showing remaining frames until a move can be canceled.",
-        "Overhead bar showing ledge, dodge, respawn, and move invincibility.",
+        "Overhead indicator for remaining hitlag, hitstun, and shieldstun frames.",
+        "Overhead indicator for remaining frames until a move can be canceled.",
+        "Overhead indicator for ledge, dodge, respawn, and move invincibility.",
         "Overhead stick-direction ring drawn during hitlag.",
-        "Show numeric frame counts beside Fighter Bars (Off, Frame Adv, or Always).",
+        "Show frame numbers on Overhead Indicators (Off, Frame Adv, or Always).",
     ],
     "kHudOverlaysDesc": [
-        "Tint P1 by fighter state (lower rows override upper rows).",
+        "Tint the player by fighter state (lower rows override upper rows).",
         "Tint CPU by fighter state (lower rows override upper rows).",
         "Top timing strip for L-Cancel or Wavedash.",
         "Sparkle cue on Perfect Wavedash, Short Hop, or Both.",
         "Choose the visual particle effect for Movement FX.",
-        "Toggle overhead fighter bars and optional Frame Numbers.",
+        "Toggle overhead fighter indicators and optional Frame Numbers.",
         "Show the frame-by-frame ledgedash bar after ledge drops.",
         "Show numeric GALINT, ledge hang frames, and airdodge angle.",
         "Show fighter-specific visual guides for your active character.",
@@ -421,7 +421,7 @@ TABLES = {
         "CPU out-of-shield reaction after blocking a hit.",
         "Counter on First Gap or hold shield through a Full Move.",
         "Actionable frames before CPU counters or ledge getups fire.",
-        "Edit Ground, Air, or Shield Custom Mix counter moves.",
+        "Edit moves for Ground, Air, and Shield mixes.",
         "Customize unique CPU counter actions for individual combo hits.",
         "Track P1 habits with live HUD, or also bias CPU counters.",
         "Aerial and fastfall timing for CPU SHFFL and FFL actions.",
@@ -459,7 +459,7 @@ TABLES = {
         "Frame advance, P1 damage, speed, camera, and move staling.",
         "CPU damage, DI, SDI, tech habits, counters, shield, and recovery.",
         "Record, edit, loop, mirror, and export multi-slot inputs.",
-        "Frame Meter, Input Viewer, Hitboxes, DI Display, and Overlays & Bars.",
+        "Frame Meter, Input Viewer, Hitboxes, DI Display, and Overlays & Cues.",
         "Toggle on-screen frame data cards, OSD style, and tech callouts.",
         "Fighter swap, active stage options, and character mechanics.",
         "Frame advance keys, D-pad shortcuts, menu style, and Replay Takeover.",
@@ -470,8 +470,8 @@ TABLES = {
     ],
     "kCuratedDesc": [
         # 0..3: BTT sidebar categories
-        "Mode, camera, restart, fighter swap, and Stage & Speed.",
-        "Frame Meter, Input Viewer, Hitboxes, Overlays & Bars, and Debug.",
+        "Mode, camera, restart, fighter swap, and Speed & Stage.",
+        "Frame Meter, Input Viewer, Hitboxes, Overlays & Cues, and Debug.",
         "OSD style, position, Max OSDs, and solo OSDs for BTT.",
         "Menu style, accent, drill audio, D-Pad Up, and frame controls.",
         # 4: Reset BTT Settings
@@ -482,23 +482,23 @@ TABLES = {
         "Reset targets, timer, and P1 spawn immediately (or press Z).",
         # 8: BTT Fighter Swap warning
         "Warning: Swapping characters resets your current BTT run.",
-        # 9..10: Techchase Defense Stage & Rules + Character Training fallback
-        "Auto-reset, side, hazards, platforms, Game Speed, and Frame Advance.",
-        "Fighter-specific drill setup, reset, swap, and Stage & Speed.",
+        # 9..10: Techchase Defense Speed & Stage + Character Training fallback
+        "Side, Game Speed, Frame Advance, and stage options when available.",
+        "Fighter-specific drill setup, reset, swap, and Speed & Stage.",
         # 11..13: Shared Visuals (2P), OSDs (scoped), Prefs (general)
-        "Frame Meter, Input Viewer, Hitboxes, DI Display, and Overlays & Bars.",
+        "Frame Meter, Input Viewer, Hitboxes, DI Display, and Overlays & Cues.",
         "OSD style, position, Max OSDs, and popup cards for this mode.",
         "Menu style, accent, drill audio, safe D-Pad bindings, and frame controls.",
         # 14..18: Drill Tab-0 category descs
-        "Ledge side, auto-reset, ledgegrab limit, swap, and Stage & Speed.",
-        "Target zone, quick reset, fighter swap, and Stage & Speed.",
-        "Practice dummy, quick reset, fighter swap, and Stage & Speed.",
-        "Practice dummy, quick reset, Float & DJC swap, and Stage & Speed.",
-        "Attack mode, shot height, cadence, pacing, swap, and Stage & Speed.",
+        "Ledge side, auto-reset, ledgegrab limit, swap, and Speed & Stage.",
+        "Target zone, quick reset, fighter swap, and Speed & Stage.",
+        "Practice dummy, quick reset, fighter swap, and Speed & Stage.",
+        "Practice dummy, quick reset, Float & DJC swap, and Speed & Stage.",
+        "Attack mode, shot height, cadence, pacing, swap, and Speed & Stage.",
         # 19..21: Scenario Tab-0 category descs (Combo, Techchase, Edgeguard)
         "Combo escape, DI, tech, reset rules, CPU setup, and swap.",
         "Techchase setup, position, escape, DI, Tech Options, and swap.",
-        "Edgeguard launch, distance, recovery mixup, and Stage & Rules.",
+        "Edgeguard launch, distance, recovery mixup, and Speed & Stage.",
         # 22..24: Reset descs (Drill, Scenario, Fighter Swap generic)
         "Reset drill options, stage, and visuals (keeps Lab & PBs).",
         "Reset scenario options, stage, and visuals (keeps Lab & PBs).",
@@ -506,12 +506,12 @@ TABLES = {
         # 25..29: Synthetic row descs
         "Restart the drill, positions, and streak immediately.",
         "Still stands at spacing; Pace walks between projectile shots.",
-        "Auto-reset, spacing, Random %, hazards, platforms, and speed.",
+        "Damage, Random %, Game Speed, Frame Advance, and stage options.",
         "CPU options: DI, counters, tech weights, recovery, and ledge.",
         "Stage hazards, platforms, character RNG, and mechanics.",
         # 30..31: Tab-0 category descs (SDI Training, Ledgetech)
-        "Classic P+ SDI drills, pass window, CPU swap, and Stage & Rules.",
-        "Below-ledge edgeguards, offstage spikes, CPU swing, and Stage & Rules.",
+        "Classic P+ SDI drills, pass window, CPU swap, and Speed & Stage.",
+        "Below-ledge edgeguards, offstage spikes, CPU swing, and Speed & Stage.",
         # 32..38: Synthetic row descs for SDI / Ledgetech
         "Scale setup timing, percents, and grading strictness.",
         "Pick a classic P+ SDI matchup or Custom for your current CPU.",
@@ -521,11 +521,11 @@ TABLES = {
         "Pick a classic offstage spike or Custom Dair setup.",
         "Hot-swap the CPU fighter to this preset's matchup opponent.",
         # 39..43: Tab-0 category descs (Slide-Off, CC, Shield Drop, OoS, Grab)
-        "Classic platform slide-off setups, CPU swap, and Stage & Rules.",
-        "Crouch Cancel situations, CPU attacks, P1 %, and Stage & Rules.",
-        "Platform choice, shield-drop pressure, spacing, and Stage & Rules.",
-        "Offense OoS mixes, Defense SHFFL or getup pressure, and Stage & Rules.",
-        "Mash breakout speed, throw DI grading, mixups, and Stage & Rules.",
+        "Classic platform slide-off setups, CPU swap, and Speed & Stage.",
+        "Crouch Cancel situations, CPU attacks, P1 %, and Speed & Stage.",
+        "Platform choice, shield-drop pressure, spacing, and Speed & Stage.",
+        "Offense OoS mixes, Defense SHFFL or getup pressure, and Speed & Stage.",
+        "Mash breakout speed, throw DI grading, mixups, and Speed & Stage.",
         # 44..49: Synthetic row descs for Slide-Off, CC, Grab
         "Pick a classic under-platform Uair setup or Custom.",
         "Choose Standing CC, Run-Up CC, CC vs Grab, or live Cutoff Read.",
@@ -534,13 +534,13 @@ TABLES = {
         "Target throw DI direction (Auto grades Survival or Combo DI).",
         "Control pre-throw pummel count and hold delay mixups.",
         # 50: Tab-0 category desc for Footstool
-        "CPU behavior, quick reset, fighter swap, and Stage & Speed.",
-        # 51..53: Mode-tailored Stage & Speed / CPU & Lab Setup / Tech Options descs
-        "Stage hazards, platforms, Game Speed, and Frame Advance.",
-        "Auto-reset, side, spacing, Random %, CPU/stage setup, camera, and speed.",
-        "Auto-reset, side, spacing, Random %, reaction timer, cues, and weights.",
+        "CPU behavior, quick reset, fighter swap, and Speed & Stage.",
+        # 51..53: Mode-tailored Speed & Stage / CPU & Lab Setup / Tech Options descs
+        "Game Speed, Frame Advance, and stage options when available.",
+        "Side, Random %, CPU/stage setup, camera, staling, and speed.",
+        "Side, placement, Random %, reaction timer, cues, weights, and speed.",
         # 54..59: Item Training Tab-0 & synthetic row descs
-        "Focus, item, fuse timer, auto-refill, dummy, and Stage & Speed.",
+        "Focus, item, fuse timer, auto-refill, dummy, and Speed & Stage.",
         "Choose Free Item Lab, AGT, Grounded Glide Toss, Plat Z-Drop, or Z-Juggling.",
         "Auto uses your fighter's signature item (or Banana Peel / Bat).",
         "On Empty refills 20f after an item despawns; Manual uses D-Pad Right.",
@@ -549,11 +549,11 @@ TABLES = {
         # 60..61: Techchase custom spot independent placement rows
         "Move the CPU freely to pin a custom Techchase knockdown spot (A/D-Right).",
         "Move P1 freely to pin a custom Techchase start spot (A/D-Right).",
-        # 62..67: Grounded / no-Random-% Stage & Speed / Stage & Rules + Random % + Random Delay
-        "Stage hazards, Game Speed, and Frame Advance.",
-        "Auto-reset, Random Spacing, hazards, platforms, and speed.",
-        "Auto-reset, Random Spacing, Random %, hazards, and speed.",
-        "Auto-reset, Random Spacing, hazards, and speed.",
+        # 62..67: Mode-tailored Speed & Stage + Random % + Random Delay
+        "Random %, P1 damage, Game Speed, Frame Advance, and stage options.",
+        "Start, double jump, side, Random %, Game Speed, and stage options.",
+        "Random %, Game Speed, Frame Advance, and stage options.",
+        "P1 start, Random %, Game Speed, Frame Advance, and stage options.",
         "Randomize starting damage per rep (Off, +-6%, +-14%, or +-25%).",
         "Add random 8-36f timing mixup before the CPU swings at shield.",
         # 68..70: Edgeguard Role Offense/Defense + CPU Edgeguard + P1 Double Jump
@@ -564,10 +564,10 @@ TABLES = {
         "Offense practices covering CPU techs; Defense practices escaping CPU techchases.",
         "CPU pursuit style: Reaction Grab, Delayed Regrab, Punish Attack, or Mixup.",
         "Human-realistic CPU reaction delay before chasing your tech option (14-22f).",
-        # 74..77: Crouch Cancel Random Delay + Stage & Rules + Item Fuse descriptions
+        # 74..77: Crouch Cancel Random Delay + Speed & Stage + Item Fuse descriptions
         "Add varied 10-38f timing mixup before the CPU swings or grabs.",
-        "Auto-reset, spacing, delay, hazards, and speed.",
-        "Auto-reset, spacing, %, delay, hazards, and speed.",
+        "Random Delay, Game Speed, Frame Advance, and stage options.",
+        "Random %, Random Delay, Game Speed, Frame Advance, and stage options.",
         "Infinite stops Grenades, Bombs, and Bob-ombs from exploding on a timer.",
     ],
     "kSavestatesDesc": [

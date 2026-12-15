@@ -16,6 +16,7 @@
 #include "main/savestate/savestate.h"
 #include "main/settings.h"
 #include "main/ui/lab_menu.h"
+#include "main/ui/pages/cpu_rows.h"
 #include "main/ui/pages/pages.h"
 #include "main/ui/suggested_osds.h"
 
@@ -154,7 +155,7 @@ namespace extra {
             "Infinite Fuse\0Start Hold\0"                                            // 23..24
             "Banana Peel\0Peach Turnip\0Link Bomb\0Snake Grenade\0"                  // 25..28
             "Bob-omb\0Mr. Saturn\0Capsule\0Home-Run Bat\0"                          // 29..32
-            "Audio Cues\0Movement\0Basic\0Ledge\0Combat\0Frame Data";               // 33..38
+            "Audio Cues\0Movement\0Basic\0Ledge\0Combat\0Frame Data\0None";         // 33..39
 #endif
 
 #ifdef __MWERKS__
@@ -285,7 +286,27 @@ namespace extra {
                 }
                 counts[c] = total;
             }
-            snprintf(buf, cap, "G%d A%d S%d", counts[0], counts[1], counts[2]);
+            u8 singleCat = ui::pages::primedPoolCategory();
+            if (singleCat >= cpu::kListCount && curatedMenuActiveMode() == kCurModeShieldPressure)
+            {
+                singleCat = cpu::kListShield;
+            }
+            if (singleCat < cpu::kListCount)
+            {
+                int n = counts[singleCat];
+                if (n <= 0)
+                {
+                    return copyStr(buf, cap, sumStr(39));
+                }
+                snprintf(buf, cap, "%d %s", n, n == 1 ? "Move" : "Moves");
+                return buf;
+            }
+            int total = counts[0] + counts[1] + counts[2];
+            if (total <= 0)
+            {
+                return copyStr(buf, cap, sumStr(39));
+            }
+            snprintf(buf, cap, "%d Active", total);
             return buf;
         }
 #ifdef __MWERKS__
