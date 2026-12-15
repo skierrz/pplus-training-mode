@@ -51,8 +51,8 @@ jobs:
             Write-Error "Invalid ref: $ref"
             exit 1
           }
-          if ($tag -notmatch '^[A-Za-z0-9._-]+$' -or $tag.Contains('..') -or $tag.StartsWith('-') -or $tag.StartsWith('.')) {
-            Write-Error "Invalid release_tag: $tag"
+          if ($tag -notmatch '^nightly([._-][A-Za-z0-9]+)*$') {
+            Write-Error "Invalid release_tag (must be 'nightly' or 'nightly-<suffix>'): $tag"
             exit 1
           }
 
@@ -103,7 +103,11 @@ jobs:
           $relJson = (& gh api "repos/$($env:GITHUB_REPOSITORY)/releases/tags/$($env:RELEASE_TAG)" 2>$null) -join "`n"
           if ($LASTEXITCODE -eq 0 -and $relJson) {
             $rel = $relJson | ConvertFrom-Json
-            $assetNames = @($rel.assets | ForEach-Object { $_.name })
+            $assetNames = @(
+              $rel.assets |
+                Where-Object { $_.state -eq "uploaded" -and $_.size -gt 0 } |
+                ForEach-Object { $_.name }
+            )
             $expected = @(
               "TrainingMode-$($env:RELEASE_TAG)-Packed-SD.zip",
               "TrainingMode-$($env:RELEASE_TAG)-SD-card-files.zip",
@@ -140,47 +144,74 @@ jobs:
           submodules: recursive
           fetch-depth: 0
 
+      - name: Install MSYS2 GNU make and POSIX utilities
+        if: steps.check.outputs.should_build == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $msysBin = "C:\msys64\usr\bin"
+          $pacman = Join-Path $msysBin "pacman.exe"
+          if (-not (Test-Path $pacman)) {
+            Write-Error "Expected preinstalled MSYS2 at $msysBin"
+            exit 1
+          }
+          & $pacman -Sy --noconfirm --needed make gawk sed grep coreutils
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $msysBin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
       - name: Setup Python 3.10
         if: steps.check.outputs.should_build == 'true'
         uses: actions/setup-python@v7
         with:
           python-version: "3.10"
 
-      - name: Configure GNU make and POSIX utilities
+      - name: Verify MSYS2 GNU make, POSIX shell, and Python environment
         if: steps.check.outputs.should_build == 'true'
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $gitUsrBin = "C:\Program Files\Git\usr\bin"
-          if (-not (Test-Path "$gitUsrBin\sh.exe")) {
-            Write-Error "Expected Git POSIX utilities at $gitUsrBin"
-            exit 1
-          }
-          $gitUsrBin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-          $env:PATH = "$gitUsrBin;$env:PATH"
-
-          if (-not (Get-Command make -ErrorAction SilentlyContinue)) {
-            choco install make -y --no-progress
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-          $chocoBin = "C:\ProgramData\chocolatey\bin"
-          if (Test-Path $chocoBin) {
-            $chocoBin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-            $env:PATH = "$chocoBin;$env:PATH"
-          }
-
           "PYTHON=python" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-          make --version | Select-Object -First 2
-          sh -c "pwd -W && which sed awk tr sha256sum"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $probe = "all:`n`t@pwd -W && echo MAKE_SHELL_OK"
-          $probeOut = ($probe | make -f - 2>&1) -join "`n"
-          if ($LASTEXITCODE -ne 0 -or $probeOut -notmatch "MAKE_SHELL_OK") {
-            Write-Error "GNU make failed to run POSIX sh recipe: $probeOut"
+          $makeSrc = (Get-Command make -ErrorAction Stop).Source
+          $shSrc = (Get-Command sh -ErrorAction Stop).Source
+          $pySrc = (Get-Command python -ErrorAction Stop).Source
+          Write-Host "make=$makeSrc"
+          Write-Host "sh=$shSrc"
+          Write-Host "python=$pySrc"
+          if (-not $makeSrc.StartsWith("C:\msys64\usr\bin\", [System.StringComparison]::OrdinalIgnoreCase)) {
+            Write-Error "Expected MSYS2 make under C:\msys64\usr\bin, got $makeSrc"
             exit 1
           }
+          if (-not $shSrc.StartsWith("C:\msys64\usr\bin\", [System.StringComparison]::OrdinalIgnoreCase)) {
+            Write-Error "Expected MSYS2 sh under C:\msys64\usr\bin, got $shSrc"
+            exit 1
+          }
+          if ($pySrc.StartsWith("C:\msys64\", [System.StringComparison]::OrdinalIgnoreCase)) {
+            Write-Error "Expected setup-python ahead of MSYS2, got $pySrc"
+            exit 1
+          }
+
+          make --version | Select-Object -First 2
+          sh -c "pwd -W && command -v make sed awk tr sha256sum grep git"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python --version
+
+          $probeRaw = @'
+          export VERSION_MARK
+          ROOT_DIR := $(shell pwd -W 2>/dev/null || pwd)
+          all:
+              @echo ROOT_DIR=$(ROOT_DIR)
+              @printf 'a\\b\n' | sed -e 's|\\|/|g' | grep -qx 'a/b'
+              @python -c 'import os, sys; sys.exit(0 if os.environ.get("VERSION_MARK") == "P+TM n-1215-385c820" else 1)'
+              @echo MAKE_PROBE_OK
+          '@
+          $probe = $probeRaw -replace '(?m)^    ', "`t"
+          $probeOut = ($probe | make -f - "VERSION_MARK=P+TM n-1215-385c820" 2>&1) -join "`n"
+          if ($LASTEXITCODE -ne 0 -or $probeOut -notmatch "MAKE_PROBE_OK" -or $probeOut -notmatch "ROOT_DIR=[A-Za-z]:/") {
+            Write-Error "MSYS2 make probe failed: $probeOut"
+            exit 1
+          }
+          Write-Host $probeOut
 
       - name: Cache CodeWarrior 4.2 and elf2rel toolchain
         if: steps.check.outputs.should_build == 'true'
