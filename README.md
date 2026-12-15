@@ -177,20 +177,20 @@ P+TMM is developed with AI coding assistance under continuous human direction, c
 
 Built on years of Project+ and Brawl modding groundwork; see [CREDITS.md](CREDITS.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for full attributions and licenses.
 
-- **Wisp** - [ProjectPunch](https://github.com/WispSSBM/ProjectPunch) (MIT), core training tools adapted with Wisp's blessing.
-- **ilikepizza107** - P+TMM logo artwork and Partially Invisible Techs design.
-- **fudgepop01** - [PPlusAI](https://github.com/fudgepop01/PPlusAI) recovery and SuperTraining (Combo Trainer, Heatmap, Adaptive CPU, PSA Inspector), adapted with permission.
-- **lil klon** - ProjectPunch dummy tools and Project+ 3.2.1 research notes, used with permission.
-- **0xburn** - [Ethical Melee Unlocked](https://github.com/0xburn/ethical-melee-unlocked) (GPL-2.0-or-later), Replay Takeover HUD layout and marker ergonomics.
-- **Project+ Development Team & PMDT** - [Project+](https://projectplusgame.com), including **Eon**, **QuickLava** ([PowerPC-Assembly-Functions](https://github.com/QuickLava/PowerPC-Assembly-Functions)), **Magus**, **DukeItOut**, **Fracture17** ([ProjectMCodes](https://github.com/Fracture17/ProjectMCodes)), and **Kapedani**.
-- **Sammi Husky** - [Syriinge](https://github.com/Sammi-Husky/Syriinge), [SyriingePluginTemplate](https://github.com/Sammi-Husky/SyriingePluginTemplate) (MIT), and [BrawlHeaders](https://github.com/Sammi-Husky/BrawlHeaders).
+- **[Wisp](https://github.com/WispSSBM)** - [ProjectPunch](https://github.com/WispSSBM/ProjectPunch) (MIT), core training tools adapted with Wisp's blessing.
+- **[ilikepizza107](https://github.com/ilikepizza107)** - P+TMM logo artwork and Partially Invisible Techs design.
+- **[fudgepop01](https://github.com/fudgepop01)** - [PPlusAI](https://github.com/fudgepop01/PPlusAI) recovery and SuperTraining (Combo Trainer, Heatmap, Adaptive CPU, PSA Inspector), adapted with permission.
+- **[lil klon](https://github.com/lilklon)** - ProjectPunch dummy tools and Project+ 3.2.1 research notes, used with permission.
+- **[0xburn](https://github.com/0xburn)** - [Ethical Melee Unlocked](https://github.com/0xburn/ethical-melee-unlocked) (GPL-2.0-or-later), Replay Takeover HUD layout and marker ergonomics.
+- **Project+ Development Team & PMDT** - [Project+](https://projectplusgame.com), including **Eon**, **[QuickLava](https://github.com/QuickLava)** ([PowerPC-Assembly-Functions](https://github.com/QuickLava/PowerPC-Assembly-Functions)), **Magus**, **DukeItOut**, **[Fracture17](https://github.com/Fracture17)** ([ProjectMCodes](https://github.com/Fracture17/ProjectMCodes)), and **Kapedani**.
+- **[Sammi Husky](https://github.com/Sammi-Husky)** - [Syriinge](https://github.com/Sammi-Husky/Syriinge), [SyriingePluginTemplate](https://github.com/Sammi-Husky/SyriingePluginTemplate) (MIT), and [BrawlHeaders](https://github.com/Sammi-Husky/BrawlHeaders).
 - **[doldecomp/brawl](https://github.com/doldecomp/brawl)** (CC0) and **[BrawlRE](https://github.com/BrawlRE/BrawlRE.github.io)** (MIT) for Brawl reverse engineering and documentation.
-- **[Brawl Online](https://brawlonline.net)** (with sarahkittyy's permission) and **[Brawlback](https://github.com/Brawlback-Team)** for rollback memory ranges and loader/Dolphin research.
+- **[Brawl Online](https://brawlonline.net)** (with **[sarahkittyy](https://github.com/sarahkittyy)**'s permission) and **[Brawlback](https://github.com/Brawlback-Team)** for rollback memory ranges and loader/Dolphin research.
 
 ---
 
 ## License
 
-Copyright (c) 2026 skier. Original code is licensed under **GPL-3.0-or-later** ([LICENSE](LICENSE)); adapted third-party components retain their licenses in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Copyright (c) 2026 **[skier](https://github.com/skierrz)**. Original code is licensed under **GPL-3.0-or-later** ([LICENSE](LICENSE)); adapted third-party components retain their licenses in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Not affiliated with Project+, Brawl Online, Brawlback, or Nintendo. No game assets are included; you must provide your own copy of Super Smash Bros. Brawl and Project+.
