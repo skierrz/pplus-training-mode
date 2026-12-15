@@ -9,6 +9,9 @@
 #include "extra/menu_descriptions.h"
 #endif
 #include "extra/olimar_pikmin_logic.h"
+#if !defined(TM_MODULE_EXTRA2) || defined(TM_MODULE_EXTRA_SCEN)
+#include "extra/scenario_presets_core.h"
+#endif
 #include "main/cpu/actions.h"
 #include "main/cpu/view.h"
 #include "main/display/display.h"
@@ -508,6 +511,14 @@ namespace extra {
                 snprintf(buf, cap, n == 1 ? "1 Move" : "%d Moves", n);
                 return buf;
             }
+#if !defined(TM_MODULE_EXTRA2) || defined(TM_MODULE_EXTRA_SCEN)
+            if (curatedMenuActiveMode() == kCurModeSdi)
+            {
+                u8 pIdx = ui::pages::scenarioAuxMenuState()->sdiMatchupPreset;
+                const SdiMatchupPresetDesc* pd = sdiMatchupPresetAt(pIdx);
+                return copyStr(buf, cap, pd != NULL ? pd->shortLabel : "10 Drills");
+            }
+#endif
             return NULL;
         }
         const main::Settings& s = main::settings();

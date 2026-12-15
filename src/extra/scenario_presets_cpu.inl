@@ -226,7 +226,12 @@ namespace extra {
                            float dx, float absDx, float toward, bool cpuGndAct)
     {
         out.active = true;
-        if (in.sdiPreset == kSdiPresetFoxUthrow)
+        const u8 rt = (in.sdiRoutineId != kSdiRtAuto && in.sdiRoutineId < kSdiRtCount)
+                          ? in.sdiRoutineId
+                          : ((in.multiHitMove != kMultiHitAuto && in.multiHitMove < kMultiHitMoveCount)
+                                 ? multiHitMoveToRoutineId(in.multiHitMove)
+                                 : sdiResolveRoutine(in.cpuFtKind, 0u));
+        if (rt == kSdiRtFoxUthrow)
         {
             bool holdingHmn = isCaptureHoldStatus(in.hmnStatus) || in.cpuStatus == game::kStatusCatchPull
                               || in.cpuStatus == game::kStatusCatchDashPull || in.cpuStatus == game::kStatusCatchWait;
@@ -326,7 +331,7 @@ namespace extra {
             return;
         }
 
-        if (in.sdiPreset == kSdiPresetLucasUsmash && in.sdiLucasSetup == kSdiLucasDairConfirm)
+        if (rt == kSdiRtLucasDairUsm)
         {
             if (tickCooldown(st) || cpuWaitDelay(st, in.rng, 8, 16)) return;
             if (stepShDairFastfall(in, st, out, dx, absDx, toward, 10.5f, 0.70f, 0.1f))
@@ -347,11 +352,11 @@ namespace extra {
             return;
         }
 
-        if (in.sdiPreset >= kSdiPresetLucasUsmash && in.sdiPreset <= kSdiPresetSonicUsmash)
+        if (rt == kSdiRtLucasUsmash || rt == kSdiRtSquirtleUsm || rt == kSdiRtSonicUsm)
         {
             if (tickCooldown(st) || cpuWaitDelay(st, in.rng, 10, 19)) return;
             if (st.phase == 1 && cpuGndAct
-                && !cpuApproachOrFace(in, absDx, toward, in.sdiPreset == kSdiPresetSonicUsmash ? 6.0f : 6.5f, 0.72f, true, out))
+                && !cpuApproachOrFace(in, absDx, toward, rt == kSdiRtSonicUsm ? 6.0f : 6.5f, 0.72f, true, out))
             {
                 cpuCStick(out, 0.0f, 1.0f);
                 cpuSetPhase(st, 2);
@@ -363,7 +368,7 @@ namespace extra {
             return;
         }
 
-        if (in.sdiPreset == kSdiPresetFoxDrillShine)
+        if (rt == kSdiRtFoxDrillShine)
         {
             if (tickCooldown(st) || cpuWaitDelay(st, in.rng, 6, 13)) return;
             if (stepShDairFastfall(in, st, out, dx, absDx, toward, 11.0f, 0.65f, 0.15f))
@@ -382,7 +387,71 @@ namespace extra {
             return;
         }
 
-        u8 move = resolveMultiHitMove(in.multiHitMove, in.cpuFtKind);
+        if (rt == kSdiRtPeachDsmash)
+        {
+            if (tickCooldown(st) || cpuWaitDelay(st, in.rng, 8, 16)) return;
+            if (st.phase == 1 && cpuGndAct && !cpuApproachOrFace(in, absDx, toward, 6.0f, 0.70f, true, out))
+            {
+                cpuCStick(out, 0.0f, -1.0f);
+                cpuSetPhase(st, 2);
+            }
+            else if (st.phase == 2 && !in.cpuAir && cpuGndAct && in.hmnHitstun == 0 && ++st.timer >= 34)
+            {
+                cpuResetPhase(st, 22, true);
+            }
+            return;
+        }
+
+        if (rt == kSdiRtMkTornado)
+        {
+            if (tickCooldown(st) || cpuWaitDelay(st, in.rng, 8, 14)) return;
+            if (st.phase == 1)
+            {
+                if (cpuGndAct && !cpuApproachOrFace(in, absDx, toward, 9.5f, 0.72f, false, out))
+                {
+                    cpuEmit(out, cpu::button::kSpecial, 0.0f, 0.0f);
+                    cpuSetPhase(st, 2, 1);
+                }
+            }
+            else if (st.phase == 2)
+            {
+                st.timer++;
+                out.stickX = stickDivClamp(dx, 6.0f, 0.85f);
+                if ((st.timer & 1) == 0 && (in.lastButtons & cpu::button::kSpecial) == 0)
+                {
+                    out.buttons = cpu::button::kSpecial;
+                }
+                if (st.timer >= 24) cpuResetPhase(st, 30, true);
+            }
+            return;
+        }
+
+        if (rt == kSdiRtNessPkFire)
+        {
+            if (tickCooldown(st) || cpuWaitDelay(st, in.rng, 8, 16)) return;
+            if (st.phase == 1)
+            {
+                if (!cpuGndAct) return;
+                if (absDx < 8.0f)
+                {
+                    out.stickX = -toward * 0.65f;
+                    return;
+                }
+                if (cpuApproachOrFace(in, absDx, toward, 16.0f, 0.68f, true, out)) return;
+                emitScaled(out, kBtnSpec, toward, 20, 0);
+                cpuSetPhase(st, 2);
+            }
+            else if (st.phase == 2 && !in.cpuAir && cpuGndAct && in.hmnHitstun == 0 && ++st.timer >= 42)
+            {
+                cpuResetPhase(st, 26, true);
+            }
+            return;
+        }
+
+        u8 move = kMultiHitDownAir;
+        if (rt == kSdiRtPikaUair) move = kMultiHitUpAir;
+        else if (rt >= kSdiRtNair && rt <= kSdiRtDownB) move = static_cast<u8>(kMultiHitNair + (rt - kSdiRtNair));
+        else move = resolveMultiHitMove(in.multiHitMove, in.cpuFtKind);
         if (st.lastMove != move) { scenarioCpuStateReset(st); st.lastMove = move; }
         if (tickCooldown(st)) return;
 
@@ -845,7 +914,10 @@ namespace extra {
 
         // Idle-input reset gate: keep CPU neutral until P1 releases stick/buttons
         // (Fox U-Throw -> U-Air still grabs on Phase 0 and gates the throw in Phase 1).
-        bool bypassIdleGate = (in.preset == kScenarioMultiHitSdi && in.sdiPreset == kSdiPresetFoxUthrow)
+        bool bypassIdleGate = (in.preset == kScenarioMultiHitSdi
+                               && (in.sdiRoutineId == kSdiRtFoxUthrow
+                                   || (in.sdiRoutineId == kSdiRtAuto && in.multiHitMove == kMultiHitAuto
+                                       && in.cpuFtKind == 0x06)))
                               || (in.preset == kScenarioEdgeguard && in.edgeguardRole == kEgRoleDefense);
         if (in.idleGateActive && !bypassIdleGate)
         {

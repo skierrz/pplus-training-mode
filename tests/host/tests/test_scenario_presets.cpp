@@ -2751,7 +2751,8 @@ TEST(scenario_presets, m3_primitives_css_defaults_lucas_override_staling_idle_ga
     scenarioCpuStateReset(cs);
     memset(&ci, 0, sizeof(ci));
     ci.preset = kScenarioMultiHitSdi;
-    ci.sdiPreset = kSdiPresetLucasUsmash;
+    ci.sdiRoutineId = kSdiRtLucasUsmash;
+    ci.cpuFtKind = 0x1A;
     ci.leniency = ui::pages::kLeniencyNormal;
     ci.cpuCanAct = true;
     ci.cpuLr = 1.0f;
@@ -2763,27 +2764,86 @@ TEST(scenario_presets, m3_primitives_css_defaults_lucas_override_staling_idle_ga
     CHECK_EQ(0u, co.buttons); // Held neutral while idleGateActive!
 
     scenarioCpuStateReset(cs);
-    ci.sdiPreset = kSdiPresetFoxUthrow;
+    ci.sdiRoutineId = kSdiRtFoxUthrow;
+    ci.cpuFtKind = 0x06;
     ci.cpuX = -2.0f;
     ci.hmnX = 2.0f;
     stepScenarioCpu(ci, cs, co);
     CHECK(co.active);
     CHECK_EQ(static_cast<u32>(cpu::button::kAttack | cpu::button::kGuard), co.buttons); // Fox grabs immediately!
 
-    // 5. Canonical CPU helpers cover all SDI & Ledgetech presets.
+    // 5. Matchup Preset canonical CPU mapping covers all 10 curated SDI presets and Ledgetech stays universal.
     ScenarioConfig c = makeCfg(kScenarioMultiHitSdi);
-    c.sdiPreset = kSdiPresetFoxUthrow;
-    CHECK_EQ(0x07, static_cast<int>(scenarioCanonicalCpuGmKind(c)));
-    CHECK(strcmp(scenarioCanonicalCpuName(0x07), "Fox") == 0);
-    c.sdiPreset = kSdiPresetLucasUsmash;
-    CHECK_EQ(0x1B, static_cast<int>(scenarioCanonicalCpuGmKind(c)));
-    CHECK(strcmp(scenarioCanonicalCpuName(0x1B), "Lucas") == 0);
-    c.sdiPreset = kSdiPresetSquirtleUsmash;
-    CHECK_EQ(0x20, static_cast<int>(scenarioCanonicalCpuGmKind(c)));
-    c.sdiPreset = kSdiPresetSonicUsmash;
-    CHECK_EQ(0x2B, static_cast<int>(scenarioCanonicalCpuGmKind(c)));
-    c.sdiPreset = kSdiPresetCustom;
+    for (u8 idx = 0u; idx < kSdiMatchupPresetCount; idx++)
+    {
+        const SdiMatchupPresetDesc* pd = sdiMatchupPresetAt(idx);
+        REQUIRE(pd != NULL);
+        c.sdiMatchupPreset = idx;
+        CHECK_EQ(static_cast<int>(pd->gmKind), static_cast<int>(scenarioCanonicalCpuGmKind(c)));
+        CHECK_EQ(static_cast<int>(pd->routineId),
+                 static_cast<int>(sdiResolveRoutine(static_cast<int>(pd->ftKind), pd->routineSlot)));
+        CHECK_EQ(static_cast<int>(idx),
+                 static_cast<int>(sdiMatchupPresetForFighterRoutine(static_cast<int>(pd->ftKind), pd->routineSlot)));
+    }
+    c.sdiMatchupPreset = 0xFFu;
     CHECK_EQ(0xFF, static_cast<int>(scenarioCanonicalCpuGmKind(c)));
+
+    // Every one of the 45 playable P+ fighters gets >= 1 truthful Routine with zero foreign fighter names.
+    static const char* const kForeignNames[] = {
+        "Fox", "Lucas", "Squirtle", "Sonic", "Peach", "Pikachu", "MK", "Ness", "Marth", "Falco"
+    };
+    for (int ft = 0; ft <= 0x31; ft++)
+    {
+        if (ft == 0x1C || ft == 0x24 || ft == 0x28 || ft == 0x2A || ft == 0x2B) continue;
+        u8 rts[kSdiMaxFighterRoutines];
+        int cnt = sdiRoutinesForFighter(ft, rts, kSdiMaxFighterRoutines);
+        CHECK(cnt >= 1 && cnt <= kSdiMaxFighterRoutines);
+        for (int i = 0; i < cnt; i++)
+        {
+            const char* lbl = sdiRoutineLabel(rts[i]);
+            REQUIRE(lbl != NULL && lbl[0] != '\0');
+            for (int f = 0; f < 10; f++)
+            {
+                CHECK(strstr(lbl, kForeignNames[f]) == NULL);
+            }
+        }
+    }
+
+    // New matchup preset CPU scripts (Peach D-Smash, Pikachu U-Air, MK Tornado, Ness PK Fire) emit cleanly.
+    {
+        ScenarioCpuState s2;
+        ScenarioCpuInput i2;
+        ScenarioCpuOutput o2;
+        memset(&i2, 0, sizeof(i2));
+        i2.preset = kScenarioMultiHitSdi;
+        i2.cpuCanAct = true;
+        i2.cpuLr = 1.0f;
+        i2.cpuX = -3.0f;
+        i2.hmnX = 3.0f;
+        // Peach D-Smash
+        scenarioCpuStateReset(s2);
+        s2.phase = 1;
+        i2.cpuFtKind = 0x0C;
+        i2.sdiRoutineId = kSdiRtPeachDsmash;
+        stepScenarioCpu(i2, s2, o2);
+        CHECK(o2.active && (o2.buttons & cpu::button::kCStick) != 0u && o2.stickY < -0.5f);
+        // Meta Knight Mach Tornado (Neutral B)
+        scenarioCpuStateReset(s2);
+        s2.phase = 1;
+        i2.cpuFtKind = 0x16;
+        i2.sdiRoutineId = kSdiRtMkTornado;
+        stepScenarioCpu(i2, s2, o2);
+        CHECK(o2.active && o2.buttons == cpu::button::kSpecial);
+        // Ness PK Fire (Side B at mid spacing)
+        scenarioCpuStateReset(s2);
+        s2.phase = 1;
+        i2.cpuFtKind = 0x0A;
+        i2.sdiRoutineId = kSdiRtNessPkFire;
+        i2.cpuX = -6.0f;
+        i2.hmnX = 6.0f;
+        stepScenarioCpu(i2, s2, o2);
+        CHECK(o2.active && o2.buttons == cpu::button::kSpecial && o2.stickX > 0.5f);
+    }
 
     // Ledgetech uses whatever CPU fighter is loaded across all 45 fighters (no hardcoded canonical CPU).
     c = makeCfg(kScenarioLedgetech);
@@ -2867,12 +2927,13 @@ TEST(scenario_presets, m3_sdi_hitlag_strict_counter_all_presets_and_repeat_tips)
     CHECK(st.tipTimer == 180u);
     CHECK(scenarioRepeatTipText(st.activeTipReason) != NULL);
 
-    // 2. Fox U-Throw -> U-Air preset: Hit 1 with genuine SDI flick escapes (PASS),
+    // 2. Fox U-Throw -> U-Air routine: Hit 1 with genuine SDI flick escapes (PASS),
     //    Hit 2 grades kSdiOutHit2 (FAIL), and whiffed U-Air grades kSdiOutWhiffed (no-contest).
     scenarioStateInit(st);
     cfg = makeCfg(kScenarioMultiHitSdi);
-    cfg.sdiPreset = kSdiPresetFoxUthrow;
+    cfg.sdiRoutine = 0u; // Fox slot 0 = U-Throw U-Air
     in = makeIdleInput(fd);
+    in.cpuFtKind = 0x06; // Fox
     stepScenario(st, cfg, in, cpuOpts, comboCfg, act);
     // U-Air Hit 1 lands (4f hitlag) + 1 SDI flick on interior frame -> escapes!
     in.cpuStatus = game::kStatusAttackAir;
@@ -2901,9 +2962,9 @@ TEST(scenario_presets, m3_sdi_hitlag_strict_counter_all_presets_and_repeat_tips)
     // Lucas Offense Up U-Smash: survival with SDI grades kSdiOutSurvived!
     scenarioStateInit(st);
     cfg = makeCfg(kScenarioMultiHitSdi);
-    cfg.sdiPreset = kSdiPresetLucasUsmash;
-    cfg.sdiLucasSetup = kSdiLucasDirect;
+    cfg.sdiRoutine = 0u; // Lucas slot 0 = Offense U-Smash
     in = makeIdleInput(fd);
+    in.cpuFtKind = 0x1A; // Lucas
     stepScenario(st, cfg, in, cpuOpts, comboCfg, act);
     in.cpuStatus = game::kStatusAttackHi4;
     in.hmnStatus = 0x45; // DamageFly
@@ -2934,8 +2995,9 @@ TEST(scenario_presets, m3_sdi_hitlag_strict_counter_all_presets_and_repeat_tips)
     // Fox Drill -> Shine: getting hit by Shine grades kSdiOutHitShine (FAIL).
     scenarioStateInit(st);
     cfg = makeCfg(kScenarioMultiHitSdi);
-    cfg.sdiPreset = kSdiPresetFoxDrillShine;
+    cfg.sdiRoutine = 1u; // Fox slot 1 = Drill -> Shine
     in = makeIdleInput(fd);
+    in.cpuFtKind = 0x06; // Fox
     stepScenario(st, cfg, in, cpuOpts, comboCfg, act);
     in.cpuStatus = game::kStatusAttackAir;
     in.hmnDamageHitlag = true;

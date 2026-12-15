@@ -99,7 +99,9 @@ namespace extra {
             kSynthTcDefReact = 35,
             kSynthItemFuse = 36,
             kSynthWdShGrace = 37,
-            kSynthSdEditMix = 38
+            kSynthSdEditMix = 38,
+            kSynthSdiRoutine = 39,
+            kSynthSdiMatchup = 40
         };
 
         struct RowRef {
@@ -206,7 +208,9 @@ namespace extra {
             "Below U-Tilt\0"             // 65
             "Below U-Smash\0"            // 66
             "On Plat D-Air\0"            // 67
-            "On Plat F-Tilt";            // 68
+            "On Plat F-Tilt\0"           // 68
+            "Routine\0"                  // 69
+            "Matchup Preset";            // 70
 #endif
 
         const char* curDesc(int idx)
@@ -572,9 +576,20 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 3},        // Random Spacing
             {kSynthPage, kSynthSubMenu},        // Speed & Stage >
             {ui::pages::P_SCENARIOS, 43},       // Reset Rep
+            {ui::pages::P_STAGE_CAST, 0},       // Fighter Swap >
+
+            // [251..259] SDI Training Main (9 rows; Routine filtered to loaded CPU + instant-swap Matchup Preset)
+            {kSynthPage, kSynthSdiRoutine},     // Routine
+            {kSynthPage, kSynthSdiMatchup},     // Matchup Preset >
+            {kSynthPage, kSynthLeniency},       // Difficulty
+            {ui::pages::P_SCENARIOS, 2},        // Side
+            {ui::pages::P_SCENARIOS, 1},        // Auto-Reset
+            {ui::pages::P_SCENARIOS, 3},        // Random Spacing
+            {kSynthPage, kSynthSubMenu},        // Speed & Stage >
+            {ui::pages::P_SCENARIOS, 43},       // Reset Rep
             {ui::pages::P_STAGE_CAST, 0}        // Fighter Swap >
         };
-        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 251, tm_curated_row_pool_count);
+        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 260, tm_curated_row_pool_count);
 
         // Track-1 clean Visuals templates (6-8 default visible rows -> 0 default scroll;
         // Overlays & Cues and Debug & Collision scope cleanly to P1 in Solo modes).
@@ -720,8 +735,8 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             113, 124,
-             kCurModeSdi, kCurVisFocused, 11, 6,
+             251, 124,
+             kCurModeSdi, kCurVisFocused, 9, 6,
              60, 36, 25, 37, 8, 30, 23, 24, 32, 0},
 
             // 11: Ledgetech
@@ -836,6 +851,12 @@ namespace extra {
             ui::MenuAction railUtils[kCurUtilCount];
             u8 visCount;
             u8 prefCount;
+#ifdef __MWERKS__
+            char sdiRoutineBuf[kSdiMaxFighterRoutines * 20];
+#else
+            const char* sdiRoutinePtrs[kSdiMaxFighterRoutines];
+#endif
+            s16 sdiLabelsFtKind;
         };
 
         static CuratedMenuNet* s_net = NULL;
@@ -1177,6 +1198,105 @@ namespace extra {
             main::extraScenarioCall(main::kScenarioSwapCanonicalCpu);
         }
 
+        int liveCpuFtKindNow()
+        {
+            game::FighterRef cpuRef;
+            return game::findFighter(true, cpuRef) ? game::fighterKind(cpuRef.entryId, false) : -1;
+        }
+
+        void syncSdiRoutineOption(int cpuFtKind)
+        {
+#if !defined(TM_MODULE_EXTRA2) || defined(TM_MODULE_EXTRA_SCEN)
+            if (s_activeMode != kCurModeSdi || s_net == NULL || s_net->mainPage.count == 0u)
+            {
+                return;
+            }
+            u8 ids[kSdiMaxFighterRoutines];
+            int cnt = sdiRoutinesForFighter(cpuFtKind, ids, kSdiMaxFighterRoutines);
+            if (cnt <= 0)
+            {
+                ids[0] = kSdiRtDair;
+                cnt = 1;
+            }
+            ui::pages::ScenarioAuxMenuState* aux = ui::pages::scenarioAuxMenuState();
+            if (aux->sdiRoutine >= static_cast<u8>(cnt))
+            {
+                aux->sdiRoutine = 0u;
+            }
+            if (cpuFtKind >= 0)
+            {
+                aux->sdiMatchupPreset = sdiMatchupPresetForFighterRoutine(cpuFtKind, aux->sdiRoutine);
+            }
+#ifdef __MWERKS__
+            char* dst = s_net->sdiRoutineBuf;
+            u32 rem = sizeof(s_net->sdiRoutineBuf);
+            for (int i = 0; i < cnt; i++)
+            {
+                const char* lbl = sdiRoutineLabel(ids[i]);
+                u32 len = static_cast<u32>(strlen(lbl));
+                if (len + 1u > rem)
+                {
+                    len = rem > 0u ? rem - 1u : 0u;
+                }
+                if (len > 0u) memcpy(dst, lbl, len);
+                if (rem > 0u) { dst[len] = '\0'; dst += len + 1u; rem -= len + 1u; }
+            }
+            s_net->mainOpts[0].data = s_net->sdiRoutineBuf;
+#else
+            for (int i = 0; i < cnt; i++)
+            {
+                s_net->sdiRoutinePtrs[i] = sdiRoutineLabel(ids[i]);
+            }
+            s_net->mainOpts[0].data = s_net->sdiRoutinePtrs;
+#endif
+            s_net->mainOpts[0].max = static_cast<s16>(cnt - 1);
+            s_net->sdiLabelsFtKind = static_cast<s16>(cpuFtKind);
+#else
+            (void)cpuFtKind;
+#endif
+        }
+
+        void sdiRoutineChanged()
+        {
+#if !defined(TM_MODULE_EXTRA2) || defined(TM_MODULE_EXTRA_SCEN)
+            int cpuFt = liveCpuFtKindNow();
+            if (cpuFt >= 0)
+            {
+                ui::pages::ScenarioAuxMenuState* aux = ui::pages::scenarioAuxMenuState();
+                aux->sdiMatchupPreset = sdiMatchupPresetForFighterRoutine(cpuFt, aux->sdiRoutine);
+            }
+            main::extraScenarioCall(main::kScenarioChanged);
+#endif
+        }
+
+        void pickSdiMatchupPreset(u8 idx)
+        {
+#if !defined(TM_MODULE_EXTRA2) || defined(TM_MODULE_EXTRA_SCEN)
+            const SdiMatchupPresetDesc* pd = sdiMatchupPresetAt(idx);
+            if (pd == NULL)
+            {
+                return;
+            }
+            ui::pages::ScenarioAuxMenuState* aux = ui::pages::scenarioAuxMenuState();
+            aux->sdiMatchupPreset = idx;
+            aux->sdiRoutine = pd->routineSlot;
+            main::extraScenarioCall(main::kScenarioSwapCanonicalCpu);
+#else
+            (void)idx;
+#endif
+        }
+
+        void sdiPresetPick0() { pickSdiMatchupPreset(0u); }
+        void sdiPresetPick1() { pickSdiMatchupPreset(1u); }
+        void sdiPresetPick2() { pickSdiMatchupPreset(2u); }
+        void sdiPresetPick3() { pickSdiMatchupPreset(3u); }
+        void sdiPresetPick4() { pickSdiMatchupPreset(4u); }
+        void sdiPresetPick5() { pickSdiMatchupPreset(5u); }
+        void sdiPresetPick6() { pickSdiMatchupPreset(6u); }
+        void sdiPresetPick7() { pickSdiMatchupPreset(7u); }
+        void sdiPresetPick8() { pickSdiMatchupPreset(8u); }
+        void sdiPresetPick9() { pickSdiMatchupPreset(9u); }
+
         void itemFocusChanged()
         {
             ui::pages::ItemMenuState* im = ui::pages::itemMenuState();
@@ -1488,6 +1608,22 @@ namespace extra {
                 o.name = curStr(62);
                 o.enabled = sdCustomMixEnabled;
                 break;
+            case kSynthSdiRoutine:
+                o.kind = ui::kKindChoice;
+                o.flags = ui::kFlagScratch;
+                o.offset = static_cast<u16>(
+                    ui::kScenarioAuxScratchOffset + offsetof(ui::pages::ScenarioAuxMenuState, sdiRoutine));
+                o.min = TM_CHOICE_LO;
+                o.max = 0;
+                o.def = 0;
+                o.name = curStr(69);
+                o.onChange = sdiRoutineChanged;
+                break;
+            case kSynthSdiMatchup:
+                o.kind = ui::kKindMenu;
+                o.max = kCurPageAux;
+                o.name = curStr(70);
+                break;
             default:
                 break;
             }
@@ -1770,6 +1906,28 @@ namespace extra {
                 net.auxPage.title = curStr(62);
                 net.auxPage.count = kSdResMoveCount;
             }
+#if !defined(TM_MODULE_EXTRA2) || defined(TM_MODULE_EXTRA_SCEN)
+            else if (s_activeMode == kCurModeSdi)
+            {
+                static void (*const kSdiPickers[kSdiMatchupPresetCount])() = {
+                    sdiPresetPick0, sdiPresetPick1, sdiPresetPick2, sdiPresetPick3, sdiPresetPick4,
+                    sdiPresetPick5, sdiPresetPick6, sdiPresetPick7, sdiPresetPick8, sdiPresetPick9
+                };
+                for (u8 i = 0u; i < kSdiMatchupPresetCount; i++)
+                {
+                    const SdiMatchupPresetDesc* pd = sdiMatchupPresetAt(i);
+                    ui::Option o;
+                    memset(&o, 0, sizeof(o));
+                    o.kind = ui::kKindFunc;
+                    o.name = pd != NULL ? pd->label : curStr(70);
+                    o.onChange = kSdiPickers[i];
+                    net.auxOpts[i] = o;
+                }
+                net.auxPage.title = curStr(70);
+                net.auxPage.count = kSdiMatchupPresetCount;
+                net.sdiLabelsFtKind = -2;
+            }
+#endif
         }
 
         void syncDynamicScope()
@@ -1795,6 +1953,14 @@ namespace extra {
             s_scope.blockDpadDownFa = (d.flags & kCmBlockDpadDownAlways) != 0u;
             syncSwapCpuLabel();
             syncTechchaseSubpageTitle();
+            if (s_activeMode == kCurModeSdi)
+            {
+                int cpuFt = liveCpuFtKindNow();
+                if (s_net != NULL && (s_net->sdiLabelsFtKind != static_cast<s16>(cpuFt) || s_net->mainOpts[0].data == NULL))
+                {
+                    syncSdiRoutineOption(cpuFt);
+                }
+            }
         }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -1822,11 +1988,6 @@ namespace extra {
             }
             if (pageId == kCurPageMain)
             {
-                if (s_activeMode == kCurModeSdi && (o.flags & ui::kFlagScratch) != 0
-                    && o.offset == kScenarioScratchOffset + offsetof(ScenarioMenuState, multiHitMove))
-                {
-                    return scenarioExtMenuState()->sdiPreset != kSdiPresetCustom;
-                }
                 if (s_activeMode == kCurModeSlideOff && (o.flags & ui::kFlagScratch) != 0
                     && o.offset == kScenarioScratchOffset + offsetof(ScenarioMenuState, slideOffAttack))
                 {
@@ -1978,11 +2139,11 @@ namespace extra {
                     }
                     return curDesc(51);
                 }
-                static const u8 kSynthDesc[39] = {
+                static const u8 kSynthDesc[41] = {
                     5, 6, 0xFE, 26, 27, 28, 29, 0xFD, 32, 33, 34, 35, 36, 37, 38, 44, 45, 46, 47, 48, 49, 46,
-                    55, 56, 57, 58, 60, 61, 66, 67, 68, 69, 70, 71, 72, 73, 77, 78, 79
+                    55, 56, 57, 58, 60, 61, 66, 67, 68, 69, 70, 71, 72, 73, 77, 78, 79, 86, 87
                 };
-                if (ref.row >= 39) return NULL;
+                if (ref.row >= 41) return NULL;
                 u8 idx = kSynthDesc[ref.row];
                 if (idx == 0xFE) idx = s_activeMode == kCurModeBtt ? 7 : (s_activeMode == kCurModeItemTraining ? 59 : 25);
                 else if (idx == 0xFD) idx = d.resetDescIdx;
@@ -2047,6 +2208,7 @@ namespace extra {
             if (pageId == kCurPageAux && row < s_net->auxPage.count)
             {
                 if (s_activeMode == kCurModeShieldDrop && row < kSdResMoveCount) return curDesc(80 + row);
+                if (s_activeMode == kCurModeSdi && row < kSdiMatchupPresetCount) return curDesc(88 + row);
                 return NULL;
             }
             if (pageId == kCurPageVisuals && row < s_net->visCount) return descForRowRef(s_net->visSrcActive[row], d);
@@ -2189,6 +2351,11 @@ namespace extra {
     void curatedMenuSyncDynamic()
     {
         syncDynamicScope();
+    }
+
+    void curatedMenuSyncSdiForFighter(int cpuFtKind)
+    {
+        syncSdiRoutineOption(cpuFtKind);
     }
 
     u8 curatedMenuActiveMode()

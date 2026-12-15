@@ -474,32 +474,47 @@ namespace extra {
 
         case kScenarioMultiHitSdi:
         {
+            u8 rt = (cfg.multiHitMove != kMultiHitAuto && cfg.multiHitMove < kMultiHitMoveCount)
+                        ? multiHitMoveToRoutineId(cfg.multiHitMove)
+                        : sdiResolveRoutine(cpuFtKind, cfg.sdiRoutine);
             float span = 2.75f;
-            if (cfg.sdiPreset == kSdiPresetFoxUthrow)
+            if (rt == kSdiRtFoxUthrow)
             {
                 span = 2.0f; // 4.0u apart for immediate standing grab
             }
-            else if (cfg.sdiPreset == kSdiPresetLucasUsmash)
+            else if (rt == kSdiRtLucasDairUsm)
             {
-                span = cfg.sdiLucasSetup == kSdiLucasDairConfirm ? 5.0f : 4.25f;
+                span = 5.0f;
             }
-            else if (cfg.sdiPreset == kSdiPresetSquirtleUsmash)
-            {
-                span = 4.5f;
-            }
-            else if (cfg.sdiPreset == kSdiPresetSonicUsmash)
+            else if (rt == kSdiRtLucasUsmash || rt == kSdiRtSonicUsm || rt == kSdiRtMkTornado)
             {
                 span = 4.25f;
             }
-            else if (cfg.sdiPreset == kSdiPresetFoxDrillShine)
+            else if (rt == kSdiRtSquirtleUsm)
+            {
+                span = 4.5f;
+            }
+            else if (rt == kSdiRtFoxDrillShine)
             {
                 span = 5.75f;
             }
+            else if (rt == kSdiRtPeachDsmash)
+            {
+                span = 3.5f; // 7.0u apart for multi-hit D-Smash
+            }
+            else if (rt == kSdiRtPikaUair)
+            {
+                span = 3.25f;
+            }
+            else if (rt == kSdiRtNessPkFire)
+            {
+                span = 6.5f; // 13.0u apart so PK Fire projectile ignites cleanly on P1
+            }
             else
             {
-                static const u8 kSdiSp2[kMultiHitMoveCount] = {11, 12, 15, 11, 10, 14, 11, 21, 11};
-                u8 move = resolveMultiHitMove(cfg.multiHitMove, cpuFtKind);
-                span = i2fScale(move < kMultiHitMoveCount ? kSdiSp2[move] : 11, 0.25f);
+                static const u8 kSdiSp2[8] = {12, 15, 11, 10, 14, 11, 21, 11};
+                u8 idx = (rt >= kSdiRtNair && rt <= kSdiRtDownB) ? static_cast<u8>(rt - kSdiRtNair) : 3u;
+                span = i2fScale(kSdiSp2[idx], 0.25f);
             }
             setSymmetricFloor(out, centerX, floorY, -dir, minf(span, halfW * 0.30f));
             break;
@@ -654,6 +669,9 @@ namespace extra {
                             int hmnFtKind = -1, float ltCalibInset = 0.0f)
     {
         st.resolvedMultiHit = resolveMultiHitMove(cfg.multiHitMove, cpuFtKind);
+        st.resolvedSdiRoutine = (cfg.multiHitMove != kMultiHitAuto && cfg.multiHitMove < kMultiHitMoveCount)
+                                    ? multiHitMoveToRoutineId(cfg.multiHitMove)
+                                    : sdiResolveRoutine(cpuFtKind, cfg.sdiRoutine);
         st.resolvedLedgetechAttack = cfg.ledgetechAttack == kLtAtkRandom
                                          ? static_cast<u8>(geomNextRng(st.rng) % 6u)
                                          : cfg.ledgetechAttack;
@@ -852,19 +870,17 @@ namespace extra {
         }
     }
 
-    static u8 sdiMinInputsFor(u8 sdiPreset, u8 leniency)
+    static u8 sdiMinInputsForRoutine(u8 routineId, u8 leniency)
     {
-        static const u8 kMin[kSdiPresetCount][3] = {
-            {1, 1, 1}, // Fox U-Throw -> U-Air
-            {3, 2, 1}, // Lucas Offense Up U-Smash
-            {2, 1, 1}, // Squirtle U-Smash
-            {2, 1, 1}, // Sonic U-Smash
-            {2, 1, 1}, // Fox SHFFL Drill -> Shine
-            {2, 1, 1}  // Custom
-        };
-        u8 p = sdiPreset < kSdiPresetCount ? sdiPreset : static_cast<u8>(kSdiPresetCustom);
         u8 l = leniency < 3 ? leniency : 1u;
-        return kMin[p][l];
+        if (routineId == kSdiRtFoxUthrow) return 1u;
+        if (routineId == kSdiRtLucasUsmash || routineId == kSdiRtLucasDairUsm)
+        {
+            static const u8 kLuc[3] = {3, 2, 1};
+            return kLuc[l];
+        }
+        static const u8 kStd[3] = {2, 1, 1};
+        return kStd[l];
     }
 
     static u8 classifyLtFailDiagnostic(ScenarioState& st, bool noWallCase)
@@ -1184,6 +1200,13 @@ namespace extra {
                                     bool hmnDanger, bool cpuDanger, bool autoReset, u16 specGrace,
                                     u16& graceLim, bool& wantReset)
     {
+        const u8 rt = (st.resolvedSdiRoutine != kSdiRtAuto && st.resolvedSdiRoutine < kSdiRtCount)
+                          ? st.resolvedSdiRoutine
+                          : ((cfg.multiHitMove != kMultiHitAuto && cfg.multiHitMove < kMultiHitMoveCount)
+                                 ? multiHitMoveToRoutineId(cfg.multiHitMove)
+                                 : sdiResolveRoutine(in.cpuFtKind, cfg.sdiRoutine));
+        const bool isUsmashRt = (rt == kSdiRtLucasUsmash || rt == kSdiRtLucasDairUsm
+                                 || rt == kSdiRtSquirtleUsm || rt == kSdiRtSonicUsm);
         bool hmnInDamageLag = in.hmnHitlag > 0 && in.hmnDamageHitlag;
         bool newHit = hmnInDamageLag && (!st.prevInDamageHitlag || in.hmnHitlag > st.prevHmnHitlag);
         if (newHit)
@@ -1200,17 +1223,17 @@ namespace extra {
             st.sdiHitlagFrames++;
             u8 poss = in.hmnHitlag > 1 ? static_cast<u8>(in.hmnHitlag - 1) : 0u;
             bool countRecord = true;
-            if (cfg.sdiPreset == kSdiPresetFoxUthrow)
+            if (rt == kSdiRtFoxUthrow)
             {
                 if (in.cpuStatus == game::kStatusAttackAir) st.sdiUairHits++;
                 else countRecord = false;
             }
-            else if (cfg.sdiPreset == kSdiPresetFoxDrillShine)
+            else if (rt == kSdiRtFoxDrillShine)
             {
                 if (in.cpuStatus >= game::kStatusSpecialLw) { st.sdiHitByShine = true; countRecord = false; }
                 else if (in.cpuStatus == game::kStatusAttackAir) st.sdiUairHits++;
             }
-            else if (cfg.sdiPreset >= kSdiPresetLucasUsmash && cfg.sdiPreset <= kSdiPresetSonicUsmash)
+            else if (isUsmashRt)
             {
                 if (in.cpuStatus >= game::kStatusAttackHi4Start && in.cpuStatus <= game::kStatusAttackHi4)
                 {
@@ -1237,7 +1260,7 @@ namespace extra {
             st.sdiHitlagFrames++;
             float dx = (in.hmnX - st.sdiPrevX) - (in.sdiGroundDx + in.sdiFloorDx);
             float dy = (in.hmnY - st.sdiPrevY) - (in.sdiGroundDy + in.sdiFloorDy);
-            bool countLag = cfg.sdiPreset != kSdiPresetFoxUthrow || st.sdiUairHits > 0u;
+            bool countLag = rt != kSdiRtFoxUthrow || st.sdiUairHits > 0u;
             if (countLag && math::absf(dx) < 15.0f && math::absf(dy) < 15.0f)
             {
                 float d2 = dx * dx + dy * dy;
@@ -1260,8 +1283,8 @@ namespace extra {
         const bool sdiDone = st.sdiPhase == kSdiGraded || st.sdiPhase == kSdiWhiffed;
         if (!sdiDone && !hmnInDamageLag)
         {
-            u8 minIn = sdiMinInputsFor(cfg.sdiPreset, cfg.leniency);
-            if (cfg.sdiPreset == kSdiPresetFoxUthrow)
+            u8 minIn = sdiMinInputsForRoutine(rt, cfg.leniency);
+            if (rt == kSdiRtFoxUthrow)
             {
                 u8 h1In = st.sdiHitRecCount > 0u ? st.sdiHits[0].inputs : 0u;
                 if (st.sdiUairHits >= 2u)
@@ -1310,11 +1333,9 @@ namespace extra {
                     graceLim = 18u;
                 }
             }
-            else if (cfg.sdiPreset >= kSdiPresetLucasUsmash && cfg.sdiPreset <= kSdiPresetSonicUsmash)
+            else if (isUsmashRt)
             {
-                bool launched = st.sdiSawLaunchHit || (st.sdiHitCount > 0u && cfg.sdiPreset != kSdiPresetLucasUsmash)
-                                || (cfg.sdiPreset == kSdiPresetLucasUsmash && cfg.sdiLucasSetup == kSdiLucasDirect
-                                    && st.sdiHitCount > 0u);
+                bool launched = st.sdiSawLaunchHit || (st.sdiHitCount > 0u && rt != kSdiRtLucasDairUsm);
                 if (launched)
                 {
                     if (st.sdiLaunchFrames < 255u) st.sdiLaunchFrames++;
@@ -1327,7 +1348,7 @@ namespace extra {
                     }
                     else
                     {
-                        bool escapedEarly = cfg.sdiPreset == kSdiPresetSonicUsmash && in.hmnHitstun == 0
+                        bool escapedEarly = rt == kSdiRtSonicUsm && in.hmnHitstun == 0
                                             && !isTumbleStatus(in.hmnStatus) && st.sdiLaunchFrames >= 6u;
                         bool survived = (in.hmnHitstun == 0 && !isTumbleStatus(in.hmnStatus))
                                         || (in.hmnVy <= 0.0f && st.sdiLaunchFrames >= 24u
@@ -1350,8 +1371,7 @@ namespace extra {
                     {
                         if (++st.sdiWhiffFrames >= 18u)
                         {
-                            if (cfg.sdiPreset == kSdiPresetLucasUsmash && cfg.sdiLucasSetup == kSdiLucasDairConfirm
-                                && st.sdiHitCount > 0u)
+                            if (rt == kSdiRtLucasDairUsm && st.sdiHitCount > 0u)
                             {
                                 // Player SDI'd out of D-Air confirm so U-Smash missed: clean escape!
                                 bool pass = st.sdiTotalInputs >= minIn;
@@ -1383,7 +1403,7 @@ namespace extra {
                     }
                 }
             }
-            else if (cfg.sdiPreset == kSdiPresetFoxDrillShine)
+            else if (rt == kSdiRtFoxDrillShine)
             {
                 if (st.sdiHitByShine)
                 {
@@ -2653,7 +2673,16 @@ namespace extra {
         }
         if (in.cpuFtKind >= 0)
         {
+            bool cpuChanged = (st.liveCpuFtKind != static_cast<s16>(in.cpuFtKind));
             st.liveCpuFtKind = static_cast<s16>(in.cpuFtKind);
+            if (cpuChanged && st.activePreset == kScenarioMultiHitSdi)
+            {
+                applyPresetOverrides(cfg, s, st.liveCpuFtKind);
+                if (s.general.playerPercent != prevPct)
+                {
+                    act.applyHmnPercent = true;
+                }
+            }
         }
 
         if (in.ccLiveCutoffValid != 0u)

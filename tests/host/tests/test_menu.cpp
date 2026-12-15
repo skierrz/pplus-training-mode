@@ -1709,14 +1709,14 @@ TEST(menu, compressed_option_descriptions_decode_all_pages_and_bounds)
         CHECK(strlen(d) > 10);
     }
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT), 11u) == NULL);
-    // Curated descriptions table lives at pageId == P_COUNT + 1 (86 entries); P_COUNT + 2 is out of bounds.
-    for (int cd = 0; cd < 86; cd++)
+    // Curated descriptions table lives at pageId == P_COUNT + 1 (98 entries); P_COUNT + 2 is out of bounds.
+    for (int cd = 0; cd < 98; cd++)
     {
         const char* d = extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), static_cast<u8>(cd));
         REQUIRE(d != NULL);
         CHECK(strlen(d) > 10);
     }
-    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 86) == NULL);
+    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 98) == NULL);
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 2), 0) == NULL);
 
     // Exact verbatim spot checks across shared and unique strings.
@@ -3759,49 +3759,69 @@ TEST(lab_menu, curated_menu_sdi_and_ledgetech_4_tabs_and_canonical_cpu_swap)
     memset(&cbs, 0, sizeof(cbs));
     cbs.isCanonicalCpuLoaded = testIsCanonicalCpuLoaded;
 
-    // 1. SDI Training 4-tab menu: Preset, conditional Lucas Setup / Multi-Hit Move, Load Preset CPU label sync.
+    // 1. SDI Training 4-tab menu: loaded-CPU Routine + Matchup Preset subpage (no dead Load Preset CPU row).
     ui::pages::ScenarioMenuState* sm = ui::pages::scenarioMenuState();
     ui::pages::ScenarioExtMenuState* ext = ui::pages::scenarioExtMenuState();
+    ui::pages::ScenarioAuxMenuState* aux = ui::pages::scenarioAuxMenuState();
     memset(static_cast<void*>(sm), 0, sizeof(*sm));
     memset(static_cast<void*>(ext), 0, sizeof(*ext));
+    memset(static_cast<void*>(aux), 0, sizeof(*aux));
     sm->preset = 9;
     ext->leniency = ui::pages::kLeniencyNormal;
-    ext->sdiPreset = extra::kSdiPresetFoxUthrow;
-    s_testCpuMatched = false;
+    aux->sdiMatchupPreset = 0xFFu;
     CHECK(extra::curatedMenuInstall(extra::kCurModeSdi, &cbs));
 
     const ui::MenuDef& menu = ui::labMenu();
     const ui::Page& sdiMain = *menu.pages[extra::kCurPageMain];
+    const ui::Page& sdiAux = *menu.pages[extra::kCurPageAux];
     const ui::MenuScope* sc = ui::menuScope();
     REQUIRE(sc != NULL);
     CHECK(strcmp(sdiMain.title, "SDI Training") == 0);
-    // Row 1 = Lucas Setup (hidden for Fox), Row 2 = Multi-Hit Move (hidden unless Custom), Row 3 = Load Preset CPU ("Fox").
-    CHECK(!sdiMain.options[1].enabled());
-    CHECK(sc->hideOption(extra::kCurPageMain, sdiMain.options[2]));
-    CHECK(sdiMain.options[3].enabled());
-    CHECK(strcmp(static_cast<const char*>(sdiMain.options[3].data), "Fox") == 0);
+    CHECK_EQ(9, static_cast<int>(sdiMain.count));
+    CHECK(strcmp(sdiMain.options[0].name, "Routine") == 0);
+    CHECK(strcmp(sdiMain.options[1].name, "Matchup Preset") == 0);
+    CHECK_EQ(ui::kKindMenu, sdiMain.options[1].kind);
+    CHECK_EQ(extra::kCurPageAux, sdiMain.options[1].max);
+    CHECK_EQ(extra::kSdiMatchupPresetCount, static_cast<int>(sdiAux.count));
+    for (u8 r = 0; r < sdiMain.count; r++)
+    {
+        CHECK(strcmp(sdiMain.options[r].name, "Load Preset CPU") != 0);
+    }
 
-    // Matching CPU flips label cleanly to "Ready"; Lucas enables Lucas Setup; Custom enables Multi-Hit Move & hides Swap.
-    s_testCpuMatched = true;
-    extra::curatedMenuSyncDynamic();
-    CHECK(strcmp(static_cast<const char*>(sdiMain.options[3].data), "Ready") == 0);
+    // Dynamic Routine sync filters strictly to the currently loaded CPU fighter with zero foreign names.
+    extra::curatedMenuSyncSdiForFighter(0x06); // Fox
+    CHECK_EQ(2, sdiMain.options[0].max);
+    {
+        const char* const* lbls = static_cast<const char* const*>(sdiMain.options[0].data);
+        REQUIRE(lbls != NULL);
+        CHECK(strcmp(lbls[0], "U-Throw U-Air") == 0);
+        CHECK(strcmp(lbls[1], "Drill -> Shine") == 0);
+    }
+    extra::curatedMenuSyncSdiForFighter(0x1A); // Lucas
+    CHECK_EQ(2, sdiMain.options[0].max);
+    {
+        const char* const* lbls = static_cast<const char* const*>(sdiMain.options[0].data);
+        REQUIRE(lbls != NULL);
+        CHECK(strcmp(lbls[0], "Offense U-Smash") == 0);
+        CHECK(strcmp(lbls[1], "D-Air -> U-Smash") == 0);
+    }
+    extra::curatedMenuSyncSdiForFighter(0x11); // Marth (universal fallback, never shows Fox/Lucas)
+    CHECK(sdiMain.options[0].max >= 1);
+    {
+        const char* const* lbls = static_cast<const char* const*>(sdiMain.options[0].data);
+        REQUIRE(lbls != NULL);
+        CHECK(strcmp(lbls[0], "N-Air") == 0);
+    }
 
-    ext->sdiPreset = extra::kSdiPresetLucasUsmash;
-    s_testCpuMatched = false;
-    extra::curatedMenuSyncDynamic();
-    CHECK(sdiMain.options[1].enabled());
-    CHECK(strcmp(static_cast<const char*>(sdiMain.options[3].data), "Lucas") == 0);
-
-    ext->sdiPreset = extra::kSdiPresetCustom;
-    extra::curatedMenuSyncDynamic();
-    CHECK(!sdiMain.options[1].enabled());
-    CHECK(!sc->hideOption(extra::kCurPageMain, sdiMain.options[2]));
-    CHECK(!sdiMain.options[3].enabled());
-
-    // Every SDI Tab 0 and More Setup row has a non-empty description.
+    // Every SDI Tab 0, Stage & Rules, and Matchup Preset row has a non-empty description.
     for (u8 r = 0; r < sdiMain.count; r++)
     {
         const char* d = sc->optionDesc(extra::kCurPageMain, r, &sdiMain.options[r]);
+        CHECK(d != NULL && d[0] != '\0');
+    }
+    for (u8 r = 0; r < sdiAux.count; r++)
+    {
+        const char* d = sc->optionDesc(extra::kCurPageAux, r, &sdiAux.options[r]);
         CHECK(d != NULL && d[0] != '\0');
     }
 

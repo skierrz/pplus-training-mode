@@ -150,6 +150,8 @@ namespace extra {
         bool swapSuspended;
         ui::pages::ScenarioAuxMenuState savedAux;
         bool hasSavedAux;
+        s16 lastSyncedSdiFtKind;
+        bool sdiPresetSwapPending;
     };
 
     enum RestoreRuntimeMode {

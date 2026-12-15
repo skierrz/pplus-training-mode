@@ -935,8 +935,8 @@ TEST(per_char_bests, scenario_streaks_and_pb_flush_across_edgeguard_and_5_pass_f
         extra::ScenarioConfig cfg = makeScenarioCfg(p);
         if (p == extra::kScenarioMultiHitSdi)
         {
-            cfg.sdiPreset = extra::kSdiPresetCustom;
-            cfg.leniency = 1u; // Normal
+            cfg.sdiRoutine = 2u; // Fox D-Air multi-hit routine
+            cfg.leniency = 1u;   // Normal
         }
         in = makeNeutralInput(geom);
         // Frame 0: enters scenario and triggers initial warp (resetCount 0 -> 1).
@@ -1017,8 +1017,8 @@ TEST(per_char_bests, scenario_streaks_and_pb_flush_across_edgeguard_and_5_pass_f
             }
             else if (p == extra::kScenarioMultiHitSdi)
             {
-                cfg.sdiPreset = extra::kSdiPresetCustom;
-                cfg.leniency = 1u; // Normal
+                cfg.sdiRoutine = 2u; // Fox D-Air multi-hit routine
+                cfg.leniency = 1u;   // Normal
                 in = makeNeutralInput(geom);
                 in.hmnHitlag = 4;
                 in.hmnDamageHitlag = true;

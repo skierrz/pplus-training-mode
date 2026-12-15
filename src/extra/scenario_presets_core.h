@@ -606,6 +606,43 @@ namespace extra {
         kMultiHitMoveCount = 9
     };
 
+    enum SdiRoutineId {
+        kSdiRtAuto = 0,          // Unspecified (resolve from multiHitMove or live cpuFtKind)
+        kSdiRtFoxUthrow = 1,     // Fox U-Throw -> U-Air
+        kSdiRtFoxDrillShine = 2, // Fox SHFFL Drill -> Shine
+        kSdiRtLucasUsmash = 3,   // Lucas Offense Up U-Smash
+        kSdiRtLucasDairUsm = 4,  // Lucas D-Air -> Offense Up U-Smash
+        kSdiRtSquirtleUsm = 5,   // Squirtle U-Smash
+        kSdiRtSonicUsm = 6,      // Sonic U-Smash
+        kSdiRtPeachDsmash = 7,   // Peach Multi-Hit D-Smash (AttackLw4 0x60)
+        kSdiRtPikaUair = 8,      // Pikachu U-Air (AttackAirHi 0x65)
+        kSdiRtMkTornado = 9,     // Meta Knight Mach Tornado (SpecialNSpin 0x1D0)
+        kSdiRtNessPkFire = 10,   // Ness PK Fire (SpecialS 0x1D6)
+        kSdiRtNair = 11,         // Universal N-Air
+        kSdiRtFair = 12,         // Universal F-Air
+        kSdiRtUair = 13,         // Universal U-Air
+        kSdiRtDair = 14,         // Universal D-Air
+        kSdiRtRapidJab = 15,     // Universal Rapid Jab
+        kSdiRtUpB = 16,          // Universal Up-B
+        kSdiRtSideB = 17,        // Universal Side-B
+        kSdiRtDownB = 18,        // Universal Down-B
+        kSdiRtCount = 19
+    };
+
+    enum {
+        kSdiMatchupPresetCount = 10,
+        kSdiMaxFighterRoutines = 6
+    };
+
+    struct SdiMatchupPresetDesc {
+        u8 gmKind;
+        u8 ftKind;
+        u8 routineSlot;
+        u8 routineId;
+        const char* label;
+        const char* shortLabel;
+    };
+
     enum SdiPreset {
         kSdiPresetFoxUthrow = 0,     // Fox U-Throw -> U-Air
         kSdiPresetLucasUsmash = 1,   // Lucas Offense Up U-Smash
@@ -938,6 +975,7 @@ namespace extra {
         u8 resolvedSide;
         u8 altSideToggle;
         u8 resolvedMultiHit;
+        u8 resolvedSdiRoutine; // SdiRoutineId (0..17) for active SDI rep
         u8 resolvedLedgetechAttack;
         u8 resolvedPlatformSlot;
         u8 resolvedTechPos;
@@ -1160,6 +1198,7 @@ namespace extra {
         u8 leniency;         // 0 = Strict, 1 = Normal, 2 = Forgiving
         u8 sdiPreset;        // SdiPreset
         u8 sdiLucasSetup;    // SdiLucasSetup
+        u8 sdiRoutineId;     // SdiRoutineId (0..17) resolved for live CPU
         u8 ledgetechMode;    // LedgetechMode
         u8 ledgetechPreset;  // LedgetechBelowPreset / LedgetechSpikePreset
         u8 slideOffPreset;   // SlideOffPreset
@@ -1292,9 +1331,16 @@ namespace extra {
                && !hmnOnLedge && !hmnOutOfPlay && !cpuHitOrLag;
     }
 
-    // P+ 3.2.1 verified 44-fighter table mapping ftKind -> best multihit move.
+    // P+ 3.2.1 verified 45-fighter table mapping ftKind -> best multihit move.
     u8 bestMultiHitMoveForFighter(int ftKind);
     u8 resolveMultiHitMove(u8 multiHitMove, int cpuFtKind);
+
+    // Loaded-CPU filtered SDI routines (all 45 fighters) and curated Matchup Presets.
+    int sdiRoutinesForFighter(int cpuFtKind, u8* outIds, int maxOut);
+    u8 sdiResolveRoutine(int cpuFtKind, u8 routineSlot);
+    const char* sdiRoutineLabel(u8 routineId);
+    const SdiMatchupPresetDesc* sdiMatchupPresetAt(u8 idx);
+    u8 sdiMatchupPresetForFighterRoutine(int cpuFtKind, u8 routineSlot);
 
     u8 resolveScenarioSide(u8 sideMode, u8& altToggle, u32& rng);
     float applyScenarioPercentVariance(u8 varianceMode, float basePct, u32& rng);

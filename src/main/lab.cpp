@@ -524,6 +524,11 @@ namespace lab {
                 dpad |= kDpadAll;
             }
         }
+        const bool swapBusy = main::extraFighterSwapBusy();
+        if (swapBusy && m.running && m.training)
+        {
+            dpad |= kDpadAll;
+        }
         if (settings().controls.allowCodeMenu != 0
             && game::codeMenuChordHeld(type, pad.m_buttonsCurrentFrame.bits))
         {
@@ -531,7 +536,7 @@ namespace lab {
         }
         mask |= game::dpadHideMask(type, pad.m_buttonsCurrentFrame.bits, dpad, (mask & game::kPadWiiMinus) == 0u,
                                    fighterPad);
-        if (st.startState == kStartWait)
+        if (st.startState == kStartWait || (swapBusy && m.running && m.training))
         {
             mask |= game::inMatchPad(type).start;
         }
@@ -655,7 +660,18 @@ namespace lab {
             hideAll(pads);
             return;
         }
-        if (st.open && !(st.openStart ? inMatch : inPause))
+        const bool swapBusy = main::extraFighterSwapBusy();
+        if (swapBusy && m.running && m.training)
+        {
+            for (int i = 0; i < kPorts; i++)
+            {
+                if (st.sys[i].connected)
+                {
+                    st.releaseMask[i] |= game::inMatchPad(st.sys[i].controllerType).start;
+                }
+            }
+        }
+        if (st.open && (!(st.openStart ? inMatch : inPause) || swapBusy))
         {
             closeMenu();
         }
@@ -663,7 +679,7 @@ namespace lab {
         {
             main::extraLabMenuStep(-1, false);
         }
-        else if (inPause)
+        else if (inPause && !swapBusy)
         {
             // Z on Finish is P+'s "reset the match" shortcut: left alone.
             if (game::trainingMenuCursor() != game::kTrainingMenuFinish)
@@ -675,7 +691,7 @@ namespace lab {
                 }
             }
         }
-        else if (inMatch && !main::extraFighterSwapBusy())
+        else if (inMatch && !swapBusy)
         {
             int p = detail::firstPadPort(st.sys, 0);
             if (p >= 0)
@@ -703,7 +719,7 @@ namespace lab {
         main::Settings& cfg = settings();
         // Live Combo Lab shortcuts: L + D-Pad adjusts CPU % (+/-1% L/R, +/-10% U/D);
         // bare D-Pad Down repositions CPU anchor in front of P1 (when not bound to FA).
-        bool comboL = comboLHeld(m);
+        bool comboL = !swapBusy && comboLHeld(m);
         if (comboL)
         {
             u32 dp = dpadBits(st.sys, m, false);
@@ -725,7 +741,7 @@ namespace lab {
             }
         }
         // D-Pad shortcuts when menu is closed in active training match.
-        if (!comboL && !st.open && inMatch)
+        if (!comboL && !st.open && inMatch && !swapBusy)
         {
             bool handledFaNudge = false;
             if (frameAdvanceOn(m) && st.startState == kStartIdle && st.catchUp == 0 && !olimarDpadActive(m))
@@ -1153,7 +1169,7 @@ namespace lab {
             st.hold = 0;
             run = rewind == record::kRewindRun;
         }
-        else if (want && (st.catchUp > 0 || (startOpensMenu() && startHeld)))
+        else if (want && !main::extraFighterSwapBusy() && (st.catchUp > 0 || (startOpensMenu() && startHeld)))
         {
             st.catchUp -= st.catchUp > 0 ? 1 : 0;
             st.hold = 0;
@@ -1253,7 +1269,7 @@ namespace lab {
         {
             capture(st.sys, pads, true);
             sysCaptured = true;
-            if (!net.vsReadOnly && !st.exiting && m.running && m.training)
+            if (!net.vsReadOnly && !st.exiting && m.running && m.training && !main::extraFighterSwapBusy())
             {
                 for (int i = 0; i < kPorts; i++)
                 {

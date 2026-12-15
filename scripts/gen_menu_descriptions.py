@@ -510,7 +510,7 @@ TABLES = {
         "CPU options: DI, counters, tech weights, recovery, and ledge.",
         "Stage hazards, platforms, character RNG, and mechanics.",
         # 30..31: Tab-0 category descs (SDI Training, Ledgetech)
-        "Classic P+ SDI drills, pass window, CPU swap, and Speed & Stage.",
+        "Loaded-CPU routine, instant matchup presets, difficulty, and Speed & Stage.",
         "CPU attack, swing timing, spawn position, and Speed & Stage.",
         # 32..38: Synthetic row descs for SDI / Ledgetech
         "Scale setup timing, percents, and grading strictness.",
@@ -579,6 +579,19 @@ TABLES = {
         "Include below-platform Up-Smash in Custom Mix.",
         "Include on-platform SHFFL D-Air in Custom Mix.",
         "Include on-platform F-Tilt in Custom Mix.",
+        # 85..96: SDI Routine, Matchup Preset >, and 10 curated matchup drills
+        "Multi-hit or follow-up SDI routine for the currently loaded CPU.",
+        "Pick a classic P+ matchup drill (swaps CPU automatically on confirm).",
+        "Swap CPU to Fox and practice escaping U-Throw -> U-Air hit 2.",
+        "Swap CPU to Fox and practice SDI out of SHFFL Drill -> Shine.",
+        "Swap CPU to Lucas and practice SDI against Offense Up U-Smash.",
+        "Swap CPU to Lucas and practice SDI out of D-Air -> Offense Up U-Smash.",
+        "Swap CPU to Squirtle and practice survival SDI on U-Smash.",
+        "Swap CPU to Sonic and practice SDI out of multi-hit U-Smash.",
+        "Swap CPU to Peach and practice SDI out of multi-hit D-Smash.",
+        "Swap CPU to Pikachu and practice SDI against U-Air follow-ups.",
+        "Swap CPU to Meta Knight and practice SDI out of Mach Tornado.",
+        "Swap CPU to Ness and practice SDI up-and-away out of PK Fire.",
     ],
     "kSavestatesDesc": [
         "Pick active quick savestate slot (1-8) for quick save and load.",

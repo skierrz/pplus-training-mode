@@ -423,6 +423,7 @@ namespace extra {
         scenarioStateInit(net->state);
         resetSdTrack(net);
         net->revivalPlayer = -1;
+        net->lastSyncedSdiFtKind = -1;
         drills::Session* sess = drills::sessionIn(main::services().settings());
         u8 armedPreset = kScenarioOff;
         if (sess != NULL)
@@ -572,6 +573,26 @@ namespace extra {
         {
             *ui::pages::scenarioAuxMenuState() = net->savedAux;
             net->hasSavedAux = false;
+        }
+        {
+            game::FighterRef cpuRef;
+            if (game::findFighter(true, cpuRef))
+            {
+                int fk = game::fighterKind(cpuRef.entryId, false);
+                net->state.liveCpuFtKind = static_cast<s16>(fk);
+                if (saved.preset == kScenarioMultiHitSdi)
+                {
+                    if (!net->sdiPresetSwapPending && net->lastSyncedSdiFtKind >= 0
+                        && net->lastSyncedSdiFtKind != static_cast<s16>(fk))
+                    {
+                        ui::pages::ScenarioAuxMenuState* aux = ui::pages::scenarioAuxMenuState();
+                        aux->sdiRoutine = 0u;
+                        aux->sdiMatchupPreset = sdiMatchupPresetForFighterRoutine(fk, 0u);
+                    }
+                    net->sdiPresetSwapPending = false;
+                    net->lastSyncedSdiFtKind = static_cast<s16>(fk);
+                }
+            }
         }
         applyConfigAndPercents(net->state, NULL);
         syncScenarioGuards(net, net->state.activePreset);
@@ -1104,10 +1125,55 @@ namespace extra {
 #endif
         else if (call == main::kScenarioSwapCanonicalCpu)
         {
-            u8 target = scenarioPresetsCanonicalCpuGmKind();
-            if (target != 0xFFu)
+            if (s_state.activePreset == kScenarioMultiHitSdi
+                || ui::pages::scenarioMenuState()->preset == kScenarioMultiHitSdi)
             {
-                fighterSwapRequestCpu(target, true);
+                u8 pIdx = ui::pages::scenarioAuxMenuState()->sdiMatchupPreset;
+                const SdiMatchupPresetDesc* pd = sdiMatchupPresetAt(pIdx);
+                if (pd != NULL)
+                {
+                    game::FighterRef cpuRef;
+                    int liveFt = game::findFighter(true, cpuRef) ? game::fighterKind(cpuRef.entryId, false) : -1;
+                    if (liveFt == static_cast<int>(pd->ftKind))
+                    {
+                        s_state.liveCpuFtKind = static_cast<s16>(liveFt);
+                        net->lastSyncedSdiFtKind = static_cast<s16>(liveFt);
+                        net->sdiPresetSwapPending = false;
+                        lab::resetMenuState();
+                        lab::closeMenu();
+                        applyConfigAndPercents(s_state, NULL);
+                        curatedMenuSyncDynamic();
+                        resetScenarioAndCpu(net);
+                        storage::notice(storage::kNoticeOk, "SDI: %s", pd->label);
+                    }
+                    else
+                    {
+                        net->sdiPresetSwapPending = true;
+                        if (fighterSwapRequestCpu(pd->gmKind, true))
+                        {
+                            lab::resetMenuState();
+                        }
+                        else
+                        {
+                            net->sdiPresetSwapPending = false;
+                            if (liveFt >= 0)
+                            {
+                                ui::pages::ScenarioAuxMenuState* aux = ui::pages::scenarioAuxMenuState();
+                                aux->sdiRoutine = 0u;
+                                aux->sdiMatchupPreset = sdiMatchupPresetForFighterRoutine(liveFt, 0u);
+                                curatedMenuSyncSdiForFighter(liveFt);
+                            }
+                        }
+                    }
+                }
+            }
+            else
+            {
+                u8 target = scenarioPresetsCanonicalCpuGmKind();
+                if (target != 0xFFu)
+                {
+                    fighterSwapRequestCpu(target, true);
+                }
             }
         }
         syncDebugBlock(NULL, NULL);

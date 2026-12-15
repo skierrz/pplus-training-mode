@@ -93,6 +93,10 @@ namespace lab {
 
     void detail::openMenu(int port, bool start)
     {
+        if (main::extraFighterSwapBusy())
+        {
+            return;
+        }
 #ifdef __MWERKS__
         if (!main::extraLoaded() || !ui::pages::pageStringsReady())
         {
@@ -134,7 +138,10 @@ namespace lab {
             }
         }
         bool stopRow = ui::syncStopEscapeRow();
-        if (net.menuFresh)
+        const ui::MenuScope* activeScope = ui::menuScope();
+        if (net.menuFresh
+            || (activeScope != NULL && net.menu.stack[0] < 32
+                && (activeScope->hiddenPagesLo & (1u << net.menu.stack[0])) != 0u))
         {
             ui::menuReset(ui::labMenu(), net.menu);
             net.menuFresh = false;
@@ -143,7 +150,7 @@ namespace lab {
         {
             ui::menuEnsurePaneFocus(ui::labMenu(), net.menu);
         }
-        if (stopRow && !net.vsReadOnly)
+        if (stopRow && !net.vsReadOnly && activeScope == NULL)
         {
             net.menu.depth = 0;
             net.menu.category = 0;

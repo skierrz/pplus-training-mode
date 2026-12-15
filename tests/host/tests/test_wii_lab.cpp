@@ -78,13 +78,16 @@ namespace {
     static LabStubs s_labStubs;
 
     static int s_fakeDrillFlags = 0;
+    static bool s_fakeSwapBusy = false;
     static u32 fakeDrillHook(u32, gfPadStatus* pads) { return pads == NULL ? static_cast<u32>(s_fakeDrillFlags) : 0u; }
+    static bool fakeSwapBusy() { return s_fakeSwapBusy; }
 
     static void resetLabStubs()
     {
         memset(&s_labStubs, 0, sizeof(s_labStubs));
         s_labStubs.trainingCursor = 0;
         s_fakeDrillFlags = 0;
+        s_fakeSwapBusy = false;
     }
 
     static bool fakeFalse() { return false; }
@@ -235,6 +238,7 @@ namespace {
         hooks.advantageMeasured = fakeAdv;
         hooks.characterLab = fakeRng;
         hooks.drillHook = fakeDrillHook;
+        hooks.fighterSwapBusy = fakeSwapBusy;
         hooks.labMenuStep = lab_uut::detail::stepMenuHook;
         main::setExtraHooks(&hooks);
         host::fakes::match().running = true;
@@ -1491,5 +1495,75 @@ TEST(wii_lab, reset_all_clears_move_and_freeze_cpu_tools)
     lab_uut::resetLabSettings();
     CHECK(!cpu::moveCpuActive());
     CHECK(!cpu::freezeCpuActive());
+    teardownLab();
+}
+
+TEST(wii_lab, rapid_pause_during_fighter_swap_masks_start_and_preserves_curated_scope)
+{
+    setupLab();
+    gfPadStatus pads[iface::kPadCount];
+    initLabPads(pads, 1u << 0, gfPadType::GCC);
+    host::fakes::setPlayerPort(0, 0);
+    setPad(pads[0], 0);
+    stepBoth(pads);
+
+    // 1. Entering a fighter swap closes any open menu immediately and blocks rapid Start/D-Pad mashing.
+    setPad(pads[0], game::kPadStart);
+    stepBoth(pads);
+    CHECK(lab_uut::menuOpen());
+    s_fakeSwapBusy = true;
+    setPad(pads[0], 0);
+    stepBoth(pads);
+    CHECK(!lab_uut::menuOpen());
+
+    host::log::clear();
+    for (int f = 0; f < 6; f++)
+    {
+        setPad(pads[0], (f & 1) == 0 ? (game::kPadStart | game::kPadDLeft) : 0u);
+        lab_uut::onPads(iface::kPadsSystem, pads);
+        CHECK(!lab_uut::menuOpen());
+        CHECK_EQ(0u, pads[0].m_buttonsCurrentFrame.bits & game::kPadStart);
+        CHECK_EQ(0u, pads[0].m_buttonsCurrentFrame.bits & game::kPadDLeft);
+        setPad(pads[0], (f & 1) == 0 ? (game::kPadStart | game::kPadDLeft) : 0u);
+        lab_uut::onPads(iface::kPadsGame, pads);
+        CHECK_EQ(0u, pads[0].m_buttonsCurrentFrame.bits & game::kPadStart);
+    }
+    // Quick exit chord is also ignored while swap is in progress.
+    setPad(pads[0], game::kPadL | game::kPadR | game::kPadA | game::kPadStart);
+    lab_uut::onPads(iface::kPadsSystem, pads);
+    CHECK(!host::log::contains("lab: quick exit chord"));
+
+    // 2. Holding Start across swap completion keeps Start masked until release (never leaks Brawl pause).
+    setPad(pads[0], game::kPadStart);
+    stepBoth(pads);
+    s_fakeSwapBusy = false;
+    setPad(pads[0], game::kPadStart);
+    lab_uut::onPads(iface::kPadsSystem, pads);
+    CHECK(!lab_uut::menuOpen());
+    CHECK_EQ(0u, pads[0].m_buttonsCurrentFrame.bits & game::kPadStart);
+    setPad(pads[0], 0);
+    stepBoth(pads);
+
+    // 3. Curated scope hiding P_GENERAL (Training Lab) must NEVER be overridden to P_GENERAL by stopRow.
+    ui::MenuScope curScope;
+    memset(&curScope, 0, sizeof(curScope));
+    curScope.hiddenPagesLo = (1u << ui::pages::P_GENERAL);
+    ui::setMenuScope(&curScope);
+    u8 curCats[1] = {ui::pages::P_SCENARIOS};
+    const char* curLabels[1] = {"SDI"};
+    ui::setLabMenuLayout(1, curCats, curLabels, 0, NULL);
+    cpu::moveCpuToggle(); // arms syncStopEscapeRow() == true
+    lab_uut::s_menu.stack[0] = ui::pages::P_GENERAL;
+    lab_uut::detail::s_net->menuFresh = false;
+    setPad(pads[0], game::kPadStart);
+    stepBoth(pads);
+    CHECK(lab_uut::menuOpen());
+    CHECK_EQ(static_cast<int>(ui::pages::P_SCENARIOS), ui::currentPage(lab_uut::s_menu));
+    CHECK(ui::currentPage(lab_uut::s_menu) != ui::pages::P_GENERAL);
+
+    // Clean up layout and scope.
+    cpu::moveCpuToggle();
+    ui::setMenuScope(NULL);
+    ui::resetLabMenuLayout();
     teardownLab();
 }

@@ -140,6 +140,8 @@ namespace extra {
 
     // Re-syncs dynamic solo/2P flags, OSD mask, and D-Pad Down FA guard for the active curated mode.
     void curatedMenuSyncDynamic();
+    // Rebuilds SDI Routine choice labels for an explicit CPU ftKind (live helper & host tests).
+    void curatedMenuSyncSdiForFighter(int cpuFtKind);
 
     // Returns the active CuratedModeId (kCurModeNone when Home Lab is active).
     u8 curatedMenuActiveMode();

@@ -87,7 +87,7 @@ namespace extra {
             }
         }
 
-        void applyPresetOverrides(const ScenarioConfig& cfg, main::Settings& s)
+        void applyPresetOverrides(const ScenarioConfig& cfg, main::Settings& s, int liveCpuFtKind = -1)
         {
             if (cfg.preset == kScenarioOff || cfg.preset >= kScenarioCount)
             {
@@ -274,18 +274,34 @@ namespace extra {
             {
                 s.general.moveStaling = 0;
                 cpuOpts.autoLCancel = 1;
-                if (cfg.sdiPreset != kSdiPresetCustom)
+                int fk = liveCpuFtKind;
+                if (fk < 0 && cfg.sdiMatchupPreset < kSdiMatchupPresetCount)
                 {
-                    static const u8 kSdiPcts[5][3] = {
-                        {35, 45, 55},  // Fox U-Throw -> U-Air (Strict / Normal / Forgiving)
+                    const SdiMatchupPresetDesc* pd = sdiMatchupPresetAt(cfg.sdiMatchupPreset);
+                    if (pd != NULL) fk = static_cast<int>(pd->ftKind);
+                }
+                if (fk >= 0)
+                {
+                    u8 rt = sdiResolveRoutine(fk, cfg.sdiRoutine);
+                    // Tuned P1 starting percents per curated routine (Strict / Normal / Forgiving).
+                    static const u8 kRtPcts[10][3] = {
+                        {35, 45, 55},  // Fox U-Throw -> U-Air
+                        {35, 35, 35},  // Fox Drill -> Shine
                         {85, 75, 65},  // Lucas Offense Up U-Smash
+                        {75, 65, 55},  // Lucas D-Air -> U-Smash
                         {100, 90, 80}, // Squirtle U-Smash
                         {95, 85, 75},  // Sonic U-Smash
-                        {35, 35, 35}   // Fox SHFFL Drill -> Shine
+                        {50, 40, 30},  // Peach D-Smash
+                        {55, 45, 35},  // Pikachu U-Air
+                        {60, 50, 40},  // MK Tornado
+                        {45, 35, 25}   // Ness PK Fire
                     };
-                    u8 len = cfg.leniency < 3 ? cfg.leniency : 1u;
-                    s.general.playerPercent = kSdiPcts[cfg.sdiPreset][len];
-                    s.general.lockPlayerPercent = 1;
+                    if (rt >= kSdiRtFoxUthrow && rt <= kSdiRtNessPkFire)
+                    {
+                        u8 len = cfg.leniency < 3 ? cfg.leniency : 1u;
+                        s.general.playerPercent = kRtPcts[rt - kSdiRtFoxUthrow][len];
+                        s.general.lockPlayerPercent = 1;
+                    }
                 }
                 break;
             }
@@ -548,8 +564,8 @@ namespace extra {
     {
         if (cfg.preset == kScenarioMultiHitSdi)
         {
-            static const u8 kSdiGm[kSdiPresetCount] = {0x07, 0x1B, 0x20, 0x2B, 0x07, 0xFF};
-            return cfg.sdiPreset < kSdiPresetCount ? kSdiGm[cfg.sdiPreset] : 0xFFu;
+            const SdiMatchupPresetDesc* pd = sdiMatchupPresetAt(cfg.sdiMatchupPreset);
+            return pd != NULL ? pd->gmKind : 0xFFu;
         }
         if (cfg.preset == kScenarioSlideOff)
         {
@@ -1053,6 +1069,147 @@ namespace extra {
         return multiHitMove;
     }
 
+    static u8 multiHitMoveToRoutineId(u8 mhMove)
+    {
+        if (mhMove >= kMultiHitNair && mhMove <= kMultiHitDownB)
+        {
+            return static_cast<u8>(kSdiRtNair + (mhMove - kMultiHitNair));
+        }
+        return kSdiRtDair;
+    }
+
+    int sdiRoutinesForFighter(int cpuFtKind, u8* outIds, int maxOut)
+    {
+        if (outIds == NULL || maxOut <= 0)
+        {
+            return 0;
+        }
+        int n = 0;
+        // Verified P+ 3.2.1b character-specific multi-hit / follow-up routines.
+        switch (cpuFtKind)
+        {
+        case 0x06: // Fox
+            if (n < maxOut) outIds[n++] = kSdiRtFoxUthrow;
+            if (n < maxOut) outIds[n++] = kSdiRtFoxDrillShine;
+            if (n < maxOut) outIds[n++] = kSdiRtDair;
+            return n;
+        case 0x1A: // Lucas
+            if (n < maxOut) outIds[n++] = kSdiRtLucasUsmash;
+            if (n < maxOut) outIds[n++] = kSdiRtLucasDairUsm;
+            if (n < maxOut) outIds[n++] = kSdiRtNair;
+            return n;
+        case 0x1E: // Squirtle
+            if (n < maxOut) outIds[n++] = kSdiRtSquirtleUsm;
+            if (n < maxOut) outIds[n++] = kSdiRtDair;
+            return n;
+        case 0x2F: // Sonic
+            if (n < maxOut) outIds[n++] = kSdiRtSonicUsm;
+            if (n < maxOut) outIds[n++] = kSdiRtUair;
+            if (n < maxOut) outIds[n++] = kSdiRtNair;
+            return n;
+        case 0x0C: // Peach
+            if (n < maxOut) outIds[n++] = kSdiRtPeachDsmash;
+            if (n < maxOut) outIds[n++] = kSdiRtDair;
+            return n;
+        case 0x07: // Pikachu
+            if (n < maxOut) outIds[n++] = kSdiRtPikaUair;
+            if (n < maxOut) outIds[n++] = kSdiRtFair;
+            if (n < maxOut) outIds[n++] = kSdiRtDair;
+            return n;
+        case 0x16: // Meta Knight
+            if (n < maxOut) outIds[n++] = kSdiRtMkTornado;
+            if (n < maxOut) outIds[n++] = kSdiRtSideB;
+            if (n < maxOut) outIds[n++] = kSdiRtRapidJab;
+            return n;
+        case 0x0A: // Ness
+            if (n < maxOut) outIds[n++] = kSdiRtNessPkFire;
+            if (n < maxOut) outIds[n++] = kSdiRtFair;
+            return n;
+        default:
+            break;
+        }
+        // All other playable fighters: verified best multi-hit move from P+ 3.2.1b PACs + clean fallbacks.
+        u8 best = multiHitMoveToRoutineId(bestMultiHitMoveForFighter(cpuFtKind));
+        if (n < maxOut) outIds[n++] = best;
+        static const u8 kFallbacks[2] = {kSdiRtDair, kSdiRtNair};
+        for (int i = 0; i < 2 && n < maxOut; i++)
+        {
+            if (kFallbacks[i] != best)
+            {
+                outIds[n++] = kFallbacks[i];
+            }
+        }
+        return n;
+    }
+
+    u8 sdiResolveRoutine(int cpuFtKind, u8 routineSlot)
+    {
+        u8 ids[kSdiMaxFighterRoutines];
+        int cnt = sdiRoutinesForFighter(cpuFtKind, ids, kSdiMaxFighterRoutines);
+        if (cnt <= 0)
+        {
+            return kSdiRtDair;
+        }
+        return ids[routineSlot < static_cast<u8>(cnt) ? routineSlot : 0u];
+    }
+
+    const char* sdiRoutineLabel(u8 routineId)
+    {
+        static const char kRoutineLabels[] =
+            "U-Throw U-Air\0"
+            "Drill -> Shine\0"
+            "Offense U-Smash\0"
+            "D-Air -> U-Smash\0"
+            "U-Smash\0"
+            "U-Smash\0"
+            "D-Smash\0"
+            "U-Air\0"
+            "Mach Tornado\0"
+            "PK Fire\0"
+            "N-Air\0"
+            "F-Air\0"
+            "U-Air\0"
+            "D-Air\0"
+            "Rapid Jab\0"
+            "Up-B\0"
+            "Side-B\0"
+            "Down-B";
+        u8 idx = (routineId >= kSdiRtFoxUthrow && routineId < kSdiRtCount)
+                     ? static_cast<u8>(routineId - kSdiRtFoxUthrow)
+                     : static_cast<u8>(kSdiRtDair - kSdiRtFoxUthrow);
+        return nulIdxStr(kRoutineLabels, static_cast<int>(idx));
+    }
+
+    const SdiMatchupPresetDesc* sdiMatchupPresetAt(u8 idx)
+    {
+        static const SdiMatchupPresetDesc kPresets[kSdiMatchupPresetCount] = {
+            {0x07, 0x06, 0, kSdiRtFoxUthrow,     "Fox U-Throw U-Air",   "Fox U-Throw"},
+            {0x07, 0x06, 1, kSdiRtFoxDrillShine, "Fox Drill -> Shine",  "Fox Drill"},
+            {0x1B, 0x1A, 0, kSdiRtLucasUsmash,   "Lucas U-Smash",       "Lucas U-Sm"},
+            {0x1B, 0x1A, 1, kSdiRtLucasDairUsm,  "Lucas D-Air -> U-Sm", "Lucas D-Air"},
+            {0x20, 0x1E, 0, kSdiRtSquirtleUsm,   "Squirtle U-Smash",    "Squirtle"},
+            {0x2B, 0x2F, 0, kSdiRtSonicUsm,      "Sonic U-Smash",       "Sonic U-Sm"},
+            {0x0D, 0x0C, 0, kSdiRtPeachDsmash,   "Peach D-Smash",       "Peach D-Sm"},
+            {0x08, 0x07, 0, kSdiRtPikaUair,      "Pikachu U-Air",       "Pika U-Air"},
+            {0x18, 0x16, 0, kSdiRtMkTornado,     "MK Tornado",          "MK Tornado"},
+            {0x0B, 0x0A, 0, kSdiRtNessPkFire,    "Ness PK Fire",        "Ness PK Fire"}
+        };
+        return idx < kSdiMatchupPresetCount ? &kPresets[idx] : NULL;
+    }
+
+    u8 sdiMatchupPresetForFighterRoutine(int cpuFtKind, u8 routineSlot)
+    {
+        for (u8 i = 0u; i < kSdiMatchupPresetCount; i++)
+        {
+            const SdiMatchupPresetDesc* d = sdiMatchupPresetAt(i);
+            if (d != NULL && static_cast<int>(d->ftKind) == cpuFtKind && d->routineSlot == routineSlot)
+            {
+                return i;
+            }
+        }
+        return 0xFFu;
+    }
+
     TM_STATIC_ASSERT(sizeof(ScenarioConfig) == 60, tm_scenario_cfg_size);
 
     void sanitizeScenarioConfigInto(const ScenarioConfig& raw, ScenarioConfig& c)
@@ -1178,7 +1335,7 @@ namespace extra {
         ScenarioConfig cfg;
         sanitizeScenarioConfigInto(rawCfg, cfg);
         cfg.preset = st.activePreset;
-        applyPresetOverrides(cfg, s);
+        applyPresetOverrides(cfg, s, st.liveCpuFtKind);
     }
 
     bool applyScenarioConfig(ScenarioState& st, const ScenarioConfig& rawCfg, main::Settings& s)
@@ -1239,7 +1396,8 @@ namespace extra {
                 || (cfg.preset == kScenarioTechchase && cfg.techchaseRole != prev.techchaseRole)
                 || (cfg.preset == kScenarioLedgetech
                     && (ledgetechIsOffstageDair(cfg.ledgetechAttack) != ledgetechIsOffstageDair(prev.ledgetechAttack)))
-                || (cfg.preset == kScenarioMultiHitSdi && cfg.sdiPreset != prev.sdiPreset)
+                || (cfg.preset == kScenarioMultiHitSdi
+                    && (cfg.sdiRoutine != prev.sdiRoutine || cfg.sdiMatchupPreset != prev.sdiMatchupPreset))
                 || (cfg.preset == kScenarioSlideOff && cfg.slideOffPreset != prev.slideOffPreset)
                 || (cfg.preset == kScenarioCrouchCancel && (cfg.ccPreset != prev.ccPreset || cfg.ccPercent != prev.ccPercent))
                 || (cfg.preset == kScenarioGrabDefense && (cfg.grabAction != prev.grabAction || cfg.grabPctMode != prev.grabPctMode));
@@ -1258,7 +1416,7 @@ namespace extra {
                 // Restore snapshot only on major role/preset transitions so toggling Random %,
                 // Auto-Reset, or sub-knobs never wipes user-edited percents, Ledge Option, or Mixup Weights.
                 if (roleOrPresetModeChanged && st.snapshotActive) copySnapshotTo(st, s);
-                applyPresetOverrides(cfg, s);
+                applyPresetOverrides(cfg, s, st.liveCpuFtKind);
             }
             if (extChanged || (cfg.preset == kScenarioShieldPressure && cfg.shieldRole != prev.shieldRole)
                 || (cfg.preset == kScenarioGrabDefense && cfg.grabAction != prev.grabAction))
@@ -1300,7 +1458,7 @@ namespace extra {
             copySnapshotTo(st, s);
         }
 
-        applyPresetOverrides(cfg, s);
+        applyPresetOverrides(cfg, s, st.liveCpuFtKind);
         st.activePreset = cfg.preset;
         st.altSideToggle = 0u;
         st.pendingReset = true;

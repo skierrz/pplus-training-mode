@@ -1583,16 +1583,33 @@ namespace extra {
         }
 
         // Fox U-Throw -> U-Air: lock P1 grab breakout while held so throw delay never breaks early.
-        if (s_state.activePreset == kScenarioMultiHitSdi && cfg.sdiPreset == kSdiPresetFoxUthrow
+        if (s_state.activePreset == kScenarioMultiHitSdi && s_state.resolvedSdiRoutine == kSdiRtFoxUthrow
             && hmnFs.status >= game::kStatusCapturePulled && hmnFs.status <= game::kStatusCaptureDamage
             && game::isRam(hm->m_controllerModule))
         {
             hm->m_controllerModule->setClatterTime(180.0f, 0);
         }
 
+        // Keep SDI Routine menu choices synced whenever the live CPU fighter changes.
+        if ((s_state.activePreset == kScenarioMultiHitSdi || cfg.preset == kScenarioMultiHitSdi)
+            && cpuFtKind >= 0 && net->lastSyncedSdiFtKind != static_cast<s16>(cpuFtKind))
+        {
+            if (!net->sdiPresetSwapPending && net->lastSyncedSdiFtKind >= 0)
+            {
+                ui::pages::ScenarioAuxMenuState* aux = ui::pages::scenarioAuxMenuState();
+                aux->sdiRoutine = 0u;
+                aux->sdiMatchupPreset = sdiMatchupPresetForFighterRoutine(cpuFtKind, 0u);
+                readMenuConfigInto(cfg);
+            }
+            net->sdiPresetSwapPending = false;
+            net->lastSyncedSdiFtKind = static_cast<s16>(cpuFtKind);
+            curatedMenuSyncDynamic();
+        }
+
         // Lucas Offense Up U-Smash: apply CPU-only Offense Up directly via P+ 3.2.1b work vars.
         const bool wantLucasOffense =
-            (s_state.activePreset == kScenarioMultiHitSdi && cfg.sdiPreset == kSdiPresetLucasUsmash);
+            (s_state.activePreset == kScenarioMultiHitSdi
+             && (s_state.resolvedSdiRoutine == kSdiRtLucasUsmash || s_state.resolvedSdiRoutine == kSdiRtLucasDairUsm));
         if (wantLucasOffense && cpuFtKind == kFtLucas && game::isRam(cm->m_workManageModule))
         {
             if (cm->m_workManageModule->getInt(kVarLucasAttackSerial) == 0)
@@ -1639,7 +1656,7 @@ namespace extra {
                              || cfg.shieldDropAttack != s_state.lastCfg.shieldDropAttack
                              || cfg.shieldDefAttack != s_state.lastCfg.shieldDefAttack
                              || cfg.techPosition != s_state.lastCfg.techPosition
-                             || cfg.sdiPreset != s_state.lastCfg.sdiPreset
+                             || cfg.sdiRoutine != s_state.lastCfg.sdiRoutine
                              || cfg.ledgetechAttack != s_state.lastCfg.ledgetechAttack
                              || cfg.slideOffPreset != s_state.lastCfg.slideOffPreset
                              || cfg.ccPreset != s_state.lastCfg.ccPreset;
@@ -2234,6 +2251,7 @@ namespace extra {
         in.leniency = cfg.leniency;
         in.sdiPreset = cfg.sdiPreset;
         in.sdiLucasSetup = cfg.sdiLucasSetup;
+        in.sdiRoutineId = s_state.resolvedSdiRoutine;
         in.ledgetechMode = cfg.ledgetechMode;
         in.ledgetechPreset = cfg.ledgetechPreset;
         in.slideOffPreset = cfg.slideOffPreset;
