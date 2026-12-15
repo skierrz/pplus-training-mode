@@ -1709,14 +1709,14 @@ TEST(menu, compressed_option_descriptions_decode_all_pages_and_bounds)
         CHECK(strlen(d) > 10);
     }
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT), 11u) == NULL);
-    // Curated descriptions table lives at pageId == P_COUNT + 1 (80 entries); P_COUNT + 2 is out of bounds.
-    for (int cd = 0; cd < 80; cd++)
+    // Curated descriptions table lives at pageId == P_COUNT + 1 (81 entries); P_COUNT + 2 is out of bounds.
+    for (int cd = 0; cd < 81; cd++)
     {
         const char* d = extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), static_cast<u8>(cd));
         REQUIRE(d != NULL);
         CHECK(strlen(d) > 10);
     }
-    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 80) == NULL);
+    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 81) == NULL);
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 2), 0) == NULL);
 
     // Exact verbatim spot checks across shared and unique strings.
@@ -4306,8 +4306,19 @@ TEST(lab_menu, phase4_general_lab_reorg_and_audit_contracts)
     // 9. Curated Mode Contracts: Ledgedash Ledge Side/Restart Drill + Overlays & Bars > Ledgedash HUD,
     //    Crouch Cancelling dynamic CPU Move labels, and Spacing & % Jitter across all 10 curated scenarios.
     CHECK(extra::curatedMenuInstall(extra::kCurModeLedgedash, NULL));
-    CHECK(strcmp(ui::labMenu().pages[extra::kCurPageMain]->options[0].name, "Ledge Side") == 0);
-    CHECK(strcmp(ui::labMenu().pages[extra::kCurPageMain]->options[3].name, "Restart Drill") == 0);
+    CHECK_EQ(7, static_cast<int>(ui::labMenu().pages[extra::kCurPageMain]->count));
+    CHECK(strcmp(ui::labMenu().pages[extra::kCurPageMain]->options[0].name, "Start") == 0);
+    {
+        const char* const* startLbls = static_cast<const char* const*>(
+            ui::labMenu().pages[extra::kCurPageMain]->options[0].data);
+        REQUIRE(startLbls != NULL);
+        CHECK(strcmp(startLbls[0], "Drop to Ledge") == 0);
+        CHECK(strcmp(startLbls[1], "On Ledge") == 0);
+        const char* startDesc = ui::menuScope()->optionDesc(extra::kCurPageMain, 0, NULL);
+        REQUIRE(startDesc != NULL && startDesc[0] != '\0');
+    }
+    CHECK(strcmp(ui::labMenu().pages[extra::kCurPageMain]->options[1].name, "Ledge Side") == 0);
+    CHECK(strcmp(ui::labMenu().pages[extra::kCurPageMain]->options[4].name, "Restart Drill") == 0);
     CHECK(!ui::menuScope()->hideOption(ui::pages::P_HUD_OVERLAYS, ui::pages::kHudOverlays.options[6])); // Ledgedash HUD visible
     CHECK(ui::menuScope()->hideOption(ui::pages::P_HUD_OVERLAYS, ui::pages::kHudOverlays.options[1]));  // CPU Action Overlays hidden in Solo
 
