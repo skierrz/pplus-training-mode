@@ -5078,6 +5078,57 @@ TEST(scenario_presets, crouch_cancel_situations_cutoff_grab_delay_random_pct_and
         cin.cpuX = -4.0f; // absDx = 10
         stepScenarioCpu(cin, cpuSt, out);
         CHECK((out.buttons & cpu::button::kAttack) != 0u);
+
+        // 8. CPU Dash-In Marth Dash Attack spacing: 32u spawn runway, fighter-aware trigger (~21.5u + |vx|),
+        //    and lower-bound guard prevents pressing A too close and sliding past P1!
+        {
+            ScenarioConfig cDash = makeCfg(kScenarioCrouchCancel);
+            cDash.ccPreset = kCcSitRunUp;
+            cDash.ccMove = kCcAtkDash;
+            ScenarioSpawns spDash;
+            u32 dRng = 17u;
+            computeScenarioSpawnsEx(cDash, 0x11, dRng, bf, spDash);
+            CHECK(spDash.valid);
+            CHECK(fabsf(spDash.cpuX - spDash.hmnX) >= 31.5f);
+
+            ScenarioCpuState ds;
+            ScenarioCpuInput di;
+            ScenarioCpuOutput dout;
+            memset(&di, 0, sizeof(di));
+            di.preset = kScenarioCrouchCancel;
+            di.ccPreset = kCcSitRunUp;
+            di.ccMove = kCcAtkDash;
+            di.ccResolvedAtk = kCcResDash;
+            di.cpuFtKind = 0x11; // Marth
+            di.cpuStatus = game::kStatusRun;
+            di.cpuLr = -1.0f;
+            di.cpuVx = -1.8f;
+            di.cpuCanAct = true;
+            di.hmnX = -15.0f;
+
+            // Far (absDx = 28 > 21.5 + 1.8): keeps dashing in without premature swing.
+            scenarioCpuStateReset(ds);
+            ds.phase = 1;
+            di.cpuX = 13.0f;
+            stepScenarioCpu(di, ds, dout);
+            CHECK_EQ(0u, dout.buttons & cpu::button::kAttack);
+            CHECK(dout.stickX < -0.5f);
+
+            // Sweetspot lunge (absDx = 21 <= 21.5 + 1.8 and >= 12 * 0.75 = 9): fires Dash Attack!
+            scenarioCpuStateReset(ds);
+            ds.phase = 1;
+            di.cpuX = 6.0f;
+            stepScenarioCpu(di, ds, dout);
+            CHECK((dout.buttons & cpu::button::kAttack) != 0u);
+
+            // Too close (absDx = 6 < 9): backs off instead of pressing A and sliding behind P1!
+            scenarioCpuStateReset(ds);
+            ds.phase = 1;
+            di.cpuX = -9.0f;
+            stepScenarioCpu(di, ds, dout);
+            CHECK_EQ(0u, dout.buttons & cpu::button::kAttack);
+            CHECK(dout.stickX > 0.5f);
+        }
         CHECK(out.stickY <= -0.65f);
 
         // Squat (0x11) for F-Tilt: fires kAttack + stickX toward + stickY = -0.25 (not D-Tilt!).

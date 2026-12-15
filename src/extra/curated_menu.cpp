@@ -1408,7 +1408,7 @@ namespace extra {
             TM_L("Falco D-Smash") TM_L("Custom")
             TM_L("Falco Dair") TM_L("DK Dair") TM_L("Ganon Dair") TM_L("Custom")
             TM_L("Marth Uair") TM_L("Roy Uair") TM_L("Fox Uair") TM_L("Custom")
-            TM_L("Standing CC") TM_L("Run-Up CC") TM_L("CC vs Grab") TM_L("Cutoff Read")
+            TM_L("Close Pressure") TM_L("CPU Dash-In") TM_L("Attack vs Grab") TM_L("CC Cutoff %")
             TM_L("D-Tilt") TM_L("F-Tilt") TM_L("Mix")
             TM_L("0%") TM_L("15%") TM_L("30%") TM_L("50%")
             TM_L("Auto") TM_L("Survival") TM_L("Away") TM_L("In")

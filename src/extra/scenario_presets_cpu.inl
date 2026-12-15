@@ -1300,19 +1300,45 @@ namespace extra {
                 break;
             }
 
-            // Dash Attack branch: dash in from mid/run-up distance and strike cleanly.
+            // Dash Attack branch: dash in from mid/dash-in distance with fighter-aware initial reach,
+            // 1f velocity lead, and lower-bound guard so long-lunge DAs (Marth, Roy, Ike, etc.)
+            // reliably connect on crouching P1 instead of sliding behind them.
             if (atk == kCcResDash)
             {
                 if (!in.cpuAir)
                 {
-                    float triggerDist = in.ccAttackReach > 0.5f ? in.ccAttackReach : 14.5f;
-                    float minDist = in.ccAttackMinReach > 0.5f ? in.ccAttackMinReach : 9.0f;
+                    float initTrig = 15.0f;
+                    float initMin = 8.5f;
+                    if (in.cpuFtKind == 0x11 || in.cpuFtKind == 0x27 || in.cpuFtKind == 0x22
+                        || in.cpuFtKind == 0x09 || in.cpuFtKind == 0x2F || in.cpuFtKind == 0x18
+                        || in.cpuFtKind == 0x2E)
+                    {
+                        // Long-lunge / sweeping Dash Attacks (Marth, Roy, Ike, Falcon, Sonic, ZSS, Snake).
+                        initTrig = 21.5f;
+                        initMin = 12.0f;
+                    }
+                    else if (in.cpuFtKind == 0x06 || in.cpuFtKind == 0x13 || in.cpuFtKind == 0x2C
+                             || in.cpuFtKind == 0x0E || in.cpuFtKind == 0x02 || in.cpuFtKind == 0x29
+                             || in.cpuFtKind == 0x01 || in.cpuFtKind == 0x0B || in.cpuFtKind == 0x20
+                             || in.cpuFtKind == 0x1D)
+                    {
+                        // Mid-lunge Dash Attacks (spacies, Sheik, Links, heavies).
+                        initTrig = 18.0f;
+                        initMin = 10.0f;
+                    }
+                    float triggerDist = in.ccAttackReach > 0.5f ? in.ccAttackReach : initTrig;
+                    float minDist = in.ccAttackMinReach > 0.5f ? in.ccAttackMinReach : initMin;
                     if (in.cpuStatus == game::kStatusDash || in.cpuStatus == game::kStatusRun)
                     {
-                        if (in.cpuLr * toward > 0.0f && absDx <= triggerDist)
+                        float leadTrigger = triggerDist + math::absf(in.cpuVx);
+                        if (in.cpuLr * toward > 0.0f && absDx <= leadTrigger && absDx >= minDist * 0.75f)
                         {
                             emitAtkReset(st, out);
                             st.flags = 0u;
+                        }
+                        else if (in.cpuLr * toward > 0.0f && absDx < minDist * 0.75f)
+                        {
+                            out.stickX = -toward * 0.70f;
                         }
                         else
                         {

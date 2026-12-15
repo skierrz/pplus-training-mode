@@ -528,7 +528,7 @@ TABLES = {
         "Mash breakout speed, throw DI grading, mixups, and Speed & Stage.",
         # 44..49: Synthetic row descs for Slide-Off, CC, Grab
         "Pick a classic under-platform Uair setup or Custom.",
-        "Choose Standing CC, Run-Up CC, CC vs Grab, or live Cutoff Read.",
+        "Choose Close Pressure, CPU Dash-In, Attack vs Grab, or CC Cutoff %.",
         "Choose which moves the CPU throws for you to crouch cancel.",
         "Set starting P1 damage % for crouch cancel reps.",
         "Target throw DI direction (Auto grades Survival or Combo DI).",

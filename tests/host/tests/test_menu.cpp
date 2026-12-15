@@ -4313,6 +4313,15 @@ TEST(lab_menu, phase4_general_lab_reorg_and_audit_contracts)
 
     CHECK(extra::curatedMenuInstall(extra::kCurModeCc, NULL));
     CHECK(strcmp(ui::labMenu().pages[extra::kCurPageMain]->options[0].name, "Situation") == 0);
+    {
+        const char* const* sitLbls = static_cast<const char* const*>(
+            ui::labMenu().pages[extra::kCurPageMain]->options[0].data);
+        REQUIRE(sitLbls != NULL);
+        CHECK(strcmp(sitLbls[0], "Close Pressure") == 0);
+        CHECK(strcmp(sitLbls[1], "CPU Dash-In") == 0);
+        CHECK(strcmp(sitLbls[2], "Attack vs Grab") == 0);
+        CHECK(strcmp(sitLbls[3], "CC Cutoff %") == 0);
+    }
     CHECK(strcmp(ui::labMenu().pages[extra::kCurPageMain]->options[1].name, "CPU Attacks") == 0);
     CHECK(strcmp(ui::labMenu().pages[extra::kCurPageMain]->options[2].name, "P1 Damage") == 0);
     ui::pages::scenarioExtMenuState()->ccPreset = extra::kCcSitStanding;

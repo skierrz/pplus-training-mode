@@ -533,16 +533,16 @@ namespace extra {
 
         case kScenarioCrouchCancel:
         {
-            // Standing CC: close-mid (10u, 18u when Dash Attack selected),
-            // Run-Up CC: neutral approach (28u so initial Dash enters Run before crouch-brake),
-            // CC vs Grab / Cutoff Read: midrange (11u).
-            static const u8 kCcHalf4[kCcSitCount] = {20, 56, 22, 22};
+            // Close Pressure: close-mid (10u, 18u when Dash Attack selected),
+            // CPU Dash-In: neutral approach (32u so Dash Attack / crouch-brake connects cleanly without sliding past),
+            // Attack vs Grab / CC Cutoff %: midrange (11u).
+            static const u8 kCcHalf4[kCcSitCount] = {20, 64, 22, 22};
             float halfSpan = i2fScale(cfg.ccPreset < kCcSitCount ? kCcHalf4[cfg.ccPreset] : 22, 0.25f);
-            if (cfg.ccMove == kCcAtkDash && halfSpan < 9.0f)
+            if (cfg.ccMove == kCcAtkDash && halfSpan < 11.0f)
             {
-                halfSpan = 9.0f;
+                halfSpan = 11.0f;
             }
-            float maxRatio = (cfg.ccPreset == kCcSitRunUp) ? 0.42f : 0.36f;
+            float maxRatio = (cfg.ccPreset == kCcSitRunUp) ? 0.45f : 0.36f;
             setSymmetricFloor(out, centerX, floorY, -dir, minf(halfSpan, halfW * maxRatio));
             break;
         }
