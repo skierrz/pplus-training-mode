@@ -278,7 +278,7 @@ jobs:
           PYTHON: python
         run: |
           $ErrorActionPreference = "Stop"
-          python scripts/verify_release.py --clean --jobs 4 --version-mark "$env:VERSION_MARK"
+          python scripts/verify_release.py --clean --jobs 4 --nightly --version-mark "$env:VERSION_MARK"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Download base SD package and build nightly assets
@@ -294,24 +294,44 @@ jobs:
           PREV_TAG: v1.0.1-pre4
         run: |
           $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $false
           $baseDir = Join-Path $env:RUNNER_TEMP "nightly-base"
           $distDir = Join-Path $env:RUNNER_TEMP "nightly-dist"
           if (Test-Path $baseDir) { Remove-Item -Recurse -Force $baseDir }
           if (Test-Path $distDir) { Remove-Item -Recurse -Force $distDir }
           New-Item -ItemType Directory -Path $baseDir | Out-Null
 
-          gh release download "$env:PREV_TAG" `
-            --repo "$env:GITHUB_REPOSITORY" `
-            --pattern "*Dolphin-sd.zip" `
-            --dir "$baseDir"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-          $zips = @(Get-ChildItem -Path $baseDir -Filter "*Dolphin-sd.zip" -File)
-          if ($zips.Count -ne 1) {
-            Write-Error "Expected exactly 1 *Dolphin-sd.zip from $($env:PREV_TAG), found $($zips.Count)."
+          $baseZip = $null
+          foreach ($pattern in @("*Packed-SD.zip", "*Dolphin-sd.zip")) {
+            $prevEap = $ErrorActionPreference
+            $ErrorActionPreference = "Continue"
+            try {
+              & gh release download "$env:PREV_TAG" `
+                --repo "$env:GITHUB_REPOSITORY" `
+                --pattern "$pattern" `
+                --dir "$baseDir"
+              $dlRc = $LASTEXITCODE
+            } finally {
+              $ErrorActionPreference = $prevEap
+              $global:LASTEXITCODE = 0
+            }
+            if ($dlRc -ne 0) {
+              Get-ChildItem -Path $baseDir -File | Remove-Item -Force -ErrorAction SilentlyContinue
+              continue
+            }
+            $zips = @(Get-ChildItem -Path $baseDir -Filter "$pattern" -File)
+            if ($zips.Count -ne 1) {
+              Write-Error "Expected exactly 1 $pattern from $($env:PREV_TAG), found $($zips.Count)."
+              exit 1
+            }
+            $baseZip = $zips[0].FullName
+            Write-Host "Downloaded base SD archive ($pattern): $($zips[0].Name)"
+            break
+          }
+          if (-not $baseZip) {
+            Write-Error "Failed to download *Packed-SD.zip or *Dolphin-sd.zip from $($env:PREV_TAG)."
             exit 1
           }
-          $baseZip = $zips[0].FullName
 
           python scripts/package_nightly.py `
             --tag "$env:RELEASE_TAG" `
@@ -324,6 +344,7 @@ jobs:
             --prev-tag "$env:PREV_TAG" `
             --repo-slug "$env:GITHUB_REPOSITORY" `
             --build-date "$env:BUILD_DATE_UTC" `
+            --nightly `
             --delete-base-zip
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

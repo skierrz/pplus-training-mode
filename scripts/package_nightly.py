@@ -509,6 +509,7 @@ def render_release_notes(
     commits,
     asset_records,
     ref_name="dev",
+    nightly=False,
 ):
     short_sha = commit[:7]
     packed_name = f"TrainingMode-{tag}-Packed-SD.zip"
@@ -523,6 +524,13 @@ def render_release_notes(
         f"- **Commit:** [`{short_sha}`]({commit_url}) (`{commit}`)",
         f"- **On-screen watermark:** `{version_mark}`",
         f"- **Status:** Rolling pre-release from `{ref_name}` (may contain work-in-progress changes)",
+    ]
+    if nightly:
+        lines.append(
+            "- **Nightly extras:** Includes **Character Training (Experimental)** in Boot Mode Select "
+            "(19 drills across 21 fighters)"
+        )
+    lines.extend([
         "",
         "## Downloads: Which One to Pick",
         "",
@@ -551,7 +559,7 @@ def render_release_notes(
         "",
         f"## Changes Since `{prev_tag}`",
         "",
-    ]
+    ])
 
     if commits:
         shown = commits[:MAX_COMMIT_BULLETS]
@@ -608,6 +616,7 @@ def package_nightly(
     compress_level=6,
     expected_launcher_size=OFFLINE_LAUNCHER_SIZE,
     expected_launcher_sha256=OFFLINE_LAUNCHER_SHA256,
+    nightly=False,
 ):
     tag = validate_tag(tag)
     ref_name = validate_prev_tag(ref_name)
@@ -719,6 +728,7 @@ def package_nightly(
         commits=commits,
         asset_records=asset_records,
         ref_name=ref_name,
+        nightly=nightly,
     )
     check_generated_text("release-notes.md", notes_text, check_placeholders=False)
     (out_dir / "release-notes.md").write_text(notes_text, encoding="utf-8", newline="\n")
@@ -727,6 +737,7 @@ def package_nightly(
         "tag": tag,
         "commit": commit,
         "version_mark": version_mark,
+        "nightly": bool(nightly),
         "assets": asset_records,
         "out_dir": str(out_dir),
     }
@@ -743,7 +754,11 @@ def main(argv=None):
     ap.add_argument("--version-mark", required=True, help="Expected TM_VERSION_MARK embedded in TrainingMode.rel.")
     ap.add_argument("--commit", default="", help="Git commit SHA (defaults to repo HEAD).")
     ap.add_argument("--ref", default="dev", help="Source git ref name shown in release notes (default: dev).")
-    ap.add_argument("--base-sd-zip", default=None, help="Base *Dolphin-sd.zip containing sd.raw and offline launcher.")
+    ap.add_argument(
+        "--base-sd-zip",
+        default=None,
+        help="Base *Packed-SD.zip or *Dolphin-sd.zip containing sd.raw and offline launcher.",
+    )
     ap.add_argument("--base-sd-raw", default=None, help="Optional raw FAT32 sd.raw path (requires --offline-launcher).")
     ap.add_argument("--offline-launcher", default=None, help="Optional Project+ Offline Launcher.dol path.")
     ap.add_argument("--out", required=True, help="Output directory for packaged release assets.")
@@ -756,6 +771,11 @@ def main(argv=None):
         "--delete-base-zip",
         action="store_true",
         help="Delete --base-sd-zip immediately after extracting sd.raw and launcher to reduce peak disk use.",
+    )
+    ap.add_argument(
+        "--nightly",
+        action="store_true",
+        help="Note nightly-only features (experimental Character Training) in release-notes.md.",
     )
     args = ap.parse_args(argv)
 
@@ -775,6 +795,7 @@ def main(argv=None):
         repo_slug=args.repo_slug,
         build_date=args.build_date or None,
         compress_level=args.compress_level,
+        nightly=args.nightly,
     )
     print(f"Packaged {result['tag']} ({result['version_mark']}, commit {result['commit'][:7]}) -> {result['out_dir']}")
     for name, size, digest in result["assets"]:

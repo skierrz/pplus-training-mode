@@ -185,13 +185,36 @@ def test_fatwriter_edge_cases(tmp):
 def test_version_mark_generator(tmp):
     hdr = tmp / "version_mark.h"
     assert wvm.write_if_changed(str(hdr), wvm.render_header("")) is True
-    assert "#define TM_VERSION_MARK" not in hdr.read_text(encoding="utf-8")
+    txt0 = hdr.read_text(encoding="utf-8")
+    assert "#define TM_VERSION_MARK" not in txt0
+    assert "#define TM_NIGHTLY 0" in txt0
     assert wvm.write_if_changed(str(hdr), wvm.render_header("")) is False
 
     mark = "P+TM n-1215-385c820"
     assert wvm.write_if_changed(str(hdr), wvm.render_header(mark)) is True
-    assert f'#define TM_VERSION_MARK "{mark}"' in hdr.read_text(encoding="utf-8")
+    txt_m0 = hdr.read_text(encoding="utf-8")
+    assert f'#define TM_VERSION_MARK "{mark}"' in txt_m0
+    assert "#define TM_NIGHTLY 0" in txt_m0
     assert wvm.write_if_changed(str(hdr), wvm.render_header(mark)) is False
+
+    # Toggling nightly=True <-> nightly=False must rewrite version_mark.h cleanly.
+    assert wvm.write_if_changed(str(hdr), wvm.render_header(mark, nightly=True)) is True
+    txt_m1 = hdr.read_text(encoding="utf-8")
+    assert f'#define TM_VERSION_MARK "{mark}"' in txt_m1
+    assert "#define TM_NIGHTLY 1" in txt_m1
+    assert wvm.write_if_changed(str(hdr), wvm.render_header(mark, nightly=True)) is False
+    assert wvm.write_if_changed(str(hdr), wvm.render_header(mark, nightly=False)) is True
+    assert "#define TM_NIGHTLY 0" in hdr.read_text(encoding="utf-8")
+
+    assert wvm.parse_nightly_env("") is False
+    assert wvm.parse_nightly_env("0") is False
+    assert wvm.parse_nightly_env("1") is True
+    for bad_ng in ("2", "true", "yes"):
+        try:
+            wvm.parse_nightly_env(bad_ng)
+            assert False, f"expected ValueError for NIGHTLY={bad_ng!r}"
+        except ValueError:
+            pass
 
     for bad in (" " + mark, mark + " ", "P+TM " + "x" * 25, "P+TM \u2014 bad", "bad\nline"):
         try:
@@ -336,6 +359,7 @@ def test_package_nightly_end_to_end(tmp):
     assert "Add mod folder" in notes and "Play offline" in notes
     assert "Settings -> Configs" in notes
     assert "physical Wii hardware has not been thoroughly tested yet" in notes
+    assert "Character Training (Experimental)" not in notes
     assert "<details>" in notes and "<summary>SHA-256 Checksums</summary>" in notes
 
     for name, size, digest in res["assets"]:
@@ -366,10 +390,17 @@ def test_package_nightly_end_to_end(tmp):
         compress_level=1,
         expected_launcher_size=len(synth_launcher),
         expected_launcher_sha256=synth_launcher_sha,
+        nightly=True,
     )
     assert (exp_out / "TrainingMode-nightly-exp-Packed-SD.zip").is_file()
     assert (exp_out / "TrainingMode-nightly-exp-SD-card-files.zip").is_file()
-    assert "feat/character-training" in (exp_out / "release-notes.md").read_text(encoding="utf-8")
+    exp_notes = (exp_out / "release-notes.md").read_text(encoding="utf-8")
+    assert "feat/character-training" in exp_notes
+    assert "Character Training (Experimental)" in exp_notes
+    assert "Boot Mode Select" in exp_notes
+    assert "19 drills across 21 fighters" in exp_notes
+    assert ";" not in exp_notes
+    assert "\u2013" not in exp_notes and "\u2014" not in exp_notes
     with zipfile.ZipFile(exp_out / "TrainingMode-nightly-exp-Packed-SD.zip", "r") as z:
         assert "from feat/character-training (385c820)" in z.read("README.txt").decode("utf-8")
         sd2 = tmp / "extracted_sd2.raw"
@@ -456,6 +487,24 @@ def test_negative_guards(tmp):
     )
     pkg.check_generated_text("release-notes.md", notes_with_braces, check_placeholders=False)
     assert "{tag}" in notes_with_braces and ";" not in notes_with_braces
+    assert "Character Training (Experimental)" not in notes_with_braces
+
+    notes_nightly = pkg.render_release_notes(
+        tag="nightly",
+        version_mark="P+TM n-1215-385c820",
+        commit="385c820b1234567890abcdef1234567890abcdef",
+        prev_tag="v1.0.1-pre4",
+        build_date="2026-12-15",
+        repo_slug="skierrz/pplus-training-mode",
+        commits=[("385c820b", sanitized)],
+        asset_records=[("TrainingMode.rel", 2066880, "0" * 64)],
+        ref_name="dev",
+        nightly=True,
+    )
+    pkg.check_generated_text("release-notes.md", notes_nightly, check_placeholders=False)
+    assert "Character Training (Experimental)" in notes_nightly
+    assert "19 drills across 21 fighters" in notes_nightly
+    assert ";" not in notes_nightly and "\u2013" not in notes_nightly and "\u2014" not in notes_nightly
     # Placeholder guard remains strict for .format() README templates.
     try:
         pkg.check_generated_text("README.txt", "hello {unfilled}", check_placeholders=True)
