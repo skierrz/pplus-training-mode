@@ -115,7 +115,7 @@ SLIDE_ATK_UNDER_UAIR, SLIDE_ATK_UNDER_FAIR, SLIDE_ATK_UNDER_NAIR, SLIDE_ATK_ON_P
 SLIDE_START_STANDING, SLIDE_START_KNOCKDOWN, SLIDE_START_TUMBLE = 0, 1, 2
 # ScenarioExtMenuState / ScenarioAuxMenuState offsets and Custom preset IDs (src/main/ui/scratch_layout.h, scenarios.h).
 SCENARIO_EXT_DELTA = 92 - 36  # kScenarioExtScratchOffsetBase - kScenarioScratchOffsetBase
-SCENARIO_AUX_DELTA = 152 - 36  # kScenarioAuxScratchOffset - kScenarioScratchOffsetBase
+SCENARIO_AUX_DELTA = 156 - 36  # kScenarioAuxScratchOffset - kScenarioScratchOffsetBase
 SDI_PRESET_CUSTOM = 5
 LT_MODE_BELOW = 0
 LT_BELOW_CUSTOM = 4
