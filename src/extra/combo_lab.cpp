@@ -101,8 +101,7 @@ namespace extra {
         ComboMeterValues meters[game::kMaxFighters];
         bool meterValid[game::kMaxFighters];
         HmnAnchor hmnAnchors[game::kMaxFighters];
-        u8 wasIasaLock[game::kMaxFighters];
-        u8 iasaPulse[game::kMaxFighters];
+        OverheadBarFadeState barFade[game::kMaxFighters];
 #if TM_TEST_TELEMETRY
         ComboDebugBlock debug;
 #endif
@@ -395,6 +394,7 @@ namespace extra {
                 net->hmnAnchors[p].valid = false;
                 net->hmnAnchors[p].pendingWarp = 0u;
                 comboSlotClearMeters(net->slots[p]);
+                resetOverheadBarFade(net->barFade[p]);
 #if TM_TEST_TELEMETRY
                 ComboDebugSlot& d = net->debug.slots[p];
                 d.activeMeterMask = 0;
@@ -523,22 +523,11 @@ namespace extra {
             ComboSlotState& st = net->slots[p];
             computeComboMeters(cfg.enabledMeters, in, st, net->meters[p]);
             net->meterValid[p] = true;
-            if (net->iasaPulse[p] > 0u) net->iasaPulse[p]--;
-            const bool iasaOn = (cfg.enabledMeters & main::kMeterIasa) != 0u;
-            const bool stunOrOut = (in.hitstun > 0 || in.shieldStun > 0 || in.outOfPlay);
-            if (iasaOn && !stunOrOut && in.framesUntilIasa > 0)
-            {
-                net->wasIasaLock[p] = 1u;
-                net->iasaPulse[p] = 0u;
-            }
-            else
-            {
-                if (iasaOn && net->wasIasaLock[p] != 0u && !stunOrOut && in.framesUntilIasa == 0 && in.hitlag == 0)
-                {
-                    net->iasaPulse[p] = 7u;
-                }
-                net->wasIasaLock[p] = 0u;
-            }
+            const ComboMeterValues& mvCur = net->meters[p];
+            const float curIntangRatio = (mvCur.activeMask & main::kMeterLedgeIntang) != 0u
+                                             ? mvCur.ledgeIntangRatio
+                                             : mvCur.intangRatio;
+            stepOverheadBarFade(net->barFade[p], mvCur.activeMask, curIntangRatio, in.outOfPlay);
 
             if (!ref.cpu && trainerOn && net->hmnAnchors[p].valid && net->hmnAnchors[p].pendingWarp != 0u)
             {
@@ -695,33 +684,39 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-    // Unified peripheral state meter:
-    //  - Pure monochrome structural chrome (black rim, neutral charcoal empty track,
-    //    whisper-quiet neutral gray hairline) so 100% of hue is reserved for live signal.
+    // Unified peripheral state indicator:
+    //  - Pure monochrome structural chrome (black rim, neutral charcoal empty track)
+    //    so 100% of hue is reserved for live signal.
     //  - ONE invariant direction: ALWAYS drains right -> left (100% -> 0% = free/release).
     //  - Hitlag freezes full at 100% in crisp bright ice-white ("DI / SDI now!"), then
     //    snaps into unified P+TMM stateColor() drain the moment freeze breaks.
-    //  - Endlag drains in quiet monochrome silver -> brief Frame-1 emerald ACT pulse.
+    //  - Completion runs a 3f emerald flash -> 5f unified alpha fade-out scaling rim,
+    //    trough, fill, and optional frame readout monotonically to 0 together.
     static void drawPeripheralBar2d(float x0, float y0, float w, float h, float xs, float ratio, gfx::Rgba fillCol,
-                                    bool showNums, const char* numTag)
+                                    float alpha, bool showNums, const char* numTag)
     {
-        gfx::fillRect(x0 - xs, y0 - 1.0f, w + 2.0f * xs, h + 2.0f, 0x080808D8u);
-        gfx::fillRect(x0, y0, w, h, 0x242424B4u);
+        if (alpha <= 0.01f) return;
+        const gfx::Rgba rimCol = ui::style::scaleAlpha(0x080808D8u, alpha);
+        const gfx::Rgba troughCol = ui::style::scaleAlpha(0x242424B4u, alpha);
+        const gfx::Rgba barCol = ui::style::scaleAlpha(fillCol, alpha);
+        gfx::fillRect(x0 - 1.0f, y0 - 1.0f, w + 2.0f, h + 2.0f, rimCol);
+        gfx::fillRect(x0, y0, w, h, troughCol);
 
         if (ratio > 0.0f)
         {
-            float fw = w * clampf(ratio, 0.0f, 1.0f);
-            if (fw < 1.5f * xs) fw = 1.5f * xs;
-            gfx::fillRect(x0, y0, fw, h, fillCol);
+            float fw = i2f(f2i(w * clampf(ratio, 0.0f, 1.0f) + 0.5f));
+            if (fw < 2.0f) fw = 2.0f;
+            if (fw > w) fw = w;
+            gfx::fillRect(x0, y0, fw, h, barCol);
         }
 
         if (showNums && numTag != NULL && numTag[0] != '\0')
         {
             const float sc = ui::style::scaleForCap(8.0f);
-            float tx = x0 + w + 4.0f * xs;
-            float ty = ui::style::textYForCap(y0 + (h - 8.0f) * 0.5f, sc);
-            gfx::text(tx + xs, ty + 1.0f, numTag, 0x080808E8u, sc);
-            gfx::text(tx, ty, numTag, 0xF4F4F4FFu, sc);
+            float tx = i2f(f2i(x0 + w + 4.0f * xs + 0.5f));
+            float ty = i2f(f2i(ui::style::textYForCap(y0 + (h - 8.0f) * 0.5f, sc) + 0.5f));
+            gfx::text(tx + 1.0f, ty + 1.0f, numTag, ui::style::scaleAlpha(0x080808E8u, alpha), sc);
+            gfx::text(tx, ty, numTag, ui::style::scaleAlpha(0xF4F4F4FFu, alpha), sc);
         }
     }
 
@@ -778,9 +773,13 @@ namespace extra {
             int p = refs[i].playerNo;
             if (p < 0 || p >= game::kMaxFighters || !net->meterValid[p]) continue;
             const ComboMeterValues& mv = net->meters[p];
-            const bool hasPulse = (net->iasaPulse[p] > 0u && mv.hitstunFrames == 0 && mv.shieldStunFrames == 0
-                                   && mv.hitlagFrames == 0);
-            if (mv.activeMask == 0 && !hasPulse) continue;
+            const OverheadBarFadeState& fs = net->barFade[p];
+            const bool isFrozen = game::frozen();
+            const float mainFadeA = overheadMainFadeAlpha(fs.mainFadeRem, isFrozen);
+            const float intangFadeA = overheadIntangFadeAlpha(fs.intangFadeRem, isFrozen);
+            const bool hasMainFade = (mainFadeA > 0.01f);
+            const bool hasIntangFade = (intangFadeA > 0.01f);
+            if (mv.activeMask == 0 && !hasMainFade && !hasIntangFade) continue;
             const soModuleEnumeration* m = game::fighterModules(refs[i].fighter);
             if (m == NULL || !game::isRam(m->m_groundModule)) continue;
 
@@ -802,26 +801,28 @@ namespace extra {
                 s_stableValid[p] = 1u;
             }
             Vec3f wp0(top.m_x, drawTopY + 7.5f, 0.0f);
-            Vec3f wp1(top.m_x + 15.0f, drawTopY + 7.5f, 0.0f);
+            Vec3f wp1(top.m_x + 19.5f, drawTopY + 7.5f, 0.0f);
             Vec2f sp0(0.0f, 0.0f);
             Vec2f sp1(0.0f, 0.0f);
             camMgr->m_cameras[0].calcProjection3Dto2D(&wp0, &sp0);
             camMgr->m_cameras[0].calcProjection3Dto2D(&wp1, &sp1);
             float rawW = sp1.m_x - sp0.m_x;
             if (rawW < 0.0f) rawW = -rawW;
-            float barW = i2f(f2i(clampf(rawW, 38.0f * xs, 58.0f * xs) + 0.5f));
-            float barH = i2f(f2i(clampf(barW * 0.155f / xs, 6.0f, 8.0f) + 0.5f));
+            OverheadBarGeom g;
+            computeOverheadBarGeom(rawW, xs, g);
+            const float barW = g.barW;
+            const float barH = g.barH;
 
             float cx = i2f(f2i(clampf(sp0.m_x, 48.0f, 592.0f) + 0.5f));
-            float cy = i2f(f2i(clampf(sp0.m_y, 38.0f, 408.0f) + 0.5f));
+            float cy = i2f(f2i(clampf(sp0.m_y, 40.0f, 408.0f) + 0.5f));
             for (int u = 0; u < usedCount; u++)
             {
                 float dxu = cx - usedX[u];
-                if (dxu > -(barW + 22.0f * xs) && dxu < (barW + 22.0f * xs) && cy > usedY[u] - 15.0f
-                    && cy < usedY[u] + 15.0f)
+                if (dxu > -(barW + 22.0f * xs) && dxu < (barW + 22.0f * xs) && cy > usedY[u] - 22.0f
+                    && cy < usedY[u] + 22.0f)
                 {
-                    cy = usedY[u] - 15.0f;
-                    if (cy < 36.0f) cy = 36.0f;
+                    cy = usedY[u] - 22.0f;
+                    if (cy < 40.0f) cy = 40.0f;
                 }
             }
 
@@ -832,9 +833,11 @@ namespace extra {
             //  - Hitlag: frozen 100% crisp ice-white ("DI / SDI now!")
             //  - Hitstun / Shieldstun: unified kStateColorStun (Amber-Orange) draining 100% -> 0%
             //  - Endlag / Pre-IASA: quiet neutral silver draining 100% -> 0%
-            //  - Frame-1 Actionable: brief kStateColorActionable (Emerald) pulse
+            //  - Completion: 3f emerald flash -> 5f unified alpha fade-out (rim + trough + fill)
             float ratio = -1.0f;
+            float mainAlpha = 1.0f;
             int frms = 0;
+            bool isCompleteFade = false;
             gfx::Rgba fillCol = 0u;
             if ((mv.activeMask & main::kMeterHitlag) != 0u)
             {
@@ -860,11 +863,12 @@ namespace extra {
                 frms = mv.iasaFrames;
                 fillCol = 0xBCBCBCE8u;
             }
-            else if (hasPulse)
+            else if (hasMainFade)
             {
                 ratio = 1.0f;
-                fillCol = ui::style::scaleAlpha(ui::stateColor(ui::kStateColorActionable, cbMode),
-                                                i2f(net->iasaPulse[p]) / 7.0f);
+                mainAlpha = mainFadeA;
+                isCompleteFade = true;
+                fillCol = ui::stateColor(ui::kStateColorActionable, cbMode);
             }
 
             const bool drawMain = (ratio >= 0.0f);
@@ -874,7 +878,7 @@ namespace extra {
                 tag[0] = '\0';
                 if (showNums)
                 {
-                    if (hasPulse && (mv.activeMask & (main::kMeterHitlag | main::kMeterShieldstun | main::kMeterHitstun)) == 0u)
+                    if (isCompleteFade)
                     {
                         strcpy(tag, "ACT");
                     }
@@ -883,28 +887,41 @@ namespace extra {
                         snprintf(tag, sizeof(tag), "%df", frms);
                     }
                 }
-                drawPeripheralBar2d(x0, y0, barW, barH, xs, ratio, fillCol, showNums, tag);
+                drawPeripheralBar2d(x0, y0, barW, barH, xs, ratio, fillCol, mainAlpha, showNums, tag);
             }
 
-            // Secondary Intangibility / Ledge Invincibility: slim 2.5px kStateColorGalint ribbon
-            // hugging 1px above the centered main bar, draining 100% -> 0% right -> left.
-            if ((mv.activeMask & (main::kMeterLedgeIntang | main::kMeterIntang)) != 0u)
+            // Secondary Intangibility / Ledge Invincibility:
+            //  - 5..6 px tall stacked cleanly with 2 px gap above main bar rim
+            //  - 8..9 px tall when shown solo, centered on cy
+            //  - 5f unified alpha fade-out on completion (zero lingering dark box)
+            const bool intangLive = (mv.activeMask & (main::kMeterLedgeIntang | main::kMeterIntang)) != 0u;
+            if (intangLive || hasIntangFade)
             {
-                bool ledge = (mv.activeMask & main::kMeterLedgeIntang) != 0u;
-                float ir = ledge ? mv.ledgeIntangRatio : mv.intangRatio;
-                float iy = drawMain ? (y0 - 4.5f) : y0;
-                float ih = 2.5f;
-                gfx::fillRect(x0 - xs, iy - 1.0f, barW + 2.0f * xs, ih + 2.0f, 0x080808D8u);
-                gfx::fillRect(x0, iy, barW, ih, 0x282828B4u);
-                float iw = clampf(ir, 0.0f, 1.0f) * barW;
-                if (iw < 1.5f * xs) iw = 1.5f * xs;
-                gfx::fillRect(x0, iy, iw, ih, ui::stateColor(ui::kStateColorGalint, cbMode));
+                float ir = intangLive ? ((mv.activeMask & main::kMeterLedgeIntang) != 0u
+                                             ? mv.ledgeIntangRatio
+                                             : mv.intangRatio)
+                                      : fs.lastIntangRatio;
+                float iAlpha = intangLive ? 1.0f : intangFadeA;
+                float ih = drawMain ? g.intangStackedH : g.intangSoloH;
+                float iy = drawMain ? (y0 - ih - g.intangGap - 2.0f) : i2f(f2i(cy - ih * 0.5f + 0.5f));
+                const gfx::Rgba iRim = ui::style::scaleAlpha(0x080808D8u, iAlpha);
+                const gfx::Rgba iTrough = ui::style::scaleAlpha(0x282828B4u, iAlpha);
+                const gfx::Rgba iFill = ui::style::scaleAlpha(ui::stateColor(ui::kStateColorGalint, cbMode), iAlpha);
+                gfx::fillRect(x0 - 1.0f, iy - 1.0f, barW + 2.0f, ih + 2.0f, iRim);
+                gfx::fillRect(x0, iy, barW, ih, iTrough);
+                if (ir > 0.0f)
+                {
+                    float iw = i2f(f2i(clampf(ir, 0.0f, 1.0f) * barW + 0.5f));
+                    if (iw < 2.0f) iw = 2.0f;
+                    if (iw > barW) iw = barW;
+                    gfx::fillRect(x0, iy, iw, ih, iFill);
+                }
             }
 
             // Inline DI circle anchored to the left of the centered bar (bar stays centered).
             if ((mv.activeMask & main::kMeterDi) != 0u)
             {
-                float r = clampf(barH * 0.92f, 6.2f, 7.6f);
+                float r = clampf(barH * 0.72f, 7.0f, 8.5f);
                 float diX = drawMain ? (x0 - r * xs - 4.5f * xs) : cx;
                 drawInlineDiCircle2d(diX, cy, r, xs, mv.diX, mv.diY, cbMode);
             }

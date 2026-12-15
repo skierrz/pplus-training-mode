@@ -888,3 +888,105 @@ TEST(combo_lab, ness_high_dj_pkt2_safe_landing_and_lip_never_wedge_edgeguard)
     }
     CHECK(labReset);
 }
+
+TEST(combo_lab, overhead_bar_geometry_enlarged_clamped_and_whole_pixel_snapped)
+{
+    const float rawWidths[5] = {12.0f, 36.0f, 54.0f, 68.0f, 120.0f};
+    const float xscales[2] = {0.75f, 1.0f}; // 16:9 and 4:3
+    for (int xi = 0; xi < 2; xi++)
+    {
+        float xs = xscales[xi];
+        float prevW = 0.0f;
+        float prevH = 0.0f;
+        for (int wi = 0; wi < 5; wi++)
+        {
+            OverheadBarGeom g;
+            computeOverheadBarGeom(rawWidths[wi], xs, g);
+            // Whole-pixel snapped invariants (480i CRT crispness).
+            CHECK(fabsf(g.barW - floorf(g.barW + 0.5f)) < 0.001f);
+            CHECK(fabsf(g.barH - floorf(g.barH + 0.5f)) < 0.001f);
+            CHECK(fabsf(g.intangStackedH - floorf(g.intangStackedH + 0.5f)) < 0.001f);
+            CHECK(fabsf(g.intangSoloH - floorf(g.intangSoloH + 0.5f)) < 0.001f);
+            // Clamped enlarged bounds: 50..74 * xs wide, 10..12 main, 5..6 stacked + 2px gap, 8..9 solo.
+            CHECK(g.barW >= floorf(50.0f * xs) && g.barW <= ceilf(74.0f * xs));
+            CHECK(g.barH >= 10.0f && g.barH <= 12.0f);
+            CHECK(g.intangStackedH >= 5.0f && g.intangStackedH <= 6.0f);
+            CHECK(g.intangSoloH >= 8.0f && g.intangSoloH <= 9.0f);
+            CHECK(fabsf(g.intangGap - 2.0f) < 0.001f);
+            // Monotonic zoom proportionality within clamped bounds.
+            CHECK(g.barW >= prevW);
+            CHECK(g.barH >= prevH);
+            prevW = g.barW;
+            prevH = g.barH;
+        }
+    }
+    // Extremes hit both ends of the enlarged range cleanly.
+    OverheadBarGeom gMin, gMax;
+    computeOverheadBarGeom(10.0f, 1.0f, gMin);
+    computeOverheadBarGeom(120.0f, 1.0f, gMax);
+    CHECK(fabsf(gMin.barW - 50.0f) < 0.001f);
+    CHECK(fabsf(gMin.barH - 10.0f) < 0.001f);
+    CHECK(fabsf(gMin.intangStackedH - 5.0f) < 0.001f);
+    CHECK(fabsf(gMin.intangSoloH - 8.0f) < 0.001f);
+    CHECK(fabsf(gMax.barW - 74.0f) < 0.001f);
+    CHECK(fabsf(gMax.barH - 12.0f) < 0.001f);
+    CHECK(fabsf(gMax.intangStackedH - 6.0f) < 0.001f);
+    CHECK(fabsf(gMax.intangSoloH - 9.0f) < 0.001f);
+}
+
+TEST(combo_lab, overhead_bar_unified_flash_and_monotonic_fade_out)
+{
+    OverheadBarFadeState st;
+    resetOverheadBarFade(st);
+    CHECK(fabsf(overheadMainFadeAlpha(st.mainFadeRem, false)) < 0.001f);
+    CHECK(fabsf(overheadIntangFadeAlpha(st.intangFadeRem, false)) < 0.001f);
+
+    // Active main bar (IASA) + intang bar.
+    u8 bothMask = static_cast<u8>(main::kMeterIasa | main::kMeterIntang);
+    stepOverheadBarFade(st, bothMask, 0.75f, false);
+    CHECK_EQ(1, static_cast<int>(st.mainWasActive));
+    CHECK_EQ(0, static_cast<int>(st.mainFadeRem));
+    CHECK(fabsf(st.lastIntangRatio - 0.75f) < 0.001f);
+
+    // Main bar completes -> 3f emerald flash at full alpha, then 5f monotonic unified fade-out to 0!
+    stepOverheadBarFade(st, 0u, 0.0f, false);
+    CHECK_EQ(static_cast<int>(kOverheadCompleteTotal), static_cast<int>(st.mainFadeRem));
+    CHECK_EQ(static_cast<int>(kOverheadFadeFrames), static_cast<int>(st.intangFadeRem));
+    CHECK(fabsf(overheadMainFadeAlpha(st.mainFadeRem, false) - 1.0f) < 0.001f);
+    CHECK(fabsf(overheadIntangFadeAlpha(st.intangFadeRem, false) - (5.0f / 6.0f)) < 0.001f);
+
+    // Frame Advance freeze holds emerald flash clean and snaps fading bars cleanly to 0.
+    CHECK(fabsf(overheadMainFadeAlpha(st.mainFadeRem, true) - 1.0f) < 0.001f);
+    CHECK(fabsf(overheadIntangFadeAlpha(st.intangFadeRem, true)) < 0.001f);
+
+    // Remaining 2 flash frames hold full 1.0f alpha (mainFadeRem = 7, 6).
+    for (int f = 0; f < 2; f++)
+    {
+        stepOverheadBarFade(st, 0u, 0.0f, false);
+        CHECK(st.mainFadeRem > kOverheadFadeFrames);
+        CHECK(fabsf(overheadMainFadeAlpha(st.mainFadeRem, false) - 1.0f) < 0.001f);
+    }
+
+    // 5 unified fade frames decrease strictly monotonically to 0 (mainFadeRem = 5..1).
+    float prevA = 1.0f;
+    for (int f = 0; f < kOverheadFadeFrames; f++)
+    {
+        stepOverheadBarFade(st, 0u, 0.0f, false);
+        CHECK(st.mainFadeRem > 0u && st.mainFadeRem <= kOverheadFadeFrames);
+        float a = overheadMainFadeAlpha(st.mainFadeRem, false);
+        CHECK(a > 0.0f && a < prevA);
+        CHECK(fabsf(overheadMainFadeAlpha(st.mainFadeRem, true)) < 0.001f); // snaps to 0 when frozen
+        prevA = a;
+    }
+    // Next frame settles completely at 0 (zero orphaned dark trough box).
+    stepOverheadBarFade(st, 0u, 0.0f, false);
+    CHECK_EQ(0, static_cast<int>(st.mainFadeRem));
+    CHECK(fabsf(overheadMainFadeAlpha(st.mainFadeRem, false)) < 0.001f);
+    CHECK(fabsf(overheadIntangFadeAlpha(st.intangFadeRem, false)) < 0.001f);
+
+    // Out-of-play clears active fade immediately.
+    stepOverheadBarFade(st, bothMask, 0.5f, false);
+    stepOverheadBarFade(st, 0u, 0.0f, true);
+    CHECK_EQ(0, static_cast<int>(st.mainFadeRem));
+    CHECK_EQ(0, static_cast<int>(st.intangFadeRem));
+}

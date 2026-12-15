@@ -1152,7 +1152,8 @@ namespace extra {
             if (rawW < 0.0f) rawW = -rawW;
             float barW = snapF(clampf(rawW, 38.0f * xs, 58.0f * xs));
             float barH = (rawW >= 48.0f * xs) ? 8.0f : 6.0f;
-            // Shift above Fighter Bars ONLY when a Fighter Bar is actively drawn on this fighter.
+            // Shift above Overhead Indicators ONLY when an overhead bar is actively drawn on this fighter.
+            // 22px lift clears enlarged 10-12px main + stacked 5-6px invincibility bars + Olimar lead caret.
             bool fighterBarLive = false;
             if (barMask != 0u)
             {
@@ -1179,7 +1180,7 @@ namespace extra {
                 halfW = 25.0f;
             }
             float cx = snapF(clampf(sp0.m_x, 34.0f + halfW, 606.0f - halfW));
-            float cy = snapF(clampf(sp0.m_y - (fighterBarLive ? 12.0f : 0.0f), 38.0f, 408.0f));
+            float cy = snapF(clampf(sp0.m_y - (fighterBarLive ? 22.0f : 0.0f), 38.0f, 408.0f));
             for (int u = 0; u < usedCount; u++)
             {
                 float dxu = cx - usedX[u];

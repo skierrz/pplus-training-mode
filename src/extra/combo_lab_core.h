@@ -19,8 +19,124 @@ namespace extra {
         kRecoveryRepWatchdog = 600,  // hard ceiling so no fighter/stage can ever wedge Edgeguard
         kRecoveryLedgeCap = 150,     // ceiling for Stage Safe ledge-drop regrab loops
         kComboIdleCeiling = 180,     // hard ceiling once hitstun/extension ends without escape
-        kComboKoResetFrames = 15     // brief 0.25s celebratory beat after KO (0xBD Dead) before Combo Lab reset
+        kComboKoResetFrames = 15,    // brief 0.25s celebratory beat after KO (0xBD Dead) before Combo Lab reset
+        kOverheadFlashFrames = 3,    // crisp emerald completion flash frames
+        kOverheadFadeFrames = 5,     // monotonic unified alpha fade-out frames (rim + trough + fill)
+        kOverheadCompleteTotal = kOverheadFlashFrames + kOverheadFadeFrames
     };
+
+    struct OverheadBarGeom {
+        float barW;
+        float barH;
+        float intangStackedH;
+        float intangSoloH;
+        float intangGap;
+    };
+
+    // Whole-pixel zoom-proportional sizing for Overhead Indicators:
+    //  - Main bar: 50..74 * xs wide x 10..12 px tall
+    //  - Invincibility bar: 5..6 px tall stacked with 2 px gap above main, 8..9 px solo
+    inline void computeOverheadBarGeom(float rawW, float xs, OverheadBarGeom& out)
+    {
+        float safeXs = xs > 0.1f ? xs : 1.0f;
+        float minW = 50.0f * safeXs;
+        float maxW = 74.0f * safeXs;
+        float clampedW = clampf(rawW, minW, maxW);
+        out.barW = static_cast<float>(static_cast<int>(clampedW + 0.5f));
+        float zoomT = clampf((out.barW / safeXs - 50.0f) / 24.0f, 0.0f, 1.0f);
+        out.barH = static_cast<float>(static_cast<int>(10.0f + 2.0f * zoomT + 0.5f));
+        out.intangStackedH = (out.barH >= 11.0f) ? 6.0f : 5.0f;
+        out.intangSoloH = (out.barH >= 11.0f) ? 9.0f : 8.0f;
+        out.intangGap = 2.0f;
+    }
+
+    struct OverheadBarFadeState {
+        u8 mainWasActive;
+        u8 mainFadeRem;
+        u8 intangWasActive;
+        u8 intangFadeRem;
+        float lastIntangRatio;
+    };
+
+    inline void resetOverheadBarFade(OverheadBarFadeState& fs)
+    {
+        memset(&fs, 0, sizeof(fs));
+    }
+
+    inline void stepOverheadBarFade(OverheadBarFadeState& fs, u8 activeMask, float intangRatio, bool outOfPlay)
+    {
+        const u8 mainBits = static_cast<u8>(main::kMeterHitlag | main::kMeterHitstun
+                                            | main::kMeterShieldstun | main::kMeterIasa);
+        const u8 intangBits = static_cast<u8>(main::kMeterLedgeIntang | main::kMeterIntang);
+        const bool mainNow = !outOfPlay && (activeMask & mainBits) != 0u;
+        const bool intangNow = !outOfPlay && (activeMask & intangBits) != 0u;
+
+        if (outOfPlay)
+        {
+            fs.mainWasActive = 0u;
+            fs.mainFadeRem = 0u;
+            fs.intangWasActive = 0u;
+            fs.intangFadeRem = 0u;
+            fs.lastIntangRatio = 0.0f;
+            return;
+        }
+        if (mainNow)
+        {
+            fs.mainWasActive = 1u;
+            fs.mainFadeRem = 0u;
+        }
+        else if (fs.mainWasActive != 0u)
+        {
+            fs.mainWasActive = 0u;
+            fs.mainFadeRem = kOverheadCompleteTotal;
+        }
+        else if (fs.mainFadeRem > 0u)
+        {
+            fs.mainFadeRem--;
+        }
+
+        if (intangNow)
+        {
+            fs.intangWasActive = 1u;
+            fs.intangFadeRem = 0u;
+            fs.lastIntangRatio = clampf(intangRatio, 0.0f, 1.0f);
+        }
+        else if (fs.intangWasActive != 0u)
+        {
+            fs.intangWasActive = 0u;
+            fs.intangFadeRem = kOverheadFadeFrames;
+        }
+        else if (fs.intangFadeRem > 0u)
+        {
+            fs.intangFadeRem--;
+        }
+    }
+
+    inline float overheadMainFadeAlpha(u8 fadeRem, bool frozen)
+    {
+        if (fadeRem == 0u)
+        {
+            return 0.0f;
+        }
+        if (fadeRem > kOverheadFadeFrames)
+        {
+            return 1.0f;
+        }
+        if (frozen)
+        {
+            return 0.0f;
+        }
+        return static_cast<float>(fadeRem) / static_cast<float>(kOverheadFadeFrames + 1);
+    }
+
+    inline float overheadIntangFadeAlpha(u8 fadeRem, bool frozen)
+    {
+        if (fadeRem == 0u || frozen)
+        {
+            return 0.0f;
+        }
+        return static_cast<float>(fadeRem) / static_cast<float>(kOverheadFadeFrames + 1);
+    }
 
     // True when grounded on the stage floor (with +/- 2.5u cliff-lip margin matching
     // pplus_recovery) or an overhanging stage platform in a safe non-landing-lag state.
