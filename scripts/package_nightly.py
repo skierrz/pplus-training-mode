@@ -317,14 +317,15 @@ def brawlback_json(obj):
     return json.dumps(obj, indent=2) + "\n"
 
 
-def check_generated_text(label, text):
+def check_generated_text(label, text, check_placeholders=True):
     if "\u2013" in text or "\u2014" in text:
         raise ValueError(f"{label} contains Unicode dash")
     if ";" in text:
         raise ValueError(f"{label} contains semicolon")
-    m = PLACEHOLDER_RE.search(text)
-    if m:
-        raise ValueError(f"{label} contains unfilled placeholder {m.group(0)!r}")
+    if check_placeholders:
+        m = PLACEHOLDER_RE.search(text)
+        if m:
+            raise ValueError(f"{label} contains unfilled placeholder {m.group(0)!r}")
 
 
 def sanitize_commit_subject(subject):
@@ -628,7 +629,7 @@ def package_nightly(
     credits_text = (repo / "CREDITS.md").read_text(encoding="utf-8")
     notices_text = (repo / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
 
-    ref_label = f"the {ref_name} branch" if "/" not in ref_name else ref_name
+    ref_label = ref_name
     packed_readme = PACKED_SD_README.format(
         tag=tag,
         version_mark=version_mark,
@@ -719,7 +720,7 @@ def package_nightly(
         asset_records=asset_records,
         ref_name=ref_name,
     )
-    check_generated_text("release-notes.md", notes_text)
+    check_generated_text("release-notes.md", notes_text, check_placeholders=False)
     (out_dir / "release-notes.md").write_text(notes_text, encoding="utf-8", newline="\n")
 
     return {

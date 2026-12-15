@@ -371,10 +371,34 @@ def test_package_nightly_end_to_end(tmp):
     assert (exp_out / "TrainingMode-nightly-exp-SD-card-files.zip").is_file()
     assert "feat/character-training" in (exp_out / "release-notes.md").read_text(encoding="utf-8")
     with zipfile.ZipFile(exp_out / "TrainingMode-nightly-exp-Packed-SD.zip", "r") as z:
+        assert "from feat/character-training (385c820)" in z.read("README.txt").decode("utf-8")
         sd2 = tmp / "extracted_sd2.raw"
         sd2.write_bytes(z.read("sd.raw"))
         assert_fat_integrity(sd2)
         assert fatimage.read_file(str(sd2), pkg.PLUGIN_FAT_PATH) == small_rel_bytes
+
+    # Dispatching a raw commit SHA or tag must not print "from the <sha> branch".
+    sha_out = tmp / "dist_sha"
+    pkg.package_nightly(
+        tag="nightly-sha",
+        rel_path=small_rel,
+        version_mark=mark,
+        out_dir=sha_out,
+        repo=ROOT,
+        commit="385c820",
+        ref_name="385c820b",
+        prev_tag="v1.0.1-pre4",
+        base_sd_raw=base_sd,
+        offline_launcher=launcher_file,
+        build_date="2026-12-15",
+        compress_level=1,
+        expected_launcher_size=len(synth_launcher),
+        expected_launcher_sha256=synth_launcher_sha,
+    )
+    with zipfile.ZipFile(sha_out / "TrainingMode-nightly-sha-Packed-SD.zip", "r") as z:
+        sha_readme = z.read("README.txt").decode("utf-8")
+        assert "from 385c820b (385c820)" in sha_readme
+        assert "from the 385c820b branch" not in sha_readme
 
 
 def test_negative_guards(tmp):
@@ -414,9 +438,30 @@ def test_negative_guards(tmp):
         except ValueError:
             pass
 
-    # Commit subject sanitization removes semicolons and Unicode dashes.
-    sanitized = pkg.sanitize_commit_subject("feat(x): clean \u2014 fix; part\u20132")
+    # Commit subject sanitization removes semicolons and Unicode dashes, and
+    # brace tokens like {tag}/{id} in commit subjects must not crash release-notes checks.
+    sanitized = pkg.sanitize_commit_subject("feat(x): handle {tag} and {id} \u2014 fix; part\u20132")
     assert ";" not in sanitized and "\u2013" not in sanitized and "\u2014" not in sanitized
+    assert "{tag}" in sanitized and "{id}" in sanitized
+    notes_with_braces = pkg.render_release_notes(
+        tag="nightly",
+        version_mark="P+TM n-1215-385c820",
+        commit="385c820b1234567890abcdef1234567890abcdef",
+        prev_tag="v1.0.1-pre4",
+        build_date="2026-12-15",
+        repo_slug="skierrz/pplus-training-mode",
+        commits=[("385c820b", sanitized)],
+        asset_records=[("TrainingMode.rel", 2066880, "0" * 64)],
+        ref_name="dev",
+    )
+    pkg.check_generated_text("release-notes.md", notes_with_braces, check_placeholders=False)
+    assert "{tag}" in notes_with_braces and ";" not in notes_with_braces
+    # Placeholder guard remains strict for .format() README templates.
+    try:
+        pkg.check_generated_text("README.txt", "hello {unfilled}", check_placeholders=True)
+        assert False, "expected ValueError on unfilled README placeholder"
+    except ValueError:
+        pass
 
 
 def main():
