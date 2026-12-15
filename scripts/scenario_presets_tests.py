@@ -36,8 +36,10 @@ CHARS = {
     "fox": (0x07, 0x07),
     "pikachu": (0x08, 0x08),
     "ness": (0x0B, 0x0B),
+    "marth": (0x13, 0x11),
     "wario": (0x17, 0x15),
     "meta_knight": (0x18, 0x16),
+    "lucas": (0x1B, 0x19),
     "ivysaur": (0x22, 0x2C),
     "jigglypuff": (0x27, 0x23),
     "snake": (0x2A, 0x26),
@@ -67,6 +69,7 @@ SCEN_LEDGETECH = 6
 SCEN_SLIDE_OFF = 7
 SCEN_GRAB_ESCAPE = 8
 SCEN_MULTI_HIT_SDI = 9
+SCEN_CROUCH_CANCEL = 10
 
 SIDE_RIGHT, SIDE_LEFT, SIDE_RANDOM, SIDE_ALTERNATE = 0, 1, 2, 3
 VAR_OFF, VAR_LOW, VAR_MED, VAR_HIGH = 0, 1, 2, 3
@@ -77,9 +80,10 @@ OOS_GRAB, OOS_UP_B, OOS_UPSMASH, OOS_DOWN_B, OOS_SPOTDODGE, OOS_ROLL_AWAY, OOS_S
 )
 LT_SPAWN_CLOSE_LOW, LT_SPAWN_DEEP_LOW, LT_SPAWN_FAR_OUT, LT_SPAWN_HIGH, LT_SPAWN_RANDOM = 0, 1, 2, 3, 4
 LT_DJ_AVAIL, LT_DJ_SPENT = 0, 1
-LT_ATK_DSMASH, LT_ATK_DTILT, LT_ATK_FTILT, LT_ATK_FSMASH, LT_ATK_DAIR, LT_ATK_NEUTRAL_B, LT_ATK_SIDE_B, LT_ATK_RANDOM = (
-    0, 1, 2, 3, 4, 5, 6, 7
+LT_ATK_FSMASH, LT_ATK_DSMASH, LT_ATK_DTILT, LT_ATK_FTILT, LT_ATK_OFF_DAIR, LT_ATK_LEDGE_BAIR, LT_ATK_RANDOM = (
+    0, 1, 2, 3, 4, 5, 6
 )
+LT_ATK_DAIR = LT_ATK_OFF_DAIR
 SD_PLAT_LEFT, SD_PLAT_RIGHT, SD_PLAT_TOP, SD_PLAT_RANDOM = 0, 1, 2, 3
 SD_SPACE_CLOSE, SD_SPACE_UNDER, SD_SPACE_FAR, SD_SPACE_RANDOM = 0, 1, 2, 3
 SD_FACE_TOWARD, SD_FACE_AWAY, SD_FACE_RANDOM = 0, 1, 2
@@ -103,16 +107,24 @@ SHIELD_ROLE_OFFENSE, SHIELD_ROLE_DEFENSE = 0, 1
 SHIELD_DEF_AERIAL, SHIELD_DEF_TILT, SHIELD_DEF_SMASH, SHIELD_DEF_DASH, SHIELD_DEF_GETUP, SHIELD_DEF_RANDOM = (
     0, 1, 2, 3, 4, 5
 )
-SD_ATK_SH_AERIAL, SD_ATK_TILT, SD_ATK_DSMASH, SD_ATK_OFF = 0, 1, 2, 3
+SD_ATK_FULL_HOP_UAIR, SD_ATK_SHFFL_AERIAL, SD_ATK_UP_TILT, SD_ATK_UP_SMASH, SD_ATK_ON_PLAT, SD_ATK_RANDOM, SD_ATK_CUSTOM_MIX, SD_ATK_OFF = (
+    0, 1, 2, 3, 4, 5, 6, 7
+)
+SD_ATK_SH_AERIAL = SD_ATK_SHFFL_AERIAL
 SLIDE_ATK_UNDER_UAIR, SLIDE_ATK_UNDER_FAIR, SLIDE_ATK_UNDER_NAIR, SLIDE_ATK_ON_PLAT_FTILT = 0, 1, 2, 3
 SLIDE_START_STANDING, SLIDE_START_KNOCKDOWN, SLIDE_START_TUMBLE = 0, 1, 2
-# ScenarioExtMenuState offsets and Custom preset IDs (src/main/ui/scratch_layout.h, scenarios.h).
+# ScenarioExtMenuState / ScenarioAuxMenuState offsets and Custom preset IDs (src/main/ui/scratch_layout.h, scenarios.h).
 SCENARIO_EXT_DELTA = 92 - 36  # kScenarioExtScratchOffsetBase - kScenarioScratchOffsetBase
+SCENARIO_AUX_DELTA = 152 - 36  # kScenarioAuxScratchOffset - kScenarioScratchOffsetBase
 SDI_PRESET_CUSTOM = 5
 LT_MODE_BELOW = 0
 LT_BELOW_CUSTOM = 4
 SLIDE_PRESET_CUSTOM = 3
+CC_PRESET_CLOSE_PRESSURE, CC_PRESET_DASH_IN, CC_PRESET_ATTACK_VS_GRAB, CC_PRESET_CUTOFF = 0, 1, 2, 3
 CC_PRESET_CUSTOM = 3
+CC_MOVE_POKES, CC_MOVE_DASH_AERIALS, CC_MOVE_FULL_MIX, CC_MOVE_JAB, CC_MOVE_DTILT, CC_MOVE_FTILT, CC_MOVE_DASH, CC_MOVE_SHFFL = (
+    0, 1, 2, 3, 4, 5, 6, 7
+)
 
 DEAD_OR_STANDBY = {CT.STATUS["Dead"], CT.STATUS["Standby"]}
 
@@ -206,16 +218,22 @@ class ScenarioBlock:
                  lt_mode=LT_MODE_BELOW, lt_preset=LT_BELOW_CUSTOM,
                  slide_preset=SLIDE_PRESET_CUSTOM, cc_preset=CC_PRESET_CUSTOM,
                  cc_move=0, cc_pct=0, grab_di_goal=0, grab_mixup=0,
-                 random_percent=0, shield_def_delay=0, eg_role=0, eg_cpu_guard=0):
+                 random_percent=0, shield_def_delay=0, eg_role=0, eg_cpu_guard=0,
+                 cc_random_delay=0, sd_mix_mask=0x3F, sdi_routine=0,
+                 sdi_matchup_preset=0xFF, slide_timing_cue=1):
         ext_payload = bytes([
             leniency, sdi_preset, sdi_lucas_setup,
             lt_mode, lt_preset,
             slide_preset, cc_preset, cc_move, cc_pct,
             grab_di_goal, grab_mixup,
             random_percent, shield_def_delay,
-            eg_role, eg_cpu_guard,
+            eg_role, eg_cpu_guard, cc_random_delay,
         ])
         self.emu.h.call("write_mem", addr=self.scratch_addr + SCENARIO_EXT_DELTA, hex=ext_payload.hex())
+        aux_payload = bytes([
+            sd_mix_mask & 0x3F, sdi_routine & 0xFF, sdi_matchup_preset & 0xFF, slide_timing_cue & 1,
+        ])
+        self.emu.h.call("write_mem", addr=self.scratch_addr + SCENARIO_AUX_DELTA, hex=aux_payload.hex())
         payload = bytes([
             preset, auto_reset, side, move,
             oos_action, lt_spawn, lt_dj, lt_atk,
@@ -893,9 +911,9 @@ def scenario_battlefield_platforms(r, sb):
     d1 = sb.read()
     hf2 = r.g.fighter(h_en)
     cf2 = r.g.fighter(c_en)
-    res.row("Battlefield Slide-Off Under-Plat spawns HMN on plat & CPU below", "hasPlat=1 hmnY~27 cpuY~0",
+    res.row("Battlefield Slide-Off Under-Plat spawns HMN on plat & CPU below", "hasPlat=1 hmnY~27 cpu<hmn",
             f"hasPlat={d1['hasPlatform']} hmn=({hf2['x']:.1f},{hf2['y']:.1f}) cpu=({cf2['x']:.1f},{cf2['y']:.1f})",
-            d1["hasPlatform"] == 1 and 24.0 < hf2["y"] < 31.0 and abs(cf2["y"]) < 2.0)
+            d1["hasPlatform"] == 1 and 24.0 < hf2["y"] < 31.0 and cf2["y"] < hf2["y"] - 2.0)
 
     # Wait neutrally (clears idleGate), hold C-stick ASDI down during hitlag, and DI left on final hitlag frame.
     saw_under_hit = False
@@ -1345,13 +1363,13 @@ def scenario_techchase_air_and_edgeguard_sides(r, sb):
     return res
 
 
-def scenario_multihit_sdi_auto(r, sb, cpu_label, want_move):
+def scenario_multihit_sdi_auto(r, sb, cpu_label, want_move, sdi_routine=0):
     """Verify Multi-Hit SDI Auto (Best) selects expected move and delivers >= 2 hits."""
     res = CT.Result(f"multihit-sdi-auto-{cpu_label}")
     sb.set_menu(SCEN_OFF)
     r.emu.advance(4)
     set_player_percent(r.emu, r.opt.base, 25, True)
-    sb.set_menu(SCEN_MULTI_HIT_SDI, auto_reset=0, side=SIDE_RIGHT, move=MH_AUTO)
+    sb.set_menu(SCEN_MULTI_HIT_SDI, auto_reset=0, side=SIDE_RIGHT, move=MH_AUTO, sdi_routine=sdi_routine)
     r.emu.advance(5)
     d0 = sb.read()
     max_hits = 0
@@ -1463,6 +1481,423 @@ def scenario_ledgetech_djc_tether(r, sb):
     return res
 
 
+def scenario_shield_drop_tilts_custom_mix(r, sb):
+    """Verify Shield Drop Up-Tilt, Up-Smash, u8 Custom Mix, and zero bogus shield-break animation."""
+    res = CT.Result("shield-drop-tilts-custom-mix")
+    h_en = r.g.entry(CT.P1)
+    c_en = r.g.entry(CT.CPU)
+    SHIELD_BREAK_STATUSES = set(range(0x56, 0x5F))
+
+    # 1. Up-Tilt below platform hits shielding P1 with zero CPU shield-break statuses.
+    sb.set_menu(SCEN_OFF)
+    r.emu.advance(3)
+    sb.set_menu(SCEN_SHIELD_DROP, auto_reset=0, side=SIDE_RIGHT,
+                sd_plat=SD_PLAT_LEFT, sd_space=SD_SPACE_UNDER, sd_face=SD_FACE_TOWARD,
+                sd_atk=SD_ATK_UP_TILT)
+    r.emu.advance(4)
+    d0 = sb.read()
+    saw_utilt = False
+    saw_sh_hit = False
+    saw_bad_sb = False
+    r.emu.hold(0, ["L"], stick=(128, 128))
+    for _ in range(110):
+        r.emu.advance(1)
+        hf = r.g.fighter(h_en)
+        cf = r.g.fighter(c_en)
+        if cf["status"] == 0x28:  # AttackHi3 (Up-Tilt)
+            saw_utilt = True
+        if cf["status"] in SHIELD_BREAK_STATUSES:
+            saw_bad_sb = True
+        if hf["status"] == STATUS_GUARD_DAMAGE or hf["hitlag"] > 0:
+            saw_sh_hit = True
+            break
+    r.emu.neutral(0)
+    res.row("Shield Drop Up-Tilt swings & hits P1 shield", "utilt & hit & noSb",
+            f"utilt={saw_utilt} hit={saw_sh_hit} badSb={saw_bad_sb}",
+            saw_utilt and saw_sh_hit and not saw_bad_sb)
+
+    # 2. Up-Smash below platform swings cleanly with zero CPU shield-break statuses.
+    sb.set_menu(SCEN_OFF)
+    r.emu.advance(3)
+    sb.set_menu(SCEN_SHIELD_DROP, auto_reset=0, side=SIDE_RIGHT,
+                sd_plat=SD_PLAT_LEFT, sd_space=SD_SPACE_UNDER, sd_face=SD_FACE_TOWARD,
+                sd_atk=SD_ATK_UP_SMASH)
+    r.emu.advance(4)
+    saw_usm = False
+    saw_usm_hit = False
+    r.emu.hold(0, ["L"], stick=(128, 128))
+    for _ in range(110):
+        r.emu.advance(1)
+        hf = r.g.fighter(h_en)
+        cf = r.g.fighter(c_en)
+        if cf["status"] in (0x30, 0x31, 0x32):  # AttackHi4Start / Hold / Attack
+            saw_usm = True
+        if cf["status"] in SHIELD_BREAK_STATUSES:
+            saw_bad_sb = True
+        if hf["status"] == STATUS_GUARD_DAMAGE or hf["hitlag"] > 0:
+            saw_usm_hit = True
+            break
+    r.emu.neutral(0)
+    res.row("Shield Drop Up-Smash swings & hits P1 shield", "usm & hit & noSb",
+            f"usm={saw_usm} hit={saw_usm_hit} badSb={saw_bad_sb}",
+            saw_usm and saw_usm_hit and not saw_bad_sb)
+
+    # 3. Custom Mix bitmask (0x10 = On Plat D-Air only) spawns CPU on platform with 0 bogus shield-break anims.
+    sb.set_menu(SCEN_OFF)
+    r.emu.advance(3)
+    sb.set_menu(SCEN_SHIELD_DROP, auto_reset=0, side=SIDE_RIGHT,
+                sd_plat=SD_PLAT_RIGHT, sd_space=SD_SPACE_CLOSE, sd_face=SD_FACE_TOWARD,
+                sd_atk=SD_ATK_CUSTOM_MIX, sd_mix_mask=0x10)
+    r.emu.advance(4)
+    hf_op = r.g.fighter(h_en)
+    cf_op = r.g.fighter(c_en)
+    on_plat_bad_sb = False
+    on_plat_hit = False
+    r.emu.hold(0, ["L"], stick=(128, 128))
+    for _ in range(120):
+        r.emu.advance(1)
+        hf = r.g.fighter(h_en)
+        cf = r.g.fighter(c_en)
+        if cf["status"] in SHIELD_BREAK_STATUSES:
+            on_plat_bad_sb = True
+        if hf["status"] == STATUS_GUARD_DAMAGE or hf["hitlag"] > 0:
+            on_plat_hit = True
+            break
+    r.emu.neutral(0)
+    res.row("Custom Mix On-Plat D-Air spawns on plat & 0 shield-break", "cpuY~27 & hit & noSb",
+            f"hmnY={hf_op['y']:.1f} cpuY={cf_op['y']:.1f} hit={on_plat_hit} badSb={on_plat_bad_sb}",
+            24.0 < cf_op["y"] < 32.0 and on_plat_hit and not on_plat_bad_sb)
+
+    sb.set_menu(SCEN_OFF)
+    r.emu.advance(3)
+    return res
+
+
+def scenario_ledgetech_marth_loaded_cpu(r, sb):
+    """Verify Ledgetech loaded-CPU attacks work cleanly with Marth CPU (F-Smash & D-Tilt connect on P1)."""
+    res = CT.Result("ledgetech-marth-loaded-cpu")
+    h_en = r.g.entry(CT.P1)
+    c_en = r.g.entry(CT.CPU)
+
+    for atk_id, atk_name in ((LT_ATK_FSMASH, "F-Smash"), (LT_ATK_DTILT, "D-Tilt")):
+        sb.set_menu(SCEN_OFF)
+        r.emu.advance(3)
+        set_player_percent(r.emu, r.opt.base, 80, True)
+        before_rst = sb.read()["resetCount"]
+        sb.set_menu(SCEN_LEDGETECH, auto_reset=0, side=SIDE_RIGHT,
+                    lt_spawn=LT_SPAWN_CLOSE_LOW, lt_dj=LT_DJ_AVAIL, lt_atk=atk_id,
+                    lt_start=LT_START_REVIVAL, lt_timing=LT_TIME_HOLD)
+        for _ in range(20):
+            r.emu.advance(1)
+            if sb.read()["resetCount"] > before_rst:
+                break
+        r.emu.advance(4)
+        d0 = sb.read()
+        saw_hit = False
+        saw_swing = False
+        trace = []
+        for f in range(95):
+            if f < 4:
+                r.emu.hold(0, [], stick=(128, 25))
+            elif f < 8:
+                r.emu.hold(0, ["B"], stick=(65, 255))
+            else:
+                r.emu.hold(0, [], stick=(40, 228))
+            r.emu.advance(1)
+            hf = r.g.fighter(h_en)
+            cf = r.g.fighter(c_en)
+            if 0x2B <= cf["status"] <= 0x35:
+                saw_swing = True
+            if f in (0, 6, 14, 24, 40, 60):
+                trace.append(f"f{f}:h=({hf['x']:.1f},{hf['y']:.1f},{hf['status']:#x})c=({cf['x']:.1f},{cf['status']:#x})")
+            if hf["hitlag"] > 0 or hf["hitstun"] > 0:
+                saw_hit = True
+                break
+        r.emu.neutral(0)
+        res.row(f"Marth CPU {atk_name} connects on recovering P1", f"atk={atk_id} & hit",
+                f"atk={d0['resolvedLedgetechAtk']} swing={saw_swing} hit={saw_hit}"
+                + ("" if saw_hit else " " + " ".join(trace)),
+                d0["resolvedLedgetechAtk"] == atk_id and saw_hit)
+
+    set_player_percent(r.emu, r.opt.base, 0, False)
+    sb.set_menu(SCEN_OFF)
+    r.emu.advance(3)
+    return res
+
+
+def scenario_sdi_routine_matchup_swap_rapid_pause(emu, r, sb):
+    """Verify curated SDI Routine filtering, Matchup Preset instant CPU swap (Fox -> Lucas),
+    and aggressive Start mashing during swap NEVER drops into a broken Training Lab hybrid state."""
+    res = CT.Result("sdi-routine-matchup-swap-rapid-pause")
+    lab = LT.Lab(emu, [])
+    lab.find_settings()
+
+    # 1. Open curated SDI pause menu and inspect Tab 0 (Routine + Matchup Preset >, zero Load Preset CPU).
+    emu.press(0, ["START"], frames=2, after=8)
+    mdef = lab.read_menu_def()
+    tab0_id = mdef["cat_pages"][0] if mdef["cat_pages"] else -1
+    tab0 = lab.read_page(tab0_id, mdef) if tab0_id >= 0 else {"title": "", "options": []}
+    opt_names = [o["name"] for o in tab0["options"]]
+
+    # Read Fox's NUL-separated Routine choices directly from option[0].data in RAM.
+    fox_labels = []
+    if tab0["options"]:
+        pptr = mdef["page_ptrs"][tab0_id]
+        opts_ptr = emu.u32(pptr + 4)
+        data_ptr = emu.u32(opts_ptr + 12)
+        cnt = tab0["options"][0]["max"] + 1
+        if emu.is_ram(data_ptr) and cnt > 0:
+            raw = emu.read(data_ptr, 80)
+            parts = raw.split(b"\x00")[:cnt]
+            fox_labels = [p.decode("ascii", "replace") for p in parts]
+
+    foreign_fox = any(w in " ".join(fox_labels) for w in ("Lucas", "Squirtle", "Peach", "Ness", "Sonic", "MK"))
+    res.row("Curated SDI menu has 4 tabs, Routine (Fox only), Matchup Preset", "4 cats, Fox routines, no Load CPU",
+            f"cats={mdef['cat_count']} title={tab0['title']!r} opts={opt_names[:3]} labels={fox_labels}",
+            mdef["cat_count"] == 4 and tab0["title"] == "SDI Training"
+            and len(opt_names) >= 2 and opt_names[0] == "Routine" and opt_names[1] == "Matchup Preset"
+            and "Load Preset CPU" not in opt_names and len(fox_labels) == 3 and not foreign_fox)
+
+    # 2. Navigate via real controller: A (enter Tab 0) -> DDOWN (Matchup Preset >) -> A -> DDOWN x2 (Lucas U-Smash) -> A!
+    emu.press(0, ["A"], frames=2, after=6)
+    emu.press(0, ["DDOWN"], frames=2, after=4)
+    emu.press(0, ["A"], frames=2, after=6)
+    aux_state = lab.read_menu_state()
+    aux_pid = aux_state["stack"][aux_state["depth"]]
+    aux_page = lab.read_page(aux_pid, mdef)
+    aux_names = [o["name"] for o in aux_page["options"]]
+    res.row("Matchup Preset subpage lists 10 curated drills", "10 drills incl Lucas U-Smash",
+            f"cnt={aux_page['count']} first3={aux_names[:3]}",
+            aux_page["count"] == 10 and len(aux_names) >= 3 and aux_names[2] == "Lucas U-Smash")
+
+    log_pos = len(emu.log_text())
+    emu.press(0, ["DDOWN"], frames=2, after=4)
+    emu.press(0, ["DDOWN"], frames=2, after=4)
+    emu.press(0, ["A"], frames=2, after=1)  # Triggers Fox -> Lucas hot-swap!
+
+    # 3. Aggressively mash Start every 2-3 frames across the ENTIRE hot-swap while CPU is despawned/reloading!
+    saw_lucas = False
+    brawl_pause_leaked = False
+    for f in range(180):
+        if f < 90 and (f % 3) == 0:
+            emu.hold(0, ["START"])
+        else:
+            emu.neutral(0)
+        emu.advance(1)
+        # Check whether Brawl's native pause screen leaked during swap.
+        if emu.u32(LT.GAME_PAUSED_ADDR) != 0 if hasattr(LT, "GAME_PAUSED_ADDR") else False:
+            brawl_pause_leaked = True
+        try:
+            c_en = r.g.entry(CT.CPU)
+            if c_en["kinds"][c_en["active"]] == 0x1A:  # Lucas ftKind
+                saw_lucas = True
+                if f >= 95:
+                    break
+        except Exception:
+            pass
+    emu.neutral(0)
+    emu.advance(18)
+
+    # 4. Re-open Pause Menu cleanly AFTER swap and verify SDI Training 4-tab curated menu (NEVER Training Lab)!
+    swap_log = emu.log_text()[log_pos:]
+    emu.press(0, ["START"], frames=2, after=10)
+    mdef_post = lab.read_menu_def()
+    st_post = lab.read_menu_state()
+    post_pid = st_post["stack"][st_post["depth"]]
+    tab0_post_id = mdef_post["cat_pages"][0] if mdef_post["cat_pages"] else -1
+    tab0_post = lab.read_page(tab0_post_id, mdef_post) if tab0_post_id >= 0 else {"title": "", "options": []}
+    cur_page_post = lab.read_page(post_pid, mdef_post) if post_pid < len(mdef_post["page_ptrs"]) else {"title": ""}
+
+    lucas_labels = []
+    if tab0_post["options"]:
+        pptr = mdef_post["page_ptrs"][tab0_post_id]
+        opts_ptr = emu.u32(pptr + 4)
+        data_ptr = emu.u32(opts_ptr + 12)
+        cnt = tab0_post["options"][0]["max"] + 1
+        if emu.is_ram(data_ptr) and cnt > 0:
+            raw = emu.read(data_ptr, 80)
+            parts = raw.split(b"\x00")[:cnt]
+            lucas_labels = [p.decode("ascii", "replace") for p in parts]
+
+    emu.press(0, ["START"], frames=2, after=6)  # Close menu cleanly
+    d_post = sb.read()
+    curated_intact = (
+        mdef_post["cat_count"] == 4
+        and tab0_post["title"] == "SDI Training"
+        and cur_page_post["title"] == "SDI Training"
+        and post_pid == tab0_post_id
+        and d_post["activePreset"] == SCEN_MULTI_HIT_SDI
+    )
+    res.row("Rapid Start mashing during Matchup swap keeps SDI curated menu",
+            "Lucas loaded, 4-tab SDI menu, no Lab hybrid",
+            f"lucas={saw_lucas} cats={mdef_post['cat_count']} page={cur_page_post['title']!r} "
+            f"preset={d_post['activePreset']} labels={lucas_labels} leaked={brawl_pause_leaked}",
+            saw_lucas and curated_intact and not brawl_pause_leaked
+            and len(lucas_labels) >= 2 and lucas_labels[0] == "Offense U-Smash"
+            and "U-Throw" not in " ".join(lucas_labels))
+    return res
+
+
+def scenario_slideoff_sync_and_timing_cue(r, sb):
+    """Verify Slide-Off synced rep start (~10-20f reaction window), tumble + grounded platform slide-off grading."""
+    res = CT.Result("slideoff-sync-and-timing-cue")
+    h_en = r.g.entry(CT.P1)
+    c_en = r.g.entry(CT.CPU)
+
+    # 1. Marth preset (slide_preset=0) on Battlefield: measure exact warp-to-hit frame count + tumble slide-off!
+    sb.set_menu(SCEN_OFF)
+    r.emu.advance(3)
+    before_rst = sb.read()["resetCount"]
+    sb.set_menu(SCEN_SLIDE_OFF, auto_reset=1, side=SIDE_RIGHT,
+                slide_preset=0, slide_timing_cue=1)
+    for _ in range(20):
+        r.emu.advance(1)
+        if sb.read()["resetCount"] > before_rst:
+            break
+    hf0 = r.g.fighter(h_en)
+    cf0 = r.g.fighter(c_en)
+    frames_to_hit = -1
+    saw_slide = False
+    saw_reset = False
+    d0 = sb.read()
+    trace = [f"rst={before_rst}->{d0['resetCount']} spY={d0['cpuSpawnY']:.1f} f0c=({cf0['y']:.1f},{cf0['status']:#x},{cf0['air']})"]
+    for f in range(1, 140):
+        hf = r.g.fighter(h_en)
+        cf = r.g.fighter(c_en)
+        if f in (2, 5, 8, 11, 14, 18):
+            trace.append(f"f{f}:h=({hf['x']:.1f},{hf['y']:.1f},{hf['status']:#x},hl={hf['hitlag']})c=({cf['y']:.1f},{cf['status']:#x})")
+        if hf["hitlag"] > 0 and frames_to_hit < 0:
+            frames_to_hit = f
+        if 0 < hf["hitlag"] <= 2:
+            r.emu.hold(0, stick=(0, 128), cstick=(128, 0))
+        elif hf["hitlag"] > 2:
+            r.emu.hold(0, stick=(128, 128), cstick=(128, 0))
+        elif hf["hitstun"] > 0:
+            r.emu.hold(0, stick=(0, 128))
+        else:
+            r.emu.neutral(0)
+        r.emu.advance(1)
+        d = sb.read()
+        if d["sawSlideOff"]:
+            saw_slide = True
+        if d["resetCount"] > d0["resetCount"]:
+            saw_reset = True
+            break
+    r.emu.neutral(0)
+    res.row("Slide-Off synced rep start hits in ~10-16f & grades tumble slide-off",
+            "cpuAir & hitF in [9..18] & slide & reset",
+            f"hmnY={hf0['y']:.1f} cpu=({cf0['y']:.1f},air={cf0['air']}) hitF={frames_to_hit} slide={saw_slide} reset={saw_reset} "
+            + (" ".join(trace) if not (9 <= frames_to_hit <= 18 and saw_slide) else ""),
+            24.0 < hf0["y"] < 31.0 and cf0["air"] and 9 <= frames_to_hit <= 18 and saw_slide and saw_reset)
+
+    # 2. Grounded (non-tumble) low-% platform hit (15% On-Plat F-Tilt): verify grounded 0x43/44 -> 0x16 -> 0x0E slide-off grades cleanly!
+    sb.set_menu(SCEN_OFF)
+    r.emu.advance(3)
+    before_rst = sb.read()["resetCount"]
+    sb.set_menu(SCEN_SLIDE_OFF, auto_reset=1, side=SIDE_RIGHT,
+                slide_preset=SLIDE_PRESET_CUSTOM, slide_atk=SLIDE_ATK_ON_PLAT_FTILT,
+                slide_timing_cue=1)
+    for _ in range(20):
+        r.emu.advance(1)
+        if sb.read()["resetCount"] > before_rst:
+            break
+    # Override to 15% after entering Custom mode (below the 20% auto-seed floor) to force non-tumble 0x43/0x44 knockback.
+    set_player_percent(r.emu, r.opt.base, 15, True)
+    r.emu.advance(1)
+    saw_gnd_dmg = False
+    saw_gnd_slide = False
+    seen_dmg_st = set()
+    for _ in range(180):
+        hf = r.g.fighter(h_en)
+        if 0x43 <= hf["status"] <= 0x46:
+            seen_dmg_st.add(hf["status"])
+        if hf["status"] in (0x43, 0x44):  # Grounded Damage / DamageAir (non-tumble)
+            saw_gnd_dmg = True
+        if 0 < hf["hitlag"] <= 2:
+            r.emu.hold(0, stick=(0, 128), cstick=(128, 0))
+        elif hf["hitlag"] > 2:
+            r.emu.hold(0, stick=(128, 128), cstick=(128, 0))
+        elif hf["hitstun"] > 0:
+            r.emu.hold(0, stick=(0, 128))
+        else:
+            r.emu.neutral(0)
+        r.emu.advance(1)
+        d = sb.read()
+        if d["sawSlideOff"]:
+            saw_gnd_slide = True
+            break
+    r.emu.neutral(0)
+    set_player_percent(r.emu, r.opt.base, 0, False)
+    res.row("Slide-Off grounded non-tumble hit grades cleanly", "gndDmg(0x43/44) & slide",
+            f"gndDmg={saw_gnd_dmg} st={[hex(x) for x in sorted(seen_dmg_st)]} slide={saw_gnd_slide}",
+            saw_gnd_dmg and saw_gnd_slide)
+
+    sb.set_menu(SCEN_OFF)
+    r.emu.advance(3)
+    return res
+
+
+def scenario_crouch_cancel_dash_in_marth(r, sb):
+    """Verify Crouch Cancel CPU Dash-In with Marth Dash Attack reliably connects on crouching P1 & grades CC -> Punish."""
+    res = CT.Result("crouch-cancel-dash-in-marth")
+    h_en = r.g.entry(CT.P1)
+    c_en = r.g.entry(CT.CPU)
+
+    sb.set_menu(SCEN_OFF)
+    r.emu.advance(3)
+    before_rst = sb.read()["resetCount"]
+    sb.set_menu(SCEN_CROUCH_CANCEL, auto_reset=1, side=SIDE_RIGHT,
+                cc_preset=CC_PRESET_DASH_IN, cc_move=CC_MOVE_DASH, cc_pct=1)
+    for _ in range(20):
+        r.emu.advance(1)
+        if sb.read()["resetCount"] > before_rst:
+            break
+
+    rep_hits = []
+    saw_punish_clear = False
+    for rep in range(2):
+        d_start = sb.read()
+        got_hit = False
+        punished = False
+        post_hit_f = 0
+        for _ in range(150):
+            hf = r.g.fighter(h_en)
+            if not got_hit:
+                r.emu.hold(0, stick=(128, 10))  # Hold crouch
+            elif rep == 1 and post_hit_f < 14:
+                # Rep 2: counter-attack right out of CC hitstun!
+                if (post_hit_f % 3) == 0:
+                    r.emu.hold(0, ["A"], stick=(255, 128))
+                else:
+                    r.emu.hold(0, stick=(128, 128))
+                post_hit_f += 1
+            else:
+                r.emu.neutral(0)
+            r.emu.advance(1)
+            hf = r.g.fighter(h_en)
+            cf = r.g.fighter(c_en)
+            if hf["hitlag"] > 0 or hf["hitstun"] > 0 or hf["status"] == 0x43:
+                got_hit = True
+            if got_hit and (cf["hitlag"] > 0 or cf["hitstun"] > 0):
+                punished = True
+            d_cur = sb.read()
+            if d_cur["completionCount"] > d_start["completionCount"]:
+                saw_punish_clear = True
+            if d_cur["resetCount"] > d_start["resetCount"]:
+                break
+        r.emu.neutral(0)
+        rep_hits.append((got_hit, punished))
+
+    res.row("Marth CPU Dash-In Dash Attack connects on crouching P1 across 2 reps",
+            "rep1 hit & rep2 hit+punish",
+            f"reps={rep_hits} cleared={saw_punish_clear}",
+            rep_hits[0][0] and rep_hits[1][0] and (rep_hits[1][1] or saw_punish_clear))
+
+    sb.set_menu(SCEN_OFF)
+    r.emu.advance(3)
+    return res
+
+
 ALL_SCENARIOS = [
     "off-snapshot-restore",
     "combo-lab",
@@ -1472,11 +1907,16 @@ ALL_SCENARIOS = [
     "shield-pressure",
     "oos-reversal",
     "shield-drop-fd-fallback",
+    "shield-drop-tilts-custom-mix",
     "ledgetech",
+    "ledgetech-marth-loaded-cpu",
     "ledgetech-djc-tether",
     "slide-off-fd",
+    "slideoff-sync-and-timing-cue",
     "grab-escape",
     "multi-hit-sdi",
+    "sdi-routine-matchup-swap-rapid-pause",
+    "crouch-cancel-dash-in-marth",
     "battlefield-platforms",
     "slide-off-zero-and-offstage-switch",
     "pikachu-grab-and-multihit-aerials",
@@ -1570,7 +2010,7 @@ def cmd_test_scenarios(rest):
                     "grab-escape": lambda: scenario_grab_escape(r, sb),
                     "slide-off-zero-and-offstage-switch": lambda: scenario_slide_off_zero_and_offstage_switch(r, sb),
                     "techchase-air-and-edgeguard-sides": lambda: scenario_techchase_air_and_edgeguard_sides(r, sb),
-                    "multihit-sdi-auto-fox": lambda: scenario_multihit_sdi_auto(r, sb, "fox", MH_DOWN_AIR),
+                    "multihit-sdi-auto-fox": lambda: scenario_multihit_sdi_auto(r, sb, "fox", MH_DOWN_AIR, sdi_routine=2),
                 }
                 for name in wanted:
                     if name in fd_fox_map:
@@ -1621,6 +2061,41 @@ def cmd_test_scenarios(rest):
                     step = "battlefield-platforms"
                     ensure_match("battlefield", "fox")
                     run_one("battlefield-platforms", lambda: scenario_battlefield_platforms(r, sb))
+
+                if "shield-drop-tilts-custom-mix" in wanted:
+                    step = "shield-drop-tilts-custom-mix"
+                    ensure_match("battlefield", "marth")
+                    run_one("shield-drop-tilts-custom-mix", lambda: scenario_shield_drop_tilts_custom_mix(r, sb))
+
+                if "slideoff-sync-and-timing-cue" in wanted:
+                    step = "slideoff-sync-and-timing-cue"
+                    ensure_match("battlefield", "marth")
+                    run_one("slideoff-sync-and-timing-cue", lambda: scenario_slideoff_sync_and_timing_cue(r, sb))
+
+                if "ledgetech-marth-loaded-cpu" in wanted:
+                    step = "ledgetech-marth-loaded-cpu"
+                    ensure_match("final_destination", "marth")
+                    run_one("ledgetech-marth-loaded-cpu", lambda: scenario_ledgetech_marth_loaded_cpu(r, sb))
+
+                if "crouch-cancel-dash-in-marth" in wanted:
+                    step = "crouch-cancel-dash-in-marth"
+                    ensure_match("final_destination", "marth")
+                    run_one("crouch-cancel-dash-in-marth", lambda: scenario_crouch_cancel_dash_in_marth(r, sb))
+
+                if "sdi-routine-matchup-swap-rapid-pause" in wanted:
+                    step = "sdi-routine-matchup-swap-rapid-pause"
+                    emu.h.call("resume")
+                    if nav.scene(emu)[0] == "scMelee":
+                        nav.finish_training(emu)
+                    nav.start_quick_match(emu, "final_destination", p1=CHARS["mario"], cpu=CHARS["fox"],
+                                          pending_scenario=SCEN_MULTI_HIT_SDI)
+                    emu.advance(45)
+                    current_match = None
+                    r.refresh()
+                    sb.find()
+                    cb.find()
+                    run_one("sdi-routine-matchup-swap-rapid-pause",
+                            lambda: scenario_sdi_routine_matchup_swap_rapid_pause(emu, r, sb))
 
                 if "ledgetech-djc-tether" in wanted:
                     step = "ledgetech-djc-tether"
