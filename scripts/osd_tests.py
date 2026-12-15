@@ -74,9 +74,9 @@ OSD_LABELS = {
     "wavedash": "Wavedash", "lcancel": "L-Cancel", "ledgedash": "Ledgedash",
     "actoos": "Act OoS", "dashback": "Dashback", "powershield": "Powershield",
     "actoolag": "Act Out of Lag", "actooairborne": "Act Out of Air", "actoohitstun": "Act Out of Hitstun",
-    "jumpcancel": "JC / Pivot Grab", "fastfall": "Fastfall", "boostgrab": "Boost Grab / DACUS",
+    "jumpcancel": "JC & Pivot Grab", "fastfall": "Fastfall", "boostgrab": "Boost Grab & DACUS",
     "sdi": "SDI", "lockout": "Tech Lockout",
-    "grabbreakout": "Mash Out", "itemthrow": "Glide Toss / Items",
+    "grabbreakout": "Mash Out", "itemthrow": "Glide Toss & Items",
 }
 
 # Sequential osd::Id values (src/main/ui/osd.h).
@@ -1156,7 +1156,7 @@ def sc_osd_position(r, position, name):
     emu.h.call("load_state", path=r.states["control"])
     lab.open_menu(keep=True)
     lab.menu_nav_to("OSDs > OSD Position")
-    lab.set_choice(S_OSD_POSITION, position)
+    lab.set_choice(S_OSD_POSITION, position, order=(1, 0, 2, 3))
     r.shots.append(emu.screenshot("osds-menu-" + name))
     lab.close_menu()
     emu.advance(30)

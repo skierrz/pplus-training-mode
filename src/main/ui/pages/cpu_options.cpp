@@ -41,7 +41,7 @@ namespace pages {
     extern const char* kCounterAir = NULL;
     extern const char* kCounterShield = NULL;
 #else
-    TM_LABELS_BEGIN(kControl) TM_L("Vanilla") TM_L("Lab") TM_LABELS_END
+    TM_LABELS_BEGIN(kControl) TM_L("Lab") TM_L("Vanilla") TM_LABELS_END
     TM_LABELS_EXTERN_BEGIN(kTdiLabels, cpu::kTdiCount)
         TM_L("Random") TM_L("In") TM_L("Out") TM_L("Survival") TM_L("None") TM_L("Combo")
         TM_L("Slight Random") TM_L("Slight Away") TM_L("Down & Away") TM_L("Custom")
@@ -176,11 +176,11 @@ namespace pages {
     TM_LABELS_BEGIN(kGrabEscape) TM_L("None") TM_L("Medium") TM_L("High") TM_L("Max") TM_LABELS_END
     TM_LABELS_BEGIN(kGrabRelease) TM_L("Grounded") TM_L("Airborne") TM_LABELS_END
     TM_LABELS_BEGIN(kControlledBy) TM_L("Off") TM_L("Port 2") TM_L("Port 3") TM_L("Port 4") TM_L("Port 1") TM_LABELS_END
-    TM_LABELS_BEGIN(kRecovery) TM_L("Game AI") TM_L("P+ AI") TM_L("Off") TM_LABELS_END
+    TM_LABELS_BEGIN(kRecovery) TM_L("P+ AI") TM_L("Game AI") TM_L("Off") TM_LABELS_END
     TM_LABELS_BEGIN(kLedgeOption) TM_L("Default") TM_L("Neutral") TM_L("Roll") TM_L("Attack") TM_L("Jump") TM_L("Drop") TM_L("Random") TM_LABELS_END
     TM_LABELS_BEGIN(kAdaptiveMode) TM_L(TM_UNAVAILABLE_LABEL "Off") TM_L("Track") TM_L("Adaptive") TM_LABELS_END
     TM_LABELS_BEGIN(kShfflTiming) TM_L("Frame-Perfect") TM_L("Early") TM_L("Normal") TM_L("Late") TM_L("Random") TM_LABELS_END
-    TM_LABELS_BEGIN(kShieldTiming) TM_L("First Gap") TM_L("Full Move") TM_LABELS_END
+    TM_LABELS_BEGIN(kShieldTiming) TM_L("Full Move") TM_L("First Gap") TM_LABELS_END
     TM_LABELS_BEGIN(kCounterModes)
         TM_L("Off") TM_L("Single Action") TM_L("Custom Mix") TM_L("Per-Hit") TM_L("Adaptive")
     TM_LABELS_END
@@ -352,8 +352,49 @@ namespace pages {
         return ctrModeIn(static_cast<u8>(~1u), false);
     }
 
+    static u8 cpuRecoveryMap(u8 v)
+    {
+        return v < 2u ? static_cast<u8>(v ^ 1u) : (v <= 2u ? v : 0u);
+    }
+
+    static bool cpuRecoveryScratchGate()
+    {
+        if (!cpuLabControl())
+        {
+            return false;
+        }
+        menuScratch()[kCpuRecoveryScratchOffset] = cpuRecoveryMap(main::settings().cpu.options.recovery);
+        return true;
+    }
+
+    static void cpuRecoveryScratchChanged()
+    {
+        main::settings().cpu.options.recovery = cpuRecoveryMap(menuScratch()[kCpuRecoveryScratchOffset]);
+    }
+
+    static bool cpuControlScratchGate()
+    {
+        menuScratch()[kCpuControlScratchOffset] =
+            main::settings().cpu.options.control == cpu::kControlLab ? 0u : 1u;
+        return true;
+    }
+
+    static void cpuControlScratchChanged()
+    {
+        main::settings().cpu.options.control =
+            menuScratch()[kCpuControlScratchOffset] == 0u ? cpu::kControlLab : cpu::kControlTraining;
+    }
+
+    static void cpuShieldTimingScratchChanged()
+    {
+        main::settings().cpu.options.shieldTiming =
+            menuScratch()[kCpuShieldTimingScratchOffset] == 0u ? cpu::kShieldTimingFullMove : cpu::kShieldTimingFirstGap;
+    }
+
     static bool counterOosTimingRow()
     {
+        menuScratch()[kCpuShieldTimingScratchOffset] =
+            main::settings().cpu.options.shieldTiming == cpu::kShieldTimingFullMove ? 0u : 1u;
         return counterNonOff()
                && (activeCounterMode() != kCtrModeSingle || main::settings().cpu.options.counterShield != 0);
     }
@@ -523,7 +564,8 @@ namespace pages {
         TM_ROW_CHOICE_P(::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled, kShieldSizeScratchOffset, 4, 0,
                         "Shield Size", kShieldSizes, shieldSizeChanged, cpuShieldHealthActive),
         TM_CPU_CHOICE_P("Shield Tilt", cpu.options.shieldAngle, kShieldAngle, 5, 0),
-        TM_CPU_CHOICE_P("Recovery", cpu.options.recovery, kRecovery, 3, cpu::kRecoveryPPlusAi),
+        TM_ROW_CHOICE_P(::tm::ui::kFlagScratch, kCpuRecoveryScratchOffset, 3, 0, "Recovery", kRecovery,
+                        cpuRecoveryScratchChanged, cpuRecoveryScratchGate),
         TM_CPU_CHOICE_P("Ledge Option", cpu.options.ledgeOption, kLedgeOption, 7, cpu::kLedgeDefault),
         TM_ROW_CHOICE_P(0, TM_FIELD(cpu.options.grabEscape), 4, 0, "Mash Out", kGrabEscape, mashOutChanged,
                         cpuLabControl),
@@ -534,7 +576,8 @@ namespace pages {
         TM_CPU_TOGGLE("No Knockback", cpu.options.intangible, 0),
         TM_CPU_FUNC("Move CPU", cpu::moveCpuToggle, cpu::g_moveCpuLabel),
         TM_CPU_FUNC("Freeze CPU", cpu::freezeCpuToggle, cpu::g_freezeCpuLabel),
-        TM_CHOICE_P("CPU AI", cpu.options.control, kControl, 2, cpu::kControlLab, NULL),
+        TM_ROW_CHOICE_P(::tm::ui::kFlagScratch, kCpuControlScratchOffset, 2, 0, "CPU AI", kControl,
+                        cpuControlScratchChanged, cpuControlScratchGate),
         TM_ROW_CHOICE_P(::tm::ui::kFlagScratch, kCtrlByScratchOffset, 5, 0, "Human Controls CPU", kControlledBy,
                         ctrlByScratchChanged, ctrlByGate)
     };
@@ -551,8 +594,8 @@ namespace pages {
         TM_ROW(::tm::ui::kKindChoice, TM_HALF(cpu.options.counterShield) | ::tm::ui::kFlagHideWhenDisabled,
                TM_FIELD(cpu.options.counterShield), TM_CHOICE_LO, kCounterShieldSize - 1, 1,
                "Shield Counter", kCounterShield, NULL, counterSingleRows),
-        TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.shieldTiming), 2,
-                        cpu::kShieldTimingFullMove, "OoS Counter Timing", kShieldTiming, NULL, counterOosTimingRow),
+        TM_ROW_CHOICE_P(::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled, kCpuShieldTimingScratchOffset, 2, 0,
+                        "OoS Counter Timing", kShieldTiming, cpuShieldTimingScratchChanged, counterOosTimingRow),
         TM_ROW(::tm::ui::kKindInt, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.counterDelay), 0, 99, 0,
                "Counter Delay", "%df", NULL, counterNonOff),
         TM_ROW(::tm::ui::kKindMenu, ::tm::ui::kFlagHideWhenDisabled, 0, 0, P_COUNTER_POOL, 0, "Edit Counter Mix",

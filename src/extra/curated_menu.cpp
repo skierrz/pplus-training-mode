@@ -1233,7 +1233,7 @@ namespace extra {
             TM_L("Auto") TM_L("Survival") TM_L("Away") TM_L("In")
             TM_L("Instant") TM_L("Pummel") TM_L("Hold") TM_L("Random")
             TM_L("F-Tilt") TM_L("Dash Attack") TM_L("Mix")
-            TM_L("Free Item Lab") TM_L("Aerial Glide Toss") TM_L("Grounded Glide Toss")
+            TM_L("Free Item Lab") TM_L("Aerial Glide Toss") TM_L("Ground Glide Toss")
             TM_L("Plat Z-Drop") TM_L("Z-Juggling")
             TM_L("Auto") TM_L("Banana Peel") TM_L("Peach Turnip") TM_L("Link Bomb")
             TM_L("Snake Grenade") TM_L("Bob-omb") TM_L("Mr. Saturn") TM_L("Capsule") TM_L("Home-Run Bat")
@@ -1834,15 +1834,14 @@ namespace extra {
                 }
                 if ((o.flags & ui::kFlagScratch) != 0)
                 {
-                    return true;
+                    return o.offset != ui::kOsdPosScratchOffset;
                 }
                 u16 off = o.offset;
                 if (off == TM_FIELD(osd.suggestedOsds))
                 {
                     return (d.flags & kCmShowSuggested) == 0u;
                 }
-                return off != TM_FIELD(osd.position)
-                       && off != TM_FIELD(osd.bgAlpha)
+                return off != TM_FIELD(osd.bgAlpha)
                        && off != TM_FIELD(osd.maxMessages)
                        && off != TM_FIELD(inputViewerOpts.autoFade)
                        && !((off == TM_FIELD(osdPresets.flags))

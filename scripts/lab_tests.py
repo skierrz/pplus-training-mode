@@ -2433,8 +2433,8 @@ def cmd_test_lab(rest):
                         f"A set Powershield to {on}")
                 note(f"OSDs: live RAM nav landed on Powershield (row {ps_row})")
                 # Scroll to the last row of Individual OSDs (OSD_ROWS = 21 > SUB_VISIBLE_ROWS = 9).
-                # Visible row 7 (Boost Grab / DACUS) has no descenders for glyph measurement.
-                lab.menu_select_row("Glide Toss / Items")
+                # Visible row 7 (Boost Grab & DACUS) has no descenders for glyph measurement.
+                lab.menu_select_row("Glide Toss & Items")
                 opened = shot("restyle-scrolled")
                 menu_check(note, closed, opened, xscale, "OSDs scrolled to bottom",
                            cursor_row=shots.SUB_VISIBLE_ROWS - 1, count=OSD_ROWS,

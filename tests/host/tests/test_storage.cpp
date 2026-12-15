@@ -3014,13 +3014,33 @@ TEST(recording_file, browser_readable_sort_custom_name_costumes_replay_tag_and_d
     CHECK(sawCustomName);
     CHECK(foxY > 0.0f && customY > foxY && zeldaY > customY);
 
-    // Delete row 0 (X -> A confirm): status message MUST render in green kOk (0x8DFF6EFF), NOT red!
+    // X is no longer a delete hotkey: verify X does nothing, then navigate down to explicit
+    // Delete Setup row (row 3), cycle target back to row 0 (Fox-Falco-FD-1209-1830.tmr),
+    // and 2-tap A to confirm delete; status message MUST render in green kOk (0x8DFF6EFF), NOT red!
     menu::setupBrowser::Input in = {0, 0, 0, 0, gfPadType::GCC};
     bool starting = false;
     menu::setupBrowser::step(0, in, starting); // clear waitRelease
-    in.pressed = 0x0400; // GCC X -> askDelete
+    in.pressed = 0x0400; // GCC X -> ignored (no confirm armed)
     menu::setupBrowser::step(0, in, starting);
-    in.pressed = 0x0100; // GCC A -> doDelete
+    in.pressed = 0;
+    for (int stepDown = 0; stepDown < 3; stepDown++)
+    {
+        in.held = 0x0004; // D-Pad Down
+        menu::setupBrowser::step(0, in, starting);
+        in.held = 0;
+        menu::setupBrowser::step(0, in, starting);
+    }
+    // On Delete Setup row: s_deleteTarget is 2 (last hovered file); press Left twice to select target 0.
+    for (int stepLeft = 0; stepLeft < 2; stepLeft++)
+    {
+        in.held = 0x0001; // D-Pad Left
+        menu::setupBrowser::step(0, in, starting);
+        in.held = 0;
+        menu::setupBrowser::step(0, in, starting);
+    }
+    in.pressed = 0x0100; // GCC A (1st tap) -> askDelete
+    menu::setupBrowser::step(0, in, starting);
+    in.pressed = 0x0100; // GCC A (2nd tap) -> doDelete
     menu::setupBrowser::step(0, in, starting);
     for (int i = 0; i < 8; i++)
     {

@@ -470,7 +470,7 @@ TEST(reversals_tech, sd_migration_from_46_byte_cpu_options_and_round_trip)
     REQUIRE(countersPage.count == 10);
     CHECK(strcmp(countersPage.options[0].name, "Counter Mode") == 0);
     CHECK(strcmp(countersPage.options[4].name, "OoS Counter Timing") == 0);
-    CHECK_EQ(static_cast<int>(cpu::kShieldTimingFullMove), static_cast<int>(countersPage.options[4].def));
+    CHECK_EQ(0, static_cast<int>(countersPage.options[4].def));
     CHECK(strcmp(countersPage.options[6].name, "Edit Counter Mix") == 0);
     CHECK(strcmp(countersPage.options[7].name, "Per-Hit Counters") == 0);
     CHECK(strcmp(countersPage.options[8].name, "Adaptive CPU") == 0);
@@ -499,7 +499,7 @@ TEST(reversals_tech, sd_migration_from_46_byte_cpu_options_and_round_trip)
     CHECK_EQ(ui::kKindToggle, osdIndiv.options[4].kind);
     CHECK_EQ(0, osdIndiv.options[4].def);
     CHECK(strcmp(osdIndiv.options[16].name, "RAR") == 0);
-    CHECK(strcmp(osdIndiv.options[17].name, "B-Reverse / Wavebounce") == 0);
+    CHECK(strcmp(osdIndiv.options[17].name, "B-Reverse & Wavebounce") == 0);
 
     host::card::reset();
     bootStorage();

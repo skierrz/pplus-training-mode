@@ -225,8 +225,12 @@ namespace extra {
                 }
                 if (!found) continue;
                 s_rm->occupiedPlayerNo[count] = static_cast<u8>(p);
-                snprintf(s_rm->takeOverBuf[count], sizeof(s_rm->takeOverBuf[count]), "P%d %s", p + 1,
-                         fighterNameForPlayer(p));
+                const char* fname = fighterNameForPlayer(p);
+                if (strcmp(fname, "Mr. Game & Watch") == 0)
+                {
+                    fname = "G&W";
+                }
+                snprintf(s_rm->takeOverBuf[count], sizeof(s_rm->takeOverBuf[count]), "P%d %s", p + 1, fname);
                 s_rm->takeOverLabels[count] = s_rm->takeOverBuf[count];
                 if (static_cast<u8>(p) == curTarget)
                 {

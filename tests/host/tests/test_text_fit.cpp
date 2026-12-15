@@ -1743,7 +1743,12 @@ TEST(text_fit, recordings_browser)
             drawBrowser();
             checkMeetings("browser-row", "menu/setup_browser.cpp", a);
             browser::s_entries[0].status = browser::kReady;
-            browser::s_row = 0;
+            browser::s_row = browser::kMaxEntries; // Explicit Delete Setup row (idle + confirm)
+            browser::s_deleteTarget = 0;
+            browser::s_confirm = false;
+            drawBrowser();
+            checkMeetings("browser-row", "menu/setup_browser.cpp", a);
+            checkBrowserDescription("menu/setup_browser.cpp", a);
             browser::s_confirm = true;
             drawBrowser();
             checkMeetings("browser-row", "menu/setup_browser.cpp", a);

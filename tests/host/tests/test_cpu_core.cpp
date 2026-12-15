@@ -1583,7 +1583,7 @@ TEST(cpu_shffl, action_tables_preserve_indices_fix_ganon_floats_and_expose_shffl
     CHECK(strcmp(page.options[0].name, "Counter Mode") == 0);
     CHECK(strcmp(page.options[4].name, "OoS Counter Timing") == 0);
     CHECK_EQ(ui::kKindChoice, page.options[4].kind);
-    CHECK_EQ(cpu::kShieldTimingFullMove, page.options[4].def);
+    CHECK_EQ(0, page.options[4].def); // Leftmost default UI index 0 = Full Move (stored kShieldTimingFullMove)
     CHECK(strcmp(page.options[6].name, "Edit Counter Mix") == 0);
     CHECK(strcmp(page.options[7].name, "Per-Hit Counters") == 0);
     CHECK(strcmp(page.options[8].name, "Adaptive CPU") == 0);

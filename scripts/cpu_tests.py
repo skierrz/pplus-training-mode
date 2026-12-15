@@ -2366,7 +2366,7 @@ def o_menu(r):
     nav.pause_training(emu)
     lab.open_menu()
     lab.menu_nav_to("CPU > CPU AI")
-    lab.tap(stick=LT.RIGHT)
+    lab.tap(stick=LT.LEFT)
     control = r.opt.get("control")
     lab.menu_select_row("CPU Behavior")
     lab.tap(stick=LT.RIGHT)

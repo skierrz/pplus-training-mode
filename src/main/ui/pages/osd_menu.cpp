@@ -15,8 +15,8 @@ namespace tm {
 namespace ui {
 namespace pages {
 #ifndef __MWERKS__
-    // In osd::Position order (main/ui/osd_place.h).
-    TM_LABELS_BEGIN(kPosition) TM_L("HUD") TM_L("Sides") TM_L("Top Left") TM_L("Top Right") TM_LABELS_END
+    // Leftmost default UI order (mapped to osd::Position via kOsdPosScratchOffset).
+    TM_LABELS_BEGIN(kPosition) TM_L("Sides") TM_L("HUD") TM_L("Top Left") TM_L("Top Right") TM_LABELS_END
     TM_LABELS_ASSERT(kPosition, osd::kPositionCount, tm_osd_positions_match);
 
     // In main::OsdPreset order (main/settings.h).
@@ -75,6 +75,23 @@ namespace pages {
         osdApplyPresetToScope(s.osd.preset, activeDrill, activeScenario);
     }
 
+    static u8 osdPosMap(u8 v)
+    {
+        return v < 2u ? static_cast<u8>(v ^ 1u) : (v < osd::kPositionCount ? v : 0u);
+    }
+
+    static bool osdPosScratchGate()
+    {
+        menuScratch()[kOsdPosScratchOffset] = osdPosMap(main::settings().osd.position);
+        return true;
+    }
+
+    static void osdPosScratchChanged()
+    {
+        main::settings().osd.position = osdPosMap(menuScratch()[kOsdPosScratchOffset]);
+        lab::osdSettingsChanged();
+    }
+
     static void osdPresetChanged()
     {
         osdApplyPreset();
@@ -115,8 +132,8 @@ namespace pages {
         if ((raw & main::kOsdCustomSavedBit) != 0u)
         {
             int n = countMaskBits(raw);
-            snprintf(s_saveCustomVal, sizeof(s_saveCustomVal), "Custom %d (%d %s)",
-                     static_cast<int>(s_saveCustomSlot) + 1, n, n == 1 ? "OSD" : "OSDs");
+            snprintf(s_saveCustomVal, sizeof(s_saveCustomVal), "Custom %d (%d)",
+                     static_cast<int>(s_saveCustomSlot) + 1, n);
         }
         else
         {
@@ -229,8 +246,8 @@ namespace pages {
                main::extraLoaded),
         TM_ROW(::tm::ui::kKindChoice, ::tm::ui::kFlagBit, TM_FIELD(osdPresets.flags), main::kOsdFlagRolling, 1, 0,
                "OSD Stacking", kOsdStacking, NULL, NULL),
-        TM_CHOICE_P("OSD Position", osd.position, kPosition, osd::kPositionCount, osd::kPositionSides,
-                    lab::osdSettingsChanged),
+        TM_ROW_CHOICE_P(::tm::ui::kFlagScratch, kOsdPosScratchOffset, osd::kPositionCount, 0,
+                        "OSD Position", kPosition, osdPosScratchChanged, osdPosScratchGate),
         TM_CHOICE_P("OSD Style", osd.bgAlpha, kOsdStyles, main::kOsdStyleCount, main::kDefaultOsdAlpha, NULL),
         TM_INT("Max OSDs", osd.maxMessages, 1, osd::kPerPlayer, 3, "%d", NULL),
         TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagBit, TM_FIELD(osdPresets.flags), main::kOsdFlagFadeOverFighters, 1,
@@ -260,11 +277,11 @@ namespace pages {
         TM_TOGGLE("Mash Out", osd.grabBreakout, 0, osdRowEdited),
         TM_TOGGLE("Dashback", osd.dashback, 0, osdRowEdited),
         TM_ROW(kKindToggle, 0, TM_FIELD(osdPresets.rarOsd), 0, 1, 0, "RAR", NULL, osdRowEdited, main::extraLoaded),
-        TM_ROW(kKindToggle, 0, TM_FIELD(osdPresets.bReverseOsd), 0, 1, 0, "B-Reverse / Wavebounce", NULL, osdRowEdited,
+        TM_ROW(kKindToggle, 0, TM_FIELD(osdPresets.bReverseOsd), 0, 1, 0, "B-Reverse & Wavebounce", NULL, osdRowEdited,
                main::extraLoaded),
-        TM_TOGGLE("JC / Pivot Grab", osd.jumpCancel, 0, osdRowEdited),
-        TM_TOGGLE("Boost Grab / DACUS", osd.boostGrab, 0, osdRowEdited),
-        TM_TOGGLE("Glide Toss / Items", osd.itemThrow, 0, osdRowEdited)
+        TM_TOGGLE("JC & Pivot Grab", osd.jumpCancel, 0, osdRowEdited),
+        TM_TOGGLE("Boost Grab & DACUS", osd.boostGrab, 0, osdRowEdited),
+        TM_TOGGLE("Glide Toss & Items", osd.itemThrow, 0, osdRowEdited)
     };
     TM_STATIC_ASSERT(TM_COUNT(kRows) + TM_COUNT(kIndivRows) == kOsdMenuRowCount, osd_menu_row_count);
 

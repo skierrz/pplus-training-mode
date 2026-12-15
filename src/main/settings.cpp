@@ -8,6 +8,7 @@
 #include "main/game/overlays.h"
 #include "main/storage/areas.h"
 #include "main/ui/lab_menu.h"
+#include "main/ui/osd_place.h"
 #include "main/ui/pages/cpu_rows.h"
 #include "main/ui/suggested_osds.h"
 #include "shared/game/menu_sound.h"
@@ -224,6 +225,7 @@ namespace main {
             TM_CL0(stageOptions.ledgeGrabBox, 3),
             TM_CL0(stageOptions.labItemChoice, 8),
             TM_CL0(stageOptions.labItemFuse, 1),
+            TM_CL0(osd.position, osd::kPositionCount - 1),
             TM_CL0(osd.comboCounter, 1),
             TM_CL0(osd.advantageTolerance, 5),
             TM_CL0(osd.bgColor, kOsdBgColorCount - 1),
@@ -237,6 +239,8 @@ namespace main {
             TM_CL0(osdPresets.bReverseOsd, 1),
             TM_CL0(osd.colorblindMode, kColorblindCount - 1),
             TM_CL0(osd.suggestedOsds, 1),
+            TM_CL0(cpu.options.control, 1),
+            TM_CL0(cpu.options.recovery, 2),
             TM_CL0(cpu.options.tdi, cpu::kTdiCount - 1),
             TM_CL0(cpu.options.tech, cpu::kTechCount - 1),
             TM_CL0(cpu.options.getup, cpu::kGetupCount - 1),
@@ -373,10 +377,14 @@ namespace main {
             TM_ADEF(kAreaDisplay, display.heatmapColorFrames, 5),
             TM_ADEF(kAreaInfoHmn, info[kSideHuman].size, kInfoMedium),
             TM_ADEF(kAreaInfoCpu, info[kSideCpu].size, kInfoMedium),
+            TM_ADEF(kAreaOsd, osd.position, osd::kPositionSides),
             TM_ADEF(kAreaOsd, osd.advantageTolerance, 1),
             TM_ADEF(kAreaOsd, osd.bgAlpha, kDefaultOsdAlpha),
             TM_ADEF(kAreaOsd, osd.bgColor, kDefaultOsdBgColor),
             TM_ADEF(kAreaOsd, osd.maxMessages, 3),
+            TM_ADEF(kAreaCpu, cpu.options.control, cpu::kControlLab),
+            TM_ADEF(kAreaCpu, cpu.options.recovery, cpu::kRecoveryPPlusAi),
+            TM_ADEF(kAreaCpu, cpu.options.shieldTiming, cpu::kShieldTimingFullMove),
             TM_ADEF(kAreaCpu, cpu.options.shieldHealth, cpu::kShieldFull),
             TM_ADEF(kAreaCpu, cpu.options.autoLCancel, 1),
             TM_ADEF(kAreaRecording, recording.hmnSlot, 1),

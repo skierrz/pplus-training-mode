@@ -759,8 +759,8 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(osdInd.options[6].name, "Shield Advantage") == 0);
     CHECK(strcmp(osdInd.options[14].name, "Mash Out") == 0);
     CHECK(strcmp(osdInd.options[16].name, "RAR") == 0);
-    CHECK(strcmp(osdInd.options[17].name, "B-Reverse / Wavebounce") == 0);
-    CHECK(strcmp(osdInd.options[20].name, "Glide Toss / Items") == 0);
+    CHECK(strcmp(osdInd.options[17].name, "B-Reverse & Wavebounce") == 0);
+    CHECK(strcmp(osdInd.options[20].name, "Glide Toss & Items") == 0);
 
     const ui::Page& scen = ui::pages::kScenarios;
     REQUIRE(scen.count == 58);
@@ -5194,17 +5194,54 @@ TEST(lab_menu, signed_min_fast_step_and_confirm_and_highlights)
     ui::menuScratch()[0] = 10;
     CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_FRAME_EDITOR, fe.options[0]));
 
-    // Active-aid highlights: vanilla/Off -> neutral; active -> green.
+    // Active-aid highlights: vanilla/Off -> neutral; active -> green (sync scratch gates for reordered rows).
     const ui::Page& cpuPg = *menu.pages[ui::pages::P_CPU];
+    const ui::Page& ctrPg = *menu.pages[ui::pages::P_CPU_COUNTERS];
+    const ui::Page& osdPg = *menu.pages[ui::pages::P_OSD_MENU];
     const ui::Page& ctrlPg = *menu.pages[ui::pages::P_CONTROLS];
     const ui::Page& recPg = *menu.pages[ui::pages::P_RECORDING];
+    CHECK_EQ(0, static_cast<int>(osdPg.options[7].def));   // OSD Position: Sides = 0
+    CHECK_EQ(0, static_cast<int>(cpuPg.options[15].def));  // Recovery: P+ AI = 0
+    CHECK_EQ(0, static_cast<int>(cpuPg.options[23].def));  // CPU AI: Lab = 0
+    CHECK_EQ(0, static_cast<int>(ctrPg.options[4].def));   // OoS Counter Timing: Full Move = 0
+    // Verify leftmost UI order <-> stored SD enum round-trip for all 4 reordered choices.
+    main::settings().osd.position = osd::kPositionSides;
+    CHECK(osdPg.options[7].enabled());
+    CHECK_EQ(0, ui::optionValue(menu, osdPg.options[7]));
+    CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_OSD_MENU, osdPg.options[7]));
+    ui::menuScratch()[ui::kOsdPosScratchOffset] = 1; // HUD
+    osdPg.options[7].onChange();
+    CHECK_EQ(static_cast<int>(osd::kPositionHud), static_cast<int>(main::settings().osd.position));
+    CHECK(ui::menu_detail::optionHighlighted(menu, ui::pages::P_OSD_MENU, osdPg.options[7]));
+    CHECK(ui::defaultOption(menu, osdPg.options[7]));
+    CHECK_EQ(static_cast<int>(osd::kPositionSides), static_cast<int>(main::settings().osd.position));
+
+    main::settings().cpu.options.shieldTiming = cpu::kShieldTimingFullMove;
+    (void)ctrPg.options[4].enabled();
+    CHECK_EQ(0, ui::optionValue(menu, ctrPg.options[4]));
+    CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_CPU_COUNTERS, ctrPg.options[4]));
+    ui::menuScratch()[ui::kCpuShieldTimingScratchOffset] = 1; // First Gap
+    ctrPg.options[4].onChange();
+    CHECK_EQ(static_cast<int>(cpu::kShieldTimingFirstGap), static_cast<int>(main::settings().cpu.options.shieldTiming));
+    CHECK(ui::menu_detail::optionHighlighted(menu, ui::pages::P_CPU_COUNTERS, ctrPg.options[4]));
+    CHECK(ui::defaultOption(menu, ctrPg.options[4]));
+    CHECK_EQ(static_cast<int>(cpu::kShieldTimingFullMove), static_cast<int>(main::settings().cpu.options.shieldTiming));
+
     main::settings().cpu.options.control = cpu::kControlTraining;
+    CHECK(cpuPg.options[23].enabled());
+    CHECK_EQ(1, ui::optionValue(menu, cpuPg.options[23]));
     CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_CPU, cpuPg.options[23]));
     main::settings().cpu.options.control = cpu::kControlLab;
+    CHECK(cpuPg.options[23].enabled());
+    CHECK_EQ(0, ui::optionValue(menu, cpuPg.options[23]));
     CHECK(ui::menu_detail::optionHighlighted(menu, ui::pages::P_CPU, cpuPg.options[23]));
     main::settings().cpu.options.recovery = cpu::kRecoveryGame;
+    CHECK(cpuPg.options[15].enabled());
+    CHECK_EQ(1, ui::optionValue(menu, cpuPg.options[15]));
     CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_CPU, cpuPg.options[15]));
     main::settings().cpu.options.recovery = cpu::kRecoveryPPlusAi;
+    CHECK(cpuPg.options[15].enabled());
+    CHECK_EQ(0, ui::optionValue(menu, cpuPg.options[15]));
     CHECK(ui::menu_detail::optionHighlighted(menu, ui::pages::P_CPU, cpuPg.options[15]));
     main::settings().controls.drillSuccessSound = 0;
     main::settings().controls.drillMissSound = 0;

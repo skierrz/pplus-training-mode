@@ -653,8 +653,9 @@ def s_locked(emu, ctx):
     emu.wait_for("the drill list", lambda: nav.drill_list_state(emu) == "open", 300, every=5)
     count, pos = open_browser(emu)
     wait_line(emu, "the headers", r"browser: headers read: 1 ready", pos, 300)
+    browser_go(emu, 1, 0)  # Explicit Delete Setup row (below the 1 file)
     pos = len(emu.log_text())
-    emu.press(0, ["X"], frames=4, after=10)
+    emu.press(0, ["A"], frames=4, after=10)
     m = wait_line(emu, "the delete refusal", r"browser: (Cannot delete: [^\r\n]*)", pos, 120)
     ctx["shots"].append(emu.screenshot("storage-locked-delete")[0])
     res.row("delete on a locked card", "refused: the SD card is locked", m.group(1),
@@ -831,18 +832,20 @@ def s_migrate(emu, ctx):
     at = 10
     res.row("R: page 2", f"row 10 ({names[10]})", "row 10", True)
     victim = names[12]
-    at = browser_go(emu, 12, at)
+    at = browser_go(emu, len(names), at)  # Explicit Delete Setup row
+    for _ in range(len(names) - 1 - 12):
+        emu.press(0, ["DLEFT"], frames=3, after=6)
     pos = len(emu.log_text())
-    emu.press(0, ["X"], frames=4, after=10)
+    emu.press(0, ["A"], frames=4, after=10)
     emu.press(0, ["B"], frames=4, after=10)
     emu.advance(20)
     kept = "browser: deleted" not in log_since(emu, pos)
-    emu.press(0, ["X"], frames=4, after=10)
+    emu.press(0, ["A"], frames=4, after=10)
     emu.advance(5)
     ctx["shots"].append(emu.screenshot("storage-browser-confirm")[0])
     emu.press(0, ["A"], frames=4, after=10)
     got = wait_line(emu, "the delete", r"browser: (deleted|delete) (\S+)", pos, 300)
-    res.row("X then B, then X then A", f"kept, then {victim} deleted", got.group(0),
+    res.row("Delete Setup A then B, then A then A", f"kept, then {victim} deleted", got.group(0),
             kept and got.group(0) == f"browser: deleted {victim}")
     ctx["deleted"] = victim
     emu.press(0, ["B"], frames=4, after=10)

@@ -83,7 +83,7 @@ namespace quickSetup {
     static const char* const kPresets[] = {
         "Off", "Essentials", "Movement", "Defense", "Custom 1", "Custom 2", "Custom 3", "Custom"
     };
-    static const char* const kPositions[] = {"HUD", "Sides", "Top Left", "Top Right"};
+    static const char* const kPositions[] = {"Sides", "HUD", "Top Left", "Top Right"};
     static const char* const kStyles[] = {"Bare Text", "Smoked", "Solid"};
     static const char* const kWho[] = {"Off", "P1", "CPU", "Both"};
     static const char* const kTiming[] = {"Off", "L-Cancel", "Wavedash"};
@@ -169,10 +169,10 @@ namespace quickSetup {
         TM_QROW("Mash Out",            kKindToggle, kSrcOsd,     TM_QOFF(grabBreakout),          0, 1,              kLblNone, NULL),
         TM_QROW("Dashback",            kKindToggle, kSrcOsd,     TM_QOFF(dashback),              0, 1,              kLblNone, NULL),
         TM_QROW("RAR",                 kKindToggle, kSrcExtraOsd, 0,                             0, 1,              kLblNone, NULL),
-        TM_QROW("B-Reverse / Wavebounce", kKindToggle, kSrcExtraOsd, 1,                          0, 1,              kLblNone, NULL),
-        TM_QROW("JC / Pivot Grab",     kKindToggle, kSrcOsd,     TM_QOFF(jumpCancel),            0, 1,              kLblNone, NULL),
-        TM_QROW("Boost Grab / DACUS",  kKindToggle, kSrcOsd,     TM_QOFF(boostGrab),             0, 1,              kLblNone, NULL),
-        TM_QROW("Glide Toss / Items",  kKindToggle, kSrcOsd,     TM_QOFF(itemThrow),             0, 1,              kLblNone, NULL)
+        TM_QROW("B-Reverse & Wavebounce", kKindToggle, kSrcExtraOsd, 1,                          0, 1,              kLblNone, NULL),
+        TM_QROW("JC & Pivot Grab",     kKindToggle, kSrcOsd,     TM_QOFF(jumpCancel),            0, 1,              kLblNone, NULL),
+        TM_QROW("Boost Grab & DACUS",  kKindToggle, kSrcOsd,     TM_QOFF(boostGrab),             0, 1,              kLblNone, NULL),
+        TM_QROW("Glide Toss & Items",  kKindToggle, kSrcOsd,     TM_QOFF(itemThrow),             0, 1,              kLblNone, NULL)
     };
 
 #ifndef __MWERKS__
@@ -1063,6 +1063,11 @@ namespace quickSetup {
         }
     }
 
+    static u8 quickOsdPosMap(u8 v)
+    {
+        return v < 2u ? static_cast<u8>(v ^ 1u) : v;
+    }
+
     static u8 readRowValue(const QuickRow& r)
     {
         u8* p = rowValuePtr(r);
@@ -1070,7 +1075,15 @@ namespace quickSetup {
         {
             return 0;
         }
-        return r.source == kSrcTechOsd ? (*p ? 1 : 0) : *p;
+        if (r.source == kSrcTechOsd)
+        {
+            return *p ? 1 : 0;
+        }
+        if (r.source == kSrcOsd && r.offset == offsetof(OsdSettings, position))
+        {
+            return quickOsdPosMap(*p);
+        }
+        return *p;
     }
 
     static void writeRowValue(const QuickRow& r, u8 v)
@@ -1078,7 +1091,18 @@ namespace quickSetup {
         u8* p = rowValuePtr(r);
         if (p != NULL)
         {
-            *p = r.source == kSrcTechOsd ? (v ? 1 : 0) : v;
+            if (r.source == kSrcTechOsd)
+            {
+                *p = v ? 1 : 0;
+            }
+            else if (r.source == kSrcOsd && r.offset == offsetof(OsdSettings, position))
+            {
+                *p = quickOsdPosMap(v);
+            }
+            else
+            {
+                *p = v;
+            }
         }
     }
 
@@ -1103,7 +1127,7 @@ namespace quickSetup {
         if (r.source == kSrcOsd)
         {
             if (r.offset == offsetof(OsdSettings, preset)) return v != main::kOsdPresetAllOff;
-            if (r.offset == offsetof(OsdSettings, position)) return v != osd::kPositionSides;
+            if (r.offset == offsetof(OsdSettings, position)) return v != 0;
             if (r.offset == offsetof(OsdSettings, bgAlpha)) return v != main::kDefaultOsdAlpha;
             if (r.offset == offsetof(OsdSettings, maxMessages)) return v != 3;
         }

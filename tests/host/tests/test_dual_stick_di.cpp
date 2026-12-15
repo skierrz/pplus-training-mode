@@ -442,7 +442,7 @@ TEST(dual_stick_di, settings_layout_menu_row_and_storage_round_trip)
     REQUIRE(osdIndiv.count == 21);
     CHECK(strcmp(osdIndiv.options[4].name, "Fighter Tech") == 0);
     CHECK(strcmp(osdIndiv.options[16].name, "RAR") == 0);
-    CHECK(strcmp(osdIndiv.options[17].name, "B-Reverse / Wavebounce") == 0);
+    CHECK(strcmp(osdIndiv.options[17].name, "B-Reverse & Wavebounce") == 0);
 
     host::card::reset();
     bootStorage();

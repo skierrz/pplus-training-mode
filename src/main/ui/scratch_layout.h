@@ -43,7 +43,11 @@ namespace ui {
         kRecTakeoverScratchOffset = 138,      // [138]     Recording: Cancel on Input UI order (Off/Player/CPU)
         kCharTrainScratchOffset = 139,        // [139..146] Character Training active drill knobs (8 B)
         kTechchaseDefScratchOffset = 148,     // [148..151] Techchase Defense Role / Chaser knobs (4 B)
-        kScratchBytes = 152
+        kOsdPosScratchOffset = 152,           // [152]     OSDs: OSD Position UI order (Sides/HUD/Top Left/Top Right)
+        kCpuRecoveryScratchOffset = 153,      // [153]     CPU: Recovery UI order (P+ AI/Game AI/Off)
+        kCpuControlScratchOffset = 154,       // [154]     CPU: CPU AI UI order (Lab/Vanilla)
+        kCpuShieldTimingScratchOffset = 155,  // [155]     CPU Counters: OoS Counter Timing UI order (Full Move/First Gap)
+        kScratchBytes = 156
     };
 
     TM_STATIC_ASSERT(kFighterSwapScratchOffsetBase >= kFrameEditCopyScratchOffset + 24,
@@ -72,7 +76,9 @@ namespace ui {
                      tm_scratch_char_train_slots_fit);
     TM_STATIC_ASSERT(kTechchaseDefScratchOffset >= kCharTrainScratchOffset + 8,
                      tm_scratch_tcd_after_char_train);
-    TM_STATIC_ASSERT(kTechchaseDefScratchOffset + 4 <= kScratchBytes,
-                     tm_scratch_tcd_slots_fit);
+    TM_STATIC_ASSERT(kOsdPosScratchOffset >= kTechchaseDefScratchOffset + 4,
+                     tm_scratch_osd_pos_after_tcd);
+    TM_STATIC_ASSERT(kCpuShieldTimingScratchOffset + 1 <= kScratchBytes,
+                     tm_scratch_leftmost_slots_fit);
 }
 }

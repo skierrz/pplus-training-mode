@@ -66,7 +66,9 @@ namespace setupBrowser {
         kBtDateFmt,
         kBtSlotsFmt,
         kBtTitle,
-        kBtReplayTag
+        kBtReplayTag,
+        kBtDeleteRow,
+        kBtDeleteDesc
     };
 
 #ifndef __MWERKS__
@@ -89,7 +91,9 @@ namespace setupBrowser {
         "%s, %u-%02u-%02u %02u:%02u, %s",
         "%u %s  P1: %s  CPU: %s",
         "Saved Lab Setups",
-        "  From Match Replay"
+        "  From Match Replay",
+        "Delete Setup",
+        "Pick a setup with Left/Right, then press A twice to delete."
     };
 #endif
 
@@ -122,9 +126,10 @@ namespace setupBrowser {
     static int s_port = 0;
     static u32 s_controllerType = gfPadType::GCC;
     static int s_row = 0;
+    static int s_deleteTarget = 0;
     static bool s_confirm = false; // delete asked
     static bool s_waitRelease = false;
-    static Repeat s_repeat[2];
+    static Repeat s_repeat[4]; // up, down, left, right
     static const char* s_message = NULL;
     static bool s_messageError = false;
     static char s_messageText[80];
@@ -232,6 +237,16 @@ namespace setupBrowser {
 #pragma dont_inline reset
 #endif
 
+    static int totalRows()
+    {
+        return s_count > 0 ? s_count + 1 : 0;
+    }
+
+    static int clampedDeleteTarget()
+    {
+        return (s_count > 0 && s_deleteTarget >= 0 && s_deleteTarget < s_count) ? s_deleteTarget : 0;
+    }
+
     static void refresh()
     {
         s_count = 0;
@@ -239,9 +254,14 @@ namespace setupBrowser {
         int n = storage::listFiles(storage::kRecordingSuffix, listed, NULL);
         s_next = 0;
         s_phase = s_count > 0 ? kHeaders : kIdle;
-        if (s_row >= s_count)
+        int nRows = totalRows();
+        if (s_row >= nRows)
         {
-            s_row = s_count > 0 ? s_count - 1 : 0;
+            s_row = nRows > 0 ? nRows - 1 : 0;
+        }
+        if (s_deleteTarget >= s_count)
+        {
+            s_deleteTarget = s_count > 0 ? s_count - 1 : 0;
         }
         s_anim.hasScroll = 0;
         if (n < 0)
@@ -477,8 +497,7 @@ namespace setupBrowser {
         sound(s_phase == kVerify ? game::kSoundConfirm : game::kSoundError);
     }
 
-    // X: a confirm if the question is asked, an error if nothing can be
-    // deleted now.
+    // Explicit Delete Setup row (1st A tap arms 2-tap confirmation).
     static void askDelete()
     {
         if (s_count == 0 || s_phase == kVerify || s_phase == kDelete || s_job.busy())
@@ -494,6 +513,7 @@ namespace setupBrowser {
             sound(game::kSoundError);
             return;
         }
+        s_deleteTarget = clampedDeleteTarget();
         s_confirm = true;
         s_message = NULL;
         sound(game::kSoundConfirm);
@@ -502,13 +522,14 @@ namespace setupBrowser {
     static void doDelete()
     {
         s_confirm = false;
-        if (!s_job.remove(s_entries[s_row].file))
+        int target = clampedDeleteTarget();
+        if (s_count == 0 || !s_job.remove(s_entries[target].file))
         {
             say("Cannot delete: %s.", "the card is busy");
             sound(game::kSoundError);
             return;
         }
-        s_busyRow = s_row;
+        s_busyRow = target;
         s_phase = kDelete;
         sound(game::kSoundConfirm);
     }
@@ -534,9 +555,14 @@ namespace setupBrowser {
         {
             s_next--;
         }
-        if (s_row >= s_count && s_row > 0)
+        if (s_deleteTarget >= s_count)
         {
-            s_row--;
+            s_deleteTarget = s_count > 0 ? s_count - 1 : 0;
+        }
+        int nRows = totalRows();
+        if (s_row >= nRows)
+        {
+            s_row = nRows > 0 ? nRows - 1 : 0;
         }
         say("Deleted %s.", name, false);
         TM_LOG("browser: deleted %s\n", name);
@@ -547,17 +573,45 @@ namespace setupBrowser {
 
     static void moveTo(int row)
     {
-        if (s_count == 0)
+        int nRows = totalRows();
+        if (nRows == 0)
         {
             return;
         }
-        row = row < 0 ? 0 : (row >= s_count ? s_count - 1 : row);
+        row = row < 0 ? 0 : (row >= nRows ? nRows - 1 : row);
         if (row != s_row)
         {
             s_row = row;
             s_message = NULL;
             s_confirm = false;
+            if (s_row < s_count)
+            {
+                s_deleteTarget = s_row;
                 TM_LOG("browser: row %d %s\n", s_row, s_entries[s_row].file);
+            }
+            else
+            {
+                TM_LOG("browser: row %d Delete Setup\n", s_row);
+            }
+            sound(game::kSoundMove);
+        }
+    }
+
+    static void stepDeleteTarget(int delta)
+    {
+        if (s_count <= 1)
+        {
+            return;
+        }
+        int cur = clampedDeleteTarget();
+        int next = cur + delta;
+        next = next < 0 ? 0 : (next >= s_count ? s_count - 1 : next);
+        if (next != cur)
+        {
+            s_deleteTarget = next;
+            s_confirm = false;
+            s_message = NULL;
+            TM_LOG("browser: delete target %d %s\n", s_deleteTarget, s_entries[s_deleteTarget].file);
             sound(game::kSoundMove);
         }
     }
@@ -601,16 +655,19 @@ namespace setupBrowser {
             if (in.pressed & map.confirm)
             {
                 doDelete();
+                return;
             }
-            else if (in.pressed & (map.back | map.alt))
+            if (in.pressed & map.back)
             {
                 s_confirm = false;
                 sound(game::kSoundBack);
+                return;
             }
-            return;
         }
         bool up = (in.held & map.up) || in.stickY > kStickDeadZone;
         bool down = (in.held & map.down) || in.stickY < -kStickDeadZone;
+        bool left = (in.held & game::kPadDLeft) != 0 || in.stickX < -kStickDeadZone;
+        bool right = (in.held & game::kPadDRight) != 0 || in.stickX > kStickDeadZone;
         if (stepRepeat(s_repeat[0], up && !down))
         {
             moveTo(s_row - 1);
@@ -619,14 +676,29 @@ namespace setupBrowser {
         {
             moveTo(s_row + 1);
         }
-        if ((in.pressed & map.pagePrev) && !(in.held & map.pageNext))
+        bool onDeleteRow = s_count > 0 && s_row == s_count;
+        if (stepRepeat(s_repeat[2], onDeleteRow && left && !right))
+        {
+            stepDeleteTarget(-1);
+        }
+        if (stepRepeat(s_repeat[3], onDeleteRow && right && !left))
+        {
+            stepDeleteTarget(1);
+        }
+        if (s_confirm)
+        {
+            return;
+        }
+        u32 prevMask = onDeleteRow ? (map.pagePrev & ~game::kPadDLeft) : map.pagePrev;
+        u32 nextMask = onDeleteRow ? (map.pageNext & ~game::kPadDRight) : map.pageNext;
+        if ((in.pressed & prevMask) && !(in.held & nextMask))
         {
             moveTo((s_row / kPageRows - 1) * kPageRows);
         }
-        if ((in.pressed & map.pageNext) && !(in.held & map.pagePrev))
+        if ((in.pressed & nextMask) && !(in.held & prevMask))
         {
             int next = (s_row / kPageRows + 1) * kPageRows;
-            if (next < s_count)
+            if (next < totalRows())
             {
                 moveTo(next);
             }
@@ -641,15 +713,17 @@ namespace setupBrowser {
             }
             return;
         }
-        if (in.pressed & map.alt)
+        if (in.pressed & map.confirm)
         {
             s_anim.hasCursor = 0;
-            askDelete();
-        }
-        else if (in.pressed & map.confirm)
-        {
-            s_anim.hasCursor = 0;
-            select();
+            if (s_count > 0 && s_row == s_count)
+            {
+                askDelete();
+            }
+            else
+            {
+                select();
+            }
         }
     }
 
@@ -804,7 +878,7 @@ namespace setupBrowser {
                            bh - 2.0f * kFibHair, kLabAlertFillTop, kLabAlertFillBot);
             float linePitch = kFibPad + 2.0f;
             float line0Top = by + (bh - (linePitch + kTypeMeta)) * 0.5f;
-            snprintf(line, sizeof(line), "Delete %s?", s_entries[s_row].file);
+            snprintf(line, sizeof(line), "Delete %s?", s_entries[clampedDeleteTarget()].file);
             descLineAt(line0Top, line, kLabFocusGold);
             descLineAt(line0Top + linePitch, btext(kBtCantUndo), kText);
             return;
@@ -822,6 +896,13 @@ namespace setupBrowser {
         }
         if (s_count == 0)
         {
+            return;
+        }
+        if (s_row >= s_count)
+        {
+            descLine(0, btext(kBtDeleteDesc), kText, dy);
+            snprintf(line, sizeof(line), "File %s", s_entries[clampedDeleteTarget()].file);
+            descLine(1, line, kLabMutedText, dy);
             return;
         }
         const Entry& e = s_entries[s_row];
@@ -904,8 +985,45 @@ namespace setupBrowser {
                 continue;
             }
             bool selected = passMode == 2 ? true : (passMode == 0 && idx == s_row);
-            const Entry& e = s_entries[idx];
             float y = textYForCap(rowY + capOffset, c.scale);
+            if (idx >= s_count)
+            {
+                gfx::Rgba delColor = scaleAlpha(selected ? kLabGoldInk : kText, c.paneAlpha);
+                gfx::Rgba valColor = scaleAlpha(selected ? kLabGoldInkMuted : (s_confirm ? kLabFocusGold : kLabMutedText),
+                                                c.paneAlpha);
+                char valBuf[56];
+                if (s_confirm)
+                {
+                    snprintf(valBuf, sizeof(valBuf), "%s: Confirm", btnGlyphs(s_controllerType).ok);
+                }
+                else
+                {
+                    title(text, sizeof(text), s_entries[clampedDeleteTarget()]);
+                    if (s_count > 1)
+                    {
+                        snprintf(valBuf, sizeof(valBuf), "< %.32s >", text);
+                    }
+                    else
+                    {
+                        snprintf(valBuf, sizeof(valBuf), "%.36s", text);
+                    }
+                }
+                float maxRightW = w(230.0f);
+                float valW = gfx::textWidth(valBuf, c.scale);
+                float drawW = valW < maxRightW ? valW : maxRightW;
+                drawFitText(boxRight - drawW, y, valBuf, valColor, c.scale, maxRightW);
+                float room = boxRight - drawW - gw(9.0f) - nameX;
+                if (room > 0.0f)
+                {
+                    drawFitText(nameX, y, btext(kBtDeleteRow), delColor, c.scale, room);
+                }
+                else
+                {
+                    gfx::text(nameX, y, btext(kBtDeleteRow), delColor, c.scale);
+                }
+                continue;
+            }
+            const Entry& e = s_entries[idx];
             title(text, sizeof(text), e);
             gfx::Rgba nameColor = scaleAlpha(selected ? (e.status == kReady ? kLabGoldInk : kLabGoldInkMuted)
                                                       : (e.status == kReady ? kText : kTextDisabled),
@@ -971,7 +1089,8 @@ namespace setupBrowser {
         // Glossy shoulder pills + page readout in the header's right half (only when files exist).
         float pScale = scaleForCap(kTypeMeta);
         float pTextY = textYForCap(hdrMid - kTypeMeta * 0.5f, pScale);
-        if (s_count > 0)
+        int nRows = totalRows();
+        if (nRows > 0)
         {
             float pillW = gw(22.0f);
             float lPillX = cx(412.0f);
@@ -979,7 +1098,7 @@ namespace setupBrowser {
             drawHeaderShoulderPills(lPillX, rPillX, hdrMid, pillW, 18.0f, s_controllerType);
 
             char page[20];
-            int pages = (s_count + kPageRows - 1) / kPageRows;
+            int pages = (nRows + kPageRows - 1) / kPageRows;
             snprintf(page, sizeof(page), "Page %d/%d", s_row / kPageRows + 1, pages > 0 ? pages : 1);
             float pgW = gfx::textWidth(page, pScale);
             float slotCenter = (lPillX + pillW + rPillX) * 0.5f;
@@ -998,7 +1117,7 @@ namespace setupBrowser {
         };
         BrowserRowsCtx rowsCtx = {dy, hlLeft43, sxOff, scale, paneAlpha};
         SlideListDyn listDyn = {
-            s_count, s_row, first, dy, sxOff, 0.0f, paneAlpha, 0.0f, 0, &s_anim
+            nRows, s_row, first, dy, sxOff, 0.0f, paneAlpha, 0.0f, 0, &s_anim
         };
         drawSlidingList(kListGeom, listDyn, drawBrowserRowsText, &rowsCtx);
 
@@ -1036,13 +1155,13 @@ namespace setupBrowser {
         }
         else
         {
-            const FooterBadgeItem foot[4] = {
-                {g.ok, "Load", kBtnA, kBadgeRound | kBadgeTightGap, kLabMutedText},
-                {g.alt, "Delete", kBtnLight, kBadgeRound | kBadgeTightGap, kLabMutedText},
+            const bool onDelete = (s_row >= s_count);
+            const FooterBadgeItem foot[3] = {
+                {g.ok, onDelete ? "Delete" : "Load", kBtnA, kBadgeRound | kBadgeTightGap, kLabMutedText},
                 {g.back, "Back", kBtnB, kBadgeRound | kBadgeTightGap, kLabMutedText},
                 {g.pagePair, "Page", kBtnLight, kBadgeTightGap, kLabMutedText}
             };
-            drawFooterBadges(fx, fy, 16.0f, foot, 4);
+            drawFooterBadges(fx, fy, 16.0f, foot, 3);
         }
     }
 #ifdef __MWERKS__
@@ -1062,8 +1181,9 @@ namespace setupBrowser {
         s_waitRelease = true;
         s_startNow = false;
         s_busyRow = 0;
-        s_repeat[0].held = s_repeat[1].held = 0;
+        s_repeat[0].held = s_repeat[1].held = s_repeat[2].held = s_repeat[3].held = 0;
         s_row = 0;
+        s_deleteTarget = 0;
 #ifdef __MWERKS__
         if (s_entries == NULL)
         {
@@ -1106,6 +1226,7 @@ namespace setupBrowser {
         s_open = false;
         s_controllerType = gfPadType::GCC;
         s_count = 0;
+        s_deleteTarget = 0;
         s_phase = kIdle;
         s_jobStale = s_job.busy();
         s_head = NULL;

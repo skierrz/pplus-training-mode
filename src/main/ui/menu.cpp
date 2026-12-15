@@ -336,7 +336,9 @@ namespace ui {
         if (o.flags & kFlagScratch)
         {
             if (o.offset == kCtrlAdvScratchOffset || o.offset == kCtrlRewindScratchOffset
-                || o.offset == kRecTakeoverScratchOffset)
+                || o.offset == kRecTakeoverScratchOffset || o.offset == kOsdPosScratchOffset
+                || o.offset == kCpuRecoveryScratchOffset || o.offset == kCpuControlScratchOffset
+                || o.offset == kCpuShieldTimingScratchOffset)
             {
                 setOptionValue(def, o, clampTo(o, o.def));
                 if (o.onChange != NULL)
@@ -1074,6 +1076,14 @@ namespace ui {
             {
                 return false;
             }
+            if (o.offset == kCpuControlScratchOffset)
+            {
+                return v == 0; // Lab (0) highlighted, Vanilla (1) neutral
+            }
+            if (o.offset == kCpuRecoveryScratchOffset)
+            {
+                return v != 1; // P+ AI (0) and Off (2) highlighted, native Game AI (1) neutral
+            }
             if ((pageId == pages::P_CPU_COUNTERS && o.offset == kCounterModeScratchOffset)
                 || o.offset == kRecTakeoverScratchOffset || o.offset == kReplayToggleScratchOffset)
             {
@@ -1121,8 +1131,6 @@ namespace ui {
             static_cast<u16>(offsetof(main::Settings, general.ledgeGalint)),
             static_cast<u16>(offsetof(main::Settings, general.ledgePanel)),
             static_cast<u16>(offsetof(main::Settings, cpu.options.infiniteShields)),
-            static_cast<u16>(offsetof(main::Settings, cpu.options.control)),
-            static_cast<u16>(offsetof(main::Settings, cpu.options.recovery)),
             static_cast<u16>(offsetof(main::Settings, cpu.options.counterGround)),
             static_cast<u16>(offsetof(main::Settings, cpu.options.counterAir)),
             static_cast<u16>(offsetof(main::Settings, cpu.options.counterShield)),

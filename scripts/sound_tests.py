@@ -138,7 +138,7 @@ def run(emu, s, state):
         raise SoundError("the browser lists recordings: this test expects none on the card")
     state["step"] = "the browser"
     s.expect("menu", "browser: A with nothing to load", lambda: press(["A"]), [ERROR])
-    s.expect("menu", "browser: X with nothing to delete", lambda: press(["X"]), [ERROR])
+    s.expect("menu", "browser: X silent (no alt delete hotkey)", lambda: press(["X"]), [])
     s.expect("menu", "browser: the stick with nothing listed", lambda: press(stick=DOWN), [])
     s.expect("menu", "browser: B goes back", lambda: press(["B"]), [BACK])
     state["step"] = "the launcher again"

@@ -669,6 +669,10 @@ TEST(olimar_lab, menu_scratch_regions_are_disjoint_and_olimar_preserves_btt_and_
         {"PsMove", ui::kPsMoveScratchOffset, 1u},
         {"ScenarioExt", ui::pages::kScenarioExtScratchOffset, static_cast<u32>(sizeof(ui::pages::ScenarioExtMenuState))},
         {"Olimar", ui::kOlimarScratchOffset, static_cast<u32>(sizeof(ui::pages::OlimarMenuState))},
+        {"OsdPos", ui::kOsdPosScratchOffset, 1u},
+        {"CpuRecovery", ui::kCpuRecoveryScratchOffset, 1u},
+        {"CpuControl", ui::kCpuControlScratchOffset, 1u},
+        {"CpuShieldTiming", ui::kCpuShieldTimingScratchOffset, 1u},
     };
     const u32 n = static_cast<u32>(sizeof(regions) / sizeof(regions[0]));
     for (u32 i = 0; i < n; i++)

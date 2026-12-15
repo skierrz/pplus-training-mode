@@ -1025,7 +1025,7 @@ def lab_page(c, src):
             c.item("menu-value", lit, t)
             c.buffer(lit, t, 20.0)
         elif base == "osd_menu.cpp" and (lit.func == "refreshSaveCustomLabel" or "s_saveCustomVal" in lit.stmt):
-            t = "Custom 3 (Empty)" if "Empty" in lit.text else "Custom 3 (21 OSDs)"
+            t = "Custom 3 (Empty)" if "Empty" in lit.text else "Custom 3 (21)"
             c.item("menu-value", lit, t)
             c.buffer(lit, t, 24.0)
         elif base == "osd_menu.cpp" and lit.func == "fighterTechRowEnabled":

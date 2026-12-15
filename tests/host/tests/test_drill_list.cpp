@@ -897,16 +897,24 @@ TEST(drill_list, per_controller_footer_and_browser_labels)
     menu::modeSelect::onRender(0);
     CHECK(canvasDrew("2"));
     CHECK(canvasDrew("Load"));
-    CHECK(canvasDrew("A"));
-    CHECK(canvasDrew("Delete"));
+    CHECK(canvasDrew("Delete Setup"));
+    CHECK(!canvasDrew("A"));
     CHECK(canvasDrew("1"));
     CHECK(canvasDrew("Back"));
     CHECK(canvasDrew("-"));
     CHECK(canvasDrew("Page 1/1"));
     CHECK(canvasDrew("+"));
 
-    // Press Sideways A to ask delete -> confirm footer shows [2] Delete  [1] Cancel.
+    // Sideways A is no longer a delete hotkey; scroll down to Delete Setup row and tap 2 to arm confirm.
     setPadInput(pads[4], game::kPadWiiA);
+    stepFrame(pads);
+    setPadInput(pads[4], 0);
+    stepFrame(pads);
+    setPadInput(pads[4], game::kPadDDown);
+    stepFrame(pads);
+    setPadInput(pads[4], 0);
+    stepFrame(pads);
+    setPadInput(pads[4], game::kPadA | game::kPadWii2);
     stepFrame(pads);
     setPadInput(pads[4], 0);
     stepFrame(pads);
@@ -914,11 +922,16 @@ TEST(drill_list, per_controller_footer_and_browser_labels)
     menu::modeSelect::onRender(0);
     CHECK(canvasDrew("2"));
     CHECK(canvasDrew("Delete"));
+    CHECK(canvasDrew("2: Confirm"));
     CHECK(canvasDrew("1"));
     CHECK(canvasDrew("Cancel"));
 
-    // Cancel delete and switch to Nunchuk -> Nunchuk browser badges & page pills.
+    // Cancel delete, move back to row 0, and switch to Nunchuk -> Nunchuk browser badges & page pills (no C Delete).
     setPadInput(pads[4], game::kPadB | game::kPadWii1);
+    stepFrame(pads);
+    setPadInput(pads[4], 0);
+    stepFrame(pads);
+    setPadInput(pads[4], game::kPadDUp);
     stepFrame(pads);
     setPadInput(pads[4], 0);
     stepFrame(pads);
@@ -928,8 +941,8 @@ TEST(drill_list, per_controller_footer_and_browser_labels)
     menu::modeSelect::onRender(0);
     CHECK(canvasDrew("A"));
     CHECK(canvasDrew("Load"));
-    CHECK(canvasDrew("C"));
-    CHECK(canvasDrew("Delete"));
+    CHECK(!canvasDrew("C"));
+    CHECK(canvasDrew("Delete Setup"));
     CHECK(canvasDrew("B"));
     CHECK(canvasDrew("Back"));
     CHECK(canvasDrew("-"));
@@ -1862,7 +1875,7 @@ TEST(drill_list, minigames_and_tech_tab_and_locked_flags)
     host::canvas::clear();
     menu::modeSelect::onRender(0);
     CHECK(canvasDrew("Float & DJC"));
-    CHECK(canvasDrew("6 Float / DJC Cast"));
+    CHECK(canvasDrew("6 Float & DJC Cast"));
     setPadInput(pads[0], kButtonA);
     stepFrame(pads);
     CHECK_EQ(static_cast<int>(drills::kDrillFloatDjc), static_cast<int>(menu::session().drill));
