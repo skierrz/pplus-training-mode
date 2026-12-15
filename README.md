@@ -38,7 +38,7 @@ Download the latest release from [GitHub Releases](https://github.com/skierrz/pp
 1. Download **`TrainingMode-<version>-Dolphin-sd.zip`** and unzip it anywhere you will not delete it (like Documents or Desktop).
 2. In Brawl Online, click **Games** (left side), then click **Add mod folder** (bottom-right).
 3. Pick the folder you just unzipped and click **Add**.
-4. **To play:** **right-click** the new entry in the right-hand games list and click **Play offline** *(left-clicking opens the room screen - do not click **Create room**; ignore the Cobalt icon if it shows one, it still opens Training Mode)*.
+4. **To play:** **right-click** the new entry in the right-hand games list and click **Play offline** *(left-clicking opens the room screen, so do not click **Create room**. Ignore the Cobalt icon if it shows one - it still opens Training Mode)*.
 
 ### Brawlback
 1. Download **`TrainingMode-<version>-Dolphin-sd.zip`** (do **not** unzip it).
@@ -53,7 +53,7 @@ See [docs/install.md](docs/install.md) for manual Brawl Online `Add game` paths,
 
 > **Note on ProjectPunch:** Project+ does not have enough memory to run P+TMM alongside [ProjectPunch](https://github.com/WispSSBM/ProjectPunch), so keep only one plugin in `Project+/pf/plugins/`. P+TMM carries over ProjectPunch's core training tools (frame advance, ledgedash/GALINT HUD, color overlays, invisible techs, and frame advantage) with Wisp's blessing.
 
-**Requirements:** Offline **Project+ v3.2.1** with a USA **Super Smash Bros. Brawl** (`RSBE01` rev 2) disc image on **Brawl Online**, **Brawlback**, **Dolphin**, or **Wii** (automated strict-Wii checks pass in Dolphin; physical Wii hardware is not thoroughly tested yet). Automatically inactive in netplay.
+**Requirements:** Offline **Project+ v3.2.1** with a USA **Super Smash Bros. Brawl** (`RSBE01` rev 2) disc image on **Brawl Online**, **Brawlback**, **Dolphin**, or **Wii** (automated strict-Wii checks pass in Dolphin, while physical Wii hardware is not thoroughly tested yet). Automatically inactive in netplay.
 
 ---
 
@@ -62,7 +62,7 @@ See [docs/install.md](docs/install.md) for manual Brawl Online `Add game` paths,
 Want the full list of all 18 modes, 21 OSDs, and cast tools? See **[Full Feature Reference](docs/features.md)** or **[Changelog](CHANGELOG.md)**.
 
 - **Live Replay Takeover:** Watch and take over Wii `.bin`, Brawlback `.bin`, and same-build Brawl Online `.brep` replays right inside **Vault -> Replays** with instant retry.
-- **Clean Defaults & 18 Focused Modes:** Training Lab boots clean with vanilla visuals; pick 10 P+ Scenarios and 8 Tech & Arcade Drills with per-character Personal Bests.
+- **Clean Defaults & 18 Focused Modes:** Training Lab boots clean with vanilla visuals, plus 10 P+ Scenarios and 8 Tech & Arcade Drills with per-character Personal Bests.
 
 <p align="center">
   <img src="docs/assets/09_replay_takeover.png" alt="Replay Takeover on Pokemon Stadium 2 Showing Bottom Feathered Seekbar HUD, Native P1 and P2 Portraits, and Slanted Gold YOU Emblem" width="100%" />
@@ -134,7 +134,7 @@ GameCube, Classic Controller, Wii Remote + Nunchuk, and Sideways Wii Remote are 
 
 </details>
 
-- **Sidebar** is the default menu layout (**Brawl Training** and **Credits** live at the bottom; switch to **Top Tabs** under **Controls > Menu Style**); destructive resets and **Delete Setup** always require two-tap `A: Confirm`.
+- **Sidebar** is the default menu layout (**Brawl Training** and **Credits** live at the bottom, and you can switch to **Top Tabs** under **Controls > Menu Style**). Destructive resets and **Delete Setup** always require two-tap `A: Confirm`.
 - Project+'s Code Menu shortcut (`L + R + D-Pad Down`) is off by default in Training to prevent accidental triggers (**Controls > Allow P+ Code Menu**).
 
 ---
@@ -151,7 +151,7 @@ GameCube, Classic Controller, Wii Remote + Nunchuk, and Sideways Wii Remote are 
 <details>
 <summary>Building from source &amp; technical documentation</summary>
 
-Requires devkitPro MSYS2 and Python 3.8+ (3.10 recommended); `make tools` downloads CodeWarrior 4.2 and `elf2rel`. `make check-host` requires Visual Studio Build Tools (32-bit x86) on Windows or `g++ -m32` / `clang++ -m32` on Linux.
+Requires devkitPro MSYS2 and Python 3.8+ (3.10 recommended). `make tools` downloads CodeWarrior 4.2 and `elf2rel`, and `make check-host` requires Visual Studio Build Tools (32-bit x86) on Windows or `g++ -m32` / `clang++ -m32` on Linux.
 
 ```bash
 make tools               # download CodeWarrior 4.2 and elf2rel
@@ -188,7 +188,7 @@ P+TMM is developed with AI coding assistance under continuous human direction, c
 
 ### Credits
 
-Built on years of Project+ and Brawl modding groundwork; see [CREDITS.md](CREDITS.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for full attributions and licenses.
+Built on years of Project+ and Brawl modding groundwork. See [CREDITS.md](CREDITS.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for full attributions and licenses.
 
 - **[Wisp](https://github.com/WispSSBM)** - [ProjectPunch](https://github.com/WispSSBM/ProjectPunch) (MIT), core training tools adapted with Wisp's blessing.
 - **[ilikepizza107](https://github.com/ilikepizza107)** - P+TMM logo artwork and Partially Invisible Techs design.
@@ -204,6 +204,6 @@ Built on years of Project+ and Brawl modding groundwork; see [CREDITS.md](CREDIT
 
 ## License
 
-Copyright (c) 2026 **[skier](https://github.com/skierrz)**. Original code is licensed under **GPL-3.0-or-later** ([LICENSE](LICENSE)); adapted third-party components retain their licenses in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Copyright (c) 2026 **[skier](https://github.com/skierrz)**. Original code is licensed under **GPL-3.0-or-later** ([LICENSE](LICENSE)), and adapted third-party components retain their licenses in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-Not affiliated with Project+, Brawl Online, Brawlback, or Nintendo. No game assets are included; you must provide your own copy of Super Smash Bros. Brawl and Project+.
+Not affiliated with Project+, Brawl Online, Brawlback, or Nintendo. No game assets are included - you must provide your own copy of Super Smash Bros. Brawl and Project+.

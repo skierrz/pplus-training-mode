@@ -38,15 +38,15 @@ Adding P+TMM through Brawl Online's **Games** tab keeps your normal Project+ net
 Custom-added games live on the **Games** tab (they do not appear on the **Play** screen, and left-clicking opens a room panel that only shows **Create room**).
 
 1. Click **Games** in Brawl Online's left sidebar.
-2. Find your P+TMM entry in the **right-hand games list** *(if it is collapsed to icons, click the `<<` button at the top of that list to expand it; click the **star** icon on the entry to pin it to the top)*.
-3. **Right-click** the P+TMM entry in that right-hand list and click **Play offline** *(do **not** click **Create room** - P+TMM is offline-only; if Brawl Online shows a Cobalt icon on the entry, ignore it - that is a cosmetic icon quirk from sharing Project+'s offline launcher and still launches P+TMM)*.
+2. Find your P+TMM entry in the **right-hand games list** *(if it is collapsed to icons, click the `<<` button at the top of that list to expand it, and click the **star** icon on the entry to pin it to the top)*.
+3. **Right-click** the P+TMM entry in that right-hand list and click **Play offline** *(do **not** click **Create room** - P+TMM is offline-only. If Brawl Online shows a Cobalt icon on the entry, ignore it - that is a cosmetic icon quirk from sharing Project+'s offline launcher and still launches P+TMM)*.
 4. To play normal Project+ netplay again, just return to **Play** as usual.
 
 ---
 
 ## Option 2: On Brawlback (One-Step Game Config)
 
-Do not replace your **Fresh Project+ SD card** under Brawlback **Settings -> Game Files**; importing a separate game config keeps your regular Project+ rollback setup untouched.
+Do not replace your **Fresh Project+ SD card** under Brawlback **Settings -> Game Files**. Importing a separate game config keeps your regular Project+ rollback setup untouched.
 
 ### One-step import (pre-packed zip)
 
