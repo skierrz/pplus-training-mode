@@ -24,6 +24,20 @@ import subprocess
 import sys
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, SCRIPTS_DIR)
+import write_version_mark  # noqa: E402
+
+
+def default_version_mark():
+    ver_h = os.path.join(REPO_ROOT, "src", "shared", "version.h")
+    with open(ver_h, "r", encoding="utf-8") as f:
+        text = f.read()
+    m = re.search(r'#define\s+TM_VERSION_MARK\s+"([^"]+)"', text)
+    if not m:
+        raise RuntimeError(f"could not parse default TM_VERSION_MARK from {ver_h}")
+    return m.group(1)
 
 CONFIGS = [
     ("Normal", [], os.path.join("build", "TrainingMode.rel"), "build"),
@@ -174,7 +188,7 @@ def sha256_file(path):
     return h.hexdigest()
 
 
-def check_builds(make_cmd, env, args):
+def check_builds(make_cmd, env, args, expected_mark):
     results = []
     size_rows = []
     rel_info = None
@@ -185,6 +199,7 @@ def check_builds(make_cmd, env, args):
         if rc != 0:
             return False, [("make clean", "FAIL", f"exit {rc}")], [], None, out
 
+    mark_bytes = expected_mark.encode("ascii") + b"\x00"
     for label, extra_vars, rel_relpath, build_rel in CONFIGS:
         rel_abs = os.path.join(REPO_ROOT, rel_relpath)
         # Remove packed .rel so pack-rel.py always runs and reports fresh footprints.
@@ -193,7 +208,13 @@ def check_builds(make_cmd, env, args):
                 os.remove(rel_abs)
             except OSError:
                 pass
-        cmd = [make_cmd, "--no-print-directory", f"-j{args.jobs}", "SLOT2=all"] + extra_vars + ["all"]
+        cmd = [
+            make_cmd,
+            "--no-print-directory",
+            f"-j{args.jobs}",
+            "SLOT2=all",
+            f"VERSION_MARK={args.version_mark}",
+        ] + extra_vars + ["all"]
         rc, out = run_cmd(cmd, env)
         warnings = find_warnings(out)
         sizes = parse_pack_sizes(out)
@@ -225,8 +246,15 @@ def check_builds(make_cmd, env, args):
                 )
         if not os.path.exists(rel_abs):
             errors.append(f"missing {rel_relpath}")
-        elif label == "Normal":
-            rel_info = (rel_relpath, os.path.getsize(rel_abs), sha256_file(rel_abs))
+        else:
+            with open(rel_abs, "rb") as f:
+                raw_rel = f.read()
+            if mark_bytes not in raw_rel:
+                errors.append(f"missing version mark {expected_mark!r} in {rel_relpath}")
+            if b"pre4-dev" in raw_rel:
+                errors.append(f"stale 'pre4-dev' string found in {rel_relpath}")
+            if label == "Normal":
+                rel_info = (rel_relpath, len(raw_rel), sha256_file(rel_abs))
 
         # Run PowerPC stack-ceiling verification on every built configuration.
         analyzer = os.path.join(REPO_ROOT, "scripts", "analyze_ppc_stack.py")
@@ -479,16 +507,29 @@ def main():
         default=os.environ.get("TM_HOST_DUMP") or os.environ.get("HOST_DUMP") or "",
         help="Optional MEM1 dump path forwarded as HOST_DUMP to make check-host.",
     )
+    ap.add_argument(
+        "--version-mark",
+        default=os.environ.get("VERSION_MARK", ""),
+        help="Override TM_VERSION_MARK across all 3 build configs and host tests.",
+    )
     ap.add_argument("--skip-host", action="store_true", help="Skip make check-host.")
     args = ap.parse_args()
 
+    try:
+        args.version_mark = write_version_mark.validate_mark(args.version_mark)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    expected_mark = args.version_mark or default_version_mark()
+
     env = build_env()
+    env["VERSION_MARK"] = args.version_mark
     make_cmd = resolve_make(args.make_cmd, env)
 
     summary_rows = []
     overall_ok = True
 
-    builds_ok, build_rows, size_rows, rel_info, clean_err = check_builds(make_cmd, env, args)
+    builds_ok, build_rows, size_rows, rel_info, clean_err = check_builds(make_cmd, env, args, expected_mark)
     overall_ok = overall_ok and builds_ok
     summary_rows.extend(build_rows)
 
@@ -526,6 +567,7 @@ def main():
         ]
         print_table("Module Footprints", ["Config", "Module", "Loaded", "Budget", "Headroom"], fmt_sizes)
 
+    print(f"\nVersion Mark: {expected_mark}")
     if rel_info:
         rel_path, rel_size, rel_sha = rel_info
         print(f"\nArtifact: {rel_path}")

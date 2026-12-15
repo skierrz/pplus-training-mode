@@ -368,13 +368,23 @@ def _collect_posix_dep_entry(src_path, dep_file_path):
     return {"deps": deps}
 
 
-def build_posix(cxx, env, verbose, mode="normal", force_rebuild=False):
+def _write_version_mark_header(out_dir, version_mark):
+    scripts_dir = os.path.join(ROOT, "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import write_version_mark
+    os.makedirs(out_dir, exist_ok=True)
+    write_if_changed(os.path.join(out_dir, "version_mark.h"), write_version_mark.render_header(version_mark))
+
+
+def build_posix(cxx, env, verbose, mode="normal", force_rebuild=False, version_mark=""):
     out_dir = OUT if mode == "normal" else os.path.join(ROOT, "build", "host-" + mode)
     obj = os.path.join(out_dir, "obj")
     deps_dir = os.path.join(out_dir, "deps")
     deps_index_path = os.path.join(out_dir, "deps_index.json")
     os.makedirs(obj, exist_ok=True)
     os.makedirs(deps_dir, exist_ok=True)
+    _write_version_mark_header(out_dir, version_mark)
     exe_name = "host_tests" if mode == "normal" else "host_tests_%s" % mode
     exe = os.path.join(out_dir, exe_name)
     files = wrappers() + sources(os.path.join(HERE, "host")) + sources(os.path.join(HERE, "tests"))
@@ -395,9 +405,10 @@ def build_posix(cxx, env, verbose, mode="normal", force_rebuild=False):
         "-m32", "-std=c++11", "-O0", "-g", "-fno-strict-aliasing",
         "-Wall", "-Wno-unknown-pragmas", "-Wno-unused-function",
         "-Wno-sign-compare", "-Wno-format", "-Wno-invalid-offsetof",
-        "-Wno-char-subscripts",
+        "-Wno-char-subscripts", "-DTM_VERSION_MARK_HEADER=1",
     ] + extra_flags + [
         "-include", "host_prefix.h",
+        "-I" + out_dir,
         "-I" + os.path.join(HERE, "include"),
         "-I" + HERE,
         "-I" + os.path.join(ROOT, "src"),
@@ -538,13 +549,14 @@ def _collect_dep_entry(src_path, dep_json_path):
     return {"deps": deps}
 
 
-def build(cl, env, verbose, mode="normal", force_rebuild=False):
+def build(cl, env, verbose, mode="normal", force_rebuild=False, version_mark=""):
     out_dir = OUT if mode == "normal" else os.path.join(ROOT, "build", "host-" + mode)
     obj = os.path.join(out_dir, "obj")
     deps_dir = os.path.join(out_dir, "deps")
     deps_index_path = os.path.join(out_dir, "deps_index.json")
     os.makedirs(obj, exist_ok=True)
     os.makedirs(deps_dir, exist_ok=True)
+    _write_version_mark_header(out_dir, version_mark)
     exe_name = "host_tests.exe" if mode == "normal" else "host_tests_%s.exe" % mode
     exe = os.path.join(out_dir, exe_name)
     files = wrappers() + sources(os.path.join(HERE, "host")) + sources(os.path.join(HERE, "tests"))
@@ -560,8 +572,10 @@ def build(cl, env, verbose, mode="normal", force_rebuild=False):
         "/nologo", "/c", "/MP", "/Od", "/W3", "/EHsc", "/fp:precise", "/arch:SSE2",
         "/wd4068",  # unknown pragma: the console compiler's (force_active)
         "/D_CRT_SECURE_NO_WARNINGS",
+        "/DTM_VERSION_MARK_HEADER=1",
     ] + extra_flags + [
         "/FIhost_prefix.h",
+        "/I" + out_dir,
         "/I" + os.path.join(HERE, "include"), "/I" + HERE, "/I" + os.path.join(ROOT, "src"),
         "/I" + os.path.join(ROOT, "build", "gen"),
     ]
@@ -778,7 +792,8 @@ def _run_python_checks():
         return rc
 
 
-def run_mode(kind, compiler, env, verbose, mode, run, passed, fuzz_iters, fuzz_seed, force_rebuild=False):
+def run_mode(kind, compiler, env, verbose, mode, run, passed, fuzz_iters, fuzz_seed, force_rebuild=False,
+             version_mark=""):
     if kind == "msvc" and mode in ("ubsan", "asan-ubsan"):
         print("check-host [%s]: skipped (GCC/Clang-only)" % mode)
         return 0
@@ -787,9 +802,9 @@ def run_mode(kind, compiler, env, verbose, mode, run, passed, fuzz_iters, fuzz_s
         return 0
     start = time.time()
     if kind == "posix":
-        exe = build_posix(compiler, env, verbose, mode=mode, force_rebuild=force_rebuild)
+        exe = build_posix(compiler, env, verbose, mode=mode, force_rebuild=force_rebuild, version_mark=version_mark)
     else:
-        exe = build(compiler, env, verbose, mode=mode, force_rebuild=force_rebuild)
+        exe = build(compiler, env, verbose, mode=mode, force_rebuild=force_rebuild, version_mark=version_mark)
     if exe is None:
         return 1
     built = time.time()
@@ -845,6 +860,7 @@ def main(argv):
     force_gen = False
     fuzz_iters = None
     fuzz_seed = None
+    version_mark = os.environ.get("VERSION_MARK", "")
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -873,6 +889,9 @@ def main(argv):
             i += 1
         elif a == "--seed" and i + 1 < len(argv):
             fuzz_seed = int(argv[i + 1], 0)
+            i += 1
+        elif a == "--version-mark" and i + 1 < len(argv):
+            version_mark = argv[i + 1]
             i += 1
         elif a in ("--dump", "--only") and i + 1 < len(argv):
             passed += [a, argv[i + 1]]
@@ -907,7 +926,8 @@ def main(argv):
     if not modes:
         modes.append("normal")
     for mode in modes:
-        rc = run_mode(kind, compiler, env, verbose, mode, run, passed, fuzz_iters, fuzz_seed, force_rebuild=force_rebuild)
+        rc = run_mode(kind, compiler, env, verbose, mode, run, passed, fuzz_iters, fuzz_seed,
+                      force_rebuild=force_rebuild, version_mark=version_mark)
         if rc != 0:
             return rc
     return 0
