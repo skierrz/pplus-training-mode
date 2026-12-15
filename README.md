@@ -14,7 +14,10 @@ A free, open-source practice lab for **Project+ v3.2.1** with savestates, live r
 </div>
 
 > [!IMPORTANT]
-> **Join the [P+TMM Discord](https://discord.gg/WHNtJd2KAJ)** for test builds, setup help, bug reports, and shared `.tmr` setups. *(See [AI Use and Credits](#ai-use-and-credits) below for development disclosure and community attributions.)*
+> **Join the [P+TMM Discord](https://discord.gg/WHNtJd2KAJ)** for test builds, setup help, bug reports, and shared `.tmr` setups.
+
+> [!NOTE]
+> **AI Use and Credits:** P+TMM is developed with AI assistance and builds on years of foundational Project+ and Brawl modding work. Every feature is backed by Project+ 3.2.1 research, Wii GX UI design, automated Dolphin testing, and hands-on playtesting. [Read the full disclosure and credits](#ai-use-and-credits).
 
 <p align="center">
   <img src="docs/assets/01_boot_mode_select.png" alt="CSS Boot Menu (All Modes 1/3) with 3-Tab Mode Select" width="49%" />
