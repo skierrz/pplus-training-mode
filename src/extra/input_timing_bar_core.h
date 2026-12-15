@@ -28,10 +28,10 @@ namespace extra {
 
     enum TimingBarOutcome {
         kTbOutcomeNone = 0,
-        kTbOutcomeHit = 1,   // clean L-Cancel / 1-2f Wavedash / Act-Out actionable flash
+        kTbOutcomeHit = 1,   // clean L-Cancel / f1 (or 1f late short-hop with grace) Wavedash / Act-Out flash
         kTbOutcomeEarly = 2, // early L-Cancel press expired before landing
-        kTbOutcomeLate = 3,  // 3-4f Wavedash (acceptable, cyan/gold)
-        kTbOutcomeMiss = 4   // missed L-Cancel / >= 5f or whiffed Wavedash
+        kTbOutcomeLate = 3,  // non-grace 1f-3f late Wavedash (acceptable, cyan/gold)
+        kTbOutcomeMiss = 4   // missed L-Cancel / >= 4f late or whiffed Wavedash
     };
 
     enum TimingBarPhase {
@@ -71,6 +71,7 @@ namespace extra {
         s16 status;
         s16 prev;
         s16 lCancel; // LA-Basic[90] sampled at status transition
+        u32 flags;   // RA-Bit flags (bit 6 = short-hop flag on Jump transition)
     };
 
     struct TimingStepInput {
@@ -85,6 +86,7 @@ namespace extra {
         s32 lCancelCounter; // LA-Basic[90] at frame end
         u8 autoLCancel;     // 1 when P+ Auto L-Cancel rule is enabled
         u8 guardEdge;       // 1 on digital L/R/Z press edge this frame
+        u8 wdNoShortHopGrace; // 0 = count 1f late short-hop wavedashes as hit (default), 1 = strict f1
         u8 mode;            // main::TimingBarMode
         u8 eventCount;
         TimingStatusEv events[kTbMaxEvents];
@@ -121,6 +123,7 @@ namespace extra {
 
         // Wavedash transient state (0 idle, 1 squat, 2 jumpAir, 3 escapeAir).
         u8 wdPhase;
+        u8 wdShortHop;
         u8 wdPressCount;
         u8 wdHoldPressCount;
         s16 wdSquatFrames;
@@ -467,6 +470,7 @@ namespace extra {
                 if (e.status == game::kStatusJumpSquat)
                 {
                     st.wdPhase = 1;
+                    st.wdShortHop = 0;
                     st.wdStartY = in.posY;
                     st.wdSquatFrames = 1;
                     st.wdSquatLen = (in.jumpSquatLen >= 2 && in.jumpSquatLen <= 12) ? in.jumpSquatLen : 4;
@@ -478,6 +482,7 @@ namespace extra {
                 else if (e.status == game::kStatusJump && e.prev == game::kStatusJumpSquat && st.wdPhase == 1)
                 {
                     st.wdPhase = 2;
+                    st.wdShortHop = (e.flags & (1u << 6)) != 0u ? 1u : 0u;
                     st.wdAirStartFrame = in.frame;
                 }
                 else if (e.status == game::kStatusEscapeAir && st.wdPhase == 2)
@@ -517,14 +522,15 @@ namespace extra {
                         {
                             st.wdHoldPressFrames[pi] = st.wdPressFrames[pi];
                         }
-                        if (st.wdDelay <= 2)
+                        const bool shGrace = (in.wdNoShortHopGrace == 0u) && (st.wdShortHop != 0u);
+                        if (st.wdDelay == 1 || (st.wdDelay == 2 && shGrace))
                         {
                             tbStartHold(st, kTbKindWavedash, kTbOutcomeHit, st.wdDelay, 0.72f, kTbColGreen,
                                         kTbHoldFrames, 0);
                         }
                         else if (st.wdDelay <= 4)
                         {
-                            u32 col = st.wdDelay == 3 ? kTbColCyan : kTbColGold;
+                            u32 col = st.wdDelay <= 3 ? kTbColCyan : kTbColGold;
                             tbStartHold(st, kTbKindWavedash, kTbOutcomeLate, st.wdDelay, 0.88f, col, kTbHoldFrames, 0);
                         }
                         else

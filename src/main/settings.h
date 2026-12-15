@@ -351,8 +351,9 @@ namespace main {
         kOsdFlagOnboardMask = 3 << 3,      // 2-bit Lab Menu open count (0..3; 3 = graduated forever)
         kOsdOnboardGraduated = 3,
         kOsdFlagRolling = 1 << 5,          // 0 = Pinned (default), 1 = Rolling FIFO OSD stack
+        kOsdFlagWdNoShGrace = 1 << 6,      // 0 = Short-Hop 1f Grace On (default), 1 = Off
         kOsdFlagsAll = kOsdFlagShowCpu | kOsdFlagMissesOnly | kOsdFlagFadeOverFighters | kOsdFlagOnboardMask
-                       | kOsdFlagRolling
+                       | kOsdFlagRolling | kOsdFlagWdNoShGrace
     };
 
     struct OsdPresetsSettings {
@@ -1000,6 +1001,11 @@ namespace main {
     // The settings in the stub's block, reset to the defaults if the block
     // does not hold this layout. Valid while attached.
     Settings& settings();
+
+    inline bool wdShortHopGraceEnabled(const Settings& s)
+    {
+        return (s.osdPresets.flags & kOsdFlagWdNoShGrace) == 0u;
+    }
 
     // Binds the settings pointer to the stub's block before loadSettings().
     void bindSettings(u8* block);

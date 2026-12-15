@@ -1134,7 +1134,7 @@ TEST(drill_osds, misses_only_filter_classifies_clean_successes_and_persists_bit1
     CHECK_EQ(0u, static_cast<unsigned>(s.osdPresets.flags));
     CHECK_EQ(static_cast<unsigned>(main::kOsdFlagShowCpu | main::kOsdFlagMissesOnly
                                    | main::kOsdFlagFadeOverFighters | main::kOsdFlagOnboardMask
-                                   | main::kOsdFlagRolling),
+                                   | main::kOsdFlagRolling | main::kOsdFlagWdNoShGrace),
              static_cast<unsigned>(main::kOsdFlagsAll));
 }
 

@@ -97,7 +97,7 @@ TABLES = {
         "Enforce P+ 5-grab ledgegrab limit or grant unlimited refresh.",
         "CPU target for L-Cancel hitlag practice (Off to Moving).",
         "CPU target for Float/Hover/DJC aerials (Off to Moving).",
-        "Show the Wavedash Target Zone ribbon and streak tracker.",
+        "Show the 3D floor Target Zone pad for wavedash spacing.",
         "Warp CPU to a random safe stage spot on each Combo Lab reset.",
         "Assign a random 0-99% CPU damage on each Combo Lab reset.",
         "Reset this drill's options and OSD overrides (keeps Lab and PBs).",
@@ -491,7 +491,7 @@ TABLES = {
         "Menu style, accent, drill audio, safe D-Pad bindings, and frame controls.",
         # 14..18: Drill Tab-0 category descs
         "Ledge side, auto-reset, ledgegrab limit, swap, and Speed & Stage.",
-        "Target zone, quick reset, fighter swap, and Speed & Stage.",
+        "Target zone, 1f grace, reset, fighter swap, and Speed & Stage.",
         "Practice dummy, quick reset, fighter swap, and Speed & Stage.",
         "Practice dummy, quick reset, Float & DJC swap, and Speed & Stage.",
         "Attack mode, shot height, cadence, pacing, swap, and Speed & Stage.",
@@ -569,6 +569,8 @@ TABLES = {
         "Random Delay, Game Speed, Frame Advance, and stage options.",
         "Random %, Random Delay, Game Speed, Frame Advance, and stage options.",
         "Infinite stops Grenades, Bombs, and Bob-ombs from exploding on a timer.",
+        # 78: Wavedash Short-Hop 1f Grace toggle
+        "Count 1f late short-hop wavedashes as perfect for sound and streak.",
     ],
     "kSavestatesDesc": [
         "Pick active quick savestate slot (1-8) for quick save and load.",

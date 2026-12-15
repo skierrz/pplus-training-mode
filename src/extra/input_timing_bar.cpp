@@ -237,6 +237,7 @@ namespace extra {
             net->prevButtons[p] = btns;
             net->hasPrevButtons[p] = 1u;
             in.guardEdge = guardEdge ? 1u : 0u;
+            in.wdNoShortHopGrace = main::wdShortHopGraceEnabled(main::settings()) ? 0u : 1u;
             in.mode = mode;
             int evCount = t->eventCount < kTbMaxEvents ? static_cast<int>(t->eventCount) : kTbMaxEvents;
             in.eventCount = static_cast<u8>(evCount);
@@ -245,6 +246,7 @@ namespace extra {
                 in.events[k].status = t->events[k].status;
                 in.events[k].prev = t->events[k].prev;
                 in.events[k].lCancel = t->events[k].lCancel;
+                in.events[k].flags = t->events[k].flags;
             }
 
             u32 prevEvCnt = net->slots[p].eventCount;
@@ -412,9 +414,13 @@ namespace extra {
             int d = st.holdDelta < 1 ? 1 : static_cast<int>(st.holdDelta);
             int hitCell = (6 + d) > 14 ? 14 : (6 + d);
             if (targetCount == 0) targets[targetCount++] = i2f(hitCell);
+            if (v.outcome == kTbOutcomeHit && hitFlashOn)
+            {
+                fx.flashCell = hitCell;
+                fx.flashAlpha = 0.35f;
+            }
             if (d == 1 && v.outcome == kTbOutcomeHit)
             {
-                if (hitFlashOn) { fx.flashCell = 7; fx.flashAlpha = 0.35f; }
                 strcpy(cap, "Wavedash  f1");
             }
             else

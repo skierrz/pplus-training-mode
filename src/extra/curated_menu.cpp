@@ -96,7 +96,8 @@ namespace extra {
             kSynthTcRole = 33,
             kSynthTcDefStyle = 34,
             kSynthTcDefReact = 35,
-            kSynthItemFuse = 36
+            kSynthItemFuse = 36,
+            kSynthWdShGrace = 37
         };
 
         struct RowRef {
@@ -532,9 +533,16 @@ namespace extra {
             {kSynthPage, kSynthItemDummy},      // Practice Dummy
             {kSynthPage, kSynthRestart},        // Restart Drill
             {ui::pages::P_STAGE_CAST, 0},       // Fighter Swap >
+            {kSynthPage, kSynthSubMenu},        // Speed & Stage >
+
+            // [227..231] Wavedash Main (5 rows)
+            {ui::pages::P_SCENARIOS, 53},       // Target Zone
+            {kSynthPage, kSynthWdShGrace},      // Short-Hop 1f Grace
+            {kSynthPage, kSynthRestart},        // Restart Drill
+            {ui::pages::P_STAGE_CAST, 0},       // Fighter Swap >
             {kSynthPage, kSynthSubMenu}         // Speed & Stage >
         };
-        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 227, tm_curated_row_pool_count);
+        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 232, tm_curated_row_pool_count);
 
         // Track-1 clean Visuals templates (6-8 default visible rows -> 0 default scroll;
         // Overlays & Cues and Debug & Collision scope cleanly to P1 in Solo modes).
@@ -609,8 +617,8 @@ namespace extra {
              kHideLoSolo,
              kCmSoloDefault | kCmShowSuggested | kCmBlockSavestates
                  | kCmKeepDpadUp | kCmKeepDpadDown | kCmHasSub,
-             20, 0,
-             kCurModeWavedash, kCurVisNoDi, 4, 6,
+             227, 0,
+             kCurModeWavedash, kCurVisNoDi, 5, 6,
              60, 11, 25, 7, 9, 15, 22, 24, 9, 0},
 
             // 4: L-Cancel
@@ -1249,8 +1257,9 @@ namespace extra {
             TM_L("0%") TM_L("15%") TM_L("30%") TM_L("50%") TM_L("Current %")
             TM_L("Off") TM_L("Varied")
             TM_L("Normal") TM_L("Infinite")
+            TM_L("On") TM_L("Off")
         TM_LABELS_END
-        TM_LABELS_ASSERT(kSynthChoiceBlob, 110, tm_synth_choice_blob_count);
+        TM_LABELS_ASSERT(kSynthChoiceBlob, 112, tm_synth_choice_blob_count);
 #endif
 #ifndef TM_MODULE_EXTRA
         static const char kSynthNames[] =
@@ -1258,7 +1267,8 @@ namespace extra {
             "CPU Move\0P1 Damage\0DI Goal\0Throw Mixup\0Load Preset CPU\0"
             "Focus\0Item\0Auto-Refill\0Practice Dummy\0Move CPU\0Move Player\0"
             "Random %\0Random Delay\0Role\0CPU Edgeguard\0P1 Double Jump\0"
-            "CPU Style\0CPU Reaction\0Situation\0CPU Attacks\0Item Fuse";
+            "CPU Style\0CPU Reaction\0Situation\0CPU Attacks\0Item Fuse\0"
+            "Short-Hop 1f Grace";
 #endif
 
         const char* synthName(u8 idx)
@@ -1415,6 +1425,22 @@ namespace extra {
                 o.data = "%df";
                 o.onChange = scenarioExtChanged;
                 o.enabled = techchaseDefenseEnabled;
+                break;
+            case kSynthWdShGrace:
+                o.kind = ui::kKindChoice;
+                o.flags = ui::kFlagBit;
+                o.offset = static_cast<u16>(TM_FIELD(osdPresets.flags));
+                o.min = main::kOsdFlagWdNoShGrace;
+                o.max = 1;
+                o.def = 0;
+                o.name = synthName(27);
+#if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
+                o.data = extraString(kExtraStrSynthChoices, 110);
+#elif defined(__MWERKS__)
+                o.data = nulStrAt(kSynthChoiceBlob, 110);
+#else
+                o.data = &kSynthChoiceBlob[110];
+#endif
                 break;
             default:
                 break;
@@ -1886,11 +1912,11 @@ namespace extra {
                     }
                     return curDesc(51);
                 }
-                static const u8 kSynthDesc[37] = {
+                static const u8 kSynthDesc[38] = {
                     5, 6, 0xFE, 26, 27, 28, 29, 0xFD, 32, 33, 34, 35, 36, 37, 38, 44, 45, 46, 47, 48, 49, 46,
-                    55, 56, 57, 58, 60, 61, 66, 67, 68, 69, 70, 71, 72, 73, 77
+                    55, 56, 57, 58, 60, 61, 66, 67, 68, 69, 70, 71, 72, 73, 77, 78
                 };
-                if (ref.row >= 37) return NULL;
+                if (ref.row >= 38) return NULL;
                 u8 idx = kSynthDesc[ref.row];
                 if (idx == 0xFE) idx = s_activeMode == kCurModeBtt ? 7 : (s_activeMode == kCurModeItemTraining ? 59 : 25);
                 else if (idx == 0xFD) idx = d.resetDescIdx;

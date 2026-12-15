@@ -15,6 +15,7 @@
 #include "main/game/fighters.h"
 #include "main/game/status_ids.h"
 #include "main/game/techniques.h"
+#include "main/settings.h"
 #include "main/ui/ledgedash_hud.h"
 #include "main/ui/state_colors.h"
 #include "shared/game/mem.h"
@@ -403,6 +404,7 @@ namespace extra {
             wi.actionable = t->cur.actionable;
             wi.onPlatform = onPlatform ? 1 : 0;
             wi.guardEdge = (digitalGuardEdge || ss.laBasic77 == 1) ? 1 : 0;
+            wi.noShortHopGrace = (main::settings().osdPresets.flags & main::kOsdFlagWdNoShGrace) != 0u ? 1 : 0;
             wi.buttons = body.buttons;
             wi.x = body.x;
             wi.y = body.y;
@@ -477,9 +479,9 @@ namespace extra {
             hi.dealtShield = ci.dealtShield;
             hi.autoLCancelActive = ci.autoLCancelActive;
             hi.eventCount = ci.eventCount;
-            for (u8 k = 0; k < ci.eventCount; k++)
+            if (ci.eventCount > 0u)
             {
-                hi.events[k] = ci.events[k];
+                memcpy(hi.events, ci.events, static_cast<size_t>(ci.eventCount) * sizeof(ci.events[0]));
             }
             lcHitlagAdapterStep(slot.lcHitlag, hi);
             if (slot.lcHitlag.seq != slot.lcTimelineSeq)
@@ -487,6 +489,7 @@ namespace extra {
                 lcBuildSpliceTimeline(slot.lcHitlag.last, slot.lcTimeline);
                 slot.lcTimelineSeq = slot.lcHitlag.seq;
             }
+            bool missed = false;
             if (!t->partner && t->playerNo >= 0 && t->playerNo < game::kMaxFighters)
             {
                 game::Technique tech;
@@ -497,17 +500,13 @@ namespace extra {
                     slot.osdLcMissed = missedNow;
                     game::emitTechnique(tech);
                 }
-                if (t->cur.status != game::kStatusLandingAttackAir)
+                if (t->cur.status == game::kStatusLandingAttackAir)
                 {
-                    slot.osdLcMissed = false;
+                    missed = slot.osdLcMissed;
                 }
-                game::setMissedLCancel(slotIdx, slot.osdLcMissed);
             }
-            else
-            {
-                slot.osdLcMissed = false;
-                game::setMissedLCancel(slotIdx, false);
-            }
+            slot.osdLcMissed = missed;
+            game::setMissedLCancel(slotIdx, missed);
         }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -525,21 +524,24 @@ namespace extra {
                 const game::Tracked* t = ss.rawTracked;
                 CoreDrillSlot& slot = net.slots[i];
 
-                if (t == NULL)
+                if (t == NULL || !ss.valid || !ss.hasBody)
                 {
-                    if (slot.active)
+                    if (t == NULL)
                     {
-                        resetSlotAll(slot);
+                        if (slot.active) resetSlotAll(slot);
                     }
-                    game::setMissedLCancel(i, false);
-                    syncDebugSlot(net, i, NULL, slot);
-                    continue;
-                }
-                if (!ss.valid)
-                {
-                    if (slot.active)
+                    else if (!ss.valid)
                     {
-                        resetSlotTransient(slot);
+                        if (slot.active) resetSlotTransient(slot);
+                    }
+                    else
+                    {
+                        if (!slot.active || ss.identityChanged)
+                        {
+                            resetSlotTransient(slot);
+                            slot.active = true;
+                        }
+                        slot.osdLcMissed = false;
                     }
                     game::setMissedLCancel(i, false);
                     syncDebugSlot(net, i, t, slot);
@@ -551,14 +553,6 @@ namespace extra {
                 {
                     resetSlotTransient(slot);
                     slot.active = true;
-                }
-
-                if (!ss.hasBody)
-                {
-                    slot.osdLcMissed = false;
-                    game::setMissedLCancel(i, false);
-                    syncDebugSlot(net, i, t, slot);
-                    continue;
                 }
 
                 const game::Body& body = ss.body;

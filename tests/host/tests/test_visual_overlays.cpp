@@ -1070,6 +1070,48 @@ TEST(input_timing_bar, wavedash_perfect_mid_late_and_whiff)
     tbStepSlot(st, w3);
     CHECK_EQ(static_cast<int>(kTbOutcomeMiss), static_cast<int>(st.lastOutcome));
     CHECK_EQ(kTbColRed, st.view.fillColor);
+
+    // 5. Short-Hop 1f Grace alignment: 2f short-hop grades Hit when Grace On, Late when Off;
+    //    full-hop 2f stays Late even when Grace On, and lastDelta stays honest (2 = +1f).
+    for (int mode = 0; mode < 3; mode++)
+    {
+        tbResetSlot(st);
+        const bool isShortHop = (mode != 2);
+        const u8 noGrace = (mode == 1) ? 1u : 0u;
+        TimingStepInput g1 = makeInput(300, game::kStatusJumpSquat, 0, kTbModeWavedash);
+        g1.wdNoShortHopGrace = noGrace;
+        addEv(g1, game::kStatusJumpSquat, 0);
+        tbStepSlot(st, g1);
+
+        TimingStepInput g2 = makeInput(304, game::kStatusJump, game::kStatusJumpSquat, kTbModeWavedash);
+        g2.wdNoShortHopGrace = noGrace;
+        addEv(g2, game::kStatusJump, game::kStatusJumpSquat);
+        if (isShortHop)
+        {
+            g2.events[0].flags = (1u << 6);
+        }
+        tbStepSlot(st, g2);
+
+        TimingStepInput g3 = makeInput(305, game::kStatusLandingFallSpecial, game::kStatusJump, kTbModeWavedash);
+        g3.wdNoShortHopGrace = noGrace;
+        addEv(g3, game::kStatusEscapeAir, game::kStatusJump);
+        addEv(g3, game::kStatusLandingFallSpecial, game::kStatusEscapeAir);
+        tbStepSlot(st, g3);
+
+        CHECK_EQ(2, static_cast<int>(st.lastDelta)); // Always truthful 2f (+1f Late) delta!
+        if (mode == 0)
+        {
+            CHECK_EQ(static_cast<int>(kTbOutcomeHit), static_cast<int>(st.lastOutcome));
+            CHECK_EQ(kTbColGreen, st.view.fillColor);
+            CHECK_EQ(1u, st.wavedashHits);
+        }
+        else
+        {
+            CHECK_EQ(static_cast<int>(kTbOutcomeLate), static_cast<int>(st.lastOutcome));
+            CHECK_EQ(kTbColCyan, st.view.fillColor);
+            CHECK_EQ(0u, st.wavedashHits);
+        }
+    }
 }
 
 TEST(input_timing_bar, retired_modes_and_mode_switch_hide_stale_holds)

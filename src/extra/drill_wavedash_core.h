@@ -88,6 +88,7 @@ namespace extra {
         u8 actionable;
         u8 onPlatform;      // true if landing surface is a pass-through platform (stageGeom or y > floorY + 1)
         u8 guardEdge;       // fresh digital shield press or analog L/R press this frame
+        u8 noShortHopGrace; // 0 = count 1f late short-hop wavedashes as perfect (default), 1 = strict f1 only
         u32 buttons;        // ipPadButton held bits
         float x;
         float y;
@@ -184,6 +185,27 @@ namespace extra {
         }
     }
 
+    // True when a completed wavedash/waveland counts as Perfect for sound, streak,
+    // and stats. With `shortHopGrace` enabled, a 1f-late grounded short-hop wavedash
+    // (jumpsquatToDodge == 2 && shortHop != 0) counts as Perfect while displayed
+    // timing text still reports the truthful frame ("1f Late").
+    static inline bool wdIsPerfectTiming(const WdResult& r, bool shortHopGrace = true)
+    {
+        if (r.outcome != kWdOutcomeSuccess)
+        {
+            return false;
+        }
+        if (r.kind == kWdKindWaveland)
+        {
+            return r.airdodgeAirFrames == 1;
+        }
+        if (r.kind == kWdKindWavedash)
+        {
+            return r.jumpsquatToDodge == 1 || (shortHopGrace && r.shortHop != 0 && r.jumpsquatToDodge == 2);
+        }
+        return false;
+    }
+
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
@@ -256,7 +278,8 @@ namespace extra {
         st.last.doneFrame = kWdCoreNoFrame;
     }
 
-    inline void wdCoreFinalize(WdCoreState& st, s32 frame, u8 kind, u8 outcome, float slideDx)
+    inline void wdCoreFinalize(WdCoreState& st, s32 frame, u8 kind, u8 outcome, float slideDx,
+                               bool shortHopGrace = true)
     {
         WdResult& r = st.last;
         memset(&r, 0, sizeof(r));
@@ -289,7 +312,10 @@ namespace extra {
         {
             u16* s = (kind == kWdKindWavedash) ? &st.stats.wdAttempts : &st.stats.wlAttempts;
             bool ok = (outcome == kWdOutcomeSuccess);
-            bool perfect = (kind == kWdKindWavedash) ? (r.jumpsquatToDodge == 1) : (r.airdodgeAirFrames == 1);
+            bool perfect = (kind == kWdKindWavedash)
+                               ? (r.jumpsquatToDodge == 1
+                                  || (shortHopGrace && r.shortHop != 0 && r.jumpsquatToDodge == 2))
+                               : (r.airdodgeAirFrames == 1);
             drillRecordAttempt(s[0], s[1], s[3], s[4], ok);
             if (ok && perfect)
             {
@@ -315,6 +341,7 @@ namespace extra {
             memset(landOut, 0, sizeof(*landOut));
         }
         const int n = in.eventCount < kWdCoreMaxEvents ? static_cast<int>(in.eventCount) : kWdCoreMaxEvents;
+        const bool shGrace = (in.noShortHopGrace == 0);
         bool finalized = false;
 
         // Hitstun or out-of-play aborts non-sliding watches cleanly; if sliding
@@ -323,7 +350,7 @@ namespace extra {
         {
             if (st.phase == kWdPhaseSliding)
             {
-                wdCoreFinalize(st, in.frame, st.pendingKind, st.pendingOutcome, in.x - st.xAtLand);
+                wdCoreFinalize(st, in.frame, st.pendingKind, st.pendingOutcome, in.x - st.xAtLand, shGrace);
                 return true;
             }
             if (st.phase == kWdPhaseAirdodge && in.status == game::kStatusDead)
@@ -357,7 +384,7 @@ namespace extra {
             }
             if (leftSlide)
             {
-                wdCoreFinalize(st, in.frame, st.pendingKind, st.pendingOutcome, in.x - st.xAtLand);
+                wdCoreFinalize(st, in.frame, st.pendingKind, st.pendingOutcome, in.x - st.xAtLand, shGrace);
                 finalized = true;
             }
         }
