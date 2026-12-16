@@ -814,7 +814,7 @@ AREA_DEFS = [
         "name": "stage_options",
         "gen": 1,
         "offset": 400,
-        "used": 8,
+        "used": 9,
         "size": 16,
         "fields": [
             ("hazards", 0, "B", 1),
@@ -825,6 +825,7 @@ AREA_DEFS = [
             ("ledgeGrabBox", 5, "B", 1),
             ("labItemChoice", 6, "B", 1),
             ("labItemFuse", 7, "B", 1),
+            ("kirbyCopyHat", 8, "B", 1),
         ],
     },
     {

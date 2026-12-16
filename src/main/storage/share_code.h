@@ -539,6 +539,7 @@ namespace storage {
         s.stageOptions.ledgeGrabBox = shareClampU8(s.stageOptions.ledgeGrabBox, 0u, 3u);
         s.stageOptions.labItemChoice = shareClampU8(s.stageOptions.labItemChoice, 0u, 8u);
         s.stageOptions.labItemFuse = shareClampU8(s.stageOptions.labItemFuse, 0u, 1u);
+        s.stageOptions.kirbyCopyHat = shareClampU8(s.stageOptions.kirbyCopyHat, 0u, main::kKirbyCopyCount - 1u);
 
         s.cpu.percent = shareClampU16(s.cpu.percent, 999u);
         s.cpu.lockPercent = shareClampU8(s.cpu.lockPercent, 0u, 1u);
