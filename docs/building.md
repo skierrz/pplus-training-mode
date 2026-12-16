@@ -82,9 +82,9 @@ All intermediates (`.o`, `.dep`, `.elf`, `.map`, per-module `.rel`) live under `
 | `MENU_BUDGET` | `147,456 B` (`144 KiB`) | `OverlayMenu` permanent block for `menu` module on Training CSS and Vault `scReplay` |
 | `EXTRA_BUDGET` | `344,064 B` (`336 KiB`) | Core `extra` module in MEM2 `PokemonResource` (`1,024 KiB`), `Fighter4Resource2` (`583.5 KiB`) in <= 3 distinct-set replays, or `AssistFigureResource` (`409.6 KiB`) fallback |
 | `EXTRA_REPLAY_BUDGET` | `81,920 B` (`80 KiB`) | Replay-only `extra_replay` (`RPLY`) module in empty MEM2 `ItemExtraResource` (`204.8 KiB`, fallback to `extra`'s heap) during `sqReplay` and external offline replay sessions |
-| `EXTRA_LAB_BUDGET` | `368,640 B` (`360 KiB`) | Training Slot-2 `extra_lab` (`XLAB`) module for General Training Lab, Adaptive CPU, Study Tools, and Lab Aids |
+| `EXTRA_LAB_BUDGET` | `372,736 B` (`364 KiB`) | Training Slot-2 `extra_lab` (`XLAB`) module for General Training Lab, Adaptive CPU, Study Tools, and Lab Aids |
 | `EXTRA_SCEN_BUDGET` | `372,736 B` (`364 KiB`) | Training Slot-2 `extra_scen` (`XSCN`) module for Curated Scenarios (1..10), incl. Olimar Lab Kit for Combo Lab |
-| `EXTRA_DRILLS_BUDGET` | `286,720 B` (`280 KiB`) | Training Slot-2 `extra_drills` (`XDRL`) module for Skill Drills, Break the Targets!, and Item Training |
+| `EXTRA_DRILLS_BUDGET` | `327,680 B` (`320 KiB`) | Training Slot-2 `extra_drills` (`XDRL`) module for Skill Drills, Break the Targets!, and Item Training |
 | `EXTRA_CHAR_BUDGET` | `360,448 B` (`352 KiB`) | Training Slot-2 `extra_char` (`XCHR`) module for Character Training (exposed in Boot Mode Select when built with `NIGHTLY=1`, hidden on default `NIGHTLY=0` stable builds) |
 | `TEMP_BUDGET` | `65,536 B` (`64 KiB`) | Peak split-stream temporary relocation tail buffer during `OSLinkFixed` inside `MenuInstance` (typically `~35 KiB` with split-stream loading) |
 
