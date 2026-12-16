@@ -947,7 +947,6 @@ namespace extra {
         }
         if (s_state.activePreset == kScenarioGrabDefense)
         {
-            in.hmnDamage = hmnFs.damage;
             in.hmnClatter = haveHmnBody ? hmnBody.clatter : 0.0f;
             if (game::isRam(hm->m_controllerModule))
             {
@@ -1415,6 +1414,7 @@ namespace extra {
 
         memset(&in, 0, sizeof(in));
         in.hmnStatus = hmnFs.status;
+        in.hmnDamage = hmnFs.damage;
         in.hmnHitlag = readFighterHitlag(hm);
         in.hmnDamageHitlag = in.hmnHitlag > 0 && game::isRam(hm->m_stopModule) && hm->m_stopModule->isDamage();
         in.hmnHitstun = hmnFs.hitstun;

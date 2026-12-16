@@ -405,7 +405,7 @@ WORDS = {
     ("scenario_presets_core.inl", "nulIdxStr(kEgDjs, cfg.edgeguardDj)"): ["DJ", "NoDJ", "Rnd"],
     ("scenario_presets_core.inl", "scenarioShortFighterName(st.liveCpuFtKind)"): ["Knuckles", "Squirtle", "Wario-M"],
     ("scenario_presets_core.inl", "plateStr(tokIdx)"): ["F-Sm", "D-Sm", "D-Tilt", "F-Tilt", "D-Air", "B-Air", "Rand"],
-    ("scenario_presets.cpp", "pd->label"): ["Fox U-Throw U-Air", "Lucas D-Air -> U-Sm", "Fox Drill -> Shine"],
+    ("scenario_presets.cpp", "pd->label"): ["Fox U-Throw -> U-Air", "Lucas D-Air -> U-Sm", "Fox Drill -> Shine"],
     ("drill_hud.cpp", "fcName"): ["Float Cancel", "Hover Cancel", "Dead Man's Float"],
     ("scenario_presets.cpp", "spStr(9 + nextSlot)"): ["Left", "Right", "Top"],
     ("char_drill_spacie_shorten_core.h", "spacieTierName(st.activeTargetTier)"): ["Short", "Mid", "Long", "Full"],
