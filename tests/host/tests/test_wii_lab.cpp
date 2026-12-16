@@ -1265,6 +1265,19 @@ TEST(wii_lab, stick_and_cstick_release_waits_survive_apply_hiding)
     CHECK((pads[0].m_buttonsCurrentFrame.bits & game::kPadL) != 0u);
     CHECK_EQ(80, static_cast<int>(pads[0].m_stickX));
 
+    // 4. clearResetStickGuard(0) releases main stick and C-stick guards immediately
+    //    even while sticks stay deflected (so Throw DI / SDI is never swallowed).
+    setPad(pads[0], 0, -90, 0);
+    pads[0].m_subStickX = 90;
+    stepBoth(pads);
+    lab_uut::latchResetActionGuard(0, true);
+    lab_uut::clearResetStickGuard(0);
+    setPad(pads[0], 0, -90, 0);
+    pads[0].m_subStickX = 90;
+    lab_uut::onPads(iface::kPadsSystem, pads);
+    CHECK_EQ(-90, static_cast<int>(pads[0].m_stickX));
+    CHECK_EQ(90, static_cast<int>(pads[0].m_subStickX));
+
     teardownLab();
 }
 

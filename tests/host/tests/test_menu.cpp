@@ -2309,10 +2309,9 @@ TEST(lab_menu, minimal_alt_press_footer_and_curated_damage_reset_a)
     ui::menuReset(curMenu, st);
     st.openStart = true;
     st.railFocus = false;
-    st.depth = 1;
+    st.depth = 0;
     st.stack[0] = extra::kCurPageMain;
-    st.stack[1] = extra::kCurPageSub;
-    st.cursor[extra::kCurPageSub] = 1; // SDI Speed & Stage: P1 Damage
+    st.cursor[extra::kCurPageMain] = 2; // SDI Tab 0: P1 Damage
     main::settings().general.playerPercent = 65;
     host::canvas::clear();
     ui::menuDraw(curMenu, st);
@@ -3778,8 +3777,10 @@ TEST(lab_menu, curated_menu_sdi_and_ledgetech_4_tabs_and_canonical_cpu_swap)
     REQUIRE(sc != NULL);
     CHECK(strcmp(sdiMain.title, "SDI Training") == 0);
     CHECK_EQ(9, static_cast<int>(sdiMain.count));
-    CHECK(strcmp(sdiMain.options[0].name, "Routine") == 0);
-    CHECK(strcmp(sdiMain.options[1].name, "Matchup Preset") == 0);
+    CHECK(strcmp(sdiMain.options[0].name, "CPU Attack") == 0);
+    CHECK(strcmp(sdiMain.options[1].name, "Matchup Presets") == 0);
+    CHECK(strcmp(sdiMain.options[2].name, "P1 Damage") == 0);
+    CHECK(strcmp(sdiMain.options[3].name, "Difficulty") == 0);
     CHECK_EQ(ui::kKindMenu, sdiMain.options[1].kind);
     CHECK_EQ(extra::kCurPageAux, sdiMain.options[1].max);
     CHECK_EQ(extra::kSdiMatchupPresetCount, static_cast<int>(sdiAux.count));
@@ -3788,21 +3789,23 @@ TEST(lab_menu, curated_menu_sdi_and_ledgetech_4_tabs_and_canonical_cpu_swap)
         CHECK(strcmp(sdiMain.options[r].name, "Load Preset CPU") != 0);
     }
 
-    // Dynamic Routine sync filters strictly to the currently loaded CPU fighter with zero foreign names.
+    // Dynamic CPU Attack sync filters strictly to the currently loaded CPU fighter and marks active preset.
     extra::curatedMenuSyncSdiForFighter(0x06); // Fox
     CHECK_EQ(2, sdiMain.options[0].max);
     {
         const char* const* lbls = static_cast<const char* const*>(sdiMain.options[0].data);
         REQUIRE(lbls != NULL);
-        CHECK(strcmp(lbls[0], "U-Throw U-Air") == 0);
+        CHECK(strcmp(lbls[0], "U-Throw -> U-Air") == 0);
         CHECK(strcmp(lbls[1], "Drill -> Shine") == 0);
+        CHECK(sdiAux.options[0].data != NULL && strcmp(static_cast<const char*>(sdiAux.options[0].data), "Active") == 0);
+        CHECK(sdiAux.options[1].data == NULL);
     }
     extra::curatedMenuSyncSdiForFighter(0x1A); // Lucas
     CHECK_EQ(2, sdiMain.options[0].max);
     {
         const char* const* lbls = static_cast<const char* const*>(sdiMain.options[0].data);
         REQUIRE(lbls != NULL);
-        CHECK(strcmp(lbls[0], "Offense U-Smash") == 0);
+        CHECK(strcmp(lbls[0], "Offense Up U-Sm") == 0);
         CHECK(strcmp(lbls[1], "D-Air -> U-Smash") == 0);
     }
     extra::curatedMenuSyncSdiForFighter(0x11); // Marth (universal fallback, never shows Fox/Lucas)
@@ -3811,6 +3814,7 @@ TEST(lab_menu, curated_menu_sdi_and_ledgetech_4_tabs_and_canonical_cpu_swap)
         const char* const* lbls = static_cast<const char* const*>(sdiMain.options[0].data);
         REQUIRE(lbls != NULL);
         CHECK(strcmp(lbls[0], "N-Air") == 0);
+        CHECK(sdiAux.options[0].data == NULL);
     }
 
     // Every SDI Tab 0, Stage & Rules, and Matchup Preset row has a non-empty description.

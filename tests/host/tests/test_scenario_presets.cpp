@@ -646,8 +646,8 @@ TEST(scenario_presets, multi_hit_sdi_tracks_cumulative_displacement_and_escape_a
 
     CHECK_EQ(2u, st.sdiHitCount);
     CHECK_EQ(5u, st.sdiHitlagFrames);
-    CHECK(fabsf(st.sdiDispX - 7.0f) < 0.01f);
-    CHECK(fabsf(st.sdiDispY - 3.5f) < 0.01f);
+    CHECK(fabsf(st.sdiLiveDispX - 7.0f) < 0.01f);
+    CHECK(fabsf(st.sdiLiveDispY - 3.5f) < 0.01f);
     CHECK_EQ(2u, static_cast<unsigned>(st.sdiTotalInputs));
 
     // Hitlag ends, HMN has displaced far enough to escape (> 16 units from CPU)
@@ -657,16 +657,22 @@ TEST(scenario_presets, multi_hit_sdi_tracks_cumulative_displacement_and_escape_a
     stepScenario(st, cfg, in, cpuOpts, comboCfg, act);
     CHECK(st.sdiEscaped);
     CHECK_EQ(1u, st.completionCount);
+    CHECK_EQ(2u, st.sdiDispHitCount);
+    CHECK(fabsf(st.sdiDispX - 7.0f) < 0.01f);
+    CHECK(fabsf(st.sdiDispY - 3.5f) < 0.01f);
 
-    // Grace expires -> auto-resets, keeping SDI telemetry latched for inspection!
+    // Grace expires -> auto-resets: live rep trackers wipe cleanly (zero Rep 2 stale-grade loop)
+    // while frozen Panel B snapshot persists across the warp for relaxed post-rep inspection!
     for (int f = 0; f < 35 && !act.warpHmn; f++)
     {
         stepScenario(st, cfg, in, cpuOpts, comboCfg, act);
     }
     CHECK(act.warpHmn);
     CHECK_EQ(2u, st.resetCount);
-    CHECK_EQ(2u, st.sdiHitCount);
-    CHECK(st.sdiEscaped);
+    CHECK_EQ(0u, st.sdiHitCount);
+    CHECK(!st.sdiEscaped);
+    CHECK_EQ(2u, st.sdiDispHitCount);
+    CHECK(st.sdiDispEscaped);
 
     // Verify CPU pressure scripts: Off produces active == false; SideB fires Special + toward.
     ScenarioCpuState cs;
@@ -1361,7 +1367,7 @@ TEST(scenario_presets, edgeguard_side_control_ledgetech_options_shield_drop_and_
     CHECK_EQ(static_cast<u8>(kMultiHitDownAir), bestMultiHitMoveForFighter(0x06)); // Fox -> Dair
     CHECK_EQ(static_cast<u8>(kMultiHitNair), bestMultiHitMoveForFighter(0x1A));  // Lucas -> Nair
     CHECK_EQ(static_cast<u8>(kMultiHitFair), bestMultiHitMoveForFighter(0x07));  // Pikachu -> Fair
-    CHECK_EQ(static_cast<u8>(kMultiHitUpB), bestMultiHitMoveForFighter(0x03));  // Samus -> Up B (Screw Attack)
+    CHECK_EQ(static_cast<u8>(kMultiHitFair), bestMultiHitMoveForFighter(0x03));  // Samus -> Fair (4 waves, 4-7f HL)
     CHECK_EQ(static_cast<u8>(kMultiHitDownAir), bestMultiHitMoveForFighter(0x0C)); // Peach -> Dair
     CHECK_EQ(static_cast<u8>(kMultiHitNair), bestMultiHitMoveForFighter(0x26));  // Mewtwo -> Nair
     CHECK_EQ(static_cast<u8>(kMultiHitDownB), bestMultiHitMoveForFighter(0x08)); // Luigi -> Down B
@@ -2130,25 +2136,32 @@ TEST(scenario_presets, panel_b_stat_plates_cover_all_seven_remaining_scenarios)
     CHECK(strcmp(plate.rows[0].value, "Ready") == 0);
     CHECK(strcmp(plate.rows[1].label, "SDI") == 0 && strcmp(plate.rows[1].value, "--") == 0);
 
-    st.sdiHitCount = 1;
-    st.sdiHitlagFrames = 3;
+    st.sdiDispOutcome = kSdiOutHit2;
+    st.sdiDispHitRecCount = 1u;
+    st.sdiDispHits[0].inputs = 0u;
+    st.sdiDispHits[0].possible = 3u;
     CHECK(formatScenarioStatPlate(st, makeCfg(kScenarioMultiHitSdi), plate));
     checkPlateAsciiAndBounds(plate);
-    CHECK(strcmp(plate.rows[0].value, "1 Hit") == 0);
-    CHECK_EQ(kScenarioPlateGold, plate.rows[0].valueColor);
+    CHECK(strcmp(plate.rows[0].value, "Hit 2") == 0);
+    CHECK_EQ(kScenarioPlateRed, plate.rows[0].valueColor);
+    CHECK(strcmp(plate.rows[1].value, "Hit 1: 0/3") == 0);
 
-    st.sdiHitCount = 3;
-    st.sdiHitlagFrames = 9;
+    st.sdiDispOutcome = kSdiOutEscaped;
+    st.sdiDispTotalInputs = 2u;
+    st.sdiDispTotalPossible = 4u;
     st.sdiDispX = 7.0f;
     st.sdiDispY = 3.5f;
     CHECK(formatScenarioStatPlate(st, makeCfg(kScenarioMultiHitSdi), plate));
     checkPlateAsciiAndBounds(plate);
-    CHECK(strcmp(plate.rows[0].value, "3 Hits") == 0);
-    CHECK_EQ(kScenarioPlateGold, plate.rows[0].valueColor);
-    CHECK(strcmp(plate.rows[1].value, "7.8 u") == 0);
+    CHECK(strcmp(plate.rows[0].value, "Escaped") == 0);
+    CHECK_EQ(kScenarioPlateGreen, plate.rows[0].valueColor);
+    CHECK(strcmp(plate.rows[1].value, "2/4  7.8u") == 0);
     CHECK_EQ(kScenarioPlateWhite, plate.rows[1].valueColor);
 
-    st.sdiEscaped = true;
+    st.sdiDispOutcome = kSdiOutNone;
+    st.sdiDispTotalPossible = 0u;
+    st.sdiDispHitCount = 3u;
+    st.sdiDispEscaped = true;
     st.completionCount = 1;
     st.scenarioStreak = 1;
     st.scenarioBest = 2;
@@ -2158,7 +2171,7 @@ TEST(scenario_presets, panel_b_stat_plates_cover_all_seven_remaining_scenarios)
     checkPlateAsciiAndBounds(plate);
     CHECK(strcmp(plate.rows[0].value, "Escaped") == 0);
     CHECK_EQ(kScenarioPlateGreen, plate.rows[0].valueColor);
-    CHECK(strcmp(plate.rows[1].value, "99.9 u") == 0);
+    CHECK(strcmp(plate.rows[1].value, "99.9u") == 0);
     CHECK(strcmp(plate.rows[2].label, "Streak") == 0 && strcmp(plate.rows[2].value, "1 (Best 2)") == 0);
 }
 
@@ -2881,10 +2894,15 @@ TEST(scenario_presets, m3_sdi_hitlag_strict_counter_all_presets_and_repeat_tips)
     in.hmnX = 10.0f;
     stepScenario(st, cfg, in, cpuOpts, comboCfg, act); // landing frame (excluded)
 
-    // Interior frame with pure moving-floor motion (dx - floorDx == 0) -> 0 SDI inputs!
+    // Interior frame with pure moving-floor motion (dx - floorDx == 0, touchDown == 1) -> 0 SDI inputs!
     in.hmnHitlag = 4;
     in.hmnX = 12.0f;
     in.sdiFloorDx = 2.0f;
+    in.sdiTouchDown = 1u;
+    in.sdiSampleValid = 1u;
+    in.sdiFlickX = 254u;
+    in.sdiFlickY = 254u;
+    in.sdiFlickNoResetX = 0u;
     stepScenario(st, cfg, in, cpuOpts, comboCfg, act);
     CHECK_EQ(0u, static_cast<unsigned>(st.sdiTotalInputs));
 
@@ -2892,6 +2910,7 @@ TEST(scenario_presets, m3_sdi_hitlag_strict_counter_all_presets_and_repeat_tips)
     in.hmnHitlag = 3;
     in.hmnX = 15.0f;
     in.sdiFloorDx = 0.0f;
+    in.sdiTouchDown = 0u;
     in.sdiSampleValid = 1u;
     in.sdiFlickX = 0u;
     in.sdiFlickY = 0u;
@@ -2911,34 +2930,41 @@ TEST(scenario_presets, m3_sdi_hitlag_strict_counter_all_presets_and_repeat_tips)
     CHECK_EQ(1u, static_cast<unsigned>(st.consecutiveSameFail));
     CHECK_EQ(0u, static_cast<unsigned>(st.activeTipReason)); // 1st fail does not trigger tip yet
 
-    // Repeat identical fail on rep 2 -> triggers repeat-mistake coaching tip!
-    st.pendingReset = true;
-    stepScenario(st, cfg, in, cpuOpts, comboCfg, act);
-    in.hmnStatus = 0x43;
-    in.hmnDamageHitlag = true;
-    in.hmnHitlag = 4;
-    in.hmnHitstun = 10;
-    in.hmnActionable = false;
-    stepScenario(st, cfg, in, cpuOpts, comboCfg, act);
-    in.hmnHitlag = 0;
-    in.hmnDamageHitlag = false;
-    in.hmnHitstun = 0;
-    in.hmnActionable = true;
-    stepScenario(st, cfg, in, cpuOpts, comboCfg, act);
-    CHECK_EQ(2u, static_cast<unsigned>(st.consecutiveSameFail));
+    // Repeat identical fail on reps 2 & 3 -> SDI coaching tip triggers on 3rd identical miss!
+    for (int rep = 2; rep <= 3; rep++)
+    {
+        st.pendingReset = true;
+        stepScenario(st, cfg, in, cpuOpts, comboCfg, act);
+        in.hmnStatus = 0x43;
+        in.hmnDamageHitlag = true;
+        in.hmnHitlag = 4;
+        in.hmnHitstun = 10;
+        in.hmnActionable = false;
+        stepScenario(st, cfg, in, cpuOpts, comboCfg, act);
+        in.hmnHitlag = 0;
+        in.hmnDamageHitlag = false;
+        in.hmnHitstun = 0;
+        in.hmnActionable = true;
+        stepScenario(st, cfg, in, cpuOpts, comboCfg, act);
+        CHECK_EQ(static_cast<unsigned>(rep), static_cast<unsigned>(st.consecutiveSameFail));
+        if (rep == 2)
+        {
+            CHECK_EQ(0u, static_cast<unsigned>(st.activeTipReason));
+        }
+    }
     CHECK_EQ(static_cast<int>(kFailSdiNoSdi), static_cast<int>(st.activeTipReason));
     CHECK(st.tipTimer == 180u);
     CHECK(scenarioRepeatTipText(st.activeTipReason) != NULL);
 
-    // 2. Fox U-Throw -> U-Air routine: Hit 1 with genuine SDI flick escapes (PASS),
+    // 2. Fox U-Throw -> U-Air routine: Hit 1 with genuine dual-flick SDI escapes (PASS),
     //    Hit 2 grades kSdiOutHit2 (FAIL), and whiffed U-Air grades kSdiOutWhiffed (no-contest).
     scenarioStateInit(st);
     cfg = makeCfg(kScenarioMultiHitSdi);
-    cfg.sdiRoutine = 0u; // Fox slot 0 = U-Throw U-Air
+    cfg.sdiRoutine = 0u; // Fox slot 0 = U-Throw -> U-Air
     in = makeIdleInput(fd);
     in.cpuFtKind = 0x06; // Fox
     stepScenario(st, cfg, in, cpuOpts, comboCfg, act);
-    // U-Air Hit 1 lands (4f hitlag) + 1 SDI flick on interior frame -> escapes!
+    // U-Air Hit 1 lands (4f hitlag) + 1 genuine dual-reset SDI flick on interior frame -> escapes!
     in.cpuStatus = game::kStatusAttackAir;
     in.hmnStatus = 0x43;
     in.hmnDamageHitlag = true;
@@ -2946,11 +2972,16 @@ TEST(scenario_presets, m3_sdi_hitlag_strict_counter_all_presets_and_repeat_tips)
     in.hmnHitstun = 12;
     in.hmnActionable = false;
     in.hmnX = 0.0f;
+    in.sdiSampleValid = 1u;
+    in.sdiFlickX = 0u;
+    in.sdiFlickY = 0u;
     stepScenario(st, cfg, in, cpuOpts, comboCfg, act);
     in.hmnHitlag = 3;
     in.hmnX = 3.5f;
     in.sdiSampleValid = 1u;
     in.sdiFlickX = 254u;
+    in.sdiFlickY = 254u;
+    in.sdiFlickNoResetX = 0u;
     stepScenario(st, cfg, in, cpuOpts, comboCfg, act);
     in.hmnHitlag = 0;
     in.hmnDamageHitlag = false;
@@ -5375,7 +5406,7 @@ TEST(scenario_presets, regression_combo_lab_grab_defense_and_techchase_fixes)
         CHECK_EQ(1u, static_cast<u32>(s.general.lockPlayerPercent));
         CHECK_EQ(75u, static_cast<u32>(s.general.playerPercent));
 
-        ltCfg.leniency = 0u; // Strict
+        ltCfg.leniency = 2u; // Strict
         applyScenarioConfig(ltSt, ltCfg, s);
         CHECK_EQ(90u, static_cast<u32>(s.general.playerPercent));
 
@@ -5390,11 +5421,12 @@ TEST(scenario_presets, regression_combo_lab_grab_defense_and_techchase_fixes)
         sdiCfg.sdiPreset = kSdiPresetFoxUthrow;
         sdiCfg.leniency = 1u; // Normal
         applyScenarioConfig(sdiSt, sdiCfg, s);
+        CHECK_EQ(0u, static_cast<u32>(s.general.lockPlayerPercent));
         CHECK_EQ(45u, static_cast<u32>(s.general.playerPercent));
-        sdiCfg.leniency = 0u; // Strict
+        sdiCfg.leniency = 2u; // Strict
         applyScenarioConfig(sdiSt, sdiCfg, s);
         CHECK_EQ(35u, static_cast<u32>(s.general.playerPercent));
-        sdiCfg.leniency = 2u; // Forgiving
+        sdiCfg.leniency = 0u; // Forgiving
         applyScenarioConfig(sdiSt, sdiCfg, s);
         CHECK_EQ(55u, static_cast<u32>(s.general.playerPercent));
     }
@@ -5578,4 +5610,414 @@ TEST(scenario_presets, ledgetech_loaded_cpu_attacks_panel_b_and_calibration_acro
     stepScenario(st, marthFsm, in, s, act);
     CHECK(formatScenarioStatPlate(st, marthFsm, plate));
     CHECK(strcmp(plate.rows[1].value, "Puff B-Air") == 0);
+}
+
+TEST(scenario_presets, sdi_hardening_ballistic_solver_liveness_overflow_and_honest_grading)
+{
+    StageGeometry fd = makeFdGeometry();
+    StageGeometry bf = makeBattlefieldGeometry();
+    main::Settings s;
+    memset(&s, 0, sizeof(s));
+    ScenarioState st;
+    ScenarioStepInput in;
+    ScenarioStepAction act;
+    ScenarioHudPlate plate;
+
+    // 1. Rep 2+ stale-telemetry guard: finishing Rep 1 and warping MUST NEVER fake-grade
+    //    on Frame 1 of Rep 2 across Fox U-Throw, Lucas U-Smash, Sonic U-Smash, and Fox Drill->Shine!
+    static const struct { int ft; u8 slot; } kRts[4] = {
+        {0x06, 0u}, {0x1A, 0u}, {0x2F, 0u}, {0x06, 1u}
+    };
+    for (int r = 0; r < 4; r++)
+    {
+        scenarioStateInit(st);
+        ScenarioConfig cfg = makeCfg(kScenarioMultiHitSdi);
+        cfg.sdiRoutine = kRts[r].slot;
+        in = makeIdleInput(fd);
+        in.cpuFtKind = kRts[r].ft;
+        stepScenario(st, cfg, in, s, act); // initial warp
+        // Simulate a complete hit + fail on Rep 1.
+        in.cpuStatus = (kRts[r].ft == 0x06) ? game::kStatusAttackAir : game::kStatusAttackHi4;
+        in.hmnStatus = 0x43;
+        in.hmnDamageHitlag = true;
+        in.hmnHitlag = 5;
+        in.hmnHitstun = 14;
+        in.hmnActionable = false;
+        stepScenario(st, cfg, in, s, act);
+        in.hmnHitlag = 0;
+        in.hmnDamageHitlag = false;
+        in.hmnHitstun = 0;
+        in.hmnActionable = true;
+        in.cpuStatus = game::kStatusWait;
+        for (int f = 0; f < 30 && st.sdiPhase != kSdiGraded; f++)
+        {
+            stepScenario(st, cfg, in, s, act);
+        }
+        CHECK_EQ(static_cast<int>(kSdiGraded), static_cast<int>(st.sdiPhase));
+        // Advance through grace until Rep 2 warp fires.
+        for (int f = 0; f < 35 && !act.warpHmn; f++)
+        {
+            stepScenario(st, cfg, in, s, act);
+        }
+        CHECK(act.warpHmn);
+        CHECK_EQ(2u, st.resetCount);
+        // Step 15 neutral frames on Rep 2: MUST stay in kSdiWaitHit (zero Frame-1 fake grade!).
+        in = makeIdleInput(fd);
+        in.cpuFtKind = kRts[r].ft;
+        for (int f = 0; f < 15; f++)
+        {
+            stepScenario(st, cfg, in, s, act);
+            CHECK_EQ(static_cast<int>(kSdiWaitHit), static_cast<int>(st.sdiPhase));
+        }
+        // Frozen Panel B snapshot from Rep 1 still visible calmly across Rep 2 neutral!
+        CHECK(formatScenarioStatPlate(st, cfg, plate));
+        CHECK(strcmp(plate.rows[0].value, "Ready") != 0);
+    }
+
+    // 2. Fox U-Throw laser hits are completely ignored; LandingAttackAir after AttackAir counts;
+    //    Low SDI (0 < inputs < minIn) formats honestly without lying "No SDI (0/N)".
+    scenarioStateInit(st);
+    ScenarioConfig foxCfg = makeCfg(kScenarioMultiHitSdi);
+    foxCfg.sdiRoutine = 0u;
+    foxCfg.leniency = 2u; // Strict: minIn = 2 on Fox U-Throw -> U-Air
+    in = makeIdleInput(fd);
+    in.cpuFtKind = 0x06;
+    stepScenario(st, foxCfg, in, s, act);
+    // U-Throw laser hit (cpuStatus == kStatusThrow) must NOT enter tracking or clear sdiNoContest.
+    in.cpuStatus = game::kStatusThrow;
+    in.hmnStatus = game::kStatusCaptureThrown;
+    in.hmnDamageHitlag = true;
+    in.hmnHitlag = 2;
+    stepScenario(st, foxCfg, in, s, act);
+    CHECK_EQ(static_cast<int>(kSdiWaitHit), static_cast<int>(st.sdiPhase));
+    CHECK_EQ(0u, st.sdiHitCount);
+    // Now U-Air Hit 1 lands on LandingAttackAir transition with prevCpuStatus == AttackAir + 1 SDI shift!
+    in.cpuStatus = game::kStatusAttackAir;
+    in.hmnDamageHitlag = false;
+    in.hmnHitlag = 0;
+    stepScenario(st, foxCfg, in, s, act);
+    in.cpuStatus = game::kStatusLandingAttackAir;
+    in.hmnStatus = 0x43;
+    in.hmnDamageHitlag = true;
+    in.hmnHitlag = 4;
+    in.hmnHitstun = 12;
+    in.hmnX = 0.0f;
+    in.sdiSampleValid = 1u;
+    in.sdiFlickX = 0u;
+    in.sdiFlickY = 0u;
+    stepScenario(st, foxCfg, in, s, act);
+    CHECK_EQ(1u, static_cast<unsigned>(st.sdiUairHits));
+    in.hmnHitlag = 3;
+    in.hmnX = 3.5f;
+    in.sdiFlickX = 254u;
+    in.sdiFlickY = 254u;
+    in.sdiFlickNoResetX = 0u;
+    stepScenario(st, foxCfg, in, s, act);
+    in.hmnHitlag = 0;
+    in.hmnDamageHitlag = false;
+    in.cpuStatus = game::kStatusWait;
+    stepScenario(st, foxCfg, in, s, act);
+    CHECK_EQ(static_cast<int>(kSdiOutLowSdi), static_cast<int>(st.sdiDispOutcome));
+    CHECK(formatScenarioStatPlate(st, foxCfg, plate));
+    CHECK(strcmp(plate.rows[0].value, "Low SDI") == 0);
+    CHECK(strcmp(plate.rows[1].value, "1/3 (Need 2)") == 0);
+
+    // 3. Multi-hit equal-hitlag + 6-hit non-overflow invariant: sdiTotalInputs <= sdiTotalPossible always!
+    scenarioStateInit(st);
+    ScenarioConfig drillCfg = makeCfg(kScenarioMultiHitSdi);
+    drillCfg.sdiRoutine = 1u; // Fox Drill -> Shine
+    in = makeIdleInput(fd);
+    in.cpuFtKind = 0x06;
+    stepScenario(st, drillCfg, in, s, act);
+    in.cpuStatus = game::kStatusAttackAir;
+    in.hmnStatus = 0x43;
+    in.hmnDamageHitlag = true;
+    in.hmnHitstun = 12;
+    in.hmnX = 0.0f;
+    in.hmnDamage = 35.0f;
+    for (int hit = 0; hit < 6; hit++)
+    {
+        in.hmnDamage += 2.0f;
+        in.hmnHitlag = 3; // Equal 3f hitlag every hit!
+        in.hmnHitThisFrame = true;
+        in.sdiSampleValid = 1u;
+        in.sdiFlickX = 0u;
+        in.sdiFlickY = 0u;
+        stepScenario(st, drillCfg, in, s, act);
+        in.hmnHitThisFrame = false;
+        in.hmnHitlag = 2;
+        in.hmnX += 3.0f;
+        in.sdiFlickX = 254u;
+        in.sdiFlickY = 254u;
+        in.sdiFlickNoResetX = 0u;
+        stepScenario(st, drillCfg, in, s, act);
+    }
+    CHECK_EQ(6u, st.sdiHitCount);
+    CHECK(st.sdiTotalInputs <= st.sdiTotalPossible);
+    for (u8 i = 0; i < st.sdiHitRecCount; i++)
+    {
+        CHECK(st.sdiHits[i].inputs <= st.sdiHits[i].possible);
+    }
+
+    // 4. Sonic U-Smash Hit-1 escape passes with 1 SDI even on Strict; eating Hit 2 grades Hit 2!
+    scenarioStateInit(st);
+    ScenarioConfig sonicCfg = makeCfg(kScenarioMultiHitSdi);
+    sonicCfg.sdiRoutine = 0u;
+    sonicCfg.leniency = 2u; // Strict
+    in = makeIdleInput(fd);
+    in.cpuFtKind = 0x2F; // Sonic
+    stepScenario(st, sonicCfg, in, s, act);
+    in.cpuStatus = game::kStatusAttackHi4;
+    in.hmnStatus = 0x43;
+    in.hmnDamageHitlag = true;
+    in.hmnHitlag = 2; // 1 possible SDI frame on Hit 1
+    in.hmnHitstun = 6;
+    in.hmnX = 0.0f;
+    stepScenario(st, sonicCfg, in, s, act);
+    in.hmnHitlag = 1;
+    in.hmnX = 3.0f;
+    stepScenario(st, sonicCfg, in, s, act);
+    in.hmnHitlag = 0;
+    in.hmnDamageHitlag = false;
+    in.cpuStatus = game::kStatusWait;
+    in.hmnHitstun = 0;
+    stepScenario(st, sonicCfg, in, s, act);
+    CHECK_EQ(static_cast<int>(kSdiOutEscaped), static_cast<int>(st.sdiDispOutcome));
+    CHECK(st.sdiDispEscaped);
+
+    // 5. Knockdown (DownWait) ends Peach D-Smash immediately instead of hanging 300f;
+    //    universal stall cap grades CPU Whiffed within kSdiStallCapFrames.
+    scenarioStateInit(st);
+    ScenarioConfig peachCfg = makeCfg(kScenarioMultiHitSdi);
+    peachCfg.sdiRoutine = 0u;
+    in = makeIdleInput(fd);
+    in.cpuFtKind = 0x0C; // Peach D-Smash
+    stepScenario(st, peachCfg, in, s, act);
+    in.cpuStatus = game::kStatusAttackLw4;
+    in.hmnStatus = 0x43;
+    in.hmnDamageHitlag = true;
+    in.hmnHitlag = 4;
+    in.hmnHitstun = 10;
+    in.hmnActionable = false;
+    stepScenario(st, peachCfg, in, s, act);
+    in.hmnHitlag = 0;
+    in.hmnDamageHitlag = false;
+    in.hmnHitstun = 0;
+    in.hmnStatus = game::kStatusDownWait;
+    in.hmnActionable = false; // DownWait has canAct == false!
+    stepScenario(st, peachCfg, in, s, act);
+    CHECK_EQ(static_cast<int>(kSdiGraded), static_cast<int>(st.sdiPhase));
+
+    scenarioStateInit(st);
+    ScenarioConfig univCfg = makeCfg(kScenarioMultiHitSdi);
+    in = makeIdleInput(fd);
+    in.cpuFtKind = 0x11; // Marth universal
+    stepScenario(st, univCfg, in, s, act);
+    for (int f = 0; f < 145 && st.sdiPhase != kSdiWhiffed; f++)
+    {
+        stepScenario(st, univCfg, in, s, act);
+    }
+    CHECK_EQ(static_cast<int>(kSdiWhiffed), static_cast<int>(st.sdiPhase));
+    CHECK(formatScenarioStatPlate(st, univCfg, plate));
+    CHECK(strcmp(plate.rows[0].value, "CPU Whiffed") == 0);
+    CHECK(strcmp(plate.rows[1].value, "--") == 0);
+
+    // 6. Fox U-Throw -> U-Air ballistic solver across Diddy, Bowser, Fox, Marth, Jigglypuff
+    //    (Neutral DI + Full Horizontal DI) and Phase 1 idleGateActive immunity!
+    {
+        ScenarioCpuState cs;
+        ScenarioCpuInput ci;
+        ScenarioCpuOutput co;
+        // Phase 1 must throw crisply even when idleGateActive == true (P1 holding Throw DI).
+        scenarioCpuStateReset(cs);
+        memset(&ci, 0, sizeof(ci));
+        ci.preset = kScenarioMultiHitSdi;
+        ci.sdiRoutineId = kSdiRtFoxUthrow;
+        ci.cpuFtKind = 0x06;
+        ci.cpuStatus = game::kStatusCatchWait;
+        ci.hmnStatus = game::kStatusCaptureWait;
+        ci.idleGateActive = true;
+        ci.leniency = 1u;
+        cs.phase = 1;
+        bool threw = false;
+        for (int f = 0; f < 22; f++)
+        {
+            ci.rng = static_cast<u32>(f * 13);
+            stepScenarioCpu(ci, cs, co);
+            if (co.stickY > 0.5f) { threw = true; break; }
+        }
+        CHECK(threw);
+
+        // Full DI Dash Underneath: Phase 3 MUST dash on ground instead of jumping early on hmnY > 24!
+        scenarioCpuStateReset(cs);
+        cs.phase = 3;
+        memset(&ci, 0, sizeof(ci));
+        ci.preset = kScenarioMultiHitSdi;
+        ci.sdiRoutineId = kSdiRtFoxUthrow;
+        ci.cpuFtKind = 0x06;
+        ci.cpuCanAct = true;
+        ci.cpuX = 0.0f;
+        ci.cpuY = 0.0f;
+        ci.hmnX = 18.0f;
+        ci.hmnY = 38.0f;
+        ci.hmnVx = 0.8f;
+        ci.hmnVy = -0.5f;
+        ci.hmnGrav = 0.12f; // Diddy
+        ci.hmnMaxFall = 2.0f;
+        ci.floorLeftX = -68.0f;
+        ci.floorRightX = 68.0f;
+        ci.floorY = 0.0f;
+        ci.floorValid = true;
+        stepScenarioCpu(ci, cs, co);
+        CHECK_EQ(3u, static_cast<unsigned>(cs.phase)); // stayed grounded dashing!
+        CHECK(co.stickX > 0.9f);
+        CHECK_EQ(0u, co.buttons & cpu::button::kJump);
+
+        // Ballistic swing check on Diddy (45% falling) & Bowser (45% falling): fires C-Stick Up on frame 1 of Full Hop!
+        static const struct { float hy, hvy, grav, mf; } kTargets[2] = {
+            {38.0f, -0.5f, 0.12f, 2.0f}, // Diddy
+            {36.0f, -0.5f, 0.13f, 2.0f}  // Bowser
+        };
+        for (int ti = 0; ti < 2; ti++)
+        {
+            scenarioCpuStateReset(cs);
+            cs.phase = 4;
+            cs.timer = 3;
+            memset(&ci, 0, sizeof(ci));
+            ci.preset = kScenarioMultiHitSdi;
+            ci.sdiRoutineId = kSdiRtFoxUthrow;
+            ci.cpuFtKind = 0x06;
+            ci.cpuAir = true;
+            ci.cpuX = 0.0f;
+            ci.cpuY = 1.0f;
+            ci.cpuVy = 3.91f;
+            ci.hmnX = 0.0f;
+            ci.hmnY = kTargets[ti].hy;
+            ci.hmnVy = kTargets[ti].hvy;
+            ci.hmnGrav = kTargets[ti].grav;
+            ci.hmnMaxFall = kTargets[ti].mf;
+            ci.hmnHitstun = 16;
+            ci.floorValid = true;
+            ci.floorY = 0.0f;
+            stepScenarioCpu(ci, cs, co);
+            CHECK_EQ(5u, static_cast<unsigned>(cs.phase));
+            CHECK((co.buttons & cpu::button::kCStick) != 0u);
+            CHECK(co.stickY > 0.5f);
+        }
+
+        // Platform-aware sdiFloorY forces Full Hop (never Short Hop) when victim is falling onto a side platform.
+        scenarioCpuStateReset(cs);
+        cs.phase = 3;
+        memset(&ci, 0, sizeof(ci));
+        ci.preset = kScenarioMultiHitSdi;
+        ci.sdiRoutineId = kSdiRtFoxUthrow;
+        ci.cpuFtKind = 0x06;
+        ci.cpuCanAct = true;
+        ci.cpuX = -22.0f;
+        ci.cpuY = 0.0f;
+        ci.hmnX = -29.0f;
+        ci.hmnY = 26.0f;
+        ci.hmnVx = -0.3f;
+        ci.hmnVy = -1.2f;
+        ci.hmnGrav = 0.12f;
+        ci.hmnMaxFall = 2.0f;
+        ci.floorValid = true;
+        ci.floorY = 0.0f;
+        ci.sdiFloorY = 27.2f; // Battlefield side platform
+        stepScenarioCpu(ci, cs, co);
+        CHECK_EQ(4u, static_cast<unsigned>(cs.phase));
+        // On jumpsquat frame 1 (!cpuAir), Full Hop holds kJump while Short Hop releases kJump.
+        stepScenarioCpu(ci, cs, co);
+        CHECK((co.buttons & cpu::button::kJump) != 0u);
+
+        // Double Jump requires rising edge ((lastButtons & kJump) == 0) so held Full Hop never burns DJ flag.
+        scenarioCpuStateReset(cs);
+        cs.phase = 4;
+        cs.timer = 5;
+        memset(&ci, 0, sizeof(ci));
+        ci.preset = kScenarioMultiHitSdi;
+        ci.sdiRoutineId = kSdiRtFoxUthrow;
+        ci.cpuFtKind = 0x06;
+        ci.cpuAir = true;
+        ci.cpuX = 0.0f;
+        ci.cpuY = 10.0f;
+        ci.cpuVy = 2.5f;
+        ci.hmnX = 0.0f;
+        ci.hmnY = 62.0f;
+        ci.hmnVy = 0.0f;
+        ci.hmnGrav = 0.06f;
+        ci.hmnMaxFall = 1.4f;
+        ci.hmnHitstun = 12;
+        ci.floorValid = true;
+        ci.floorY = 0.0f;
+        ci.lastButtons = cpu::button::kJump; // still held from Full Hop!
+        stepScenarioCpu(ci, cs, co);
+        CHECK_EQ(0u, co.buttons & cpu::button::kJump);
+        ci.lastButtons = 0u; // released -> clean rising-edge Double Jump fires!
+        stepScenarioCpu(ci, cs, co);
+        CHECK((co.buttons & cpu::button::kJump) != 0u);
+
+        // Offstage airborne CPU hands control back to extraPPlusRecovery (out.active == false).
+        scenarioCpuStateReset(cs);
+        memset(&ci, 0, sizeof(ci));
+        ci.preset = kScenarioMultiHitSdi;
+        ci.sdiRoutineId = kSdiRtNessPkFire;
+        ci.cpuAir = true;
+        ci.cpuX = 80.0f;
+        ci.floorLeftX = -68.0f;
+        ci.floorRightX = 68.0f;
+        ci.floorValid = true;
+        stepScenarioCpu(ci, cs, co);
+        CHECK(!co.active);
+    }
+
+    // 7. Manual D-Pad Left reset preserves scenarioStreak via wasManualReset.
+    scenarioStateInit(st);
+    st.activePreset = kScenarioMultiHitSdi;
+    st.scenarioStreak = 4u;
+    st.scenarioBest = 4u;
+    st.scenarioRepArmed = true;
+    st.scenarioRepCleared = false;
+    st.resetCount = 2u;
+    scenarioSyncStreakAfterStep(st, kScenarioMultiHitSdi, 0u, 1u, 0u, 4u, 0u, true);
+    CHECK_EQ(4u, static_cast<unsigned>(st.scenarioStreak));
+
+    // 8. Random Spacing preserves SDI half-span and avoids low overhead platforms on Battlefield-like stages.
+    {
+        u32 rng = 0xCAFEBABEu;
+        ScenarioConfig sc = makeCfg(kScenarioMultiHitSdi);
+        sc.sdiRoutine = 0u;
+        sc.variance = kScenarioVarHigh;
+        ScenarioSpawns sp0, sp1;
+        ScenarioConfig sc0 = sc;
+        sc0.variance = kScenarioVarOff;
+        computeScenarioSpawnsEx(sc0, 0x06, rng, bf, sp0);
+        float baseDist = fabsf(sp0.cpuX - sp0.hmnX);
+        for (int k = 0; k < 20; k++)
+        {
+            computeScenarioSpawnsEx(sc, 0x06, rng, bf, sp1);
+            CHECK(fabsf(fabsf(sp1.cpuX - sp1.hmnX) - baseDist) < 0.05f);
+        }
+    }
+
+    // 9. User-edited P1 Damage is preserved across Difficulty changes and restored cleanly on routine switch.
+    {
+        main::Settings s2;
+        memset(&s2, 0, sizeof(s2));
+        scenarioStateInit(st);
+        ScenarioConfig cfg = makeCfg(kScenarioMultiHitSdi);
+        cfg.sdiRoutine = 0u;
+        cfg.leniency = 1u;
+        in = makeIdleInput(fd);
+        in.cpuFtKind = 0x06;
+        stepScenario(st, cfg, in, s2, act);
+        CHECK_EQ(45u, static_cast<u32>(s2.general.playerPercent));
+        s2.general.playerPercent = 80u; // user edits P1 Damage on Tab 0
+        cfg.leniency = 2u; // Strict
+        stepScenario(st, cfg, in, s2, act);
+        CHECK_EQ(80u, static_cast<u32>(s2.general.playerPercent)); // preserved!
+        cfg.sdiRoutine = 1u; // switch routine -> loads new routine's recommended %
+        stepScenario(st, cfg, in, s2, act);
+        CHECK_EQ(35u, static_cast<u32>(s2.general.playerPercent));
+    }
 }
