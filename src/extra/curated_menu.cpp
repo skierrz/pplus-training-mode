@@ -211,9 +211,10 @@ namespace extra {
             "Below U-Smash\0"            // 66
             "On Plat D-Air\0"            // 67
             "On Plat F-Tilt\0"           // 68
-            "Routine\0"                  // 69
-            "Matchup Preset\0"           // 70
-            "Timing Cue";                // 71
+            "CPU Attack\0"               // 69
+            "Matchup Presets\0"          // 70
+            "Timing Cue\0"               // 71
+            "Active";                    // 72
 #endif
 
         const char* curDesc(int idx)
@@ -422,13 +423,13 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 43},      // Reset Rep
             {ui::pages::P_STAGE_CAST, 0},      // Fighter Swap >
 
-            // [124..129] SDI Training Subpage "Speed & Stage" (6 rows; grounded)
+            // [124..129] SDI Training Subpage "Speed & Stage" (5 rows used; slot 129 reserved)
             {kSynthPage, kSynthRandomPercent}, // Random %
-            {ui::pages::P_GENERAL, 0},         // P1 Damage
-            {ui::pages::P_GENERAL, 1},         // Lock P1 Damage
             {ui::pages::P_GENERAL, 5},         // Game Speed
             {ui::pages::P_GENERAL, 4},         // Frame Advance
             {ui::pages::P_STAGE_CAST, 1},      // Hazards
+            {ui::pages::P_STAGE_CAST, 0},      // Fighter Swap >
+            {ui::pages::P_STAGE_CAST, 1},      // (unused padding slot)
 
             // [130..142] Ledgetech Main (13 rows; 10-11 visible)
             {kSynthPage, kSynthLtMode},        // Mode
@@ -581,16 +582,16 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 43},       // Reset Rep
             {ui::pages::P_STAGE_CAST, 0},       // Fighter Swap >
 
-            // [251..259] SDI Training Main (9 rows; Routine filtered to loaded CPU + instant-swap Matchup Preset)
-            {kSynthPage, kSynthSdiRoutine},     // Routine
-            {kSynthPage, kSynthSdiMatchup},     // Matchup Preset >
+            // [251..259] SDI Training Main (9 rows; CPU Attack + Matchup Presets + Tab-0 P1 Damage)
+            {kSynthPage, kSynthSdiRoutine},     // CPU Attack
+            {kSynthPage, kSynthSdiMatchup},     // Matchup Presets >
+            {ui::pages::P_GENERAL, 0},          // P1 Damage
             {kSynthPage, kSynthLeniency},       // Difficulty
             {ui::pages::P_SCENARIOS, 2},        // Side
             {ui::pages::P_SCENARIOS, 1},        // Auto-Reset
             {ui::pages::P_SCENARIOS, 3},        // Random Spacing
             {kSynthPage, kSynthSubMenu},        // Speed & Stage >
             {ui::pages::P_SCENARIOS, 43},       // Reset Rep
-            {ui::pages::P_STAGE_CAST, 0},       // Fighter Swap >
 
             // [260..269] Slide-Off Main (10 rows; 9 visible in Preset, 10 in Custom; Timing Cue default On)
             {kSynthPage, kSynthSlidePreset},    // Preset
@@ -760,7 +761,7 @@ namespace extra {
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
              251, 124,
-             kCurModeSdi, kCurVisFocused, 9, 6,
+             kCurModeSdi, kCurVisFocused, 9, 5,
              60, 36, 25, 37, 8, 30, 23, 24, 32, 0},
 
             // 11: Ledgetech
@@ -1255,6 +1256,10 @@ namespace extra {
 #endif
             s_net->mainOpts[0].max = static_cast<s16>(cnt - 1);
             s_net->sdiLabelsFtKind = static_cast<s16>(cpuFtKind);
+            for (u8 i = 0u; i < kSdiMatchupPresetCount && i < s_net->auxPage.count; i++)
+            {
+                s_net->auxOpts[i].data = (aux->sdiMatchupPreset == i) ? curStr(72) : NULL;
+            }
 #else
             (void)cpuFtKind;
 #endif
@@ -1391,7 +1396,7 @@ namespace extra {
             TM_L("Timed 30s") TM_L("Timed 60s") TM_L("Infinite")
             TM_L("Targets") TM_L("Follow P1")
             TM_L("Still") TM_L("Pace")
-            TM_L("Strict") TM_L("Normal") TM_L("Forgiving")
+            TM_L("Forgiving") TM_L("Normal") TM_L("Strict")
             TM_L("") TM_L("") TM_L("") TM_L("") TM_L("") TM_L("")
             TM_L("") TM_L("") TM_L("") TM_L("")
             TM_L("") TM_L("") TM_L("") TM_L("") TM_L("")
@@ -1970,6 +1975,18 @@ namespace extra {
                 if (s_net != NULL && (s_net->sdiLabelsFtKind != static_cast<s16>(cpuFt) || s_net->mainOpts[0].data == NULL))
                 {
                     syncSdiRoutineOption(cpuFt);
+                }
+                if (s_net != NULL)
+                {
+                    ui::pages::ScenarioAuxMenuState* aux = ui::pages::scenarioAuxMenuState();
+                    if (cpuFt >= 0 && aux->sdiMatchupPreset == 0xFFu)
+                    {
+                        aux->sdiMatchupPreset = sdiMatchupPresetForFighterRoutine(cpuFt, aux->sdiRoutine);
+                    }
+                    for (u8 i = 0u; i < kSdiMatchupPresetCount && i < s_net->auxPage.count; i++)
+                    {
+                        s_net->auxOpts[i].data = (aux->sdiMatchupPreset == i) ? curStr(72) : NULL;
+                    }
                 }
             }
 #endif

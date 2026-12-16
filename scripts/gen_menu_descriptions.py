@@ -510,12 +510,12 @@ TABLES = {
         "CPU options: DI, counters, tech weights, recovery, and ledge.",
         "Stage hazards, platforms, character RNG, and mechanics.",
         # 30..31: Tab-0 category descs (SDI Training, Ledgetech)
-        "Loaded-CPU routine, instant matchup presets, difficulty, and Speed & Stage.",
+        "CPU attack, matchup presets, P1 %, difficulty, and Speed & Stage.",
         "CPU attack, swing timing, spawn position, and Speed & Stage.",
         # 32..38: Synthetic row descs for SDI / Shield Drop / Slide-Off
-        "Scale setup timing, percents, and grading strictness.",
-        "SDI routine for the loaded CPU.",
-        "Classic P+ drills (swaps CPU on confirm).",
+        "Set timing tightness, survival %, and grading strictness.",
+        "Multi-hit attack for the currently loaded CPU.",
+        "10 P+ SDI drills (swaps CPU when selected).",
         "Pick attacks for Shield Drop Custom Mix.",
         "Include this move in Custom Mix.",
         "Swaps CPU and loads this SDI drill.",
@@ -550,7 +550,7 @@ TABLES = {
         "Move CPU freely to pin a custom knockdown spot (A or D-Pad Right).",
         "Move P1 freely to pin a custom start spot (A or D-Pad Right).",
         # 62..67: Mode-tailored Speed & Stage + Random % + Random Delay
-        "Random %, P1 damage, Game Speed, Frame Advance, and stage options.",
+        "Random %, Game Speed, Frame Advance, stage options, and Fighter Swap.",
         "Start, double jump, side, Random %, Game Speed, and stage options.",
         "Random %, Game Speed, Frame Advance, and stage options.",
         "P1 start, Random %, Game Speed, Frame Advance, and stage options.",
