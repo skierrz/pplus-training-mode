@@ -1230,7 +1230,7 @@ namespace replayVault {
                 kCodeMenuRegionSize, slotColorPtrs, s_v->cmLines, brep::kMaxCodeMenuLines);
         }
         brep::SetupKeyInfo skInfo;
-        if (setp.sim < 1u || setp.sim > 4u
+        if (!brep::simVersionSupported(setp.sim)
             || !brep::parseSetupKey(setp.setupKey, setp.setupKeyLen, liveCmCount, skInfo))
         {
             e.state = kStateBadVersion;
@@ -1304,6 +1304,13 @@ namespace replayVault {
         ho->syncSerial = setp.syncSerial;
         for (int i = 0; i < 4; i++) ho->syncStartPos[i] = setp.syncStartPos[i];
         memcpy(ho->setupKey, setp.setupKey, setp.setupKeyLen);
+        ho->cdFrom = setp.cdFrom;
+        ho->cdCount = setp.cdCount;
+        if (setp.cdCount > 0u)
+        {
+            TM_STATIC_ASSERT(brep::kMaxCdFrames == replay::kSdBrepMaxCdFrames, tm_brep_cd_frames_match);
+            memcpy(ho->cdButtons, setp.cdButtons, static_cast<u32>(setp.cdCount) * 4u * sizeof(u16));
+        }
 
         // Save viewer's pre-launch Brawl globals for clean restore on scMelee exit.
         u8* selChar = reinterpret_cast<u8*>(g_GameGlobal->m_selCharData);

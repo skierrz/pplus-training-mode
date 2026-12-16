@@ -665,7 +665,8 @@ namespace extra {
             }
             u32 fc = *reinterpret_cast<const u32*>(addrs::dol::kGameFrameCounter);
             u32 pc = *reinterpret_cast<const u32*>(addrs::dol::kGameFramePersist);
-            if (!bp->simStarted)
+            bool barrierPass = !bp->simStarted;
+            if (barrierPass)
             {
                 if (fc == 1u && pc > 1u)
                 {
@@ -699,6 +700,8 @@ namespace extra {
             if (nextFc < bp->handoff->startFrame)
             {
                 memcpy(framePads, bp->countdownPads, sizeof(framePads));
+                brep::applyCountdownLive(bp->handoff->ports, bp->handoff->cdFrom, bp->handoff->cdCount,
+                                         bp->handoff->cdButtons, barrierPass ? 0u : nextFc, framePads);
                 bp->curReplayIdx = 0u;
             }
             else

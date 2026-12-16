@@ -853,3 +853,243 @@ TEST(brep_and_bin, pad_to_record_input_honors_custom_gc_layout)
     CHECK(bi.l == 0.0f);
     CHECK(bi.cx > 0.7f);
 }
+
+namespace {
+    static void buildMinimalSetpPrefix(char* dst, u32 simVal, const char* extraJson, u32 startFrame)
+    {
+        char initHex[65];
+        memset(initHex, '0', 64);
+        initHex[64] = '\0';
+        char skHex[65];
+        memset(skHex, '0', 64);
+        skHex[64] = '\0';
+        // Put extraJson (such as "cd") BEFORE "start_frame" to match picojson alphabetical key order.
+        dst[0] = '\0';
+        char head[128];
+        sprintf(head, "{\"v\":1,\"sim\":%u,\"ports\":3,\"init\":\"", simVal);
+        strcat(dst, head);
+        strcat(dst, initHex);
+        strcat(dst, "\",\"setup_key\":\"");
+        strcat(dst, skHex);
+        strcat(dst, "\"");
+        if (extraJson != NULL && extraJson[0] != '\0')
+        {
+            strcat(dst, ",");
+            strcat(dst, extraJson);
+        }
+        char tail[48];
+        sprintf(tail, ",\"start_frame\":%u}", startFrame);
+        strcat(dst, tail);
+    }
+}
+
+TEST(brep_and_bin, sim_version_5_gate_and_cd_parsing)
+{
+    // Version gate: accept 1..5, reject 0 and >= 6.
+    CHECK(!brep::simVersionSupported(0u));
+    CHECK(brep::simVersionSupported(1u));
+    CHECK(brep::simVersionSupported(2u));
+    CHECK(brep::simVersionSupported(3u));
+    CHECK(brep::simVersionSupported(4u));
+    CHECK(brep::simVersionSupported(5u));
+    CHECK(!brep::simVersionSupported(6u));
+    CHECK(!brep::simVersionSupported(0xFFFFFFFFu));
+
+    static brep::SetpData s;
+    char buf[2048];
+
+    // 1. Valid SIM_VERSION 5 SETP with "cd" BEFORE "start_frame" and "a" BEFORE "from"
+    //    (exact picojson alphabetical key order), non-default start_frame=240, and reserved bits masked.
+    buildMinimalSetpPrefix(
+        buf, 5u,
+        "\"holds\":[64,4096,0,0],"
+        "\"cd\":{\"a\":[[0,20,2,5,0,205],[0,10,4351,3,0,217],[0,230],[0,230]],\"from\":10,\"x\":[1,2]}",
+        240u);
+    CHECK(brep::parseSetpJson(buf, static_cast<u32>(strlen(buf)), s));
+    CHECK_EQ(5u, s.sim);
+    CHECK_EQ(240u, s.startFrame);
+    CHECK_EQ(1u, static_cast<u32>(s.hasCd));
+    CHECK_EQ(10u, static_cast<u32>(s.cdFrom));
+    CHECK_EQ(230u, static_cast<u32>(s.cdCount));
+    // P1: frames 0..19 = 0, 20..24 = 0x0002 (D-Right), 25..229 = 0.
+    CHECK_EQ(0u, static_cast<u32>(s.cdButtons[19][0]));
+    CHECK_EQ(2u, static_cast<u32>(s.cdButtons[20][0]));
+    CHECK_EQ(2u, static_cast<u32>(s.cdButtons[24][0]));
+    CHECK_EQ(0u, static_cast<u32>(s.cdButtons[25][0]));
+    // P2: 4351 (0x10FF) masked by kHoldButtonsMask (0x0F7F) -> 0x007F (START + 0x0080 stripped).
+    CHECK_EQ(0u, static_cast<u32>(s.cdButtons[9][1]));
+    CHECK_EQ(0x007Fu, static_cast<u32>(s.cdButtons[10][1]));
+    CHECK_EQ(0x007Fu, static_cast<u32>(s.cdButtons[12][1]));
+    CHECK_EQ(0u, static_cast<u32>(s.cdButtons[13][1]));
+    CHECK_EQ(0u, static_cast<u32>(s.cdButtons[229][2]));
+    CHECK_EQ(0u, static_cast<u32>(s.cdButtons[229][3]));
+
+    // 2. SIM_VERSION 4 with all-zero "cd" (recorded when nobody pressed buttons during countdown)
+    //    and empty runs [[],[],[],[]] with integer-float "from": 6.0.
+    buildMinimalSetpPrefix(
+        buf, 4u, "\"cd\":{\"from\":6.0,\"a\":[[0,114],[0,114],[0,114],[0,114]]}", 120u);
+    CHECK(brep::parseSetpJson(buf, static_cast<u32>(strlen(buf)), s));
+    CHECK_EQ(4u, s.sim);
+    CHECK(brep::simVersionSupported(s.sim));
+    CHECK_EQ(1u, static_cast<u32>(s.hasCd));
+    CHECK_EQ(6u, static_cast<u32>(s.cdFrom));
+    CHECK_EQ(114u, static_cast<u32>(s.cdCount));
+
+    buildMinimalSetpPrefix(buf, 5u, "\"cd\":{\"from\":6,\"a\":[[],[],[],[]]}", 120u);
+    CHECK(brep::parseSetpJson(buf, static_cast<u32>(strlen(buf)), s));
+    CHECK_EQ(1u, static_cast<u32>(s.hasCd));
+    CHECK_EQ(6u, static_cast<u32>(s.cdFrom));
+    CHECK_EQ(0u, static_cast<u32>(s.cdCount));
+
+    // 3. SIM_VERSION 5 with absent "cd" parses cleanly (falls back to holds only).
+    buildMinimalSetpPrefix(buf, 5u, "", 120u);
+    CHECK(brep::parseSetpJson(buf, static_cast<u32>(strlen(buf)), s));
+    CHECK_EQ(0u, static_cast<u32>(s.hasCd));
+    CHECK_EQ(0u, static_cast<u32>(s.cdFrom));
+    CHECK_EQ(0u, static_cast<u32>(s.cdCount));
+
+    // 4. SIM_VERSION 6 parses sim=6 and is cleanly rejected by simVersionSupported().
+    buildMinimalSetpPrefix(buf, 6u, "\"cd\":{\"from\":6,\"a\":[[0,10],[0,10],[0,10],[0,10]]}", 120u);
+    CHECK(brep::parseSetpJson(buf, static_cast<u32>(strlen(buf)), s));
+    CHECK_EQ(6u, s.sim);
+    CHECK(!brep::simVersionSupported(s.sim));
+}
+
+TEST(brep_and_bin, sim_version_5_cd_hostile_and_truncated_json)
+{
+    static brep::SetpData s;
+    char buf[2048];
+
+    // Every malformed / hostile "cd" payload MUST be rejected cleanly.
+    static const struct BadCase {
+        const char* cdJson;
+        u32 startFrame;
+    } kBad[] = {
+        {"\"cd\":null", 120u},
+        {"\"cd\":123", 120u},
+        {"\"cd\":[]", 120u},
+        {"\"cd\":{}", 120u},
+        {"\"cd\":{\"from\":6}", 120u},                                                 // missing "a"
+        {"\"cd\":{\"a\":[[],[],[],[]]}", 120u},                                       // missing "from"
+        {"\"cd\":{\"from\":0,\"a\":[[],[],[],[]]}", 120u},                            // from == 0
+        {"\"cd\":{\"from\":120,\"a\":[[],[],[],[]]}", 120u},                          // from >= start_frame
+        {"\"cd\":{\"from\":-1,\"a\":[[],[],[],[]]}", 120u},                           // negative from
+        {"\"cd\":{\"from\":65536,\"a\":[[],[],[],[]]}", 120u},                        // from > 0xFFFF
+        {"\"cd\":{\"from\":6.5,\"a\":[[],[],[],[]]}", 120u},                          // fractional from
+        {"\"cd\":{\"from\":1e2,\"a\":[[],[],[],[]]}", 120u},                          // exponent from
+        {"\"cd\":{\"from\":4294967296,\"a\":[[],[],[],[]]}", 120u},                   // u32 overflow
+        {"\"cd\":{\"from\":6,\"a\":[[0,115],[0,115],[0,115],[0,115]]}", 120u},        // count > start_frame - from
+        {"\"cd\":{\"from\":1,\"a\":[[0,601],[0,601],[0,601],[0,601]]}", 600u},        // count > kMaxCdFrames
+        {"\"cd\":{\"from\":1,\"a\":[[0,400,1,201],[0,601],[0,601],[0,601]]}", 600u},  // multi-run overflow > 600
+        {"\"cd\":{\"from\":1,\"a\":[[0,10],[0,10],[0,10],[0,10]]}", 601u},            // start_frame > 600
+        {"\"cd\":{\"from\":6,\"a\":[[1,0],[1,0],[1,0],[1,0]]}", 120u},                // zero run count
+        {"\"cd\":{\"from\":6,\"a\":[[1],[0],[0],[0]]}", 120u},                        // odd-length run array
+        {"\"cd\":{\"from\":6,\"a\":[[1,2,3],[0,2],[0,2],[0,2]]}", 120u},              // trailing unpaired value
+        {"\"cd\":{\"from\":6,\"a\":[[0,10],[0,9],[0,10],[0,10]]}", 120u},             // mismatched port counts
+        {"\"cd\":{\"from\":6,\"a\":[[0,10],[0,10],[0,10]]}", 120u},                   // only 3 ports
+        {"\"cd\":{\"from\":6,\"a\":[[0,10],[0,10],[0,10],[0,10],[0,10]]}", 120u},     // 5 ports
+        {"\"cd\":{\"from\":6,\"a\":[]}", 120u},                                       // 0 ports
+        {"\"cd\":{\"from\":6,\"a\":[[65536,1],[0,1],[0,1],[0,1]]}", 120u},            // button val > 0xFFFF
+        {"\"cd\":{\"from\":6,\"a\":[[-1,1],[0,1],[0,1],[0,1]]}", 120u},               // negative button val
+        {"\"cd\":{\"from\":6,\"from\":6,\"a\":[[],[],[],[]]}", 120u},                 // duplicate "from"
+        {"\"cd\":{\"from\":6,\"a\":[[],[],[],[]],\"a\":[[],[],[],[]]}", 120u},        // duplicate "a"
+        {"\"cd\":{\"from\":6,\"a\":[[],[],[],[]]},\"cd\":{\"from\":6,\"a\":[[],[],[],[]]}", 120u}, // duplicate "cd"
+        {"\"cd\":{\"from\":6,\"a\":[[0,10,],[0,10],[0,10],[0,10]]}", 120u},           // trailing comma
+    };
+    for (u32 i = 0u; i < sizeof(kBad) / sizeof(kBad[0]); i++)
+    {
+        buildMinimalSetpPrefix(buf, 5u, kBad[i].cdJson, kBad[i].startFrame);
+        CHECK(!brep::parseSetpJson(buf, static_cast<u32>(strlen(buf)), s));
+    }
+
+    // Truncating a valid SIM_VERSION 5 SETP JSON at EVERY prefix length < full length must fail cleanly.
+    buildMinimalSetpPrefix(
+        buf, 5u, "\"cd\":{\"from\":6,\"a\":[[0,10,2,5],[0,15],[0,15],[0,15]]}", 120u);
+    u32 fullLen = static_cast<u32>(strlen(buf));
+    CHECK(brep::parseSetpJson(buf, fullLen, s));
+    for (u32 trunc = 0u; trunc < fullLen; trunc++)
+    {
+        CHECK(!brep::parseSetpJson(buf, trunc, s));
+    }
+}
+
+TEST(brep_and_bin, sim_version_5_countdown_playback_transitions)
+{
+    // P1: GC holding L (0x0040); P2: Wii Classic (type 1 = 0x1000) holding nothing;
+    // P3/P4: inactive (0xFF NO_CONTROLLER).
+    u16 holds[4] = {0x0040u, 0x1000u, 0u, 0u};
+    u8 basePads[4][brep::kPadBytes];
+    brep::buildCountdownSlots(0x03u, holds, basePads);
+
+    static u16 cdBtns[4][4];
+    memset(cdBtns, 0, sizeof(cdBtns));
+    // cdFrom = 6, cdCount = 4 (covers game frames 6, 7, 8, 9):
+    // Frame 6 (idx 0): P1 presses D-Right (0x0002), P2 presses A (0x0100) + START (0x1000 stripped),
+    //                  inactive P3 has stray bits 0x000F (must be ignored!).
+    cdBtns[0][0] = 0x0002u;
+    cdBtns[0][1] = 0x1100u;
+    cdBtns[0][2] = 0x000Fu;
+    // Frame 7 (idx 1): P1 presses B (0x0200), P2 neutral.
+    cdBtns[1][0] = 0x0200u;
+    // Frame 8 (idx 2): neutral.
+    // Frame 9 (idx 3): P2 presses D-Left (0x0001).
+    cdBtns[3][1] = 0x0001u;
+
+    u8 framePads[4][brep::kPadBytes];
+
+    // Barrier frame (0) & pre-cdFrom frame (5): barrier holds ONLY.
+    for (u32 fi = 0u; fi <= 5u; fi += 5u)
+    {
+        memcpy(framePads, basePads, sizeof(framePads));
+        brep::applyCountdownLive(0x03u, 6u, 4u, cdBtns, fi, framePads);
+        CHECK_EQ(0x00u, framePads[0][0x02]);
+        CHECK_EQ(0x40u, framePads[0][0x03]);
+        CHECK_EQ(0x00u, framePads[1][0x02]);
+        CHECK_EQ(0x00u, framePads[1][0x03]);
+        CHECK_EQ(0x01u, framePads[1][0x3F]); // Wii type preserved
+        CHECK_EQ(0xFFu, framePads[2][0x38]);
+    }
+
+    // Frame 6 (first live cd frame): P1 gets L | D-Right (0x0042) in BOTH +0x02 and +0x06;
+    // P2 gets A (0x0100, START stripped) with Wii type 1 preserved; inactive P3 stays 0xFF/0.
+    memcpy(framePads, basePads, sizeof(framePads));
+    brep::applyCountdownLive(0x03u, 6u, 4u, cdBtns, 6u, framePads);
+    CHECK_EQ(0x00u, framePads[0][0x02]);
+    CHECK_EQ(0x42u, framePads[0][0x03]);
+    CHECK_EQ(0x00u, framePads[0][0x06]);
+    CHECK_EQ(0x42u, framePads[0][0x07]);
+    CHECK_EQ(0x01u, framePads[1][0x02]);
+    CHECK_EQ(0x00u, framePads[1][0x03]);
+    CHECK_EQ(0x01u, framePads[1][0x06]);
+    CHECK_EQ(0x00u, framePads[1][0x07]);
+    CHECK_EQ(0x01u, framePads[1][0x3F]);
+    CHECK_EQ(0xFFu, framePads[2][0x38]);
+    CHECK_EQ(0x00u, framePads[2][0x03]);
+
+    // Frame 7: P1 gets L | B (0x0240); P2 returns to neutral holds.
+    memcpy(framePads, basePads, sizeof(framePads));
+    brep::applyCountdownLive(0x03u, 6u, 4u, cdBtns, 7u, framePads);
+    CHECK_EQ(0x02u, framePads[0][0x02]);
+    CHECK_EQ(0x40u, framePads[0][0x03]);
+    CHECK_EQ(0x00u, framePads[1][0x02]);
+
+    // Frame 9 (last live cd frame): P2 gets D-Left (0x0001).
+    memcpy(framePads, basePads, sizeof(framePads));
+    brep::applyCountdownLive(0x03u, 6u, 4u, cdBtns, 9u, framePads);
+    CHECK_EQ(0x00u, framePads[1][0x02]);
+    CHECK_EQ(0x01u, framePads[1][0x03]);
+
+    // Frame 10 (past cdFrom + cdCount - 1): reverts cleanly to barrier holds only.
+    memcpy(framePads, basePads, sizeof(framePads));
+    brep::applyCountdownLive(0x03u, 6u, 4u, cdBtns, 10u, framePads);
+    CHECK_EQ(0x00u, framePads[0][0x02]);
+    CHECK_EQ(0x40u, framePads[0][0x03]);
+    CHECK_EQ(0x00u, framePads[1][0x02]);
+    CHECK_EQ(0x00u, framePads[1][0x03]);
+
+    // Absent cd (cdFrom == 0) is a clean no-op even on matching frame numbers.
+    memcpy(framePads, basePads, sizeof(framePads));
+    brep::applyCountdownLive(0x03u, 0u, 4u, cdBtns, 6u, framePads);
+    CHECK_EQ(0x40u, framePads[0][0x03]);
+    CHECK_EQ(0x00u, framePads[1][0x02]);
+}

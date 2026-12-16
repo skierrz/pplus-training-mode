@@ -42,6 +42,7 @@ namespace replay {
         kSdBrepCodeMenuMax = 96u,
         kSdBrepLayoutSize = 45u,
         kSdBrepSelCharBytes = 4u * 0x5Cu,
+        kSdBrepMaxCdFrames = 600u,
 
         // Guest -> Host commands (guestCmd; guest bumps guestSeq after writing).
         kCmdNone = 0u,
@@ -273,6 +274,10 @@ namespace replay {
         u32 savedCodeMenuCount;
         u32 savedCodeMenuAddr[kSdBrepCodeMenuMax];
         u32 savedCodeMenuVal[kSdBrepCodeMenuMax];
+        // SIM_VERSION 5 live countdown inputs (SETP "cd"; cdFrom == 0 when absent).
+        u16 cdFrom;
+        u16 cdCount;
+        u16 cdButtons[kSdBrepMaxCdFrames][4];
     };
 
     // True ONLY when an external offline playback host (or native SD .brep

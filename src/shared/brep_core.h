@@ -18,6 +18,9 @@ namespace brep {
         kChunkFlagDeflate = 1u << 0,
         kPadBytes = 64u,
         kMaxFrmsCount = 600u,
+        kMaxSimVersion = 5u,
+        kMaxStartFrame = 600u,
+        kMaxCdFrames = 600u,
         kMaxTaskLists = 71u,
         kMaxSetupKeyBytes = 640u,
         kPortValuesBytes = 60u,
@@ -89,12 +92,16 @@ namespace brep {
         u16 gameIndex;
         u16 holds[4];
         u16 setupKeyLen;
+        u16 cdFrom;
+        u16 cdCount;
         u8 ports;
         u8 syncTaskOrder;
         u8 hasInit;
         u8 hasSetupKey;
         u8 hasSync;
         u8 hasStartPos;
+        u8 hasCd;
+        u8 pad;
         u8 init[32];
         u8 setupKey[kMaxSetupKeyBytes];
         SetpPlayer players[4];
@@ -103,6 +110,7 @@ namespace brep {
         u32 syncRng[3];
         u32 syncSerial;
         u32 syncStartPos[4];
+        u16 cdButtons[kMaxCdFrames][4];
     };
 
     struct SetupKeyInfo {
@@ -601,6 +609,11 @@ namespace brep {
         }
     }
 
+    static inline bool simVersionSupported(u32 sim)
+    {
+        return sim >= 1u && sim <= kMaxSimVersion;
+    }
+
     static inline void buildCountdownSlots(u8 ports, const u16 holds[4], u8 outPads[4][kPadBytes])
     {
         memset(outPads, 0, 4u * kPadBytes);
@@ -619,6 +632,40 @@ namespace brep {
             pad[0x07] = pad[0x03];
             pad[0x38] = 0x00u;
             pad[0x3F] = static_cast<u8>((holds[p] & kHoldTypeMask) >> kHoldTypeShift);
+        }
+    }
+
+    // ORs per-frame SIM_VERSION 5 live countdown buttons (SETP "cd") into
+    // already-built barrier-hold countdown pads for game frame `frame`.
+    static inline void applyCountdownLive(u8 ports, u16 cdFrom, u16 cdCount,
+                                          const u16 cdButtons[][4], u32 frame,
+                                          u8 outPads[4][kPadBytes])
+    {
+        if (cdFrom == 0u || cdButtons == NULL || frame < static_cast<u32>(cdFrom))
+        {
+            return;
+        }
+        u32 idx = frame - static_cast<u32>(cdFrom);
+        if (idx >= static_cast<u32>(cdCount))
+        {
+            return;
+        }
+        for (int p = 0; p < 4; p++)
+        {
+            if ((ports & (1u << p)) == 0u)
+            {
+                continue;
+            }
+            u16 live = static_cast<u16>(cdButtons[idx][p] & kHoldButtonsMask);
+            if (live != 0u)
+            {
+                u8 hi = static_cast<u8>(live >> 8);
+                u8 lo = static_cast<u8>(live & 0xFFu);
+                outPads[p][0x02] = static_cast<u8>(outPads[p][0x02] | hi);
+                outPads[p][0x03] = static_cast<u8>(outPads[p][0x03] | lo);
+                outPads[p][0x06] = static_cast<u8>(outPads[p][0x06] | hi);
+                outPads[p][0x07] = static_cast<u8>(outPads[p][0x07] | lo);
+            }
         }
     }
 
@@ -994,16 +1041,6 @@ namespace brep {
     static inline bool jsonReadU32(JsonCursor& c, u32& out)
     {
         jsonSkipWs(c);
-        if (c.p >= c.end)
-        {
-            return false;
-        }
-        bool neg = false;
-        if (*c.p == '-')
-        {
-            neg = true;
-            c.p++;
-        }
         if (c.p >= c.end || *c.p < '0' || *c.p > '9')
         {
             return false;
@@ -1011,22 +1048,33 @@ namespace brep {
         u32 v = 0u;
         while (c.p < c.end && *c.p >= '0' && *c.p <= '9')
         {
-            v = v * 10u + static_cast<u32>(*c.p - '0');
+            u32 d = static_cast<u32>(*c.p - '0');
+            if (v > 429496729u || (v == 429496729u && d > 5u))
+            {
+                return false;
+            }
+            v = v * 10u + d;
             c.p++;
         }
-        // Skip optional fractional/exponent part cleanly.
+        // Accept exact integer floats (e.g. "6.0"); reject non-zero fractions or exponents.
         if (c.p < c.end && *c.p == '.')
         {
             c.p++;
-            while (c.p < c.end && *c.p >= '0' && *c.p <= '9') c.p++;
+            if (c.p >= c.end || *c.p < '0' || *c.p > '9')
+            {
+                return false;
+            }
+            while (c.p < c.end && *c.p == '0') c.p++;
+            if (c.p < c.end && *c.p >= '1' && *c.p <= '9')
+            {
+                return false;
+            }
         }
         if (c.p < c.end && (*c.p == 'e' || *c.p == 'E'))
         {
-            c.p++;
-            if (c.p < c.end && (*c.p == '+' || *c.p == '-')) c.p++;
-            while (c.p < c.end && *c.p >= '0' && *c.p <= '9') c.p++;
+            return false;
         }
-        out = neg ? static_cast<u32>(-static_cast<s32>(v)) : v;
+        out = v;
         return true;
     }
 
@@ -1155,6 +1203,46 @@ namespace brep {
         return true;
     }
 
+    // Returns 1 before next object/array item, 0 on closing `closeCh`, -1 on error/EOF.
+    static inline int jsonNextItem(JsonCursor& c, bool& first, char closeCh)
+    {
+        jsonSkipWs(c);
+        if (c.p >= c.end) return -1;
+        if (*c.p == closeCh)
+        {
+            c.p++;
+            return 0;
+        }
+        if (!first && !jsonConsumeChar(c, ',')) return -1;
+        first = false;
+        return 1;
+    }
+
+    // Returns 1 when key+':' was read, 0 on closing '}', -1 on error/EOF.
+    static inline int jsonNextKey(JsonCursor& c, bool& first, char* key, u32 cap)
+    {
+        int st = jsonNextItem(c, first, '}');
+        if (st <= 0) return st;
+        return (jsonReadString(c, key, cap, NULL) && jsonConsumeChar(c, ':')) ? 1 : -1;
+    }
+
+    // Returns 1 before next array element, 0 on closing ']', -1 on error/EOF.
+    static inline int jsonNextElem(JsonCursor& c, bool& first)
+    {
+        return jsonNextItem(c, first, ']');
+    }
+
+    static inline bool jsonReadU32Array(JsonCursor& c, u32* dst, u32 count)
+    {
+        if (!jsonConsumeChar(c, '[')) return false;
+        for (u32 i = 0u; i < count; i++)
+        {
+            if (i > 0u && !jsonConsumeChar(c, ',')) return false;
+            if (!jsonReadU32(c, dst[i])) return false;
+        }
+        return jsonConsumeChar(c, ']');
+    }
+
     static inline void sanitizeAsciiTag(const char* in, char out[kTagMax])
     {
         u32 n = 0u;
@@ -1190,24 +1278,10 @@ namespace brep {
             return false;
         }
         bool first = true;
-        while (c.p < c.end)
+        char key[24];
+        int st;
+        while ((st = jsonNextKey(c, first, key, sizeof(key))) > 0)
         {
-            jsonSkipWs(c);
-            if (c.p < c.end && *c.p == '}')
-            {
-                c.p++;
-                return out.playerCount > 0u;
-            }
-            if (!first && !jsonConsumeChar(c, ','))
-            {
-                return false;
-            }
-            first = false;
-            char key[24];
-            if (!jsonReadString(c, key, sizeof(key), NULL) || !jsonConsumeChar(c, ':'))
-            {
-                return false;
-            }
             if (strcmp(key, "stageId") == 0)
             {
                 u32 v = 0u;
@@ -1229,16 +1303,9 @@ namespace brep {
                 if (!jsonConsumeChar(c, '[')) return false;
                 bool pFirst = true;
                 u32 fallbackIdx = 0u;
-                while (c.p < c.end)
+                int pst;
+                while ((pst = jsonNextElem(c, pFirst)) > 0)
                 {
-                    jsonSkipWs(c);
-                    if (c.p < c.end && *c.p == ']')
-                    {
-                        c.p++;
-                        break;
-                    }
-                    if (!pFirst && !jsonConsumeChar(c, ',')) return false;
-                    pFirst = false;
                     if (!jsonConsumeChar(c, '{')) return false;
                     u32 portNum = fallbackIdx + 1u;
                     u32 charId = 0u;
@@ -1247,21 +1314,10 @@ namespace brep {
                     char nameBuf[kTagMax];
                     nameBuf[0] = '\0';
                     bool fFirst = true;
-                    while (c.p < c.end)
+                    char pk[20];
+                    int fst;
+                    while ((fst = jsonNextKey(c, fFirst, pk, sizeof(pk))) > 0)
                     {
-                        jsonSkipWs(c);
-                        if (c.p < c.end && *c.p == '}')
-                        {
-                            c.p++;
-                            break;
-                        }
-                        if (!fFirst && !jsonConsumeChar(c, ',')) return false;
-                        fFirst = false;
-                        char pk[20];
-                        if (!jsonReadString(c, pk, sizeof(pk), NULL) || !jsonConsumeChar(c, ':'))
-                        {
-                            return false;
-                        }
                         if (strcmp(pk, "port") == 0)
                         {
                             if (!jsonReadU32(c, portNum)) return false;
@@ -1299,6 +1355,7 @@ namespace brep {
                             return false;
                         }
                     }
+                    if (fst < 0) return false;
                     u32 slot = (portNum >= 1u && portNum <= 4u) ? (portNum - 1u) : fallbackIdx;
                     if (slot < 4u && (out.activeMask & (1u << slot)) == 0u)
                     {
@@ -1311,31 +1368,24 @@ namespace brep {
                     }
                     fallbackIdx++;
                 }
+                if (pst < 0) return false;
             }
             else if (!jsonSkipValue(c))
             {
                 return false;
             }
         }
-        return false;
+        return st == 0 && out.playerCount > 0u;
     }
 
     static inline bool parseSetpMatchSetup(JsonCursor& c, SetpData& out)
     {
         if (!jsonConsumeChar(c, '{')) return false;
         bool first = true;
-        while (c.p < c.end)
+        char k[16];
+        int st;
+        while ((st = jsonNextKey(c, first, k, sizeof(k))) > 0)
         {
-            jsonSkipWs(c);
-            if (c.p < c.end && *c.p == '}')
-            {
-                c.p++;
-                return true;
-            }
-            if (!first && !jsonConsumeChar(c, ',')) return false;
-            first = false;
-            char k[16];
-            if (!jsonReadString(c, k, sizeof(k), NULL) || !jsonConsumeChar(c, ':')) return false;
             if (strcmp(k, "asl") == 0)
             {
                 u32 v = 0u;
@@ -1359,16 +1409,9 @@ namespace brep {
                 if (!jsonConsumeChar(c, '[')) return false;
                 bool pFirst = true;
                 u32 idx = 0u;
-                while (c.p < c.end)
+                int pst;
+                while ((pst = jsonNextElem(c, pFirst)) > 0)
                 {
-                    jsonSkipWs(c);
-                    if (c.p < c.end && *c.p == ']')
-                    {
-                        c.p++;
-                        break;
-                    }
-                    if (!pFirst && !jsonConsumeChar(c, ',')) return false;
-                    pFirst = false;
                     if (!jsonConsumeChar(c, '[')) return false;
                     u32 charId = 0u, costAlt = 0u, teamVal = 0xFFu, portIdx = idx;
                     const char* pvSpan = NULL;
@@ -1407,13 +1450,14 @@ namespace brep {
                     }
                     idx++;
                 }
+                if (pst < 0) return false;
             }
             else if (!jsonSkipValue(c))
             {
                 return false;
             }
         }
-        return false;
+        return st == 0;
     }
 
     static inline bool parseSetpSync(JsonCursor& c, SetpData& out)
@@ -1421,19 +1465,10 @@ namespace brep {
         if (!jsonConsumeChar(c, '{')) return false;
         bool first = true;
         bool gotGf = false, gotRng = false;
-        while (c.p < c.end)
+        char k[16];
+        int st;
+        while ((st = jsonNextKey(c, first, k, sizeof(k))) > 0)
         {
-            jsonSkipWs(c);
-            if (c.p < c.end && *c.p == '}')
-            {
-                c.p++;
-                out.hasSync = (gotGf && gotRng) ? 1u : 0u;
-                return true;
-            }
-            if (!first && !jsonConsumeChar(c, ',')) return false;
-            first = false;
-            char k[16];
-            if (!jsonReadString(c, k, sizeof(k), NULL) || !jsonConsumeChar(c, ':')) return false;
             if (strcmp(k, "app") == 0)
             {
                 if (!jsonReadU32(c, out.syncApp)) return false;
@@ -1455,24 +1490,12 @@ namespace brep {
             }
             else if (strcmp(k, "rng") == 0)
             {
-                if (!jsonConsumeChar(c, '[')) return false;
-                for (int i = 0; i < 3; i++)
-                {
-                    if (i > 0 && !jsonConsumeChar(c, ',')) return false;
-                    if (!jsonReadU32(c, out.syncRng[i])) return false;
-                }
-                if (!jsonConsumeChar(c, ']')) return false;
+                if (!jsonReadU32Array(c, out.syncRng, 3u)) return false;
                 gotRng = true;
             }
             else if (strcmp(k, "start_pos") == 0)
             {
-                if (!jsonConsumeChar(c, '[')) return false;
-                for (int i = 0; i < 4; i++)
-                {
-                    if (i > 0 && !jsonConsumeChar(c, ',')) return false;
-                    if (!jsonReadU32(c, out.syncStartPos[i])) return false;
-                }
-                if (!jsonConsumeChar(c, ']')) return false;
+                if (!jsonReadU32Array(c, out.syncStartPos, 4u)) return false;
                 out.hasStartPos = 1u;
             }
             else if (!jsonSkipValue(c))
@@ -1480,7 +1503,73 @@ namespace brep {
                 return false;
             }
         }
-        return false;
+        if (st < 0) return false;
+        out.hasSync = (gotGf && gotRng) ? 1u : 0u;
+        return true;
+    }
+
+    // Parses SETP "cd" live countdown buttons: {"from": N, "a": [[v,n,...], ...]}.
+    // Final range checks against start_frame run at the end of parseSetpJson since
+    // keys may appear in any order ("cd" sorts before "start_frame").
+    static inline bool parseSetpCd(JsonCursor& c, SetpData& out)
+    {
+        if (out.hasCd != 0u || !jsonConsumeChar(c, '{')) return false;
+        bool first = true;
+        bool gotFrom = false, gotA = false;
+        u32 fromVal = 0u;
+        char k[12];
+        int st;
+        while ((st = jsonNextKey(c, first, k, sizeof(k))) > 0)
+        {
+            if (strcmp(k, "from") == 0)
+            {
+                if (gotFrom || !jsonReadU32(c, fromVal)) return false;
+                gotFrom = true;
+            }
+            else if (strcmp(k, "a") == 0)
+            {
+                if (gotA || !jsonConsumeChar(c, '[')) return false;
+                for (int p = 0; p < 4; p++)
+                {
+                    if (p > 0 && !jsonConsumeChar(c, ',')) return false;
+                    if (!jsonConsumeChar(c, '[')) return false;
+                    u32 fIdx = 0u;
+                    bool rFirst = true;
+                    int rst;
+                    while ((rst = jsonNextElem(c, rFirst)) > 0)
+                    {
+                        u32 val = 0u, cnt = 0u;
+                        if (!jsonReadU32(c, val) || val > 0xFFFFu
+                            || !jsonConsumeChar(c, ',')
+                            || !jsonReadU32(c, cnt) || cnt == 0u || cnt > kMaxCdFrames - fIdx)
+                        {
+                            return false;
+                        }
+                        u16 masked = static_cast<u16>(val & kHoldButtonsMask);
+                        for (u32 r = 0u; r < cnt; r++)
+                        {
+                            out.cdButtons[fIdx++][p] = masked;
+                        }
+                    }
+                    if (rst < 0) return false;
+                    if (p == 0) out.cdCount = static_cast<u16>(fIdx);
+                    else if (fIdx != static_cast<u32>(out.cdCount)) return false;
+                }
+                if (!jsonConsumeChar(c, ']')) return false;
+                gotA = true;
+            }
+            else if (!jsonSkipValue(c))
+            {
+                return false;
+            }
+        }
+        if (st < 0 || !gotFrom || !gotA || fromVal == 0u || fromVal > 0xFFFFu)
+        {
+            return false;
+        }
+        out.cdFrom = static_cast<u16>(fromVal);
+        out.hasCd = 1u;
+        return true;
     }
 
     // Parses `.brep` `SETP` JSON into `SetpData` (zero allocs, non-recursive).
@@ -1504,22 +1593,10 @@ namespace brep {
             return false;
         }
         bool first = true;
-        while (c.p < c.end)
+        char key[24];
+        int st;
+        while ((st = jsonNextKey(c, first, key, sizeof(key))) > 0)
         {
-            jsonSkipWs(c);
-            if (c.p < c.end && *c.p == '}')
-            {
-                c.p++;
-                if (out.hasInit != 0u && out.stageKind == 0u)
-                {
-                    out.stageKind = readBe16(out.init + 0x12u);
-                }
-                return out.hasInit != 0u && out.hasSetupKey != 0u && out.ports != 0u && (out.ports & ~0x0Fu) == 0u;
-            }
-            if (!first && !jsonConsumeChar(c, ',')) return false;
-            first = false;
-            char key[24];
-            if (!jsonReadString(c, key, sizeof(key), NULL) || !jsonConsumeChar(c, ':')) return false;
             if (strcmp(key, "v") == 0)
             {
                 if (!jsonReadU32(c, out.v)) return false;
@@ -1577,16 +1654,9 @@ namespace brep {
                 if (!jsonConsumeChar(c, '[')) return false;
                 bool hFirst = true;
                 int hi = 0;
-                while (c.p < c.end)
+                int hst;
+                while ((hst = jsonNextElem(c, hFirst)) > 0)
                 {
-                    jsonSkipWs(c);
-                    if (c.p < c.end && *c.p == ']')
-                    {
-                        c.p++;
-                        break;
-                    }
-                    if (!hFirst && !jsonConsumeChar(c, ',')) return false;
-                    hFirst = false;
                     u32 v = 0u;
                     if (!jsonReadU32(c, v)) return false;
                     if (hi < 4)
@@ -1595,6 +1665,11 @@ namespace brep {
                     }
                     hi++;
                 }
+                if (hst < 0) return false;
+            }
+            else if (strcmp(key, "cd") == 0)
+            {
+                if (!parseSetpCd(c, out)) return false;
             }
             else if (strcmp(key, "match_setup") == 0)
             {
@@ -1609,7 +1684,21 @@ namespace brep {
                 return false;
             }
         }
-        return false;
+        if (st < 0) return false;
+        if (out.hasInit != 0u && out.stageKind == 0u)
+        {
+            out.stageKind = readBe16(out.init + 0x12u);
+        }
+        if (out.hasCd != 0u)
+        {
+            if (out.startFrame > kMaxStartFrame || out.cdFrom == 0u
+                || static_cast<u32>(out.cdFrom) >= out.startFrame
+                || static_cast<u32>(out.cdCount) > out.startFrame - static_cast<u32>(out.cdFrom))
+            {
+                return false;
+            }
+        }
+        return out.hasInit != 0u && out.hasSetupKey != 0u && out.ports != 0u && (out.ports & ~0x0Fu) == 0u;
     }
 
     // Streaming zero-alloc walker over `SETP.tasks` (71 scheduler lists).
@@ -1632,17 +1721,10 @@ namespace brep {
             return false;
         }
         bool first = true;
-        while (c.p < c.end)
+        char key[24];
+        int st;
+        while ((st = jsonNextKey(c, first, key, sizeof(key))) > 0)
         {
-            jsonSkipWs(c);
-            if (c.p < c.end && *c.p == '}')
-            {
-                return false; // no "tasks" key
-            }
-            if (!first && !jsonConsumeChar(c, ',')) return false;
-            first = false;
-            char key[24];
-            if (!jsonReadString(c, key, sizeof(key), NULL) || !jsonConsumeChar(c, ':')) return false;
             if (strcmp(key, "tasks") != 0)
             {
                 if (!jsonSkipValue(c)) return false;
@@ -1651,28 +1733,14 @@ namespace brep {
             if (!jsonConsumeChar(c, '[')) return false;
             bool lFirst = true;
             u32 listIdx = 0u;
-            while (c.p < c.end)
+            int lst;
+            while ((lst = jsonNextElem(c, lFirst)) > 0)
             {
-                jsonSkipWs(c);
-                if (c.p < c.end && *c.p == ']')
-                {
-                    c.p++;
-                    return listIdx > 0u;
-                }
-                if (!lFirst && !jsonConsumeChar(c, ',')) return false;
-                lFirst = false;
                 if (!jsonConsumeChar(c, '[')) return false;
                 bool nFirst = true;
-                while (c.p < c.end)
+                int nst;
+                while ((nst = jsonNextElem(c, nFirst)) > 0)
                 {
-                    jsonSkipWs(c);
-                    if (c.p < c.end && *c.p == ']')
-                    {
-                        c.p++;
-                        break;
-                    }
-                    if (!nFirst && !jsonConsumeChar(c, ',')) return false;
-                    nFirst = false;
                     char name[48];
                     if (!jsonReadString(c, name, sizeof(name), NULL)) return false;
                     if (listIdx < kMaxTaskLists && onTask != NULL)
@@ -1680,13 +1748,14 @@ namespace brep {
                         onTask(listIdx, name, ctx);
                     }
                 }
+                if (nst < 0) return false;
                 if (listIdx < kMaxTaskLists && onListEnd != NULL)
                 {
                     onListEnd(listIdx, ctx);
                 }
                 listIdx++;
             }
-            return false;
+            return lst == 0 && listIdx > 0u;
         }
         return false;
     }
