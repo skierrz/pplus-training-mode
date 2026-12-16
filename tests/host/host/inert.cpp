@@ -384,7 +384,7 @@ namespace select {
     {
         return false;
     }
-    int humanControllerPort()
+    int humanControllerPort(int, u32)
     {
         return -1;
     }

@@ -15,6 +15,7 @@
 #include "main/ui/style.h"
 #include "menu/bests_file.h"
 #include "menu/setup_browser.h"
+#include "menu/game/css_port_takeover.h"
 #include "menu/game/select.h"
 #include "menu/game/training.h"
 #include "menu/menu_strings.h"
@@ -364,13 +365,7 @@ namespace modeSelect {
     static const float kBadgeCap = kTypeMeta;
     static const float kBadgeLabelCap = kTypeMeta;
 
-    struct Raw {
-        u32 held;
-        u32 pressed;
-        u32 type;
-        s8 stickX, stickY;
-        bool connected;
-    };
+    typedef CssPortInput Raw;
 
 #if TM_TEST_TELEMETRY
     enum {
@@ -398,9 +393,8 @@ namespace modeSelect {
 #endif
 
     static Raw s_sys[kPorts];
-    static u32 s_releaseMask[kPorts];  // buttons hidden until released
-    static bool s_stickWait[kPorts];   // sticks hidden until back to neutral
-    static bool s_waitRelease[kPorts]; // each port must go neutral before acting
+    static u32 s_releaseMask[kPorts]; // buttons hidden until released
+    static bool s_stickWait[kPorts];  // sticks hidden until back to neutral
     static bool s_open = false;
     static bool s_starting = false;   // a recording match is being started
     static bool s_rebuilding = false; // the character select is being built again
@@ -539,15 +533,14 @@ namespace modeSelect {
 
     static bool rawNeutral(const Raw& in)
     {
-        return in.held == 0 && in.stickX <= kStickDeadZone && in.stickX >= -kStickDeadZone
-               && in.stickY <= kStickDeadZone && in.stickY >= -kStickDeadZone;
+        return cssPortNeutral(in, kStickDeadZone);
     }
 
     static void resetWaitRelease()
     {
         for (int i = 0; i < kPorts; i++)
         {
-            s_waitRelease[i] = true;
+            s_sys[i].waitRelease = true;
         }
     }
 
@@ -721,60 +714,48 @@ namespace modeSelect {
         sound(game::kSoundMove);
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static int nextOwnerPort(int cur, bool allowPressedWhileWait)
+    {
+        return pickCssTakeoverPort(cur, s_sys, kPorts, kStickDeadZone, allowPressedWhileWait);
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
     static void step()
     {
-        for (int i = 0; i < kPorts; i++)
-        {
-            if (!s_sys[i].connected)
-            {
-                s_waitRelease[i] = true;
-            }
-            else if (s_waitRelease[i] && rawNeutral(s_sys[i]))
-            {
-                s_waitRelease[i] = false;
-            }
-        }
         // Any connected controller (GameCube 0-3 or Wii 4-7) may take the list
         // over when the current owner is disconnected or idle, never while the
         // owner is active.
-        bool ownerActive = s_sys[s_owner].connected && !rawNeutral(s_sys[s_owner]);
-        if (!ownerActive)
+        int nextOwner = nextOwnerPort(s_owner, false);
+        if (nextOwner >= 0)
         {
-            for (int i = 0; i < kPorts; i++)
+            s_owner = nextOwner;
+            training::setControllingPort(s_owner);
+            s_bHold = 0;
+            s_sys[s_owner].waitRelease = true;
+            s_repeat[0].held = s_repeat[1].held = 0;
+            if (setupBrowser::isOpen())
             {
-                if (i == s_owner || !s_sys[i].connected || s_waitRelease[i] || rawNeutral(s_sys[i]))
-                {
-                    continue;
-                }
-                u32 oldType = activeType();
-                s_owner = i;
-                training::setControllingPort(s_owner);
-                s_bHold = 0;
-                s_waitRelease[s_owner] = true;
-                s_repeat[0].held = s_repeat[1].held = 0;
-                if (s_sys[s_owner].type != oldType)
-                {
-                        }
-                if (setupBrowser::isOpen())
-                {
-                    setupBrowser::setControllerType(s_sys[s_owner].type);
-                }
-                if (quickSetup::isOpen())
-                {
-                    quickSetup::setControllerType(s_sys[s_owner].type);
-                }
-                if (s_credits.open)
-                {
-                    s_credits.ctrlType = static_cast<u8>(s_sys[s_owner].type);
-                }
-                TM_LOG("drills: list handed to port %d\n", s_owner + 1);
-                break;
+                setupBrowser::setControllerType(s_sys[s_owner].type);
             }
+            if (quickSetup::isOpen())
+            {
+                quickSetup::setControllerType(s_sys[s_owner].type);
+            }
+            if (s_credits.open)
+            {
+                s_credits.ctrlType = static_cast<u8>(s_sys[s_owner].type);
+            }
+            TM_LOG("drills: list handed to port %d\n", s_owner + 1);
         }
         const Raw& in = s_sys[s_owner];
         if (setupBrowser::isOpen())
         {
-            if (!setupBrowser::pendingStart() && (!in.connected || s_waitRelease[s_owner]))
+            if (!setupBrowser::pendingStart() && (!in.connected || in.waitRelease))
             {
                 return;
             }
@@ -798,7 +779,7 @@ namespace modeSelect {
         }
         if (quickSetup::isOpen())
         {
-            if (!in.connected || s_waitRelease[s_owner])
+            if (!in.connected || in.waitRelease)
             {
                 return;
             }
@@ -815,7 +796,7 @@ namespace modeSelect {
         }
         if (s_credits.open)
         {
-            if (!in.connected || s_waitRelease[s_owner])
+            if (!in.connected || in.waitRelease)
             {
                 return;
             }
@@ -833,7 +814,7 @@ namespace modeSelect {
             }
             return;
         }
-        if (!in.connected || s_waitRelease[s_owner])
+        if (!in.connected || in.waitRelease)
         {
             s_bHold = 0;
             s_repeat[0].held = s_repeat[1].held = 0;
@@ -926,6 +907,12 @@ namespace modeSelect {
                 return;
             }
         }
+        int cur = select::humanControllerPort();
+        int next = cur >= 0 ? nextOwnerPort(cur, true) : -1;
+        if (next >= 0 && select::humanControllerPort(next, s_sys[next].type) >= 0)
+        {
+            s_owner = next;
+        }
     }
 
     static void capture(const gfPadStatus* pads)
@@ -944,7 +931,7 @@ namespace modeSelect {
             s_sys[i].connected = connected;
             if (!same)
             {
-                s_waitRelease[i] = true;
+                s_sys[i].waitRelease = true;
                 s_releaseMask[i] = 0;
                 if (i == s_owner)
                 {
@@ -1022,6 +1009,14 @@ namespace modeSelect {
             capture(pads);
             for (int i = 0; i < kPorts; i++)
             {
+                if (!s_sys[i].connected)
+                {
+                    s_sys[i].waitRelease = true;
+                }
+                else if (s_sys[i].waitRelease && rawNeutral(s_sys[i]))
+                {
+                    s_sys[i].waitRelease = false;
+                }
                 s_releaseMask[i] &= s_sys[i].held;
                 if (s_stickWait[i] && (!s_sys[i].connected || stickNeutral(pads[i])))
                 {
@@ -1617,7 +1612,7 @@ namespace modeSelect {
             s_sys[i].connected = false;
             s_releaseMask[i] = 0;
             s_stickWait[i] = false;
-            s_waitRelease[i] = false;
+            s_sys[i].waitRelease = false;
         }
         bool fromDrill = session().drillRan != 0;
         bool fromMatch = session().matchRan != 0;
