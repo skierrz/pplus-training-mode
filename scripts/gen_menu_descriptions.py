@@ -268,6 +268,7 @@ TABLES = {
         "Allow Meta Knight unlimited aerial glides without landing resets.",
         "Allow Pit unlimited glide fuel and aerial glides without landing.",
         "Allow Charizard unlimited aerial glides without landing resets.",
+        "Start Kirby with the opponent's copy hat and neutral special.",
         "Configure Olimar Pull colors, maturity, lineup, shuffle, and presets.",
     ],
     "kControlsDesc": [

@@ -126,6 +126,7 @@ namespace extra {
         memset(&live.fighterMechanics, 0, sizeof(live.fighterMechanics));
         live.fighterMechanics.olimarPullAndWhistle = main::kOlimarPullPoolAll;
         memset(&live.fighterKits, 0, sizeof(live.fighterKits));
+        live.stageOptions.kirbyCopyHat = 0;
     }
 
     // Lightweight snapshot isolator for General Lab's Warm-Up Playlist so
@@ -135,7 +136,8 @@ namespace extra {
         main::FighterMechanicsSettings savedMech;
         main::FighterKitsSettings savedKits;
         u8 active;
-        u8 pad[3];
+        u8 savedKirbyCopyHat;
+        u8 pad[2];
     };
 
     inline void warmupMechIsolateEnter(WarmupMechIsolator& iso, main::Settings& live)
@@ -145,6 +147,7 @@ namespace extra {
             iso.savedRng = live.characterRng;
             iso.savedMech = live.fighterMechanics;
             iso.savedKits = live.fighterKits;
+            iso.savedKirbyCopyHat = live.stageOptions.kirbyCopyHat;
             iso.active = 1u;
         }
         curatedClearFighterMechOverrides(live);
@@ -157,6 +160,7 @@ namespace extra {
             live.characterRng = iso.savedRng;
             live.fighterMechanics = iso.savedMech;
             live.fighterKits = iso.savedKits;
+            live.stageOptions.kirbyCopyHat = iso.savedKirbyCopyHat;
             iso.active = 0u;
         }
     }
@@ -227,9 +231,11 @@ namespace extra {
         {
             u8 savedWolfGuide = live.stageOptions.wolfFlashGuide;
             u8 savedLedgeBox = live.stageOptions.ledgeGrabBox;
+            u8 savedKirbyCopy = (allowFlags & kCuratedAllowFighterMech) != 0u ? live.stageOptions.kirbyCopyHat : 0u;
             memset(&live.stageOptions, 0, sizeof(live.stageOptions));
             live.stageOptions.wolfFlashGuide = savedWolfGuide;
             live.stageOptions.ledgeGrabBox = savedLedgeBox;
+            live.stageOptions.kirbyCopyHat = savedKirbyCopy;
         }
     }
 

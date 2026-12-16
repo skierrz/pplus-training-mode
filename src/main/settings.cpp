@@ -225,6 +225,7 @@ namespace main {
             TM_CL0(stageOptions.ledgeGrabBox, 3),
             TM_CL0(stageOptions.labItemChoice, 8),
             TM_CL0(stageOptions.labItemFuse, 1),
+            TM_CL0(stageOptions.kirbyCopyHat, kKirbyCopyCount - 1),
             TM_CL0(osd.position, osd::kPositionCount - 1),
             TM_CL0(osd.comboCounter, 1),
             TM_CL0(osd.advantageTolerance, 5),

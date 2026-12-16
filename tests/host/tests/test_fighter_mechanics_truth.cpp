@@ -65,7 +65,7 @@ namespace {
         {"Ike",              "Ike",              0x25, 0x22, 0x21, 0x25, 0, kTfHeavyJab | kTfMechRow},
         {"Ivysaur",          "Ivysaur",          0x22, 0x1F, 0x2C, 0x22, 0, kTfNeutralBProj | kTfMechRow},
         {"Jigglypuff",       "Jigglypuff",       0x27, 0x25, 0x23, 0x27, 0, kTfNone},
-        {"Kirby",            "Kirby",            0x06, 0x05, 0x06, 0x06, 0, kTfNeutralBProj},
+        {"Kirby",            "Kirby",            0x06, 0x05, 0x06, 0x06, 0, kTfNeutralBProj | kTfMechRow},
         {"Knuckles",         "Knuckles",         0x35, 0x2D, 0x30, 0x35, 0, kTfMechRow},
         {"Link",             "Link",             0x02, 0x02, 0x02, 0x02, 0, kTfNeutralBProj},
         {"Lucario",          "Lucario",          0x24, 0x21, 0x20, 0x24, 0, kTfNeutralBProj | kTfMechRow},
@@ -316,7 +316,7 @@ TEST(fighter_truth, fighter_mechanics_work_vars_and_cross_subsystem_constants)
             mechCount++;
         }
     }
-    CHECK_EQ(25, mechCount);
+    CHECK_EQ(26, mechCount);
 
     // Cross-subsystem work variable & status constants lock.
     CHECK_EQ(0x1200003Eu, static_cast<u32>(kVarPeachFloatUsed));

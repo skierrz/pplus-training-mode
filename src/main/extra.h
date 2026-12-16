@@ -280,6 +280,7 @@ namespace main {
         kCharLabMetaKnight,
         kCharLabPit,
         kCharLabCharizard,
+        kCharLabKirby,
         kCharLabOlimarP1,
         kCharLabFloatDjcP1,
         kCharLabStartItem
@@ -345,6 +346,7 @@ namespace main {
     bool extraMetaKnightRows();
     bool extraPitRows();
     bool extraCharizardRows();
+    bool extraKirbyRows();
     bool extraStartItemRows();
     void extraOlimarAction(u32 action, u32 dpadHeld, u32 dpadPressed);
     const char* extraSubmenuSummary(u8 targetPageId, char* buf, u32 cap);

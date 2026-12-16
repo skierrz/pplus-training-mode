@@ -279,6 +279,7 @@ namespace storage {
             {kAreaStageOptions, 1, static_cast<u8>(offsetof(main::StageOptionsSettings, wolfFlashGuide))},
             {kAreaStageOptions, 1, static_cast<u8>(offsetof(main::StageOptionsSettings, ledgeGrabBox))},
             {kAreaStageOptions, 1, static_cast<u8>(offsetof(main::StageOptionsSettings, labItemChoice))},
+            {kAreaStageOptions, 1, static_cast<u8>(offsetof(main::StageOptionsSettings, kirbyCopyHat))},
             {kAreaInputViewer, 1, static_cast<u8>(offsetof(main::InputViewerSettings, moveFrameData))},
             {kAreaInputViewer, 1, static_cast<u8>(offsetof(main::InputViewerSettings, fighterTechOverlay))},
             {kAreaInputViewer, 1, static_cast<u8>(offsetof(main::InputViewerSettings, threatRange))},

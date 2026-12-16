@@ -264,6 +264,7 @@ namespace {
         s.stageOptions.wolfFlashGuide = main::kWolfFlashAlways;
         s.stageOptions.labItemChoice = main::kLabItemSnakeGrenade;
         s.stageOptions.labItemFuse = main::kLabItemFuseInfinite;
+        s.stageOptions.kirbyCopyHat = main::kKirbyCopyOpponent;
 
         // Area 15: Combo Trainer
         s.comboTrainer.enabled = 1;

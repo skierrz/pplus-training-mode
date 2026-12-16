@@ -777,15 +777,16 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(scen.options[57].name, "Exit Drill") == 0);
 
     const ui::Page& sc = ui::pages::kStageCast;
-    REQUIRE(sc.count == 48);
+    REQUIRE(sc.count == 49);
     CHECK(strcmp(sc.options[0].name, "Fighter Swap") == 0);
     CHECK_EQ(ui::pages::P_FIGHTER_SWAP, sc.options[0].max);
     CHECK(strcmp(sc.options[1].name, "Hazards") == 0);
     CHECK(strcmp(sc.options[5].name, "Items") == 0);
     CHECK_EQ(ui::pages::P_LAB_ITEMS, sc.options[5].max);
     CHECK(strcmp(sc.options[36].name, "Nana Throw") == 0);
-    CHECK(strcmp(sc.options[47].name, "Olimar") == 0);
-    CHECK_EQ(ui::pages::P_OLIMAR, sc.options[47].max);
+    CHECK(strcmp(sc.options[47].name, "Kirby Copy Hat") == 0);
+    CHECK(strcmp(sc.options[48].name, "Olimar") == 0);
+    CHECK_EQ(ui::pages::P_OLIMAR, sc.options[48].max);
 
     const ui::Page& li = ui::pages::kLabItems;
     REQUIRE(li.count == 5);
@@ -1732,6 +1733,8 @@ TEST(menu, compressed_option_descriptions_decode_all_pages_and_bounds)
     CHECK(strcmp(extra::optionDesc(ui::pages::P_GENERAL, 12),
                  "Switch directly to Brawl's built-in Training pause menu.") == 0);
     CHECK(strcmp(extra::optionDesc(ui::pages::P_STAGE_CAST, 47),
+                 "Start Kirby with the opponent's copy hat and neutral special.") == 0);
+    CHECK(strcmp(extra::optionDesc(ui::pages::P_STAGE_CAST, 48),
                  "Configure Olimar Pull colors, maturity, lineup, shuffle, and presets.") == 0);
     CHECK(strcmp(extra::optionDesc(ui::pages::P_HUD_OVERLAYS, 8),
                  "Show fighter-specific visual guides for your active character.") == 0);

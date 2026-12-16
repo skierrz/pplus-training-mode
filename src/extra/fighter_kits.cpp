@@ -7,6 +7,7 @@
 #ifdef __MWERKS__
 #include <ft/fighter.h>
 #include <ft/ft_entry.h>
+#include <ft/ft_manager.h>
 #include <it/it_archive.h>
 #include <it/it_manager.h>
 #include <it/item.h>
@@ -19,6 +20,7 @@
 #endif
 
 #include "extra/fighter_kits_core.h"
+#include "extra/fighter_swap.h"
 #include "extra/item_spawn.h"
 #include "extra/net_alloc.h"
 #include "extra/olimar_lab.h"
@@ -26,8 +28,11 @@
 #include "extra/stage_geom.h"
 #include "extra/start_item_core.h"
 #include "main/cpu/view.h"
+#include "main/extra.h"
 #include "main/game/fighters.h"
+#include "main/game/match.h"
 #include "main/game/tracker.h"
+#include "main/lab.h"
 #include "main/settings.h"
 #include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
@@ -58,6 +63,7 @@ namespace extra {
             float holdSpotY;
             FighterKitState kit;
             StartItemState item;
+            KirbyCopyState kirby;
         };
 
         struct FighterKitsNet {
@@ -70,6 +76,7 @@ namespace extra {
             u8 lastTurnipChoice;
             u8 lastLabItemChoice;
             u8 cfgPrimed;
+            u8 kirbyProbeWarned;
         };
 
         FighterKitsNet s_netBuf;
@@ -90,6 +97,7 @@ namespace extra {
             s.holdSpotY = 0.0f;
             fighterKitStateReset(s.kit);
             startItemCoreReset(s.item);
+            kirbyCopyStateReset(s.kirby);
         }
 
         void buildKitConfig(const main::Settings& s, FighterKitsConfig& out)
@@ -463,6 +471,206 @@ namespace extra {
             }
             startItemCoreNotifySpawnOk(slot.item, act.spawnKind, usedTemp);
         }
+
+        struct KirbyCopyFns {
+            u32 setupAddr;
+            u32 cancelAddr;
+            u32 isReadyAddr;
+        };
+
+        bool resolveKirbyCopyFns(KirbyCopyFns& out)
+        {
+            out.setupAddr = 0u;
+            out.cancelAddr = 0u;
+            out.isReadyAddr = 0u;
+            u32 base = game::code_probe::moduleTextBase(addrs::rel::kModFtKirby, 0u);
+            if (base == 0u)
+            {
+                return false;
+            }
+            u32 setup = base + addrs::rel::kFtKirbySetupCopyOff;
+            u32 cancel = base + addrs::rel::kFtKirbyCancelCopyOff;
+            if ((setup & 3u) != 0u || (cancel & 3u) != 0u
+                || !game::isRamSpan(setup, 0x30u) || !game::isRamSpan(cancel, 0x30u))
+            {
+                return false;
+            }
+            // Verify P+ 3.2.1b FT_KIRBY.REL prologues before invoking:
+            //   setupCopy:  stwu r1,-0x30(r1); mflr r0; ... cmpwi r6, 5 (+0x28)
+            //   cancelCopy: stwu r1,-0x30(r1); mflr r0; ... addi r4, r27, 0x48 (+0x2C)
+            if (game::code_probe::readWord(setup) != 0x9421FFD0u
+                || game::code_probe::readWord(setup + 0x04u) != 0x7C0802A6u
+                || game::code_probe::readWord(setup + 0x28u) != 0x2C060005u)
+            {
+                return false;
+            }
+            if (game::code_probe::readWord(cancel) != 0x9421FFD0u
+                || game::code_probe::readWord(cancel + 0x04u) != 0x7C0802A6u
+                || game::code_probe::readWord(cancel + 0x2Cu) != 0x389B0048u)
+            {
+                return false;
+            }
+            u32 isReady = game::code_probe::relSectionAddr(addrs::rel::kModSoraMelee, 1u,
+                                                           addrs::rel::kSoraMeleeText,
+                                                           addrs::rel::kFtManagerIsReadyKirbyCopyResource);
+            if (!game::code_probe::inMem1Code(isReady, 0x10u))
+            {
+                return false;
+            }
+            out.setupAddr = setup;
+            out.cancelAddr = cancel;
+            out.isReadyAddr = isReady;
+            return true;
+        }
+
+        void applyKirbyCopyHat(FighterKitsNet& net, SlotKitRuntime& slot, const game::FighterRef& ref,
+                               const soModuleEnumeration* m, int status, bool outOfPlay, bool hurtOrGrabbed)
+        {
+            const game::MatchState ms = game::matchState();
+            if (!ms.running || !ms.training || ms.paused || lab::menuOpen() || fighterSwapBusy())
+            {
+                return;
+            }
+            const u8 mode = main::settings().stageOptions.kirbyCopyHat;
+            if (mode == main::kKirbyCopyDefault && slot.kirby.pendingCancel == 0
+                && (slot.kirby.primed == 0 || slot.kirby.lastMode == main::kKirbyCopyDefault))
+            {
+                slot.kirby.primed = 1;
+                slot.kirby.lastMode = main::kKirbyCopyDefault;
+                return;
+            }
+            soWorkManageModule* work = m->m_workManageModule;
+            if (!game::isRam(work) || !game::isRam(ref.fighter))
+            {
+                return;
+            }
+            soModuleAccesser* ma = ref.fighter->m_moduleAccesser;
+            if (!game::isRam(ma))
+            {
+                return;
+            }
+
+            game::FighterRef refs[game::kMaxFighters];
+            int n = game::listFighters(refs, game::kMaxFighters);
+            const bool cpuStandby = main::extraCpuInStandby();
+            KirbyCopyCandidate cands[game::kMaxFighters];
+            int candCount = 0;
+            for (int i = 0; i < n; i++)
+            {
+                if (cpuStandby && refs[i].cpu)
+                {
+                    continue;
+                }
+                ftEntry* ent = extraEntry(refs[i].entryId);
+                if (!game::isRam(ent) || ent->m_entryId != refs[i].entryId)
+                {
+                    continue;
+                }
+                int active = ent->m_activeInstanceIndex;
+                if (active < 0 || active >= 4)
+                {
+                    continue;
+                }
+                const soModuleEnumeration* om = game::fighterModules(refs[i].fighter);
+                int ost = om != NULL ? game::fighterStatus(om) : -1;
+                KirbyCopyCandidate& c = cands[candCount++];
+                c.playerNo = static_cast<s16>(refs[i].playerNo);
+                c.ftKind = static_cast<s16>(ent->m_instances[active].m_kind);
+                c.slotNo = static_cast<s16>(ent->m_slotIndex);
+                c.cpu = refs[i].cpu ? 1 : 0;
+                c.outOfPlay = (ost < 0 || game::outOfPlay(ost, true)) ? 1 : 0;
+            }
+
+            s16 wantKind = -1;
+            s16 wantSlot = -1;
+            kirbyCopyPickOpponent(ref.playerNo, ref.cpu ? 1 : 0, cands, candCount, wantKind, wantSlot);
+
+            KirbyCopyFns fns;
+            if (!resolveKirbyCopyFns(fns))
+            {
+                if (mode != main::kKirbyCopyDefault && net.kirbyProbeWarned == 0)
+                {
+                    net.kirbyProbeWarned = 1;
+                    TM_LOG("fighter kits: FT_KIRBY.REL copy probe failed (disabled)\n");
+                }
+                return;
+            }
+
+            KirbyCopyFrameIn kin;
+            memset(&kin, 0, sizeof(kin));
+            kin.status = static_cast<s16>(status);
+            kin.wantCopyKind = wantKind;
+            kin.wantOppSlotNo = wantSlot;
+            kin.liveCopyKind = static_cast<s16>(work->getInt(kKirbyVarCopyKind));
+            kin.liveOppSlotNo = static_cast<s16>(work->getInt(kKirbyVarCopyOppSlot));
+            const u8* fBytes = reinterpret_cast<const u8*>(ref.fighter);
+            const s32* abPtr = reinterpret_cast<const s32*>(fBytes + kKirbyAbilityKindOff);
+            kin.liveAbilityKind = game::isRam(abPtr) ? static_cast<s16>(*abPtr) : static_cast<s16>(-1);
+            kin.mode = mode;
+            kin.liveHasCopy = work->isFlag(kKirbyVarHasCopy) ? 1 : 0;
+            kin.outOfPlay = outOfPlay ? 1 : 0;
+            kin.hurtOrGrabbed = hurtOrGrabbed ? 1 : 0;
+            if (mode == main::kKirbyCopyOpponent && kirbyCopyKindAllowed(wantKind) && game::isRam(g_ftManager))
+            {
+                typedef u8 (*IsReadyFn)(ftManager*, int, int);
+                IsReadyFn isReadyFn = reinterpret_cast<IsReadyFn>(fns.isReadyAddr);
+                kin.resourceReady = isReadyFn(g_ftManager, ref.entryId, static_cast<int>(wantKind)) != 0u ? 1 : 0;
+            }
+
+            KirbyCopyAction act;
+            kirbyCopyPlanStep(kin, slot.kirby, act);
+            if (act.kind == kKirbyActNone)
+            {
+                return;
+            }
+
+            typedef void (*CancelCopyFn)(Fighter*, soModuleAccesser*, bool);
+            typedef void (*SetupCopyFn)(Fighter*, soModuleAccesser*, int, int, bool);
+            CancelCopyFn cancelFn = reinterpret_cast<CancelCopyFn>(fns.cancelAddr);
+            SetupCopyFn setupFn = reinterpret_cast<SetupCopyFn>(fns.setupAddr);
+
+            // For the 6 full-body swap fighters, FT_KIRBY.REL swaps soMotionModule's
+            // AnimObjCacheModule to NullCache during setupCopy and back on cancelCopy.
+            // Detach the active motion while its owning cache is still bound so cached
+            // animations like Wait1 are relinquished instead of destroyed.
+            soMotionModule* mot = m->m_motionModule;
+            const bool detachMotion = game::isRam(mot)
+                && (kirbyCopyUsesFullBodySwap(kin.liveAbilityKind) || kirbyCopyUsesFullBodySwap(act.copyKind));
+            soMotionChangeParam restoreParam;
+            restoreParam.m_kind = -1;
+            if (detachMotion)
+            {
+                restoreParam.m_kind = mot->getKind();
+                restoreParam.m_frame = mot->getFrame();
+                restoreParam.m_rate = mot->getRate();
+                restoreParam._12 = 0u;
+                restoreParam._13 = mot->isLoopFlag() ? 1u : 0u;
+                restoreParam._14 = 1u;
+                restoreParam._15 = 0u;
+                soMotionChangeParam clearParam;
+                clearParam.m_kind = -1;
+                clearParam.m_frame = 0.0f;
+                clearParam.m_rate = 1.0f;
+                clearParam._12 = 0u;
+                clearParam._13 = 0u;
+                clearParam._14 = 1u;
+                clearParam._15 = 0u;
+                mot->changeMotionRequest(&clearParam);
+            }
+
+            if (act.kind == kKirbyActCancel || act.kind == kKirbyActCancelAndSetup)
+            {
+                cancelFn(ref.fighter, ma, false);
+            }
+            if (act.kind == kKirbyActSetup || act.kind == kKirbyActCancelAndSetup)
+            {
+                setupFn(ref.fighter, ma, static_cast<int>(act.oppSlotNo), static_cast<int>(act.copyKind), false);
+            }
+            if (detachMotion && restoreParam.m_kind >= 0)
+            {
+                mot->changeMotionRequest(&restoreParam);
+            }
+        }
 #pragma dont_inline reset
 #endif
     }
@@ -490,6 +698,7 @@ namespace extra {
         {
             s_net->slots[i].pendingSwap = 1;
             s_net->slots[i].pendingReset = 1;
+            kirbyCopyStateReset(s_net->slots[i].kirby);
         }
     }
 
@@ -568,6 +777,7 @@ namespace extra {
             slot.ftKind = static_cast<s16>(ftKind);
             slot.initialized = 1;
             slot.pendingReset = 1;
+            kirbyCopyStateReset(slot.kirby);
         }
         const bool respawnEdge = (slot.prevOutOfPlay != 0) && !outOfPlay;
         const bool resetEdge = !outOfPlay && (slot.pendingReset != 0 || respawnEdge || swapEdge);
@@ -605,6 +815,14 @@ namespace extra {
 
         if (wantKit)
         {
+            if (ftKind == kKitFtKirby)
+            {
+#ifdef __MWERKS__
+                applyKirbyCopyHat(*net, slot, ref, m, status, outOfPlay, (haveFs && fs.hitstun > 0));
+#endif
+            }
+            else
+            {
             FighterKitsConfig kcfg;
             buildKitConfig(settings, kcfg);
             FighterKitFrameIn in;
@@ -681,6 +899,7 @@ namespace extra {
                 olimarLabRequestShuffledLineup(ref.playerNo, plan.olimarLineup, plan.olimarMaturity);
             }
 #endif
+            }
         }
 
         if (wantItem)

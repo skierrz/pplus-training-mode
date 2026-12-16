@@ -19,6 +19,7 @@ namespace extra {
         kFtDonkeyKong = 0x01,
         kFtLink = 0x02,
         kFtSamus = 0x03,
+        kFtKirby = 0x05,
         kFtLuigi = 0x08,
         kFtBowser = 0x0B,
         kFtPeach = 0x0C,
@@ -221,7 +222,7 @@ namespace extra {
     // True if `ftKind` has any row on the Character RNG / Fighter Mechanics / Kits page.
     static inline bool fighterHasMechanicsRow(int ftKind)
     {
-        static const u32 kLo = (1u << kFtDonkeyKong) | (1u << kFtSamus) | (1u << kFtLuigi)
+        static const u32 kLo = (1u << kFtDonkeyKong) | (1u << kFtSamus) | (1u << kFtKirby) | (1u << kFtLuigi)
                                | (1u << kFtBowser) | (1u << kFtPeach) | (1u << kFtSheik) | (1u << kFtGameWatch)
                                | (1u << kFtGanondorf) | (1u << kFtWario) | (1u << kFtMetaKnight) | (1u << kFtPit)
                                | (1u << kFtZss) | (1u << kFtOlimar) | (1u << kFtLucas)

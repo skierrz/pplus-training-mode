@@ -82,7 +82,7 @@ namespace {
 TEST(fighter_kits_core, defaults_corrupt_values_and_out_of_play_emit_nothing)
 {
     static const s16 kAllKitFighters[] = {
-        kKitFtBowser, kKitFtWarioMan, kKitFtZss, kKitFtIke, kKitFtKnuckles, kKitFtMetaKnight, kKitFtPit,
+        kKitFtKirby, kKitFtBowser, kKitFtWarioMan, kKitFtZss, kKitFtIke, kKitFtKnuckles, kKitFtMetaKnight, kKitFtPit,
         kKitFtCharizard, kKitFtOlimar, kKitFtPopo, kKitFtNana, kKitFtLuigi, kKitFtGameWatch, kKitFtSnake
     };
     const int n = static_cast<int>(sizeof(kAllKitFighters) / sizeof(kAllKitFighters[0]));
@@ -1203,4 +1203,217 @@ TEST(start_item_core, universal_override_arms_all_fighters_and_keeps_temp_archiv
         CHECK_EQ(static_cast<s16>(0x06), act.releaseTempKind);
         startItemCoreNotifyTempReleased(st);
     }
+}
+
+TEST(fighter_kits_core, kirby_copy_kind_filter_and_status_guards)
+{
+    CHECK(fighterHasKitSupport(kKitFtKirby));
+
+    // Reject self (Kirby), Pokemon Trainer background, unused slots, Alloys, and out-of-range kinds.
+    static const int kRejected[] = { -1, 0x05, 0x1C, 0x28, 0x2A, 0x2B, 0x32, 0x33, 0x34, 0x35, 0x37, 0x7F };
+    for (int i = 0; i < static_cast<int>(sizeof(kRejected) / sizeof(kRejected[0])); i++)
+    {
+        CHECK(!kirbyCopyKindAllowed(kRejected[i]));
+    }
+
+    // Allow playable cast including clones, transforms, IC, and all 6 full-body swap fighters.
+    static const int kAllowed[] = {
+        0x00, 0x01, 0x06, 0x0D, 0x0E, 0x0F, 0x10, 0x12, 0x13, 0x19, 0x1D, 0x1E, 0x1F,
+        0x25, 0x26, 0x27, 0x2D, 0x2E, 0x30, 0x31
+    };
+    for (int i = 0; i < static_cast<int>(sizeof(kAllowed) / sizeof(kAllowed[0])); i++)
+    {
+        CHECK(kirbyCopyKindAllowed(kAllowed[i]));
+    }
+
+    // Exactly the 6 FT_KIRBY.REL full-body swap fighters match kirbyCopyUsesFullBodySwap.
+    for (int k = -1; k <= kKirbyFtKindCount; k++)
+    {
+        const bool wantFull = (k == 0x01 || k == 0x12 || k == 0x13 || k == 0x19 || k == 0x25 || k == 0x2E);
+        CHECK_EQ(wantFull, kirbyCopyUsesFullBodySwap(k));
+    }
+
+    // Unsafe statuses block copy mutations; normal play statuses allow them.
+    CHECK(kirbyStatusBlocksCopyChange(-1));
+    CHECK(kirbyStatusBlocksCopyChange(game::kStatusEntry));
+    CHECK(kirbyStatusBlocksCopyChange(game::kStatusDead));
+    CHECK(kirbyStatusBlocksCopyChange(game::kStatusRebirth));
+    CHECK(kirbyStatusBlocksCopyChange(game::kStatusStandby));
+    CHECK(kirbyStatusBlocksCopyChange(game::kStatusAppeal));
+    CHECK(kirbyStatusBlocksCopyChange(game::kStatusSmashAppeal));
+    CHECK(kirbyStatusBlocksCopyChange(game::kStatusCaptureWait));
+    CHECK(kirbyStatusBlocksCopyChange(game::kStatusDamageFly));
+    CHECK(kirbyStatusBlocksCopyChange(game::kStatusCaptureWaitYoshi));
+    CHECK(kirbyStatusBlocksCopyChange(game::kStatusSpecialN));
+    CHECK(kirbyStatusBlocksCopyChange(game::kStatusSpecialLw));
+    CHECK(kirbyStatusBlocksCopyChange(game::kStatusFinal));
+    CHECK(kirbyStatusBlocksCopyChange(kKirbyStatusSpecFirst));
+    CHECK(kirbyStatusBlocksCopyChange(0x145)); // copy-special mid-range
+    CHECK(kirbyStatusBlocksCopyChange(kKirbyStatusSpecLast));
+
+    CHECK(!kirbyStatusBlocksCopyChange(game::kStatusWait));
+    CHECK(!kirbyStatusBlocksCopyChange(game::kStatusDash));
+    CHECK(!kirbyStatusBlocksCopyChange(game::kStatusFall));
+    CHECK(!kirbyStatusBlocksCopyChange(game::kStatusGuard));
+    CHECK(!kirbyStatusBlocksCopyChange(game::kStatusAttack));
+    CHECK(!kirbyStatusBlocksCopyChange(game::kStatusAttackAir));
+}
+
+TEST(fighter_kits_core, kirby_copy_opponent_selection_2p_mirror_and_4p)
+{
+    s16 kind = -1, slot = -1;
+
+    // 1. P1 Kirby vs CPU Fox -> Fox (slot 1); CPU Kirby vs P1 Fox -> Fox (slot 0).
+    KirbyCopyCandidate p1vCpu[2] = {
+        { 0, kKitFtKirby, 0, 0, 0 },
+        { 1, 0x06 /* Fox */, 1, 1, 0 }
+    };
+    CHECK(kirbyCopyPickOpponent(0, 0, p1vCpu, 2, kind, slot));
+    CHECK_EQ(static_cast<s16>(0x06), kind);
+    CHECK_EQ(static_cast<s16>(1), slot);
+
+    KirbyCopyCandidate cpuVP1[2] = {
+        { 0, 0x06 /* Fox */, 0, 0, 0 },
+        { 1, kKitFtKirby, 1, 1, 0 }
+    };
+    CHECK(kirbyCopyPickOpponent(1, 1, cpuVP1, 2, kind, slot));
+    CHECK_EQ(static_cast<s16>(0x06), kind);
+    CHECK_EQ(static_cast<s16>(0), slot);
+
+    // 2. Kirby vs Kirby mirror -> clean no-op.
+    KirbyCopyCandidate mirror[2] = {
+        { 0, kKitFtKirby, 0, 0, 0 },
+        { 1, kKitFtKirby, 1, 1, 0 }
+    };
+    CHECK(!kirbyCopyPickOpponent(0, 0, mirror, 2, kind, slot));
+    CHECK_EQ(static_cast<s16>(-1), kind);
+    CHECK_EQ(static_cast<s16>(-1), slot);
+
+    // 3. 4P mixed: P1 Fox, P2 Kirby, CPU1 Kirby, CPU2 Marth -> P2 Kirby prefers opposite side (CPU2 Marth).
+    KirbyCopyCandidate fourP[4] = {
+        { 0, 0x06 /* Fox */, 0, 0, 0 },
+        { 1, kKitFtKirby, 1, 0, 0 },
+        { 2, kKitFtKirby, 2, 1, 0 },
+        { 3, 0x11 /* Marth */, 3, 1, 0 }
+    };
+    CHECK(kirbyCopyPickOpponent(1, 0, fourP, 4, kind, slot));
+    CHECK_EQ(static_cast<s16>(0x11), kind);
+    CHECK_EQ(static_cast<s16>(3), slot);
+
+    // 4. 4P fallback: opposite side all Kirbys -> falls back to lowest other copyable fighter (P1 Fox).
+    fourP[3].ftKind = kKitFtKirby;
+    CHECK(kirbyCopyPickOpponent(1, 0, fourP, 4, kind, slot));
+    CHECK_EQ(static_cast<s16>(0x06), kind);
+    CHECK_EQ(static_cast<s16>(0), slot);
+
+    // 5. Rejects uncopyable opponent (Alloy / invalid slotNo).
+    KirbyCopyCandidate badOpp[2] = {
+        { 0, kKitFtKirby, 0, 0, 0 },
+        { 1, 0x32 /* Alloy Red */, 1, 1, 0 }
+    };
+    CHECK(!kirbyCopyPickOpponent(0, 0, badOpp, 2, kind, slot));
+    badOpp[1].ftKind = 0x06;
+    badOpp[1].slotNo = -1;
+    CHECK(!kirbyCopyPickOpponent(0, 0, badOpp, 2, kind, slot));
+}
+
+TEST(fighter_kits_core, kirby_copy_plan_transitions_safety_and_resource_gating)
+{
+    KirbyCopyState st;
+    kirbyCopyStateReset(st);
+    KirbyCopyAction act;
+
+    KirbyCopyFrameIn in;
+    memset(&in, 0, sizeof(in));
+    in.status = game::kStatusWait;
+    in.wantCopyKind = 0x06; // Fox
+    in.wantOppSlotNo = 1;
+    in.liveCopyKind = -1;
+    in.liveOppSlotNo = -1;
+    in.liveAbilityKind = -1;
+    in.mode = kKitKirbyCopyDefault;
+    in.liveHasCopy = 0;
+    in.resourceReady = 1;
+
+    // 1. Default leaves vanilla and manually-inhaled hats completely untouched.
+    kirbyCopyPlanStep(in, st, act);
+    CHECK_EQ(static_cast<u8>(kKirbyActNone), act.kind);
+    in.liveHasCopy = 1;
+    in.liveCopyKind = 0x06;
+    in.liveOppSlotNo = 1;
+    in.liveAbilityKind = 0x06;
+    kirbyCopyPlanStep(in, st, act);
+    CHECK_EQ(static_cast<u8>(kKirbyActNone), act.kind);
+
+    // 2. Corrupt mode byte clamps safely to Default (no action).
+    in.mode = 0xFF;
+    kirbyCopyPlanStep(in, st, act);
+    CHECK_EQ(static_cast<u8>(kKirbyActNone), act.kind);
+
+    // 3. Hatless -> Opponent emits Setup (and respects Entry / outOfPlay / hitstun / resourceReady gates).
+    kirbyCopyStateReset(st);
+    in.mode = kKitKirbyCopyOpponent;
+    in.liveHasCopy = 0;
+    in.liveCopyKind = -1;
+    in.liveOppSlotNo = -1;
+    in.liveAbilityKind = -1;
+
+    in.status = game::kStatusEntry;
+    kirbyCopyPlanStep(in, st, act);
+    CHECK_EQ(static_cast<u8>(kKirbyActNone), act.kind);
+
+    in.status = game::kStatusWait;
+    in.resourceReady = 0;
+    kirbyCopyPlanStep(in, st, act);
+    CHECK_EQ(static_cast<u8>(kKirbyActNone), act.kind);
+
+    in.resourceReady = 1;
+    in.hurtOrGrabbed = 1;
+    kirbyCopyPlanStep(in, st, act);
+    CHECK_EQ(static_cast<u8>(kKirbyActNone), act.kind);
+
+    in.hurtOrGrabbed = 0;
+    kirbyCopyPlanStep(in, st, act);
+    CHECK_EQ(static_cast<u8>(kKirbyActSetup), act.kind);
+    CHECK_EQ(static_cast<s16>(0x06), act.copyKind);
+    CHECK_EQ(static_cast<s16>(1), act.oppSlotNo);
+
+    // 4. Steady-state matching hat is a clean no-op.
+    in.liveHasCopy = 1;
+    in.liveCopyKind = 0x06;
+    in.liveOppSlotNo = 1;
+    in.liveAbilityKind = 0x06;
+    kirbyCopyPlanStep(in, st, act);
+    CHECK_EQ(static_cast<u8>(kKirbyActNone), act.kind);
+
+    // 5. Opponent transform (e.g. Zelda -> Sheik) defers if resourceReady==0 without cancelling old hat,
+    //    then emits CancelAndSetup once ready so changeCopy never leaks the previous ability.
+    in.wantCopyKind = 0x0E; // Sheik
+    in.resourceReady = 0;
+    kirbyCopyPlanStep(in, st, act);
+    CHECK_EQ(static_cast<u8>(kKirbyActNone), act.kind);
+
+    in.resourceReady = 1;
+    kirbyCopyPlanStep(in, st, act);
+    CHECK_EQ(static_cast<u8>(kKirbyActCancelAndSetup), act.kind);
+    CHECK_EQ(static_cast<s16>(0x0E), act.copyKind);
+    CHECK_EQ(static_cast<s16>(1), act.oppSlotNo);
+
+    // 6. Opponent -> Default during copy-special defers Cancel until safe status, then cancels once.
+    in.liveCopyKind = 0x0E;
+    in.liveAbilityKind = 0x0E;
+    in.mode = kKitKirbyCopyDefault;
+    in.status = 0x145; // active copy-special
+    kirbyCopyPlanStep(in, st, act);
+    CHECK_EQ(static_cast<u8>(kKirbyActNone), act.kind);
+    CHECK_EQ(1u, st.pendingCancel);
+
+    in.status = game::kStatusWait;
+    kirbyCopyPlanStep(in, st, act);
+    CHECK_EQ(static_cast<u8>(kKirbyActCancel), act.kind);
+    CHECK_EQ(0u, st.pendingCancel);
+
+    // Next frame after cancel: remains no-op even if Kirby later inhales a new hat manually.
+    kirbyCopyPlanStep(in, st, act);
+    CHECK_EQ(static_cast<u8>(kKirbyActNone), act.kind);
 }

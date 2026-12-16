@@ -98,6 +98,7 @@ namespace pages {
     TM_LABELS_BEGIN(kIcNanaAi) TM_L("Match AI") TM_L("Hold Spot") TM_LABELS_END
     TM_LABELS_BEGIN(kBowserFire) TM_L("Default") TM_L("Empty") TM_L("Always Ready") TM_LABELS_END
     TM_LABELS_BEGIN(kIkeQd) TM_L("Default") TM_L("Holdable Full") TM_L("Instant Full") TM_LABELS_END
+    TM_LABELS_BEGIN(kKirbyCopyHat) TM_L("Default") TM_L("Opponent") TM_LABELS_END
     TM_LABELS_BEGIN(kLabItemsChoice)
         TM_L("Auto") TM_L("Banana Peel") TM_L("Peach Turnip") TM_L("Link Bomb") TM_L("Snake Grenade")
         TM_L("Bob-omb") TM_L("Mr. Saturn") TM_L("Capsule") TM_L("Home-Run Bat")
@@ -129,6 +130,7 @@ namespace pages {
     TM_LABELS_ASSERT(kIcNanaAi, main::kIcAiCount, tm_ic_nana_ai_labels_match_the_setting);
     TM_LABELS_ASSERT(kBowserFire, main::kBowserFireCount, tm_bowser_fire_labels_match_the_setting);
     TM_LABELS_ASSERT(kIkeQd, main::kIkeQdCount, tm_ike_qd_labels_match_the_setting);
+    TM_LABELS_ASSERT(kKirbyCopyHat, main::kKirbyCopyCount, tm_kirby_copy_hat_labels_match_the_setting);
     TM_LABELS_ASSERT(kLabItemsChoice, main::kLabItemChoiceCount, tm_lab_items_choice_labels_match);
     TM_LABELS_ASSERT(kLabItemFuse, main::kLabItemFuseCount, tm_lab_item_fuse_labels_match);
 
@@ -189,6 +191,7 @@ namespace pages {
         TM_FROW(fighterKits.mkGlide, kUnlimited, main::kMechToggleCount, "Meta Knight Glide", main::extraMetaKnightRows),
         TM_FROW(fighterKits.pitGlide, kUnlimited, main::kMechToggleCount, "Pit Glide", main::extraPitRows),
         TM_FROW(fighterKits.charizardGlide, kUnlimited, main::kMechToggleCount, "Charizard Glide", main::extraCharizardRows),
+        TM_FROW(stageOptions.kirbyCopyHat, kKirbyCopyHat, main::kKirbyCopyCount, "Kirby Copy Hat", main::extraKirbyRows),
         TM_ROW(::tm::ui::kKindMenu, ::tm::ui::kFlagHideWhenDisabled, 0, 0, P_OLIMAR, 0,
                "Olimar", NULL, NULL, main::extraOlimarRows)
     };

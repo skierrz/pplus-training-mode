@@ -523,6 +523,7 @@ TEST(curated_isolation, combo_lab_and_warmup_playlist_isolate_character_rng_mech
     CHECK_EQ(0u, extra::curatedMenuIsolationAllow(extra::kCurModeComboLab, true) & extra::kCuratedAllowFighterMech);
     main::Settings live;
     populateDirtyHomeLab(live);
+    live.stageOptions.kirbyCopyHat = main::kKirbyCopyOpponent;
     extra::CuratedIsolationState iso;
     extra::curatedIsolationReset(iso);
     extra::curatedIsolationEnter(iso, live, extra::curatedMenuIsolationAllow(extra::kCurModeComboLab, true));
@@ -532,9 +533,11 @@ TEST(curated_isolation, combo_lab_and_warmup_playlist_isolate_character_rng_mech
     CHECK_EQ(main::kOlimarPullPoolAll, static_cast<int>(live.fighterMechanics.olimarPullAndWhistle));
     CHECK_EQ(0, static_cast<int>(live.fighterKits.bowserFireball));
     CHECK_EQ(0, static_cast<int>(live.fighterKits.startHoldingItem));
+    CHECK_EQ(0, static_cast<int>(live.stageOptions.kirbyCopyHat));
     extra::curatedIsolationExit(iso, live);
     CHECK_EQ(main::kTurnipStitchFace, static_cast<int>(live.characterRng.peachTurnip));
     CHECK_EQ(1, static_cast<int>(live.fighterKits.startHoldingItem));
+    CHECK_EQ(static_cast<int>(main::kKirbyCopyOpponent), static_cast<int>(live.stageOptions.kirbyCopyHat));
 
     // 2. Warm-Up Playlist isolator clears RNG/mechanics/kits cleanly, stays idempotent on restart,
     //    and restores General Lab's session-local overrides on exit.
@@ -546,6 +549,7 @@ TEST(curated_isolation, combo_lab_and_warmup_playlist_isolate_character_rng_mech
     CHECK_EQ(0, static_cast<int>(live.fighterMechanics.peachFloat));
     CHECK_EQ(main::kOlimarPullPoolAll, static_cast<int>(live.fighterMechanics.olimarPullAndWhistle));
     CHECK_EQ(0, static_cast<int>(live.fighterKits.startHoldingItem));
+    CHECK_EQ(0, static_cast<int>(live.stageOptions.kirbyCopyHat));
 
     // Re-entering (switching preset mid-warmup) must NOT clobber the saved General Lab snapshot.
     live.characterRng.gnwHammer = 9;
@@ -558,6 +562,7 @@ TEST(curated_isolation, combo_lab_and_warmup_playlist_isolate_character_rng_mech
     CHECK_EQ(0, static_cast<int>(live.characterRng.gnwHammer));
     CHECK_EQ(1, static_cast<int>(live.fighterMechanics.peachFloat));
     CHECK_EQ(1, static_cast<int>(live.fighterKits.startHoldingItem));
+    CHECK_EQ(static_cast<int>(main::kKirbyCopyOpponent), static_cast<int>(live.stageOptions.kirbyCopyHat));
 
     // Reset All Settings mid-warmup discards the saved snapshot so stopping/detaching
     // Warm-Up Playlist never resurrects pre-reset overrides.
@@ -569,6 +574,7 @@ TEST(curated_isolation, combo_lab_and_warmup_playlist_isolate_character_rng_mech
     CHECK_EQ(0, static_cast<int>(live.characterRng.peachTurnip));
     CHECK_EQ(0, static_cast<int>(live.fighterMechanics.peachFloat));
     CHECK_EQ(0, static_cast<int>(live.fighterKits.startHoldingItem));
+    CHECK_EQ(0, static_cast<int>(live.stageOptions.kirbyCopyHat));
 }
 
 TEST(curated_isolation, preserves_layer1_recording_and_controls_prefs)

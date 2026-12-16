@@ -590,6 +590,12 @@ namespace main {
         kLabItemFuseCount = 2
     };
 
+    enum KirbyCopyHat {
+        kKirbyCopyDefault = 0,
+        kKirbyCopyOpponent = 1,
+        kKirbyCopyCount = 2
+    };
+
     struct StageOptionsSettings {
         u8 hazards;        // StageHazardMode (0 Default, 1 On, 2 Off)
         u8 platformMode;   // 0 Cycle, 1 Freeze, 2..4 per-stage preset
@@ -599,7 +605,8 @@ namespace main {
         u8 ledgeGrabBox;   // display::Who (0 Off, 1 P1, 2 CPU, 3 Both)
         u8 labItemChoice;  // ItemChoice (0 Auto, 1..8 universal items; session-only)
         u8 labItemFuse;    // ItemFuseMode (0 Normal, 1 Infinite; session-only)
-        u8 reserved[8];
+        u8 kirbyCopyHat;   // KirbyCopyHat (0 Default, 1 Opponent; session-only)
+        u8 reserved[7];
     };
 
     // Combo Trainer floating meter bitmask (7 bits).
@@ -988,6 +995,7 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, stageOptions) == 400, tm_settings_stage_options_at_400);
     TM_STATIC_ASSERT(offsetof(Settings, stageOptions.wolfFlashGuide) == 404, tm_settings_wolf_flash_at_404);
     TM_STATIC_ASSERT(offsetof(Settings, stageOptions.ledgeGrabBox) == 405, tm_settings_ledge_grab_box_at_405);
+    TM_STATIC_ASSERT(offsetof(Settings, stageOptions.kirbyCopyHat) == 408, tm_settings_kirby_copy_hat_at_408);
     TM_STATIC_ASSERT(offsetof(Settings, comboTrainer) == 416, tm_settings_combo_trainer_at_416);
     TM_STATIC_ASSERT(offsetof(Settings, fighterMechanics) == 432, tm_settings_fighter_mechanics_at_432);
     TM_STATIC_ASSERT(offsetof(Settings, fighterMechanics.nanaThrow) == 454, tm_settings_nana_throw_at_454);

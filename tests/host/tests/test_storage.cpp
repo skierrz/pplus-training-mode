@@ -4606,6 +4606,51 @@ TEST(settings_file, legacy_v2_silent_enum_migration)
         CHECK_EQ(static_cast<int>(main::kStudyFrameAdv), static_cast<int>(main::settings().inputViewerOpts.hitboxArrows));
         CHECK_EQ(static_cast<int>(main::kLabItemAuto), static_cast<int>(main::settings().stageOptions.labItemChoice));
         CHECK_EQ(static_cast<int>(main::kLabItemFuseNormal), static_cast<int>(main::settings().stageOptions.labItemFuse));
+        CHECK_EQ(static_cast<int>(main::kKirbyCopyDefault), static_cast<int>(main::settings().stageOptions.kirbyCopyHat));
+        storage::detach();
+    }
+
+    // Post-migration v2 save with 8-byte StageOptions (prior to kirbyCopyHat) must also upgrade
+    // silently and keep kirbyCopyHat session-only (boots Default 0).
+    {
+        Settings defaults, chosen;
+        saveChosen(defaults, chosen);
+        storage::detach();
+        chosen.stageOptions.kirbyCopyHat = main::kKirbyCopyOpponent;
+        u8 raw[storage::kSettingsFileCap];
+        memset(raw, 0, sizeof(raw));
+        u32 tableOff = sizeof(storage::FileHeader) + sizeof(storage::SettingsHead);
+        u16 count = 0;
+        u32 body = storage::writeAreas(raw + tableOff, sizeof(raw) - tableOff, tableOff,
+                                       reinterpret_cast<const u8*>(&chosen), storage::kAllAreas, count);
+        REQUIRE(body > 0 && count == 20);
+        storage::AreaEntry* ent = reinterpret_cast<storage::AreaEntry*>(raw + tableOff);
+        for (u16 i = 0; i < count; i++)
+        {
+            if (ent[i].id == storage::kAreaStageOptions)
+            {
+                ent[i].used = offsetof(main::StageOptionsSettings, kirbyCopyHat);
+            }
+        }
+        storage::FileHeader* fh = reinterpret_cast<storage::FileHeader*>(raw);
+        storage::SettingsHead* sh = reinterpret_cast<storage::SettingsHead*>(raw + sizeof(storage::FileHeader));
+        sh->areaCount = count;
+        sh->layout = main::kSettingsVersion;
+        fh->magic = storage::kSettingsMagic;
+        fh->format = storage::kSettingsFormat;
+        fh->headerSize = sizeof(storage::FileHeader);
+        fh->size = tableOff + body;
+        fh->sequence = 15;
+        fh->checksum = storage::checksum(raw + storage::kChecksumFrom, fh->size - storage::kChecksumFrom);
+
+        host::card::reset();
+        host::card::put(kFileA, raw, fh->size);
+        storage::noticeClear();
+        u8* blk8 = boot();
+        CHECK(!storage::settingsUpgradePending());
+        CHECK(!storage::noticeActive());
+        CHECK_EQ(1, static_cast<int>(storage::blockState(blk8)->force));
+        CHECK_EQ(static_cast<int>(main::kKirbyCopyDefault), static_cast<int>(main::settings().stageOptions.kirbyCopyHat));
         storage::detach();
     }
 

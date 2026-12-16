@@ -74,7 +74,7 @@ TEST(fighter_mechanics, ftkind_dispatch_and_mario_fox_disabled)
     CHECK(!extra::fighterHasMechanicsRow(extra::kFtLink));
     CHECK(!extra::fighterHasMechanicsRow(extra::kFtDiddy));
 
-    // All 25 supported fighters (plus Ice Climbers via live partner and Link/Diddy via Start Holding Item).
+    // All 26 supported fighters (plus Ice Climbers via live partner and Link/Diddy via Start Holding Item).
     static const int kSupported[] = {
         extra::kFtPeach,     extra::kFtLuigi,    extra::kFtGameWatch, extra::kFtSamus,
         extra::kFtMewtwo,    extra::kFtLucario,  extra::kFtWario,     extra::kFtDonkeyKong,
@@ -82,7 +82,7 @@ TEST(fighter_mechanics, ftkind_dispatch_and_mario_fox_disabled)
         extra::kFtSheik,     extra::kFtDedede,   extra::kFtSnake,     extra::kFtGanondorf,
         extra::kFtOlimar,    extra::kFtBowser,   extra::kFtWarioMan,  extra::kFtZss,
         extra::kFtIke,       extra::kFtKnuckles, extra::kFtMetaKnight, extra::kFtPit,
-        extra::kFtCharizard,
+        extra::kFtCharizard, extra::kFtKirby,
     };
     CHECK(!extra::fighterHasMechanicsRow(extra::kFtWolf));
     for (u32 i = 0; i < sizeof(kSupported) / sizeof(kSupported[0]); i++)

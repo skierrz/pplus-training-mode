@@ -145,6 +145,7 @@ namespace addrs {
         static const u32 kModSoraScene = 1u;
         static const u32 kModSoraMenuSelChar = 10u;
         static const u32 kModSoraMelee = 27u;
+        static const u32 kModFtKirby = 96u;
         static const u32 kSoraMenuSelCharText = 0x806828C4u;     // mod 10 (sora_menu_sel_char) .text base
         static const u32 kSelCharRosterAt = 0x80683170u;         // sora_menu_sel_char roster copy hook
         static const u32 kSelCharRosterCtx = 0x8068317Cu;        // sora_menu_sel_char roster count store
@@ -198,8 +199,11 @@ namespace addrs {
         static const u32 kCollCatchRenderDebug = 0x80756A48u;    // soCollisionCatchModuleImpl::renderDebug
         static const u32 kCollSearchRenderDebug = 0x807597DCu;   // soCollisionSearchModuleImpl::renderDebug
         static const u32 kSoAreaSetup = 0x807AE3F8u;             // soAreaModuleImpl::setup
+        static const u32 kFtManagerIsReadyKirbyCopyResource = 0x80814624u; // ftManager::isReadyKirbyCopyResource
         static const u32 kFtManagerIsProcessTechnique = 0x80814D70u; // ftManager::isProcessTechnique
         static const u32 kFighterStandby = 0x8083798Cu;              // Fighter::standby(bool)
+        static const u32 kFtKirbySetupCopyOff = 0x0D3E8u;            // ft_kirby.rel sec[1] ftKirby::setupCopy
+        static const u32 kFtKirbyCancelCopyOff = 0x0D5C4u;           // ft_kirby.rel sec[1] ftKirby::cancelCopy
         static const u32 kClearPattern = 0x808E01E4u;                // ftLogPatternModule::clearPattern
         static const u32 kAiInputReset = 0x80905768u;            // aiInput::reset (clears aiAct/target/pos history)
         static const u32 kStMeleeCtorSite = 0x809435F0u;         // stMelee::__ct (stage creation RNG re-seed hook)

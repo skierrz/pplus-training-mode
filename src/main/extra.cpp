@@ -289,6 +289,7 @@ namespace main {
     bool extraMetaKnightRows() { return rngCall(kCharLabMetaKnight); }
     bool extraPitRows() { return rngCall(kCharLabPit); }
     bool extraCharizardRows() { return rngCall(kCharLabCharizard); }
+    bool extraKirbyRows() { return rngCall(kCharLabKirby); }
     bool extraStartItemRows() { return rngCall(kCharLabStartItem); }
     void extraOlimarAction(u32 action, u32 dpadHeld, u32 dpadPressed)
     {

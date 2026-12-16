@@ -706,11 +706,11 @@ def check_fighter_table_parity(errors):
     m_rc = re.search(r"enum CharacterLabCall\s*\{(.*?)\};", extra_h, re.S)
     ck_items = [s.strip() for s in m_ck.group(1).split(",") if s.strip()] if m_ck else []
     rc_names = re.findall(r"\b(kCharLab[A-Za-z0-9_]+)\b", m_rc.group(1)) if m_rc else []
-    if "kCharLabPeach" in rc_names and "kCharLabCharizard" in rc_names:
-        rc_tail = rc_names[rc_names.index("kCharLabPeach"):rc_names.index("kCharLabCharizard") + 1]
+    if "kCharLabPeach" in rc_names and "kCharLabKirby" in rc_names:
+        rc_tail = rc_names[rc_names.index("kCharLabPeach"):rc_names.index("kCharLabKirby") + 1]
     else:
         rc_tail = []
-    if len(ck_items) != len(rc_tail) or len(ck_items) != 26:
+    if len(ck_items) != len(rc_tail) or len(ck_items) != 27:
         errors.append(f"fighter-parity: character_lab kKinds ({len(ck_items)}) vs CharacterLabCall tail ({len(rc_tail)})")
     else:
         ft_vals = {n: int(v, 16) for n, v in re.findall(r"\b(kFt[A-Za-z0-9_]+)\s*=\s*(0x[0-9A-Fa-f]+)", mech_h)}
@@ -718,7 +718,7 @@ def check_fighter_table_parity(errors):
         m_hi = re.search(r"kHi\s*=\s*(.*?);", mech_h, re.S)
         mech_fts = set(re.findall(r"\b(kFt[A-Za-z0-9_]+)\b", (m_lo.group(1) if m_lo else "") + " " + (m_hi.group(1) if m_hi else "")))
         rng_fts = {x for x in ck_items if x != "0xFF"}
-        if mech_fts != rng_fts or len(rng_fts) != 25:
+        if mech_fts != rng_fts or len(rng_fts) != 26:
             errors.append(
                 f"fighter-parity: fighterHasMechanicsRow set ({sorted(mech_fts)}) "
                 f"!= character_lab kKinds set ({sorted(rng_fts)})"
