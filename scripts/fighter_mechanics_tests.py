@@ -58,6 +58,7 @@ S_OLI_CMAT_MODE = S_FM + 26             # 458 (u16: 5x 2-bit per-color mat + 2-b
 S_OLI_START = S_FM + 28                 # 460 (u16: 4x 3-bit start slots)
 S_OLI_PRESETS = S_FM + 30               # 462 (u16: 4x 4-bit dpad presets)
 S_WOLF_FLASH = 404                      # StageOptionsSettings::wolfFlashGuide (0 Off, 1 Side-B, 2 Always)
+S_KIRBY_COPY_HAT = 408                  # StageOptionsSettings::kirbyCopyHat (0 Default, 1 Opponent)
 WF_LOG_RE = re.compile(r"wolf_flash: debug block at ([0-9a-f]{8})")
 WF_MAGIC = 0x544D5746                   # "TMWF"
 
@@ -1826,6 +1827,159 @@ def sc_olimar_combo_lab(emu, notes):
     return fails
 
 
+def _kirby_copy_state(emu, fv):
+    """Return (has_copy_bit, copy_kind, opp_slot, ability_mod_kind) for Kirby."""
+    f_ptr = fv._entry()["fighter"]
+    ab_kind = TC.s32(emu.read(f_ptr + 0x1C28C, 4), 0) if emu.is_ram(f_ptr) else -1
+    return (fv.la_bit(66), fv.la_int(72), fv.la_int(73), ab_kind)
+
+
+def _fire_neutral_b_probe(emu, shooter, target, frames=45):
+    """Face target, tap B, and return (max_special_status_seen, damage_dealt)."""
+    sx = shooter.posture()["x"]
+    tx = target.posture()["x"]
+    lr = shooter.posture()["lr"]
+    if (tx > sx and lr < 0.0) or (tx < sx and lr > 0.0):
+        emu.hold(0, stick=RIGHT if tx > sx else LEFT)
+        TC.wait_game_frames(emu, 3)
+        emu.neutral(0)
+        CT.wait_idle(emu, shooter, 40)
+    dmg0 = target.damage()
+    emu.hold(0, buttons=["B"])
+    seen_special = []
+    for f in range(frames):
+        TC.wait_game_frames(emu, 1)
+        if f == 3:
+            emu.neutral(0)
+        st = shooter.status()
+        if st >= 0x112:
+            seen_special.append(st)
+    emu.neutral(0)
+    CT.wait_idle(emu, shooter, 90)
+    return (seen_special, target.damage() - dmg0)
+
+
+def sc_kirby_copy_hat(emu, notes):
+    """End-to-end verification of Stage & Cast > Kirby Copy Hat (Default / Opponent):
+    real controller Pause Menu toggle, deferral while paused, live Fox Laser Neutral-B,
+    savestate reload preservation, clean Default drop back to vanilla Inhale,
+    full-body model swap opponent (Falco 0x13), Kirby mirror no-op, and CPU Kirby."""
+    fails = []
+    emu.neutral(0)
+    if nav.scene(emu)[0] == "scMelee":
+        nav.finish_training(emu)
+    if nav.scene(emu)[0] != "scSelctCharacter":
+        nav.boot_to_training_css(emu)
+
+    # 1. Kirby (P1) vs Fox (CPU) on Final Destination.
+    emu.mark("kirby-copy-hat: 1 kirby vs fox")
+    settings, p1, cpu = prepare(emu, "kirby", "fox")
+    init_setting = emu.read(settings + S_KIRBY_COPY_HAT, 1)[0]
+    st_init = _kirby_copy_state(emu, p1)
+    if init_setting != 0 or st_init != (0, -1, -1, -1):
+        fails.append(f"initial default state: setting={init_setting} state={st_init}")
+
+    # Save a hatless quick savestate while on Default.
+    CT.dpad_save(emu)
+
+    # Toggle Kirby Copy Hat -> Opponent via real controller Pause Menu.
+    lab = LT.Lab(emu, [])
+    lab.find_settings()
+    lab.open_menu()
+    lab.menu_nav_to("Stage & Cast > Kirby Copy Hat")
+    lab.tap(["A"])
+    paused_setting = emu.read(settings + S_KIRBY_COPY_HAT, 1)[0]
+    st_paused = _kirby_copy_state(emu, p1)
+    lab.close_menu()
+    TC.wait_game_frames(emu, 8)
+    st_fox = _kirby_copy_state(emu, p1)
+    if paused_setting != 1:
+        fails.append(f"pause menu toggle did not set kirbyCopyHat=1 (got {paused_setting})")
+    if st_paused[0] != 0:
+        fails.append(f"hat mutated while Pause Menu was still open: {st_paused}")
+    if st_fox != (1, 6, 1, 6):
+        fails.append(f"kirby vs fox Opponent hat mismatch: got {st_fox}, want (1, 6, 1, 6)")
+
+    # Fire Neutral-B -> must shoot Fox Laser (copy special >= 0x133) and damage Fox.
+    fox_statuses, fox_dmg = _fire_neutral_b_probe(emu, p1, cpu, frames=45)
+    if not any(0x133 <= s <= 0x1BF for s in fox_statuses) or fox_dmg <= 0.0:
+        fails.append(f"kirby fox laser failed: statuses={[hex(s) for s in fox_statuses[:8]]} dmg={fox_dmg:.1f}")
+
+    # Load hatless savestate while Opponent is active -> Kirby must immediately re-apply Fox hat.
+    CT.dpad_load(emu)
+    TC.wait_game_frames(emu, 8)
+    st_reload = _kirby_copy_state(emu, p1)
+    if st_reload != (1, 6, 1, 6):
+        fails.append(f"savestate load did not restore Fox hat: got {st_reload}")
+
+    # Toggle back to Default via real controller Pause Menu -> hat drops cleanly, B becomes Inhale (0x112).
+    lab.open_menu()
+    lab.menu_nav_to("Stage & Cast > Kirby Copy Hat")
+    lab.tap(["A"])
+    lab.close_menu()
+    TC.wait_game_frames(emu, 8)
+    def_setting = emu.read(settings + S_KIRBY_COPY_HAT, 1)[0]
+    st_dropped = _kirby_copy_state(emu, p1)
+    if def_setting != 0 or st_dropped != (0, -1, -1, -1):
+        fails.append(f"switch back to Default failed: setting={def_setting} state={st_dropped}")
+    inhale_statuses, inhale_dmg = _fire_neutral_b_probe(emu, p1, cpu, frames=25)
+    if 0x112 not in inhale_statuses or any(0x133 <= s <= 0x1BF for s in inhale_statuses) or inhale_dmg > 0.0:
+        fails.append(f"default Neutral-B was not vanilla Inhale: statuses={[hex(s) for s in inhale_statuses[:8]]} dmg={inhale_dmg:.1f}")
+    nav.finish_training(emu)
+
+    # 2. Full-body model swap opponent: Kirby vs Falco (0x13).
+    emu.mark("kirby-copy-hat: 2 kirby vs falco full-body swap")
+    settings, p1, cpu = prepare(emu, "kirby", "falco")
+    set_u8(emu, settings, S_KIRBY_COPY_HAT, 1, wait=8)
+    st_falco = _kirby_copy_state(emu, p1)
+    falco_statuses, falco_dmg = _fire_neutral_b_probe(emu, p1, cpu, frames=50)
+    set_u8(emu, settings, S_KIRBY_COPY_HAT, 0, wait=8)
+    st_falco_drop = _kirby_copy_state(emu, p1)
+    if st_falco != (1, 0x13, 1, 0x13):
+        fails.append(f"kirby vs falco Opponent hat mismatch: got {st_falco}, want (1, 19, 1, 19)")
+    if not any(0x133 <= s <= 0x1BF for s in falco_statuses) or falco_dmg <= 0.0:
+        fails.append(f"kirby falco laser failed: statuses={[hex(s) for s in falco_statuses[:8]]} dmg={falco_dmg:.1f}")
+    if st_falco_drop != (0, -1, -1, -1):
+        fails.append(f"kirby falco drop failed: got {st_falco_drop}")
+    nav.finish_training(emu)
+
+    # 3. Kirby vs Kirby mirror -> clean no-op (both stay hatless).
+    emu.mark("kirby-copy-hat: 3 kirby mirror no-op")
+    settings, p1, cpu = prepare(emu, "kirby", "kirby")
+    set_u8(emu, settings, S_KIRBY_COPY_HAT, 1, wait=12)
+    st_m0 = _kirby_copy_state(emu, p1)
+    st_m1 = _kirby_copy_state(emu, cpu)
+    set_u8(emu, settings, S_KIRBY_COPY_HAT, 0, wait=4)
+    if st_m0 != (0, -1, -1, -1) or st_m1 != (0, -1, -1, -1):
+        fails.append(f"kirby mirror mutated hat: p1={st_m0} cpu={st_m1}")
+    nav.finish_training(emu)
+
+    # 4. CPU Kirby vs P1 Fox -> row visible via Pause Menu and CPU Kirby wears Fox hat (slot 0).
+    emu.mark("kirby-copy-hat: 4 cpu kirby vs p1 fox")
+    settings, p1, cpu = prepare(emu, "fox", "kirby")
+    lab = LT.Lab(emu, [])
+    lab.find_settings()
+    lab.open_menu()
+    lab.menu_nav_to("Stage & Cast > Kirby Copy Hat")
+    lab.tap(["A"])
+    lab.close_menu()
+    TC.wait_game_frames(emu, 8)
+    st_cpu_fox = _kirby_copy_state(emu, cpu)
+    set_u8(emu, settings, S_KIRBY_COPY_HAT, 0, wait=8)
+    st_cpu_drop = _kirby_copy_state(emu, cpu)
+    if st_cpu_fox != (1, 6, 0, 6):
+        fails.append(f"cpu kirby vs p1 fox hat mismatch: got {st_cpu_fox}, want (1, 6, 0, 6)")
+    if st_cpu_drop != (0, -1, -1, -1):
+        fails.append(f"cpu kirby drop failed: got {st_cpu_drop}")
+    nav.finish_training(emu)
+
+    notes.append(
+        f"kirby-copy-hat: fox={st_fox} dmg={fox_dmg:.1f} reload={st_reload} drop={st_dropped} "
+        f"falco={st_falco} falco_dmg={falco_dmg:.1f} mirror={st_m0}/{st_m1} cpu_kirby={st_cpu_fox}"
+    )
+    return fails
+
+
 SCENARIOS = [
     ("peach", sc_peach),
     ("gnw", sc_gnw),
@@ -1847,6 +2001,7 @@ SCENARIOS = [
     ("olimar-warp", sc_olimar_warp),
     ("olimar-combo-lab", sc_olimar_combo_lab),
     ("wolf-flash", sc_wolf_flash),
+    ("kirby-copy-hat", sc_kirby_copy_hat),
 ]
 
 
