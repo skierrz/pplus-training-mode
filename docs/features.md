@@ -37,7 +37,7 @@ Every curated mode opens a focused 4-tab pause menu (**Setup | Visuals | OSDs | 
 - **Shield Drop:** Platform shield-drop punishes with selectable CPU pressure (`Full Hop U-Air`, `SHFFL Aerial`, `Up-Tilt`, `Up-Smash`, `On Plat Pressure`, `Random Mix`, `Custom Mix` via **Edit Attack Mix**, or `Off`).
 - **Ledgetech:** Calibrated edgeguard attacks driven by whichever of the 45 fighters you pick as the CPU (`F-Smash`, `D-Smash`, `D-Tilt`, `F-Tilt`, `Offstage D-Air`, `Ledge-Drop B-Air`, `Random`) for SDI and wall/ledge-tech survival.
 - **Slide-Off:** Synced rep starts, tumble and grounded platform hit grading, and a toggleable open-sky **Timing Cue** (`NOW!`, default `On`).
-- **SDI Training:** Loaded-CPU **Routine** tailored to all 45 fighters, plus 10 instant-swap **Matchup Preset** drills that switch the CPU fighter for you automatically.
+- **SDI Training:** Per-fighter **CPU Attack** options tailored to all 45 fighters, plus 10 instant-swap **Matchup Presets** that switch the CPU fighter for you automatically.
 - **Crouch Cancel:** Four real match situations (`Close Pressure`, `CPU Dash-In`, `Attack vs Grab`, and live `CC Cutoff %` calculated against the active matchup), selectable CPU attacks, `Random Delay`, and `Random %`.
 
 ### Tech & Arcade (8 Modes)
