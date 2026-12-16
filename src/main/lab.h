@@ -40,6 +40,9 @@ namespace lab {
     // currently held Shield (L/R) and deflected Main Stick until neutral so
     // carried-over inputs cannot dash, crouch, roll, or spotdodge on frame 1.
     void latchResetActionGuard(int port = -1, bool includeMoveAndShield = false);
+    // Clears post-warp stick / C-stick release waits for a single port once the
+    // fighter is grabbed or enters hitlag/hitstun so Throw DI / SDI is never swallowed.
+    void clearResetStickGuard(int port);
     // True when Frame Advance is active and sideways Wii Remote '-' is bound to
     // Frame Advance or Frame Decrement (gates out sideways - + D-pad chords).
     bool minusBoundToFrameAdvance(const game::MatchState& match);

@@ -171,6 +171,38 @@ namespace extra {
     }
 
 
+    // BrawlHeaders' soEffectModule::killKind has swapped arg order; sora_melee
+    // vtable + 0x64 takes (this, u32 effectId, bool, bool).
+    static void sdiEffectKillKind(soEffectModule* eff, u32 effectId, bool b1, bool b2)
+    {
+        if (!game::isRam(eff)) return;
+        u32* vt = *reinterpret_cast<u32**>(eff);
+        if (!game::isRamWord(vt, 0x64)) return;
+        typedef void (*EffectKillKindFn)(soEffectModule*, u32, bool, bool);
+        EffectKillKindFn fn = reinterpret_cast<EffectKillKindFn>(vt[0x64 / 4]);
+        if (game::isRam(reinterpret_cast<const void*>(fn)))
+        {
+            fn(eff, effectId, b1, b2);
+        }
+    }
+
+    // Removes all live instances of a specific fighter article (e.g. Ness PK Fire
+    // articleId=1) via soGenerateArticleManageModule vtable + 0x48. Never touches
+    // Olimar Pikmin or Ice Climbers Nana.
+    static void removeFighterArticleAll(const soModuleEnumeration* m, s32 articleId)
+    {
+        if (m == NULL || !game::isRam(m->m_generateArticleManageModule)) return;
+        void* genArt = m->m_generateArticleManageModule;
+        u32* vt = *reinterpret_cast<u32**>(genArt);
+        if (!game::isRamWord(vt, 0x48)) return;
+        typedef void (*GenArtRemoveAllFn)(void*, s32, s32);
+        GenArtRemoveAllFn fn = reinterpret_cast<GenArtRemoveAllFn>(vt[0x48 / 4]);
+        if (game::isRam(reinterpret_cast<const void*>(fn)))
+        {
+            fn(genArt, articleId, 0);
+        }
+    }
+
     void scen_detail::restoreRuntimeMods(int mode)
     {
         ScenarioNet* net = s_net;
@@ -202,6 +234,10 @@ namespace extra {
                     clearRevivalFlags(refs[i].partner, net->revivalActive);
                 }
             }
+            if (!refs[i].cpu && (net->hmnPreGrabLocked || unconditional) && game::isRam(m->m_controllerModule))
+            {
+                m->m_controllerModule->setOff(false);
+            }
             if (refs[i].cpu)
             {
                 if (!saveOnly && net->lucasOffenseForced && game::fighterKind(refs[i].entryId, false) == kFtLucas
@@ -210,6 +246,7 @@ namespace extra {
                     m->m_workManageModule->offFlag(kVarLucasOffenseFlag);
                     m->m_workManageModule->offFlag(kVarLucasOffenseConsume);
                     m->m_workManageModule->setFloat(0.0f, kVarLucasOffenseProg);
+                    sdiEffectKillKind(m->m_effectModule, 0x1B0001u, false, true);
                 }
                 if (game::isRam(m->m_motionModule)
                     && (net->cpuMotionFrozen
@@ -246,6 +283,7 @@ namespace extra {
         net->cpuMotionFrozen = false;
         net->cpuKineticFrozen = false;
         net->slidePassDisabled = false;
+        net->hmnPreGrabLocked = false;
         net->techFlashFrames = 0;
     }
 #ifdef __MWERKS__
@@ -1257,6 +1295,97 @@ namespace extra {
         net->ccCachePct = solvedPct;
         net->ccCacheValid = solvedOk ? 1u : 0u;
     }
+
+    // Solves live survival-border % for single-hit vertical kill U-Smashes
+    // (Lucas Offense Up U-Smash, Squirtle U-Smash) against the loaded P1 physics
+    // and live stage blastzones so 0 DI KOs while Survival DI + SDI survives.
+    static void solveSdiSurvivalBorderCached(ScenarioNet* net, const game::FighterRef& hmnRef, int hmnFtKind,
+                                             u8 rt, u8 leniency, const StageGeometry& geom)
+    {
+        if (net == NULL || hmnFtKind < 0 || !geom.blast.valid
+            || (rt != kSdiRtLucasUsmash && rt != kSdiRtLucasDairUsm && rt != kSdiRtSquirtleUsm))
+        {
+            return;
+        }
+        u8 l = leniency < 3u ? leniency : 1u;
+        if (net->sdiSurvCacheValid != 0u && net->sdiSurvCacheHmnKind == static_cast<s16>(hmnFtKind)
+            && net->sdiSurvCacheRt == rt && net->sdiSurvCacheLen == l
+            && math::absf(net->sdiSurvCacheTopY - geom.blast.top) < 1.0f)
+        {
+            return;
+        }
+        KbHitboxParams hp = kbDefaultHitbox();
+        if (rt == kSdiRtSquirtleUsm)
+        {
+            // FitPokeZenigame.pac AttackHi4 (P+ 3.2.1b)
+            hp.damage = 14.0f;
+            hp.angleDeg = 95.0f;
+            hp.bkb = 75.0f;
+            hp.kbg = 95.0f;
+            hp.hitlagMult = 1.0f;
+            hp.sdiMult = 1.0f;
+        }
+        else
+        {
+            // FitLucas.pac Offense Up AttackHi4 (P+ 3.2.1b)
+            hp.damage = 24.0f;
+            hp.angleDeg = 95.0f;
+            hp.bkb = 53.0f;
+            hp.kbg = 75.0f;
+            hp.hitlagMult = 1.5f;
+            hp.sdiMult = 1.0f;
+        }
+        hp.staleMult = 1.0f;
+        hp.groundedDefender = true;
+        hp.crouching = false;
+
+        KbDefenderParams def = kbDefaultDefender();
+        def.startX = 0.0f;
+        def.startY = geom.floor.valid ? geom.floor.centerY : 0.0f;
+        def.facingRight = true;
+        if (game::isRam(hmnRef.fighter) && game::isRam(hmnRef.fighter->m_moduleAccesser))
+        {
+            float wt = extraConstFloat(hmnRef.fighter->m_moduleAccesser, 3041u);
+            float gr = extraConstFloat(hmnRef.fighter->m_moduleAccesser, 3023u);
+            float mf = extraConstFloat(hmnRef.fighter->m_moduleAccesser, 3024u);
+            float af = extraConstFloat(hmnRef.fighter->m_moduleAccesser, 3030u);
+            if (wt > 10.0f && wt < 500.0f) def.weight = wt;
+            if (gr > 0.005f && gr < 2.0f) def.gravity = gr;
+            if (mf > 0.2f && mf < 10.0f) def.maxFallSpeed = mf;
+            if (af >= 0.0f && af < 1.0f) def.airFriction = af;
+        }
+        KbBlastZones bz;
+        bz.left = geom.blast.left;
+        bz.right = geom.blast.right;
+        bz.top = geom.blast.top;
+        bz.bottom = geom.blast.bottom;
+
+        float noDiPct = -1.0f;
+        float survPct = -1.0f;
+        int z0 = kKbZoneNone;
+        int z1 = kKbZoneNone;
+        bool ok0 = kbBinarySearchKillPct(hp, def, bz, 0, 0, 1.0f, noDiPct, z0);
+        bool ok1 = kbBinarySearchKillPct(hp, def, bz, 1, 1, 1.0f, survPct, z1);
+        u8 solvedPct = (rt == kSdiRtSquirtleUsm) ? 90u : 75u;
+        bool solvedOk = false;
+        if (ok0 && ok1 && survPct >= noDiPct)
+        {
+            static const float kFrac[3] = {0.20f, 0.45f, 0.72f};
+            float pct = noDiPct + (survPct - noDiPct) * kFrac[l];
+            if (rt == kSdiRtLucasDairUsm)
+            {
+                pct -= 6.0f;
+            }
+            solvedPct = static_cast<u8>(math::clampFloatToS32(pct + 0.5f, 20, 200));
+            solvedOk = true;
+        }
+        net->sdiSurvCacheHmnKind = static_cast<s16>(hmnFtKind);
+        net->sdiSurvCacheRt = rt;
+        net->sdiSurvCacheLen = l;
+        net->sdiSurvCacheTopY = geom.blast.top;
+        net->sdiSurvCachePct = solvedPct;
+        net->sdiSurvCacheValid = solvedOk ? 1u : 0u;
+    }
 #ifdef __MWERKS__
 #pragma dont_inline reset
 #endif
@@ -1313,6 +1442,8 @@ namespace extra {
                 in.sdiFlickX = smp.flickX;
                 in.sdiFlickY = smp.flickY;
                 in.sdiFlickNoResetX = smp.flickNoResetX;
+                in.sdiFlickNoResetY = smp.flickNoResetY;
+                in.sdiTouchDown = smp.touchDown;
                 in.sdiSampleValid = smp.valid;
             }
         }
@@ -1605,6 +1736,29 @@ namespace extra {
             setTechFlashTint(cpuRef.fighter, false);
         }
 
+        // Fox U-Throw -> U-Air: lock P1 pre-grab escape ONLY during the <=8f initial
+        // grab lock-in so pre-held Throw DI cannot dash out, releasing immediately once grabbed.
+        bool foxHoldingHmn = (hmnFs.status >= game::kStatusCapturePulled && hmnFs.status <= game::kStatusCaptureDamage)
+                             || cpuFs.status == game::kStatusCatchPull || cpuFs.status == game::kStatusCatchDashPull
+                             || cpuFs.status == game::kStatusCatchWait;
+        bool wantPreGrabLock = (s_state.activePreset == kScenarioMultiHitSdi
+                                && s_state.resolvedSdiRoutine == kSdiRtFoxUthrow
+                                && s_state.sdiPhase == kSdiWaitHit && s_state.sinceResetFrames <= 8u
+                                && !foxHoldingHmn && hmnFs.status != game::kStatusCaptureThrown
+                                && hmnFs.hitstun == 0 && !game::outOfPlay(hmnFs.status, true));
+        if (wantPreGrabLock && !net->hmnPreGrabLocked && game::isRam(hm->m_controllerModule))
+        {
+            hm->m_controllerModule->resetMainStick();
+            hm->m_controllerModule->resetSubStick();
+            hm->m_controllerModule->resetTrigger();
+            hm->m_controllerModule->setOff(true);
+            net->hmnPreGrabLocked = true;
+        }
+        else if (!wantPreGrabLock && net->hmnPreGrabLocked && game::isRam(hm->m_controllerModule))
+        {
+            hm->m_controllerModule->setOff(false);
+            net->hmnPreGrabLocked = false;
+        }
         // Fox U-Throw -> U-Air: lock P1 grab breakout while held so throw delay never breaks early.
         if (s_state.activePreset == kScenarioMultiHitSdi && s_state.resolvedSdiRoutine == kSdiRtFoxUthrow
             && hmnFs.status >= game::kStatusCapturePulled && hmnFs.status <= game::kStatusCaptureDamage
@@ -1613,15 +1767,22 @@ namespace extra {
             hm->m_controllerModule->setClatterTime(180.0f, 0);
         }
 
-        // Keep SDI Routine menu choices synced whenever the live CPU fighter changes.
+        // Keep SDI Routine & Matchup Preset menu choices synced whenever the live CPU fighter changes
+        // (including initial frame when lastSyncedSdiFtKind == -1).
         if ((s_state.activePreset == kScenarioMultiHitSdi || cfg.preset == kScenarioMultiHitSdi)
             && cpuFtKind >= 0 && net->lastSyncedSdiFtKind != static_cast<s16>(cpuFtKind))
         {
-            if (!net->sdiPresetSwapPending && net->lastSyncedSdiFtKind >= 0)
+            ui::pages::ScenarioAuxMenuState* aux = ui::pages::scenarioAuxMenuState();
+            if (!net->sdiPresetSwapPending)
             {
-                ui::pages::ScenarioAuxMenuState* aux = ui::pages::scenarioAuxMenuState();
-                aux->sdiRoutine = 0u;
-                aux->sdiMatchupPreset = sdiMatchupPresetForFighterRoutine(cpuFtKind, 0u);
+                if (net->lastSyncedSdiFtKind >= 0)
+                {
+                    aux->sdiRoutine = 0u;
+                }
+                if (net->lastSyncedSdiFtKind >= 0 || aux->sdiMatchupPreset == 0xFFu)
+                {
+                    aux->sdiMatchupPreset = sdiMatchupPresetForFighterRoutine(cpuFtKind, aux->sdiRoutine);
+                }
                 readMenuConfigInto(cfg);
             }
             net->sdiPresetSwapPending = false;
@@ -1629,18 +1790,24 @@ namespace extra {
             curatedMenuSyncDynamic();
         }
 
-        // Lucas Offense Up U-Smash: apply CPU-only Offense Up directly via P+ 3.2.1b work vars.
+        // Lucas Offense Up U-Smash: apply CPU-only Offense Up cleanly via P+ 3.2.1b work vars
+        // (skipping mid-smash statuses 0x2A..0x32 so FitLucas.pac consumes cleanly, and killing
+        // 0x1B0001 VFX on exit).
         const bool wantLucasOffense =
             (s_state.activePreset == kScenarioMultiHitSdi
              && (s_state.resolvedSdiRoutine == kSdiRtLucasUsmash || s_state.resolvedSdiRoutine == kSdiRtLucasDairUsm));
         if (wantLucasOffense && cpuFtKind == kFtLucas && game::isRam(cm->m_workManageModule))
         {
-            if (cm->m_workManageModule->getInt(kVarLucasAttackSerial) == 0)
+            bool inSmash = (cpuFs.status >= game::kStatusAttackS4Start && cpuFs.status <= game::kStatusAttackHi4);
+            if (!inSmash)
             {
-                cm->m_workManageModule->setInt(1, kVarLucasAttackSerial);
+                if (cm->m_workManageModule->getInt(kVarLucasAttackSerial) == 0)
+                {
+                    cm->m_workManageModule->setInt(1, kVarLucasAttackSerial);
+                }
+                cm->m_workManageModule->onFlag(kVarLucasOffenseFlag);
+                cm->m_workManageModule->setFloat(120.0f, kVarLucasOffenseProg);
             }
-            cm->m_workManageModule->onFlag(kVarLucasOffenseFlag);
-            cm->m_workManageModule->setFloat(120.0f, kVarLucasOffenseProg);
             net->lucasOffenseForced = true;
         }
         else if (net->lucasOffenseForced && cpuFtKind == kFtLucas && game::isRam(cm->m_workManageModule))
@@ -1648,6 +1815,7 @@ namespace extra {
             cm->m_workManageModule->offFlag(kVarLucasOffenseFlag);
             cm->m_workManageModule->offFlag(kVarLucasOffenseConsume);
             cm->m_workManageModule->setFloat(0.0f, kVarLucasOffenseProg);
+            sdiEffectKillKind(cm->m_effectModule, 0x1B0001u, false, true);
             net->lucasOffenseForced = false;
         }
         else if (!wantLucasOffense)
@@ -1671,6 +1839,18 @@ namespace extra {
         ScenarioStepInput& in = net->scratchIn;
         gatherScenarioInputs(net, cfg, hmnRef, cpuRef, hm, cm, hmnFs, cpuFs, hmnFtKind, cpuFtKind,
                              hmnOnRevivalPlat, in);
+        // Release post-warp stick release-waits once P1 is genuinely grabbed or in
+        // hitlag/hitstun (>=2f post-warp) so carried-over Throw DI / SDI is never swallowed.
+        if (s_state.activePreset != kScenarioOff && s_state.sinceResetFrames >= 2u)
+        {
+            int hs = in.hmnStatus;
+            if (in.hmnHitlag > 0 || in.hmnHitstun > 0
+                || (hs >= game::kStatusCapturePulled && hs <= game::kStatusCaptureThrown)
+                || (hs >= game::kStatusCapturePulledYoshi && hs <= game::kStatusCaptureDamageYoshi))
+            {
+                lab::clearResetStickGuard(hmnRef.port);
+            }
+        }
 
         u32 pMask = (1u << cfg.preset) | (1u << s_state.activePreset);
         bool needFreshGeom = s_state.pendingReset || cfg.preset != s_state.activePreset
@@ -1680,11 +1860,13 @@ namespace extra {
                              || cfg.shieldDefAttack != s_state.lastCfg.shieldDefAttack
                              || cfg.techPosition != s_state.lastCfg.techPosition
                              || cfg.sdiRoutine != s_state.lastCfg.sdiRoutine
+                             || cfg.sdiMatchupPreset != s_state.lastCfg.sdiMatchupPreset
                              || cfg.ledgetechAttack != s_state.lastCfg.ledgetechAttack
                              || cfg.slideOffPreset != s_state.lastCfg.slideOffPreset
                              || cfg.ccPreset != s_state.lastCfg.ccPreset;
         bool needPlatforms =
-            (pMask & ((1u << kScenarioShieldDrop) | (1u << kScenarioSlideOff) | (1u << kScenarioTechchase))) != 0
+            (pMask & ((1u << kScenarioShieldDrop) | (1u << kScenarioSlideOff) | (1u << kScenarioTechchase)
+                      | (1u << kScenarioMultiHitSdi))) != 0
             || (s_state.activePreset == kScenarioEdgeguard && s_state.egCustomHmn.valid);
         liveGeometry(in.geom, needFreshGeom, needPlatforms);
 
@@ -1723,6 +1905,7 @@ namespace extra {
         u8 prevSpDefPhase = s_state.spDefPhase;
         u8 prevTcPhase = s_state.tcPhase;
         u8 prevEgDefPhase = s_state.egDefPhase;
+        u8 prevSdiPhase = s_state.sdiPhase;
         u8 prevEgRole = s_state.lastCfg.edgeguardRole;
         u8 prevTcRole = s_state.lastCfg.techchaseRole;
         bool wasManualReset = s_state.pendingReset;
@@ -1783,6 +1966,19 @@ namespace extra {
             solveCcCutoffCached(net, hmnRef, cpuRef, hmnFtKind, cpuFtKind, s_state.resolvedCcAtk);
             in.ccLiveCutoffPct = net->ccCachePct;
             in.ccLiveCutoffValid = net->ccCacheValid;
+        }
+        if ((s_state.activePreset == kScenarioMultiHitSdi || cfg.preset == kScenarioMultiHitSdi)
+            && game::isRam(hmnRef.fighter))
+        {
+            u8 survRt = (cfg.multiHitMove != kMultiHitAuto && cfg.multiHitMove < kMultiHitMoveCount)
+                            ? multiHitMoveToRoutineId(cfg.multiHitMove)
+                            : sdiResolveRoutine(cpuFtKind, cfg.sdiRoutine);
+            if (survRt == kSdiRtLucasUsmash || survRt == kSdiRtLucasDairUsm || survRt == kSdiRtSquirtleUsm)
+            {
+                solveSdiSurvivalBorderCached(net, hmnRef, hmnFtKind, survRt, cfg.leniency, in.geom);
+                in.sdiLiveSurvPct = net->sdiSurvCachePct;
+                in.sdiLiveSurvValid = net->sdiSurvCacheValid;
+            }
         }
         if ((s_state.activePreset == kScenarioLedgetech || cfg.preset == kScenarioLedgetech)
             && net->ltMeasValid && net->ltMeasFtKind == static_cast<s16>(cpuFtKind))
@@ -1917,6 +2113,26 @@ namespace extra {
                         if (autoFadeCurrentFlags().playCue) game::playDrillMissCue(cs.drillMissSound);
                     }
                 }
+                else if (s_state.activePreset == kScenarioMultiHitSdi)
+                {
+                    bool sdiFailGraded = (prevSdiPhase != kSdiGraded && s_state.sdiPhase == kSdiGraded
+                                          && s_state.sdiDispOutcome != kSdiOutWhiffed)
+                                         || (!wasManualReset && prevSdiPhase == kSdiTracking
+                                             && s_state.resetCount > prevResets && !s_state.sdiNoContest
+                                             && s_state.sdiDispOutcome == kSdiOutKo);
+                    if (s_state.completionCount > prevCompletions)
+                    {
+                        autoFadeNotifyRep(true);
+                        if (autoFadeCurrentFlags().playCue) game::playDrillSuccessCue(cs.drillSuccessSound);
+                    }
+                    else if (sdiFailGraded)
+                    {
+                        // Fire miss cue on the exact fail grade or KO transition (never 26f late on warp,
+                        // and keep CPU whiffs silent).
+                        autoFadeNotifyRep(false);
+                        if (autoFadeCurrentFlags().playCue) game::playDrillMissCue(cs.drillMissSound);
+                    }
+                }
                 else if (scenarioUsesPassFailStreak(s_state.activePreset))
                 {
                     bool repEnded = (s_state.resetCount > prevResets) || (s_state.autoResetRepDone > prevAutoDone);
@@ -1934,9 +2150,13 @@ namespace extra {
                 }
             }
             if (scenarioSyncStreakAfterStep(s_state, prevPreset, prevCompletions, prevResets, prevTechBest,
-                                            prevScenarioBest, prevAutoDone))
+                                            prevScenarioBest, prevAutoDone, wasManualReset))
             {
                 scenarioFlushPerCharBests(s_state, s_state.activePreset, sess, gmKind);
+            }
+            if (s_state.activePreset == kScenarioMultiHitSdi && s_state.autoResetRepDone > prevAutoDone)
+            {
+                scenarioCpuStateReset(s_cpuState);
             }
         }
         applyBothPercents(act.applyHmnPercent, act.applyCpuPercent);
@@ -2058,6 +2278,11 @@ namespace extra {
         {
             restoreRuntimeMods();
             game::advantageClearOpen();
+            if (s_state.activePreset == kScenarioMultiHitSdi && cpuFtKind == 0x0A)
+            {
+                // Clean Ness PK Fire bolt / flame pillar (Article 1) across warps.
+                removeFighterArticleAll(cm, 1);
+            }
             if (s_state.activePreset == kScenarioLedgetech)
             {
                 scenarioCpuStateReset(net->cpuState);
@@ -2099,6 +2324,17 @@ namespace extra {
                 int hmnTargetSt = sp.hmnDownWait ? static_cast<int>(game::kStatusDownWait)
                                                  : (sp.hmnSlideLag ? static_cast<int>(game::kStatusLanding) : -1);
                 warpGroundClean(hmnRef, sp.hmnX, sp.hmnY, hmnDmg, sp.hmnLr, false, hmnTargetSt, hmnOnPlat);
+                if (s_state.activePreset == kScenarioMultiHitSdi && cpuFtKind == 0x0A)
+                {
+                    // 2f grace invincibility shields against a deleting PK Fire pillar ticking on the warp frame.
+                    setXlu(hm, 2);
+                }
+                if (s_state.activePreset == kScenarioMultiHitSdi && s_state.resolvedSdiRoutine == kSdiRtFoxUthrow
+                    && game::isRam(hm->m_controllerModule))
+                {
+                    hm->m_controllerModule->setOff(true);
+                    net->hmnPreGrabLocked = true;
+                }
             }
             s_placedPlayer[0] = static_cast<s8>(hmnRef.playerNo);
 
@@ -2346,6 +2582,45 @@ namespace extra {
         in.hmnY = hmnFs.y;
         in.hmnVx = haveHmnView ? hmnView.vx : 0.0f;
         in.hmnVy = haveHmnView ? hmnView.vy : 0.0f;
+        if (p == kScenarioMultiHitSdi)
+        {
+            if (game::isRam(refs[hi].fighter) && game::isRam(refs[hi].fighter->m_moduleAccesser))
+            {
+                float gr = extraConstFloat(refs[hi].fighter->m_moduleAccesser, 3023u);
+                float mf = extraConstFloat(refs[hi].fighter->m_moduleAccesser, 3024u);
+                if (gr > 0.005f && gr < 1.0f) in.hmnGrav = gr;
+                if (mf > 0.2f && mf < 8.0f) in.hmnMaxFall = mf;
+            }
+            StageGeometry geom;
+            bool needPlats = (s_state.resolvedSdiRoutine == kSdiRtFoxUthrow);
+            liveGeometry(geom, false, needPlats);
+            if (geom.floor.valid)
+            {
+                in.floorLeftX = geom.floor.leftX;
+                in.floorRightX = geom.floor.rightX;
+                in.floorY = geom.floor.centerY;
+                in.floorValid = true;
+            }
+            float platFloorY = in.floorValid ? in.floorY : 0.0f;
+            if (needPlats)
+            {
+                float hmnFutureX = in.hmnX + in.hmnVx * 6.0f;
+                for (int pi = 0; pi < geom.platformCount; pi++)
+                {
+                    const StagePlatform& pl = geom.platforms[pi];
+                    if (pl.valid && hmnFutureX >= pl.leftX - 2.0f && hmnFutureX <= pl.rightX + 2.0f
+                        && pl.y <= in.hmnY + 6.5f && pl.y > platFloorY)
+                    {
+                        platFloorY = pl.y;
+                    }
+                }
+            }
+            in.sdiFloorY = platFloorY;
+            bool sdiDone = (s_state.sdiPhase == kSdiGraded || s_state.sdiPhase == kSdiWhiffed);
+            u8 rt = s_state.resolvedSdiRoutine;
+            bool singleMoveRt = (rt != kSdiRtFoxUthrow && rt != kSdiRtLucasDairUsm && rt != kSdiRtFoxDrillShine);
+            in.sdiHoldIdle = sdiDone || (singleMoveRt && s_state.sdiPhase == kSdiTracking && s_state.sdiCpuAttackDone);
+        }
         if (p == kScenarioLedgetech || (p == kScenarioEdgeguard && cfg.edgeguardRole == kEgRoleDefense))
         {
             StageGeometry geom;

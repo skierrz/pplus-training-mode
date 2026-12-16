@@ -307,7 +307,10 @@ namespace extra {
         if (!slideCueActive)
         {
             tickAndDrawScenarioHint(net, st, hintRole, wide);
-            if (net->shortcutHintTimer == 0 && !lab::menuOpen() && st.tipTimer > 0u && st.activeTipReason != kFailNone)
+            bool hideSdiHighTip = (st.activePreset == kScenarioMultiHitSdi
+                                   && st.prevHmnY > st.hmnSpawnY + 20.0f);
+            if (!hideSdiHighTip && net->shortcutHintTimer == 0 && !lab::menuOpen()
+                && st.tipTimer > 0u && st.activeTipReason != kFailNone)
             {
                 const char* tip = scenarioRepeatTipText(st.activeTipReason);
                 if (tip != NULL)

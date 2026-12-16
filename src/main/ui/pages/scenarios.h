@@ -121,9 +121,9 @@ namespace pages {
     // Extended session-only Scenario controls (Leniency, canonical presets,
     // sub-modes, and goals) stored after kPsMoveScratchOffset in menuScratch().
     enum ScenarioLeniency {
-        kLeniencyStrict = 0,
+        kLeniencyForgiving = 0,
         kLeniencyNormal = 1,
-        kLeniencyForgiving = 2,
+        kLeniencyStrict = 2,
         kLeniencyCount = 3
     };
 
@@ -132,7 +132,7 @@ namespace pages {
     };
 
     struct ScenarioExtMenuState {
-        u8 leniency;        // 0 = Strict, 1 = Normal [def], 2 = Forgiving
+        u8 leniency;        // 0 = Forgiving, 1 = Normal [def], 2 = Strict
         u8 sdiPreset;       // 0 = Fox U-Throw->U-Air, 1 = Lucas U-Smash, 2 = Squirtle, 3 = Sonic, 4 = Fox Drill->Shine, 5 = Custom
         u8 sdiLucasSetup;   // 0 = Direct / Techchase, 1 = D-Air -> U-Smash
         u8 ledgetechMode;   // 0 = Below-Ledge Edgeguard, 1 = Offstage Spike -> Walltech

@@ -24,6 +24,8 @@ namespace scenario_detail {
         kSlideOffGraceFrames = 28,
         kGrabGraceFrames = 28,
         kSdiEscapeGraceFrames = 26,
+        kSdiWhiffGraceFrames = 10,
+        kSdiStallCapFrames = 140,
         kLedgetechMinPercent = 50,
         kLedgetechTargetPercent = 60,
         kEdgeguardMinCpuPercent = 60,
@@ -35,7 +37,8 @@ namespace scenario_detail {
         kUpAirAirborneDelay = 2,
         kCpuFlagUsedDj = 1u << 0,
         kCpuFlagFastfell = 1u << 1,
-        kCpuFlagDone = 1u << 2
+        kCpuFlagDone = 1u << 2,
+        kCpuFlagShortHop = 1u << 3
     };
 
     static inline bool isCaptureHoldStatus(int s)

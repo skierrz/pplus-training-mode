@@ -21,9 +21,9 @@ namespace extra {
 #pragma dont_inline on
         void clearEventTelemetry(ScenarioState& st)
         {
-            const char* start = reinterpret_cast<const char*>(&st.sdiHitCount);
+            const char* start = reinterpret_cast<const char*>(&st.sdiDispHitCount);
             const char* end = reinterpret_cast<const char*>(&st.havePrev);
-            memset(&st.sdiHitCount, 0, static_cast<size_t>(end - start));
+            memset(&st.sdiDispHitCount, 0, static_cast<size_t>(end - start));
         }
 
         void clearCycleTrackers(ScenarioState& st)
@@ -87,7 +87,8 @@ namespace extra {
             }
         }
 
-        void applyPresetOverrides(const ScenarioConfig& cfg, main::Settings& s, int liveCpuFtKind = -1)
+        void applyPresetOverrides(const ScenarioConfig& cfg, main::Settings& s, int liveCpuFtKind = -1,
+                                  bool skipSdiPct = false)
         {
             if (cfg.preset == kScenarioOff || cfg.preset >= kScenarioCount)
             {
@@ -264,7 +265,7 @@ namespace extra {
                 s.general.moveStaling = 0;
                 if (ledgetechIsOffstageDair(cfg.ledgetechAttack))
                 {
-                    u16 pct = cfg.leniency == 0 ? 90u : (cfg.leniency == 2 ? 60u : 75u);
+                    u16 pct = cfg.leniency == 2 ? 90u : (cfg.leniency == 0 ? 60u : 75u);
                     s.general.playerPercent = pct;
                     s.general.lockPlayerPercent = 1;
                 }
@@ -273,34 +274,37 @@ namespace extra {
             case kScenarioMultiHitSdi:
             {
                 s.general.moveStaling = 0;
+                s.general.lockPlayerPercent = 0;
                 cpuOpts.autoLCancel = 1;
-                int fk = liveCpuFtKind;
-                if (fk < 0 && cfg.sdiMatchupPreset < kSdiMatchupPresetCount)
+                if (!skipSdiPct)
                 {
-                    const SdiMatchupPresetDesc* pd = sdiMatchupPresetAt(cfg.sdiMatchupPreset);
-                    if (pd != NULL) fk = static_cast<int>(pd->ftKind);
-                }
-                if (fk >= 0)
-                {
-                    u8 rt = sdiResolveRoutine(fk, cfg.sdiRoutine);
-                    // Tuned P1 starting percents per curated routine (Strict / Normal / Forgiving).
-                    static const u8 kRtPcts[10][3] = {
-                        {35, 45, 55},  // Fox U-Throw -> U-Air
-                        {35, 35, 35},  // Fox Drill -> Shine
-                        {85, 75, 65},  // Lucas Offense Up U-Smash
-                        {75, 65, 55},  // Lucas D-Air -> U-Smash
-                        {100, 90, 80}, // Squirtle U-Smash
-                        {95, 85, 75},  // Sonic U-Smash
-                        {50, 40, 30},  // Peach D-Smash
-                        {55, 45, 35},  // Pikachu U-Air
-                        {60, 50, 40},  // MK Tornado
-                        {45, 35, 25}   // Ness PK Fire
-                    };
-                    if (rt >= kSdiRtFoxUthrow && rt <= kSdiRtNessPkFire)
+                    int fk = liveCpuFtKind;
+                    if (fk < 0 && cfg.sdiMatchupPreset < kSdiMatchupPresetCount)
                     {
-                        u8 len = cfg.leniency < 3 ? cfg.leniency : 1u;
-                        s.general.playerPercent = kRtPcts[rt - kSdiRtFoxUthrow][len];
-                        s.general.lockPlayerPercent = 1;
+                        const SdiMatchupPresetDesc* pd = sdiMatchupPresetAt(cfg.sdiMatchupPreset);
+                        if (pd != NULL) fk = static_cast<int>(pd->ftKind);
+                    }
+                    if (fk >= 0)
+                    {
+                        u8 rt = sdiResolveRoutine(fk, cfg.sdiRoutine);
+                        // Tuned P1 starting percents per curated routine (Forgiving / Normal / Strict).
+                        static const u8 kRtPcts[10][3] = {
+                            {55, 45, 35},  // Fox U-Throw -> U-Air
+                            {35, 35, 35},  // Fox Drill -> Shine
+                            {65, 75, 85},  // Lucas Offense Up U-Smash (fallback if survival solver absent)
+                            {55, 65, 75},  // Lucas D-Air -> U-Smash
+                            {80, 90, 100}, // Squirtle U-Smash (fallback if survival solver absent)
+                            {75, 85, 95},  // Sonic U-Smash
+                            {30, 40, 50},  // Peach D-Smash
+                            {35, 45, 55},  // Pikachu F-Air
+                            {40, 50, 60},  // Meta Knight Mach Tornado
+                            {25, 35, 45}   // Ness PK Fire
+                        };
+                        if (rt >= kSdiRtFoxUthrow && rt <= kSdiRtNessPkFire)
+                        {
+                            u8 len = cfg.leniency < 3 ? cfg.leniency : 1u;
+                            s.general.playerPercent = kRtPcts[rt - kSdiRtFoxUthrow][len];
+                        }
                     }
                 }
                 break;
@@ -606,9 +610,9 @@ namespace extra {
     {
 #ifndef TM_MODULE_EXTRA
         static const char kTips[] =
-            "Tap stick during hitlag - holding only ASDI\0"
-            "Quarter-circle roll stick for 2+ SDI inputs\0"
-            "SDI away and out of hitbox before follow-up\0"
+            "Wiggle stick during hitlag - holding is only ASDI\0"
+            "Roll stick along the gate for 2+ SDI inputs\0"
+            "SDI away during hitlag to escape follow-up\0"
             "Avoid mashing L/R - 41f tech lockout\0"
             "Wait for hitlag before pressing L/R\0"
             "Press L/R during hitlag before wall bounce\0"
@@ -1005,7 +1009,7 @@ namespace extra {
             kMultiHitDownAir,  // 0x00 Mario
             kMultiHitUpB,      // 0x01 DK
             kMultiHitFair,     // 0x02 Link (2-hit Fair; grounded UpB is 1-hit)
-            kMultiHitUpB,      // 0x03 Samus (Screw Attack; Uair whiffs grounded short cast)
+            kMultiHitFair,     // 0x03 Samus (4-wave Fair; UpB loops have 0f hitlag)
             kMultiHitDownAir,  // 0x04 Yoshi
             kMultiHitDownAir,  // 0x05 Kirby
             kMultiHitDownAir,  // 0x06 Fox
@@ -1031,7 +1035,7 @@ namespace extra {
             kMultiHitNair,     // 0x1A Lucas
             kMultiHitRapidJab, // 0x1B Diddy
             kMultiHitDownAir,  // 0x1C PokeTrainer (unused)
-            kMultiHitSideB,    // 0x1D Charizard
+            kMultiHitUpB,      // 0x1D Charizard (Fly; SideB has 1f hitlag)
             kMultiHitDownAir,  // 0x1E Squirtle
             kMultiHitNair,     // 0x1F Ivysaur
             kMultiHitDownAir,  // 0x20 Dedede
@@ -1043,7 +1047,7 @@ namespace extra {
             kMultiHitNair,     // 0x26 Mewtwo
             kMultiHitUpB,      // 0x27 Roy
             kMultiHitDownAir,  // 0x28 DrMario (unused)
-            kMultiHitUpB,      // 0x29 Toon Link
+            kMultiHitNair,     // 0x29 Toon Link (2-wave Nair; UpB has 1f hitlag)
             kMultiHitDownAir,  // 0x2A ToonZelda (unused)
             kMultiHitDownAir,  // 0x2B ToonSheik (unused)
             kMultiHitNair,     // 0x2C Wolf
@@ -1090,7 +1094,7 @@ namespace extra {
             {0x1E, kSdiRtSquirtleUsm,  kSdiRtDair,          0u},             // Squirtle
             {0x2F, kSdiRtSonicUsm,     kSdiRtUair,          kSdiRtNair},     // Sonic
             {0x0C, kSdiRtPeachDsmash,  kSdiRtDair,          0u},             // Peach
-            {0x07, kSdiRtPikaUair,     kSdiRtFair,          kSdiRtDair},     // Pikachu
+            {0x07, kSdiRtPikaFair,     kSdiRtDair,          kSdiRtNair},     // Pikachu
             {0x16, kSdiRtMkTornado,    kSdiRtSideB,         kSdiRtRapidJab}, // Meta Knight
             {0x0A, kSdiRtNessPkFire,   kSdiRtFair,          0u}              // Ness
         };
@@ -1131,14 +1135,14 @@ namespace extra {
     const char* sdiRoutineLabel(u8 routineId)
     {
         static const char kRoutineLabels[] =
-            "U-Throw U-Air\0"
+            "U-Throw -> U-Air\0"
             "Drill -> Shine\0"
-            "Offense U-Smash\0"
+            "Offense Up U-Sm\0"
             "D-Air -> U-Smash\0"
             "U-Smash\0"
             "U-Smash\0"
             "D-Smash\0"
-            "U-Air\0"
+            "F-Air\0"
             "Mach Tornado\0"
             "PK Fire\0"
             "N-Air\0"
@@ -1158,16 +1162,16 @@ namespace extra {
     const SdiMatchupPresetDesc* sdiMatchupPresetAt(u8 idx)
     {
         static const SdiMatchupPresetDesc kPresets[kSdiMatchupPresetCount] = {
-            {0x07, 0x06, 0, kSdiRtFoxUthrow,     "Fox U-Throw U-Air",   "Fox U-Throw"},
-            {0x07, 0x06, 1, kSdiRtFoxDrillShine, "Fox Drill -> Shine",  "Fox Drill"},
-            {0x1B, 0x1A, 0, kSdiRtLucasUsmash,   "Lucas U-Smash",       "Lucas U-Sm"},
-            {0x1B, 0x1A, 1, kSdiRtLucasDairUsm,  "Lucas D-Air -> U-Sm", "Lucas D-Air"},
-            {0x20, 0x1E, 0, kSdiRtSquirtleUsm,   "Squirtle U-Smash",    "Squirtle"},
-            {0x2B, 0x2F, 0, kSdiRtSonicUsm,      "Sonic U-Smash",       "Sonic U-Sm"},
-            {0x0D, 0x0C, 0, kSdiRtPeachDsmash,   "Peach D-Smash",       "Peach D-Sm"},
-            {0x08, 0x07, 0, kSdiRtPikaUair,      "Pikachu U-Air",       "Pika U-Air"},
-            {0x18, 0x16, 0, kSdiRtMkTornado,     "MK Tornado",          "MK Tornado"},
-            {0x0B, 0x0A, 0, kSdiRtNessPkFire,    "Ness PK Fire",        "Ness PK Fire"}
+            {0x07, 0x06, 0, kSdiRtFoxUthrow,     "Fox U-Throw -> U-Air", "Fox U-Throw"},
+            {0x07, 0x06, 1, kSdiRtFoxDrillShine, "Fox Drill -> Shine",   "Fox Drill"},
+            {0x1B, 0x1A, 0, kSdiRtLucasUsmash,   "Lucas U-Smash",        "Lucas U-Sm"},
+            {0x1B, 0x1A, 1, kSdiRtLucasDairUsm,  "Lucas D-Air -> U-Sm",  "Lucas D-Air"},
+            {0x20, 0x1E, 0, kSdiRtSquirtleUsm,   "Squirtle U-Smash",     "Squirtle"},
+            {0x2B, 0x2F, 0, kSdiRtSonicUsm,      "Sonic U-Smash",        "Sonic U-Sm"},
+            {0x0D, 0x0C, 0, kSdiRtPeachDsmash,   "Peach D-Smash",        "Peach D-Sm"},
+            {0x08, 0x07, 0, kSdiRtPikaFair,      "Pikachu F-Air",        "Pika F-Air"},
+            {0x18, 0x16, 0, kSdiRtMkTornado,     "Mach Tornado",         "Mach Tornado"},
+            {0x0B, 0x0A, 0, kSdiRtNessPkFire,    "Ness PK Fire",         "Ness PK Fire"}
         };
         return idx < kSdiMatchupPresetCount ? &kPresets[idx] : NULL;
     }
@@ -1310,7 +1314,7 @@ namespace extra {
         ScenarioConfig cfg;
         sanitizeScenarioConfigInto(rawCfg, cfg);
         cfg.preset = st.activePreset;
-        applyPresetOverrides(cfg, s, st.liveCpuFtKind);
+        applyPresetOverrides(cfg, s, st.liveCpuFtKind, st.sdiUserPctOverride);
     }
 
     bool applyScenarioConfig(ScenarioState& st, const ScenarioConfig& rawCfg, main::Settings& s)
@@ -1323,6 +1327,10 @@ namespace extra {
 
         if (cfg.preset == st.activePreset)
         {
+            if (cfg.preset == kScenarioMultiHitSdi && s.general.playerPercent != st.sdiLastAutoPct)
+            {
+                st.sdiUserPctOverride = true;
+            }
             TM_STATIC_ASSERT(static_cast<int>(kTechBestSlot) == static_cast<int>(drills::kBestSlotTechchase), tm_scen_tech_best_slot_match);
             TM_STATIC_ASSERT(offsetof(ScenarioConfig, techEscape) == 15
                                  && offsetof(ScenarioConfig, techShowReaction) == 21
@@ -1388,10 +1396,19 @@ namespace extra {
                 || (cfg.preset == kScenarioEdgeguard && (edgeMixupChanged || edgeAutoChanged));
             if (needReapply)
             {
+                if (cfg.preset == kScenarioMultiHitSdi && roleOrPresetModeChanged)
+                {
+                    st.sdiUserPctOverride = false;
+                    st.sdiSurvValid = 0u;
+                }
                 // Restore snapshot only on major role/preset transitions so toggling Random %,
                 // Auto-Reset, or sub-knobs never wipes user-edited percents, Ledge Option, or Mixup Weights.
                 if (roleOrPresetModeChanged && st.snapshotActive) copySnapshotTo(st, s);
-                applyPresetOverrides(cfg, s, st.liveCpuFtKind);
+                applyPresetOverrides(cfg, s, st.liveCpuFtKind, st.sdiUserPctOverride);
+                if (cfg.preset == kScenarioMultiHitSdi && !st.sdiUserPctOverride)
+                {
+                    st.sdiLastAutoPct = s.general.playerPercent;
+                }
             }
             if (extChanged || (cfg.preset == kScenarioShieldPressure && cfg.shieldRole != prev.shieldRole)
                 || (cfg.preset == kScenarioGrabDefense && cfg.grabAction != prev.grabAction))
@@ -1433,7 +1450,10 @@ namespace extra {
             copySnapshotTo(st, s);
         }
 
-        applyPresetOverrides(cfg, s, st.liveCpuFtKind);
+        st.sdiUserPctOverride = false;
+        st.sdiSurvValid = 0u;
+        applyPresetOverrides(cfg, s, st.liveCpuFtKind, false);
+        st.sdiLastAutoPct = s.general.playerPercent;
         st.activePreset = cfg.preset;
         st.altSideToggle = 0u;
         st.pendingReset = true;
@@ -1502,8 +1522,8 @@ namespace extra {
         "Missed Wall\0Wall Tech\0D-Air\0Stand\0Hold\0" "1 Hit\0Retry\0No Press\0"
         // 49..69: snprintf formats
         "%u / %u\0%s / %s\0%uf Late\0%u\0Drop f%u\0Plat %u\0%uf Shield\0%du  P%u\0"
-        "Frame %u/20\0%u / %uf\0%uf Out\0%u%%\0%uf Held\0%u Hits\0Hit 2 (%u/%u)\0"
-        "No SDI (0/%u)\0-%df Hitstun\0%u (Best %u)\0%u/20 No Wall\0Lockout: %u\0%uf Early\0"
+        "Frame %u/20\0%u / %uf\0%uf Out\0%u%%\0%uf Held\0%u Hits\0Hit 1: %u/%u\0"
+        "0/%u\0-%df Hitstun\0%u (Best %u)\0%u/20 No Wall\0Lockout: %u\0%uf Early\0"
         "f1 Perfect\0+%uf Late\0"
         // 72..77: shield defense attacks
         "SHFFL Nair\0SHFFL Dair\0SHFFL Bair\0Dash Attack\0Getup Attack\0Random\0"
@@ -1524,7 +1544,7 @@ namespace extra {
         // 113..115: grab DI grades
         "Good DI\0Weak DI\0Bad DI\0"
         // 116..122: SDI outcome labels
-        "Escaped\0Survived\0Hit 2\0Hit Shine\0KO\0No SDI\0Whiffed\0"
+        "Escaped\0Survived\0Hit 2\0Hit Shine\0KO\0No SDI\0CPU Whiffed\0"
         // 123..128: Floorhug / CC labels
         "Floorhug\0Floorhug\0Crouch Cancel\0ASDI-Down\0Too High %\0No Down\0"
         // 129..144: Shield Pressure Offense & Defense FSM labels / formats
@@ -1536,8 +1556,9 @@ namespace extra {
         "Edgeguard!\0Recovered\0Ledge Grabbed\0KO'd\0Mix\0Hold Ledge\0Smash Ledge\0Offstage Air\0Stage Ctrl\0"
         // 159..168: Crouch Cancel overhaul Panel B labels / formats
         "Punished!\0CC Only\0Grabbed\0Good Read!\0True CC\0Ground Tech\0Over %u%%\0Under %u%%\0Cutoff\0ASDI Tech\0"
-        // 169..178: Self-teaching Slide-Off Panel B outcomes, savings, & coaching cues
-        "Slid Off!\0Tech Rolled\0No ASDI-Down\0Stopped Short\0Punish +%uf\0Saved %uf Lag\0Tip\0Hold C-Down\0No L/R\0DI Out";
+        // 169..180: Self-teaching Slide-Off Panel B outcomes, savings, & coaching cues + SDI Low SDI
+        "Slid Off!\0Tech Rolled\0No ASDI-Down\0Stopped Short\0Punish +%uf\0Saved %uf Lag\0Tip\0Hold C-Down\0No L/R\0DI Out\0"
+        "Low SDI\0%u/%u (Need %u)";
 #endif
 
     static const char* plateStr(int idx)
@@ -1915,8 +1936,8 @@ namespace extra {
         else if (p == kScenarioMultiHitSdi)
         {
             formatStreakRow(st, out.rows[2]);
-            u8 outCode = st.sdiOutcome;
-            if (outCode == kSdiOutNone && st.sdiEscaped) outCode = kSdiOutEscaped;
+            u8 outCode = st.sdiDispOutcome;
+            if (outCode == kSdiOutNone && st.sdiDispEscaped) outCode = kSdiOutEscaped;
             if (outCode >= kSdiOutEscaped && outCode <= kSdiOutWhiffed)
             {
                 u32 col = outCode <= kSdiOutSurvived
@@ -1924,44 +1945,58 @@ namespace extra {
                               : (outCode == kSdiOutWhiffed ? kScenarioPlateMuted : kScenarioPlateRed);
                 setRowI(out.rows[0], 10, static_cast<u8>(116u + (outCode - 1u)), col);
             }
-            else if (st.sdiHitCount == 1u) setRowI(out.rows[0], 10, 46, kScenarioPlateGold);
-            else if (st.sdiHitCount > 1u) fmtRow1(out.rows[0], 10, 62, kScenarioPlateGold, st.sdiHitCount);
-            else setRowI(out.rows[0], 10, 23, kScenarioPlateMuted);
+            else if (outCode == kSdiOutLowSdi)
+            {
+                setRowI(out.rows[0], 10, 179, kScenarioPlateRed);
+            }
+            else
+            {
+                setRowI(out.rows[0], 10, 23, kScenarioPlateMuted);
+            }
 
-            if (outCode == kSdiOutWhiffed) setRowI(out.rows[1], 20, 47, kScenarioPlateMuted);
-            else if (outCode == kSdiOutHit2 && st.sdiHitRecCount > 0u)
+            if (outCode == kSdiOutWhiffed)
             {
-                fmtRow2(out.rows[1], 20, 63, kScenarioPlateAmber, st.sdiHits[0].inputs, st.sdiHits[0].possible);
+                setRowI(out.rows[1], 20, 24, kScenarioPlateMuted);
             }
-            else if (outCode == kSdiOutNoSdi || (outCode == kSdiOutKo && st.sdiTotalInputs == 0u))
+            else if (outCode == kSdiOutHit2 && st.sdiDispHitRecCount > 0u)
             {
-                fmtRow1(out.rows[1], 20, 64, kScenarioPlateAmber, st.sdiTotalPossible);
+                fmtRow2(out.rows[1], 20, 63, kScenarioPlateAmber,
+                        st.sdiDispHits[0].inputs, st.sdiDispHits[0].possible);
             }
-            else if (st.sdiHitRecCount >= 2u && outCode != kSdiOutKo && outCode != kSdiOutSurvived)
+            else if (outCode == kSdiOutLowSdi)
             {
                 out.rows[1].label = plateStr(20);
-                snprintf(out.rows[1].value, sizeof(out.rows[1].value), "%u/%u  %u/%u",
-                         static_cast<unsigned>(st.sdiHits[0].inputs), static_cast<unsigned>(st.sdiHits[0].possible),
-                         static_cast<unsigned>(st.sdiHits[1].inputs), static_cast<unsigned>(st.sdiHits[1].possible));
-                out.rows[1].valueColor = st.sdiTotalInputs > 0u ? kScenarioPlateWhite : kScenarioPlateMuted;
+                snprintf(out.rows[1].value, sizeof(out.rows[1].value), plateStr(180),
+                         static_cast<unsigned>(st.sdiDispTotalInputs),
+                         static_cast<unsigned>(st.sdiDispTotalPossible),
+                         static_cast<unsigned>(st.sdiDispMinInputs > 0u ? st.sdiDispMinInputs : 2u));
+                out.rows[1].valueColor = kScenarioPlateAmber;
             }
-            else if (st.sdiTotalPossible > 0u)
+            else if (outCode == kSdiOutNoSdi || (outCode == kSdiOutKo && st.sdiDispTotalInputs == 0u))
+            {
+                fmtRow1(out.rows[1], 20, 64, kScenarioPlateAmber, st.sdiDispTotalPossible);
+            }
+            else if (st.sdiDispTotalPossible > 0u)
             {
                 unsigned t10 = sdiDistTenths(st);
                 out.rows[1].label = plateStr(20);
                 snprintf(out.rows[1].value, sizeof(out.rows[1].value), "%u/%u  %u.%uu",
-                         static_cast<unsigned>(st.sdiTotalInputs), static_cast<unsigned>(st.sdiTotalPossible),
+                         static_cast<unsigned>(st.sdiDispTotalInputs),
+                         static_cast<unsigned>(st.sdiDispTotalPossible),
                          t10 / 10u, t10 % 10u);
-                out.rows[1].valueColor = st.sdiTotalInputs > 0u ? kScenarioPlateWhite : kScenarioPlateMuted;
+                out.rows[1].valueColor = st.sdiDispTotalInputs > 0u ? kScenarioPlateWhite : kScenarioPlateMuted;
             }
-            else if (st.sdiHitCount > 0u || st.sdiHitlagFrames > 0u)
+            else if (st.sdiDispHitCount > 0u || st.sdiDispHitlagFrames > 0u)
             {
                 unsigned t10 = sdiDistTenths(st);
                 out.rows[1].label = plateStr(20);
-                snprintf(out.rows[1].value, sizeof(out.rows[1].value), "%u.%u u", t10 / 10u, t10 % 10u);
+                snprintf(out.rows[1].value, sizeof(out.rows[1].value), "%u.%uu", t10 / 10u, t10 % 10u);
                 out.rows[1].valueColor = t10 >= 5u ? kScenarioPlateWhite : kScenarioPlateMuted;
             }
-            else setRowI(out.rows[1], 20, 24, kScenarioPlateMuted);
+            else
+            {
+                setRowI(out.rows[1], 20, 24, kScenarioPlateMuted);
+            }
         }
         else if (p == kScenarioCrouchCancel)
         {

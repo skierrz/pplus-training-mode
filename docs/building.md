@@ -83,7 +83,7 @@ All intermediates (`.o`, `.dep`, `.elf`, `.map`, per-module `.rel`) live under `
 | `EXTRA_BUDGET` | `344,064 B` (`336 KiB`) | Core `extra` module in MEM2 `PokemonResource` (`1,024 KiB`) or `AssistFigureResource` (`409.6 KiB`) for Offline VS Poke-Ball fallback |
 | `EXTRA_REPLAY_BUDGET` | `73,728 B` (`72 KiB`) | Replay-only `extra_replay` (`RPLY`) module co-located after `extra` during `sqReplay` and external offline replay sessions (leaves `>= 600 KiB` free in `PokemonResource` for preloaded Pokemon) |
 | `EXTRA_LAB_BUDGET` | `356,352 B` (`348 KiB`) | Training Slot-2 `extra_lab` (`XLAB`) module for General Training Lab, Study Tools, and Lab Aids |
-| `EXTRA_SCEN_BUDGET` | `344,064 B` (`336 KiB`) | Training Slot-2 `extra_scen` (`XSCN`) module for Curated Scenarios (1..10) |
+| `EXTRA_SCEN_BUDGET` | `360,448 B` (`352 KiB`) | Training Slot-2 `extra_scen` (`XSCN`) module for Curated Scenarios (1..10) |
 | `EXTRA_DRILLS_BUDGET` | `286,720 B` (`280 KiB`) | Training Slot-2 `extra_drills` (`XDRL`) module for Skill Drills, Break the Targets!, and Item Training |
 | `EXTRA_CHAR_BUDGET` | `360,448 B` (`352 KiB`) | Training Slot-2 `extra_char` (`XCHR`) module for Character Training (exposed in Boot Mode Select when built with `NIGHTLY=1`, hidden on default `NIGHTLY=0` stable builds) |
 | `TEMP_BUDGET` | `65,536 B` (`64 KiB`) | Peak split-stream temporary relocation tail buffer during `OSLinkFixed` inside `MenuInstance` (typically `~35 KiB` with split-stream loading) |

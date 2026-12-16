@@ -1904,6 +1904,17 @@ namespace lab {
         }
     }
 
+    void clearResetStickGuard(int port)
+    {
+        if (detail::s_net == NULL || port < 0 || port >= kPorts)
+        {
+            return;
+        }
+        u8 mask = static_cast<u8>(~(1u << port));
+        detail::s_net->st.stickWaitMask &= mask;
+        detail::s_net->st.cStickWaitMask &= mask;
+    }
+
     void closeMenu()
     {
         if (detail::s_net == NULL || !detail::s_net->st.open)
