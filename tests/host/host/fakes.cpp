@@ -1154,6 +1154,11 @@ void DCFlushRange(void* at, u32 bytes)
     host::fakes::recordCacheOp(false, at, bytes);
 }
 
+void DCStoreRange(const void* at, u32 bytes)
+{
+    host::fakes::recordCacheOp(false, const_cast<void*>(at), bytes);
+}
+
 void ICInvalidateRange(void* at, u32 bytes)
 {
     host::fakes::recordCacheOp(true, at, bytes);

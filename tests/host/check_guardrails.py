@@ -987,10 +987,8 @@ def check_ppc_broadway_elf_hygiene(errors, build_dir="build", require_elfs=False
                     if imm < 0 and ((-imm) & 7) != 0:
                         reason = f"unaligned-8 stwu r1,{imm}(r1)"
                 elif op == 31 and xo in (54, 86, 982):
-                    who = sym_at(idx, pc)
-                    if not (xo == 54 and "storeCacheRangeNoSync" in who):
-                        op_lbl = {54: "dcbst", 86: "dcbf", 982: "icbi"}[xo]
-                        reason = f"raw {op_lbl}"
+                    op_lbl = {54: "dcbst", 86: "dcbf", 982: "icbi"}[xo]
+                    reason = f"raw {op_lbl}"
                 if reason is not None:
                     bad_ops.append(f"{reason} @ {sym_at(idx, pc)}+0x{pc:x} (0x{w:08x})")
                     if len(bad_ops) >= 5:
@@ -1012,7 +1010,7 @@ def check_wii_source_hygiene(errors):
     """
     src_root = os.path.join(ROOT, "src")
     re_ic = re.compile(r"\bICInvalidateRange\s*\(")
-    re_dc = re.compile(r"\b(?:DCFlushRange|storeCacheRangeNoSync)\s*\(")
+    re_dc = re.compile(r"\b(?:DCFlushRange|DCStoreRange|storeCacheRangeNoSync)\s*\(")
     re_tick_signed = re.compile(r"\b(?:int|s32|long)\s+[A-Za-z_][A-Za-z0-9_]*\s*=\s*OSGetTick\s*\(")
     re_tick_cmp_rhs = re.compile(r"\bOSGetTick\s*\(\s*\)\s*(?:<=|>=|<|>)\s*(?!0[uUlL]*\b)")
     re_tick_cmp_lhs = re.compile(r"(?:<=|>=|<|>)\s*OSGetTick\s*\(\s*\)")

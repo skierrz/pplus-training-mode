@@ -14,6 +14,7 @@
 27,1,0000677C:addObserver__22soAnimCmdEventObserverFsSc
 
 // Savestates (src/main/savestate/): from the same symbol map.
+801d7718:DCStoreRange
 801dcf10:OSDisableInterrupts
 801dcf38:OSRestoreInterrupts
 801f0a30:GXDrawDone
