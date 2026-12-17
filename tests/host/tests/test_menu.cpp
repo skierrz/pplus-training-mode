@@ -11,6 +11,7 @@
 #include "extra/curated_isolation_core.h"
 #include "extra/menu_descriptions.h"
 #include "extra/menu_summaries.h"
+#include "extra/olimar_pikmin_logic.h"
 #include "extra/scenario_presets_core.h"
 #include "host/canvas.h"
 #include "host/card.h"
@@ -1709,14 +1710,14 @@ TEST(menu, compressed_option_descriptions_decode_all_pages_and_bounds)
         CHECK(strlen(d) > 10);
     }
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT), 11u) == NULL);
-    // Curated descriptions table lives at pageId == P_COUNT + 1 (81 entries); P_COUNT + 2 is out of bounds.
-    for (int cd = 0; cd < 81; cd++)
+    // Curated descriptions table lives at pageId == P_COUNT + 1 (82 entries); P_COUNT + 2 is out of bounds.
+    for (int cd = 0; cd < 82; cd++)
     {
         const char* d = extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), static_cast<u8>(cd));
         REQUIRE(d != NULL);
         CHECK(strlen(d) > 10);
     }
-    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 81) == NULL);
+    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 82) == NULL);
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 2), 0) == NULL);
 
     // Exact verbatim spot checks across shared and unique strings.
@@ -2959,6 +2960,10 @@ TEST(menu_summaries, real_extra_submenu_summaries_fit_and_track_state)
     main::settings().fighterMechanics.olimarStartLineup = 1;
     CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_OLIMAR, buf, sizeof(buf)), "Custom") == 0);
     main::settings().fighterMechanics.olimarStartLineup = 0;
+    extra::olimarSetSlotMaturityRaw(main::settings().fighterMechanics, 0, main::kPikminFlower);
+    CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_OLIMAR, buf, sizeof(buf)), "Custom") == 0);
+    extra::olimarSetSlotMaturityRaw(main::settings().fighterMechanics, 0, main::kPikminMaturityDefault);
+    CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_OLIMAR, buf, sizeof(buf)), "Default") == 0);
 
     // Overrides reflect live state accurately.
     main::settings().controls.menuStyle = main::kMenuStyleTabs;

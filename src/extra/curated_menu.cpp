@@ -103,7 +103,8 @@ namespace extra {
             kSynthSdiRoutine = 39,
             kSynthSdiMatchup = 40,
             kSynthSlideTimingCue = 41,
-            kSynthLedgeStart = 42
+            kSynthLedgeStart = 42,
+            kSynthLinkOlimar = 43
         };
 
         struct RowRef {
@@ -214,7 +215,8 @@ namespace extra {
             "CPU Attack\0"               // 69
             "Matchup Presets\0"          // 70
             "Timing Cue\0"               // 71
-            "Active";                    // 72
+            "Active\0"                   // 72
+            "Olimar";                    // 73
 #endif
 
         const char* curDesc(int idx)
@@ -612,9 +614,25 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 50},       // Ledgegrab Limit
             {kSynthPage, kSynthRestart},        // Restart Drill
             {ui::pages::P_STAGE_CAST, 0},       // Fighter Swap >
-            {kSynthPage, kSynthSubMenu}         // Speed & Stage >
+            {kSynthPage, kSynthSubMenu},        // Speed & Stage >
+
+            // [277..290] Combo Lab Main (14 rows; Olimar > hidden unless Olimar is in the match)
+            {ui::pages::P_CPU, 0},              // CPU Damage
+            {ui::pages::P_SCENARIOS, 4},        // Combo Escape
+            {ui::pages::P_SCENARIOS, 5},        // Edit Escape Mix (hidden unless Custom Mix)
+            {ui::pages::P_SCENARIOS, 6},        // Reset Delay
+            {ui::pages::P_SCENARIOS, 7},        // DI
+            {ui::pages::P_CPU, 5},              // Pick DI Angle (hidden unless DI == Custom)
+            {ui::pages::P_SCENARIOS, 8},        // Tech Option
+            {ui::pages::P_SCENARIOS, 9},        // Combo Reset
+            {ui::pages::P_SCENARIOS, 1},        // Auto-Reset
+            {ui::pages::P_SCENARIOS, 3},        // Random Spacing
+            {kSynthPage, kSynthLinkOlimar},     // Olimar > (hidden unless Olimar is in the match)
+            {kSynthPage, kSynthSubMenu},        // CPU & Lab Setup >
+            {ui::pages::P_SCENARIOS, 43},       // Reset Rep
+            {ui::pages::P_STAGE_CAST, 0}        // Fighter Swap >
         };
-        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 277, tm_curated_row_pool_count);
+        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 291, tm_curated_row_pool_count);
 
         // Track-1 clean Visuals templates (6-8 default visible rows -> 0 default scroll;
         // Overlays & Cues and Debug & Collision scope cleanly to P1 in Solo modes).
@@ -728,8 +746,8 @@ namespace extra {
              0u, kHideLoCombo,
              kCmShowOsdPresets | kCmKeepDpadUp | kCmKeepDpadDown | kCmKeepSavestateDp
                  | kCmHasSub | kCmSanitizeCpuInit | kCmAllowLedgeHud | kCmIsScenario,
-             39, 52,
-             kCurModeComboLab, kCurVisSandbox, 13, 8,
+             277, 52,
+             kCurModeComboLab, kCurVisSandbox, 14, 8,
              60, 18, 19, 20, 8, 19, 23, 24, 32, 0},
 
             // 8: Techchase (D-Pad Up/Down hard-bound to step Position -> omit kCmKeepDpadUp/Down)
@@ -1549,6 +1567,13 @@ namespace extra {
                 o.max = ui::pages::P_STAGE_CAST;
                 o.name = curStr(34);
                 break;
+            case kSynthLinkOlimar:
+                o.kind = ui::kKindMenu;
+                o.flags = ui::kFlagHideWhenDisabled;
+                o.max = ui::pages::P_OLIMAR;
+                o.name = curStr(73);
+                o.enabled = main::extraOlimarRows;
+                break;
             case kSynthResetMode:
                 o.kind = ui::kKindFunc;
                 o.flags = ui::kFlagTabsOnly;
@@ -2168,11 +2193,11 @@ namespace extra {
                     }
                     return curDesc(51);
                 }
-                static const u8 kSynthDesc[43] = {
+                static const u8 kSynthDesc[44] = {
                     5, 6, 0xFE, 26, 27, 28, 29, 0xFD, 32, 33, 34, 35, 36, 37, 38, 44, 45, 46, 47, 48, 49, 46,
-                    55, 56, 57, 58, 60, 61, 66, 67, 68, 69, 70, 71, 72, 73, 77, 78, 35, 33, 34, 79, 80
+                    55, 56, 57, 58, 60, 61, 66, 67, 68, 69, 70, 71, 72, 73, 77, 78, 35, 33, 34, 79, 80, 81
                 };
-                if (ref.row >= 43) return NULL;
+                if (ref.row >= 44) return NULL;
                 u8 idx = kSynthDesc[ref.row];
                 if (idx == 0xFE) idx = s_activeMode == kCurModeBtt ? 7 : (s_activeMode == kCurModeItemTraining ? 59 : 25);
                 else if (idx == 0xFD) idx = d.resetDescIdx;

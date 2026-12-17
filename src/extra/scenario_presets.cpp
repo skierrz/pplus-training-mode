@@ -330,6 +330,7 @@ namespace extra {
         main::Settings& s = main::settings();
         curatedIsolationResetLayer2(s);
         curatedClearFighterMechOverrides(s);
+        main::extraOlimarAction(main::kOlimarApplyStartLineup, 0u, 0u);
         scenarioPresetsCall(main::kScenarioResetScenarioSettings);
         if (cur == kScenarioComboLab)
         {

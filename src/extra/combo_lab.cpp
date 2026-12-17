@@ -674,6 +674,10 @@ namespace extra {
 #if !defined(TM_MODULE_EXTRA2) || defined(TM_MODULE_EXTRA_LAB)
                     fighterKitsNotifyAllReset();
 #endif
+                    if (main::settings().fighterKits.olimarShuffleOnReset == 0u)
+                    {
+                        main::extraOlimarAction(main::kOlimarApplyStartLineup, 0u, 0u);
+                    }
                 }
             }
 

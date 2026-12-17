@@ -83,7 +83,13 @@
 #include "extra/curated_menu.h"
 #endif
 #if TM_E2_HAS_SCEN
+#include <so/so_module_accesser.h>
+
+#include "extra/fighter_mechanics_logic.h"
+#include "extra/olimar_lab.h"
 #include "extra/scenario_presets.h"
+#include "main/game/fighters.h"
+#include "shared/game/mem.h"
 #endif
 #if TM_E2_HAS_DRILLS
 #include "extra/break_targets.h"
@@ -485,6 +491,8 @@ namespace extra2 {
 #if TM_E2_HAS_CHAR_LAB
             characterLabPrepareSwap();
             labItemPrepareSwap();
+#elif TM_E2_HAS_SCEN
+            olimarLabPrepareSwap();
 #endif
             inputTimingBarReset();
         }
@@ -778,6 +786,73 @@ namespace extra2 {
         return creditsModalHook(op & 0xFFFFu, pad);
     }
 
+#if TM_E2_HAS_SCEN
+    static bool scenCharacterLab(int call)
+    {
+        if (curatedMenuActiveMode() != kCurModeComboLab)
+        {
+            if (call == main::kCharLabApply)
+            {
+                olimarLabNoOlimarFrame();
+            }
+            return false;
+        }
+        if (call == main::kCharLabApply && fighterSwapBusy())
+        {
+            return false;
+        }
+        if (call == main::kCharLabApply)
+        {
+            olimarLabSync();
+        }
+        else if (call != main::kCharLabOlimar && call != main::kCharLabOlimarP1)
+        {
+            return false;
+        }
+        game::FighterRef refs[game::kMaxFighters];
+        int n = game::listFighters(refs, game::kMaxFighters);
+        bool anyOlimar = false;
+        bool p1Olimar = false;
+        for (int i = 0; i < n; i++)
+        {
+            if (game::fighterKind(refs[i].entryId, false) != kFtOlimar)
+            {
+                continue;
+            }
+            anyOlimar = true;
+            if (!refs[i].cpu)
+            {
+                p1Olimar = true;
+            }
+            if (call == main::kCharLabApply)
+            {
+                const soModuleEnumeration* m = game::fighterModules(refs[i].fighter);
+                if (m != NULL && game::isRam(m->m_workManageModule))
+                {
+                    olimarLabApplyFighter(refs[i].fighter, m, game::fighterStatus(m), refs[i].playerNo, refs[i].cpu);
+                }
+            }
+        }
+        if (call == main::kCharLabApply)
+        {
+            if (!anyOlimar)
+            {
+                olimarLabNoOlimarFrame();
+            }
+            return false;
+        }
+        return call == main::kCharLabOlimar ? anyOlimar : p1Olimar;
+    }
+
+    static void scenOlimarAction(u32 action, u32 dpadHeld, u32 dpadPressed)
+    {
+        if (action == main::kOlimarSavestateLoaded || curatedMenuActiveMode() == kCurModeComboLab)
+        {
+            olimarLabAction(action, dpadHeld, dpadPressed);
+        }
+    }
+#endif
+
     static const Extra2Bridge kBridge = {
         kExtra2BridgeMagic,
         kExtra2BridgeVersion,
@@ -812,6 +887,8 @@ namespace extra2 {
 #endif
 #if TM_E2_HAS_CHAR_LAB
         characterLab,
+#elif TM_E2_HAS_SCEN
+        scenCharacterLab,
 #else
         NULL,
 #endif
@@ -825,6 +902,8 @@ namespace extra2 {
 #endif
 #if TM_E2_HAS_CHAR_LAB || TM_E2_HAS_CHAR
         olimarLabAction,
+#elif TM_E2_HAS_SCEN
+        scenOlimarAction,
 #else
         NULL,
 #endif
@@ -886,6 +965,14 @@ namespace extra2 {
             ui::pages::syncSlotOddsSide();
         }
     }
+#elif TM_E2_HAS_SCEN
+    static void onScenPageSync(u32 op)
+    {
+        if (op == 0u)
+        {
+            ui::pages::olimarSyncFromSettings();
+        }
+    }
 #endif
 
     static void clearPageRows(ui::Page& pg)
@@ -918,6 +1005,12 @@ namespace extra2 {
             (void)p;
             ui::pages::setLabPageSync(onLabPageSync);
         }
+#elif TM_E2_HAS_SCEN
+        if (ui::Option* labBuf = ui::pages::extra2LabRowsBase())
+        {
+            ui::pages::initOlimarPage(labBuf);
+            ui::pages::setLabPageSync(onScenPageSync);
+        }
 #endif
         game::overlaysAttach();
         comboLabAttach();
@@ -926,6 +1019,7 @@ namespace extra2 {
         curatedIsolationAttach();
 #endif
 #if TM_E2_HAS_SCEN
+        olimarLabAttach();
         scenarioPresetsAttach();
 #endif
         stageOptionsAttach();
@@ -996,6 +1090,7 @@ namespace extra2 {
         techTrackerDetach();
 #if TM_E2_HAS_SCEN
         scenarioPresetsDetach();
+        olimarLabDetach();
 #endif
 #if TM_E2_HAS_CURATED
         curatedMenuUninstall();
@@ -1017,6 +1112,9 @@ namespace extra2 {
         clearPageRows(ui::pages::kFrameEditor);
         clearPageRows(ui::pages::kRecordingSlots);
         clearPageRows(ui::pages::kSlotOdds);
+        clearPageRows(ui::pages::kOlimar);
+#elif TM_E2_HAS_SCEN
+        ui::pages::setLabPageSync(NULL);
         clearPageRows(ui::pages::kOlimar);
 #endif
         clearPageRows(ui::pages::kScenarios);

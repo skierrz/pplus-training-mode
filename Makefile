@@ -155,8 +155,8 @@ MENU_BUDGET ?= 143360
 # are on. Mode-family Slot-2 modules co-locate after extra and unload strictly LIFO.
 EXTRA_BUDGET        ?= 344064
 EXTRA_REPLAY_BUDGET ?= 73728
-EXTRA_LAB_BUDGET    ?= 356352
-EXTRA_SCEN_BUDGET   ?= 360448
+EXTRA_LAB_BUDGET    ?= 360448
+EXTRA_SCEN_BUDGET   ?= 372736
 EXTRA_DRILLS_BUDGET ?= 286720
 EXTRA_CHAR_BUDGET   ?= 360448
 # Peak split-stream relocation tail buffer during OSLinkFixed (current peak is
@@ -222,7 +222,8 @@ EXTRA2_LAB_CORE_SRCS    := src/extra/attack_editor.cpp src/extra/hud_draw_lab.cp
                            src/extra/lab_tools.cpp \
                            src/extra/move_framedata.cpp src/extra/study_tools.cpp \
                            src/extra/tms_streamer.cpp src/extra/lab_aids.cpp
-EXTRA2_SCEN_CORE_SRCS   := src/extra/scenario_presets.cpp src/extra/move_framedata.cpp
+EXTRA2_SCEN_CORE_SRCS   := src/extra/scenario_presets.cpp src/extra/move_framedata.cpp \
+                           src/extra/olimar_lab.cpp
 EXTRA2_DRILLS_CORE_SRCS := src/extra/break_targets.cpp src/extra/drill_hud.cpp \
                            src/extra/drill_practice_driver.cpp src/extra/item_spawn.cpp \
                            src/extra/item_training.cpp
@@ -242,7 +243,8 @@ EXTRA_REPLAY_SRCS := $(EXTRA_REPLAY_CORE_SRCS) $(EXTRA_REPLAY_MAIN_SRCS) \
 EXTRA_LAB_SRCS    := $(EXTRA2_SHARED_CORE_SRCS) $(EXTRA2_CHAR_LAB_SRCS) $(EXTRA2_LAB_CORE_SRCS) \
                      $(EXTRA2_SHARED_MAIN_SRCS) $(EXTRA2_LAB_MAIN_SRCS) $(EXTRA2_BOILERPLATE)
 EXTRA_SCEN_SRCS   := $(EXTRA2_SHARED_CORE_SRCS) $(EXTRA2_CURATED_SRCS) \
-                     $(EXTRA2_SCEN_CORE_SRCS) $(EXTRA2_SHARED_MAIN_SRCS) $(EXTRA2_BOILERPLATE)
+                     $(EXTRA2_SCEN_CORE_SRCS) $(EXTRA2_SHARED_MAIN_SRCS) \
+                     src/main/ui/pages/olimar.cpp $(EXTRA2_BOILERPLATE)
 EXTRA_DRILLS_SRCS := $(EXTRA2_SHARED_CORE_SRCS) $(EXTRA2_CURATED_SRCS) $(EXTRA2_DRILLS_CORE_SRCS) \
                      $(EXTRA2_SHARED_MAIN_SRCS) $(EXTRA2_BOILERPLATE)
 EXTRA_CHAR_SRCS   := $(EXTRA2_SHARED_CORE_SRCS) $(EXTRA2_CURATED_SRCS) $(EXTRA2_CHAR_CORE_SRCS) \

@@ -445,7 +445,7 @@ namespace lab {
     {
         u8 mode = extra::olimarDpadMode(settings().fighterMechanics);
         if (mode == main::kOlimarDpadOff || !m.running || !m.training || m.paused || comboLHeld(m)
-            || detail::activeScenarioPreset() != ui::pages::kPresetOff || ui::pages::practiceMenuState()->activeDrill != 0)
+            || resetLeftPreset(detail::activeScenarioPreset()) || ui::pages::practiceMenuState()->activeDrill != 0)
         {
             return false;
         }

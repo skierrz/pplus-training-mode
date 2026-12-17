@@ -2413,6 +2413,10 @@ namespace extra {
             {
                 comboLabSetAnchors(sp.hmnX, sp.hmnY, sp.hmnLr, sp.cpuX, sp.cpuY);
             }
+            if (s_state.activePreset == kScenarioComboLab && act.warpHmn)
+            {
+                main::extraOlimarAction(main::kOlimarApplyStartLineup, 0u, 0u);
+            }
             coreDrillEnginesRepReset();
             floatPsResetTransient();
             pplusTechReset();

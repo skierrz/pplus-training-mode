@@ -217,7 +217,8 @@ namespace main {
     enum OlimarAction {
         kOlimarPreStep = 0,
         kOlimarMoveLead = 1,
-        kOlimarSavestateLoaded = 2
+        kOlimarSavestateLoaded = 2,
+        kOlimarApplyStartLineup = 3
     };
 
     // What the match module asks of the Scenario Presets engine.

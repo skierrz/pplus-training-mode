@@ -27,15 +27,16 @@ namespace pages {
         for (int c = 0; c < extra::kOliColorCount; c++)
         {
             u8 v = extra::olimarEffectiveColorMaturityChoice(fm, c);
-            st->colorMat[c] = v;
             if (v != common)
             {
                 allSame = false;
             }
         }
         st->allMaturity = allSame ? common : 0u;
+        st->pad = 0u;
         for (int i = 0; i < 4; i++)
         {
+            st->slotMat[i] = extra::olimarSlotMaturityRaw(fm, i);
             st->startSlot[i] = extra::olimarStartSlot(fm, i);
             st->dpadPreset[i] = extra::olimarDpadPreset(fm, i);
         }
@@ -52,12 +53,19 @@ namespace pages {
     {
         main::FighterMechanicsSettings& fm = main::settings().fighterMechanics;
         const OlimarMenuState* st = olimarMenuState();
+        const u16 prevStart = fm.olimarStartLineup;
+        const u16 prevSlotHi = static_cast<u16>(fm.olimarColorMatAndMode & 0xF000u);
         extra::olimarSetDpadMode(fm, st->dpadMode);
         extra::olimarSetWhistleColor(fm, st->whistleColor);
         for (int i = 0; i < 4; i++)
         {
             extra::olimarSetStartSlot(fm, i, st->startSlot[i]);
+            extra::olimarSetSlotMaturityRaw(fm, i, st->slotMat[i]);
             extra::olimarSetDpadPreset(fm, i, st->dpadPreset[i]);
+        }
+        if (fm.olimarStartLineup != prevStart || (fm.olimarColorMatAndMode & 0xF000u) != prevSlotHi)
+        {
+            main::extraOlimarAction(main::kOlimarApplyStartLineup, 0u, 0u);
         }
         main::extraCharacterLab();
     }
@@ -65,13 +73,12 @@ namespace pages {
     static void olimarAllMatChanged()
     {
         main::FighterMechanicsSettings& fm = main::settings().fighterMechanics;
-        OlimarMenuState* st = olimarMenuState();
+        const OlimarMenuState* st = olimarMenuState();
         u8 v = st->allMaturity < main::kOlimarMaturityCount ? st->allMaturity : 0u;
         fm.olimarMaturity = v;
         for (int c = 0; c < extra::kOliColorCount; c++)
         {
             extra::olimarSetColorMaturityRaw(fm, c, v);
-            st->colorMat[c] = v;
         }
         main::extraCharacterLab();
     }
@@ -79,6 +86,20 @@ namespace pages {
     static bool olimarDpadPresets()
     {
         return olimarMenuState()->dpadMode == main::kOlimarDpadPresets;
+    }
+
+    static bool olimarSlot0Stage() { return olimarMenuState()->startSlot[0] != main::kStartSlotEmpty; }
+    static bool olimarSlot1Stage() { return olimarMenuState()->startSlot[1] != main::kStartSlotEmpty; }
+    static bool olimarSlot2Stage() { return olimarMenuState()->startSlot[2] != main::kStartSlotEmpty; }
+    static bool olimarSlot3Stage() { return olimarMenuState()->startSlot[3] != main::kStartSlotEmpty; }
+
+    static bool olimarShuffleRow()
+    {
+#if defined(TM_MODULE_EXTRA_SCEN)
+        return false;
+#else
+        return true;
+#endif
     }
 
 #ifndef __MWERKS__
@@ -108,24 +129,32 @@ namespace pages {
            bit, 1, 1, name, NULL, olimarPullChanged, NULL)
 #define TM_OLI_SCR_CHOICE(name, off, labels, count, cb)                                                        \
     TM_ROW_CHOICE_P(::tm::ui::kFlagScratch, off, count, 0, name, labels, cb, NULL)
+#define TM_OLI_STAGE_CHOICE(name, off, gate)                                                                   \
+    TM_ROW_CHOICE_P(::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled, off, main::kOlimarMaturityCount, \
+                    0, name, kOlimarMaturity, olimarScratchChanged, gate)
 #define TM_OLI_PRESET_CHOICE(name, off)                                                                        \
     TM_ROW_CHOICE_P(::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled, off, main::kOlimarPresetCount, 0,\
                     name, kOlimarPresets, olimarScratchChanged, olimarDpadPresets)
 
     static const Option kRows[] = {
-        TM_OLI_SCR_CHOICE("D-Pad Mode", TM_OLI_SCR(dpadMode), kOlimarDpadMode, main::kOlimarDpadModeCount, olimarScratchChanged),
+        TM_OLI_SCR_CHOICE("Pikmin Maturity", TM_OLI_SCR(allMaturity), kOlimarMaturity, main::kOlimarMaturityCount, olimarAllMatChanged),
+        TM_OLI_SCR_CHOICE("Start Slot 1", TM_OLI_SCR(startSlot) + 0, kOlimarStartSlot, main::kOlimarStartSlotCount, olimarScratchChanged),
+        TM_OLI_STAGE_CHOICE("Slot 1 Stage", TM_OLI_SCR(slotMat) + 0, olimarSlot0Stage),
+        TM_OLI_SCR_CHOICE("Start Slot 2", TM_OLI_SCR(startSlot) + 1, kOlimarStartSlot, main::kOlimarStartSlotCount, olimarScratchChanged),
+        TM_OLI_STAGE_CHOICE("Slot 2 Stage", TM_OLI_SCR(slotMat) + 1, olimarSlot1Stage),
+        TM_OLI_SCR_CHOICE("Start Slot 3", TM_OLI_SCR(startSlot) + 2, kOlimarStartSlot, main::kOlimarStartSlotCount, olimarScratchChanged),
+        TM_OLI_STAGE_CHOICE("Slot 3 Stage", TM_OLI_SCR(slotMat) + 2, olimarSlot2Stage),
+        TM_OLI_SCR_CHOICE("Start Slot 4", TM_OLI_SCR(startSlot) + 3, kOlimarStartSlot, main::kOlimarStartSlotCount, olimarScratchChanged),
+        TM_OLI_STAGE_CHOICE("Slot 4 Stage", TM_OLI_SCR(slotMat) + 3, olimarSlot3Stage),
+        TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(fighterKits.olimarShuffleOnReset),
+               0, 1, 0, "Shuffle on Reset", NULL, main::extraCharacterLab, olimarShuffleRow),
+        TM_OLI_SCR_CHOICE("Whistle Lead", TM_OLI_SCR(whistleColor), kOlimarColor, main::kOlimarPikminCount, olimarScratchChanged),
         TM_OLI_BIT("Pull: Red", 0x01),
         TM_OLI_BIT("Pull: Yellow", 0x02),
         TM_OLI_BIT("Pull: Blue", 0x04),
         TM_OLI_BIT("Pull: White", 0x08),
         TM_OLI_BIT("Pull: Purple", 0x10),
-        TM_OLI_SCR_CHOICE("Whistle Lead", TM_OLI_SCR(whistleColor), kOlimarColor, main::kOlimarPikminCount, olimarScratchChanged),
-        TM_OLI_SCR_CHOICE("Pikmin Maturity", TM_OLI_SCR(allMaturity), kOlimarMaturity, main::kOlimarMaturityCount, olimarAllMatChanged),
-        TM_OLI_SCR_CHOICE("Start Slot 1", TM_OLI_SCR(startSlot) + 0, kOlimarStartSlot, main::kOlimarStartSlotCount, olimarScratchChanged),
-        TM_OLI_SCR_CHOICE("Start Slot 2", TM_OLI_SCR(startSlot) + 1, kOlimarStartSlot, main::kOlimarStartSlotCount, olimarScratchChanged),
-        TM_OLI_SCR_CHOICE("Start Slot 3", TM_OLI_SCR(startSlot) + 2, kOlimarStartSlot, main::kOlimarStartSlotCount, olimarScratchChanged),
-        TM_OLI_SCR_CHOICE("Start Slot 4", TM_OLI_SCR(startSlot) + 3, kOlimarStartSlot, main::kOlimarStartSlotCount, olimarScratchChanged),
-        TM_TOGGLE("Shuffle on Reset", fighterKits.olimarShuffleOnReset, 0, main::extraCharacterLab),
+        TM_OLI_SCR_CHOICE("D-Pad Mode", TM_OLI_SCR(dpadMode), kOlimarDpadMode, main::kOlimarDpadModeCount, olimarScratchChanged),
         TM_OLI_PRESET_CHOICE("Preset D-Pad Up", TM_OLI_SCR(dpadPreset) + 0),
         TM_OLI_PRESET_CHOICE("Preset D-Pad Down", TM_OLI_SCR(dpadPreset) + 1),
         TM_OLI_PRESET_CHOICE("Preset D-Pad Left", TM_OLI_SCR(dpadPreset) + 2),
@@ -133,6 +162,7 @@ namespace pages {
     };
 #undef TM_OLI_BIT
 #undef TM_OLI_SCR_CHOICE
+#undef TM_OLI_STAGE_CHOICE
 #undef TM_OLI_PRESET_CHOICE
     TM_STATIC_ASSERT(TM_COUNT(kRows) == kOlimarRowCount, olimar_row_count);
 
