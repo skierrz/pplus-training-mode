@@ -1609,6 +1609,223 @@ def sc_olimar_warp(emu, notes):
     return fails
 
 
+def sc_olimar_combo_lab(emu, notes):
+    """Verify Olimar lineup + per-slot flower stages in Combo Lab (extra_scen)."""
+    fails = []
+
+    def try_nav_olimar(lab):
+        try:
+            lab.menu_nav_to("Setup > Olimar")
+            return True
+        except LT.LabError:
+            return False
+
+    def visible_row_names(lab, page_id):
+        mdef = lab.read_menu_def()
+        pg = lab.read_page(page_id, mdef)
+        names = []
+        for opt in pg["options"]:
+            nm = opt["name"]
+            if nm:
+                names.append(nm)
+        return names
+
+    def read_list0_stages(fv):
+        """Return [(color, la8, la9, vis0), ...] in exact List 0 logical order."""
+        f = fv._entry()["fighter"]
+        if not emu.is_ram(f):
+            return []
+        mgr = f + 0x1FD08
+        if emu.u32(mgr) != 0x80B19960:
+            return []
+        packed = emu.u32(mgr + 0x04)
+        top = (packed >> 22) & 0x1F
+        size = (packed >> 12) & 0x1F
+        if top == 0x1F or size == 0 or size > 10:
+            return []
+        units = emu.read(mgr + 0x08, 10 * 12)
+        out = []
+        idx = top
+        seen = set()
+        while 0 <= idx < 10 and idx not in seen and len(out) < size:
+            seen.add(idx)
+            base = idx * 12
+            pik = struct.unpack_from(">I", units, base + 4)[0]
+            nxt = struct.unpack_from(">b", units, base + 9)[0]
+            if emu.is_ram(pik):
+                acc = emu.ptr(pik + 0x60)
+                enum_ptr = emu.ptr(acc + 0xD8) if acc else 0
+                if enum_ptr:
+                    mods = emu.read(enum_ptr, 0xCC)
+                    wm = TC.u32(mods, 0x64)
+                    vis = TC.u32(mods, 0x58)
+                    la = emu.ptr(wm + 0x20) if emu.is_ram(wm) else 0
+                    la_ints = emu.ptr(la + 0x0C) if la else 0
+                    set_data = emu.ptr(vis + 0x24) if emu.is_ram(vis) else 0
+                    if la_ints:
+                        color = TC.s32(emu.read(la_ints + 5 * 4, 4), 0)
+                        la8 = TC.s32(emu.read(la_ints + 8 * 4, 4), 0)
+                        la9 = TC.s32(emu.read(la_ints + 9 * 4, 4), 0)
+                        vis0 = struct.unpack(">b", emu.read(set_data, 1))[0] if set_data else -1
+                        out.append((color, la8, la9, vis0))
+            idx = nxt
+        return out
+
+    def check_stages(tag, p1):
+        colors = read_list0_colors(emu, p1)
+        mats = read_list0_stages(p1)
+        if colors != [4, 4, 1]:
+            fails.append(f"{tag}: list0 colors={colors}, want [4, 4, 1]")
+        got_ordered = [(c, la8, vis0) for c, la8, _la9, vis0 in mats]
+        want_ordered = [(4, 2, 2), (4, 0, 0), (1, 1, 1)]
+        if got_ordered != want_ordered:
+            fails.append(f"{tag}: ordered stages={mats}, want (color,la8,vis0)={want_ordered}")
+        bad_timers = [(c, la8, la9) for c, la8, la9, _v in mats if la9 > 1]
+        if bad_timers:
+            fails.append(f"{tag}: grow timers not frozen={bad_timers}")
+        notes.append(f"olimar-combo-lab {tag}: colors={colors} mats={mats}")
+
+    if nav.scene(emu)[0] == "scMelee":
+        nav.finish_training(emu)
+
+    # 1. Mario vs Fox in Combo Lab (extra_scen): Olimar > hidden on Tab 0.
+    nav.start_quick_match(emu, stage="final_destination", p1=CHARS["mario"], cpu=CHARS["fox"],
+                          seed_rng=True, pending_scenario=1)
+    emu.neutral(0)
+    TC.wait_game_frames(emu, 25)
+    lab = LT.Lab(emu, [])
+    lab.find_settings()
+    lab.open_menu()
+    mario_has_oli = try_nav_olimar(lab)
+    lab.close_menu()
+    if mario_has_oli:
+        fails.append("Combo Lab Mario vs Fox exposed Olimar > on Tab 0")
+    nav.finish_training(emu)
+
+    # 2. Olimar vs Fox in Techchase (pending_scenario=2, extra_scen): Olimar > hidden.
+    nav.start_quick_match(emu, stage="final_destination", p1=CHARS["olimar"], cpu=CHARS["fox"],
+                          seed_rng=True, pending_scenario=2)
+    emu.neutral(0)
+    TC.wait_game_frames(emu, 25)
+    lab = LT.Lab(emu, [])
+    lab.find_settings()
+    lab.open_menu()
+    tc_has_oli = try_nav_olimar(lab)
+    lab.close_menu()
+    if tc_has_oli:
+        fails.append("Techchase Olimar vs Fox exposed Olimar > on Tab 0")
+    nav.finish_training(emu)
+
+    # 3. Olimar vs Fox in Combo Lab (extra_scen): open Olimar > via real controller,
+    # configure duplicate Purples with distinct stages (Flower vs Leaf), Yellow Bud,
+    # and Empty Slot 4, then verify immediate apply, 35f hold, and Start -> Z Reset Rep.
+    pos = len(emu.log_text())
+    nav.start_quick_match(emu, stage="final_destination", p1=CHARS["olimar"], cpu=CHARS["fox"],
+                          seed_rng=True, pending_scenario=1)
+    emu.neutral(0)
+    TC.wait_game_frames(emu, 30)
+    p1 = CT.FighterView(emu, 0)
+    CT.wait_idle(emu, p1, 120)
+
+    lab = LT.Lab(emu, [])
+    lab.find_settings()
+    lab.open_menu()
+    if not try_nav_olimar(lab):
+        fails.append("Combo Lab Olimar vs Fox did not expose Olimar > on Tab 0")
+        lab.close_menu()
+        return fails
+    lab.tap(["A"])
+    st = lab.read_menu_state()
+    if st["stack"][st["depth"]] != P_OLIMAR:
+        fails.append(f"Combo Lab Olimar > opened page {st['stack'][st['depth']]}, want {P_OLIMAR}")
+        lab.close_menu()
+        return fails
+
+    # Walk down P_OLIMAR via real D-Pad and configure slots 1..4 using Right presses.
+    def set_olimar_row_right(row_name, steps):
+        mdef = lab.read_menu_def()
+        pg = lab.read_page(P_OLIMAR, mdef)
+        for _ in range(30):
+            cur = lab.read_menu_state()["cursor"][P_OLIMAR]
+            if 0 <= cur < len(pg["options"]) and pg["options"][cur]["name"] == row_name:
+                for _ in range(steps):
+                    lab.tap(["DRIGHT"])
+                return True
+            lab.tap(["DDOWN"])
+        return False
+
+    # Verify Shuffle on Reset is skipped (hidden in extra_scen) while walking from Slot 4 Stage.
+    edits = [
+        ("Start Slot 1", 5),  # Purple
+        ("Slot 1 Stage", 3),  # Flower
+        ("Start Slot 2", 5),  # Purple
+        ("Slot 2 Stage", 1),  # Leaf
+        ("Start Slot 3", 2),  # Yellow
+        ("Slot 3 Stage", 2),  # Bud
+        ("Start Slot 4", 6),  # Empty (hides Slot 4 Stage)
+    ]
+    for rname, steps in edits:
+        if not set_olimar_row_right(rname, steps):
+            fails.append(f"could not navigate to P_OLIMAR row {rname!r}")
+
+    # One D-Down after Start Slot 4 = Empty should skip Slot 4 Stage AND Shuffle on Reset -> Whistle Lead.
+    mdef = lab.read_menu_def()
+    pg = lab.read_page(P_OLIMAR, mdef)
+    lab.tap(["DDOWN"])
+    next_cur = lab.read_menu_state()["cursor"][P_OLIMAR]
+    next_name = pg["options"][next_cur]["name"] if 0 <= next_cur < len(pg["options"]) else "?"
+    if next_name != "Whistle Lead":
+        fails.append(f"expected D-Down past Empty Slot 4 to land on 'Whistle Lead', got {next_name!r}")
+    notes.append(f"olimar-combo-lab menu: rows={len(visible_row_names(lab, P_OLIMAR))} after_empty4={next_name}")
+    lab.close_menu()
+
+    # Wait for immediate post-unpause apply and verify mixed duplicate-Purple stages.
+    TC.wait_game_frames(emu, 20)
+    check_stages("after_edit", p1)
+
+    # Confirm Leaf/Bud grow timers stay frozen across 35 game frames.
+    TC.wait_game_frames(emu, 35)
+    check_stages("hold_35f", p1)
+
+    # Rotate lead with Down-B Whistle, then press Start -> Z (Combo Lab Reset Rep) and verify restore.
+    emu.hold(0, buttons=["B"], stick=DOWN)
+    TC.wait_game_frames(emu, 6)
+    emu.neutral(0)
+    CT.wait_idle(emu, p1, 80)
+    TC.wait_game_frames(emu, 6)
+    after_whistle = read_list0_colors(emu, p1)
+    if after_whistle == [4, 4, 1]:
+        fails.append(f"Down-B Whistle did not rotate lead: {after_whistle}")
+    lab.open_menu()
+    lab.tap(["Z"])
+    TC.wait_game_frames(emu, 25)
+    check_stages("after_reset_rep", p1)
+
+    # Verify D-Pad Mode = Lineup Presets works in Combo Lab (no savestate collision) and
+    # preset 0 (Start Lineup) restores per-slot flower stages.
+    settings = TC.find_settings(emu)
+    cur_cmat = struct.unpack(">H", emu.read(settings + S_OLI_CMAT_MODE, 2))[0]
+    set_u16(emu, settings, S_OLI_PRESETS, 0 | (14 << 8), wait=2)  # Up=Start Lineup, Left=1 Purple
+    set_u16(emu, settings, S_OLI_CMAT_MODE, (cur_cmat & 0xF3FF) | (2 << 10), wait=2)
+    pos_dp = len(emu.log_text())
+    _tap_btn(emu, ["DLEFT"], frames=3, wait=10)
+    dp_left = read_list0_colors(emu, p1)
+    _tap_btn(emu, ["DUP"], frames=3, wait=10)
+    dp_log = emu.log_text()[pos_dp:]
+    if SS_SAVED_RE.search(dp_log) or SS_LOADED_RE.search(dp_log):
+        fails.append("Combo Lab Lineup Presets triggered savestate save/load")
+    if dp_left != [4]:
+        fails.append(f"Combo Lab D-Left preset 14: got {dp_left}, want [4]")
+    check_stages("after_dpad_preset0", p1)
+
+    nav.finish_training(emu)
+    exit_log = emu.log_text()[pos:]
+    if not OLIMAR_DETACH_RE.search(exit_log):
+        fails.append("Combo Lab exit did not log restoring Olimar weights")
+    notes.append(f"olimar-combo-lab scoped: mario_hidden={not mario_has_oli} tc_hidden={not tc_has_oli}")
+    return fails
+
+
 SCENARIOS = [
     ("peach", sc_peach),
     ("gnw", sc_gnw),
@@ -1628,6 +1845,7 @@ SCENARIOS = [
     ("olimar", sc_olimar),
     ("olimar-lab", sc_olimar_lab),
     ("olimar-warp", sc_olimar_warp),
+    ("olimar-combo-lab", sc_olimar_combo_lab),
     ("wolf-flash", sc_wolf_flash),
 ]
 
