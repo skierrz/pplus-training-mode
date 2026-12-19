@@ -65,7 +65,62 @@ namespace brep {
         u8 costume[4];
         u8 team[4];
         char tag[4][kTagMax];
+        // INFO's `startTime` (UTC, minutes since 2000-01-01) and `utcOffsetMin`
+        // (the recorder's offset east of UTC); hasStart is 0 when it has none.
+        u32 startUtcMin;
+        s32 utcOffsetMin;
+        u8 hasStart;
     };
+
+    // Days from 1970-01-01 to the date (proleptic Gregorian), and back.
+    static inline s32 daysFromCivil(s32 y, u32 m, u32 d)
+    {
+        y -= m <= 2u ? 1 : 0;
+        const s32 era = (y >= 0 ? y : y - 399) / 400;
+        const u32 yoe = static_cast<u32>(y - era * 400);
+        const u32 doy = (153u * (m > 2u ? m - 3u : m + 9u) + 2u) / 5u + d - 1u;
+        const u32 doe = yoe * 365u + yoe / 4u - yoe / 100u + doy;
+        return era * 146097 + static_cast<s32>(doe) - 719468;
+    }
+
+    static inline void civilFromDays(s32 z, s32& y, u32& m, u32& d)
+    {
+        z += 719468;
+        const s32 era = (z >= 0 ? z : z - 146096) / 146097;
+        const u32 doe = static_cast<u32>(z - era * 146097);
+        const u32 yoe = (doe - doe / 1460u + doe / 36524u - doe / 146096u) / 365u;
+        const u32 doy = doe - (365u * yoe + yoe / 4u - yoe / 100u);
+        const u32 mp = (5u * doy + 2u) / 153u;
+        d = doy - (153u * mp + 2u) / 5u + 1u;
+        m = mp < 10u ? mp + 3u : mp - 9u;
+        y = static_cast<s32>(yoe) + era * 400 + (m <= 2u ? 1 : 0);
+    }
+
+    enum { kDays1970To2000 = 10957 };
+
+    // "YYYY-MM-DDTHH:MM..." (UTC) as minutes since 2000-01-01 00:00.
+    static inline bool parseIsoMinutes(const char* s, u32& outMin)
+    {
+        u32 f[5] = {0u, 0u, 0u, 0u, 0u};
+        static const u8 kWidth[5] = {4u, 2u, 2u, 2u, 2u};
+        static const char kSep[5] = {'-', '-', 'T', ':', '\0'};
+        for (int i = 0; i < 5; i++)
+        {
+            for (u32 k = 0u; k < kWidth[i]; k++, s++)
+            {
+                if (*s < '0' || *s > '9') return false;
+                f[i] = f[i] * 10u + static_cast<u32>(*s - '0');
+            }
+            if (kSep[i] != '\0' && *s++ != kSep[i]) return false;
+        }
+        if (f[0] < 2000u || f[1] < 1u || f[1] > 12u || f[2] < 1u || f[2] > 31u || f[3] > 23u || f[4] > 59u)
+        {
+            return false;
+        }
+        s32 days = daysFromCivil(static_cast<s32>(f[0]), f[1], f[2]) - kDays1970To2000;
+        outMin = static_cast<u32>(days) * 1440u + f[3] * 60u + f[4];
+        return true;
+    }
 
     struct SetpPlayer {
         u8 present;
@@ -1219,6 +1274,19 @@ namespace brep {
                 u32 v = 0u;
                 if (!jsonReadU32(c, v)) return false;
                 out.asl = static_cast<u16>(v);
+            }
+            else if (strcmp(key, "startTime") == 0)
+            {
+                char iso[32];
+                if (!jsonReadString(c, iso, sizeof(iso), NULL)) return false;
+                out.hasStart = parseIsoMinutes(iso, out.startUtcMin) ? 1u : 0u;
+            }
+            else if (strcmp(key, "utcOffsetMin") == 0)
+            {
+                u32 v = 0u;
+                if (!jsonReadU32(c, v)) return false;
+                s32 off = static_cast<s32>(v);
+                out.utcOffsetMin = (off >= -14 * 60 && off <= 14 * 60) ? off : 0;
             }
             else if (strcmp(key, "isTeams") == 0)
             {

@@ -16,9 +16,28 @@ namespace autoplay {
     static const char kAutoplayFile[] = "/Project+/replays/autoplay.txt";
     static const u32 kAutoplayPathCap = 128u;
 
+    // A launcher's list: with this file on the card, the launcher keeps its
+    // player's replays in /Project+/replays/, and Replays is that list alone.
+    // It opens at once, newest first, with the players' names and when each
+    // was recorded; Brawl's own Vault list (every game's replays in the shared
+    // save) is not offered, and Back leaves the Vault.
+    static const char kListMarkerFile[] = "/Project+/replays/brawlonline.txt";
+
+    inline bool listMode()
+    {
+        FAHandle* fh = FAFopen(kListMarkerFile, "rb");
+        if (fh == NULL)
+        {
+            return false;
+        }
+        FAFclose(fh);
+        return true;
+    }
+
+    static const char kBrepExt[] = ".brep";
+
     inline bool endsWithBrepCi(const char* s, u32 n)
     {
-        static const char kExt[] = ".brep";
         if (n < 6u)
         {
             return false;
@@ -30,7 +49,7 @@ namespace autoplay {
             {
                 c = static_cast<char>(c - 'A' + 'a');
             }
-            if (c != kExt[i])
+            if (c != kBrepExt[i])
             {
                 return false;
             }

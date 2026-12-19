@@ -659,10 +659,12 @@ namespace loader {
     void onSequenceChange()
     {
         drills::Session* sess = dispatch::session();
-        if (sess == NULL || sess->pendingSequence != drills::kPendingSeqReplay)
+        if (sess == NULL || (sess->pendingSequence != drills::kPendingSeqReplay
+                             && sess->pendingSequence != drills::kPendingSeqTraining))
         {
             return;
         }
+        const char* want = sess->pendingSequence == drills::kPendingSeqReplay ? "sqReplay" : "sqTraining";
         sess->pendingSequence = drills::kPendingSeqNone;
         gfSceneManager* m = game::sceneMgr();
         if (m == NULL)
@@ -673,7 +675,7 @@ namespace loader {
         {
             gfSequence* seq = m->m_sequences[i];
             if (game::isRam(seq) && game::isRam(seq->m_sequenceName)
-                && strcmp(seq->m_sequenceName, "sqReplay") == 0)
+                && strcmp(seq->m_sequenceName, want) == 0)
             {
                 m->m_nextSequence = seq;
                 *reinterpret_cast<s32*>(reinterpret_cast<u8*>(m) + 0x31C) = 0;
