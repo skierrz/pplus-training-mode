@@ -22,6 +22,7 @@
 #include "main/storage/format.h"
 #include "main/ui/style.h"
 #include "menu/game/training.h"
+#include "menu/autoplay.h"
 #include "menu/menu_ui.h"
 #include "menu/names.h"
 #include "menu/services.h"
@@ -149,6 +150,9 @@ namespace replayVault {
         char notice[72];
         bool noticeError;
         u16 noticeTimer;
+        char autoplay[autoplay::kAutoplayPathCap]; // the replay a launcher asked for (menu/autoplay.h), or empty
+        u16 autoplayWait;                          // frames waited for the stock Vault to settle
+        u16 autoplaySettled;                       // frames in a row it has been idle
     };
 
     static VaultState* s_v = NULL;
@@ -2006,6 +2010,14 @@ namespace replayVault {
         }
         s_v->controllerType = gfPadType::GCC;
         loadTakeoverSetting();
+        s_v->autoplay[0] = '\0';
+        s_v->autoplayWait = 0u;
+        s_v->autoplaySettled = 0u;
+        if (autoplay::read(s_v->autoplay))
+        {
+            autoplay::clear();
+            TM_LOG("vault: auto-play %s\n", s_v->autoplay);
+        }
         TM_LOG("vault: attached in scReplay (Takeover=%s)\n", s_v->takeoverOn ? "ON" : "OFF");
     }
 
@@ -2073,6 +2085,81 @@ namespace replayVault {
         pad->m_stickY = 0;
     }
 
+    // The replay a launcher asked for (menu/autoplay.h): once the stock Vault
+    // has settled, the SD Replays list opens and plays it. True when it took
+    // this frame's pads.
+    static bool stepAutoplay(u8* work, gfPadStatus* pads)
+    {
+        // The stock Vault reads its exit fields only once it has opened: wait
+        // until it has been idle for kAutoplaySettle frames in a row.
+        static const u16 kAutoplaySettle = 45u;
+        if (stockUiBusy(work))
+        {
+            s_v->autoplaySettled = 0u;
+            if (++s_v->autoplayWait > 600u)
+            {
+                TM_LOG("vault: auto-play gave up (the Vault never settled)\n");
+                s_v->autoplay[0] = '\0';
+            }
+            return false;
+        }
+        if (++s_v->autoplaySettled < kAutoplaySettle)
+        {
+            return false;
+        }
+        char path[autoplay::kAutoplayPathCap];
+        memcpy(path, s_v->autoplay, sizeof(path));
+        s_v->autoplay[0] = '\0';
+        s_v->drawerOpen = true;
+        s_v->waitRelease = true;
+        s_v->slideTick = 0u;
+        setNotice(NULL, false);
+        modalAnimOpen(s_v->anim);
+        scanSdReplays();
+        for (int k = 0; k < 8; k++)
+        {
+            swallowPad(&pads[k]);
+        }
+        int entryIdx = -1;
+        for (int i = 0; i < s_v->count; i++)
+        {
+            if (autoplay::samePathCi(s_v->entries[i].path, path))
+            {
+                entryIdx = i;
+                break;
+            }
+        }
+        if (entryIdx < 0)
+        {
+            TM_LOG("vault: auto-play replay not in the SD list: %s\n", path);
+            setNotice("The replay to practice was not found.", true);
+            sound(game::kSoundError);
+            return true;
+        }
+        for (int v = 0; v < s_v->visCount; v++)
+        {
+            if (static_cast<int>(s_v->visible[v]) == entryIdx)
+            {
+                s_v->row = v;
+                break;
+            }
+        }
+        ReplayEntry& e = s_v->entries[entryIdx];
+        if (e.state == kStateUnread)
+        {
+            if (e.kind == kEntryBrep) hydrateBrep(e);
+            else hydrateBin(e);
+        }
+        bool ok = e.state == kStateReady && (e.kind == kEntryBrep ? launchBrepReplay(e, work) : launchBinReplay(e, work));
+        TM_LOG("vault: auto-play %s %s\n", path, ok ? "launched" : "refused");
+        if (!ok)
+        {
+            rebuildVisibleList(entryIdx);
+        }
+        sound(ok ? game::kSoundConfirm : game::kSoundError);
+        return true;
+    }
+
     void onPads(u32 phase, gfPadStatus* pads)
     {
         if (s_v == NULL || phase != iface::kPadsSystem || pads == NULL || s_v->launching)
@@ -2080,6 +2167,10 @@ namespace replayVault {
             return;
         }
         u8* work = findReplayWork();
+        if (s_v->autoplay[0] != '\0' && !s_v->drawerOpen && stepAutoplay(work, pads))
+        {
+            return;
+        }
 
         if (!s_v->drawerOpen)
         {
