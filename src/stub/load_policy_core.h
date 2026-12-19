@@ -294,7 +294,9 @@ namespace policy {
         {
             return kPlanNone;
         }
-        outExtraHeap = (in.pokeBallsEnabled && !in.assistTrophiesEnabled) ? kExtraHeapAssist : kExtraHeapPokemon;
+        // Assist Trophies off: AssistFigureResource even with Poke Balls off (a stage can preload Pokemon
+        // anyway: Pokemon Stadium filled PokemonResource and the match never loaded).
+        outExtraHeap = !in.assistTrophiesEnabled ? kExtraHeapAssist : kExtraHeapPokemon;
         return kPlanMatchExtraAndReplay;
     }
 

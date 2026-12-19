@@ -135,17 +135,15 @@ namespace policy {
                     return kPlanNone;
                 }
                 out[0].onlyIfEmpty = true;
-                if (pokeOn && !assistOn)
+                // Assist Trophies off: AssistFigureResource, even with Poke Balls off, since a stage can
+                // preload Pokemon anyway (Pokemon Stadium: PokemonResource full, the match never loads).
+                if (!assistOn)
                 {
                     out[1].heap = Heaps::AssistFigureResource;
                 }
                 else
                 {
                     out[1].onlyIfEmpty = false;
-                    if (!assistOn)
-                    {
-                        setExtraFallback(out[1]);
-                    }
                 }
                 out[2] = out[1];
                 out[2].kind = iface::kKindExtraReplay;
