@@ -88,16 +88,18 @@ namespace policy {
         kExtraHeapFighter = 3   // Heaps::Fighter<N>Resource of a port no fighter plays (MEM2, 5.3 MiB)
     };
 
-    // The port whose FighterResource heap an SD .brep's modules take: the highest one the
-    // replay has no fighter in (its heap stays empty the whole match); -1 when all four play
-    // or the replay's ports are unknown.
+    // The port whose FighterResource heap an SD .brep's modules take: the lowest one the replay
+    // has no fighter in (its heap stays empty the whole match). Lowest, since Fighter4Resource is
+    // the savestates' own heap (snapshot_bank.cpp): port 4's only in a 3-player replay that left
+    // it free, where the replay playing right comes before savestates. -1 when all four play or
+    // the replay's ports are unknown.
     static inline int freeFighterPort(u8 activePorts)
     {
         if ((activePorts & 0x0Fu) == 0u)
         {
             return -1;
         }
-        for (int p = 3; p >= 0; p--)
+        for (int p = 0; p < 4; p++)
         {
             if ((activePorts & (1u << p)) == 0u)
             {
