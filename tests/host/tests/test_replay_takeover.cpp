@@ -50,9 +50,10 @@ TEST(replay_takeover, load_policy_opt_in_netplay_block_and_mode_gate)
     in.pokeBallsEnabled = false;
     in.sdBrepArmed = false;
 
-    // Standard VS & Special VS replays load match (OverlayMenu) + extra + extra_replay (PokemonResource).
+    // Standard VS & Special VS replays load match (OverlayMenu) + extra + extra_replay; with Assist
+    // Trophies off they use AssistFigureResource (stages like Pokemon Stadium preload PokemonResource).
     CHECK_EQ(static_cast<int>(policy::kPlanMatchExtraAndReplay), static_cast<int>(policy::decideReplayLoad(in)));
-    CHECK_EQ(static_cast<int>(policy::kExtraHeapPokemon), static_cast<int>(policy::decideReplayExtraHeap(in)));
+    CHECK_EQ(static_cast<int>(policy::kExtraHeapAssist), static_cast<int>(policy::decideReplayExtraHeap(in)));
     // Poke Balls ON + Assist Trophies OFF routes sqReplay extra + extra_replay to AssistFigureResource.
     in.pokeBallsEnabled = true;
     CHECK_EQ(static_cast<int>(policy::kPlanMatchExtraAndReplay), static_cast<int>(policy::decideReplayLoad(in)));
@@ -64,7 +65,7 @@ TEST(replay_takeover, load_policy_opt_in_netplay_block_and_mode_gate)
     in.pokeBallsEnabled = false;
     in.gameMode = policy::kSpecialMeleeGameMode;
     CHECK_EQ(static_cast<int>(policy::kPlanMatchExtraAndReplay), static_cast<int>(policy::decideReplayLoad(in)));
-    CHECK_EQ(static_cast<int>(policy::kExtraHeapPokemon), static_cast<int>(policy::decideReplayExtraHeap(in)));
+    CHECK_EQ(static_cast<int>(policy::kExtraHeapAssist), static_cast<int>(policy::decideReplayExtraHeap(in)));
 
     // Opt-in OFF -> kPlanNone for stock replays, but armed SD .brep still loads playback engine.
     in.gameMode = policy::kMeleeGameMode;
@@ -72,6 +73,21 @@ TEST(replay_takeover, load_policy_opt_in_netplay_block_and_mode_gate)
     CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideReplayLoad(in)));
     in.sdBrepArmed = true;
     CHECK_EQ(static_cast<int>(policy::kPlanMatchExtraAndReplay), static_cast<int>(policy::decideReplayLoad(in)));
+    // SD .brep with an unused port uses its lowest unused FighterResource; 4P or unknown falls back.
+    CHECK_EQ(static_cast<int>(policy::kExtraHeapAssist), static_cast<int>(policy::decideReplayExtraHeap(in)));
+    in.activePorts = 0x05u;
+    CHECK_EQ(static_cast<int>(policy::kPlanMatchExtraAndReplay), static_cast<int>(policy::decideReplayLoad(in)));
+    CHECK_EQ(static_cast<int>(policy::kExtraHeapFighter), static_cast<int>(policy::decideReplayExtraHeap(in)));
+    CHECK_EQ(1, policy::freeFighterPort(0x05u));
+    CHECK_EQ(2, policy::freeFighterPort(0x0Bu));
+    CHECK_EQ(2, policy::freeFighterPort(0x03u));
+    CHECK_EQ(0, policy::freeFighterPort(0x0Eu));
+    CHECK_EQ(3, policy::freeFighterPort(0x07u));
+    CHECK_EQ(-1, policy::freeFighterPort(0x0Fu));
+    CHECK_EQ(-1, policy::freeFighterPort(0x00u));
+    in.activePorts = 0x0Fu;
+    CHECK_EQ(static_cast<int>(policy::kExtraHeapAssist), static_cast<int>(policy::decideReplayExtraHeap(in)));
+    in.activePorts = 0u;
     // Netplay ALWAYS blocked even when SD .brep is armed.
     in.isNetplayGct = true;
     CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideReplayLoad(in)));
