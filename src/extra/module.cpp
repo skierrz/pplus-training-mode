@@ -235,6 +235,21 @@ namespace extra {
         (void)ho;
 #endif
     }
+
+    bool brepBridgeOfflineArmed(const u8* settingsBlock)
+    {
+        return replay::bridgeOfflinePlaybackArmed(settingsBlock);
+    }
+
+    bool brepBridgeSdArmed(const u8* settingsBlock)
+    {
+        return replay::bridgeSdBrepArmed(settingsBlock);
+    }
+
+    void brepBridgeClearSd(u8* settingsBlock)
+    {
+        replay::bridgeClearSdBrep(settingsBlock);
+    }
 #ifdef __MWERKS__
 #pragma force_active reset
 #endif

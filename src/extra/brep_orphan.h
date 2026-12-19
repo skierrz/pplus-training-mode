@@ -12,5 +12,8 @@ namespace tm {
 namespace extra {
     void brepRestoreViewerGlobals(const replay::SdBrepHandoff* ho);
     void brepPlayerDiscardOrphan(u8* settingsBlock);
+    bool brepBridgeOfflineArmed(const u8* settingsBlock);
+    bool brepBridgeSdArmed(const u8* settingsBlock);
+    void brepBridgeClearSd(u8* settingsBlock);
 }
 }

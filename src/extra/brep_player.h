@@ -21,6 +21,7 @@ namespace extra {
     u32 brepPlayerTotalFrames();
     u8 brepPlayerPorts();
     u8 brepPlayerTakeoverAtLaunch();
+    const u8* brepPlayerTakeoverLayout();
     bool brepPlayerSaveCursor(u32& outFileOff, u32& outReplayIdx);
     bool brepPlayerRestoreCursor(u32 fileOff, u32 replayIdx);
     u16 brepPlayerFillOpponentSlice(int oppPlayer, u32 fromReplayIdx, u16 maxFrames);

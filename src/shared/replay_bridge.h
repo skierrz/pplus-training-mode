@@ -278,6 +278,10 @@ namespace replay {
         u16 cdFrom;
         u16 cdCount;
         u16 cdButtons[kSdBrepMaxCdFrames][4];
+        // Takeover controls picked in the Vault: player's save-file name tag layout
+        // applied to the live controller on takeover (0 = use recorded replay layout).
+        u8 hasTakeoverLayout;
+        u8 takeoverLayout[kSdBrepLayoutSize];
     };
 
     // True ONLY when an external offline playback host (or native SD .brep
@@ -308,6 +312,12 @@ namespace replay {
         const ExternalReplayBridge* b = bridgeIn(block);
         return b->sourceKind == kSrcSdBrep && (b->flags & kFlagSdBrep) != 0 && b->pad0 != 0
                && b->pad1 == kSdBrepMagic;
+    }
+
+    // Armed SD .brep handoff address (caller verifies isRam), or 0.
+    static inline u32 bridgeSdBrepHandoffAddr(const u8* block)
+    {
+        return bridgeSdBrepArmed(block) ? bridgeIn(block)->pad0 : 0u;
     }
 
     static inline void bridgeArmSdBrep(ExternalReplayBridge& b, u32 handoffAddr, u32 totalFrames, u8 activePlayers)

@@ -47,6 +47,12 @@ namespace extra {
             bool injectedValid;
             bool wasFrozen;
             bool crcSuppressed;
+            // Set from the injection at updateGame's entry until ipSwitch has built the
+            // fighters' controls from the pads (0x8004AB30); see brepPlayerPostStep.
+            bool midStep;
+            // The step before this one when a render pass executes multiple steps in a row:
+            // its checksum is checked at the next tracker hand-over inside brepPlayerPostStep.
+            bool pendValid;
             u32 curReplayIdx;
             u32 preStepFc;
             u32 savedFc;
@@ -54,6 +60,9 @@ namespace extra {
             u32 savedApp;
             u32 injectedReplayIdx;
             u32 injectedExpectedCrc;
+            u32 pendReplayIdx;
+            u32 pendExpectedCrc;
+            u32 pendPreStepFc;
             // Current decoded FRMS chunk (decoded in-place inside rawBuf).
             u32 chunkFileOff;
             u32 nextChunkFileOff;
@@ -70,7 +79,7 @@ namespace extra {
             // Pad so compBuf/rawBuf sit on a 32-byte boundary (bp is 32B-aligned)
             // for Brawl FA's multi-block CMD18 SD DMA path while keeping hot fields
             // within single-instruction PowerPC 16-bit displacement range.
-            u8 dmaAlignPad[14];
+            u8 dmaAlignPad[30];
             u8 compBuf[kCompBufBytes];
             u8 rawBuf[kRawBufBytes];
         };
@@ -693,6 +702,13 @@ namespace extra {
             }
             // Re-read fc after possible SETP.sync or freeze restore.
             fc = *reinterpret_cast<const u32*>(addrs::dol::kGameFrameCounter);
+            // A step still injected here had no hand-over after it (multi-step render pass
+            // during takeover pre-roll, seeks, fast-forward, or slow-machine catch-up).
+            // Its checksum is verified when the tracker hands it over inside brepPlayerPostStep.
+            bp->pendValid = bp->injectedValid;
+            bp->pendReplayIdx = bp->injectedReplayIdx;
+            bp->pendExpectedCrc = bp->injectedExpectedCrc;
+            bp->pendPreStepFc = bp->preStepFc;
             bp->preStepFc = fc;
             u32 nextFc = fc + 1u;
             u8 framePads[4][brep::kPadBytes];
@@ -737,6 +753,16 @@ namespace extra {
             }
 
             setPadSystemUseQueue(false);
+            // gfPadSystem::updateGame (0x8002A6C0) lets ipSwitch rebuild fighter controls
+            // only while +0x36 (steps since the render pass began) is 0. Clear it every step
+            // so multi-step passes (pre-roll, seek, fast-forward) do not repeat step 1 inputs.
+            {
+                u8* padSys = *reinterpret_cast<u8* const*>(addrs::dol::kPadSystemPtr);
+                if (game::isRam(padSys))
+                {
+                    *reinterpret_cast<u16*>(padSys + 0x36u) = 0u;
+                }
+            }
             // Bounded local IRQ-off critical section: never return into Brawl with MSR[EE]=0.
             // onAfterUpdateLow() re-asserts injectedRawPads under its own local critical section
             // if the async PAD OSThread polls before brepPlayerPostStep() restores live pads.
@@ -752,7 +778,18 @@ namespace extra {
             injectFourPads(framePads);
             memcpy(bp->injectedRawPads, reinterpret_cast<const void*>(addrs::dol::kPadGcBuffers),
                    sizeof(bp->injectedRawPads));
+            bp->midStep = true;
             OSRestoreInterrupts(irq);
+        }
+
+        // Fires at 0x8004AB30 once ipSwitch::update has consumed injected raw pads.
+        static void onAfterIpSwitch()
+        {
+            BrepRuntime* bp = s_bp;
+            if (bp != NULL)
+            {
+                bp->midStep = false;
+            }
         }
 
         static bool computeLiveFrameChecksum(u32& outCrc, u32& outFc, u32 outRng[3], u32& outFcrc)
@@ -856,15 +893,15 @@ namespace extra {
     bool brepPlayerAttach(u8* settingsBlock)
     {
 #ifdef __MWERKS__
-        if (!replay::bridgeSdBrepArmed(settingsBlock))
+        if (!brepBridgeSdArmed(settingsBlock))
         {
             return false;
         }
         const replay::ExternalReplayBridge* br = replay::bridgeIn(settingsBlock);
-        replay::SdBrepHandoff* ho = reinterpret_cast<replay::SdBrepHandoff*>(br->pad0);
+        replay::SdBrepHandoff* ho = br != NULL ? reinterpret_cast<replay::SdBrepHandoff*>(br->pad0) : NULL;
         if (!game::isRam(ho) || ho->magic != replay::kSdBrepMagic)
         {
-            replay::bridgeClearSdBrep(settingsBlock);
+            brepBridgeClearSd(settingsBlock);
             return false;
         }
         BrepRuntime* bp = static_cast<BrepRuntime*>(allocNetZero(static_cast<u32>(sizeof(BrepRuntime))));
@@ -873,7 +910,7 @@ namespace extra {
             TM_LOG("brep: runtime alloc failed\n");
             brepRestoreViewerGlobals(ho);
             free(ho);
-            replay::bridgeClearSdBrep(settingsBlock);
+            brepBridgeClearSd(settingsBlock);
             return false;
         }
         bp->handoff = ho;
@@ -885,7 +922,7 @@ namespace extra {
             freeNetSlot(&slot);
             brepRestoreViewerGlobals(ho);
             free(ho);
-            replay::bridgeClearSdBrep(settingsBlock);
+            brepBridgeClearSd(settingsBlock);
             return false;
         }
         bp->watching = true;
@@ -896,7 +933,7 @@ namespace extra {
         u32 stCtorAddr =
             game::code_probe::relAddr(addrs::rel::kModSoraMelee, addrs::rel::kSoraMeleeText, addrs::rel::kStMeleeCtorSite);
         bool stageOk = game::brepInstallStageCreateHook(stCtorAddr, ho->matchSeeds);
-        bool updOk = game::brepInstallUpdateGameHook(onBeforeUpdateGame, NULL, onAfterUpdateLow);
+        bool updOk = game::brepInstallUpdateGameHook(onBeforeUpdateGame, onAfterIpSwitch, onAfterUpdateLow);
         if (!stageOk || !updOk)
         {
             TM_LOG("brep: hook install failed (stage=%d upd=%d)\n", stageOk ? 1 : 0, updOk ? 1 : 0);
@@ -938,7 +975,7 @@ namespace extra {
                 free(ho);
             }
         }
-        replay::bridgeClearSdBrep(settingsBlock);
+        brepBridgeClearSd(settingsBlock);
 #else
         (void)settingsBlock;
 #endif
@@ -972,6 +1009,8 @@ namespace extra {
             restoreSwappedPads(s_bp);
             setPadSystemUseQueue(true);
             s_bp->injectedValid = false;
+            s_bp->pendValid = false;
+            s_bp->midStep = false;
         }
         else
         {
@@ -1010,46 +1049,69 @@ namespace extra {
         return NULL;
     }
 
+#ifdef __MWERKS__
+    namespace {
+        void checkStepCrc(game::ReplayTakeoverCore& core, u32 replayIdx, u32 expectedCrc, u32 preStepFc)
+        {
+            if (s_bp->crcSuppressed || core.phase != game::kReplayWatching || core.modal.desyncIgnored != 0u
+                || core.modal.desyncOpen != 0u)
+            {
+                return;
+            }
+            // Suppress checksum checks once scMelee signals GAME! (state flag 0x80 at +0xD8):
+            // GAME! slow-mo stalls g_GameFrame relative to recorded FRMS indices after the match
+            // has already finished cleanly.
+            gfScene* sc = game::currentScene();
+            if (game::sceneIs(sc, "scMelee") && (reinterpret_cast<const u8*>(sc)[0xD8u] & 0x80u) != 0u)
+            {
+                return;
+            }
+            u32 postFc = *reinterpret_cast<const u32*>(addrs::dol::kGameFrameCounter);
+            if (postFc != preStepFc + 1u)
+            {
+                return;
+            }
+            u32 gotCrc = 0u, gotFc = 0u, gotRng[3] = {0u, 0u, 0u}, gotFcrc = 0u;
+            if (computeLiveFrameChecksum(gotCrc, gotFc, gotRng, gotFcrc) && gotCrc != expectedCrc)
+            {
+                TM_LOG("brep: desync at replay frame %u (got %08x != want %08x; fc=%u rng=%08x,%08x,%08x fcrc=%08x)\n",
+                       replayIdx, gotCrc, expectedCrc, gotFc, gotRng[0], gotRng[1], gotRng[2], gotFcrc);
+                game::replayDesyncTrigger(core, replayIdx);
+                game::playMenuSound(game::kSoundError);
+            }
+        }
+    }
+#endif
+
     void brepPlayerPostStep(game::ReplayTakeoverCore& core)
     {
 #ifdef __MWERKS__
-        restoreSwappedPads(s_bp);
-        if (s_bp == NULL || !s_bp->watching)
+        BrepRuntime* bp = s_bp;
+        if (bp != NULL && bp->watching && bp->midStep
+            && *reinterpret_cast<const u32*>(addrs::dol::kGameFrameCounter) == bp->preStepFc)
+        {
+            // During multi-step passes, the tracker hands over the previous step from the next
+            // step's game-pad hook inside updateGame (after this step's injection and before
+            // ipSwitch reads raw pads). Keep injected pads in place and verify the previous step.
+            if (bp->pendValid)
+            {
+                bp->pendValid = false;
+                checkStepCrc(core, bp->pendReplayIdx, bp->pendExpectedCrc, bp->pendPreStepFc);
+            }
+            return;
+        }
+        restoreSwappedPads(bp);
+        if (bp == NULL || !bp->watching)
         {
             return;
         }
-        if (!s_bp->injectedValid)
+        bp->pendValid = false;
+        if (!bp->injectedValid)
         {
             return;
         }
-        s_bp->injectedValid = false;
-        if (s_bp->crcSuppressed || core.phase != game::kReplayWatching || core.modal.desyncIgnored != 0u
-            || core.modal.desyncOpen != 0u)
-        {
-            return;
-        }
-        // Suppress checksum checks once scMelee signals GAME! (state flag 0x80 at +0xD8):
-        // GAME! slow-mo stalls g_GameFrame relative to recorded FRMS indices after the match
-        // has already finished cleanly.
-        gfScene* sc = game::currentScene();
-        if (game::sceneIs(sc, "scMelee") && (reinterpret_cast<const u8*>(sc)[0xD8u] & 0x80u) != 0u)
-        {
-            return;
-        }
-        u32 postFc = *reinterpret_cast<const u32*>(addrs::dol::kGameFrameCounter);
-        if (postFc != s_bp->preStepFc + 1u)
-        {
-            return;
-        }
-        u32 gotCrc = 0u, gotFc = 0u, gotRng[3] = {0u, 0u, 0u}, gotFcrc = 0u;
-        if (computeLiveFrameChecksum(gotCrc, gotFc, gotRng, gotFcrc) && gotCrc != s_bp->injectedExpectedCrc)
-        {
-            TM_LOG("brep: desync at replay frame %u (got %08x != want %08x; fc=%u rng=%08x,%08x,%08x fcrc=%08x)\n",
-                   s_bp->injectedReplayIdx, gotCrc, s_bp->injectedExpectedCrc, gotFc, gotRng[0], gotRng[1], gotRng[2],
-                   gotFcrc);
-            game::replayDesyncTrigger(core, s_bp->injectedReplayIdx);
-            game::playMenuSound(game::kSoundError);
-        }
+        bp->injectedValid = false;
+        checkStepCrc(core, bp->injectedReplayIdx, bp->injectedExpectedCrc, bp->preStepFc);
 #else
         (void)core;
 #endif
@@ -1091,6 +1153,17 @@ namespace extra {
 #endif
     }
 
+    const u8* brepPlayerTakeoverLayout()
+    {
+#ifdef __MWERKS__
+        return (s_bp != NULL && s_bp->handoff != NULL && s_bp->handoff->hasTakeoverLayout != 0u)
+                   ? s_bp->handoff->takeoverLayout
+                   : NULL;
+#else
+        return NULL;
+#endif
+    }
+
     bool brepPlayerSaveCursor(u32& outFileOff, u32& outReplayIdx)
     {
 #ifdef __MWERKS__
@@ -1112,6 +1185,8 @@ namespace extra {
         s_bp->eofReached = false;
         s_bp->wasFrozen = false;
         s_bp->injectedValid = false;
+        s_bp->pendValid = false;
+        s_bp->midStep = false;
         s_bp->crcSuppressed = true;
         s_bp->curReplayIdx = replayIdx;
         s_bp->chunkLoaded = false;
