@@ -157,8 +157,11 @@ MENU_BUDGET ?= 155648
 # Core extra module (HUD/DI/VS/core drill engines): loaded into PokemonResource
 # (1,024 KiB) or AssistFigureResource (409.6 KiB) for Offline VS when Poke Balls
 # are on. Mode-family Slot-2 modules co-locate after extra and unload strictly LIFO.
-EXTRA_BUDGET        ?= 344064
-EXTRA_REPLAY_BUDGET ?= 73728
+# EXTRA + EXTRA_REPLAY stay at 417,792 B so a replay's two fit AssistFigureResource
+# (419,584 B; a replay with four players, or a stock one): 4 KiB of extra's slack
+# went to extra_replay when the Vault's takeover Controls took it past 72 KiB.
+EXTRA_BUDGET        ?= 339968
+EXTRA_REPLAY_BUDGET ?= 77824
 EXTRA_LAB_BUDGET    ?= 356352
 EXTRA_SCEN_BUDGET   ?= 344064
 EXTRA_DRILLS_BUDGET ?= 278528
