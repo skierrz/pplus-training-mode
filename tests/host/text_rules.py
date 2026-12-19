@@ -1003,14 +1003,18 @@ FILE_RULES = {
         _take_rule(lambda l: l.var in ("kNames", "kSpec")),
     ],
     "menu/replay_vault.cpp": [
-        _take_rule(lambda l: l.var in ("kSettingsSpec", "kRoots") or l.func in (
+        _take_rule(lambda l: l.var in ("kSettingsSpec", "kRoots") or "kCtrlTagFile" in l.stmt or l.func in (
             "scanDirFiles", "scanRoot", "scanSdReplays", "hydrateBrep", "hydrateBin", "loadTakeoverSetting",
-            "toggleTakeover", "launchBinReplay", "launchBrepReplay", "findReplayWork", "endsWithCi")
+            "toggleTakeover", "launchBinReplay", "launchBrepReplay", "findReplayWork", "endsWithCi",
+            "loadCtrlTag", "saveCtrlTag")
             and l.name != "setNotice"),
         _squeeze_rule(lambda l: l.name == "setNotice" and l.arg == 0, 8.5, 504.0, buf=96.0),
         _squeeze_rule(lambda l: l.func == "formatMatchup", 12.0, 340.0, buf=56.0),
         _fit_rule(lambda l: l.func == "sourceLabel", 12.0, 140.0),
         _fit_rule(lambda l: l.func == "drawVaultRows", 12.0, 180.0),
+        # The Controls list's rows, and the name of the controls in use (the footer's "Controls: %s").
+        _fit_rule(lambda l: l.func == "drawPickRows", 12.0, 180.0),
+        _fit_rule(lambda l: l.func == "ctrlLabel", 12.0, 120.0),
         _fit_rule(lambda l: l.func == "formatRecorded", 12.0, 180.0),
         _fit_rule(lambda l: l.func == "drawStockStrip", 8.5, 160.0),
         _squeeze_rule(lambda l: l.func in ("drawDrawer", "drawDrawerDetail") and l.name == "snprintf" and l.arg == 2,

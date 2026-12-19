@@ -150,8 +150,10 @@ MAIN_BUDGET ?= 292832
 # select (293,728 B free in OverlayMenu) and Vault Replays scReplay
 # (217,664 B free in OverlayMenu alongside mod6+mod7; match is not loaded).
 # 144 KiB: auto-play (menu/autoplay.h) took it past 140 KiB; 148 KiB: a
-# launcher's list (the same file) took it past 144 KiB.
-MENU_BUDGET ?= 151552
+# launcher's list (the same file) took it past 144 KiB; 152 KiB: the Vault's
+# takeover Controls list (a name tag's controls for every takeover) took it
+# past 148 KiB (scReplay keeps ~62 KiB of OverlayMenu free after it).
+MENU_BUDGET ?= 155648
 # Core extra module (HUD/DI/VS/core drill engines): loaded into PokemonResource
 # (1,024 KiB) or AssistFigureResource (409.6 KiB) for Offline VS when Poke Balls
 # are on. Mode-family Slot-2 modules co-locate after extra and unload strictly LIFO.

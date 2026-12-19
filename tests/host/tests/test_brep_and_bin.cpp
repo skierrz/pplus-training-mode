@@ -10,6 +10,7 @@
 #include "host/test.h"
 #include "main/game/replay_takeover_core.h"
 #include "shared/brep_core.h"
+#include "shared/game/name_tags.h"
 #include "shared/brep_inflate.h"
 #include "shared/replay_bin_core.h"
 #include "shared/replay_bridge.h"
@@ -883,4 +884,32 @@ TEST(brep_and_bin, name_tag_takes_the_played_tag_else_the_name_with_font_gaps_sw
     CHECK(brep::readBe16(out + 0) == 'a' && brep::readBe16(out + 2) == 'b' && brep::readBe16(out + 4) == 0u);
     brep::writeNameTag(out, NULL, 0u, "");
     for (u32 i = 0; i < brep::kNameTagBytes; i++) CHECK(out[i] == 0u);
+}
+
+TEST(brep_and_bin, save_name_tags_list_find_and_name_skip_unused_slots)
+{
+    static u8 recs[game::tags::kSlots * game::tags::kRecordSize];
+    memset(recs, 0, sizeof(recs));
+    // Slot 3 "kitty", slot 7 "KoF" (slot 0 unused).
+    const char* a = "kitty";
+    for (int k = 0; k < 5; k++) writeBe16(recs + 3 * game::tags::kRecordSize + k * 2, static_cast<u16>(a[k]));
+    const char* b = "KoF";
+    for (int k = 0; k < 3; k++) writeBe16(recs + 7 * game::tags::kRecordSize + k * 2, static_cast<u16>(b[k]));
+    recs[7 * game::tags::kRecordSize + game::tags::kLayoutOff] = 0x0Eu;
+    u8 slots[game::tags::kSlots];
+    CHECK(game::tags::list(recs, slots, game::tags::kSlots) == 2);
+    CHECK(slots[0] == 3u && slots[1] == 7u);
+    CHECK(game::tags::record(recs, 0) == NULL);
+    CHECK(game::tags::record(recs, 120) == NULL);
+    u16 name[game::tags::kNameChars];
+    game::tags::nameOf(game::tags::record(recs, 7), name);
+    CHECK(name[0] == 'K' && name[2] == 'F' && name[3] == 0u && name[4] == 0u);
+    CHECK(game::tags::find(recs, name) == 7);
+    CHECK(game::tags::record(recs, 7)[game::tags::kLayoutOff] == 0x0Eu);
+    // "KoFx" and an empty name are no tag.
+    name[3] = 'x';
+    CHECK(game::tags::find(recs, name) == -1);
+    memset(name, 0, sizeof(name));
+    CHECK(game::tags::find(recs, name) == -1);
+    CHECK(game::tags::list(NULL, slots, game::tags::kSlots) == 0);
 }

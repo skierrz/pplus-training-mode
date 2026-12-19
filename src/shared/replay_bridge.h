@@ -273,6 +273,10 @@ namespace replay {
         u32 savedCodeMenuCount;
         u32 savedCodeMenuAddr[kSdBrepCodeMenuMax];
         u32 savedCodeMenuVal[kSdBrepCodeMenuMax];
+        // Takeover controls (the Vault's Controls pick): the controls of the player's name tag,
+        // which a takeover gives the controller that takes over; 0: the replay's own.
+        u8 hasTakeoverLayout;
+        u8 takeoverLayout[kSdBrepLayoutSize];
     };
 
     // True ONLY when an external offline playback host (or native SD .brep
@@ -303,6 +307,12 @@ namespace replay {
         const ExternalReplayBridge* b = bridgeIn(block);
         return b->sourceKind == kSrcSdBrep && (b->flags & kFlagSdBrep) != 0 && b->pad0 != 0
                && b->pad1 == kSdBrepMagic;
+    }
+
+    // The armed SD .brep handoff's address (the caller checks it is RAM), or 0.
+    static inline u32 bridgeSdBrepHandoffAddr(const u8* block)
+    {
+        return bridgeSdBrepArmed(block) ? bridgeIn(block)->pad0 : 0u;
     }
 
     static inline void bridgeArmSdBrep(ExternalReplayBridge& b, u32 handoffAddr, u32 totalFrames, u8 activePlayers)

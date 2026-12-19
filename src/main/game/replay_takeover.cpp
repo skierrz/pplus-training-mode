@@ -53,6 +53,7 @@ namespace game {
         kIpSwitchReplayMask = 0x90u,   // armed (0x80) | paused (0x10)
         kPadCfgPlayerPortsOff = 0xB5u,
         kPadCfgRevMapOff = 0x18Cu,
+        kPadCfgLayoutsBytes = 0xB4u,   // the controllers' layouts: GameCube 4 x 0xC, then Wii 4 x 0x21
         kAiInputContNoOff = 0x08u,     // 32-bit s32 m_contNo (0x10..0x13 in replays)
         kAiInputHumanFlagOff = 0x28u,  // u8 m_humanPadFlag
         kAiMgrFlagsOff = 0x84u,
@@ -104,6 +105,8 @@ namespace game {
         bool padCfgSaved;
         u8 savedPlayerToPort[kReplayMaxPlayers];
         s32 savedPortToPlayer[kReplayMaxPorts];
+        bool layoutsSaved;
+        u8 savedLayouts[kPadCfgLayoutsBytes];
         u32 lastPassTick;
         u32 avgSimUs;
         u32 lastFfSteps;
@@ -509,8 +512,40 @@ namespace game {
         {
             memcpy(padCfg + kPadCfgPlayerPortsOff, s_net->savedPlayerToPort, sizeof(s_net->savedPlayerToPort));
             memcpy(padCfg + kPadCfgRevMapOff, s_net->savedPortToPlayer, sizeof(s_net->savedPortToPlayer));
+            if (s_net->layoutsSaved)
+            {
+                memcpy(padCfg, s_net->savedLayouts, kPadCfgLayoutsBytes);
+            }
         }
         s_net->padCfgSaved = false;
+        s_net->layoutsSaved = false;
+    }
+
+    // The Vault's Controls pick (a name tag's controls, in the SD .brep handoff): the controller
+    // that takes over plays with them rather than with the replayed player's. Only that
+    // controller's layout changes (the replayed players' inputs are read with their own layouts
+    // from the handoff); Return to Watch puts the layouts back (restorePadConfigIfSaved).
+    static void applyTakeoverControls(u8* padCfg, int targetPlayer, int livePort, const u8* p2port,
+                                      const s32* port2p)
+    {
+        u32 addr = replay::bridgeSdBrepHandoffAddr(main::services().settings());
+        const replay::SdBrepHandoff* ho = reinterpret_cast<const replay::SdBrepHandoff*>(addr);
+        if (addr == 0u || !isRam(ho) || ho->magic != replay::kSdBrepMagic || ho->hasTakeoverLayout == 0u)
+        {
+            return;
+        }
+        if (!s_net->layoutsSaved)
+        {
+            memcpy(s_net->savedLayouts, padCfg, kPadCfgLayoutsBytes);
+            s_net->layoutsSaved = true;
+        }
+        typedef void (*SetPlayerPadFn)(void*, int, int, const u8*);
+        reinterpret_cast<SetPlayerPadFn>(addrs::dol::kIpPadConfigSetPlayer)(padCfg, targetPlayer, livePort,
+                                                                           ho->takeoverLayout);
+        // setPlayer maps the player to the controller too: the takeover's maps stay as it made them.
+        memcpy(padCfg + kPadCfgPlayerPortsOff, p2port, kReplayMaxPlayers);
+        memcpy(padCfg + kPadCfgRevMapOff, port2p, kReplayMaxPorts * sizeof(s32));
+        TM_LOG("replay: takeover controls: the tag's, on controller %d\n", livePort);
     }
 
     static void releaseSliceStorageIfMine()
@@ -946,6 +981,7 @@ namespace game {
             }
             memcpy(padCfg + kPadCfgPlayerPortsOff, p2port, sizeof(p2port));
             memcpy(padCfg + kPadCfgRevMapOff, port2p, sizeof(port2p));
+            applyTakeoverControls(padCfg, targetPlayer, livePort, p2port, port2p);
         }
 
         ftEntryManager* entries = g_ftEntryManager;

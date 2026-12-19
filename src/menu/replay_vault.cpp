@@ -36,6 +36,7 @@
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
 #include "shared/game/menu_sound.h"
+#include "shared/game/name_tags.h"
 #include "shared/game/pad_bits.h"
 #include "shared/game/pad_map.h"
 #include "shared/game/scene.h"
@@ -159,6 +160,13 @@ namespace replayVault {
         bool listMode;                             // a launcher's list (menu/autoplay.h kListMarkerFile)
         bool leaving;                              // list mode: Back asked the stock Vault to leave
         u16 leaveWait;                             // frames since, to show the list again if it did not
+        // Takeover controls: the name tag (the save's, as the character select lists them) whose
+        // controls a takeover plays with; an empty name: the replayed player's own.
+        u16 ctrlTag[game::tags::kNameChars];
+        bool picking;                              // the drawer shows the Controls list
+        int pickRow;
+        int pickCount;                             // CREATE NEW, Replay's, then the save's tags
+        u8 pickSlots[game::tags::kSlots];
     };
 
     static VaultState* s_v = NULL;
@@ -1015,6 +1023,158 @@ namespace replayVault {
         TM_LOG("vault: Replay Takeover -> %s\n", s_v->takeoverOn ? "ON" : "OFF");
     }
 
+    // ---- Takeover controls (a name tag of the save) ----
+
+    static const char kCtrlTagFile[] = "takeover-controls.bin"; // the tag's name, 5 UTF-16BE characters
+
+    // The save's name tag records (game/name_tags.h), or NULL.
+    static const u8* saveTags()
+    {
+        u32 gg = *reinterpret_cast<const u32*>(addrs::dol::kGameGlobalPtr);
+        if (!game::isRam(reinterpret_cast<const void*>(gg)))
+        {
+            return NULL;
+        }
+        u32 data = *reinterpret_cast<const u32*>(gg + 0x28u);
+        if (!game::isRam(reinterpret_cast<const void*>(data)))
+        {
+            return NULL;
+        }
+        return reinterpret_cast<const u8*>(data + game::tags::kRecordsOff);
+    }
+
+    static void loadCtrlTag()
+    {
+        memset(s_v->ctrlTag, 0, sizeof(s_v->ctrlTag));
+        char path[storage::kPathMax];
+        if (!storage::makePath(path, kCtrlTagFile, false))
+        {
+            return;
+        }
+        FAHandle* fh = FAFopen(path, "rb");
+        if (fh == NULL)
+        {
+            return;
+        }
+        u8 b[game::tags::kNameChars * 2];
+        int got = FAFread(b, 1, sizeof(b), fh);
+        FAFclose(fh);
+        if (got != static_cast<int>(sizeof(b)))
+        {
+            return;
+        }
+        for (int k = 0; k < game::tags::kNameChars; k++)
+        {
+            s_v->ctrlTag[k] = static_cast<u16>((static_cast<u32>(b[k * 2]) << 8) | b[k * 2 + 1]);
+        }
+    }
+
+    static void saveCtrlTag()
+    {
+        char path[storage::kPathMax];
+        if (!storage::makePath(path, kCtrlTagFile, false) || storage::writable() != storage::kOk)
+        {
+            TM_LOG("vault: Controls not saved (no card or locked)\n");
+            return;
+        }
+        u8 b[game::tags::kNameChars * 2];
+        for (int k = 0; k < game::tags::kNameChars; k++)
+        {
+            b[k * 2] = static_cast<u8>(s_v->ctrlTag[k] >> 8);
+            b[k * 2 + 1] = static_cast<u8>(s_v->ctrlTag[k]);
+        }
+        FAHandle* fh = FAFopen(path, "wb");
+        if (fh == NULL)
+        {
+            TM_LOG("vault: Controls not saved (%s)\n", path);
+            return;
+        }
+        FAFwrite(b, 1, sizeof(b), fh);
+        FAFclose(fh);
+    }
+
+    // A tag's name as the menu's font draws it: ASCII, fullwidth forms as ASCII, others '?'.
+    static void tagText(const u16* name, char* out)
+    {
+        int k = 0;
+        for (; k < game::tags::kNameChars && name[k] != 0u; k++)
+        {
+            u16 c = name[k];
+            if (c >= 0xFF01u && c <= 0xFF5Eu)
+            {
+                c = static_cast<u16>(c - 0xFEE0u);
+            }
+            out[k] = (c >= 0x20u && c < 0x7Fu && c != '%') ? static_cast<char>(c) : '?';
+        }
+        out[k] = '\0';
+    }
+
+    // The row of the tag in use (1: the replay's, also for a tag no longer in the save).
+    static int ctrlRow()
+    {
+        int slot = game::tags::find(saveTags(), s_v->ctrlTag);
+        for (int i = 2; i < s_v->pickCount; i++)
+        {
+            if (s_v->pickSlots[i - 2] == slot)
+            {
+                return i;
+            }
+        }
+        return 1;
+    }
+
+    // The footer's name for the controls in use.
+    static const char* ctrlLabel(char* buf)
+    {
+        if (game::tags::find(saveTags(), s_v->ctrlTag) < 0)
+        {
+            return "Replay's";
+        }
+        tagText(s_v->ctrlTag, buf);
+        return buf;
+    }
+
+    static void openPicker()
+    {
+        s_v->pickCount = 2 + game::tags::list(saveTags(), s_v->pickSlots, game::tags::kSlots);
+        s_v->pickRow = ctrlRow();
+        s_v->picking = true;
+        setNotice(NULL, false);
+        sound(game::kSoundOpen);
+    }
+
+    static void leaveVault(u8* work);
+
+    static void pickControls(u8* work)
+    {
+        if (s_v->pickRow == 0)
+        {
+            // CREATE NEW: Training's character select, whose name button makes tags and sets their controls.
+            TM_LOG("vault: Controls: CREATE NEW, to Training's character select\n");
+            s_v->picking = false;
+            s_v->drawerOpen = false;
+            sound(game::kSoundConfirm);
+            if (work != NULL)
+            {
+                leaveVault(work);
+            }
+            return;
+        }
+        if (s_v->pickRow == 1)
+        {
+            memset(s_v->ctrlTag, 0, sizeof(s_v->ctrlTag));
+        }
+        else
+        {
+            game::tags::nameOf(game::tags::record(saveTags(), s_v->pickSlots[s_v->pickRow - 2]), s_v->ctrlTag);
+        }
+        char name[game::tags::kNameChars + 1];
+        TM_LOG("vault: Controls -> %s\n", ctrlLabel(name));
+        saveCtrlTag();
+        s_v->picking = false;
+        sound(game::kSoundConfirm);
+    }
+
     // ---- Zero-patch launch into muReplayTask's native fn_0C38 preload/exit ----
 
     static void triggerNativeReplayLaunch(u8* work)
@@ -1323,6 +1483,20 @@ namespace replayVault {
         ho->hasStartPos = setp.hasStartPos;
         ho->syncTaskOrder = setp.syncTaskOrder;
         ho->takeoverAtLaunch = s_v->takeoverOn ? 1u : 0u;
+        {
+            // Takeover controls: the picked tag's, checked as a replay's are.
+            const u8* rec = game::tags::record(saveTags(), game::tags::find(saveTags(), s_v->ctrlTag));
+            if (rec != NULL)
+            {
+                u8 pv[brep::kPortValuesBytes];
+                memset(pv, 0, sizeof(pv));
+                pv[0] = 1u;
+                memcpy(pv + 0x0Cu, rec + game::tags::kLayoutOff, game::tags::kLayoutBytes);
+                brep::sanitizePortLayout(pv, reinterpret_cast<const u8*>(addrs::dol::kDefaultPadLayout),
+                                         ho->takeoverLayout);
+                ho->hasTakeoverLayout = 1u;
+            }
+        }
         memcpy(ho->init, setp.init, 32u);
         memcpy(ho->syncGameFrame, setp.syncGameFrame, 24u);
         ho->syncApp = setp.syncApp;
@@ -1597,6 +1771,44 @@ namespace replayVault {
         float paneAlpha;
     };
 
+    // The Controls list: CREATE NEW, the replay's own controls, then the save's tags; the one in use in gold.
+    static void drawPickRows(int drawStart, int drawEnd, float drawScrollY, const float*, int passMode,
+                             float lensTop, float lensBot, void* rawCtx)
+    {
+        const RowsCtx& c = *static_cast<const RowsCtx*>(rawCtx);
+        const float capOffset = (kRowBoxH - kRowCap) * 0.5f;
+        const float nameX = cx(c.hlLeft43 + 26.0f);
+        const u8* recs = saveTags();
+        const int inUse = ctrlRow();
+        char name[game::tags::kNameChars + 1];
+        for (int idx = drawStart; idx < drawEnd; idx++)
+        {
+            float rowY = kRowTop + static_cast<float>(idx) * kRowPitch - drawScrollY + c.dy;
+            if (passMode == 2 && (rowY + kRowBoxH <= lensTop || rowY >= lensBot))
+            {
+                continue;
+            }
+            bool selected = passMode == 2 ? true : (passMode == 0 && idx == s_v->pickRow);
+            const char* label = name;
+            if (idx == 0)
+            {
+                label = "CREATE NEW";
+            }
+            else if (idx == 1)
+            {
+                label = "Replay's";
+            }
+            else
+            {
+                u16 tag[game::tags::kNameChars];
+                game::tags::nameOf(game::tags::record(recs, s_v->pickSlots[idx - 2]), tag);
+                tagText(tag, name);
+            }
+            gfx::Rgba col = scaleAlpha(selected ? kLabGoldInk : (idx == inUse ? kLabFocusGold : kText), c.paneAlpha);
+            gfx::text(nameX, textYForCap(rowY + capOffset, c.scale), label, col, c.scale);
+        }
+    }
+
     static void drawVaultRows(int drawStart, int drawEnd, float drawScrollY, const float*, int passMode,
                               float lensTop, float lensBot, void* rawCtx)
     {
@@ -1836,7 +2048,7 @@ namespace replayVault {
             kPanelLeft, kPanelRight, kPanelTop, kBot, kTitleBandBottom - kFibHair, kRowsBandBottom - kFibHair,
             kFootTop, 260.0f, 0x06080DC8u
         };
-        drawModalFrame(kFrame, s_v->listMode ? "Replays" : "SD Replays", dy, alpha);
+        drawModalFrame(kFrame, s_v->picking ? "Controls" : (s_v->listMode ? "Replays" : "SD Replays"), dy, alpha);
         const char* oneWord = s_v->listMode ? "replay" : "file";
         const char* manyWord = s_v->listMode ? "replays" : "files";
 
@@ -1850,7 +2062,10 @@ namespace replayVault {
         float pScale = scaleForCap(kTypeMeta);
         float pTextY = textYForCap(hdrMid - kTypeMeta * 0.5f, pScale);
 
-        if (s_v->visCount > 0)
+        if (s_v->picking)
+        {
+        }
+        else if (s_v->visCount > 0)
         {
             int pages = (s_v->visCount + kPageRows - 1) / kPageRows;
             if (pages > 1)
@@ -1904,16 +2119,18 @@ namespace replayVault {
             gfx::text(cx(inR43 - kFibPad) - ew, pTextY, emptyTag, kLabMutedText, pScale);
         }
 
-        int first = (s_v->row / kPageRows) * kPageRows;
+        const int listCount = s_v->picking ? s_v->pickCount : s_v->visCount;
+        const int listRow = s_v->picking ? s_v->pickRow : s_v->row;
+        int first = (listRow / kPageRows) * kPageRows;
         static const SlideListGeom kListGeom = {
             kPageRows, kPanelLeft + kLabBorder + kFibGap, kScrollLeft - kFibTight, kRowTop, kRowBoxH, kRowPitch, 8.0f,
             kPanelLeft + kLabBorder, kTitleBandBottom, kScrollLeft - 2.0f, kRowsBandBottom - kFibHair, kScrollLeft
         };
         RowsCtx rowsCtx = {dy, inL43 + kFibGap + sxOff, sxOff, scale, paneAlpha};
-        SlideListDyn listDyn = {s_v->visCount, s_v->row, first, dy, sxOff, 0.0f, paneAlpha, 0.0f, 0, &s_v->anim};
-        drawSlidingList(kListGeom, listDyn, drawVaultRows, &rowsCtx);
+        SlideListDyn listDyn = {listCount, listRow, first, dy, sxOff, 0.0f, paneAlpha, 0.0f, 0, &s_v->anim};
+        drawSlidingList(kListGeom, listDyn, s_v->picking ? drawPickRows : drawVaultRows, &rowsCtx);
 
-        if (s_v->visCount == 0)
+        if (s_v->visCount == 0 && !s_v->picking)
         {
             float listMidY = (kRowTop + kRowsBandBottom) * 0.5f + dy;
             float midX = cx((inL43 + inR43) * 0.5f);
@@ -1946,7 +2163,10 @@ namespace replayVault {
         float descMaxW = w(inR43 - inL43 - 2.0f * kFibPad);
         float dY0 = textYForCap(kRowsBandBottom + dy + 8.0f, pScale);
         float dY1 = textYForCap(kRowsBandBottom + dy + 23.0f, pScale);
-        drawDrawerDetail(descX, dY0, dY1, descMaxW, pScale);
+        if (!s_v->picking)
+        {
+            drawDrawerDetail(descX, dY0, dY1, descMaxW, pScale);
+        }
 
         // Minimal cohesive footer.
         float fy = kFootTop + dy + kFibHair + (inBot - (kFootTop + dy + kFibHair)) * 0.5f;
@@ -1959,8 +2179,17 @@ namespace replayVault {
         u32 zFlags = isWiimote ? kBadgeRound : 0u;
         const char* tkText = s_v->takeoverOn ? "Takeover: On" : "Takeover: Off";
         gfx::Rgba tkCol = s_v->takeoverOn ? kLabFocusGold : kLabMutedText;
-        FooterBadgeItem foot[4];
+        FooterBadgeItem foot[5];
         int footN = 0;
+        if (s_v->picking)
+        {
+            FooterBadgeItem selItem = {g.ok, "Select", kBtnA, kBadgeRound | kBadgeTightGap, kLabMutedText};
+            FooterBadgeItem pickBack = {g.back, "Back", kBtnB, kBadgeRound | kBadgeTightGap, kLabMutedText};
+            foot[footN++] = selItem;
+            foot[footN++] = pickBack;
+            drawFooterBadges(fx, fy, 16.0f, foot, footN);
+            return;
+        }
         bool rowPlayable = s_v->visCount > 0
                            && (s_v->entries[s_v->visible[s_v->row]].state == kStateReady
                                || s_v->entries[s_v->visible[s_v->row]].state == kStateUnread);
@@ -1971,6 +2200,12 @@ namespace replayVault {
         }
         FooterBadgeItem tkItem = {zGlyph, tkText, zCol, static_cast<u8>(zFlags | kBadgeTightGap), tkCol};
         foot[footN++] = tkItem;
+        char ctrlName[game::tags::kNameChars + 1];
+        char ctrlText[24];
+        snprintf(ctrlText, sizeof(ctrlText), "Controls: %s", ctrlLabel(ctrlName));
+        FooterBadgeItem ctrlItem = {isWiimote ? "B" : (s_v->controllerType == gfPadType::NUNCHUK ? "C" : "Y"), ctrlText,
+                                    kBtnLight, kBadgeTightGap, kLabMutedText};
+        foot[footN++] = ctrlItem;
         FooterBadgeItem backItem = {g.back, "Back", kBtnB, kBadgeRound | kBadgeTightGap, kLabMutedText};
         foot[footN++] = backItem;
         if (s_v->visCount > kPageRows)
@@ -2072,6 +2307,7 @@ namespace replayVault {
         }
         s_v->controllerType = gfPadType::GCC;
         loadTakeoverSetting();
+        loadCtrlTag();
         s_v->autoplay[0] = '\0';
         s_v->autoplayWait = 0u;
         s_v->autoplaySettled = 0u;
@@ -2353,7 +2589,7 @@ namespace replayVault {
         bool anyHeld = false;
         bool upHeld = false;
         bool dnHeld = false;
-        u32 backEdge = 0u, okEdge = 0u, zEdge = 0u, prevEdge = 0u, nextEdge = 0u;
+        u32 backEdge = 0u, okEdge = 0u, zEdge = 0u, prevEdge = 0u, nextEdge = 0u, ctrlEdge = 0u;
         for (int p = 0; p < 8; p++)
         {
             if (!game::padConnected(p, pads[p]))
@@ -2379,6 +2615,9 @@ namespace replayVault {
             if ((edge & map.back) != 0u) backEdge = 1u;
             if ((edge & map.confirm) != 0u) okEdge = 1u;
             if ((edge & zMask) != 0u) zEdge = 1u;
+            // Controls: X or Y (C on a Nunchuk; B, the trigger, on a sideways Wii Remote, whose A is Takeover).
+            u32 ctrlMask = (pad.m_controllerType == gfPadType::WIIMOTE) ? game::kPadWiiB : (map.alt | game::kPadY);
+            if ((edge & ctrlMask) != 0u) ctrlEdge = 1u;
             if ((edge & map.pagePrev) != 0u) prevEdge = 1u;
             if ((edge & map.pageNext) != 0u) nextEdge = 1u;
             swallowPad(&pad);
@@ -2390,6 +2629,32 @@ namespace replayVault {
             {
                 s_v->waitRelease = false;
             }
+            return;
+        }
+        if (s_v->picking)
+        {
+            if (backEdge != 0u)
+            {
+                s_v->picking = false;
+                sound(game::kSoundBack);
+                return;
+            }
+            if (okEdge != 0u)
+            {
+                pickControls(work);
+                return;
+            }
+            int pickMove = stepRepeat(s_v->repeat[1], dnHeld) - stepRepeat(s_v->repeat[0], upHeld);
+            if (pickMove != 0 && s_v->pickCount > 0)
+            {
+                s_v->pickRow = (s_v->pickRow + pickMove + s_v->pickCount) % s_v->pickCount;
+                sound(game::kSoundMove);
+            }
+            return;
+        }
+        if (ctrlEdge != 0u)
+        {
+            openPicker();
             return;
         }
         if (backEdge != 0u)
