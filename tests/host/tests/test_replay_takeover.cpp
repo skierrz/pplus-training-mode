@@ -73,6 +73,20 @@ TEST(replay_takeover, load_policy_opt_in_netplay_block_and_mode_gate)
     CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideReplayLoad(in)));
     in.sdBrepArmed = true;
     CHECK_EQ(static_cast<int>(policy::kPlanMatchExtraAndReplay), static_cast<int>(policy::decideReplayLoad(in)));
+    // An SD .brep with a port no fighter plays takes that port's FighterResource (the highest),
+    // leaving the item heaps to the match; all four playing (or ports unknown): the rule above.
+    CHECK_EQ(static_cast<int>(policy::kExtraHeapAssist), static_cast<int>(policy::decideReplayExtraHeap(in)));
+    in.activePorts = 0x05u;
+    CHECK_EQ(static_cast<int>(policy::kPlanMatchExtraAndReplay), static_cast<int>(policy::decideReplayLoad(in)));
+    CHECK_EQ(static_cast<int>(policy::kExtraHeapFighter), static_cast<int>(policy::decideReplayExtraHeap(in)));
+    CHECK_EQ(3, policy::freeFighterPort(0x05u));
+    CHECK_EQ(2, policy::freeFighterPort(0x0Bu));
+    CHECK_EQ(0, policy::freeFighterPort(0x0Eu));
+    CHECK_EQ(-1, policy::freeFighterPort(0x0Fu));
+    CHECK_EQ(-1, policy::freeFighterPort(0x00u));
+    in.activePorts = 0x0Fu;
+    CHECK_EQ(static_cast<int>(policy::kExtraHeapAssist), static_cast<int>(policy::decideReplayExtraHeap(in)));
+    in.activePorts = 0u;
     // Netplay ALWAYS blocked even when SD .brep is armed.
     in.isNetplayGct = true;
     CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideReplayLoad(in)));

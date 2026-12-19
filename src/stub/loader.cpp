@@ -483,8 +483,7 @@ namespace loader {
                         tempHeap = cand;
                         if (fi == 0)
                         {
-                            TM_STUB_LOG("module " TM_KIND ": temp fallback PokemonResource (%x/%x)\n", TM_KIND_ARG(kind),
-                                        need, fb.largest);
+                            TM_STUB_LOG("module " TM_KIND ": temp fallback PokemonResource\n", TM_KIND_ARG(kind));
                         }
                         picked = true;
                         break;

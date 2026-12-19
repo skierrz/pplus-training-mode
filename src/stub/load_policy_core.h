@@ -36,6 +36,7 @@ namespace policy {
         bool assistTrophiesEnabled;
         bool pokeBallsEnabled;
         bool sdBrepArmed;
+        u8 activePorts; // the SD .brep's fighters' ports (bit per port), 0 = unknown
         ReplayGateInput()
             : sceneIsMelee(false),
               isSqReplay(false),
@@ -45,7 +46,8 @@ namespace policy {
               replayOptInEnabled(false),
               assistTrophiesEnabled(false),
               pokeBallsEnabled(false),
-              sdBrepArmed(false)
+              sdBrepArmed(false),
+              activePorts(0u)
         {
         }
     };
@@ -82,8 +84,28 @@ namespace policy {
     enum ExtraHeapChoice {
         kExtraHeapNone = 0,
         kExtraHeapAssist = 1,   // Heaps::AssistFigureResource (MEM2, 410 KiB)
-        kExtraHeapPokemon = 2   // Heaps::PokemonResource (MEM2, 1,024 KiB)
+        kExtraHeapPokemon = 2,  // Heaps::PokemonResource (MEM2, 1,024 KiB)
+        kExtraHeapFighter = 3   // Heaps::Fighter<N>Resource of a port no fighter plays (MEM2, 5.3 MiB)
     };
+
+    // The port whose FighterResource heap an SD .brep's modules take: the highest one the
+    // replay has no fighter in (its heap stays empty the whole match); -1 when all four play
+    // or the replay's ports are unknown.
+    static inline int freeFighterPort(u8 activePorts)
+    {
+        if ((activePorts & 0x0Fu) == 0u)
+        {
+            return -1;
+        }
+        for (int p = 3; p >= 0; p--)
+        {
+            if ((activePorts & (1u << p)) == 0u)
+            {
+                return p;
+            }
+        }
+        return -1;
+    }
 
     // True when the stub's resident settings block holds a valid, version- and
     // size-matched main::Settings header.
@@ -293,6 +315,15 @@ namespace policy {
         if (in.gameMode != kMeleeGameMode && in.gameMode != kSpecialMeleeGameMode)
         {
             return kPlanNone;
+        }
+        // An SD .brep with a port no fighter plays: that port's FighterResource. The match fills
+        // the item heaps itself even with items off (it preloads Pokemon and an Assist Trophy,
+        // drawing g_mtRand), so taking one changed the recorded match: an Assist Trophy that is
+        // never loaded made itManager draw g_mtRand every 60 frames and the replay desynced.
+        if (in.sdBrepArmed && freeFighterPort(in.activePorts) >= 0)
+        {
+            outExtraHeap = kExtraHeapFighter;
+            return kPlanMatchExtraAndReplay;
         }
         // Assist Trophies off: AssistFigureResource even with Poke Balls off (a stage can preload Pokemon
         // anyway: Pokemon Stadium filled PokemonResource and the match never loaded).

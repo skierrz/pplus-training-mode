@@ -135,9 +135,17 @@ namespace policy {
                     return kPlanNone;
                 }
                 out[0].onlyIfEmpty = true;
+                // An SD .brep with a port no fighter plays: that port's FighterResource, which stays
+                // empty (the item heaps are the match's own: see decideReplayPlacement). The highest
+                // such port, as freeFighterPort (an SD .brep's ports are never 0).
+                u32 freePorts = ~static_cast<u32>(br->activePlayers) & 0x0Fu;
+                if (sdBrepArmed && freePorts != 0u)
+                {
+                    out[1].heap = static_cast<Heaps::HeapType>(Heaps::Fighter1Resource + 31 - __cntlzw(freePorts));
+                }
                 // Assist Trophies off: AssistFigureResource, even with Poke Balls off, since a stage can
                 // preload Pokemon anyway (Pokemon Stadium: PokemonResource full, the match never loads).
-                if (!assistOn)
+                else if (!assistOn)
                 {
                     out[1].heap = Heaps::AssistFigureResource;
                 }
