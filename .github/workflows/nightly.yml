@@ -148,6 +148,7 @@ jobs:
           "should_build=$shouldBuild" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "head_sha=$headSha" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "head_short=$headShort" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "prev_tag_sha=$tagSha" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           $global:LASTEXITCODE = 0
           exit 0
 
@@ -445,6 +446,136 @@ jobs:
           }
           $global:LASTEXITCODE = 0
           exit 0
+
+      - name: Post nightly update to Discord webhook
+        if: steps.check.outputs.should_build == 'true'
+        continue-on-error: true
+        shell: pwsh
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_NIGHTLY_WEBHOOK }}
+          DISCORD_ROLE_ID: ${{ vars.DISCORD_NIGHTLY_ROLE_ID }}
+          TARGET_REF: ${{ steps.params.outputs.ref }}
+          RELEASE_TAG: ${{ steps.params.outputs.release_tag }}
+          VERSION_MARK: ${{ steps.build_meta.outputs.version_mark }}
+          BUILD_DATE_UTC: ${{ steps.build_meta.outputs.build_date_utc }}
+          HEAD_SHA: ${{ steps.check.outputs.head_sha }}
+          HEAD_SHORT: ${{ steps.check.outputs.head_short }}
+          PREV_TAG_SHA: ${{ steps.check.outputs.prev_tag_sha }}
+          REPO_SLUG: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          @'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+          import urllib.error
+          import urllib.request
+
+          url = (os.environ.get("DISCORD_WEBHOOK_URL") or "").strip()
+          if not url:
+              print("DISCORD_NIGHTLY_WEBHOOK is not set - skipping Discord notification.")
+              sys.exit(0)
+          if not url.startswith(("https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/")):
+              print("DISCORD_NIGHTLY_WEBHOOK does not look like a Discord webhook URL - skipping.")
+              sys.exit(1)
+
+          repo = os.environ["REPO_SLUG"]
+          tag = os.environ["RELEASE_TAG"]
+          ref = os.environ["TARGET_REF"]
+          mark = os.environ["VERSION_MARK"]
+          date_utc = os.environ["BUILD_DATE_UTC"]
+          head_sha = os.environ["HEAD_SHA"]
+          head_short = os.environ["HEAD_SHORT"]
+          prev_sha = (os.environ.get("PREV_TAG_SHA") or "").strip()
+          role_id = (os.environ.get("DISCORD_ROLE_ID") or "").strip()
+
+          base_ref = None
+          if prev_sha and prev_sha != head_sha:
+              chk = subprocess.run(["git", "cat-file", "-e", f"{prev_sha}^{{commit}}"], capture_output=True)
+              if chk.returncode == 0:
+                  base_ref = prev_sha
+          if not base_ref:
+              chk = subprocess.run(["git", "cat-file", "-e", "v1.0.1-pre4^{commit}"], capture_output=True)
+              if chk.returncode == 0:
+                  base_ref = "v1.0.1-pre4"
+
+          log_range = f"{base_ref}..{head_sha}" if base_ref else f"{head_sha}~1..{head_sha}"
+          log_out = subprocess.run(
+              ["git", "log", "--no-merges", "--format=%h\t%s", log_range],
+              text=True,
+              capture_output=True,
+          ).stdout.splitlines()
+
+          bullets = []
+          for line in log_out[:12]:
+              parts = line.split("\t", 1)
+              if len(parts) != 2:
+                  continue
+              h, subj = parts
+              if len(subj) > 120:
+                  subj = subj[:117] + "..."
+              bullets.append(f"- `{h}` {subj}")
+          extra = max(0, len(log_out) - len(bullets))
+          if extra > 0:
+              bullets.append(f"- ...and {extra} more commit(s)")
+
+          release_url = f"https://github.com/{repo}/releases/tag/{tag}"
+          commit_url = f"https://github.com/{repo}/commit/{head_sha}"
+          heading = "New since last nightly" if (prev_sha and base_ref == prev_sha) else "Changes in this build"
+          desc_lines = []
+          if bullets:
+              desc_lines.append(f"**{heading}:**")
+              desc_lines.extend(bullets)
+          else:
+              desc_lines.append("Rebuilt current commit (forced or refreshed assets).")
+          desc_lines.append("")
+          desc_lines.append(f"[Download Packed-SD / SD-card-files / TrainingMode.rel]({release_url})")
+          description = "\n".join(desc_lines)
+          if len(description) > 3900:
+              description = description[:3890] + "\n..."
+
+          title = f"Nightly ({date_utc} - {head_short})" if tag == "nightly" else f"{tag} ({date_utc} - {head_short})"
+          embed = {
+              "title": title,
+              "url": release_url,
+              "color": 0x28A78E,
+              "description": description,
+              "fields": [
+                  {"name": "Version Mark", "value": f"`{mark}`", "inline": True},
+                  {"name": "Commit", "value": f"[`{head_short}`]({commit_url})", "inline": True},
+                  {"name": "Branch", "value": f"`{ref}`", "inline": True},
+              ],
+              "footer": {"text": "Project+ Training Mode Mod - Offline Project+ v3.2.1"},
+          }
+
+          payload = {"embeds": [embed], "allowed_mentions": {"parse": []}}
+          if re.fullmatch(r"\d{17,22}", role_id):
+              payload["content"] = f"<@&{role_id}>"
+              payload["allowed_mentions"] = {"parse": [], "roles": [role_id]}
+
+          data = json.dumps(payload).encode("utf-8")
+          req = urllib.request.Request(
+              url,
+              data=data,
+              headers={
+                  "Content-Type": "application/json",
+                  "User-Agent": "PPlus-Training-Mode-Nightly/1.0",
+              },
+              method="POST",
+          )
+          try:
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  print(f"Discord nightly notification posted (HTTP {resp.status}).")
+          except urllib.error.HTTPError as exc:
+              print(f"Discord webhook failed with HTTP {exc.code} (non-fatal).")
+              sys.exit(1)
+          except Exception as exc:
+              print(f"Discord webhook error: {type(exc).__name__} (non-fatal).")
+              sys.exit(1)
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Clean temporary packaging directory
         if: always() && steps.check.outputs.should_build == 'true'
