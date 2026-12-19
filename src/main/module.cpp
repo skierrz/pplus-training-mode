@@ -43,6 +43,7 @@
 #include "shared/game/scene.h"
 #include "shared/log.h"
 #include "shared/perf.h"
+#include "shared/pplus_addrs.h"
 #include "shared/replay_bridge.h"
 #include "shared/version.h"
 
@@ -325,11 +326,40 @@ namespace main {
         game::trackerStepRuns(live);
     }
 
+    // Brawl's HOME Menu archive is kept out of a replay match. sora_melee lifts its own ban and
+    // preloads gfHomeMenu on every pause (Brawl Pause among them) and at the match's end: an
+    // asynchronous read of /system/homebutton/home_eng.pac (0xD0260 bytes) and a 0x1D000 buffer
+    // into Heaps::Network. After a takeover the archive was still there in the Vault (0xF6B80 of
+    // 0x143800 used, largest free 0x2FC20), short of the costume reserve, so every replay after it
+    // was refused with "Not enough memory for replay."
+    // Dolphin's read takes about 40 frames and the scene's end cancels it; an emulator that reads
+    // the disc at once (EmissaryRecomp) keeps it. Any ban bit makes the preload return at once,
+    // and HOME on a Wii Remote shows the game's "cannot be used" icon. Bit 6 is the collection
+    // viewer's (sora_menu_collect_viewer), never set in a match.
+    static void banHomeMenu(bool ban)
+    {
+#ifdef __MWERKS__
+        typedef int (*SetBanFn)(void*, u32, u32);
+        void* menu = *reinterpret_cast<void* const*>(addrs::dol::kHomeMenuPtr);
+        if (game::isRam(menu))
+        {
+            reinterpret_cast<SetBanFn>(addrs::dol::kHomeMenuSetBan)(menu, ban ? 1u : 0u, 6u);
+        }
+#else
+        (void)ban;
+#endif
+    }
+
     // Two-phase sqReplay callback: strictly passive read-only observation while
     // watching (zero RNG/heap/pad mutations), transitioning cleanly to savestates
     // and Lab CPU once Takeover triggers.
     static void onPadsReplay(u32 phase, gfPadStatus* pads)
     {
+        if (phase == iface::kPadsGame)
+        {
+            // Set again every match frame, in case anything clears bit 6 while the match runs.
+            banHomeMenu(true);
+        }
         if (game::codeMenuOpen())
         {
             if (phase == iface::kPadsGame)
@@ -444,6 +474,7 @@ namespace main {
             loadSettings(block);
             storage::attach(block);
             game::replayAttach(true);
+            banHomeMenu(true);
             lab::attach(true);
             savestate::attach(true);
             cpu::moduleAttach(iface);
@@ -525,6 +556,7 @@ namespace main {
         {
             game::brepRemoveAllHooks();
             game::replayDetach();
+            banHomeMenu(false);
             storage::detach();
             savestate::detach();
             cpu::moduleDetach();
