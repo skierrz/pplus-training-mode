@@ -103,6 +103,7 @@ NOT_DRAWN_FILES = [
     (r"extra/fighter_tech_overlay\.cpp$", "telemetry log line only; 0 live HUD text drawn"),
     (r"extra/attack_editor(_core\.h|\.cpp)$", "headless [ATKDIFF] formatter and backend"),
     (r"extra/brep_player\.cpp$", "brep chunk tags, FA mode strings, and log lines"),
+    (r"menu/autoplay\.h$", "SD file names and FA mode strings"),
     (r"main/module\.cpp$", "logging format wrapper"),
     (r"main/extra\.cpp$", "log strings and fallback refusal reasons"),
 ]
@@ -301,6 +302,7 @@ NUMBERS = {
     ("lab_aids.cpp", "%u/%u Cleared - %u %s (%u%% Pass)"): ["4", "4", "99", "Reps", "100"],
     ("lab_aids.cpp", "%u/%u"): ["20", "20"],
     ("lab_aids.cpp", "%u/%u %s"): ["4", "4", None],
+    ("replay_vault.cpp", "%u/%u/%d %u:%02u"): ["12", "30", "2026", "12", "59"],
     ("lab_aids.cpp", "%u:%02u"): ["9", "59"],
 }
 
@@ -1001,14 +1003,18 @@ FILE_RULES = {
         _take_rule(lambda l: l.var in ("kNames", "kSpec")),
     ],
     "menu/replay_vault.cpp": [
-        _take_rule(lambda l: l.var in ("kSettingsSpec", "kRoots") or l.func in (
+        _take_rule(lambda l: l.var in ("kSettingsSpec", "kRoots") or "kCtrlTagFile" in l.stmt or l.func in (
             "scanDirFiles", "scanRoot", "scanSdReplays", "hydrateBrep", "hydrateBin", "loadTakeoverSetting",
-            "toggleTakeover", "launchBinReplay", "launchBrepReplay", "findReplayWork", "endsWithCi")
+            "toggleTakeover", "launchBinReplay", "launchBrepReplay", "findReplayWork", "endsWithCi",
+            "loadCtrlTag", "saveCtrlTag")
             and l.name != "setNotice"),
         _squeeze_rule(lambda l: l.name == "setNotice" and l.arg == 0, 8.5, 504.0, buf=96.0),
         _squeeze_rule(lambda l: l.func == "formatMatchup", 12.0, 340.0, buf=56.0),
         _fit_rule(lambda l: l.func == "sourceLabel", 12.0, 140.0),
         _fit_rule(lambda l: l.func == "drawVaultRows", 12.0, 180.0),
+        _fit_rule(lambda l: l.func == "drawPickRows", 12.0, 180.0),
+        _fit_rule(lambda l: l.func == "ctrlLabel", 12.0, 120.0),
+        _fit_rule(lambda l: l.func == "formatRecorded", 12.0, 180.0),
         _fit_rule(lambda l: l.func == "drawStockStrip", 8.5, 160.0),
         _squeeze_rule(lambda l: l.func in ("drawDrawer", "drawDrawerDetail") and l.name == "snprintf" and l.arg == 2,
                       8.5, 504.0, buf=96.0),
