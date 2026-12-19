@@ -1228,6 +1228,63 @@ namespace brep {
         out[n] = '\0';
     }
 
+    // Brawl's name tag over a fighter (gmPlayerInitData +0x0C) holds 5 UTF-16 characters and a 0,
+    // the save's own tag length; the tag index follows at +0x18, so a longer name can't fit.
+    enum
+    {
+        kNameTagChars = 5u,
+        kNameTagBytes = 12u,
+    };
+
+    // The character a name tag draws for `c`. Its font (font_hira) has no # $ ( ) * < > [ ] ^ _ { | }
+    // and draws a white cell instead ("KoF_c" showed as "KoF", a cell, "c"): the fullwidth forms
+    // of # $ ( ) ^ _ are in it, the rest take a lookalike it has.
+    static inline u16 nameTagChar(u16 c)
+    {
+        switch (c)
+        {
+            case '#': case '$': case '(': case ')': case '^': case '_':
+                return static_cast<u16>(c + 0xFEE0u);
+            case '*': return 0x00D7u;                 // multiplication sign
+            case '[': case '{': return 0xFF08u;       // fullwidth (
+            case ']': case '}': return 0xFF09u;       // fullwidth )
+            case '<': return 0x2190u;                 // left arrow
+            case '>': return 0x2192u;                 // right arrow
+            case '|': return 'l';
+            default:
+                // The HUD prints the name as a format string: no '%' or control characters.
+                return (c < 0x20u || c == '%' || c == 0x7Fu) ? static_cast<u16>(' ') : c;
+        }
+    }
+
+    // A player's name tag (UTF-16BE, zero-filled): the tag they played under, as the match showed
+    // it over them (their port values when those are a tag's: flags bit 0, the tag at +0x02), else
+    // the first 5 characters of their name in the replay's INFO.
+    static inline void writeNameTag(u8 out[kNameTagBytes], const u8* portValues, u8 hasPortValues, const char* name)
+    {
+        memset(out, 0, kNameTagBytes);
+        u32 n = 0u;
+        if (hasPortValues == 1u && portValues != NULL && (portValues[0] & 1u) != 0u)
+        {
+            for (; n < kNameTagChars; n++)
+            {
+                u16 c = readBe16(portValues + 0x02u + n * 2u);
+                if (c == 0u) break;
+                c = nameTagChar(c);
+                out[n * 2u] = static_cast<u8>(c >> 8);
+                out[n * 2u + 1u] = static_cast<u8>(c);
+            }
+            if (n > 0u) return;
+        }
+        for (n = 0u; name != NULL && n < kNameTagChars && name[n] != '\0'; n++)
+        {
+            u8 ch = static_cast<u8>(name[n]);
+            u16 c = nameTagChar(ch <= 0x7Eu ? ch : static_cast<u16>(' '));
+            out[n * 2u] = static_cast<u8>(c >> 8);
+            out[n * 2u + 1u] = static_cast<u8>(c);
+        }
+    }
+
     // Parses `.brep` `INFO` chunk JSON for fast Vault metadata listing.
     static inline bool parseInfoJson(const char* json, u32 len, InfoMeta& out)
     {

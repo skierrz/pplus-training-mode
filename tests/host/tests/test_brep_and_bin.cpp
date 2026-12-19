@@ -853,3 +853,34 @@ TEST(brep_and_bin, pad_to_record_input_honors_custom_gc_layout)
     CHECK(bi.l == 0.0f);
     CHECK(bi.cx > 0.7f);
 }
+
+TEST(brep_and_bin, name_tag_takes_the_played_tag_else_the_name_with_font_gaps_swapped)
+{
+    u8 out[brep::kNameTagBytes];
+    // No tag in the port values: the INFO name's first 5, '_' as its fullwidth form (font_hira has no '_').
+    u8 pv[brep::kPortValuesBytes];
+    memset(pv, 0, sizeof(pv));
+    brep::writeNameTag(out, pv, 1u, "KoF_comatoast");
+    CHECK(brep::readBe16(out + 0) == 'K');
+    CHECK(brep::readBe16(out + 2) == 'o');
+    CHECK(brep::readBe16(out + 4) == 'F');
+    CHECK(brep::readBe16(out + 6) == 0xFF3Fu);
+    CHECK(brep::readBe16(out + 8) == 'c');
+    CHECK(brep::readBe16(out + 10) == 0u);
+    // The tag they played under (flags bit 0, UTF-16BE at +0x02) wins, '%' and lookalikes swapped.
+    pv[0] = 1u;
+    const u16 tag[] = {'[', 'a', '%', '|', 0x30DCu};
+    for (int i = 0; i < 5; i++) writeBe16(pv + 2 + i * 2, tag[i]);
+    brep::writeNameTag(out, pv, 1u, "KoF_comatoast");
+    CHECK(brep::readBe16(out + 0) == 0xFF08u);
+    CHECK(brep::readBe16(out + 2) == 'a');
+    CHECK(brep::readBe16(out + 4) == ' ');
+    CHECK(brep::readBe16(out + 6) == 'l');
+    CHECK(brep::readBe16(out + 8) == 0x30DCu);
+    CHECK(brep::readBe16(out + 10) == 0u);
+    // A layout-only slice (2) carries no tag: the name; nothing at all: zeros.
+    brep::writeNameTag(out, pv, 2u, "ab");
+    CHECK(brep::readBe16(out + 0) == 'a' && brep::readBe16(out + 2) == 'b' && brep::readBe16(out + 4) == 0u);
+    brep::writeNameTag(out, NULL, 0u, "");
+    for (u32 i = 0; i < brep::kNameTagBytes; i++) CHECK(out[i] == 0u);
+}

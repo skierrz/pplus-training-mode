@@ -1290,6 +1290,8 @@ namespace replayVault {
             game::allocNetworkReserve(static_cast<u32>(sizeof(replay::SdBrepHandoff)), game::kCostumeReserve, true));
         if (ho == NULL)
         {
+            // Why: the Network heap's largest block was under the costume reserve plus the handoff.
+            game::logHeap(Heaps::Network);
             setNotice("Not enough memory for replay.", true);
             return false;
         }
@@ -1488,15 +1490,10 @@ namespace replayVault {
             pl[0x07] = (ho->portPad[i] != 0xFFu) ? static_cast<u8>(ho->portPad[i] + 1u) : 0u;
             pl[0x18] = 0x78u;
             pl[0x1C] &= ~0x20u;
-            // Write sanitized UTF-16BE tag (5 chars) from portValues or INFO tag.
-            memset(pl + 0x0Cu, 0, 12u);
-            const char* tagStr = e.tag[i];
-            for (int c = 0; c < 5 && tagStr[c] != '\0'; c++)
-            {
-                u8 ch = static_cast<u8>(tagStr[c]);
-                pl[0x0Cu + c * 2] = 0u;
-                pl[0x0Cu + c * 2 + 1] = (ch >= 0x20u && ch <= 0x7Eu && ch != '%') ? ch : ' ';
-            }
+            // The name tag over the fighter (5 characters, Brawl's limit): the tag they played
+            // under, else the start of their INFO name; characters the tag's font lacks swapped.
+            const brep::SetpPlayer& tagPlayer = setp.players[i];
+            brep::writeNameTag(pl + 0x0Cu, tagPlayer.portValues, tagPlayer.hasPortValues, e.tag[i]);
         }
 
         // Seed RNGs & object serial counter for match load.
