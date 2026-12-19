@@ -523,6 +523,7 @@ jobs:
 
           release_url = f"https://github.com/{repo}/releases/tag/{tag}"
           commit_url = f"https://github.com/{repo}/commit/{head_sha}"
+          logo_url = f"https://raw.githubusercontent.com/{repo}/main/docs/assets/logo.png"
           heading = "New since last nightly" if (prev_sha and base_ref == prev_sha) else "Changes in this build"
           desc_lines = []
           if bullets:
@@ -541,6 +542,7 @@ jobs:
               "title": title,
               "url": release_url,
               "color": 0x28A78E,
+              "thumbnail": {"url": logo_url},
               "description": description,
               "fields": [
                   {"name": "Version Mark", "value": f"`{mark}`", "inline": True},
@@ -550,7 +552,12 @@ jobs:
               "footer": {"text": "Project+ Training Mode Mod - Offline Project+ v3.2.1"},
           }
 
-          payload = {"embeds": [embed], "allowed_mentions": {"parse": []}}
+          payload = {
+              "username": "P+TM Nightly",
+              "avatar_url": logo_url,
+              "embeds": [embed],
+              "allowed_mentions": {"parse": []},
+          }
           if re.fullmatch(r"\d{17,22}", role_id):
               payload["content"] = f"<@&{role_id}>"
               payload["allowed_mentions"] = {"parse": [], "roles": [role_id]}
