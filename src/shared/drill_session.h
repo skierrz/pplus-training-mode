@@ -87,7 +87,7 @@ namespace drills {
     enum PendingSequence {
         kPendingSeqNone = 0,
         kPendingSeqReplay = 1,
-        kPendingSeqTraining = 2 // Back out of a launcher's replay list (menu/autoplay.h): Training again
+        kPendingSeqTraining = 2 // Back out of launcher's replay list -> return to sqTraining
     };
 
     enum {

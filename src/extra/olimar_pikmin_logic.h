@@ -262,6 +262,49 @@ namespace extra {
         return (s.olimarStartLineup & 0x0FFFu) != 0u;
     }
 
+    // Per-slot flower stage override (0 Default, 1 Leaf, 2 Bud, 3 Flower) packed
+    // into bits 12..15 of olimarColorMatAndMode (slots 0..1) and olimarStartLineup
+    // (slots 2..3), keeping sizeof(Settings) and Area 16 layout unchanged.
+    inline u8 olimarSlotMaturityRaw(const main::FighterMechanicsSettings& s, int slotIdx)
+    {
+        if (static_cast<u32>(slotIdx) >= 4u)
+        {
+            return 0u;
+        }
+        u16 word = (slotIdx < 2) ? s.olimarColorMatAndMode : s.olimarStartLineup;
+        u16 shift = static_cast<u16>(12 + (slotIdx & 1) * 2);
+        return static_cast<u8>((word >> shift) & 0x3u);
+    }
+
+    inline void olimarSetSlotMaturityRaw(main::FighterMechanicsSettings& s, int slotIdx, u8 choice)
+    {
+        if (static_cast<u32>(slotIdx) >= 4u)
+        {
+            return;
+        }
+        u16& word = (slotIdx < 2) ? s.olimarColorMatAndMode : s.olimarStartLineup;
+        u16 shift = static_cast<u16>(12 + (slotIdx & 1) * 2);
+        u16 v = static_cast<u16>((choice < main::kOlimarMaturityCount ? choice : 0u) & 0x3u);
+        word = static_cast<u16>((word & ~(0x3u << shift)) | (v << shift));
+    }
+
+    inline bool olimarHasAnySlotMaturity(const main::FighterMechanicsSettings& s)
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            if (olimarStartSlot(s, i) != main::kStartSlotEmpty && olimarSlotMaturityRaw(s, i) != 0u)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    inline bool olimarStartLineupHasConfig(const main::FighterMechanicsSettings& s)
+    {
+        return olimarStartLineupEnabled(s) || olimarHasAnySlotMaturity(s);
+    }
+
     inline u8 olimarDpadPreset(const main::FighterMechanicsSettings& s, int dir)
     {
         if (static_cast<u32>(dir) >= kOliDirCount)
@@ -309,8 +352,7 @@ namespace extra {
         {
             s.olimarColorMatAndMode &= static_cast<u16>(~(0x3u << 10));
         }
-        s.olimarColorMatAndMode &= 0x0FFFu;
-        u16 cleanStart = 0u;
+        u16 cleanStart = static_cast<u16>(s.olimarStartLineup & 0xF000u);
         for (int i = 0; i < 4; i++)
         {
             u8 slot = static_cast<u8>((s.olimarStartLineup >> (i * 3)) & 0x7u);
@@ -335,6 +377,26 @@ namespace extra {
             }
             out.colors[out.count++] = (slot == main::kStartSlotDefault) ? static_cast<s8>(-1)
                                                                         : static_cast<s8>(slot - 1);
+        }
+    }
+
+    // Compacts per-slot flower stages (0 Leaf, 1 Bud, 2 Flower, -1 inherit) in
+    // lockstep with olimarResolveStartLineup (skipping Empty slots).
+    inline void olimarResolveStartLineupMaturity(const main::FighterMechanicsSettings& s, s8 outMat[4])
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            outMat[i] = -1;
+        }
+        int dst = 0;
+        for (int i = 0; i < 4; i++)
+        {
+            if (olimarStartSlot(s, i) == main::kStartSlotEmpty)
+            {
+                continue;
+            }
+            u8 raw = olimarSlotMaturityRaw(s, i);
+            outMat[dst++] = (raw == 0u) ? static_cast<s8>(-1) : static_cast<s8>(raw - 1u);
         }
     }
 
@@ -508,6 +570,49 @@ namespace extra {
     // General Lab clears whenever Shuffle is disabled or once the swap finishes
     // stamping (even for uniform maturities, deferring ongoing locks to live
     // settings). Character Training keeps uniform drill maturities locked.
+    // Resolves target maturity (0..2, or -1 for Default) for a live Pikmin article.
+    // Exact spawned Start Slot pointer match overrides per-color/global maturity so
+    // duplicate colors (e.g. two Purples) can hold distinct flower stages.
+    // Never dereferences slotArt[k]; marks matching bit in seenMask for pruning.
+    inline int olimarResolveArticleMaturity(const void* art, int color, const main::FighterMechanicsSettings& s,
+                                            const void* const slotArt[4], const s8 slotMat[4], u8& seenMask)
+    {
+        if (art != NULL && slotArt != NULL && slotMat != NULL)
+        {
+            for (int k = 0; k < 4; k++)
+            {
+                if (slotArt[k] == art)
+                {
+                    seenMask = static_cast<u8>(seenMask | (1u << k));
+                    if (slotMat[k] >= 0 && slotMat[k] <= 2)
+                    {
+                        return static_cast<int>(slotMat[k]);
+                    }
+                    break;
+                }
+            }
+        }
+        return olimarResolvedMaturityTarget(s, color);
+    }
+
+    inline bool olimarPruneSlotMaturities(u8 seenMask, const void* slotArt[4], s8 slotMat[4])
+    {
+        bool any = false;
+        for (int k = 0; k < 4; k++)
+        {
+            if (slotArt[k] != NULL && (seenMask & (1u << k)) == 0u)
+            {
+                slotArt[k] = NULL;
+                slotMat[k] = -1;
+            }
+            if (slotArt[k] != NULL && slotMat[k] >= 0)
+            {
+                any = true;
+            }
+        }
+        return any;
+    }
+
     inline bool olimarShouldClearShuffleMaturity(bool shufflePending, bool stampedAll, bool uniform,
                                                  bool shuffleEnabled, bool keepUniformLock)
     {

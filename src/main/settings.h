@@ -772,8 +772,8 @@ namespace main {
         u8 olimarPikmin;           // legacy single-color override (0..5)
         u8 olimarMaturity;         // OlimarMaturity (global Set All + old-save compat)
         u8 olimarPullAndWhistle;   // bits 0..4: Pull Pool R/Y/B/W/P (0 -> 0x1F); bits 5..7: Whistle/Lead 0..5
-        u16 olimarColorMatAndMode; // bits 0..9: 5x 2-bit per-color maturity; bits 10..11: D-Pad Mode; bits 12..15: 0
-        u16 olimarStartLineup;     // bits 0..11: 4x 3-bit start slots (0..6); bits 12..15: 0
+        u16 olimarColorMatAndMode; // bits 0..9: 5x 2-bit per-color maturity; bits 10..11: D-Pad Mode; bits 12..15: slot 0..1 stage (0..3)
+        u16 olimarStartLineup;     // bits 0..11: 4x 3-bit start slots (0..6); bits 12..15: slot 2..3 stage (0..3)
         u16 olimarDpadPresets;     // 4x 4-bit preset IDs (0..15): Up, Down, Left, Right
     };
 

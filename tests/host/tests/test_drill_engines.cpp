@@ -350,6 +350,89 @@ TEST(stage4a_core, ledge_five_grab_limit_and_damage_fly_non_reset)
     CHECK_EQ(0u, static_cast<unsigned>(st.stats.successes));
 }
 
+TEST(stage4a_core, ledge_mid_rep_regrab_continues_cleanly_without_abort)
+{
+    LedgeCoreState st;
+    ledgeCoreResetAll(st);
+
+    // Grab #1 -> Cliff_Wait -> drop off ledge (Airborne) -> regrab directly into Cliff_Wait
+    // (even without an intermediate CliffCatch event) -> complete ledgedash on grab #2.
+    {
+        LedgeFrameInput in = makeLedgeIn(10, game::kStatusCliffWait, game::kStatusCliffCatch);
+        in.xluFrames = 31;
+        in.ledgeGrabCount = 1;
+        addLedgeEv(in, game::kStatusCliffCatch, game::kStatusCliffWait);
+        CHECK(!ledgeCoreStep(st, in));
+    }
+    {
+        LedgeFrameInput in = makeLedgeIn(11, game::kStatusCliffWait, game::kStatusCliffWait);
+        in.xluFrames = 30;
+        in.ledgeGrabCount = 1;
+        in.neutralLatch = 1;
+        CHECK(!ledgeCoreStep(st, in));
+    }
+    {
+        LedgeFrameInput in = makeLedgeIn(12, game::kStatusFall, game::kStatusCliffWait);
+        in.airborne = 1;
+        in.xluFrames = 29;
+        addLedgeEv(in, game::kStatusCliffWait, game::kStatusFall, -1, 1);
+        CHECK(!ledgeCoreStep(st, in));
+        CHECK_EQ(static_cast<int>(kLedgePhaseAirborne), static_cast<int>(st.phase));
+    }
+    // Regrab directly into Cliff_Wait on frame 45 (grab #2, fresh 31f XLU, no intermediate event).
+    {
+        LedgeFrameInput in = makeLedgeIn(45, game::kStatusCliffWait, game::kStatusJumpAerial);
+        in.xluFrames = 31;
+        in.ledgeGrabCount = 2;
+        CHECK(!ledgeCoreStep(st, in));
+        CHECK_EQ(0u, st.seq);
+        CHECK_EQ(static_cast<int>(kLedgePhaseOnLedge), static_cast<int>(st.phase));
+        CHECK_EQ(2, static_cast<int>(st.grabCount));
+        CHECK_EQ(1, static_cast<int>(st.waitFrames));
+    }
+    {
+        LedgeFrameInput in = makeLedgeIn(46, game::kStatusCliffWait, game::kStatusCliffWait);
+        in.xluFrames = 30;
+        in.ledgeGrabCount = 2;
+        in.neutralLatch = 1;
+        CHECK(!ledgeCoreStep(st, in));
+    }
+    {
+        LedgeFrameInput in = makeLedgeIn(47, game::kStatusFall, game::kStatusCliffWait);
+        in.airborne = 1;
+        in.xluFrames = 29;
+        addLedgeEv(in, game::kStatusCliffWait, game::kStatusFall, -1, 1);
+        CHECK(!ledgeCoreStep(st, in));
+    }
+    {
+        LedgeFrameInput in = makeLedgeIn(48, game::kStatusJumpAerial, game::kStatusFall);
+        in.airborne = 1;
+        in.xluFrames = 28;
+        addLedgeEv(in, game::kStatusFall, game::kStatusJumpAerial, -1, 1);
+        CHECK(!ledgeCoreStep(st, in));
+    }
+    {
+        LedgeFrameInput in = makeLedgeIn(49, game::kStatusLandingFallSpecial, game::kStatusJumpAerial);
+        in.xluFrames = 27;
+        addLedgeEv(in, game::kStatusJumpAerial, game::kStatusEscapeAir, -1, 1);
+        addLedgeEv(in, game::kStatusEscapeAir, game::kStatusLandingFallSpecial, -1, 0);
+        CHECK(!ledgeCoreStep(st, in));
+    }
+    {
+        LedgeFrameInput in = makeLedgeIn(59, 0x00, game::kStatusLandingFallSpecial);
+        in.xluFrames = 17;
+        in.actionable = 1;
+        addLedgeEv(in, game::kStatusLandingFallSpecial, 0x00, -1, 0);
+        CHECK(ledgeCoreStep(st, in));
+    }
+    CHECK_EQ(1u, st.seq);
+    CHECK_EQ(static_cast<int>(kLedgeOutcomeLedgedash), static_cast<int>(st.last.outcome));
+    CHECK_EQ(17, static_cast<int>(st.last.galint));
+    CHECK_EQ(2, static_cast<int>(st.last.grabCount));
+    CHECK_EQ(1u, static_cast<unsigned>(st.stats.attempts));
+    CHECK_EQ(1u, static_cast<unsigned>(st.stats.successes));
+}
+
 TEST(stage4a_core, ledge_tourney_winner_quick_slow_and_xlu_strip)
 {
     LedgeCoreState st;

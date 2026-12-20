@@ -622,7 +622,7 @@ namespace extra {
         kSdiRtSquirtleUsm = 5,   // Squirtle U-Smash
         kSdiRtSonicUsm = 6,      // Sonic U-Smash
         kSdiRtPeachDsmash = 7,   // Peach Multi-Hit D-Smash (AttackLw4 0x60)
-        kSdiRtPikaUair = 8,      // Pikachu U-Air (AttackAirHi 0x65)
+        kSdiRtPikaFair = 8,      // Pikachu F-Air (AttackAirF, 5-hit)
         kSdiRtMkTornado = 9,     // Meta Knight Mach Tornado (SpecialNSpin 0x1D0)
         kSdiRtNessPkFire = 10,   // Ness PK Fire (SpecialS 0x1D6)
         kSdiRtNair = 11,         // Universal N-Air
@@ -707,7 +707,8 @@ namespace extra {
         kSdiOutHitShine = 4,
         kSdiOutKo = 5,
         kSdiOutNoSdi = 6,
-        kSdiOutWhiffed = 7
+        kSdiOutWhiffed = 7,
+        kSdiOutLowSdi = 8
     };
 
     enum ScenarioFailReason {
@@ -792,7 +793,7 @@ namespace extra {
         u8 variance;          // ScenarioVariance (Off / Low / Med / High)
         s8 spacingOffset;     // live D-Pad Left/Right spacing nudge (-8..+12)
         // Extended session-only Scenario options (mirrors ScenarioExtMenuState).
-        u8 leniency;          // 0 = Strict, 1 = Normal, 2 = Forgiving
+        u8 leniency;          // 0 = Forgiving, 1 = Normal, 2 = Strict
         u8 sdiPreset;         // SdiPreset
         u8 sdiLucasSetup;     // SdiLucasSetup
         u8 ledgetechMode;     // LedgetechMode
@@ -881,7 +882,11 @@ namespace extra {
         u8 sdiFlickX;
         u8 sdiFlickY;
         u8 sdiFlickNoResetX;
+        u8 sdiFlickNoResetY;
+        u8 sdiTouchDown;
         u8 sdiSampleValid;
+        u8 sdiLiveSurvPct;   // live survival-border % solved for Lucas/Squirtle U-Smash
+        u8 sdiLiveSurvValid; // 1 when sdiLiveSurvPct was solved for active matchup + blastzone
         int hmnFtKind;   // P+ ftKind for fighter-aware Ledgetech spawn clearance (-1 if unknown)
         u8 hmnTechPrev;  // soControllerImpl::m_triggerData[4] prev (+96); <40 = true engine lockout
         u8 hmnTechCount; // soControllerImpl::m_triggerData[4] count (+97); <20 = tech window open
@@ -1046,23 +1051,24 @@ namespace extra {
         int prevCpuStatus;
         s16 liveCpuFtKind; // live CPU ftKind (-1 if unknown), persists across rep warps
         bool sdiNoContest; // mirrored from repNoContest for streak preservation across warp
+        u16 sdiLastAutoPct;     // last auto-applied P1 % (detects user P1 Damage override)
+        bool sdiUserPctOverride; // true if user manually edited P1 Damage on Tab 0
+        u8 sdiSurvPct;          // cached live survival-border %
+        u8 sdiSurvValid;        // 1 when sdiSurvPct is valid
 
         // Contiguous event telemetry / frozen Panel B display block
         // (cleared together by clearEventTelemetry on preset/role switch; persists across rep warps).
-        u32 sdiHitCount;
-        u32 sdiHitlagFrames;
+        u32 sdiDispHitCount;
+        u32 sdiDispHitlagFrames;
         float sdiDispX;
         float sdiDispY;
-        SdiHitRecord sdiHits[4];
-        u8 sdiHitRecCount;
-        u16 sdiTotalInputs;
-        u16 sdiTotalPossible;
-        u8 sdiOutcome;
-        u8 sdiUairHits;
-        bool sdiHitByShine;
-        bool sdiSawLaunchHit;
-        u8 sdiLaunchFrames;
-        bool sdiEscaped;
+        SdiHitRecord sdiDispHits[4];
+        u8 sdiDispHitRecCount;
+        u16 sdiDispTotalInputs;
+        u16 sdiDispTotalPossible;
+        u8 sdiDispOutcome;
+        u8 sdiDispMinInputs;
+        bool sdiDispEscaped;
         bool sawShieldDrop;
         bool sawWallTech;
         u8 ltOutcome;
@@ -1117,6 +1123,27 @@ namespace extra {
         bool prevInDamageHitlag;
         u8 sdiPhase;       // SdiPhase
         u8 sdiWhiffFrames;
+        u32 sdiHitCount;
+        u32 sdiHitlagFrames;
+        float sdiLiveDispX;
+        float sdiLiveDispY;
+        SdiHitRecord sdiHits[4];
+        u8 sdiHitRecCount;
+        u8 sdiHitIdx;
+        u16 sdiTotalInputs;
+        u16 sdiTotalPossible;
+        u8 sdiOutcome;
+        u8 sdiUairHits;
+        bool sdiHitByShine;
+        bool sdiSawLaunchHit;
+        u8 sdiLaunchFrames;
+        bool sdiEscaped;
+        float sdiPrevDamage;
+        u8 sdiPrevFlickX;
+        u8 sdiPrevFlickY;
+        u8 sdiPrevSampleValid;
+        bool sdiCpuSawAttack;
+        bool sdiCpuAttackDone;
         u32 ltTick;
         u32 ltLastGuardTick;
         u32 ltPrevGuardTick;
@@ -1210,7 +1237,7 @@ namespace extra {
         u8 slideOffAttack;   // SlideOffAttack (0..3)
         u8 grabAction;       // GrabAction
         s8 spacingOffset;    // Live D-Pad Left/Right spacing offset (-8..+12)
-        u8 leniency;         // 0 = Strict, 1 = Normal, 2 = Forgiving
+        u8 leniency;         // 0 = Forgiving, 1 = Normal, 2 = Strict
         u8 sdiPreset;        // SdiPreset
         u8 sdiLucasSetup;    // SdiLucasSetup
         u8 sdiRoutineId;     // SdiRoutineId (0..17) resolved for live CPU
@@ -1248,6 +1275,14 @@ namespace extra {
         float hmnY;
         float hmnVx;
         float hmnVy;
+        float hmnGrav;       // Live HMN gravity magnitude (>0; 0 falls back to 0.11f)
+        float hmnMaxFall;    // Live HMN max fall speed magnitude (>0; 0 falls back to 2.0f)
+        float floorLeftX;    // Live stage floor left X (when floorValid)
+        float floorRightX;   // Live stage floor right X (when floorValid)
+        float floorY;        // Live stage floor Y (when floorValid)
+        float sdiFloorY;     // Highest platform/floor surface directly beneath P1
+        bool floorValid;     // true when floorLeftX/floorRightX/floorY came from live geom
+        bool sdiHoldIdle;    // true once SDI rep graded/whiffed or single-attack finished
         float ledgeX;
         float ledgeY;
         float outward;
@@ -1500,7 +1535,8 @@ namespace extra {
     // completionCount / resetCount deltas for Edgeguard and the 5 pass/fail scenarios.
     // Returns true if techBest or scenarioBest improved.
     inline bool scenarioSyncStreakAfterStep(ScenarioState& st, u8 prevPreset, u32 prevCompletions, u32 prevResets,
-                                            u16 prevTechBest, u16 prevScenarioBest, u32 prevAutoDone = 0xFFFFFFFFu)
+                                            u16 prevTechBest, u16 prevScenarioBest, u32 prevAutoDone = 0xFFFFFFFFu,
+                                            bool wasManualReset = false)
     {
         if (st.activePreset != prevPreset)
         {
@@ -1528,7 +1564,7 @@ namespace extra {
                             || (prevAutoDone != 0xFFFFFFFFu && st.autoResetRepDone > prevAutoDone);
             if (repEnded)
             {
-                if (st.scenarioRepArmed && !st.scenarioRepCleared && !st.sdiNoContest)
+                if (!wasManualReset && st.scenarioRepArmed && !st.scenarioRepCleared && !st.sdiNoContest)
                 {
                     st.scenarioStreak = 0;
                 }

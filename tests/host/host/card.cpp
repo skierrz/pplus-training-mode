@@ -493,7 +493,7 @@ extern "C" int FAFread(void*, size_t, size_t, FAHandle*)
     return 0;
 }
 
-extern "C" int FAFwrite(void*, size_t, size_t, FAHandle*)
+extern "C" int FAFwrite(const void*, size_t, size_t, FAHandle*)
 {
     return 0;
 }

@@ -678,8 +678,7 @@ TEST(osd_theme, suggested_osds_mask_non_destructive_across_drills_and_scenarios)
              ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetSlideOff));
     CHECK_EQ(static_cast<u32>(ui::kSugGrabBreakout),
              ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetGrabDefense));
-    CHECK_EQ(static_cast<u32>(ui::kSugActOoHitstun),
-             ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetMultiHitSdi));
+    CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetMultiHitSdi));
     CHECK_EQ(static_cast<u32>(ui::kSugActOoHitstun),
              ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetCrouchCancel));
 

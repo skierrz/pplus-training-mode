@@ -11,6 +11,7 @@
 #include "extra/curated_isolation_core.h"
 #include "extra/menu_descriptions.h"
 #include "extra/menu_summaries.h"
+#include "extra/olimar_pikmin_logic.h"
 #include "extra/scenario_presets_core.h"
 #include "host/canvas.h"
 #include "host/card.h"
@@ -1709,14 +1710,14 @@ TEST(menu, compressed_option_descriptions_decode_all_pages_and_bounds)
         CHECK(strlen(d) > 10);
     }
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT), 11u) == NULL);
-    // Curated descriptions table lives at pageId == P_COUNT + 1 (80 entries); P_COUNT + 2 is out of bounds.
-    for (int cd = 0; cd < 80; cd++)
+    // Curated descriptions table lives at pageId == P_COUNT + 1 (82 entries); P_COUNT + 2 is out of bounds.
+    for (int cd = 0; cd < 82; cd++)
     {
         const char* d = extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), static_cast<u8>(cd));
         REQUIRE(d != NULL);
         CHECK(strlen(d) > 10);
     }
-    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 80) == NULL);
+    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 82) == NULL);
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 2), 0) == NULL);
 
     // Exact verbatim spot checks across shared and unique strings.
@@ -2309,10 +2310,9 @@ TEST(lab_menu, minimal_alt_press_footer_and_curated_damage_reset_a)
     ui::menuReset(curMenu, st);
     st.openStart = true;
     st.railFocus = false;
-    st.depth = 1;
+    st.depth = 0;
     st.stack[0] = extra::kCurPageMain;
-    st.stack[1] = extra::kCurPageSub;
-    st.cursor[extra::kCurPageSub] = 1; // SDI Speed & Stage: P1 Damage
+    st.cursor[extra::kCurPageMain] = 2; // SDI Tab 0: P1 Damage
     main::settings().general.playerPercent = 65;
     host::canvas::clear();
     ui::menuDraw(curMenu, st);
@@ -2960,6 +2960,10 @@ TEST(menu_summaries, real_extra_submenu_summaries_fit_and_track_state)
     main::settings().fighterMechanics.olimarStartLineup = 1;
     CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_OLIMAR, buf, sizeof(buf)), "Custom") == 0);
     main::settings().fighterMechanics.olimarStartLineup = 0;
+    extra::olimarSetSlotMaturityRaw(main::settings().fighterMechanics, 0, main::kPikminFlower);
+    CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_OLIMAR, buf, sizeof(buf)), "Custom") == 0);
+    extra::olimarSetSlotMaturityRaw(main::settings().fighterMechanics, 0, main::kPikminMaturityDefault);
+    CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_OLIMAR, buf, sizeof(buf)), "Default") == 0);
 
     // Overrides reflect live state accurately.
     main::settings().controls.menuStyle = main::kMenuStyleTabs;
@@ -3778,8 +3782,10 @@ TEST(lab_menu, curated_menu_sdi_and_ledgetech_4_tabs_and_canonical_cpu_swap)
     REQUIRE(sc != NULL);
     CHECK(strcmp(sdiMain.title, "SDI Training") == 0);
     CHECK_EQ(9, static_cast<int>(sdiMain.count));
-    CHECK(strcmp(sdiMain.options[0].name, "Routine") == 0);
-    CHECK(strcmp(sdiMain.options[1].name, "Matchup Preset") == 0);
+    CHECK(strcmp(sdiMain.options[0].name, "CPU Attack") == 0);
+    CHECK(strcmp(sdiMain.options[1].name, "Matchup Presets") == 0);
+    CHECK(strcmp(sdiMain.options[2].name, "P1 Damage") == 0);
+    CHECK(strcmp(sdiMain.options[3].name, "Difficulty") == 0);
     CHECK_EQ(ui::kKindMenu, sdiMain.options[1].kind);
     CHECK_EQ(extra::kCurPageAux, sdiMain.options[1].max);
     CHECK_EQ(extra::kSdiMatchupPresetCount, static_cast<int>(sdiAux.count));
@@ -3788,21 +3794,23 @@ TEST(lab_menu, curated_menu_sdi_and_ledgetech_4_tabs_and_canonical_cpu_swap)
         CHECK(strcmp(sdiMain.options[r].name, "Load Preset CPU") != 0);
     }
 
-    // Dynamic Routine sync filters strictly to the currently loaded CPU fighter with zero foreign names.
+    // Dynamic CPU Attack sync filters strictly to the currently loaded CPU fighter and marks active preset.
     extra::curatedMenuSyncSdiForFighter(0x06); // Fox
     CHECK_EQ(2, sdiMain.options[0].max);
     {
         const char* const* lbls = static_cast<const char* const*>(sdiMain.options[0].data);
         REQUIRE(lbls != NULL);
-        CHECK(strcmp(lbls[0], "U-Throw U-Air") == 0);
+        CHECK(strcmp(lbls[0], "U-Throw -> U-Air") == 0);
         CHECK(strcmp(lbls[1], "Drill -> Shine") == 0);
+        CHECK(sdiAux.options[0].data != NULL && strcmp(static_cast<const char*>(sdiAux.options[0].data), "Active") == 0);
+        CHECK(sdiAux.options[1].data == NULL);
     }
     extra::curatedMenuSyncSdiForFighter(0x1A); // Lucas
     CHECK_EQ(2, sdiMain.options[0].max);
     {
         const char* const* lbls = static_cast<const char* const*>(sdiMain.options[0].data);
         REQUIRE(lbls != NULL);
-        CHECK(strcmp(lbls[0], "Offense U-Smash") == 0);
+        CHECK(strcmp(lbls[0], "Offense Up U-Sm") == 0);
         CHECK(strcmp(lbls[1], "D-Air -> U-Smash") == 0);
     }
     extra::curatedMenuSyncSdiForFighter(0x11); // Marth (universal fallback, never shows Fox/Lucas)
@@ -3811,6 +3819,7 @@ TEST(lab_menu, curated_menu_sdi_and_ledgetech_4_tabs_and_canonical_cpu_swap)
         const char* const* lbls = static_cast<const char* const*>(sdiMain.options[0].data);
         REQUIRE(lbls != NULL);
         CHECK(strcmp(lbls[0], "N-Air") == 0);
+        CHECK(sdiAux.options[0].data == NULL);
     }
 
     // Every SDI Tab 0, Stage & Rules, and Matchup Preset row has a non-empty description.
@@ -4306,8 +4315,19 @@ TEST(lab_menu, phase4_general_lab_reorg_and_audit_contracts)
     // 9. Curated Mode Contracts: Ledgedash Ledge Side/Restart Drill + Overlays & Bars > Ledgedash HUD,
     //    Crouch Cancelling dynamic CPU Move labels, and Spacing & % Jitter across all 10 curated scenarios.
     CHECK(extra::curatedMenuInstall(extra::kCurModeLedgedash, NULL));
-    CHECK(strcmp(ui::labMenu().pages[extra::kCurPageMain]->options[0].name, "Ledge Side") == 0);
-    CHECK(strcmp(ui::labMenu().pages[extra::kCurPageMain]->options[3].name, "Restart Drill") == 0);
+    CHECK_EQ(7, static_cast<int>(ui::labMenu().pages[extra::kCurPageMain]->count));
+    CHECK(strcmp(ui::labMenu().pages[extra::kCurPageMain]->options[0].name, "Start") == 0);
+    {
+        const char* const* startLbls = static_cast<const char* const*>(
+            ui::labMenu().pages[extra::kCurPageMain]->options[0].data);
+        REQUIRE(startLbls != NULL);
+        CHECK(strcmp(startLbls[0], "Drop to Ledge") == 0);
+        CHECK(strcmp(startLbls[1], "On Ledge") == 0);
+        const char* startDesc = ui::menuScope()->optionDesc(extra::kCurPageMain, 0, NULL);
+        REQUIRE(startDesc != NULL && startDesc[0] != '\0');
+    }
+    CHECK(strcmp(ui::labMenu().pages[extra::kCurPageMain]->options[1].name, "Ledge Side") == 0);
+    CHECK(strcmp(ui::labMenu().pages[extra::kCurPageMain]->options[4].name, "Restart Drill") == 0);
     CHECK(!ui::menuScope()->hideOption(ui::pages::P_HUD_OVERLAYS, ui::pages::kHudOverlays.options[6])); // Ledgedash HUD visible
     CHECK(ui::menuScope()->hideOption(ui::pages::P_HUD_OVERLAYS, ui::pages::kHudOverlays.options[1]));  // CPU Action Overlays hidden in Solo
 

@@ -4,6 +4,7 @@
 
 #include "main/game/advantage.h"
 #include "main/game/match.h"
+#include "main/game/olimar_warp.h"
 
 class Fighter;
 struct gfPadStatus;
@@ -164,7 +165,8 @@ namespace main {
         // op 5 = cpu::scriptClaim, 6 = replayAttach, 7 = replayDetach,
         // 8 = replaySession, 9 = replayActive, 10 = replayIsLabCpu,
         // 11 = replayModalOpen, 12 = replayOnFighterInput, 13..15 = tms stream ops,
-        // 16 = fighterSwapGrid, 17..20 = trainingController ops, 21..22 = fighterKitsInputOp.
+        // 16 = fighterSwapGrid, 17..20 = trainingController ops, 21..22 = fighterKitsInputOp,
+        // 26 = warpOlimarPikmin.
         u32 (*backendHook)(u32 op, u32 arg, const void* ptr);
         // Replay pad stepping (dedicated slot so training pad paths do not
         // merge statically with replay takeover's savestate capture stack).
@@ -215,7 +217,8 @@ namespace main {
     enum OlimarAction {
         kOlimarPreStep = 0,
         kOlimarMoveLead = 1,
-        kOlimarSavestateLoaded = 2
+        kOlimarSavestateLoaded = 2,
+        kOlimarApplyStartLineup = 3
     };
 
     // What the match module asks of the Scenario Presets engine.
@@ -499,5 +502,7 @@ namespace main {
     void extraTrainingDamageStep(const game::MatchState& match);
     // Persistent .tms savestate streaming (extra/tms_streamer.cpp, linked in extra2; ops 13..15).
     u32 extraTmsOp(u32 op, const void* req);
+    // Olimar Pikmin warp helper (main/game/olimar_warp.cpp, linked in extra2; op 26).
+    void extraWarpOlimarPikmin(Fighter* olimar, u32 flags);
 }
 }

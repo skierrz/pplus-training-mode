@@ -4,6 +4,7 @@ usage: build.py [--dump PREFIX-OR-FILE] [--only TEXT] [--log] [--list]
                 [--no-run] [--verbose] [--asan] [--rtc] [--ubsan]
                 [--asan-ubsan] [--only-cpp] [--require-compiler]
                 [--force-rebuild] [--force-gen] [--fuzz-iters N] [--seed S]
+                [--nightly | --no-nightly] [--version-mark STR]
 
 Selected sources of the mod (MOD_SOURCES below) are compiled as they are with
 the PC's own C++ compiler, against the stand-in headers in tests/host/include
@@ -368,13 +369,33 @@ def _collect_posix_dep_entry(src_path, dep_file_path):
     return {"deps": deps}
 
 
-def build_posix(cxx, env, verbose, mode="normal", force_rebuild=False):
-    out_dir = OUT if mode == "normal" else os.path.join(ROOT, "build", "host-" + mode)
+def _write_version_mark_header(out_dir, version_mark, nightly=False):
+    scripts_dir = os.path.join(ROOT, "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import write_version_mark
+    os.makedirs(out_dir, exist_ok=True)
+    write_if_changed(
+        os.path.join(out_dir, "version_mark.h"),
+        write_version_mark.render_header(version_mark, nightly=nightly),
+    )
+
+
+def _host_out_dir(mode, nightly):
+    if mode == "normal":
+        return os.path.join(ROOT, "build", "host-nightly") if nightly else OUT
+    suffix = mode + "-nightly" if nightly else mode
+    return os.path.join(ROOT, "build", "host-" + suffix)
+
+
+def build_posix(cxx, env, verbose, mode="normal", force_rebuild=False, version_mark="", nightly=False):
+    out_dir = _host_out_dir(mode, nightly)
     obj = os.path.join(out_dir, "obj")
     deps_dir = os.path.join(out_dir, "deps")
     deps_index_path = os.path.join(out_dir, "deps_index.json")
     os.makedirs(obj, exist_ok=True)
     os.makedirs(deps_dir, exist_ok=True)
+    _write_version_mark_header(out_dir, version_mark, nightly=nightly)
     exe_name = "host_tests" if mode == "normal" else "host_tests_%s" % mode
     exe = os.path.join(out_dir, exe_name)
     files = wrappers() + sources(os.path.join(HERE, "host")) + sources(os.path.join(HERE, "tests"))
@@ -395,9 +416,11 @@ def build_posix(cxx, env, verbose, mode="normal", force_rebuild=False):
         "-m32", "-std=c++11", "-O0", "-g", "-fno-strict-aliasing",
         "-Wall", "-Wno-unknown-pragmas", "-Wno-unused-function",
         "-Wno-sign-compare", "-Wno-format", "-Wno-invalid-offsetof",
-        "-Wno-char-subscripts",
+        "-Wno-char-subscripts", "-DTM_VERSION_MARK_HEADER=1",
+        "-DTM_NIGHTLY=%d" % (1 if nightly else 0),
     ] + extra_flags + [
         "-include", "host_prefix.h",
+        "-I" + out_dir,
         "-I" + os.path.join(HERE, "include"),
         "-I" + HERE,
         "-I" + os.path.join(ROOT, "src"),
@@ -538,13 +561,14 @@ def _collect_dep_entry(src_path, dep_json_path):
     return {"deps": deps}
 
 
-def build(cl, env, verbose, mode="normal", force_rebuild=False):
-    out_dir = OUT if mode == "normal" else os.path.join(ROOT, "build", "host-" + mode)
+def build(cl, env, verbose, mode="normal", force_rebuild=False, version_mark="", nightly=False):
+    out_dir = _host_out_dir(mode, nightly)
     obj = os.path.join(out_dir, "obj")
     deps_dir = os.path.join(out_dir, "deps")
     deps_index_path = os.path.join(out_dir, "deps_index.json")
     os.makedirs(obj, exist_ok=True)
     os.makedirs(deps_dir, exist_ok=True)
+    _write_version_mark_header(out_dir, version_mark, nightly=nightly)
     exe_name = "host_tests.exe" if mode == "normal" else "host_tests_%s.exe" % mode
     exe = os.path.join(out_dir, exe_name)
     files = wrappers() + sources(os.path.join(HERE, "host")) + sources(os.path.join(HERE, "tests"))
@@ -560,8 +584,11 @@ def build(cl, env, verbose, mode="normal", force_rebuild=False):
         "/nologo", "/c", "/MP", "/Od", "/W3", "/EHsc", "/fp:precise", "/arch:SSE2",
         "/wd4068",  # unknown pragma: the console compiler's (force_active)
         "/D_CRT_SECURE_NO_WARNINGS",
+        "/DTM_VERSION_MARK_HEADER=1",
+        "/DTM_NIGHTLY=%d" % (1 if nightly else 0),
     ] + extra_flags + [
         "/FIhost_prefix.h",
+        "/I" + out_dir,
         "/I" + os.path.join(HERE, "include"), "/I" + HERE, "/I" + os.path.join(ROOT, "src"),
         "/I" + os.path.join(ROOT, "build", "gen"),
     ]
@@ -753,6 +780,7 @@ def _run_generators(force_gen=False):
 def _run_python_checks():
     scripts = [
         "test_pack_rel.py",
+        "test_package_nightly.py",
         "test_perf_budget.py",
         "test_ppc_stack_and_profile.py",
         "test_tm_cli.py",
@@ -778,23 +806,27 @@ def _run_python_checks():
         return rc
 
 
-def run_mode(kind, compiler, env, verbose, mode, run, passed, fuzz_iters, fuzz_seed, force_rebuild=False):
+def run_mode(kind, compiler, env, verbose, mode, run, passed, fuzz_iters, fuzz_seed, force_rebuild=False,
+             version_mark="", nightly=False):
+    tag = (mode + "+nightly") if nightly else mode
     if kind == "msvc" and mode in ("ubsan", "asan-ubsan"):
-        print("check-host [%s]: skipped (GCC/Clang-only)" % mode)
+        print("check-host [%s]: skipped (GCC/Clang-only)" % tag)
         return 0
     if kind == "posix" and mode == "rtc":
-        print("check-host [%s]: skipped (MSVC-only)" % mode)
+        print("check-host [%s]: skipped (MSVC-only)" % tag)
         return 0
     start = time.time()
     if kind == "posix":
-        exe = build_posix(compiler, env, verbose, mode=mode, force_rebuild=force_rebuild)
+        exe = build_posix(compiler, env, verbose, mode=mode, force_rebuild=force_rebuild,
+                          version_mark=version_mark, nightly=nightly)
     else:
-        exe = build(compiler, env, verbose, mode=mode, force_rebuild=force_rebuild)
+        exe = build(compiler, env, verbose, mode=mode, force_rebuild=force_rebuild,
+                    version_mark=version_mark, nightly=nightly)
     if exe is None:
         return 1
     built = time.time()
     if not run:
-        print("check-host [%s]: built %s in %.1f s" % (mode, os.path.relpath(exe, ROOT), built - start))
+        print("check-host [%s]: built %s in %.1f s" % (tag, os.path.relpath(exe, ROOT), built - start))
         return 0
     run_env = dict(os.environ)
     if kind == "msvc":
@@ -822,12 +854,12 @@ def run_mode(kind, compiler, env, verbose, mode, run, passed, fuzz_iters, fuzz_s
     try:
         status = subprocess.run([exe] + passed, cwd=ROOT, env=run_env, timeout=timeout_s).returncode
     except subprocess.TimeoutExpired:
-        print("check-host [%s]: the test program did not end within %d s and was stopped." % (mode, timeout_s))
+        print("check-host [%s]: the test program did not end within %d s and was stopped." % (tag, timeout_s))
         return 1
     if status not in (0, 1, 2):
-        print("check-host [%s]: the test program stopped without finishing (status %#x)" % (mode, status & 0xFFFFFFFF))
+        print("check-host [%s]: the test program stopped without finishing (status %#x)" % (tag, status & 0xFFFFFFFF))
         status = 1
-    print("check-host [%s]: build %.1f s, tests %.1f s" % (mode, built - start, time.time() - built))
+    print("check-host [%s]: build %.1f s, tests %.1f s" % (tag, built - start, time.time() - built))
     return status
 
 
@@ -845,6 +877,12 @@ def main(argv):
     force_gen = False
     fuzz_iters = None
     fuzz_seed = None
+    version_mark = os.environ.get("VERSION_MARK", "")
+    nightly_env = os.environ.get("NIGHTLY", "0")
+    if nightly_env not in ("", "0", "1"):
+        print("check-host: NIGHTLY must be 0 or 1 (got %r)" % (nightly_env,))
+        return 2
+    nightly = nightly_env == "1"
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -868,11 +906,18 @@ def main(argv):
             force_rebuild = True
         elif a == "--force-gen":
             force_gen = True
+        elif a == "--nightly":
+            nightly = True
+        elif a == "--no-nightly":
+            nightly = False
         elif a == "--fuzz-iters" and i + 1 < len(argv):
             fuzz_iters = int(argv[i + 1])
             i += 1
         elif a == "--seed" and i + 1 < len(argv):
             fuzz_seed = int(argv[i + 1], 0)
+            i += 1
+        elif a == "--version-mark" and i + 1 < len(argv):
+            version_mark = argv[i + 1]
             i += 1
         elif a in ("--dump", "--only") and i + 1 < len(argv):
             passed += [a, argv[i + 1]]
@@ -907,7 +952,8 @@ def main(argv):
     if not modes:
         modes.append("normal")
     for mode in modes:
-        rc = run_mode(kind, compiler, env, verbose, mode, run, passed, fuzz_iters, fuzz_seed, force_rebuild=force_rebuild)
+        rc = run_mode(kind, compiler, env, verbose, mode, run, passed, fuzz_iters, fuzz_seed,
+                      force_rebuild=force_rebuild, version_mark=version_mark, nightly=nightly)
         if rc != 0:
             return rc
     return 0

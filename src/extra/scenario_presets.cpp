@@ -54,6 +54,7 @@
 #include "main/game/fighters.h"
 #include "main/game/freeze.h"
 #include "main/game/motion.h"
+#include "main/game/olimar_warp.h"
 #include "main/game/pad_inmatch.h"
 #include "main/game/tech_frames.h"
 #include "main/game/tracker.h"
@@ -216,17 +217,18 @@ namespace extra {
         s_debug.scratchAddr = reinterpret_cast<u32>(m);
         s_debug.resetCount = s_state.resetCount;
         s_debug.completionCount = s_state.completionCount;
-        s_debug.sdiHitCount = s_state.sdiHitCount;
-        s_debug.sdiHitlagFrames = s_state.sdiHitlagFrames;
+        bool sdiLive = (s_state.activePreset == kScenarioMultiHitSdi && s_state.sdiPhase == kSdiTracking);
+        s_debug.sdiHitCount = sdiLive ? s_state.sdiHitCount : s_state.sdiDispHitCount;
+        s_debug.sdiHitlagFrames = sdiLive ? s_state.sdiHitlagFrames : s_state.sdiDispHitlagFrames;
         s_debug.grabEscapeFrames = s_state.grabEscapeFrames;
         s_debug.shieldHitCount = s_state.shieldHitCount;
         memcpy(&s_debug.hmnSpawnX, &s_state.hmnSpawnX, 4 * sizeof(float));
-        s_debug.sdiDispX = s_state.sdiDispX;
-        s_debug.sdiDispY = s_state.sdiDispY;
+        s_debug.sdiDispX = sdiLive ? s_state.sdiLiveDispX : s_state.sdiDispX;
+        s_debug.sdiDispY = sdiLive ? s_state.sdiLiveDispY : s_state.sdiDispY;
         s_debug.activePreset = s_state.activePreset;
         s_debug.hasPlatform = static_cast<u8>(s_state.hasPlatform);
         s_debug.snapshotActive = static_cast<u8>(s_state.snapshotActive);
-        s_debug.sdiEscaped = static_cast<u8>(s_state.sdiEscaped);
+        s_debug.sdiEscaped = static_cast<u8>(sdiLive ? s_state.sdiEscaped : s_state.sdiDispEscaped);
         s_debug.lastCorrectWritten[0] = s_state.lastCorrectWritten[0];
         s_debug.lastCorrectWritten[1] = s_state.lastCorrectWritten[1];
         int hObs = hmn != NULL ? getFighterCorrect(hmn) : -1;
@@ -328,6 +330,7 @@ namespace extra {
         main::Settings& s = main::settings();
         curatedIsolationResetLayer2(s);
         curatedClearFighterMechOverrides(s);
+        main::extraOlimarAction(main::kOlimarApplyStartLineup, 0u, 0u);
         scenarioPresetsCall(main::kScenarioResetScenarioSettings);
         if (cur == kScenarioComboLab)
         {
@@ -1079,6 +1082,20 @@ namespace extra {
                 ui::resetDrillOsdSlot(main::settings(), drills::kDrillNone, cur);
                 initScratchDefaults();
                 ui::pages::scenarioMenuState()->preset = cur;
+                s_state.sdiUserPctOverride = false;
+                if (cur == kScenarioMultiHitSdi)
+                {
+                    game::FighterRef cpuRef;
+                    int liveFt = game::findFighter(true, cpuRef) ? game::fighterKind(cpuRef.entryId, false) : -1;
+                    if (liveFt >= 0)
+                    {
+                        ui::pages::ScenarioAuxMenuState* aux = ui::pages::scenarioAuxMenuState();
+                        aux->sdiRoutine = 0u;
+                        aux->sdiMatchupPreset = sdiMatchupPresetForFighterRoutine(liveFt, 0u);
+                        net->lastSyncedSdiFtKind = static_cast<s16>(liveFt);
+                    }
+                    curatedMenuSyncDynamic();
+                }
                 resetComboCounterHud();
                 ScenarioConfig cfg;
                 readMenuConfigInto(cfg);
@@ -1109,6 +1126,7 @@ namespace extra {
                 pm->mode = 0u;
                 memcpy(&pm->psAttackMode, &defCfg.psAttackMode, 9);
                 ui::menuScratch()[ui::kPsMoveScratchOffset] = defCfg.psMovement;
+                ui::menuScratch()[ui::kLedgeStartScratchOffset] = defCfg.ledgeStartMode;
                 drillPracticeApplyMenu();
                 coreDrillEnginesRepReset();
                 floatPsResetTransient();

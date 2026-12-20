@@ -32,11 +32,9 @@ typedef struct FAEntryInfo {
 typedef void FAHandle;
 
 int FAFstat(const char* filepath, FAStat* st);
-// Auto-play's request file and a launcher's list marker (menu/autoplay.h):
-// the PC card has neither, so FAFopen finds nothing.
 FAHandle* FAFopen(const char* filepath, const char* mode);
 int FAFread(void* dest, size_t size, size_t num, FAHandle* handle);
-int FAFwrite(void* src, size_t size, size_t num, FAHandle* handle);
+int FAFwrite(const void* src, size_t size, size_t num, FAHandle* handle);
 int FAFclose(FAHandle* handle);
 int FAFsfirst(const char* pattern, int filter, FAEntryInfo* ret);
 int FAFsnext(FAEntryInfo* ret);

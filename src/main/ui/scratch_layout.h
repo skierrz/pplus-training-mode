@@ -42,6 +42,7 @@ namespace ui {
         kCtrlRewindScratchOffset = 137,          // [137]     Controls: Frame Rewind Button UI order (Off/L/R/Z/X/Y)
         kRecTakeoverScratchOffset = 138,      // [138]     Recording: Cancel on Input UI order (Off/Player/CPU)
         kCharTrainScratchOffset = 139,        // [139..146] Character Training active drill knobs (8 B)
+        kLedgeStartScratchOffset = 147,       // [147]     Ledgedash Start (0=Drop to Ledge, 1=On Ledge)
         kTechchaseDefScratchOffset = 148,     // [148..151] Techchase Defense Role / Chaser knobs (4 B)
         kOsdPosScratchOffset = 152,           // [152]     OSDs: OSD Position UI order (Sides/HUD/Top Left/Top Right)
         kCpuRecoveryScratchOffset = 153,      // [153]     CPU: Recovery UI order (P+ AI/Game AI/Off)
@@ -75,8 +76,10 @@ namespace ui {
                      tm_scratch_replay_slots_fit);
     TM_STATIC_ASSERT(kCharTrainScratchOffset + 8 <= kScratchBytes,
                      tm_scratch_char_train_slots_fit);
-    TM_STATIC_ASSERT(kTechchaseDefScratchOffset >= kCharTrainScratchOffset + 8,
-                     tm_scratch_tcd_after_char_train);
+    TM_STATIC_ASSERT(kLedgeStartScratchOffset >= kCharTrainScratchOffset + 8,
+                     tm_scratch_ledge_start_after_char_train);
+    TM_STATIC_ASSERT(kTechchaseDefScratchOffset >= kLedgeStartScratchOffset + 1,
+                     tm_scratch_tcd_after_ledge_start);
     TM_STATIC_ASSERT(kTechchaseDefScratchOffset + 4 <= kScratchBytes,
                      tm_scratch_tcd_slots_fit);
     TM_STATIC_ASSERT(kOsdPosScratchOffset >= kTechchaseDefScratchOffset + 4,

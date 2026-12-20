@@ -14,6 +14,7 @@
 #include "main/savestate/rle_codec.h"
 #include "main/settings.h"
 #include "main/storage/share_code.h"
+#include "shared/brep_core.h"
 #include "shared/game/code_menu.h"
 #include "shared/game/code_probe.h"
 
@@ -533,4 +534,94 @@ TEST(backend_fuzz, code_menu_and_code_probe_hostile_mem1)
         }
     }
     host::mem::clear();
+}
+
+TEST(backend_fuzz, brep_setp_cd_hostile_fuzz)
+{
+    FuzzRng rng(fuzzSeed(0xB5E5u));
+    u32 iters = fuzzScale(500u);
+    static brep::SetpData s_setp;
+    static const char kSeedTemplate[] =
+        "{\"v\":1,\"sim\":5,\"ports\":3,\"init\":\"0000000000000000000000000000000000000000000000000000000000000000\","
+        "\"setup_key\":\"0000000000000000000000000000000000000000000000000000000000000000\","
+        "\"cd\":{\"a\":[[0,10,2,4,0,20],[0,34],[0,34],[0,34]],\"from\":6},\"start_frame\":120}";
+    const u32 baseLen = static_cast<u32>(sizeof(kSeedTemplate) - 1u);
+    char buf[512];
+
+    for (u32 it = 0u; it < iters; it++)
+    {
+        u32 len = baseLen;
+        memcpy(buf, kSeedTemplate, baseLen);
+        u32 mode = it & 3u;
+        if (mode == 0u)
+        {
+            // Mutate 1..8 bytes inside the structured SIM_VERSION 5 SETP template.
+            u32 flips = 1u + rng.range(8u);
+            for (u32 k = 0u; k < flips; k++)
+            {
+                u32 pos = rng.range(len);
+                static const char kTok[] = "0123456789-,.[]:{}\"\x00\xFF";
+                buf[pos] = kTok[rng.range(static_cast<u32>(sizeof(kTok) - 1u))];
+            }
+        }
+        else if (mode == 1u)
+        {
+            // Truncate at random offset.
+            len = rng.range(baseLen + 1u);
+        }
+        else if (mode == 2u)
+        {
+            // Synthesize random valid/near-valid RLE run payloads for "cd".
+            u32 sf = 1u + rng.range(650u);
+            u32 from = rng.range(650u);
+            u32 n0 = rng.range(700u);
+            u32 n1 = rng.range(700u);
+            u32 v0 = rng.next() & 0x1FFFFu;
+            len = static_cast<u32>(sprintf(
+                buf,
+                "{\"v\":1,\"sim\":%u,\"ports\":%u,"
+                "\"init\":\"0000000000000000000000000000000000000000000000000000000000000000\","
+                "\"setup_key\":\"00000000000000000000000000000000\","
+                "\"cd\":{\"from\":%u,\"a\":[[%u,%u],[0,%u],[0,%u],[0,%u]]},\"start_frame\":%u}",
+                rng.range(8u), 1u + rng.range(15u), from, v0, n0, n1, n0, n0, sf));
+        }
+        else
+        {
+            // Pure random bytes.
+            len = rng.range(sizeof(buf));
+            for (u32 i = 0u; i < len; i++)
+            {
+                buf[i] = static_cast<char>(rng.next() & 0xFFu);
+            }
+        }
+
+        if (brep::parseSetpJson(buf, len, s_setp))
+        {
+            CHECK(s_setp.ports != 0u && (s_setp.ports & ~0x0Fu) == 0u);
+            if (s_setp.hasCd != 0u)
+            {
+                CHECK(s_setp.startFrame <= brep::kMaxStartFrame);
+                CHECK(s_setp.cdFrom >= 1u && static_cast<u32>(s_setp.cdFrom) < s_setp.startFrame);
+                CHECK(static_cast<u32>(s_setp.cdCount) <= s_setp.startFrame - static_cast<u32>(s_setp.cdFrom));
+                u8 pads[4][brep::kPadBytes];
+                brep::buildCountdownSlots(s_setp.ports, s_setp.holds, pads);
+                u32 probeFrame = rng.range(s_setp.startFrame + 8u);
+                brep::applyCountdownLive(s_setp.ports, s_setp.cdFrom, s_setp.cdCount,
+                                         s_setp.cdButtons, probeFrame, pads);
+                for (int p = 0; p < 4; p++)
+                {
+                    if ((s_setp.ports & (1u << p)) == 0u)
+                    {
+                        CHECK_EQ(0xFFu, pads[p][0x38]);
+                    }
+                    else
+                    {
+                        CHECK_EQ(0x00u, pads[p][0x38]);
+                        u16 b0 = static_cast<u16>((static_cast<u16>(pads[p][0x02]) << 8) | pads[p][0x03]);
+                        CHECK_EQ(0u, static_cast<u32>(b0 & ~brep::kHoldButtonsMask));
+                    }
+                }
+            }
+        }
+    }
 }

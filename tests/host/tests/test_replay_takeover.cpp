@@ -51,10 +51,10 @@ TEST(replay_takeover, load_policy_opt_in_netplay_block_and_mode_gate)
     in.sdBrepArmed = false;
 
     // Standard VS & Special VS replays load match (OverlayMenu) + extra + extra_replay; with Assist
-    // Trophies off they go to AssistFigureResource (Pokemon Stadium fills PokemonResource itself).
+    // Trophies off they use AssistFigureResource (stages like Pokemon Stadium preload PokemonResource).
     CHECK_EQ(static_cast<int>(policy::kPlanMatchExtraAndReplay), static_cast<int>(policy::decideReplayLoad(in)));
     CHECK_EQ(static_cast<int>(policy::kExtraHeapAssist), static_cast<int>(policy::decideReplayExtraHeap(in)));
-    // Poke Balls ON + Assist Trophies OFF: AssistFigureResource too.
+    // Poke Balls ON + Assist Trophies OFF routes sqReplay extra + extra_replay to AssistFigureResource.
     in.pokeBallsEnabled = true;
     CHECK_EQ(static_cast<int>(policy::kPlanMatchExtraAndReplay), static_cast<int>(policy::decideReplayLoad(in)));
     CHECK_EQ(static_cast<int>(policy::kExtraHeapAssist), static_cast<int>(policy::decideReplayExtraHeap(in)));
@@ -73,8 +73,7 @@ TEST(replay_takeover, load_policy_opt_in_netplay_block_and_mode_gate)
     CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideReplayLoad(in)));
     in.sdBrepArmed = true;
     CHECK_EQ(static_cast<int>(policy::kPlanMatchExtraAndReplay), static_cast<int>(policy::decideReplayLoad(in)));
-    // An SD .brep with a port no fighter plays takes that port's FighterResource (the lowest),
-    // leaving the item heaps to the match; all four playing (or ports unknown): the rule above.
+    // SD .brep with an unused port uses its lowest unused FighterResource; 4P or unknown falls back.
     CHECK_EQ(static_cast<int>(policy::kExtraHeapAssist), static_cast<int>(policy::decideReplayExtraHeap(in)));
     in.activePorts = 0x05u;
     CHECK_EQ(static_cast<int>(policy::kPlanMatchExtraAndReplay), static_cast<int>(policy::decideReplayLoad(in)));

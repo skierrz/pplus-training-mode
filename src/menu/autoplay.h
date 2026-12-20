@@ -1,9 +1,8 @@
-// Auto-play: a launcher (Brawl Online's "Practice in Training") writes the
-// SD path of one replay into kAutoplayFile before it boots the game. The boot
-// menu then opens Replays at once, and the Vault plays that replay from the
-// SD Replays list, with Takeover as the player set it. The Vault empties the
-// file as it takes the request, so it plays once; an empty or missing file
-// is no request.
+// Launcher auto-play & replay-list marker helpers (Brawl Online integration).
+// When /Project+/replays/autoplay.txt holds a .brep path, Boot Mode Select opens
+// Replays immediately and the Vault launches that replay once (emptying the file).
+// When /Project+/replays/brawlonline.txt is present, Replays opens directly into
+// the launcher's /Project+/replays list with player names and recording dates.
 #pragma once
 
 #include <revolution/FA.h>
@@ -15,12 +14,6 @@ namespace menu {
 namespace autoplay {
     static const char kAutoplayFile[] = "/Project+/replays/autoplay.txt";
     static const u32 kAutoplayPathCap = 128u;
-
-    // A launcher's list: with this file on the card, the launcher keeps its
-    // player's replays in /Project+/replays/, and Replays is that list alone.
-    // It opens at once, newest first, with the players' names and when each
-    // was recorded; Brawl's own Vault list (every game's replays in the shared
-    // save) is not offered, and Back leaves the Vault.
     static const char kListMarkerFile[] = "/Project+/replays/brawlonline.txt";
 
     inline bool listMode()
@@ -42,7 +35,7 @@ namespace autoplay {
         {
             return false;
         }
-        for (u32 i = 0; i < 5u; i++)
+        for (u32 i = 0u; i < 5u; i++)
         {
             char c = s[n - 5u + i];
             if (c >= 'A' && c <= 'Z')
@@ -57,9 +50,6 @@ namespace autoplay {
         return true;
     }
 
-    // The requested replay's SD path into `out` (kAutoplayPathCap bytes): an
-    // absolute path to a .brep (the Vault plays it only when its SD Replays
-    // list has it). False when there is no request.
     inline bool read(char* out)
     {
         out[0] = '\0';
@@ -84,7 +74,6 @@ namespace autoplay {
         return true;
     }
 
-    // Takes the request: the file is left empty.
     inline void clear()
     {
         FAHandle* fh = FAFopen(kAutoplayFile, "wb");

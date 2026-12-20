@@ -147,11 +147,19 @@ namespace extra {
         float ltPocketXMax;
         float ltMeasInset;
         bool lucasOffenseForced;
+        bool hmnPreGrabLocked;
         bool swapSuspended;
         ui::pages::ScenarioAuxMenuState savedAux;
         bool hasSavedAux;
         s16 lastSyncedSdiFtKind;
         bool sdiPresetSwapPending;
+        // Live SDI survival-border % cache (Lucas / Squirtle single-hit U-Smashes).
+        s16 sdiSurvCacheHmnKind;
+        u8 sdiSurvCacheRt;
+        u8 sdiSurvCacheLen;
+        u8 sdiSurvCachePct;
+        u8 sdiSurvCacheValid;
+        float sdiSurvCacheTopY;
     };
 
     enum RestoreRuntimeMode {

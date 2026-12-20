@@ -1478,6 +1478,71 @@ class TestRealBuildSmoke(unittest.TestCase):
                            "GEN_RAIL_ROWS", "OSD_ACT_OOS"):
                 self.assertIn(needle, joined, drift_errs)
 
+        # Synthetic TM_NIGHTLY-gated Boot Menu must verify both stable and nightly constants.
+        with tempfile.TemporaryDirectory() as td:
+            def w2(rel, body):
+                full = os.path.join(td, rel)
+                os.makedirs(os.path.dirname(full), exist_ok=True)
+                with open(full, "w", encoding="utf-8") as f:
+                    f.write(body)
+
+            w2("src/menu/mode_select.cpp", (
+                "static const u8 kAllModesIndices[] = { kIdxLab, kIdxReplays, kIdxLedgedash,\n"
+                "#if defined(TM_NIGHTLY) && TM_NIGHTLY\n"
+                "    kIdxCharTraining,\n"
+                "#endif\n"
+                "    kIdxQuickSetup, kIdxSavedSetups, kIdxCredits };\n"
+                "static const u8 kScenariosIndices[] = { kIdxComboLab, kIdxTechchase, kIdxCrouchCancel };\n"
+                "static const u8 kTechArcadeIndices[] = { kIdxLCancel, kIdxWavedash, kIdxLedgedash,\n"
+                "    kIdxPowershield, kIdxFloatDjc, kIdxFootstool, kIdxItemTraining,\n"
+                "#if defined(TM_NIGHTLY) && TM_NIGHTLY\n"
+                "    kIdxCharTraining,\n"
+                "#endif\n"
+                "    kIdxBreakTargets };\n"
+            ))
+            w2("src/menu/quick_setup.cpp", (
+                'static const QuickRow kMainRows[] = {\n'
+                '    TM_QROW("OSD Preset", 0, 0, 0, 0, 0, 0, NULL),\n'
+                '    TM_QROW("All OSDs", 0, 0, 0, 0, 0, 0, NULL)\n'
+                '};\n'
+            ))
+            w2("src/main/ui/pages/general.cpp", (
+                'static const Option kRows[] = {\n'
+                '    TM_INT("P1 Damage", a, 0, 1, 0, "", NULL),\n'
+                '    TM_ROW(0, ::tm::ui::kFlagTabsOnly, 0, 0, 0, 0, "Credits", NULL, NULL, NULL)\n'
+                '};\n'
+            ))
+            w2("src/main/ui/pages/osd_menu.cpp", (
+                'static Option kIndivRows[] = {\n'
+                '    TM_TOGGLE("Wavedash", a, 0, NULL),\n'
+                '    TM_INT("L-Cancel", b, 0, 1, 0, "%d", NULL),\n'
+                '    TM_TOGGLE("Act OoS", c, 0, NULL)\n'
+                '};\n'
+            ))
+            w2("scripts/drill_tests.py", (
+                "ALL_MODES_REPLAYS = 1\nALL_MODES_LEDGEDASH = 2\nALL_MODES_CHAR_TRAINING = 3\n"
+                "ALL_MODES_QUICK_SETUP_STABLE = 3\nALL_MODES_SAVED_SETUPS_STABLE = 4\n"
+                "ALL_MODES_CREDITS_STABLE = 99\nALL_MODES_LAST_ROW_STABLE = 5\n"
+                "ALL_MODES_QUICK_SETUP_NIGHTLY = 4\nALL_MODES_SAVED_SETUPS_NIGHTLY = 5\n"
+                "ALL_MODES_CREDITS_NIGHTLY = 6\nALL_MODES_LAST_ROW_NIGHTLY = 6\n"
+                "SCENARIOS_TECHCHASE = 1\nSCENARIOS_LAST_ROW = 2\n"
+                "TECH_ARCADE_LCANCEL = 0\nTECH_ARCADE_WAVEDASH = 1\nTECH_ARCADE_LEDGEDASH = 2\n"
+                "TECH_ARCADE_POWERSHIELD = 3\nTECH_ARCADE_FLOAT_DJC = 4\nTECH_ARCADE_FOOTSTOOL = 5\n"
+                "TECH_ARCADE_ITEM_TRAINING = 6\nTECH_ARCADE_CHAR_TRAINING = 7\n"
+                "TECH_ARCADE_BTT_STABLE = 7\nTECH_ARCADE_LAST_ROW_STABLE = 7\n"
+                "TECH_ARCADE_BTT_NIGHTLY = 99\nTECH_ARCADE_LAST_ROW_NIGHTLY = 8\n"
+                "QUICK_SETUP_ALL_OSDS = 1\n"
+            ))
+            w2("scripts/lab_tests.py", "GEN_RAIL_ROWS, GEN_TABS_ROWS = 1, 2\n")
+            w2("scripts/storage_tests.py", "OSD_WAVEDASH, OSD_LCANCEL, OSD_ACT_OOS = 0, 1, 2\n")
+
+            ng_errs = []
+            CG.check_menu_test_sync(ng_errs, root_dir=td)
+            ng_joined = " | ".join(ng_errs)
+            self.assertIn("ALL_MODES_CREDITS_STABLE", ng_joined, ng_errs)
+            self.assertIn("TECH_ARCADE_BTT_NIGHTLY", ng_joined, ng_errs)
+            self.assertEqual(len(ng_errs), 2, ng_errs)
+
     def test_cycle_frame_limit_catches_heavy_recursion(self):
         # Mutual recursion A(256) <-> B(320) = 576 B/iter must FAIL default 512 B/iter limit
         # and PASS when cycle_frame_limit >= 576 B.

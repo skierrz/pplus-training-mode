@@ -626,6 +626,11 @@ namespace main {
         return s_hooks->backendHook(op, 0u, req);
     }
 
+    void extraWarpOlimarPikmin(Fighter* olimar, u32 flags)
+    {
+        callBackend(26u, flags, olimar);
+    }
+
     void extraRecordMaxComboBest(u16 hits)
     {
         if (s_hooks != NULL && s_hooks->perCharBestsOp != NULL)

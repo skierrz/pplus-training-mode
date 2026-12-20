@@ -102,7 +102,9 @@ namespace extra {
             kSynthSdEditMix = 38,
             kSynthSdiRoutine = 39,
             kSynthSdiMatchup = 40,
-            kSynthSlideTimingCue = 41
+            kSynthSlideTimingCue = 41,
+            kSynthLedgeStart = 42,
+            kSynthLinkOlimar = 43
         };
 
         struct RowRef {
@@ -210,9 +212,11 @@ namespace extra {
             "Below U-Smash\0"            // 66
             "On Plat D-Air\0"            // 67
             "On Plat F-Tilt\0"           // 68
-            "Routine\0"                  // 69
-            "Matchup Preset\0"           // 70
-            "Timing Cue";                // 71
+            "CPU Attack\0"               // 69
+            "Matchup Presets\0"          // 70
+            "Timing Cue\0"               // 71
+            "Active\0"                   // 72
+            "Olimar";                    // 73
 #endif
 
         const char* curDesc(int idx)
@@ -421,13 +425,13 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 43},      // Reset Rep
             {ui::pages::P_STAGE_CAST, 0},      // Fighter Swap >
 
-            // [124..129] SDI Training Subpage "Speed & Stage" (6 rows; grounded)
+            // [124..129] SDI Training Subpage "Speed & Stage" (5 rows used; slot 129 reserved)
             {kSynthPage, kSynthRandomPercent}, // Random %
-            {ui::pages::P_GENERAL, 0},         // P1 Damage
-            {ui::pages::P_GENERAL, 1},         // Lock P1 Damage
             {ui::pages::P_GENERAL, 5},         // Game Speed
             {ui::pages::P_GENERAL, 4},         // Frame Advance
             {ui::pages::P_STAGE_CAST, 1},      // Hazards
+            {ui::pages::P_STAGE_CAST, 0},      // Fighter Swap >
+            {ui::pages::P_STAGE_CAST, 1},      // (unused padding slot)
 
             // [130..142] Ledgetech Main (13 rows; 10-11 visible)
             {kSynthPage, kSynthLtMode},        // Mode
@@ -580,16 +584,16 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 43},       // Reset Rep
             {ui::pages::P_STAGE_CAST, 0},       // Fighter Swap >
 
-            // [251..259] SDI Training Main (9 rows; Routine filtered to loaded CPU + instant-swap Matchup Preset)
-            {kSynthPage, kSynthSdiRoutine},     // Routine
-            {kSynthPage, kSynthSdiMatchup},     // Matchup Preset >
+            // [251..259] SDI Training Main (9 rows; CPU Attack + Matchup Presets + Tab-0 P1 Damage)
+            {kSynthPage, kSynthSdiRoutine},     // CPU Attack
+            {kSynthPage, kSynthSdiMatchup},     // Matchup Presets >
+            {ui::pages::P_GENERAL, 0},          // P1 Damage
             {kSynthPage, kSynthLeniency},       // Difficulty
             {ui::pages::P_SCENARIOS, 2},        // Side
             {ui::pages::P_SCENARIOS, 1},        // Auto-Reset
             {ui::pages::P_SCENARIOS, 3},        // Random Spacing
             {kSynthPage, kSynthSubMenu},        // Speed & Stage >
             {ui::pages::P_SCENARIOS, 43},       // Reset Rep
-            {ui::pages::P_STAGE_CAST, 0},       // Fighter Swap >
 
             // [260..269] Slide-Off Main (10 rows; 9 visible in Preset, 10 in Custom; Timing Cue default On)
             {kSynthPage, kSynthSlidePreset},    // Preset
@@ -601,9 +605,34 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 3},        // Random Spacing
             {kSynthPage, kSynthSubMenu},        // Speed & Stage >
             {ui::pages::P_SCENARIOS, 43},       // Reset Rep
+            {ui::pages::P_STAGE_CAST, 0},       // Fighter Swap >
+
+            // [270..276] Ledgedash Main (7 rows)
+            {kSynthPage, kSynthLedgeStart},     // Start (Drop to Ledge / On Ledge)
+            {ui::pages::P_SCENARIOS, 48},       // Ledge Side
+            {ui::pages::P_SCENARIOS, 49},       // Ledge Auto-Reset
+            {ui::pages::P_SCENARIOS, 50},       // Ledgegrab Limit
+            {kSynthPage, kSynthRestart},        // Restart Drill
+            {ui::pages::P_STAGE_CAST, 0},       // Fighter Swap >
+            {kSynthPage, kSynthSubMenu},        // Speed & Stage >
+
+            // [277..290] Combo Lab Main (14 rows; Olimar > hidden unless Olimar is in the match)
+            {ui::pages::P_CPU, 0},              // CPU Damage
+            {ui::pages::P_SCENARIOS, 4},        // Combo Escape
+            {ui::pages::P_SCENARIOS, 5},        // Edit Escape Mix (hidden unless Custom Mix)
+            {ui::pages::P_SCENARIOS, 6},        // Reset Delay
+            {ui::pages::P_SCENARIOS, 7},        // DI
+            {ui::pages::P_CPU, 5},              // Pick DI Angle (hidden unless DI == Custom)
+            {ui::pages::P_SCENARIOS, 8},        // Tech Option
+            {ui::pages::P_SCENARIOS, 9},        // Combo Reset
+            {ui::pages::P_SCENARIOS, 1},        // Auto-Reset
+            {ui::pages::P_SCENARIOS, 3},        // Random Spacing
+            {kSynthPage, kSynthLinkOlimar},     // Olimar > (hidden unless Olimar is in the match)
+            {kSynthPage, kSynthSubMenu},        // CPU & Lab Setup >
+            {ui::pages::P_SCENARIOS, 43},       // Reset Rep
             {ui::pages::P_STAGE_CAST, 0}        // Fighter Swap >
         };
-        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 270, tm_curated_row_pool_count);
+        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 291, tm_curated_row_pool_count);
 
         // Track-1 clean Visuals templates (6-8 default visible rows -> 0 default scroll;
         // Overlays & Cues and Debug & Collision scope cleanly to P1 in Solo modes).
@@ -669,8 +698,8 @@ namespace extra {
              kHideLoSolo,
              kCmSoloDefault | kCmShowSuggested | kCmBlockSavestates
                  | kCmKeepDpadUp | kCmKeepDpadDown | kCmHasSub | kCmAllowLedgeHud,
-             14, 6,
-             kCurModeLedgedash, kCurVisNoDi, 6, 3,
+             270, 6,
+             kCurModeLedgedash, kCurVisNoDi, 7, 3,
              60, 6, 25, 7, 9, 14, 22, 24, 9, 0},
 
             // 3: Wavedash
@@ -717,8 +746,8 @@ namespace extra {
              0u, kHideLoCombo,
              kCmShowOsdPresets | kCmKeepDpadUp | kCmKeepDpadDown | kCmKeepSavestateDp
                  | kCmHasSub | kCmSanitizeCpuInit | kCmAllowLedgeHud | kCmIsScenario,
-             39, 52,
-             kCurModeComboLab, kCurVisSandbox, 13, 8,
+             277, 52,
+             kCurModeComboLab, kCurVisSandbox, 14, 8,
              60, 18, 19, 20, 8, 19, 23, 24, 32, 0},
 
             // 8: Techchase (D-Pad Up/Down hard-bound to step Position -> omit kCmKeepDpadUp/Down)
@@ -750,7 +779,7 @@ namespace extra {
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
              251, 124,
-             kCurModeSdi, kCurVisFocused, 9, 6,
+             kCurModeSdi, kCurVisFocused, 9, 5,
              60, 36, 25, 37, 8, 30, 23, 24, 32, 0},
 
             // 11: Ledgetech
@@ -1245,6 +1274,10 @@ namespace extra {
 #endif
             s_net->mainOpts[0].max = static_cast<s16>(cnt - 1);
             s_net->sdiLabelsFtKind = static_cast<s16>(cpuFtKind);
+            for (u8 i = 0u; i < kSdiMatchupPresetCount && i < s_net->auxPage.count; i++)
+            {
+                s_net->auxOpts[i].data = (aux->sdiMatchupPreset == i) ? curStr(72) : NULL;
+            }
 #else
             (void)cpuFtKind;
 #endif
@@ -1381,7 +1414,7 @@ namespace extra {
             TM_L("Timed 30s") TM_L("Timed 60s") TM_L("Infinite")
             TM_L("Targets") TM_L("Follow P1")
             TM_L("Still") TM_L("Pace")
-            TM_L("Strict") TM_L("Normal") TM_L("Forgiving")
+            TM_L("Forgiving") TM_L("Normal") TM_L("Strict")
             TM_L("") TM_L("") TM_L("") TM_L("") TM_L("") TM_L("")
             TM_L("") TM_L("") TM_L("") TM_L("")
             TM_L("") TM_L("") TM_L("") TM_L("") TM_L("")
@@ -1410,8 +1443,9 @@ namespace extra {
             TM_L("Off") TM_L("Varied")
             TM_L("Normal") TM_L("Infinite")
             TM_L("On") TM_L("Off")
+            TM_L("Drop to Ledge") TM_L("On Ledge")
         TM_LABELS_END
-        TM_LABELS_ASSERT(kSynthChoiceBlob, 112, tm_synth_choice_blob_count);
+        TM_LABELS_ASSERT(kSynthChoiceBlob, 114, tm_synth_choice_blob_count);
 #endif
 #ifndef TM_MODULE_EXTRA
         static const char kSynthNames[] =
@@ -1420,7 +1454,7 @@ namespace extra {
             "Focus\0Item\0Auto-Refill\0Practice Dummy\0Move CPU\0Move Player\0"
             "Random %\0Random Delay\0Role\0CPU Edgeguard\0P1 Double Jump\0"
             "CPU Style\0CPU Reaction\0Situation\0CPU Attacks\0Item Fuse\0"
-            "Short-Hop 1f Grace";
+            "Short-Hop 1f Grace\0Start";
 #endif
 
         const char* synthName(u8 idx)
@@ -1441,7 +1475,7 @@ namespace extra {
             static const u8 kExt = ui::pages::kScenarioExtScratchOffset;
             static const u8 kItm = ui::kItemScratchOffset;
             static const u8 kTcd = ui::kTechchaseDefScratchOffset;
-            static const ChoiceDesc kChoices[22] = {
+            static const ChoiceDesc kChoices[23] = {
                 {kSynthBttMode, ui::kFlagScratch, ui::kBttModeScratchOffset, 3, kBttModeScratchTimed60, 0, 1, 0, 0},
                 {kSynthBttCam, ui::kFlagScratch, ui::kBttCameraScratchOffset, 2, 0, 1, 2, 0, 3},
                 {kSynthPsMove, ui::kFlagScratch | ui::kFlagHideWhenDisabled, ui::kPsMoveScratchOffset, 2, 0, 2, 3, 1, 5},
@@ -1463,7 +1497,8 @@ namespace extra {
                 {kSynthEgP1Dj, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kScen + offsetof(ui::pages::ScenarioMenuState, edgeguardDj), kEgDjCount, 0, 21, 4, 7, 86},
                 {kSynthTcRole, ui::kFlagScratch, kTcd + offsetof(ui::pages::TechchaseDefMenuState, role), kTcRoleCount, 0, 19, 4, 0, 79},
                 {kSynthTcDefStyle, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kTcd + offsetof(ui::pages::TechchaseDefMenuState, chaserStyle), 4, 0, 22, 4, 8, 89},
-                {kSynthItemFuse, ui::kFlagScratch, ui::kItemFuseScratchOffset, 2, 0, 26, 6, 0, 108}
+                {kSynthItemFuse, ui::kFlagScratch, ui::kItemFuseScratchOffset, 2, 0, 26, 6, 0, 108},
+                {kSynthLedgeStart, ui::kFlagScratch, ui::kLedgeStartScratchOffset, kLedgeStartCount, kLedgeStartDrop, 28, 3, 0, 112}
             };
             static void (*const kCbs[7])() = {
                 NULL, bttModeChanged, bttCameraChanged, psMoveChanged, scenarioExtChanged,
@@ -1475,7 +1510,7 @@ namespace extra {
             };
             ui::Option o;
             memset(&o, 0, sizeof(o));
-            for (int i = 0; i < 22; i++)
+            for (int i = 0; i < 23; i++)
             {
                 if (kChoices[i].synthId == synthId)
                 {
@@ -1531,6 +1566,13 @@ namespace extra {
                 o.kind = ui::kKindMenu;
                 o.max = ui::pages::P_STAGE_CAST;
                 o.name = curStr(34);
+                break;
+            case kSynthLinkOlimar:
+                o.kind = ui::kKindMenu;
+                o.flags = ui::kFlagHideWhenDisabled;
+                o.max = ui::pages::P_OLIMAR;
+                o.name = curStr(73);
+                o.enabled = main::extraOlimarRows;
                 break;
             case kSynthResetMode:
                 o.kind = ui::kKindFunc;
@@ -1959,6 +2001,18 @@ namespace extra {
                 {
                     syncSdiRoutineOption(cpuFt);
                 }
+                if (s_net != NULL)
+                {
+                    ui::pages::ScenarioAuxMenuState* aux = ui::pages::scenarioAuxMenuState();
+                    if (cpuFt >= 0 && aux->sdiMatchupPreset == 0xFFu)
+                    {
+                        aux->sdiMatchupPreset = sdiMatchupPresetForFighterRoutine(cpuFt, aux->sdiRoutine);
+                    }
+                    for (u8 i = 0u; i < kSdiMatchupPresetCount && i < s_net->auxPage.count; i++)
+                    {
+                        s_net->auxOpts[i].data = (aux->sdiMatchupPreset == i) ? curStr(72) : NULL;
+                    }
+                }
             }
 #endif
         }
@@ -2139,11 +2193,11 @@ namespace extra {
                     }
                     return curDesc(51);
                 }
-                static const u8 kSynthDesc[42] = {
+                static const u8 kSynthDesc[44] = {
                     5, 6, 0xFE, 26, 27, 28, 29, 0xFD, 32, 33, 34, 35, 36, 37, 38, 44, 45, 46, 47, 48, 49, 46,
-                    55, 56, 57, 58, 60, 61, 66, 67, 68, 69, 70, 71, 72, 73, 77, 78, 35, 33, 34, 79
+                    55, 56, 57, 58, 60, 61, 66, 67, 68, 69, 70, 71, 72, 73, 77, 78, 35, 33, 34, 79, 80, 81
                 };
-                if (ref.row >= 42) return NULL;
+                if (ref.row >= 44) return NULL;
                 u8 idx = kSynthDesc[ref.row];
                 if (idx == 0xFE) idx = s_activeMode == kCurModeBtt ? 7 : (s_activeMode == kCurModeItemTraining ? 59 : 25);
                 else if (idx == 0xFD) idx = d.resetDescIdx;

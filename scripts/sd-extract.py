@@ -38,7 +38,15 @@ class Fat:
         self.fat = self._read(self.fatstart, self.fatsz * self.bps)
 
     def close(self):
-        self.f.close()
+        if self.f and not self.f.closed:
+            self.f.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self.close()
+        return False
 
     def _read(self, off, n):
         self.f.seek(self.base + off)

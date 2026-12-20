@@ -207,6 +207,42 @@ def _strip_cpp_comments(text):
     return re.sub(r"//[^\n]*", "", text)
 
 
+def _eval_nightly_ifdefs(text, nightly):
+    """Evaluate `#if defined(TM_NIGHTLY) && TM_NIGHTLY` (and `#if TM_NIGHTLY`) blocks."""
+    re_nightly_if = re.compile(r"^\s*#\s*if\s+(?:defined\s*\(\s*TM_NIGHTLY\s*\)\s*&&\s*)?TM_NIGHTLY\s*$")
+    re_any_if = re.compile(r"^\s*#\s*if(?:def|ndef)?\b")
+    re_else = re.compile(r"^\s*#\s*else\b")
+    re_endif = re.compile(r"^\s*#\s*endif\b")
+    out = []
+    stack = []  # list of [is_nightly_guard, active_branch]
+    for line in text.splitlines(True):
+        if re_nightly_if.match(line):
+            stack.append([True, bool(nightly)])
+            continue
+        if re_any_if.match(line):
+            stack.append([False, True])
+            if all(active for is_ng, active in stack if is_ng):
+                out.append(line)
+            continue
+        if re_else.match(line) and stack:
+            if stack[-1][0]:
+                stack[-1][1] = not stack[-1][1]
+                continue
+            if all(active for is_ng, active in stack if is_ng):
+                out.append(line)
+            continue
+        if re_endif.match(line) and stack:
+            top = stack.pop()
+            if top[0]:
+                continue
+            if all(active for is_ng, active in stack if is_ng):
+                out.append(line)
+            continue
+        if all(active for is_ng, active in stack if is_ng):
+            out.append(line)
+    return "".join(out)
+
+
 def _extract_brace_body(text, decl_pattern):
     m = re.search(decl_pattern, text)
     if not m:
@@ -282,51 +318,110 @@ def check_menu_test_sync(errors, root_dir=None):
     ms_cpp = _strip_cpp_comments(rtxt("src/menu/mode_select.cpp"))
     dt_ints = _parse_py_ints(rtxt("scripts/drill_tests.py"))
 
-    def parse_idx_list(name):
-        body = _extract_brace_body(ms_cpp, rf"\b{name}\s*\[\s*\]\s*=\s*\{{")
+    def parse_idx_list(src_text, name):
+        body = _extract_brace_body(src_text, rf"\b{name}\s*\[\s*\]\s*=\s*\{{")
         return re.findall(r"\bkIdx[A-Za-z0-9_]+\b", body) if body is not None else None
 
-    all_modes = parse_idx_list("kAllModesIndices")
-    scenarios = parse_idx_list("kScenariosIndices")
-    tech_arcade = parse_idx_list("kTechArcadeIndices")
-    if not all_modes or not scenarios or not tech_arcade:
-        errors.append("menu-sync: could not parse Boot Menu index tables in src/menu/mode_select.cpp")
+    def verify_boot_table(const_name, table, sym, variant_label):
+        if sym not in table:
+            errors.append(f"menu-sync: {sym} missing from mode_select.cpp ({variant_label}) for {const_name}")
+        elif const_name not in dt_ints:
+            errors.append(f"menu-sync: scripts/drill_tests.py missing {const_name}")
+        elif dt_ints[const_name] != table.index(sym):
+            errors.append(
+                f"menu-sync: scripts/drill_tests.py {const_name}={dt_ints[const_name]}, "
+                f"expected {table.index(sym)} ({sym} in mode_select.cpp {variant_label})"
+            )
+
+    def verify_last_row(const_name, table, variant_label):
+        want = len(table) - 1
+        if dt_ints.get(const_name) != want:
+            errors.append(
+                f"menu-sync: scripts/drill_tests.py {const_name}={dt_ints.get(const_name)}, "
+                f"expected {want} ({variant_label})"
+            )
+
+    if "TM_NIGHTLY" in ms_cpp:
+        ms_stable = _eval_nightly_ifdefs(ms_cpp, False)
+        ms_nightly = _eval_nightly_ifdefs(ms_cpp, True)
+        all_stable = parse_idx_list(ms_stable, "kAllModesIndices")
+        scen_stable = parse_idx_list(ms_stable, "kScenariosIndices")
+        tech_stable = parse_idx_list(ms_stable, "kTechArcadeIndices")
+        all_nightly = parse_idx_list(ms_nightly, "kAllModesIndices")
+        scen_nightly = parse_idx_list(ms_nightly, "kScenariosIndices")
+        tech_nightly = parse_idx_list(ms_nightly, "kTechArcadeIndices")
+        if not (all_stable and scen_stable and tech_stable and all_nightly and scen_nightly and tech_nightly):
+            errors.append("menu-sync: could not parse stable/nightly Boot Menu index tables in src/menu/mode_select.cpp")
+        else:
+            if "kIdxCharTraining" in all_stable or "kIdxCharTraining" in tech_stable:
+                errors.append("menu-sync: kIdxCharTraining must stay hidden when TM_NIGHTLY=0")
+            if "kIdxCharTraining" not in all_nightly or "kIdxCharTraining" not in tech_nightly:
+                errors.append("menu-sync: kIdxCharTraining must be exposed in All Modes and Tech & Arcade when TM_NIGHTLY=1")
+            shared_checks = [
+                ("ALL_MODES_REPLAYS", all_stable, all_nightly, "kIdxReplays"),
+                ("ALL_MODES_LEDGEDASH", all_stable, all_nightly, "kIdxLedgedash"),
+                ("SCENARIOS_TECHCHASE", scen_stable, scen_nightly, "kIdxTechchase"),
+                ("TECH_ARCADE_LCANCEL", tech_stable, tech_nightly, "kIdxLCancel"),
+                ("TECH_ARCADE_WAVEDASH", tech_stable, tech_nightly, "kIdxWavedash"),
+                ("TECH_ARCADE_LEDGEDASH", tech_stable, tech_nightly, "kIdxLedgedash"),
+                ("TECH_ARCADE_POWERSHIELD", tech_stable, tech_nightly, "kIdxPowershield"),
+                ("TECH_ARCADE_FLOAT_DJC", tech_stable, tech_nightly, "kIdxFloatDjc"),
+                ("TECH_ARCADE_FOOTSTOOL", tech_stable, tech_nightly, "kIdxFootstool"),
+                ("TECH_ARCADE_ITEM_TRAINING", tech_stable, tech_nightly, "kIdxItemTraining"),
+            ]
+            for const_name, tbl_s, tbl_n, sym in shared_checks:
+                verify_boot_table(const_name, tbl_s, sym, "NIGHTLY=0")
+                verify_boot_table(const_name, tbl_n, sym, "NIGHTLY=1")
+            for const_name, tbl, sym in (
+                ("ALL_MODES_QUICK_SETUP_STABLE", all_stable, "kIdxQuickSetup"),
+                ("ALL_MODES_SAVED_SETUPS_STABLE", all_stable, "kIdxSavedSetups"),
+                ("ALL_MODES_CREDITS_STABLE", all_stable, "kIdxCredits"),
+                ("TECH_ARCADE_BTT_STABLE", tech_stable, "kIdxBreakTargets"),
+            ):
+                verify_boot_table(const_name, tbl, sym, "NIGHTLY=0")
+            for const_name, tbl, sym in (
+                ("ALL_MODES_CHAR_TRAINING", all_nightly, "kIdxCharTraining"),
+                ("ALL_MODES_QUICK_SETUP_NIGHTLY", all_nightly, "kIdxQuickSetup"),
+                ("ALL_MODES_SAVED_SETUPS_NIGHTLY", all_nightly, "kIdxSavedSetups"),
+                ("ALL_MODES_CREDITS_NIGHTLY", all_nightly, "kIdxCredits"),
+                ("TECH_ARCADE_CHAR_TRAINING", tech_nightly, "kIdxCharTraining"),
+                ("TECH_ARCADE_BTT_NIGHTLY", tech_nightly, "kIdxBreakTargets"),
+            ):
+                verify_boot_table(const_name, tbl, sym, "NIGHTLY=1")
+            verify_last_row("ALL_MODES_LAST_ROW_STABLE", all_stable, "NIGHTLY=0")
+            verify_last_row("ALL_MODES_LAST_ROW_NIGHTLY", all_nightly, "NIGHTLY=1")
+            verify_last_row("SCENARIOS_LAST_ROW", scen_stable, "NIGHTLY=0")
+            verify_last_row("SCENARIOS_LAST_ROW", scen_nightly, "NIGHTLY=1")
+            verify_last_row("TECH_ARCADE_LAST_ROW_STABLE", tech_stable, "NIGHTLY=0")
+            verify_last_row("TECH_ARCADE_LAST_ROW_NIGHTLY", tech_nightly, "NIGHTLY=1")
     else:
-        boot_checks = [
-            ("ALL_MODES_REPLAYS", all_modes, "kIdxReplays"),
-            ("ALL_MODES_LEDGEDASH", all_modes, "kIdxLedgedash"),
-            ("ALL_MODES_QUICK_SETUP", all_modes, "kIdxQuickSetup"),
-            ("ALL_MODES_SAVED_SETUPS", all_modes, "kIdxSavedSetups"),
-            ("ALL_MODES_CREDITS", all_modes, "kIdxCredits"),
-            ("SCENARIOS_TECHCHASE", scenarios, "kIdxTechchase"),
-            ("TECH_ARCADE_LCANCEL", tech_arcade, "kIdxLCancel"),
-            ("TECH_ARCADE_WAVEDASH", tech_arcade, "kIdxWavedash"),
-            ("TECH_ARCADE_LEDGEDASH", tech_arcade, "kIdxLedgedash"),
-            ("TECH_ARCADE_POWERSHIELD", tech_arcade, "kIdxPowershield"),
-            ("TECH_ARCADE_FLOAT_DJC", tech_arcade, "kIdxFloatDjc"),
-            ("TECH_ARCADE_FOOTSTOOL", tech_arcade, "kIdxFootstool"),
-            ("TECH_ARCADE_ITEM_TRAINING", tech_arcade, "kIdxItemTraining"),
-            ("TECH_ARCADE_BTT", tech_arcade, "kIdxBreakTargets"),
-        ]
-        for const_name, table, sym in boot_checks:
-            if sym not in table:
-                errors.append(f"menu-sync: {sym} missing from mode_select.cpp for {const_name}")
-            elif const_name not in dt_ints:
-                errors.append(f"menu-sync: scripts/drill_tests.py missing {const_name}")
-            elif dt_ints[const_name] != table.index(sym):
-                errors.append(
-                    f"menu-sync: scripts/drill_tests.py {const_name}={dt_ints[const_name]}, "
-                    f"expected {table.index(sym)} ({sym} in mode_select.cpp)"
-                )
-        for const_name, want in (
-            ("ALL_MODES_LAST_ROW", len(all_modes) - 1),
-            ("SCENARIOS_LAST_ROW", len(scenarios) - 1),
-            ("TECH_ARCADE_LAST_ROW", len(tech_arcade) - 1),
-        ):
-            if dt_ints.get(const_name) != want:
-                errors.append(
-                    f"menu-sync: scripts/drill_tests.py {const_name}={dt_ints.get(const_name)}, expected {want}"
-                )
+        all_modes = parse_idx_list(ms_cpp, "kAllModesIndices")
+        scenarios = parse_idx_list(ms_cpp, "kScenariosIndices")
+        tech_arcade = parse_idx_list(ms_cpp, "kTechArcadeIndices")
+        if not all_modes or not scenarios or not tech_arcade:
+            errors.append("menu-sync: could not parse Boot Menu index tables in src/menu/mode_select.cpp")
+        else:
+            boot_checks = [
+                ("ALL_MODES_REPLAYS", all_modes, "kIdxReplays"),
+                ("ALL_MODES_LEDGEDASH", all_modes, "kIdxLedgedash"),
+                ("ALL_MODES_QUICK_SETUP", all_modes, "kIdxQuickSetup"),
+                ("ALL_MODES_SAVED_SETUPS", all_modes, "kIdxSavedSetups"),
+                ("ALL_MODES_CREDITS", all_modes, "kIdxCredits"),
+                ("SCENARIOS_TECHCHASE", scenarios, "kIdxTechchase"),
+                ("TECH_ARCADE_LCANCEL", tech_arcade, "kIdxLCancel"),
+                ("TECH_ARCADE_WAVEDASH", tech_arcade, "kIdxWavedash"),
+                ("TECH_ARCADE_LEDGEDASH", tech_arcade, "kIdxLedgedash"),
+                ("TECH_ARCADE_POWERSHIELD", tech_arcade, "kIdxPowershield"),
+                ("TECH_ARCADE_FLOAT_DJC", tech_arcade, "kIdxFloatDjc"),
+                ("TECH_ARCADE_FOOTSTOOL", tech_arcade, "kIdxFootstool"),
+                ("TECH_ARCADE_ITEM_TRAINING", tech_arcade, "kIdxItemTraining"),
+                ("TECH_ARCADE_BTT", tech_arcade, "kIdxBreakTargets"),
+            ]
+            for const_name, table, sym in boot_checks:
+                verify_boot_table(const_name, table, sym, "default")
+            verify_last_row("ALL_MODES_LAST_ROW", all_modes, "default")
+            verify_last_row("SCENARIOS_LAST_ROW", scenarios, "default")
+            verify_last_row("TECH_ARCADE_LAST_ROW", tech_arcade, "default")
 
     # 2. Quick Setup main view (src/menu/quick_setup.cpp) vs scripts/drill_tests.py.
     qs_cpp = _strip_cpp_comments(rtxt("src/menu/quick_setup.cpp"))
