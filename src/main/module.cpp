@@ -43,7 +43,6 @@
 #include "shared/game/scene.h"
 #include "shared/log.h"
 #include "shared/perf.h"
-#include "shared/pplus_addrs.h"
 #include "shared/replay_bridge.h"
 #include "shared/version.h"
 
@@ -326,39 +325,11 @@ namespace main {
         game::trackerStepRuns(live);
     }
 
-    // Prevent Brawl from preloading /system/homebutton/home_eng.pac (~0xED260 B into
-    // Heaps::Network) on pause or match end during a replay, which starves the Vault's
-    // costume reserve for the next replay on fast-disc hosts. Bit 6 is the collection
-    // viewer's ban bit (unused during matches), cleared cleanly on replay detach.
-#ifdef __MWERKS__
-#pragma dont_inline on
-#endif
-    static void banHomeMenu(bool ban)
-    {
-#ifdef __MWERKS__
-        typedef int (*SetBanFn)(void*, u32, u32);
-        void* menu = *reinterpret_cast<void* const*>(addrs::dol::kHomeMenuPtr);
-        if (game::isRam(menu))
-        {
-            reinterpret_cast<SetBanFn>(addrs::dol::kHomeMenuSetBan)(menu, ban ? 1u : 0u, 6u);
-        }
-#else
-        (void)ban;
-#endif
-    }
-#ifdef __MWERKS__
-#pragma dont_inline reset
-#endif
-
     // Two-phase sqReplay callback: strictly passive read-only observation while
     // watching (zero RNG/heap/pad mutations), transitioning cleanly to savestates
     // and Lab CPU once Takeover triggers.
     static void onPadsReplay(u32 phase, gfPadStatus* pads)
     {
-        if (phase == iface::kPadsGame)
-        {
-            banHomeMenu(true);
-        }
         if (game::codeMenuOpen())
         {
             if (phase == iface::kPadsGame)
@@ -473,7 +444,6 @@ namespace main {
             loadSettings(block);
             storage::attach(block);
             game::replayAttach(true);
-            banHomeMenu(true);
             lab::attach(true);
             savestate::attach(true);
             cpu::moduleAttach(iface);
@@ -551,24 +521,12 @@ namespace main {
     static void detach()
     {
         game::endFighterCache();
-        if (s_sessionMode == kSessionVsReadOnly)
+        if (s_sessionMode == kSessionReplay)
         {
-            lab::detach();
-        }
-        else
-        {
-            if (s_sessionMode == kSessionReplay)
-            {
-                game::brepRemoveAllHooks();
-                game::replayDetach();
-                banHomeMenu(false);
-            }
+            game::brepRemoveAllHooks();
+            game::replayDetach();
             storage::detach();
             savestate::detach();
-            if (s_sessionMode == kSessionTraining)
-            {
-                record::detach();
-            }
             cpu::moduleDetach();
             lab::detach();
             ui::labMenuDetach();
@@ -576,19 +534,44 @@ namespace main {
             cpu::actionsDetach();
             ui::pages::pagesDetach();
 #endif
-            if (s_sessionMode == kSessionTraining)
-            {
-                game::trainingControllerRestore();
-                s_recordPads = NULL;
-            }
+            TM_LOG("main: detaching\n");
+#ifdef TM_PERF
+            perf::detach();
+#endif
+            s_sessionMode = kSessionTraining;
+            s_vsPrevRan = false;
+            s_cpuInput = NULL;
+            s_iface = NULL;
+            return;
         }
+        if (s_sessionMode == kSessionVsReadOnly)
+        {
+            lab::detach();
+            TM_LOG("main: detaching\n");
+#ifdef TM_PERF
+            perf::detach();
+#endif
+            s_sessionMode = kSessionTraining;
+            s_vsPrevRan = false;
+            s_iface = NULL;
+            return;
+        }
+        storage::detach();
+        savestate::detach();
+        record::detach();
+        cpu::moduleDetach();
+        lab::detach();
+        ui::labMenuDetach();
+#ifdef __MWERKS__
+        cpu::actionsDetach();
+        ui::pages::pagesDetach();
+#endif
+        game::trainingControllerRestore();
         TM_LOG("main: detaching\n");
 #ifdef TM_PERF
         perf::detach();
 #endif
-        s_sessionMode = kSessionTraining;
-        s_vsPrevRan = false;
-        s_cpuInput = NULL;
+        s_recordPads = NULL;
         s_iface = NULL;
     }
 

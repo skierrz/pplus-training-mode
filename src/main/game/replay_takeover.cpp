@@ -19,7 +19,6 @@
 #include <sr/sr_common.h>
 #endif
 
-#include "extra/brep_orphan.h"
 #include "extra/brep_player.h"
 #include "extra/net_alloc.h"
 #include "extra/replay_menu.h"
@@ -54,7 +53,6 @@ namespace game {
         kIpSwitchReplayMask = 0x90u,   // armed (0x80) | paused (0x10)
         kPadCfgPlayerPortsOff = 0xB5u,
         kPadCfgRevMapOff = 0x18Cu,
-        kPadCfgLayoutsBytes = 0xB4u,   // GC 4 x 0x0C + Wii 4 x 0x21 controller layouts
         kAiInputContNoOff = 0x08u,     // 32-bit s32 m_contNo (0x10..0x13 in replays)
         kAiInputHumanFlagOff = 0x28u,  // u8 m_humanPadFlag
         kAiMgrFlagsOff = 0x84u,
@@ -106,8 +104,6 @@ namespace game {
         bool padCfgSaved;
         u8 savedPlayerToPort[kReplayMaxPlayers];
         s32 savedPortToPlayer[kReplayMaxPorts];
-        bool layoutsSaved;
-        u8 savedLayouts[kPadCfgLayoutsBytes];
         u32 lastPassTick;
         u32 avgSimUs;
         u32 lastFfSteps;
@@ -389,7 +385,6 @@ namespace game {
         }
     }
 
-#pragma dont_inline on
     static void swallowAllPads(gfPadStatus* pads)
     {
         for (int p = 0; p < iface::kPadCount; p++)
@@ -403,28 +398,6 @@ namespace game {
             pads[p].m_rTriggerAnalog = 0;
         }
     }
-
-    static void stripLivePadControls(gfPadStatus& pad, bool stripRetry)
-    {
-        u32 cur = pad.m_buttonsCurrentFrame.bits;
-        u32 ctype = static_cast<u32>(pad.m_controllerType);
-        u32 chordHold = ctype == gfPadType::WIIMOTE ? kReplayChordHoldWiimote
-                        : (ctype == gfPadType::NUNCHUK ? kReplayChordHoldNunchuk : kReplayChordHold);
-        u32 startBits = inMatchPad(ctype).start;
-        if ((cur & startBits) != 0u && (cur & chordHold) == 0u)
-        {
-            clearPadBits(pad, startBits);
-        }
-        if (stripRetry && (cur & kPadDLeft) != 0u)
-        {
-            bool retryStrip = ctype == gfPadType::WIIMOTE ? ((cur & kPadWiiMinus) != 0u) : ((cur & chordHold) == 0u);
-            if (retryStrip)
-            {
-                clearPadBits(pad, kPadDLeft);
-            }
-        }
-    }
-#pragma dont_inline reset
 
     static inline void flushBridge(replay::ExternalReplayBridge* ext)
     {
@@ -446,22 +419,8 @@ namespace game {
         // host writes (hostSeq, hostCmd, sliceCount, flags) are always visible
         // under Broadway L1D cache emulation.
         flushBridge(ext);
-        return (extra::brepBridgeOfflineArmed(blk) && ext->sourceKind != replay::kSrcSdBrep) ? ext : NULL;
+        return (replay::bridgeOfflinePlaybackArmed(blk) && !replay::bridgeSdBrepArmed(blk)) ? ext : NULL;
     }
-
-#pragma dont_inline on
-    static void sendBridgeSpeed(u8 mult)
-    {
-        replay::ExternalReplayBridge* ext = activeBridge();
-        if (ext != NULL)
-        {
-            ext->fastForwardMult = mult;
-            ext->guestCmd = static_cast<u8>(replay::kCmdSetSpeed);
-            ext->guestSeq++;
-            flushBridge(ext);
-        }
-    }
-#pragma dont_inline reset
 
     static u32 replayHeapEndAddr()
     {
@@ -537,6 +496,7 @@ namespace game {
         setStepBudget(burstN);
         return burstN;
     }
+#pragma dont_inline reset
 
     static void restorePadConfigIfSaved()
     {
@@ -549,37 +509,8 @@ namespace game {
         {
             memcpy(padCfg + kPadCfgPlayerPortsOff, s_net->savedPlayerToPort, sizeof(s_net->savedPlayerToPort));
             memcpy(padCfg + kPadCfgRevMapOff, s_net->savedPortToPlayer, sizeof(s_net->savedPortToPlayer));
-            if (s_net->layoutsSaved)
-            {
-                memcpy(padCfg, s_net->savedLayouts, kPadCfgLayoutsBytes);
-            }
         }
         s_net->padCfgSaved = false;
-        s_net->layoutsSaved = false;
-    }
-#pragma dont_inline reset
-
-    // Apply the player's picked Vault name-tag controls to the taking-over controller
-    // (restored on Return to Watch / detach by restorePadConfigIfSaved).
-    static void applyTakeoverControls(u8* padCfg, int targetPlayer, int livePort, const u8* p2port,
-                                      const s32* port2p)
-    {
-        const u8* lay = extra::brepPlayerTakeoverLayout();
-        if (lay == NULL)
-        {
-            return;
-        }
-        if (!s_net->layoutsSaved)
-        {
-            memcpy(s_net->savedLayouts, padCfg, kPadCfgLayoutsBytes);
-            s_net->layoutsSaved = true;
-        }
-        typedef void (*SetPlayerPadFn)(void*, int, int, const u8*);
-        reinterpret_cast<SetPlayerPadFn>(addrs::dol::kIpPadConfigSetPlayer)(padCfg, targetPlayer, livePort, lay);
-        // setPlayer updates player/port maps too; preserve takeover's explicit port mapping.
-        memcpy(padCfg + kPadCfgPlayerPortsOff, p2port, kReplayMaxPlayers);
-        memcpy(padCfg + kPadCfgRevMapOff, port2p, kReplayMaxPorts * sizeof(s32));
-        TM_LOG("replay: takeover controls applied on port %d\n", livePort);
     }
 
     static void releaseSliceStorageIfMine()
@@ -1015,7 +946,6 @@ namespace game {
             }
             memcpy(padCfg + kPadCfgPlayerPortsOff, p2port, sizeof(p2port));
             memcpy(padCfg + kPadCfgRevMapOff, port2p, sizeof(port2p));
-            applyTakeoverControls(padCfg, targetPlayer, livePort, p2port, port2p);
         }
 
         ftEntryManager* entries = g_ftEntryManager;
@@ -2192,7 +2122,24 @@ namespace game {
             }
             if (core.phase == kReplayActive)
             {
-                stripLivePadControls(*pads, p == static_cast<u32>(core.livePort));
+                u32 cur = pads->m_buttonsCurrentFrame.bits;
+                u32 ctype = static_cast<u32>(pads->m_controllerType);
+                u32 chordHold = ctype == gfPadType::WIIMOTE ? kReplayChordHoldWiimote
+                                : (ctype == gfPadType::NUNCHUK ? kReplayChordHoldNunchuk : kReplayChordHold);
+                u32 startBits = inMatchPad(ctype).start;
+                if ((cur & startBits) != 0u && (cur & chordHold) == 0u)
+                {
+                    clearPadBits(*pads, startBits);
+                }
+                if (p == static_cast<u32>(core.livePort) && (cur & kPadDLeft) != 0u)
+                {
+                    bool retryStrip =
+                        ctype == gfPadType::WIIMOTE ? ((cur & kPadWiiMinus) != 0u) : ((cur & chordHold) == 0u);
+                    if (retryStrip)
+                    {
+                        clearPadBits(*pads, kPadDLeft);
+                    }
+                }
             }
 #endif
             return;
@@ -2256,9 +2203,15 @@ namespace game {
                                 // Even with Takeover Off, keep bare Start routed to our 3-Tab Replay Menu.
                                 for (int p = 0; p < iface::kPadCount; p++)
                                 {
-                                    if (padConnectedInMatch(p, pads[p]))
+                                    if (!padConnectedInMatch(p, pads[p])) continue;
+                                    u32 cur = pads[p].m_buttonsCurrentFrame.bits;
+                                    u32 ctype = static_cast<u32>(pads[p].m_controllerType);
+                                    u32 chordHold = ctype == gfPadType::WIIMOTE ? kReplayChordHoldWiimote
+                                                    : (ctype == gfPadType::NUNCHUK ? kReplayChordHoldNunchuk : kReplayChordHold);
+                                    u32 startBits = inMatchPad(ctype).start;
+                                    if ((cur & startBits) != 0u && (cur & chordHold) == 0u)
                                     {
-                                        stripLivePadControls(pads[p], false);
+                                        clearPadBits(pads[p], startBits);
                                     }
                                 }
                             }
@@ -2274,9 +2227,24 @@ namespace game {
                         // Hide bare Start (opens 3-Tab Menu) and bare D-Pad Left on livePort (Instant Retry).
                         for (int p = 0; p < iface::kPadCount; p++)
                         {
-                            if (padConnectedInMatch(p, pads[p]))
+                            if (!padConnectedInMatch(p, pads[p])) continue;
+                            u32 cur = pads[p].m_buttonsCurrentFrame.bits;
+                            u32 ctype = static_cast<u32>(pads[p].m_controllerType);
+                            u32 chordHold = ctype == gfPadType::WIIMOTE ? kReplayChordHoldWiimote
+                                            : (ctype == gfPadType::NUNCHUK ? kReplayChordHoldNunchuk : kReplayChordHold);
+                            u32 startBits = inMatchPad(ctype).start;
+                            if ((cur & startBits) != 0u && (cur & chordHold) == 0u)
                             {
-                                stripLivePadControls(pads[p], p == static_cast<int>(core.livePort));
+                                clearPadBits(pads[p], startBits);
+                            }
+                            if (p == static_cast<int>(core.livePort) && (cur & kPadDLeft) != 0u)
+                            {
+                                bool retryStrip = ctype == gfPadType::WIIMOTE ? ((cur & kPadWiiMinus) != 0u)
+                                                                              : ((cur & chordHold) == 0u);
+                                if (retryStrip)
+                                {
+                                    clearPadBits(pads[p], kPadDLeft);
+                                }
                             }
                         }
                     }
@@ -2815,7 +2783,14 @@ namespace game {
             }
             if (core.sourceKind == kReplaySrcExternalBridge && core.ffHoldActive != prevFfHold)
             {
-                sendBridgeSpeed(core.ffHoldActive != 0u ? 4u : core.fastForwardMult);
+                replay::ExternalReplayBridge* ext = activeBridge();
+                if (ext != NULL)
+                {
+                    ext->fastForwardMult = core.ffHoldActive != 0u ? 4u : core.fastForwardMult;
+                    ext->guestCmd = static_cast<u8>(replay::kCmdSetSpeed);
+                    ext->guestSeq++;
+                    flushBridge(ext);
+                }
             }
         }
         if (act == kReplayActStepOneFrame && core.phase == kReplayWatching && core.watchPaused != 0u)
@@ -2877,7 +2852,14 @@ namespace game {
         else if (act == kReplayActCycleSpeed)
         {
             core.fastForwardMult = replayCycleFastForward(core.fastForwardMult);
-            sendBridgeSpeed(core.fastForwardMult);
+            replay::ExternalReplayBridge* ext = activeBridge();
+            if (ext != NULL)
+            {
+                ext->fastForwardMult = core.fastForwardMult;
+                ext->guestCmd = static_cast<u8>(replay::kCmdSetSpeed);
+                ext->guestSeq++;
+                flushBridge(ext);
+            }
             TM_LOG("replay: visual fast-forward %ux\n", static_cast<unsigned>(core.fastForwardMult));
         }
         else if (act == kReplayActCycleOppMode)
@@ -3028,7 +3010,14 @@ namespace game {
         {
             core.fastForwardMult = ffMult;
 #ifdef __MWERKS__
-            sendBridgeSpeed(core.fastForwardMult);
+            replay::ExternalReplayBridge* ext = activeBridge();
+            if (ext != NULL)
+            {
+                ext->fastForwardMult = core.fastForwardMult;
+                ext->guestCmd = static_cast<u8>(replay::kCmdSetSpeed);
+                ext->guestSeq++;
+                flushBridge(ext);
+            }
 #endif
         }
         u8 wantTk = takeoverOn ? 1u : 0u;

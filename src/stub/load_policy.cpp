@@ -135,23 +135,17 @@ namespace policy {
                     return kPlanNone;
                 }
                 out[0].onlyIfEmpty = true;
-                // SD .brep with an unused port: load extra + extra_replay in that lowest unused
-                // port's FighterResource (matching freeFighterPort) so item heaps stay untouched
-                // and Fighter4Resource stays free for savestates in 2P replays.
-                u32 activePorts = static_cast<u32>(br->activePlayers) & 0x0Fu;
-                if (sdBrepArmed && activePorts - 1u < 14u)
-                {
-                    u32 freePorts = ~activePorts & 0x0Fu;
-                    out[1].heap = static_cast<Heaps::HeapType>(Heaps::Fighter1Resource + 31
-                                                               - __cntlzw(freePorts & (0u - freePorts)));
-                }
-                else if (!assistOn)
+                if (pokeOn && !assistOn)
                 {
                     out[1].heap = Heaps::AssistFigureResource;
                 }
                 else
                 {
                     out[1].onlyIfEmpty = false;
+                    if (!assistOn)
+                    {
+                        setExtraFallback(out[1]);
+                    }
                 }
                 out[2] = out[1];
                 out[2].kind = iface::kKindExtraReplay;

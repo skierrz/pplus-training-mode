@@ -176,11 +176,6 @@ To keep audio DMA and hardware interrupts safe on real Wii hardware, copies run 
 
 `gfApplication::mainLoop` (`0x80016EE0` / `fn_80016F8C`) steps the game by subtracting `frameRate (+0xF8) * pendingFrames` from the step budget (`s32` at `+0xFC`) and adding `60` per executed step. Recording rewind sets the budget to `1 - 60 * (k - 1)` to execute `k` steps silently in one render pass, clearing `gfPadSystem + 0x30` (`consumeFrameCounter` `0x800293DC`) so Brawl does not catch up with 3-step bursts afterward.
 
-Multi-step render passes during SD `.brep` playback (takeover pre-roll, seeks, fast-forward, or catch-up bursts) require two additional guards in `src/extra/brep_player.cpp`:
-
-- **Rebuild controls each step:** `gfPadSystem::updateGame` (`0x8002A6C0`) runs `ipSwitch::update` only while `gfPadSystem + 0x36` (steps executed since the render pass began) is 0. Clearing `+0x36` on every injected step prevents Brawl from reusing step 1's controls across subsequent steps.
-- **Hold injected pads until `ipSwitch` finishes:** When no render occurs between consecutive steps, the tracker hands over the previous step from the next step's game-pad hook (`0x8002A7A8`), which runs after `onBeforeUpdateGame` injection and before `ipSwitch` reads raw pads (`0x8002AD8C`). `brepPlayerPostStep` keeps injected pads active while `midStep` is set (cleared at `0x8004AB30`) and verifies the prior step's pending checksum (`pend*`) instead of restoring live pads early.
-
 ### Lite Position Restore
 
 Restoring saved positions without a full savestate (`src/main/record/start_state.cpp`) cancels active hitstop, zeroes hitstun, warps via `Fighter::warp`, calls `attachGround(0)` (preventing pass-through on platforms) and `setStGroundForce(0)` (preventing landing lag) when grounded, then calls `changeStatusForce(...)` to enter the resolved status (`Wait` or `Fall`), restores air-jump count, and clears knockback speed alongside `clearSpeedAll`.

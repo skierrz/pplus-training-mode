@@ -13,7 +13,6 @@
 #include "main/gfx/text.h"
 #include "main/ui/hud_layout.h"
 #include "main/ui/style.h"
-#include "menu/autoplay.h"
 #include "menu/bests_file.h"
 #include "menu/setup_browser.h"
 #include "menu/game/select.h"
@@ -552,14 +551,6 @@ namespace modeSelect {
         }
     }
 
-    enum AutoplayState {
-        kAutoplayUnread,
-        kAutoplayPending,
-        kAutoplayDone
-    };
-    static u8 s_autoplay = kAutoplayDone;
-    static int s_autoplayWait = 0;
-
     static void open(int port, const char* how)
     {
         s_open = true;
@@ -1024,40 +1015,6 @@ namespace modeSelect {
     }
 #endif
 
-    static void stepAutoplay()
-    {
-        if (s_autoplay == kAutoplayUnread)
-        {
-            char path[autoplay::kAutoplayPathCap];
-            s_autoplay = autoplay::read(path) ? kAutoplayPending : kAutoplayDone;
-            s_autoplayWait = 0;
-            if (s_autoplay == kAutoplayDone)
-            {
-                return;
-            }
-            TM_LOG("drills: auto-play requested (%s)\n", path);
-        }
-        int port = training::controllingPort();
-        const char* why = training::openReplays(port >= 0 ? port : 0);
-        if (why != NULL)
-        {
-            if (++s_autoplayWait > 600)
-            {
-                TM_LOG("drills: auto-play gave up (%s)\n", why);
-                s_autoplay = kAutoplayDone;
-            }
-            return;
-        }
-        s_autoplay = kAutoplayDone;
-        session().pendingScenario = 0;
-        session().drill = drills::kDrillNone;
-        TM_LOG("drills: auto-play opens Replays\n");
-        if (s_open)
-        {
-            close("Replays (auto-play)", false);
-        }
-    }
-
     void onPads(u32 phase, gfPadStatus* pads)
     {
         if (phase == iface::kPadsSystem)
@@ -1074,10 +1031,6 @@ namespace modeSelect {
 #if TM_TEST_TELEMETRY
             handleTestRequest();
 #endif
-            if (s_autoplay != kAutoplayDone && !s_starting && !s_rebuilding)
-            {
-                stepAutoplay();
-            }
             if (s_open && !s_starting)
             {
                 step();
@@ -1636,8 +1589,6 @@ namespace modeSelect {
     void attach()
     {
         gfx::setWidescreen(training::widescreen());
-        s_autoplay = kAutoplayUnread;
-        s_autoplayWait = 0;
         s_open = false;
         s_starting = false;
         s_rebuilding = false;

@@ -68,62 +68,7 @@ namespace brep {
         u8 costume[4];
         u8 team[4];
         char tag[4][kTagMax];
-        // INFO `startTime` (UTC minutes since 2000-01-01) and `utcOffsetMin`
-        // (recorder offset east of UTC); hasStart is 0 when absent.
-        u32 startUtcMin;
-        s32 utcOffsetMin;
-        u8 hasStart;
     };
-
-    // Proleptic Gregorian civil date <-> days since 1970-01-01.
-    static inline s32 daysFromCivil(s32 y, u32 m, u32 d)
-    {
-        y -= m <= 2u ? 1 : 0;
-        const s32 era = (y >= 0 ? y : y - 399) / 400;
-        const u32 yoe = static_cast<u32>(y - era * 400);
-        const u32 doy = (153u * (m > 2u ? m - 3u : m + 9u) + 2u) / 5u + d - 1u;
-        const u32 doe = yoe * 365u + yoe / 4u - yoe / 100u + doy;
-        return era * 146097 + static_cast<s32>(doe) - 719468;
-    }
-
-    static inline void civilFromDays(s32 z, s32& y, u32& m, u32& d)
-    {
-        z += 719468;
-        const s32 era = (z >= 0 ? z : z - 146096) / 146097;
-        const u32 doe = static_cast<u32>(z - era * 146097);
-        const u32 yoe = (doe - doe / 1460u + doe / 36524u - doe / 146096u) / 365u;
-        const u32 doy = doe - (365u * yoe + yoe / 4u - yoe / 100u);
-        const u32 mp = (5u * doy + 2u) / 153u;
-        d = doy - (153u * mp + 2u) / 5u + 1u;
-        m = mp < 10u ? mp + 3u : mp - 9u;
-        y = static_cast<s32>(yoe) + era * 400 + (m <= 2u ? 1 : 0);
-    }
-
-    enum { kDays1970To2000 = 10957 };
-
-    // Parses "YYYY-MM-DDTHH:MM..." (UTC) as minutes since 2000-01-01 00:00.
-    static inline bool parseIsoMinutes(const char* s, u32& outMin)
-    {
-        u32 f[5] = {0u, 0u, 0u, 0u, 0u};
-        static const u8 kWidth[5] = {4u, 2u, 2u, 2u, 2u};
-        static const char kSep[5] = {'-', '-', 'T', ':', '\0'};
-        for (int i = 0; i < 5; i++)
-        {
-            for (u32 k = 0u; k < kWidth[i]; k++, s++)
-            {
-                if (*s < '0' || *s > '9') return false;
-                f[i] = f[i] * 10u + static_cast<u32>(*s - '0');
-            }
-            if (kSep[i] != '\0' && *s++ != kSep[i]) return false;
-        }
-        if (f[0] < 2000u || f[1] < 1u || f[1] > 12u || f[2] < 1u || f[2] > 31u || f[3] > 23u || f[4] > 59u)
-        {
-            return false;
-        }
-        s32 days = daysFromCivil(static_cast<s32>(f[0]), f[1], f[2]) - kDays1970To2000;
-        outMin = static_cast<u32>(days) * 1440u + f[3] * 60u + f[4];
-        return true;
-    }
 
     struct SetpPlayer {
         u8 present;
@@ -1133,44 +1078,6 @@ namespace brep {
         return true;
     }
 
-    // Signed 32-bit JSON integer reader (used for signed fields such as utcOffsetMin).
-    static inline bool jsonReadS32(JsonCursor& c, s32& out)
-    {
-        jsonSkipWs(c);
-        bool neg = false;
-        if (c.p < c.end && *c.p == '-')
-        {
-            neg = true;
-            c.p++;
-            if (c.p >= c.end || *c.p < '0' || *c.p > '9')
-            {
-                return false;
-            }
-        }
-        u32 mag = 0u;
-        if (!jsonReadU32(c, mag))
-        {
-            return false;
-        }
-        if (neg)
-        {
-            if (mag > 0x80000000u)
-            {
-                return false;
-            }
-            out = (mag == 0x80000000u) ? static_cast<s32>(0x80000000u) : -static_cast<s32>(mag);
-        }
-        else
-        {
-            if (mag > 0x7FFFFFFFu)
-            {
-                return false;
-            }
-            out = static_cast<s32>(mag);
-        }
-        return true;
-    }
-
     static inline bool jsonReadBool(JsonCursor& c, u8& out)
     {
         jsonSkipWs(c);
@@ -1354,58 +1261,6 @@ namespace brep {
         out[n] = '\0';
     }
 
-    // Brawl's overhead fighter name tag (gmPlayerInitData +0x0C) holds 5 UTF-16BE chars + NUL.
-    enum {
-        kNameTagChars = 5u,
-        kNameTagBytes = 12u
-    };
-
-    // Maps characters absent from font_hira (which otherwise render as white cells) to
-    // fullwidth forms or lookalikes present in Brawl's font; strips '%' and control chars.
-    static inline u16 nameTagChar(u16 c)
-    {
-        switch (c)
-        {
-            case '#': case '$': case '(': case ')': case '^': case '_':
-                return static_cast<u16>(c + 0xFEE0u);
-            case '*': return 0x00D7u;
-            case '[': case '{': return 0xFF08u;
-            case ']': case '}': return 0xFF09u;
-            case '<': return 0x2190u;
-            case '>': return 0x2192u;
-            case '|': return 'l';
-            default:
-                return (c < 0x20u || c == '%' || c == 0x7Fu) ? static_cast<u16>(' ') : c;
-        }
-    }
-
-    // Writes UTF-16BE overhead name tag: played tag from portValues (flags bit 0, UTF-16BE
-    // at +0x02) when present, else first 5 ASCII chars of INFO displayName.
-    static inline void writeNameTag(u8 out[kNameTagBytes], const u8* portValues, u8 hasPortValues, const char* name)
-    {
-        memset(out, 0, kNameTagBytes);
-        u32 n = 0u;
-        if (hasPortValues == 1u && portValues != NULL && (portValues[0] & 1u) != 0u)
-        {
-            for (; n < kNameTagChars; n++)
-            {
-                u16 c = readBe16(portValues + 0x02u + n * 2u);
-                if (c == 0u) break;
-                c = nameTagChar(c);
-                out[n * 2u] = static_cast<u8>(c >> 8);
-                out[n * 2u + 1u] = static_cast<u8>(c);
-            }
-            if (n > 0u) return;
-        }
-        for (n = 0u; name != NULL && n < kNameTagChars && name[n] != '\0'; n++)
-        {
-            u8 ch = static_cast<u8>(name[n]);
-            u16 c = nameTagChar(ch <= 0x7Eu ? ch : static_cast<u16>(' '));
-            out[n * 2u] = static_cast<u8>(c >> 8);
-            out[n * 2u + 1u] = static_cast<u8>(c);
-        }
-    }
-
     // Parses `.brep` `INFO` chunk JSON for fast Vault metadata listing.
     static inline bool parseInfoJson(const char* json, u32 len, InfoMeta& out)
     {
@@ -1438,18 +1293,6 @@ namespace brep {
                 u32 v = 0u;
                 if (!jsonReadU32(c, v)) return false;
                 out.asl = static_cast<u16>(v);
-            }
-            else if (strcmp(key, "startTime") == 0)
-            {
-                char iso[32];
-                if (!jsonReadString(c, iso, sizeof(iso), NULL)) return false;
-                out.hasStart = parseIsoMinutes(iso, out.startUtcMin) ? 1u : 0u;
-            }
-            else if (strcmp(key, "utcOffsetMin") == 0)
-            {
-                s32 off = 0;
-                if (!jsonReadS32(c, off)) return false;
-                out.utcOffsetMin = (off >= -14 * 60 && off <= 14 * 60) ? off : 0;
             }
             else if (strcmp(key, "isTeams") == 0)
             {
