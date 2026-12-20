@@ -36,6 +36,7 @@
 #include "main/cpu/script_source.h"
 #include "main/extra.h"
 #include "shared/game/build_profile.h"
+#include "shared/game/heap.h"
 #include "main/game/match.h"
 #include "main/game/ready_go_skip.h"
 #include "main/game/status_names.h"
@@ -258,6 +259,27 @@ namespace extra {
         (void)settingsBlock;
 #endif
     }
+
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
+    bool brepBridgeOfflineArmed(const u8* settingsBlock)
+    {
+        return replay::bridgeOfflinePlaybackArmed(settingsBlock);
+    }
+
+    bool brepBridgeSdArmed(const u8* settingsBlock)
+    {
+        return replay::bridgeSdBrepArmed(settingsBlock);
+    }
+
+    void brepBridgeClearSd(u8* settingsBlock)
+    {
+        replay::bridgeClearSdBrep(settingsBlock);
+    }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     void extra2StageOptionsDiState(void* outState)
     {
@@ -817,6 +839,20 @@ namespace extra {
         }
         s_extraReplay = bridge;
         main::setSlot2Exclusion(TM_STUB_MODULE_ID + 4);
+#ifdef __MWERKS__
+        // On stock 50CC P+, claim StockResource for MenuDescNet right after
+        // extra_replay attaches (after BrepRuntime claims s_arena) and before
+        // the first rolling Watch keyframe harvests StockResource.
+        {
+            game::HeapUsage su;
+            const u32 kNeed = game::kStockPackReserve + game::kPoolBlockHeader + 52u * 1024u;
+            if (game::code_probe::resolve50ccStockHandle() != 0u && game::heapUsage(0x3Du, su) && su.largest >= kNeed
+                && strcmp(game::heapName(0x3Du), "StockResource") == 0)
+            {
+                menuDescAttach();
+            }
+        }
+#endif
         TM_LOG("extra: extra_replay registered\n");
         return true;
     }
@@ -959,9 +995,9 @@ namespace extra {
             }
             s_mode = isReplay ? kModeReplayWatch : kModeVsReadOnly;
 #if TM_TEST_TELEMETRY
-            setArenaHint(isSdBrep ? (120u * 1024u) : (isReplay ? (68u * 1024u) : (64u * 1024u)));
+            setArenaHint(isSdBrep ? (108u * 1024u) : (isReplay ? (68u * 1024u) : (64u * 1024u)));
 #else
-            setArenaHint(isSdBrep ? (116u * 1024u) : (isReplay ? (64u * 1024u) : (60u * 1024u)));
+            setArenaHint(isSdBrep ? (104u * 1024u) : (isReplay ? (64u * 1024u) : (60u * 1024u)));
 #endif
             game::readyGoSkipRestore();
             game::statusNamesAttach();

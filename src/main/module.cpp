@@ -325,11 +325,38 @@ namespace main {
         game::trackerStepRuns(live);
     }
 
+    // Prevent Brawl from preloading /system/homebutton/home_eng.pac (~1,090 KiB into
+    // Heaps::Network) on pause or match end during a replay. Bit 6 is unused across
+    // main.dol/sora_scene/sora_melee and cleared cleanly on replay detach.
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static void banHomeMenu(bool ban)
+    {
+#ifdef __MWERKS__
+        typedef int (*SetBanFn)(void*, u32, u32);
+        void* menu = *reinterpret_cast<void* const*>(addrs::dol::kHomeMenuPtr);
+        if (game::isRam(menu))
+        {
+            reinterpret_cast<SetBanFn>(addrs::dol::kHomeMenuSetBan)(menu, ban ? 1u : 0u, 6u);
+        }
+#else
+        (void)ban;
+#endif
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
     // Two-phase sqReplay callback: strictly passive read-only observation while
     // watching (zero RNG/heap/pad mutations), transitioning cleanly to savestates
     // and Lab CPU once Takeover triggers.
     static void onPadsReplay(u32 phase, gfPadStatus* pads)
     {
+        if (phase == iface::kPadsGame)
+        {
+            banHomeMenu(true);
+        }
         if (game::codeMenuOpen())
         {
             if (phase == iface::kPadsGame)
@@ -444,6 +471,7 @@ namespace main {
             loadSettings(block);
             storage::attach(block);
             game::replayAttach(true);
+            banHomeMenu(true);
             lab::attach(true);
             savestate::attach(true);
             cpu::moduleAttach(iface);
@@ -523,6 +551,7 @@ namespace main {
         game::endFighterCache();
         if (s_sessionMode == kSessionReplay)
         {
+            banHomeMenu(false);
             game::brepRemoveAllHooks();
             game::replayDetach();
             storage::detach();
@@ -534,43 +563,32 @@ namespace main {
             cpu::actionsDetach();
             ui::pages::pagesDetach();
 #endif
-            TM_LOG("main: detaching\n");
-#ifdef TM_PERF
-            perf::detach();
-#endif
-            s_sessionMode = kSessionTraining;
-            s_vsPrevRan = false;
-            s_cpuInput = NULL;
-            s_iface = NULL;
-            return;
         }
-        if (s_sessionMode == kSessionVsReadOnly)
+        else if (s_sessionMode == kSessionVsReadOnly)
         {
             lab::detach();
-            TM_LOG("main: detaching\n");
-#ifdef TM_PERF
-            perf::detach();
-#endif
-            s_sessionMode = kSessionTraining;
-            s_vsPrevRan = false;
-            s_iface = NULL;
-            return;
         }
-        storage::detach();
-        savestate::detach();
-        record::detach();
-        cpu::moduleDetach();
-        lab::detach();
-        ui::labMenuDetach();
+        else
+        {
+            storage::detach();
+            savestate::detach();
+            record::detach();
+            cpu::moduleDetach();
+            lab::detach();
+            ui::labMenuDetach();
 #ifdef __MWERKS__
-        cpu::actionsDetach();
-        ui::pages::pagesDetach();
+            cpu::actionsDetach();
+            ui::pages::pagesDetach();
 #endif
-        game::trainingControllerRestore();
+            game::trainingControllerRestore();
+        }
         TM_LOG("main: detaching\n");
 #ifdef TM_PERF
         perf::detach();
 #endif
+        s_sessionMode = kSessionTraining;
+        s_vsPrevRan = false;
+        s_cpuInput = NULL;
         s_recordPads = NULL;
         s_iface = NULL;
     }

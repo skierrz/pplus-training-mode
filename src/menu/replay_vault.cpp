@@ -1261,11 +1261,32 @@ namespace replayVault {
             setNotice("Replay bridge unavailable.", true);
             return false;
         }
+        // Evict idle preloaded /system/homebutton/home_eng.pac (~1,090 KiB in
+        // Heaps::Network) left behind by prior Training/VS pauses or HOME presses.
+        // Only unload when loadState == 2 (fully loaded) and HOME Menu is closed
+        // (+0xB4 == 0, (+0xB1 & 0x10) == 0, +0x9C == 0), avoiding open-menu UAF
+        // and RSBE01's in-flight cancel quirk at 0x80037C3C.
+        {
+            void* hm = *reinterpret_cast<void* const*>(addrs::dol::kHomeMenuPtr);
+            if (game::isRam(hm))
+            {
+                const u8* hb = reinterpret_cast<const u8*>(hm);
+                u32 wB0 = *reinterpret_cast<const u32*>(hb + 0xB0u);
+                u32 wB4 = *reinterpret_cast<const u32*>(hb + 0xB4u);
+                u32 w9C = *reinterpret_cast<const u32*>(hb + 0x9Cu);
+                if ((wB0 >> 28) == 2u && wB4 == 0u && (hb[0xB1u] & 0x10u) == 0u && w9C == 0u)
+                {
+                    typedef bool (*UnloadFn)(void*);
+                    reinterpret_cast<UnloadFn>(addrs::dol::kHomeMenuUnload)(hm);
+                }
+            }
+        }
         // Allocate persistent handoff in Heaps::Network enforcing 0x110000 costume reserve.
         replay::SdBrepHandoff* ho = static_cast<replay::SdBrepHandoff*>(
             game::allocNetworkReserve(static_cast<u32>(sizeof(replay::SdBrepHandoff)), game::kCostumeReserve, true));
         if (ho == NULL)
         {
+            game::logHeap(Heaps::Network);
             setNotice("Not enough memory for replay.", true);
             return false;
         }
@@ -2005,7 +2026,17 @@ namespace replayVault {
                 free(orphan);
             }
         }
-        s_v = static_cast<VaultState*>(game::allocCssNetwork(static_cast<u32>(sizeof(VaultState)), true));
+        // Prefer MenuResource for VaultState (~31.9 KiB) so launching an SD .brep
+        // does not leave a 32 KiB fragmentation hole below SdBrepHandoff in Heaps::Network.
+        s_v = static_cast<VaultState*>(allocMenuResource(static_cast<u32>(sizeof(VaultState))));
+        if (s_v != NULL)
+        {
+            memset(s_v, 0, sizeof(VaultState));
+        }
+        else
+        {
+            s_v = static_cast<VaultState*>(game::allocCssNetwork(static_cast<u32>(sizeof(VaultState)), true));
+        }
         if (s_v == NULL)
         {
             TM_LOG("vault: state alloc failed\n");

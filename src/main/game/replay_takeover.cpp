@@ -19,6 +19,7 @@
 #include <sr/sr_common.h>
 #endif
 
+#include "extra/brep_orphan.h"
 #include "extra/brep_player.h"
 #include "extra/net_alloc.h"
 #include "extra/replay_menu.h"
@@ -419,7 +420,7 @@ namespace game {
         // host writes (hostSeq, hostCmd, sliceCount, flags) are always visible
         // under Broadway L1D cache emulation.
         flushBridge(ext);
-        return (replay::bridgeOfflinePlaybackArmed(blk) && !replay::bridgeSdBrepArmed(blk)) ? ext : NULL;
+        return (extra::brepBridgeOfflineArmed(blk) && !extra::brepBridgeSdArmed(blk)) ? ext : NULL;
     }
 
     static u32 replayHeapEndAddr()

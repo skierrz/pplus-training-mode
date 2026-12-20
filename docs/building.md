@@ -79,7 +79,7 @@ All intermediates (`.o`, `.dep`, `.elf`, `.map`, per-module `.rel`) live under `
 |-----------------|-------|-----------------------|
 | `STUB_BUDGET` | `20,480 B` (`20 KiB`) normal / `TELEMETRY=0`; `24,576 B` (`24 KiB`) with `PERF=1` | 64 KiB Syriinge heap shared with `sy_core` and other P+ plugins (~50 KiB free before our stub) |
 | `MAIN_BUDGET` | `292,832 B` | `OverlayMenu` permanent block for `match` (`main`) module |
-| `MENU_BUDGET` | `143,360 B` (`140 KiB`) | `OverlayMenu` permanent block for `menu` module on Training CSS and Vault `scReplay` |
+| `MENU_BUDGET` | `147,456 B` (`144 KiB`) | `OverlayMenu` permanent block for `menu` module on Training CSS and Vault `scReplay` |
 | `EXTRA_BUDGET` | `344,064 B` (`336 KiB`) | Core `extra` module in MEM2 `PokemonResource` (`1,024 KiB`) or `AssistFigureResource` (`409.6 KiB`) for Offline VS Poke-Ball fallback |
 | `EXTRA_REPLAY_BUDGET` | `73,728 B` (`72 KiB`) | Replay-only `extra_replay` (`RPLY`) module co-located after `extra` during `sqReplay` and external offline replay sessions (leaves `>= 600 KiB` free in `PokemonResource` for preloaded Pokemon) |
 | `EXTRA_LAB_BUDGET` | `360,448 B` (`352 KiB`) | Training Slot-2 `extra_lab` (`XLAB`) module for General Training Lab, Study Tools, and Lab Aids |

@@ -30,6 +30,8 @@ namespace addrs {
         static const u32 kPadUpdateGameEntry = 0x8002A4F8u;     // gfPadSystem::updateGame entry
         static const u32 kPadUpdateLowEndSite = 0x8002BA84u;    // gfPadSystem::updateLow post-poll
         static const u32 kSceneMgrSetNextSeq = 0x8002D640u;     // gfSceneManager::setNextSequence(const char*, s32)
+        static const u32 kHomeMenuUnload = 0x80037BE4u;         // gfHomeMenu::unload(gfHomeMenu*)
+        static const u32 kHomeMenuSetBan = 0x80037D44u;         // gfHomeMenu::setBan(gfHomeMenu*, u32 on, u32 bit)
         static const u32 kIpPadConfigSetPlayer = 0x8004A2C8u;   // ipPadConfig::setPlayer(cfg, player, pad, layout)
         static const u32 kIpPadConfigRebuild = 0x8004A5D8u;     // ipPadConfig reverse port->player rebuild
         static const u32 kIpSwitchGetInstance = 0x8004A750u;    // ipSwitch::getInstance
@@ -91,6 +93,7 @@ namespace addrs {
         static const u32 kGfAppPtr = 0x8059FFACu;               // gfApplication*
         static const u32 kPadSystemPtr = 0x805A0040u;           // gfPadSystem*
         static const u32 kTaskSchedulerPtr = 0x805A0068u;       // gfTaskScheduler*
+        static const u32 kHomeMenuPtr = 0x805A0090u;            // g_gfHomeMenu*
         static const u32 kRngSeed = 0x805A00BCu;                // Brawl global RNG seed (g_mtRand)
         static const u32 kIpPadConfigPtr = 0x805A00C8u;         // ipPadConfig* singleton (-0x4358(r13))
         static const u32 kIpSwitchPtr = 0x805A00D0u;            // g_ipSwitch*
