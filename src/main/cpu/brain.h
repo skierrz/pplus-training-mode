@@ -156,6 +156,47 @@ namespace cpu {
         return multiReversal == 0 && hits >= 1 && hits <= kAdvancedHits && hitLogic == kLogicDisable;
     }
 
+    // Spread modes for Combo Lab's Escape Delay / Random Delay session knobs.
+    enum {
+        kComboEscRandOff = 0,
+        kComboEscRand1f = 1, // +-1f
+        kComboEscRand2f = 2, // +-2f
+        kComboEscRand3f = 3, // +-3f
+        kComboEscRand5f = 4, // +-5f
+        kComboEscRandCount = 5,
+        kComboEscDelayMax = 15
+    };
+
+    static inline int comboEscapeRandomSpread(u8 spreadMode)
+    {
+        static const u8 kSpread[kComboEscRandCount] = {0u, 1u, 2u, 3u, 5u};
+        return spreadMode < kComboEscRandCount ? static_cast<int>(kSpread[spreadMode]) : 0;
+    }
+
+    // Resolves one per-attempt Combo Lab escape delay uniformly in
+    // [max(0, baseDelay - spread), min(60, baseDelay + spread)].
+    static inline int resolveComboEscapeDelay(int baseDelay, u8 spreadMode, u32 rnd)
+    {
+        int base = baseDelay < 0 ? 0 : (baseDelay > 60 ? 60 : baseDelay);
+        int spread = comboEscapeRandomSpread(spreadMode);
+        if (spread <= 0)
+        {
+            return base;
+        }
+        int lo = base - spread;
+        if (lo < 0)
+        {
+            lo = 0;
+        }
+        int hi = base + spread;
+        if (hi > 60)
+        {
+            hi = 60;
+        }
+        int span = hi - lo + 1;
+        return lo + static_cast<int>(rnd % static_cast<u32>(span));
+    }
+
     struct OpponentCandidate {
         int entryId;
         int playerNo;
@@ -513,6 +554,7 @@ namespace cpu {
         // Move CPU
         bool placed;
         bool revPicked;
+        s8 comboEscDelayPicked; // latched per escape attempt (-1 = not rolled yet)
         float moveX, moveY;
         bool techSounded;
         bool recovering;

@@ -30,6 +30,7 @@
 #include "main/game/training_controller.h"
 #include "main/record/record.h"
 #include "main/savestate/snapshot.h"
+#include "main/ui/pages/scenarios.h"
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
@@ -351,6 +352,7 @@ namespace cpu {
         playSlot = -1;
         randomSide = 1.0f;
         frozenStatus = -1;
+        comboEscDelayPicked = -1;
         ledgeStateReset(ledgeState);
         if (player >= 0)
         {
@@ -420,6 +422,7 @@ namespace cpu {
     {
         actionable = 0;
         revPicked = false;
+        comboEscDelayPicked = -1;
         state = kCounter;
         counter(out, who);
     }
@@ -469,6 +472,7 @@ namespace cpu {
         script = NULL;
         pending = NULL;
         revPicked = false;
+        comboEscDelayPicked = -1;
         actionable = 0;
     }
 
@@ -978,6 +982,7 @@ namespace cpu {
             {
                 actionable = 0;
                 revPicked = false;
+                comboEscDelayPicked = -1;
                 script = NULL;
                 pending = NULL;
                 playSlot = -1;
@@ -1325,6 +1330,7 @@ namespace cpu {
                         // Missed tech while waiting out Counter Delay: run Get Up.
                         actionable = 0;
                         revPicked = false;
+                        comboEscDelayPicked = -1;
                         enterDown(out, who);
                     }
                     else
@@ -1396,6 +1402,7 @@ namespace cpu {
                         state = kCounter;
                         actionable = 0;
                         revPicked = false;
+                        comboEscDelayPicked = -1;
                     }
                     break;
                 default:

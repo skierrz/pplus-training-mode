@@ -1712,14 +1712,14 @@ TEST(menu, compressed_option_descriptions_decode_all_pages_and_bounds)
         CHECK(strlen(d) > 10);
     }
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT), 11u) == NULL);
-    // Curated descriptions table lives at pageId == P_COUNT + 1 (82 entries); P_COUNT + 2 is out of bounds.
-    for (int cd = 0; cd < 82; cd++)
+    // Curated descriptions table lives at pageId == P_COUNT + 1 (84 entries); P_COUNT + 2 is out of bounds.
+    for (int cd = 0; cd < 84; cd++)
     {
         const char* d = extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), static_cast<u8>(cd));
         REQUIRE(d != NULL);
         CHECK(strlen(d) > 10);
     }
-    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 82) == NULL);
+    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 84) == NULL);
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 2), 0) == NULL);
 
     // Exact verbatim spot checks across shared and unique strings.
@@ -5612,5 +5612,59 @@ TEST(lab_menu, shield_drop_edit_attack_mix_subpage_and_summary)
 
     CHECK(extra::curatedMenuUninstall());
     main::setExtraHooks(NULL);
+    storage::detach();
+}
+
+TEST(menu, combo_lab_escape_delay_and_random_delay_rows_and_gating)
+{
+    host::fakes::reset();
+    main::loadSettings(host::fakes::block());
+    main::resetSettings();
+    ui::pages::ScenarioAuxMenuState* aux = ui::pages::scenarioAuxMenuState();
+    memset(aux, 0, sizeof(*aux));
+    main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeDodge;
+
+    REQUIRE(extra::curatedMenuInstall(extra::kCurModeComboLab, NULL));
+    const ui::MenuDef& cur = ui::labMenu();
+    const ui::Page* mainPg = cur.pages[extra::kCurPageMain];
+    REQUIRE(mainPg != NULL);
+    REQUIRE(mainPg->count == 16);
+
+    // Row 3 = Escape Delay (0f..15f, default 0f), Row 4 = Random Delay (Off / +-1f..+-5f, default Off).
+    const ui::Option& escDelay = mainPg->options[3];
+    const ui::Option& randDelay = mainPg->options[4];
+    CHECK(strcmp(escDelay.name, "Escape Delay") == 0);
+    CHECK_EQ(static_cast<int>(ui::kKindInt), static_cast<int>(escDelay.kind));
+    CHECK_EQ(0, static_cast<int>(escDelay.min));
+    CHECK_EQ(15, static_cast<int>(escDelay.max));
+    CHECK_EQ(0, static_cast<int>(escDelay.def));
+    CHECK((escDelay.flags & ui::kFlagHideWhenDisabled) != 0);
+
+    CHECK(strcmp(randDelay.name, "Random Delay") == 0);
+    CHECK_EQ(static_cast<int>(ui::kKindChoice), static_cast<int>(randDelay.kind));
+    CHECK_EQ(4, static_cast<int>(randDelay.max));
+    CHECK_EQ(0, static_cast<int>(randDelay.def));
+    CHECK((randDelay.flags & ui::kFlagHideWhenDisabled) != 0);
+
+    // Visible across Dodge, Jump Out, Custom Mix, and Counter; hidden when Combo Escape == None.
+    REQUIRE(escDelay.enabled != NULL && randDelay.enabled != NULL);
+    CHECK(escDelay.enabled() && randDelay.enabled());
+    main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeJumpInvuln;
+    CHECK(escDelay.enabled() && randDelay.enabled());
+    main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeCustomPool;
+    CHECK(escDelay.enabled() && randDelay.enabled());
+    main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeCounter;
+    CHECK(escDelay.enabled() && randDelay.enabled());
+    main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeNone;
+    CHECK(!escDelay.enabled() && !randDelay.enabled());
+
+    // Footer descriptions exist and are non-empty.
+    REQUIRE(ui::menuScope() != NULL && ui::menuScope()->optionDesc != NULL);
+    const char* dEsc = ui::menuScope()->optionDesc(extra::kCurPageMain, 3, &escDelay);
+    const char* dRnd = ui::menuScope()->optionDesc(extra::kCurPageMain, 4, &randDelay);
+    CHECK(dEsc != NULL && dEsc[0] != '\0');
+    CHECK(dRnd != NULL && dRnd[0] != '\0');
+
+    CHECK(extra::curatedMenuUninstall());
     storage::detach();
 }

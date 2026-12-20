@@ -1733,4 +1733,50 @@ TEST(cpu_brain_ext, record_slot_weights_use_ext_for_slots_6_to_11_and_safe_kb_gu
     CHECK_NEAR(0.6f, ux, 0.01f);
     CHECK_NEAR(0.8f, uy, 0.01f);
 }
+
+TEST(cpu_core, combo_escape_delay_and_random_spread_resolution)
+{
+    CHECK_EQ(0, cpu::comboEscapeRandomSpread(cpu::kComboEscRandOff));
+    CHECK_EQ(1, cpu::comboEscapeRandomSpread(cpu::kComboEscRand1f));
+    CHECK_EQ(2, cpu::comboEscapeRandomSpread(cpu::kComboEscRand2f));
+    CHECK_EQ(3, cpu::comboEscapeRandomSpread(cpu::kComboEscRand3f));
+    CHECK_EQ(5, cpu::comboEscapeRandomSpread(cpu::kComboEscRand5f));
+    CHECK_EQ(0, cpu::comboEscapeRandomSpread(99u));
+
+    // Default 0f + Off stays strictly Frame-1 (0f).
+    for (u32 r = 0; r < 16; r++)
+    {
+        CHECK_EQ(0, cpu::resolveComboEscapeDelay(0, cpu::kComboEscRandOff, r));
+        CHECK_EQ(3, cpu::resolveComboEscapeDelay(3, cpu::kComboEscRandOff, r));
+    }
+
+    // 0f + +-2f covers {0, 1, 2} uniformly without negative delays.
+    u32 mask0 = 0u;
+    for (u32 r = 0; r < 12; r++)
+    {
+        int d = cpu::resolveComboEscapeDelay(0, cpu::kComboEscRand2f, r);
+        CHECK(d >= 0 && d <= 2);
+        mask0 |= (1u << d);
+    }
+    CHECK_EQ(0x7u, mask0);
+
+    // 3f + +-2f covers {1, 2, 3, 4, 5} uniformly.
+    u32 mask3 = 0u;
+    for (u32 r = 0; r < 20; r++)
+    {
+        int d = cpu::resolveComboEscapeDelay(3, cpu::kComboEscRand2f, r);
+        CHECK(d >= 1 && d <= 5);
+        mask3 |= (1u << d);
+    }
+    CHECK_EQ(0x3Eu, mask3);
+
+    // 15f + +-5f covers [10, 20], and extreme bases clamp cleanly inside [0, 60].
+    for (u32 r = 0; r < 25; r++)
+    {
+        int d = cpu::resolveComboEscapeDelay(15, cpu::kComboEscRand5f, r);
+        CHECK(d >= 10 && d <= 20);
+        int hi = cpu::resolveComboEscapeDelay(59, cpu::kComboEscRand5f, r);
+        CHECK(hi >= 54 && hi <= 60);
+    }
+}
 } // namespace cpu_shffl_unit

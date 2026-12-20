@@ -277,6 +277,7 @@ namespace cpu {
     void Brain::start(Frame& out, const Action* a)
     {
         revPicked = false;
+        comboEscDelayPicked = -1;
         // When no aerial jump remains, wiggle out of tumble or do nothing
         // instead of retrying jump.
         if (a != NULL && (a->flags & kNeedsJump) != 0 && !jumpLeft(f))
@@ -480,6 +481,7 @@ namespace cpu {
         {
             actionable = 0;
             revPicked = false;
+            comboEscDelayPicked = -1;
             enterIdle(out, who);
             return;
         }
@@ -490,6 +492,7 @@ namespace cpu {
             // shorten the delay after landing.
             actionable = 0;
             revPicked = false;
+            comboEscDelayPicked = -1;
             if (shieldKind)
             {
                 holdShield(out);
@@ -515,14 +518,26 @@ namespace cpu {
         if (comboFixPos && comboDelayF <= 0 && combo.postHitstunEscape != main::kComboEscapeCounter)
         {
             revPicked = false;
+            comboEscDelayPicked = -1;
             state = kAfter;
             return;
         }
+        const ui::pages::ScenarioAuxMenuState* aux = ui::pages::scenarioAuxMenuState();
+        const int comboEscBase = (aux != NULL && aux->comboEscapeDelay <= kComboEscDelayMax)
+                                     ? static_cast<int>(aux->comboEscapeDelay)
+                                     : 0;
+        const u8 comboEscRand = (aux != NULL && aux->comboEscapeRandomDelay < kComboEscRandCount)
+                                    ? aux->comboEscapeRandomDelay
+                                    : 0u;
         const bool comboEscapeActive = comboFixPos && comboDelayF > 0
                                        && combo.postHitstunEscape != main::kComboEscapeCounter;
         if (comboEscapeActive)
         {
-            delay = 0;
+            if (comboEscDelayPicked < 0)
+            {
+                comboEscDelayPicked = static_cast<s8>(resolveComboEscapeDelay(comboEscBase, comboEscRand, cpuRnd()));
+            }
+            delay = static_cast<int>(comboEscDelayPicked);
             switch (combo.postHitstunEscape)
             {
             case main::kComboEscapeDodge:
@@ -552,8 +567,18 @@ namespace cpu {
         {
             TM_LOG("cpu: P%d counter disabled for hit %d\n", who.playerNo + 1, hits);
             revPicked = false;
+            comboEscDelayPicked = -1;
             state = kAfter;
             return;
+        }
+        else if (comboFixPos && (comboEscBase > 0 || comboEscRand > 0u))
+        {
+            if (comboEscDelayPicked < 0)
+            {
+                comboEscDelayPicked = static_cast<s8>(
+                    resolveComboEscapeDelay(delay + comboEscBase, comboEscRand, cpuRnd()));
+            }
+            delay = static_cast<int>(comboEscDelayPicked);
         }
         if (list == kListAir || comboEscapeActive)
         {
@@ -608,6 +633,7 @@ namespace cpu {
             TM_LOG("cpu: P%d counter list %d: Play Random Slot picks slot %d, frame %u\n", who.playerNo + 1, list,
                    pick + 1, frameOf(slot));
             revPicked = false;
+            comboEscDelayPicked = -1;
             startPlay(out, pick);
             return;
         }

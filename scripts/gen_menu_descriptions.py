@@ -582,6 +582,10 @@ TABLES = {
         "Fall naturally onto the ledge, or snap directly onto it.",
         # 81: Combo Lab quick link to Olimar (P_OLIMAR)
         "Set Olimar's starting Pikmin lineup, flower stages, and pull options.",
+        # 82: Combo Lab Escape Delay
+        "Wait this many actionable frames after hitstun before the CPU escapes.",
+        # 83: Combo Lab Escape Random Delay
+        "Vary CPU escape timing randomly around Escape Delay each hit.",
     ],
     "kSavestatesDesc": [
         "Pick active quick savestate slot (1-8) for quick save and load.",

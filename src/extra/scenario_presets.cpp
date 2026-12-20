@@ -191,7 +191,9 @@ namespace extra {
             0u,            // sdiRoutine (first routine for loaded CPU)
             0xFFu,         // sdiMatchupPreset (current CPU / none)
             1u,            // slideTimingCue (On)
-            {0u, 0u, 0u, 0u}
+            0u,            // comboEscapeDelay (0f = Frame 1)
+            0u,            // comboEscapeRandomDelay (Off)
+            {0u, 0u}
         };
         memcpy(ui::pages::scenarioMenuState(), &kDef, sizeof(kDef));
         memcpy(ui::pages::scenarioExtMenuState(), &kExtDef, sizeof(kExtDef));

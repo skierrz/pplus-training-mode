@@ -202,13 +202,15 @@ namespace pages {
     }
 
     // Session-only Shield Drop custom mix, SDI filtered routine / matchup preset,
-    // and Slide-Off timing cue state (8 B at kScenarioAuxScratchOffset).
+    // Slide-Off timing cue, and Combo Lab escape delay state (8 B at kScenarioAuxScratchOffset).
     struct ScenarioAuxMenuState {
-        u8 shieldDropMixMask; // 6-bit mask: Below U-Air/SHFFL/U-Tilt/U-Smash + On Plat D-Air/F-Tilt (def 0x3F)
-        u8 sdiRoutine;        // 0..N index into loaded CPU's verified P+ 3.2.1b SDI routines
-        u8 sdiMatchupPreset;  // 0..9 curated matchup preset index (0xFF = custom / current CPU)
-        u8 slideTimingCue;    // 0 = Off, 1 = On (default 1)
-        u8 pad[4];
+        u8 shieldDropMixMask;      // 6-bit mask: Below U-Air/SHFFL/U-Tilt/U-Smash + On Plat D-Air/F-Tilt (def 0x3F)
+        u8 sdiRoutine;             // 0..N index into loaded CPU's verified P+ 3.2.1b SDI routines
+        u8 sdiMatchupPreset;       // 0..9 curated matchup preset index (0xFF = custom / current CPU)
+        u8 slideTimingCue;         // 0 = Off, 1 = On (default 1)
+        u8 comboEscapeDelay;       // 0..15 actionable frames after hitstun before Combo Lab escape (default 0)
+        u8 comboEscapeRandomDelay; // 0 = Off, 1 = +-1f, 2 = +-2f, 3 = +-3f, 4 = +-5f (default 0)
+        u8 pad[2];
 
         ScenarioAuxMenuState& operator=(const ScenarioAuxMenuState& o)
         {
