@@ -59,6 +59,9 @@ namespace display {
 
     // Once per game step, before its tasks run (staling, speed, camera).
     void step(const game::MatchState& m, bool menuOpen);
+    // Empties every fighter's stale-move queue, as at the start of a match
+    // (Combo Lab's reset: each combo starts with fresh moves).
+    void resetStaling();
 
     // From the render hook in a match, before the 2D pass: scene layers, then
     // hitboxes, collision and the DI Display in the main camera.

@@ -181,6 +181,14 @@ namespace display {
         }
     }
 
+    void resetStaling()
+    {
+        if (s_rt.staleOk)
+        {
+            clearStaling();
+        }
+    }
+
     // ---- speed ----------------------------------------------------------------
 
     static u16* rateField()
@@ -374,9 +382,9 @@ namespace display {
         {
             applyLayers(m);
         }
-        if (m.training && live && !settings().general.moveStaling && s_rt.staleOk)
+        if (m.training && live && !settings().general.moveStaling)
         {
-            clearStaling();
+            resetStaling();
         }
         if (m.training)
         {
