@@ -249,6 +249,13 @@ namespace extra {
         edgeX = lastX;
         edgeY = lastY;
     }
+
+    // A floor end that runs into a wall is no ledge: there is nothing to hang from, and a
+    // cliff spawn past it lands inside the wall, out of bounds (the Training Room's sides).
+    static bool floorEndsAtWall(float edgeX, float edgeY, float outward)
+    {
+        return rayCheckWall(edgeX - outward * 2.0f, edgeY + 12.0f, outward, 8.0f);
+    }
 #pragma dont_inline reset
 
 #ifdef __MWERKS__
@@ -405,7 +412,7 @@ namespace extra {
             g.rightLedge.x = bestRx;
             g.rightLedge.y = bestRy;
             g.rightLedge.dir = -1.0f;
-            g.hasLedges = true;
+            g.hasLedges = !floorEndsAtWall(bestLx, bestLy, -1.0f) && !floorEndsAtWall(bestRx, bestRy, 1.0f);
             if (g.floor.valid)
             {
                 for (int s = 0; s < 2; s++)
