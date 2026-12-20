@@ -1093,3 +1093,61 @@ TEST(brep_and_bin, sim_version_5_countdown_playback_transitions)
     CHECK_EQ(0x40u, framePads[0][0x03]);
     CHECK_EQ(0x00u, framePads[1][0x02]);
 }
+
+TEST(brep_and_bin, info_local_timestamps_and_overhead_name_tags)
+{
+    // Negative utcOffsetMin (UTC-5 = -300) rolls 2026-04-17T03:30Z back to 2026-04-16 22:30.
+    const char* infoJson =
+        "{\"stageId\":2,\"startTime\":\"2026-04-17T03:30:12Z\",\"utcOffsetMin\":-300,"
+        "\"players\":[{\"port\":1,\"characterId\":7,\"displayName\":\"a\\\\b`c\"}]}";
+    brep::InfoMeta meta;
+    CHECK(brep::parseInfoJson(infoJson, static_cast<u32>(strlen(infoJson)), meta));
+    CHECK_EQ(1u, meta.hasStart);
+    CHECK_EQ(-300, meta.utcOffsetMin);
+    s32 local = static_cast<s32>(meta.startUtcMin) + meta.utcOffsetMin;
+    CHECK(local > 0);
+    s32 y = 0;
+    u32 m = 0u, d = 0u;
+    brep::civilFromDays(static_cast<s32>(static_cast<u32>(local) / 1440u) + brep::kDays1970To2000, y, m, d);
+    CHECK_EQ(2026, y);
+    CHECK_EQ(4u, m);
+    CHECK_EQ(16u, d);
+    CHECK_EQ(22u, (static_cast<u32>(local) % 1440u) / 60u);
+    CHECK_EQ(30u, (static_cast<u32>(local) % 1440u) % 60u);
+
+    // Out-of-range utcOffsetMin clamps cleanly to 0 rather than failing INFO parse.
+    const char* badOff = "{\"stageId\":2,\"startTime\":\"2026-04-17T03:30:00Z\",\"utcOffsetMin\":-9999,"
+                         "\"players\":[{\"port\":1,\"characterId\":7}]}";
+    CHECK(brep::parseInfoJson(badOff, static_cast<u32>(strlen(badOff)), meta));
+    CHECK_EQ(1u, meta.hasStart);
+    CHECK_EQ(0, meta.utcOffsetMin);
+
+    // Played UTF-16BE tag in portValues takes precedence over INFO displayName and maps font_hira gaps.
+    u8 pv[brep::kPortValuesBytes];
+    memset(pv, 0, sizeof(pv));
+    pv[0] = 1u;
+    // Tag: "[A\x5C`]" -> fullwidth '(' (0xFF08), 'A', '/', '\'', fullwidth ')' (0xFF09)
+    pv[0x03] = '[';
+    pv[0x05] = 'A';
+    pv[0x07] = '\\';
+    pv[0x09] = '`';
+    pv[0x0B] = ']';
+    u8 tagOut[brep::kNameTagBytes];
+    brep::writeNameTag(tagOut, pv, 1u, "FALLBACK");
+    CHECK_EQ(0xFF08u, brep::readBe16(tagOut + 0));
+    CHECK_EQ(static_cast<u16>('A'), brep::readBe16(tagOut + 2));
+    CHECK_EQ(static_cast<u16>('/'), brep::readBe16(tagOut + 4));
+    CHECK_EQ(static_cast<u16>('\''), brep::readBe16(tagOut + 6));
+    CHECK_EQ(0xFF09u, brep::readBe16(tagOut + 8));
+    CHECK_EQ(0u, brep::readBe16(tagOut + 10));
+
+    // When portValues has no tag bit, fall back to INFO displayName with '%' stripped and '|' -> 'l'.
+    pv[0] = 0u;
+    brep::writeNameTag(tagOut, pv, 1u, "%|_*#x");
+    CHECK_EQ(static_cast<u16>(' '), brep::readBe16(tagOut + 0));
+    CHECK_EQ(static_cast<u16>('l'), brep::readBe16(tagOut + 2));
+    CHECK_EQ(0xFF3Fu, brep::readBe16(tagOut + 4));
+    CHECK_EQ(0x00D7u, brep::readBe16(tagOut + 6));
+    CHECK_EQ(0xFF03u, brep::readBe16(tagOut + 8));
+    CHECK_EQ(0u, brep::readBe16(tagOut + 10));
+}

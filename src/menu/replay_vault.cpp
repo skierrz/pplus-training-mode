@@ -105,7 +105,8 @@ namespace replayVault {
         u8 activeMask;
         u8 isTeams;
         u8 charKind[4];
-        char tag[4][12];
+        char tag[4][brep::kTagMax];
+        u32 localMin; // .brep INFO local recording timestamp (minutes since 2000), 0 = unknown
     };
 
     struct ListBuf {
@@ -636,6 +637,12 @@ namespace replayVault {
                         {
                             e.stageKind = meta.stageId;
                             e.isTeams = meta.isTeams;
+                            e.localMin = 0u;
+                            if (meta.hasStart != 0u)
+                            {
+                                s32 local = static_cast<s32>(meta.startUtcMin) + meta.utcOffsetMin;
+                                e.localMin = local > 0 ? static_cast<u32>(local) : 0u;
+                            }
                             e.playerCount = meta.playerCount;
                             e.activeMask = meta.activeMask;
                             for (int p = 0; p < 4; p++)
@@ -1492,15 +1499,10 @@ namespace replayVault {
             pl[0x07] = (ho->portPad[i] != 0xFFu) ? static_cast<u8>(ho->portPad[i] + 1u) : 0u;
             pl[0x18] = 0x78u;
             pl[0x1C] &= ~0x20u;
-            // Write sanitized UTF-16BE tag (5 chars) from portValues or INFO tag.
-            memset(pl + 0x0Cu, 0, 12u);
-            const char* tagStr = e.tag[i];
-            for (int c = 0; c < 5 && tagStr[c] != '\0'; c++)
-            {
-                u8 ch = static_cast<u8>(tagStr[c]);
-                pl[0x0Cu + c * 2] = 0u;
-                pl[0x0Cu + c * 2 + 1] = (ch >= 0x20u && ch <= 0x7Eu && ch != '%') ? ch : ' ';
-            }
+            // Overhead 5-char UTF-16BE tag: played tag from portValues when present,
+            // else INFO displayName, with font_hira gap swaps.
+            const brep::SetpPlayer& tagPlayer = setp.players[i];
+            brep::writeNameTag(pl + 0x0Cu, tagPlayer.portValues, tagPlayer.hasPortValues, e.tag[i]);
         }
 
         // Seed RNGs & object serial counter for match load.
@@ -1564,6 +1566,21 @@ namespace replayVault {
                  e.isTeams != 0u ? "Teams" : "Match", stageName(e.stageKind));
     }
 
+    static void formatRecorded(u32 localMin, char* out, u32 cap)
+    {
+        out[0] = '\0';
+        if (localMin == 0u)
+        {
+            return;
+        }
+        s32 y = 0;
+        u32 m = 0u, d = 0u;
+        brep::civilFromDays(static_cast<s32>(localMin / 1440u) + brep::kDays1970To2000, y, m, d);
+        u32 mins = localMin % 1440u;
+        snprintf(out, cap, "%u/%u/%d %u:%02u", static_cast<unsigned>(m), static_cast<unsigned>(d), static_cast<int>(y),
+                 static_cast<unsigned>(mins / 60u), static_cast<unsigned>(mins % 60u));
+    }
+
     static const char* sourceLabel(const ReplayEntry& e)
     {
         if (e.state == kStateWiiEncrypted) return "Stock Wii SD";
@@ -1605,7 +1622,16 @@ namespace replayVault {
             bool playable = (e.state == kStateReady || e.state == kStateUnread);
             float y = textYForCap(rowY + capOffset, c.scale);
             formatMatchup(e, titleBuf, sizeof(titleBuf));
+            char dateBuf[24];
             const char* srcLbl = e.state == kStateUnread ? "Reading..." : sourceLabel(e);
+            if (e.state == kStateReady && e.localMin != 0u)
+            {
+                formatRecorded(e.localMin, dateBuf, sizeof(dateBuf));
+                if (dateBuf[0] != '\0')
+                {
+                    srcLbl = dateBuf;
+                }
+            }
             durBuf[0] = '\0';
             if (e.state == kStateReady && e.frameCount > 0u)
             {
@@ -1623,7 +1649,13 @@ namespace replayVault {
             if (durBuf[0] != '\0')
             {
                 float durW = gfx::textWidth(durBuf, c.scale);
-                float durX = boxRight - srcColW - durW;
+                float durRight = boxRight - srcColW;
+                float gap = 10.0f * gfx::xScale();
+                if (durRight > rightEdge - gap)
+                {
+                    durRight = rightEdge - gap;
+                }
+                float durX = durRight - durW;
                 gfx::text(durX, y, durBuf, rightCol, c.scale);
                 rightEdge = durX;
             }
