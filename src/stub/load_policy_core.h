@@ -36,6 +36,7 @@ namespace policy {
         bool assistTrophiesEnabled;
         bool pokeBallsEnabled;
         bool sdBrepArmed;
+        u8 distinctSets; // distinct fighter heap sets (1..4), 0 = unknown
         ReplayGateInput()
             : sceneIsMelee(false),
               isSqReplay(false),
@@ -45,7 +46,8 @@ namespace policy {
               replayOptInEnabled(false),
               assistTrophiesEnabled(false),
               pokeBallsEnabled(false),
-              sdBrepArmed(false)
+              sdBrepArmed(false),
+              distinctSets(2u)
         {
         }
     };
@@ -81,9 +83,52 @@ namespace policy {
 
     enum ExtraHeapChoice {
         kExtraHeapNone = 0,
-        kExtraHeapAssist = 1,   // Heaps::AssistFigureResource (MEM2, 410 KiB)
-        kExtraHeapPokemon = 2   // Heaps::PokemonResource (MEM2, 1,024 KiB)
+        kExtraHeapAssist = 1,       // Heaps::AssistFigureResource (MEM2, 410 KiB)
+        kExtraHeapPokemon = 2,      // Heaps::PokemonResource (MEM2, 1,024 KiB)
+        kExtraHeapFighter4Res2 = 3  // Heaps::Fighter4Resource2 (MEM2, 583.5 KiB; free when <= 3 distinct sets)
     };
+
+    // Canonical fighter-set group matching Brawl's stLoaderPlayer (0x8082C3C8)
+    // and fighter_swap_core.h (Samus/ZSS, Bowser/Giga, Zelda/Sheik, ICs/Sopo/Nana, Wario/Wario-Man).
+    static inline u8 replaySetGroup(u8 gmKind)
+    {
+        if (gmKind == 0x04u) return 0x03u;
+        if (gmKind == 0x0Fu) return 0x0Eu;
+        if (gmKind == 0x11u || gmKind == 0x12u) return 0x10u;
+        if (gmKind == 0x2Cu) return 0x0Cu;
+        if (gmKind == 0x2Du) return 0x17u;
+        return gmKind;
+    }
+
+    // Counts distinct fighter heap sets across gmGlobalModeMelee::m_playersInitData[0..3]
+    // (at mode + 0x98, stride 0x5C, state byte +1 != 3 = active, charKind at +0).
+    static inline u8 countReplayDistinctSets(const u8* mode)
+    {
+        if (mode == NULL)
+        {
+            return 0u;
+        }
+        u8 seen[4];
+        u8 distinct = 0u;
+        const u8* pl = mode + 0x98u;
+        for (u32 i = 0u; i < 4u; i++, pl += 0x5Cu)
+        {
+            if (pl[1] == 3u)
+            {
+                continue;
+            }
+            u8 grp = replaySetGroup(pl[0]);
+            u8 j = 0u;
+            for (; j < distinct && seen[j] != grp; j++)
+            {
+            }
+            if (j == distinct)
+            {
+                seen[distinct++] = grp;
+            }
+        }
+        return distinct;
+    }
 
     // True when the stub's resident settings block holds a valid, version- and
     // size-matched main::Settings header.
@@ -276,12 +321,14 @@ namespace policy {
         return iface::kKindExtraLab;
     }
 
-    // Pure sqReplay -> scMelee load + extra-heap decision. Prefers
-    // AssistFigureResource (leaving all 1,024 KiB of PokemonResource untouched)
-    // when Poke Balls are on and Assist Trophies are off, and otherwise loads
-    // extra + extra_replay into PokemonResource (leaving >= 639 KiB free).
-    // An armed SD .brep handoff always loads match + extra + extra_replay so
-    // playback runs even when Replay Takeover chrome is toggled Off.
+    // Pure sqReplay -> scMelee load + extra-heap decision. In standard VS with
+    // <= 3 distinct fighter sets (all 1v1, all 3P, and 4P with any ditto),
+    // Fighter4Resource2 (583.5 KiB) stays empty for the entire match and
+    // extra_replay lives in empty ItemExtraResource (204.8 KiB) - leaving both
+    // item heaps (PokemonResource, AssistFigureResource) and both savestate
+    // heaps (Fighter3Resource, Fighter4Resource) 100% untouched. In 4P with 4
+    // distinct sets or Special VS (All-Star swaps), extra falls back to
+    // AssistFigureResource when Assist Trophies are off, else PokemonResource.
     static inline MatchPlan decideReplayPlacement(const ReplayGateInput& in, ExtraHeapChoice& outExtraHeap)
     {
         outExtraHeap = kExtraHeapNone;
@@ -294,7 +341,12 @@ namespace policy {
         {
             return kPlanNone;
         }
-        outExtraHeap = (in.pokeBallsEnabled && !in.assistTrophiesEnabled) ? kExtraHeapAssist : kExtraHeapPokemon;
+        if (in.gameMode == kMeleeGameMode && in.distinctSets >= 1u && in.distinctSets <= 3u)
+        {
+            outExtraHeap = kExtraHeapFighter4Res2;
+            return kPlanMatchExtraAndReplay;
+        }
+        outExtraHeap = !in.assistTrophiesEnabled ? kExtraHeapAssist : kExtraHeapPokemon;
         return kPlanMatchExtraAndReplay;
     }
 

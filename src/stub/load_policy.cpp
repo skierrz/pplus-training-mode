@@ -61,11 +61,11 @@ namespace policy {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-    static void setExtraFallback(Placement& p)
+    static void setFallback(Placement& p, Heaps::HeapType h, bool empty)
     {
         p.hasFallback = true;
-        p.fallbackHeap = Heaps::AssistFigureResource;
-        p.fallbackOnlyIfEmpty = true;
+        p.fallbackHeap = h;
+        p.fallbackOnlyIfEmpty = empty;
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -106,50 +106,46 @@ namespace policy {
             out[1].onlyIfEmpty = true;
             int gm = static_cast<int>(mode[kModeMeleeGameMode] >> 2);
             bool vsMode = (gm == kMeleeGameMode || gm == kSpecialMeleeGameMode);
-            if (extBridgeArmed && !sdBrepArmed && strcmp(seq, "sqVsMelee") == 0)
+            u8 itemBits = mode[kItemFrequencyOffset] != 0 ? mode[kItemSwitchLowByte] : 0u;
+            bool assistOn = (itemBits & kAssistTrophyMask) != 0;
+            bool pokeOn = (itemBits & kPokeBallMask) != 0;
+            bool setOk = settingsHeaderValid(block);
+            bool isExtReplay = (extBridgeArmed && !sdBrepArmed && strcmp(seq, "sqVsMelee") == 0);
+            bool isSqReplay = (!isExtReplay && !netplay && strcmp(seq, "sqReplay") == 0);
+            if (isExtReplay || isSqReplay)
             {
-                if (!vsMode)
+                bool takeoverOff = setOk ? (block[block::kReplayTakeoverOffset] == 0) : (br->vaultTakeoverPref == 1u);
+                if (!vsMode || (isSqReplay && !sdBrepArmed && takeoverOff))
                 {
                     return kPlanNone;
                 }
                 out[0].onlyIfEmpty = true;
-                out[1].onlyIfEmpty = false;
-                setExtraFallback(out[1]);
-                out[2] = out[1];
+                u8 distinct = countReplayDistinctSets(mode);
+                if (gm == kMeleeGameMode && distinct >= 1u && distinct <= 3u)
+                {
+                    out[1].heap = Heaps::Fighter4Resource2;
+                    setFallback(out[1], !assistOn ? Heaps::AssistFigureResource : Heaps::PokemonResource, !assistOn);
+                }
+                else if (!assistOn)
+                {
+                    out[1].heap = Heaps::AssistFigureResource;
+                    setFallback(out[1], Heaps::PokemonResource, false);
+                }
+                else
+                {
+                    out[1].onlyIfEmpty = false;
+                }
+                // Place extra_replay in empty ItemExtraResource (204.8 KiB) with fallback
+                // to out[1].heap so item heaps and savestate banks stay untouched.
                 out[2].kind = iface::kKindExtraReplay;
+                out[2].heap = Heaps::ItemExtraResource;
+                out[2].onlyIfEmpty = true;
+                setFallback(out[2], out[1].heap, out[1].onlyIfEmpty);
                 return kPlanMatchExtraAndReplay;
             }
             if (netplay)
             {
                 return kPlanNone;
-            }
-            u8 itemBits = mode[kItemFrequencyOffset] != 0 ? mode[kItemSwitchLowByte] : 0u;
-            bool assistOn = (itemBits & kAssistTrophyMask) != 0;
-            bool pokeOn = (itemBits & kPokeBallMask) != 0;
-            bool setOk = settingsHeaderValid(block);
-            if (strcmp(seq, "sqReplay") == 0)
-            {
-                bool takeoverOff = setOk ? (block[block::kReplayTakeoverOffset] == 0) : (br->vaultTakeoverPref == 1u);
-                if (!vsMode || (!sdBrepArmed && takeoverOff))
-                {
-                    return kPlanNone;
-                }
-                out[0].onlyIfEmpty = true;
-                if (pokeOn && !assistOn)
-                {
-                    out[1].heap = Heaps::AssistFigureResource;
-                }
-                else
-                {
-                    out[1].onlyIfEmpty = false;
-                    if (!assistOn)
-                    {
-                        setExtraFallback(out[1]);
-                    }
-                }
-                out[2] = out[1];
-                out[2].kind = iface::kKindExtraReplay;
-                return kPlanMatchExtraAndReplay;
             }
             if (game::code_probe::hasReplaysHook() && *reinterpret_cast<const u32*>(kReplayFlagAddr) == 1u)
             {
@@ -157,11 +153,11 @@ namespace policy {
             }
             if (gm == kTrainingGameMode)
             {
-                setExtraFallback(out[1]);
+                setFallback(out[1], Heaps::AssistFigureResource, true);
                 out[2].kind = trainingSlot2Kind(block);
                 out[2].heap = Heaps::PokemonResource;
                 out[2].onlyIfEmpty = true;
-                setExtraFallback(out[2]);
+                setFallback(out[2], Heaps::AssistFigureResource, true);
                 return kPlanMatchExtraAndExtra2;
             }
             if (!vsMode || !isOfflineVsSequence(seq, "sqVsMelee" + 4))
@@ -177,7 +173,7 @@ namespace policy {
             {
                 if (!assistOn)
                 {
-                    setExtraFallback(out[1]);
+                    setFallback(out[1], Heaps::AssistFigureResource, true);
                 }
                 return kPlanMatchAndExtra;
             }

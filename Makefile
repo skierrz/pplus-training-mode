@@ -128,6 +128,7 @@ ifeq ($(PERF),1)
 $(error TELEMETRY=0 cannot be combined with PERF=1)
 endif
 BUILD   := build/release
+STUB_BUDGET ?= 20480
 endif
 TOOLS   ?= tools
 # Optional local copy of the upstream template for `make tools`.
@@ -143,8 +144,8 @@ PYTHON  ?= py -3
 # stress tests in its heap (Training with 1 and 3 CPUs, items, and 2- and
 # 4-player Versus through the results screen).
 # With Project+ 3.2.1's stock plugins loaded the heap has about 50 KiB free
-# before the stub; 20 KiB leaves room for other plugins.
-STUB_BUDGET ?= 20480
+# before the stub; 20 KiB (release) / 21 KiB (dev telemetry) leaves ~29+ KiB free.
+STUB_BUDGET ?= 21504
 MAIN_BUDGET ?= 292832
 # The menu module (its block, as above), loaded for Training's character
 # select (293,728 B free in OverlayMenu) and Vault Replays scReplay

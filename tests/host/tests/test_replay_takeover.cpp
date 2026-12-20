@@ -49,22 +49,48 @@ TEST(replay_takeover, load_policy_opt_in_netplay_block_and_mode_gate)
     in.assistTrophiesEnabled = false;
     in.pokeBallsEnabled = false;
     in.sdBrepArmed = false;
+    in.distinctSets = 2u;
 
-    // Standard VS & Special VS replays load match (OverlayMenu) + extra + extra_replay (PokemonResource).
+    // Standard VS replays with <= 3 distinct fighter sets (1v1, 3P, 4P with any ditto)
+    // route extra into Fighter4Resource2 (leaving PokemonResource, AssistFigureResource,
+    // Fighter3Resource, and Fighter4Resource untouched), regardless of item switches.
     CHECK_EQ(static_cast<int>(policy::kPlanMatchExtraAndReplay), static_cast<int>(policy::decideReplayLoad(in)));
-    CHECK_EQ(static_cast<int>(policy::kExtraHeapPokemon), static_cast<int>(policy::decideReplayExtraHeap(in)));
-    // Poke Balls ON + Assist Trophies OFF routes sqReplay extra + extra_replay to AssistFigureResource.
+    CHECK_EQ(static_cast<int>(policy::kExtraHeapFighter4Res2), static_cast<int>(policy::decideReplayExtraHeap(in)));
+    in.distinctSets = 3u;
     in.pokeBallsEnabled = true;
-    CHECK_EQ(static_cast<int>(policy::kPlanMatchExtraAndReplay), static_cast<int>(policy::decideReplayLoad(in)));
+    in.assistTrophiesEnabled = true;
+    CHECK_EQ(static_cast<int>(policy::kExtraHeapFighter4Res2), static_cast<int>(policy::decideReplayExtraHeap(in)));
+    // 4P with 4 distinct fighter sets falls back to AssistFigureResource when Assist Trophies are off,
+    // or PokemonResource when Assist Trophies are on.
+    in.distinctSets = 4u;
+    in.assistTrophiesEnabled = false;
     CHECK_EQ(static_cast<int>(policy::kExtraHeapAssist), static_cast<int>(policy::decideReplayExtraHeap(in)));
-    // Both ON falls back to PokemonResource (leaving >= 639 KiB alongside extra + extra_replay).
     in.assistTrophiesEnabled = true;
     CHECK_EQ(static_cast<int>(policy::kExtraHeapPokemon), static_cast<int>(policy::decideReplayExtraHeap(in)));
+    // Special VS (All-Star swaps) also falls back off Fighter4Resource2.
+    in.distinctSets = 2u;
     in.assistTrophiesEnabled = false;
     in.pokeBallsEnabled = false;
     in.gameMode = policy::kSpecialMeleeGameMode;
     CHECK_EQ(static_cast<int>(policy::kPlanMatchExtraAndReplay), static_cast<int>(policy::decideReplayLoad(in)));
-    CHECK_EQ(static_cast<int>(policy::kExtraHeapPokemon), static_cast<int>(policy::decideReplayExtraHeap(in)));
+    CHECK_EQ(static_cast<int>(policy::kExtraHeapAssist), static_cast<int>(policy::decideReplayExtraHeap(in)));
+
+    // Verify countReplayDistinctSets handles active/absent ports and shared fighter-set aliases.
+    u8 modeBuf[0x210];
+    memset(modeBuf, 0, sizeof(modeBuf));
+    for (int i = 0; i < 4; i++) modeBuf[0x98 + i * 0x5C + 1] = 3u; // all absent
+    CHECK_EQ(0u, policy::countReplayDistinctSets(modeBuf));
+    // 2P: Fox (7) + Marth (17) -> 2 sets.
+    modeBuf[0x98 + 0 * 0x5C + 0] = 7u;  modeBuf[0x98 + 0 * 0x5C + 1] = 0u;
+    modeBuf[0x98 + 1 * 0x5C + 0] = 17u; modeBuf[0x98 + 1 * 0x5C + 1] = 0u;
+    CHECK_EQ(2u, policy::countReplayDistinctSets(modeBuf));
+    // 4P with Zelda (0x0E) + Sheik (0x0F) shared set -> 3 distinct sets!
+    modeBuf[0x98 + 2 * 0x5C + 0] = 0x0Eu; modeBuf[0x98 + 2 * 0x5C + 1] = 0u;
+    modeBuf[0x98 + 3 * 0x5C + 0] = 0x0Fu; modeBuf[0x98 + 3 * 0x5C + 1] = 0u;
+    CHECK_EQ(3u, policy::countReplayDistinctSets(modeBuf));
+    // 4P with 4 distinct sets (Fox, Marth, Zelda, Falcon 0x09) -> 4 distinct sets.
+    modeBuf[0x98 + 3 * 0x5C + 0] = 0x09u;
+    CHECK_EQ(4u, policy::countReplayDistinctSets(modeBuf));
 
     // Opt-in OFF -> kPlanNone for stock replays, but armed SD .brep still loads playback engine.
     in.gameMode = policy::kMeleeGameMode;
