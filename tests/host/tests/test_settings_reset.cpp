@@ -315,12 +315,14 @@ namespace {
         s.fighterKits.luigiCyclone = main::kMechAlways;
         s.fighterKits.gnwBucketPower = main::kGnwPowerMax60;
         s.fighterKits.startHoldingItem = 1;
+        s.replayControls.tag[0] = 'T';
+        s.replayControls.tag[1] = 'M';
     }
 }
 
-TEST(settings_reset, area_bounds_cover_all_20_areas_with_no_gaps_or_overlaps)
+TEST(settings_reset, area_bounds_cover_all_21_areas_with_no_gaps_or_overlaps)
 {
-    CHECK_EQ(728u, static_cast<u32>(sizeof(Settings)));
+    CHECK_EQ(740u, static_cast<u32>(sizeof(Settings)));
 
     u16 off = 0xBEEFu;
     u16 sz = 0xCAFEu;
@@ -446,7 +448,7 @@ TEST(settings_reset, invalid_area_ids_and_empty_mask_do_nothing)
     CHECK(!main::resetSettingsArea(33));
     CHECK_EQ(0u, main::resetSettingsAreas(0));
     CHECK_EQ(0u, main::resetSettingsAreas(1u << 0));
-    CHECK_EQ(0u, main::resetSettingsAreas(0xFFE00000u));
+    CHECK_EQ(0u, main::resetSettingsAreas(0xFFC00000u));
 
     CHECK_BYTES("invalid area reset must not mutate", &before, &main::settings(), sizeof(Settings));
 }

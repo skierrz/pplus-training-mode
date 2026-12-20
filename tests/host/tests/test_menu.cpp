@@ -642,17 +642,19 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK_EQ(0, static_cast<int>(ctrls.options[10].def));
     CHECK(strcmp(ctrls.options[11].name, "Replay Takeover") == 0);
     CHECK_EQ(1, static_cast<int>(ctrls.options[11].def));
-    CHECK(strcmp(ctrls.options[12].name, "Hide Short Replays") == 0);
-    CHECK_EQ(1, static_cast<int>(ctrls.options[12].def));
-    CHECK(strcmp(ctrls.options[13].name, "Snapback Filter") == 0);
-    CHECK_EQ(0, static_cast<int>(ctrls.options[13].def));
-    CHECK(strcmp(ctrls.options[14].name, "Offline VS Displays") == 0);
+    CHECK(strcmp(ctrls.options[12].name, "Takeover Controls") == 0);
+    CHECK_EQ(0, static_cast<int>(ctrls.options[12].def));
+    CHECK(strcmp(ctrls.options[13].name, "Hide Short Replays") == 0);
+    CHECK_EQ(1, static_cast<int>(ctrls.options[13].def));
+    CHECK(strcmp(ctrls.options[14].name, "Snapback Filter") == 0);
     CHECK_EQ(0, static_cast<int>(ctrls.options[14].def));
-    CHECK(strcmp(ctrls.options[15].name, "Allow P+ Code Menu") == 0);
+    CHECK(strcmp(ctrls.options[15].name, "Offline VS Displays") == 0);
     CHECK_EQ(0, static_cast<int>(ctrls.options[15].def));
-    CHECK_EQ(17, static_cast<int>(ctrls.count));
-    CHECK(strcmp(ctrls.options[16].name, "Reset Data") == 0);
-    CHECK_EQ(ui::pages::P_RESET_DATA, ctrls.options[16].max);
+    CHECK(strcmp(ctrls.options[16].name, "Allow P+ Code Menu") == 0);
+    CHECK_EQ(0, static_cast<int>(ctrls.options[16].def));
+    CHECK_EQ(18, static_cast<int>(ctrls.count));
+    CHECK(strcmp(ctrls.options[17].name, "Reset Data") == 0);
+    CHECK_EQ(ui::pages::P_RESET_DATA, ctrls.options[17].max);
     const ui::Page& resetData = ui::pages::kResetData;
     CHECK_EQ(3, static_cast<int>(resetData.count));
     CHECK(strcmp(resetData.options[0].name, "Reset Settings") == 0);
@@ -3032,7 +3034,7 @@ TEST(lab_menu, commit5_ux_flow_slide_recording_preview_and_drill_rail)
     // Enter Controls > Reset Data -> depth 1, 7f slide; exit via B -> depth 0, 5f slide -> settles at rest.
     const u8 ctrlTopPath[] = {ui::pages::P_CONTROLS};
     REQUIRE(ui::menuJump(menu, st, ctrlTopPath, 1));
-    st.cursor[ui::pages::P_CONTROLS] = 16; // Reset Data
+    st.cursor[ui::pages::P_CONTROLS] = 17; // Reset Data
     ui::menuStep(menu, st, inA);
     CHECK_EQ(1, static_cast<int>(st.depth));
     CHECK_EQ(ui::pages::P_RESET_DATA, ui::currentPage(st));
@@ -4166,7 +4168,7 @@ TEST(lab_menu, master_detail_focus_preview_revert_commit_and_reopen)
     ui::menuReset(menu, st);
     const u8 ctrlSubPath[] = {ui::pages::P_CONTROLS};
     REQUIRE(ui::menuJump(menu, st, ctrlSubPath, 1));
-    st.cursor[ui::pages::P_CONTROLS] = 16; // Reset Data
+    st.cursor[ui::pages::P_CONTROLS] = 17; // Reset Data
     CHECK(ui::menuStep(menu, st, inA));
     CHECK_EQ(1, static_cast<int>(st.depth));
     CHECK_EQ(ui::pages::P_RESET_DATA, ui::currentPage(st));
@@ -5302,7 +5304,7 @@ TEST(lab_menu, signed_min_fast_step_and_confirm_and_highlights)
     CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_CONTROLS, ctrlPg.options[8]));
     CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_CONTROLS, ctrlPg.options[9]));
     CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_CONTROLS, ctrlPg.options[11]));
-    CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_CONTROLS, ctrlPg.options[12]));
+    CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_CONTROLS, ctrlPg.options[13]));
     main::settings().controls.drillSuccessSound = 1;
     main::settings().controls.drillMissSound = 1;
     main::settings().controls.replayTakeover = 1;
@@ -5310,7 +5312,7 @@ TEST(lab_menu, signed_min_fast_step_and_confirm_and_highlights)
     CHECK(ui::menu_detail::optionHighlighted(menu, ui::pages::P_CONTROLS, ctrlPg.options[8]));
     CHECK(ui::menu_detail::optionHighlighted(menu, ui::pages::P_CONTROLS, ctrlPg.options[9]));
     CHECK(ui::menu_detail::optionHighlighted(menu, ui::pages::P_CONTROLS, ctrlPg.options[11]));
-    CHECK(ui::menu_detail::optionHighlighted(menu, ui::pages::P_CONTROLS, ctrlPg.options[12]));
+    CHECK(ui::menu_detail::optionHighlighted(menu, ui::pages::P_CONTROLS, ctrlPg.options[13]));
     main::settings().recording.startOnFirstInput = 0;
     main::settings().recording.cpuCounter = 0;
     ui::menuScratch()[ui::kRecTakeoverScratchOffset] = 0;

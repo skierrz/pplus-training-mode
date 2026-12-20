@@ -36,10 +36,12 @@
 #include "main/services.h"
 #include "main/settings.h"
 #include "main/storage/recording_file.h"
+#include "shared/brep_core.h"
 #include "shared/game/heap.h"
 #include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
 #include "shared/game/menu_sound.h"
+#include "shared/game/name_tags.h"
 #include "shared/game/pad_bits.h"
 #include "shared/game/scene.h"
 #include "shared/log.h"
@@ -54,8 +56,9 @@ namespace game {
         kIpSwitchReplayMask = 0x90u,   // armed (0x80) | paused (0x10)
         kPadCfgPlayerPortsOff = 0xB5u,
         kPadCfgRevMapOff = 0x18Cu,
-        kAiInputContNoOff = 0x08u,     // 32-bit s32 m_contNo (0x10..0x13 in replays)
-        kAiInputHumanFlagOff = 0x28u,  // u8 m_humanPadFlag
+        kPadCfgLayoutsBytes = 0xB4u,   // GC 4 x 0x0C + Wii 4 x 0x21 controller layouts
+        kAiInputContNoOff = 0x08u,     // 32-bit s32 IpHuman::m_contNo (0x10..0x13 in replays)
+        kAiInputHumanFlagOff = 0x28u,  // bool IpHuman::m_rumbleEnabled (doldecomp/brawl ip_human.h)
         kAiMgrFlagsOff = 0x84u,
         kSceneRuleOff = 0x54u,
         kSceneInfoOff = 0x68u,
@@ -105,6 +108,8 @@ namespace game {
         bool padCfgSaved;
         u8 savedPlayerToPort[kReplayMaxPlayers];
         s32 savedPortToPlayer[kReplayMaxPorts];
+        bool layoutsSaved;
+        u8 savedLayouts[kPadCfgLayoutsBytes];
         u32 lastPassTick;
         u32 avgSimUs;
         u32 lastFfSteps;
@@ -510,8 +515,91 @@ namespace game {
         {
             memcpy(padCfg + kPadCfgPlayerPortsOff, s_net->savedPlayerToPort, sizeof(s_net->savedPlayerToPort));
             memcpy(padCfg + kPadCfgRevMapOff, s_net->savedPortToPlayer, sizeof(s_net->savedPortToPlayer));
+            if (s_net->layoutsSaved)
+            {
+                memcpy(padCfg, s_net->savedLayouts, kPadCfgLayoutsBytes);
+            }
         }
         s_net->padCfgSaved = false;
+        s_net->layoutsSaved = false;
+    }
+
+    static const u8* resolveTakeoverTagRecord()
+    {
+        const u8* records = tags::liveRecords();
+        int slot = tags::find(records, main::settings().replayControls.tag);
+        return slot >= 0 ? tags::record(records, slot) : NULL;
+    }
+
+    // Applies the selected Brawl save tag's 45-byte control layout to the
+    // taking-over controller (across both .brep and .bin replays), or restores
+    // the replay's original layout when Takeover Controls is set to "Replay".
+    static void applyTakeoverControls(u8* padCfg, int targetPlayer, int livePort, const u8* p2port,
+                                      const s32* port2p)
+    {
+        if (s_net == NULL || !isRam(padCfg))
+        {
+            return;
+        }
+        const u8* rec = resolveTakeoverTagRecord();
+        if (rec == NULL)
+        {
+            if (s_net->layoutsSaved)
+            {
+                memcpy(padCfg, s_net->savedLayouts, kPadCfgLayoutsBytes);
+            }
+            return;
+        }
+        if (!s_net->layoutsSaved)
+        {
+            memcpy(s_net->savedLayouts, padCfg, kPadCfgLayoutsBytes);
+            s_net->layoutsSaved = true;
+        }
+        u8 pv[brep::kPortValuesBytes];
+        memset(pv, 0, sizeof(pv));
+        pv[0] = 1u;
+        memcpy(pv + 0x0Cu, tags::layoutOf(rec), tags::kLayoutBytes);
+        u8 sanitized[brep::kPadLayoutBytes];
+        brep::sanitizePortLayout(pv, reinterpret_cast<const u8*>(addrs::dol::kDefaultPadLayout), sanitized);
+        typedef void (*SetPlayerPadFn)(void*, int, int, const u8*);
+        reinterpret_cast<SetPlayerPadFn>(addrs::dol::kIpPadConfigSetPlayer)(padCfg, targetPlayer, livePort, sanitized);
+        // setPlayer rewrites player/port maps; restore takeover's explicit mapping.
+        memcpy(padCfg + kPadCfgPlayerPortsOff, p2port, kReplayMaxPlayers);
+        memcpy(padCfg + kPadCfgRevMapOff, port2p, kReplayMaxPorts * sizeof(s32));
+        TM_LOG("replay: takeover controls applied on port %d (rumble=%u)\n", livePort,
+               tags::rumbleOf(rec) ? 1u : 0u);
+    }
+
+    static bool resolveTakeoverRumble()
+    {
+        const u8* rec = resolveTakeoverTagRecord();
+        return rec != NULL ? tags::rumbleOf(rec) : true;
+    }
+
+    static void applyTakeoverRumble(int targetPlayer)
+    {
+        ftEntryManager* entries = g_ftEntryManager;
+        if (!isRam(entries))
+        {
+            return;
+        }
+        u8 rumbleOn = resolveTakeoverRumble() ? 1u : 0u;
+        FighterRef refs[kMaxFighters];
+        int n = listFighters(refs, kMaxFighters);
+        for (int i = 0; i < n; i++)
+        {
+            ftEntry* ent = entries->getEntity(refs[i].entryId);
+            if (!isRam(ent) || !isRam(ent->m_input))
+            {
+                continue;
+            }
+            u8* aiInput = reinterpret_cast<u8*>(wordAt(ent->m_input, 0x0Cu));
+            if (!isRam(aiInput))
+            {
+                continue;
+            }
+            aiInput[kAiInputHumanFlagOff] = (refs[i].playerNo == targetPlayer) ? rumbleOn : 0u;
+        }
     }
 
     static void releaseSliceStorageIfMine()
@@ -947,11 +1035,13 @@ namespace game {
             }
             memcpy(padCfg + kPadCfgPlayerPortsOff, p2port, sizeof(p2port));
             memcpy(padCfg + kPadCfgRevMapOff, port2p, sizeof(port2p));
+            applyTakeoverControls(padCfg, targetPlayer, livePort, p2port, port2p);
         }
 
         ftEntryManager* entries = g_ftEntryManager;
         if (isRam(entries))
         {
+            u8 rumbleOn = resolveTakeoverRumble() ? 1u : 0u;
             FighterRef refs[kMaxFighters];
             int n = listFighters(refs, kMaxFighters);
             for (int i = 0; i < n; i++)
@@ -968,7 +1058,7 @@ namespace game {
                 }
                 bool isTarget = (refs[i].playerNo == targetPlayer);
                 *reinterpret_cast<s32*>(aiInput + kAiInputContNoOff) = isTarget ? static_cast<s32>(livePort) : -1;
-                aiInput[kAiInputHumanFlagOff] = isTarget ? 1u : 0u;
+                aiInput[kAiInputHumanFlagOff] = isTarget ? rumbleOn : 0u;
             }
         }
         syncAiFlagsForMode(targetPlayer, oppMode);
@@ -2929,6 +3019,67 @@ namespace game {
         s_net->core.modal.open = 0u;
     }
 
+    bool replayCanReturnToWatch()
+    {
+        if (s_net == NULL || s_net->core.phase != kReplayActive)
+        {
+            return false;
+        }
+        const ReplayTakeoverCore& core = s_net->core;
+        if (core.sourceKind == kReplaySrcExternalBridge)
+        {
+            return true;
+        }
+#ifdef __MWERKS__
+        if (s_net->lastWatchCursorIdx < 0 || s_net->lastWatchCursorIdx >= kReplayKeyframeCount)
+        {
+            return false;
+        }
+        const ReplayKeyframeEntry& kf = core.keyframes.entries[s_net->lastWatchCursorIdx];
+        if (kf.valid == 0u)
+        {
+            return false;
+        }
+        if (core.sourceKind == kReplaySrcSdBrep)
+        {
+            return s_net->brepKfFileOff[s_net->lastWatchCursorIdx] != 0u;
+        }
+        return s_net->watchCursor != NULL && s_net->watchCursor[s_net->lastWatchCursorIdx].valid != 0u;
+#else
+        for (int i = 0; i < kReplayKeyframeCount; i++)
+        {
+            if (core.keyframes.entries[i].valid != 0u)
+            {
+                return true;
+            }
+        }
+        return false;
+#endif
+    }
+
+    void replayApplyTakeoverControlsLive()
+    {
+#ifdef __MWERKS__
+        if (s_net == NULL || s_net->core.phase != kReplayActive)
+        {
+            return;
+        }
+        const ReplayTakeoverCore& core = s_net->core;
+        int targetPlayer = static_cast<int>(core.targetPlayer);
+        int livePort = static_cast<int>(core.livePort);
+        if (targetPlayer < 0 || targetPlayer >= kReplayMaxPlayers || livePort < 0 || livePort >= kReplayMaxPorts)
+        {
+            return;
+        }
+        u8 p2port[kReplayMaxPlayers];
+        s32 port2p[kReplayMaxPorts];
+        replayComputePadMap(targetPlayer, livePort, p2port, port2p);
+        u8* padCfg = *reinterpret_cast<u8* const*>(addrs::dol::kIpPadConfigPtr);
+        applyTakeoverControls(padCfg, targetPlayer, livePort, p2port, port2p);
+        applyTakeoverRumble(targetPlayer);
+#endif
+    }
+
     void replayMenuActionBookmark()
     {
         if (s_net == NULL) return;
@@ -3030,20 +3181,26 @@ namespace game {
                 if (core.phase == kReplayActive)
                 {
 #ifdef __MWERKS__
-                    allowOff = tryReturnToWatch();
-                    if (allowOff)
+                    if (replayCanReturnToWatch())
                     {
-                        s_net->menuActionCloseHandled = true;
-                        setModalFreeze(false);
-                        shouldClose = true;
-                    }
-                    else
-                    {
-                        playMenuSound(kSoundError);
+                        allowOff = tryReturnToWatch();
+                        if (allowOff)
+                        {
+                            s_net->menuActionCloseHandled = true;
+                            setModalFreeze(false);
+                            shouldClose = true;
+                        }
+                        else
+                        {
+                            playMenuSound(kSoundError);
+                        }
                     }
 #else
-                    returnToWatch(core.watchFrame);
-                    shouldClose = true;
+                    if (replayCanReturnToWatch())
+                    {
+                        returnToWatch(core.watchFrame);
+                        shouldClose = true;
+                    }
 #endif
                 }
                 else if (core.phase == kReplayPrerollBurst || core.phase == kReplayPrerollCountdown

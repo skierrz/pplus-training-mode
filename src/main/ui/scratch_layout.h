@@ -49,7 +49,8 @@ namespace ui {
         kCpuControlScratchOffset = 154,       // [154]     CPU: CPU AI UI order (Lab/Vanilla)
         kCpuShieldTimingScratchOffset = 155,  // [155]     CPU Counters: OoS Counter Timing UI order (Full Move/First Gap)
         kScenarioAuxScratchOffset = 156,      // [156..163] Scenario mix/routine/cue session knobs (8 B)
-        kScratchBytes = 164
+        kReplayControlsScratchOffset = 164,   // [164]     Takeover Controls Brawl tag ordinal (0=Replay, 1..N=Tag)
+        kScratchBytes = 165
     };
 
     TM_STATIC_ASSERT(kFighterSwapScratchOffsetBase >= kFrameEditCopyScratchOffset + 24,
@@ -90,5 +91,8 @@ namespace ui {
                      tm_scratch_scen_aux_after_leftmost);
     TM_STATIC_ASSERT(kScenarioAuxScratchOffset + 8 <= kScratchBytes,
                      tm_scratch_scen_aux_slots_fit);
+    TM_STATIC_ASSERT(kReplayControlsScratchOffset >= kScenarioAuxScratchOffset + 8
+                         && kReplayControlsScratchOffset + 1 <= kScratchBytes,
+                     tm_scratch_replay_controls_fits);
 }
 }

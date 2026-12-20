@@ -869,6 +869,13 @@ namespace main {
         u8 startHoldingItem;     // 0 Off, 1 On
     };
 
+    // Persisted Brawl save-file name tag whose control layout + rumble applies
+    // during Replay Takeover (all zeros = "Replay", use the replay's own controls).
+    struct ReplayControlsSettings {
+        u16 tag[5];  // 5 UTF-16BE chars (NUL-padded, tag[0] == 0 -> Replay)
+        u16 reserved;
+    };
+
     struct Settings {
         u32 magic;   // kSettingsMagic
         u16 version; // kSettingsVersion
@@ -891,6 +898,7 @@ namespace main {
         DrillOsdSettings drillOsds;
         InputViewerSettings inputViewerOpts;
         FighterKitsSettings fighterKits;
+        ReplayControlsSettings replayControls;
     };
     TM_STATIC_ASSERT(sizeof(CharacterRngSettings) == 4, tm_character_rng_settings_size);
     TM_STATIC_ASSERT(sizeof(StageOptionsSettings) == 16, tm_stage_options_settings_size);
@@ -901,6 +909,7 @@ namespace main {
     TM_STATIC_ASSERT(sizeof(DrillOsdSettings) == 224, tm_drill_osd_settings_size);
     TM_STATIC_ASSERT(sizeof(InputViewerSettings) == 8, tm_input_viewer_settings_size);
     TM_STATIC_ASSERT(sizeof(FighterKitsSettings) == 16, tm_fighter_kits_settings_size);
+    TM_STATIC_ASSERT(sizeof(ReplayControlsSettings) == 12, tm_replay_controls_settings_size);
 
     TM_STATIC_ASSERT(sizeof(GeneralSettings) == 16, tm_general_settings_size);
     TM_STATIC_ASSERT(sizeof(ControlSettings) == 16, tm_control_settings_size);
@@ -992,7 +1001,8 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts.mode) == 704, tm_settings_input_viewer_mode_at_704);
     TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts.labels) == 705, tm_settings_input_viewer_labels_at_705);
     TM_STATIC_ASSERT(offsetof(Settings, fighterKits) == 712, tm_settings_fighter_kits_at_712);
-    TM_STATIC_ASSERT(sizeof(Settings) == 728, tm_settings_size_unchanged);
+    TM_STATIC_ASSERT(offsetof(Settings, replayControls) == 728, tm_settings_replay_controls_at_728);
+    TM_STATIC_ASSERT(sizeof(Settings) == 740, tm_settings_size_unchanged);
 
     // Lab Menu Button's default: Start in the match opens the menu (0 keeps it
     // inside Training's pause, where Z opens it).

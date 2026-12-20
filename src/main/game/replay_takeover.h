@@ -76,6 +76,8 @@ namespace game {
     void replayMenuActionTakeover(int targetPlayer, int ownerPort, const MatchState& match);
     void replayMenuActionRetry();
     void replayMenuActionReturnWatch();
+    bool replayCanReturnToWatch();
+    void replayApplyTakeoverControlsLive();
     void replayMenuActionBookmark();
     void replayMenuActionExport();
     void replayMenuActionVanillaPause();

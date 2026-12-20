@@ -961,12 +961,23 @@ AREA_DEFS = [
             ("startHoldingItem", 15, "B", 1),
         ],
     },
+    {
+        "id": 21,
+        "name": "replay_controls",
+        "gen": 1,
+        "offset": 728,
+        "used": 10,
+        "size": 12,
+        "fields": [
+            ("tag", 0, "H", 5),
+        ],
+    },
 ]
 
 AREA_BY_ID = {a["id"]: a for a in AREA_DEFS}
 AREA_BY_NAME = {a["name"]: a for a in AREA_DEFS}
 
-ALL_AREAS_MASK = 0x1FFFFE
+ALL_AREAS_MASK = 0x3FFFFE
 SHARE_PRESET_MASKS = {
     "all": ALL_AREAS_MASK,
     "lab": (1 << 7) | (1 << 12) | (1 << 15) | (1 << 14) | (1 << 13) | (1 << 16) | (1 << 20),

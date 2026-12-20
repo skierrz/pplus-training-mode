@@ -22,6 +22,7 @@
 #include "main/ui/style.h"
 #include "main/ui/suggested_osds.h"
 #include "shared/game/menu_sound.h"
+#include "shared/game/name_tags.h"
 #include "shared/log.h"
 
 namespace tm {
@@ -238,6 +239,16 @@ namespace ui {
         return hasValue(o) && !(o.flags & kFlagUnavailable);
     }
 
+    static bool isReplayControlsOption(const Option& o)
+    {
+        return o.kind == kKindChoice && (o.flags & kFlagScratch) != 0 && o.offset == kReplayControlsScratchOffset;
+    }
+
+    static int choiceMax(const Option& o)
+    {
+        return isReplayControlsOption(o) ? game::tags::count(game::tags::liveRecords()) : static_cast<int>(o.max);
+    }
+
     int menu_detail::clampTo(const Option& o, int v)
     {
         int lo = 0;
@@ -250,7 +261,7 @@ namespace ui {
             }
             if (o.kind != kKindToggle)
             {
-                hi = o.max;
+                hi = o.kind == kKindChoice ? choiceMax(o) : static_cast<int>(o.max);
             }
         }
         return v < lo ? lo : (v > hi ? hi : v);
@@ -1234,6 +1245,10 @@ namespace ui {
                 return !saved;
             }
         }
+        if (isReplayControlsOption(o))
+        {
+            return false;
+        }
         const char* lbl = choiceLabel(o, idx);
         if (lbl == NULL || unavailableLabel(lbl))
         {
@@ -1408,7 +1423,8 @@ namespace ui {
                 }
             }
             bool foundR = false;
-            for (int c = ev + 1; c <= o.max; c++)
+            int maxC = choiceMax(o);
+            for (int c = ev + 1; c <= maxC; c++)
             {
                 if (!choiceSkipped(def, o, c))
                 {
@@ -1524,7 +1540,7 @@ namespace ui {
         {
             if (wrap)
             {
-                int count = o.max + 1;
+                int count = choiceMax(o) + 1;
                 next = ev;
                 if (count > 1)
                 {

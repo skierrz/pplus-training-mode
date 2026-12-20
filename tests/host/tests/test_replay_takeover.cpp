@@ -13,6 +13,7 @@
 #include "main/settings.h"
 #include "shared/block_layout.h"
 #include "shared/drill_session.h"
+#include "shared/game/name_tags.h"
 #include "shared/replay_bridge.h"
 #include "stub/load_policy_core.h"
 
@@ -1020,4 +1021,64 @@ TEST(replay_takeover, heavy_hits_never_evict_stocks_or_bookmarks_and_bookmark_co
     CHECK_EQ(static_cast<u8>(game::kReplayMaxMarkers), ring.bookmarkCount);
     CHECK(game::replayRecordMarker(ring, 6000u, game::kReplayMarkStock, 1u));
     CHECK_EQ(static_cast<u8>(game::kReplayMaxMarkers - 1u), ring.bookmarkCount);
+}
+
+TEST(replay_takeover, brawl_name_tags_picker_rumble_and_atomic_settings_persistence)
+{
+    static u8 recs[game::tags::kSlots * game::tags::kRecordSize];
+    memset(recs, 0, sizeof(recs));
+
+    // Populate slot 2 ("SKIER", rumble OFF) and slot 9 (fullwidth "ＡＢ" + "1", rumble ON).
+    u8* r0 = recs + 2 * game::tags::kRecordSize;
+    const char* s0 = "SKIER";
+    for (int k = 0; k < 5; k++)
+    {
+        r0[k * 2] = 0u;
+        r0[k * 2 + 1] = static_cast<u8>(s0[k]);
+    }
+    r0[game::tags::kRumbleOff] = 0u;
+    r0[game::tags::kLayoutOff] = 0x2Au;
+
+    u8* r1 = recs + 9 * game::tags::kRecordSize;
+    r1[0] = 0xFFu; r1[1] = 0x21u; // fullwidth 'A'
+    r1[2] = 0xFFu; r1[3] = 0x22u; // fullwidth 'B'
+    r1[4] = 0x00u; r1[5] = '1';
+    r1[game::tags::kRumbleOff] = 1u;
+    r1[game::tags::kLayoutOff] = 0x3Bu;
+
+    CHECK_EQ(2, game::tags::count(recs));
+    CHECK_EQ(0, game::tags::count(NULL));
+
+    char buf[16];
+    CHECK(strcmp(game::tags::formatChoiceLabel(recs, 0, buf, sizeof(buf)), "Replay") == 0);
+    CHECK(strcmp(game::tags::formatChoiceLabel(recs, 1, buf, sizeof(buf)), "SKIER") == 0);
+    CHECK(strcmp(game::tags::formatChoiceLabel(recs, 2, buf, sizeof(buf)), "AB1") == 0);
+    CHECK(strcmp(game::tags::formatChoiceLabel(recs, 3, buf, sizeof(buf)), "Replay") == 0);
+
+    const u8* rec1 = game::tags::recordAtIndex(recs, 1);
+    const u8* rec2 = game::tags::recordAtIndex(recs, 2);
+    CHECK(rec1 != NULL && rec2 != NULL);
+    CHECK(!game::tags::rumbleOf(rec1));
+    CHECK(game::tags::rumbleOf(rec2));
+    CHECK_EQ(0x2Au, game::tags::layoutOf(rec1)[0]);
+    CHECK_EQ(0x3Bu, game::tags::layoutOf(rec2)[0]);
+
+    u16 tagName[game::tags::kNameChars];
+    game::tags::nameOf(rec1, tagName);
+    CHECK_EQ(1, game::tags::findIndex(recs, tagName));
+    CHECK_EQ(2, game::tags::find(recs, tagName));
+
+    u16 missing[game::tags::kNameChars] = {'N', 'O', 'P', 'E', 0u};
+    CHECK_EQ(0, game::tags::findIndex(recs, missing));
+    CHECK_EQ(-1, game::tags::find(recs, missing));
+
+    // Verify 4P Replay Pause Menu toggle-off does not fail when no watch keyframe exists.
+    u8* block = host::fakes::block();
+    main::bindSettings(block);
+    main::resetSettings();
+    game::replayAttach(true);
+    CHECK(!game::replayCanReturnToWatch());
+    game::replayMenuSyncSettings(game::kReplayOppReplaySlice, 30u, game::kReplayTryManual, 1u, false);
+    CHECK_EQ(0u, main::settings().controls.replayTakeover);
+    game::replayDetach();
 }

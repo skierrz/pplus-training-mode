@@ -22,6 +22,7 @@
 #include "main/ui/pages/pages.h"
 #include "main/ui/style.h"
 #include "main/ui/suggested_osds.h"
+#include "shared/game/name_tags.h"
 
 namespace tm {
 namespace ui {
@@ -112,6 +113,10 @@ namespace ui {
         case kKindChoice:
         {
             int idx = clampTo(o, scopedChoiceValue(def, o, v));
+            if ((o.flags & kFlagScratch) != 0 && o.offset == kReplayControlsScratchOffset)
+            {
+                return game::tags::formatChoiceLabel(game::tags::liveRecords(), idx, buf, static_cast<int>(size));
+            }
             if (def.pages == labMenu().pages)
             {
                 if ((o.flags & kFlagScratch) != 0

@@ -240,14 +240,14 @@ TEST(stage6b_vs, hud_overlays_page_appends_offline_vs_row_and_description)
     CHECK(strcmp(gen.options[14].name, "Return to Mode Select") == 0);
 
     const ui::Page& ctrls = ui::pages::kControls;
-    REQUIRE(ctrls.count == 17);
-    CHECK(strcmp(ctrls.options[14].name, "Offline VS Displays") == 0);
-    CHECK_EQ(static_cast<int>(ui::kKindToggle), static_cast<int>(ctrls.options[14].kind));
-    CHECK_EQ(0, static_cast<int>(ctrls.options[14].def));
-    CHECK_EQ(static_cast<u16>(offsetof(Settings, general.offlineVersus)), ctrls.options[14].offset);
-    CHECK((ctrls.options[14].flags & ui::kFlagTabsOnly) == 0);
+    REQUIRE(ctrls.count == 18);
+    CHECK(strcmp(ctrls.options[15].name, "Offline VS Displays") == 0);
+    CHECK_EQ(static_cast<int>(ui::kKindToggle), static_cast<int>(ctrls.options[15].kind));
+    CHECK_EQ(0, static_cast<int>(ctrls.options[15].def));
+    CHECK_EQ(static_cast<u16>(offsetof(Settings, general.offlineVersus)), ctrls.options[15].offset);
+    CHECK((ctrls.options[15].flags & ui::kFlagTabsOnly) == 0);
 
-    const char* desc = extra::optionDesc(ui::pages::P_CONTROLS, 14);
+    const char* desc = extra::optionDesc(ui::pages::P_CONTROLS, 15);
     REQUIRE(desc != NULL);
     CHECK(desc[0] != '\0');
 }
@@ -279,7 +279,7 @@ TEST(offline_vs, storage_migrates_legacy_general_area_and_roundtrips_offline_vs)
     resealFile(newest);
 
     bootStorage();
-    CHECK_LOG("20 areas, 1 with new fields, 0 at defaults, 0 unknown");
+    CHECK_LOG("21 areas, 1 with new fields, 0 at defaults, 0 unknown");
     CHECK_LOG("storage: notice: Lab settings from an older version: new ones at defaults");
     CHECK_EQ(0u, main::settings().general.offlineVersus);
     CHECK(!policy::offlineVersusOptIn(host::fakes::block()));

@@ -744,7 +744,7 @@ TEST(stage5d, nana_throw_menu_row_and_storage_compat)
 {
     CHECK_EQ(454u, offsetof(main::Settings, fighterMechanics.nanaThrow));
     CHECK_EQ(32u, sizeof(main::FighterMechanicsSettings));
-    CHECK_EQ(728u, sizeof(main::Settings));
+    CHECK_EQ(740u, sizeof(main::Settings));
 
     // Nana Throw is at index 36 (after Ganon Float at 35); Olimar submenu follows at 47.
     const ui::Page* page = ui::labMenu().pages[ui::pages::P_STAGE_CAST];

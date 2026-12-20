@@ -23,6 +23,7 @@
 #include "main/ui/style.h"
 #include "main/ui/suggested_osds.h"
 #include "shared/game/menu_sound.h"
+#include "shared/game/name_tags.h"
 #include "shared/interface.h"
 #include "shared/log.h"
 
@@ -35,7 +36,7 @@ namespace extra {
             kReplayPageMain = ui::pages::P_COUNT,
             kReplayPageVisuals = ui::pages::P_COUNT + 1,
             kReplayPageCount = ui::pages::P_COUNT + 2,
-            kReplayMainRowCount = 11,
+            kReplayMainRowCount = 12,
             kReplayVisRowCount = 12,
             kStickDeadZone = 45
         };
@@ -44,14 +45,15 @@ namespace extra {
             kRmReturnWatch = 0,
             kRmTakeOver = 1,
             kRmToggleTakeover = 2,
-            kRmOpponent = 3,
-            kRmLeadIn = 4,
-            kRmAutoRetry = 5,
-            kRmSpeed = 6,
-            kRmBookmark = 7,
-            kRmExportMoment = 8,
-            kRmBrawlPause = 9,
-            kRmReturnVault = 10
+            kRmTakeoverControls = 3,
+            kRmOpponent = 4,
+            kRmLeadIn = 5,
+            kRmAutoRetry = 6,
+            kRmSpeed = 7,
+            kRmBookmark = 8,
+            kRmExportMoment = 9,
+            kRmBrawlPause = 10,
+            kRmReturnVault = 11
         };
 
         // Visuals tab rows mirrored directly from P_DISPLAY (zero duplicate callbacks/labels).
@@ -94,12 +96,16 @@ namespace extra {
         TM_LABELS_BEGIN(kSpeedLabels)
             TM_L("1x") TM_L("2x") TM_L("4x") TM_L("8x")
         TM_LABELS_END
+        TM_LABELS_BEGIN(kTakeoverCtrlFallback)
+            TM_L("Replay")
+        TM_LABELS_END
 
         // Plain Smash English descriptions for Replay tab rows and Left Rail items (packed NUL-separated).
         static const char kReplayDescs[] =
             "Leave live Takeover and resume watching the replay.\0"
             "Pick a player with Left/Right, then press A to take live control.\0"
             "Enable or disable Takeover controls and HUD (saved to SD).\0"
+            "Use a saved Brawl tag's controls and rumble during Replay Takeover.\0"
             "Original Inputs replays the opponent's moves, then hands off to Training CPU.\0"
             "Rewind and play a brief visual lead-in before handing you control.\0"
             "Choose whether a live try resets manually or auto-retries.\0"
@@ -200,6 +206,19 @@ namespace extra {
             return isTakeoverEnabled() && hasOccupiedFighters();
         }
 
+        static bool isReplaySavestateSupported()
+        {
+            if (s_rm == NULL) return false;
+            const game::ReplayTakeoverCore& core = game::replayCoreState();
+            return core.sourceKind == game::kReplaySrcExternalBridge
+                   || game::replaySavestateAllowed(core, static_cast<int>(s_rm->occupiedCount));
+        }
+
+        static bool canSavestateOption()
+        {
+            return isTakeoverEnabled() && isReplaySavestateSupported();
+        }
+
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
@@ -271,6 +290,8 @@ namespace extra {
             else if (core.fastForwardMult >= 2u) spdIdx = 1u;
             sc[ui::kReplaySpeedScratchOffset] = spdIdx;
             sc[ui::kReplayToggleScratchOffset] = main::settings().controls.replayTakeover != 0 ? 1u : 0u;
+            sc[ui::kReplayControlsScratchOffset] = static_cast<u8>(
+                game::tags::findIndex(game::tags::liveRecords(), main::settings().replayControls.tag));
             if (core.markers.bookmarkCount > 0u)
             {
                 snprintf(s_rm->bookmarkLabel, sizeof(s_rm->bookmarkLabel), "%u saved",
@@ -316,6 +337,22 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline reset
 #endif
+
+        static void onTakeoverControlsChanged()
+        {
+            u8 idx = ui::menuScratch()[ui::kReplayControlsScratchOffset];
+            u16* dst = main::settings().replayControls.tag;
+            const u8* rec = game::tags::recordAtIndex(game::tags::liveRecords(), static_cast<int>(idx));
+            if (rec != NULL)
+            {
+                game::tags::nameOf(rec, dst);
+            }
+            else
+            {
+                memset(dst, 0, sizeof(main::settings().replayControls.tag));
+            }
+            game::replayApplyTakeoverControlsLive();
+        }
 
         static void onTargetMoved()
         {
@@ -445,17 +482,19 @@ namespace extra {
 
             static const ui::Option kMainRowTemplates[kReplayMainRowCount] = {
                 TM_ROW(ui::kKindFunc, ui::kFlagHideWhenDisabled, 0, 0, 0, 0,
-                       "Return to Watch", NULL, onReturnToWatch, isTakeoverActive),
+                       "Return to Watch", NULL, onReturnToWatch, game::replayCanReturnToWatch),
                 TM_ROW(ui::kKindChoice, ui::kFlagScratch, ui::kReplayTargetScratchOffset, 0, 0, 0,
                        "Take Over", NULL, onTargetMoved, canTakeOverRow),
                 TM_ROW(ui::kKindToggle, ui::kFlagScratch, ui::kReplayToggleScratchOffset, 0, 1, 1,
                        "Replay Takeover", NULL, onSettingsChanged, NULL),
+                TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kReplayControlsScratchOffset, 1, 0, "Takeover Controls",
+                                kTakeoverCtrlFallback, onTakeoverControlsChanged, isTakeoverEnabled),
                 TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kReplayOppScratchOffset, 4, 0, "Opponent",
                                 kOppLabels, onSettingsChanged, isTakeoverEnabled),
                 TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kReplayLeadInScratchOffset, 4, 2, "Lead-In",
-                                kLeadInLabels, onSettingsChanged, isTakeoverEnabled),
+                                kLeadInLabels, onSettingsChanged, canSavestateOption),
                 TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kReplayAutoRetryScratchOffset, 4, 0, "Auto-Retry",
-                                kAutoRetryLabels, onSettingsChanged, isTakeoverEnabled),
+                                kAutoRetryLabels, onSettingsChanged, canSavestateOption),
                 TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kReplaySpeedScratchOffset, 4, 0, "Playback Speed",
                                 kSpeedLabels, onSettingsChanged, isWatchPhase),
                 TM_FUNC("Bookmark Frame", onBookmark),
