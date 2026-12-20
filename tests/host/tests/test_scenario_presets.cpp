@@ -6021,3 +6021,146 @@ TEST(scenario_presets, sdi_hardening_ballistic_solver_liveness_overflow_and_hone
         CHECK_EQ(35u, static_cast<u32>(s2.general.playerPercent));
     }
 }
+
+TEST(scenario_presets, techchase_consecutive_chains_with_residual_hitstun_and_jab_reset_guard)
+{
+    StageGeometry bf = makeBattlefieldGeometry();
+    main::Settings s;
+    memset(&s, 0, sizeof(s));
+    ScenarioState st;
+    ScenarioStepAction act;
+
+    // 1. Drop setup: 3 consecutive chained techchases WITHOUT resetting (Passive -> Capture ->
+    //    CaptureThrown -> DamageFly -> PassiveFb with residual Brawl LA-Int[0x38] hitstun > 0 ->
+    //    DamageFly -> Down with residual hitstun > 0 -> Capture) must tick techStreak & techBest
+    //    1 -> 2 -> 3 live and flag PB improvement on each cover.
+    scenarioStateInit(st);
+    ScenarioConfig tc = makeCfg(kScenarioTechchase);
+    tc.autoReset = 1;
+    ScenarioStepInput in = makeIdleInput(bf);
+    in.cpuTechDist = 4;
+    stepScenario(st, tc, in, s, act); // initial warp (resetCount == 1)
+    CHECK_EQ(1u, st.resetCount);
+
+    // Tech #1: drop lands in Passive (0x60), grabbed on frame 15.
+    in.cpuAir = false;
+    in.cpuStatus = game::kStatusPassive;
+    in.cpuHitstun = 0;
+    for (int f = 0; f < 15; f++) stepScenario(st, tc, in, s, act);
+    CHECK_EQ(static_cast<int>(kTcTechWindow), static_cast<int>(st.tcPhase));
+
+    u16 prevBest = st.techBest;
+    in.cpuStatus = game::kStatusCapturePulled;
+    stepScenario(st, tc, in, s, act);
+    CHECK_EQ(static_cast<int>(kTcCovered), static_cast<int>(st.tcPhase));
+    CHECK_EQ(1u, static_cast<unsigned>(st.techStreak));
+    CHECK_EQ(1u, static_cast<unsigned>(st.techBest));
+    CHECK(scenarioSyncStreakAfterStep(st, kScenarioTechchase, st.completionCount, st.resetCount, prevBest,
+                                      st.scenarioBest));
+
+    // Chain into Tech #2 WITHOUT resetting: CaptureWait -> CaptureThrown -> DamageFly -> PassiveFb
+    // with Brawl's un-cleared LA-Int[0x38] residual hitstun (25) still set!
+    in.cpuStatus = game::kStatusCaptureWait;
+    for (int f = 0; f < 8; f++) stepScenario(st, tc, in, s, act);
+    in.cpuStatus = game::kStatusCaptureThrown;
+    for (int f = 0; f < 4; f++) stepScenario(st, tc, in, s, act);
+    in.cpuStatus = game::kStatusDamageFly;
+    in.cpuAir = true;
+    in.cpuHitstun = 32;
+    for (int f = 0; f < 7; f++) stepScenario(st, tc, in, s, act);
+
+    in.cpuAir = false;
+    in.cpuStatus = game::kStatusPassiveFb;
+    in.cpuHitstun = 25; // residual LA-Int[0x38] left by Brawl!
+    for (int f = 0; f < 18; f++) stepScenario(st, tc, in, s, act);
+    CHECK_EQ(static_cast<int>(kTcTechWindow), static_cast<int>(st.tcPhase));
+    CHECK_EQ(1u, st.resetCount); // still zero resets!
+
+    prevBest = st.techBest;
+    in.cpuStatus = game::kStatusDamageFly;
+    in.cpuAir = true;
+    in.cpuHitlag = 5;
+    in.cpuHitstun = 28;
+    stepScenario(st, tc, in, s, act);
+    CHECK_EQ(static_cast<int>(kTcCovered), static_cast<int>(st.tcPhase));
+    CHECK_EQ(2u, static_cast<unsigned>(st.techStreak));
+    CHECK_EQ(2u, static_cast<unsigned>(st.techBest));
+    CHECK_EQ(14, static_cast<int>(st.techReactionFrames)); // 18 - 4
+    CHECK(scenarioSyncStreakAfterStep(st, kScenarioTechchase, st.completionCount, st.resetCount, prevBest,
+                                      st.scenarioBest));
+
+    // Chain into Tech #3 WITHOUT resetting: DamageFly -> missed tech Down (0x4A -> 0x4D) with
+    // residual hitstun (18) -> CapturePulled -> streak/best ticks to 3!
+    in.cpuHitlag = 0;
+    for (int f = 0; f < 6; f++) stepScenario(st, tc, in, s, act);
+    in.cpuAir = false;
+    in.cpuStatus = game::kStatusDown;
+    in.cpuHitstun = 18; // residual LA-Int[0x38]!
+    for (int f = 0; f < 6; f++) stepScenario(st, tc, in, s, act);
+    in.cpuStatus = game::kStatusDownWait;
+    for (int f = 0; f < 8; f++) stepScenario(st, tc, in, s, act);
+    CHECK_EQ(static_cast<int>(kTcTechWindow), static_cast<int>(st.tcPhase));
+
+    prevBest = st.techBest;
+    in.cpuStatus = game::kStatusCapturePulled;
+    in.cpuHitstun = 0;
+    stepScenario(st, tc, in, s, act);
+    CHECK_EQ(static_cast<int>(kTcCovered), static_cast<int>(st.tcPhase));
+    CHECK_EQ(3u, static_cast<unsigned>(st.techStreak));
+    CHECK_EQ(3u, static_cast<unsigned>(st.techBest));
+    CHECK_EQ(1u, st.resetCount); // all 3 consecutive covers counted with zero resets!
+    CHECK(scenarioSyncStreakAfterStep(st, kScenarioTechchase, st.completionCount, st.resetCount, prevBest,
+                                      st.scenarioBest));
+
+    // 2. Jab-reset guard: DownWait -> DownDamage (0x54, counts cover #1) -> forced DownStand (0x51)
+    //    must NOT re-enter kTcTechWindow and double-count on follow-up punish!
+    scenarioStateInit(st);
+    in = makeIdleInput(bf);
+    stepScenario(st, tc, in, s, act);
+    in.cpuStatus = game::kStatusDownWait;
+    for (int f = 0; f < 10; f++) stepScenario(st, tc, in, s, act);
+    in.cpuStatus = game::kStatusDownDamage; // jab reset
+    in.cpuHitstun = 12;
+    stepScenario(st, tc, in, s, act);
+    CHECK_EQ(1u, static_cast<unsigned>(st.techStreak));
+    CHECK_EQ(static_cast<int>(kTcCovered), static_cast<int>(st.tcPhase));
+
+    in.cpuStatus = game::kStatusDownStand; // forced standup after jab reset
+    in.cpuHitstun = 8; // residual hitstun
+    for (int f = 0; f < 10; f++) stepScenario(st, tc, in, s, act);
+    CHECK_EQ(static_cast<int>(kTcCovered), static_cast<int>(st.tcPhase));
+    in.cpuStatus = game::kStatusDamageFly; // follow-up F-Smash out of jab-reset standup
+    in.cpuAir = true;
+    in.cpuHitstun = 30;
+    stepScenario(st, tc, in, s, act);
+    CHECK_EQ(1u, static_cast<unsigned>(st.techStreak)); // still 1 (not double-counted!)
+
+    // After the F-Smash knockdown lands into Passive (0x60), Tech #2 DOES count cleanly.
+    in.cpuAir = false;
+    in.cpuStatus = game::kStatusPassive;
+    in.cpuHitstun = 20;
+    for (int f = 0; f < 12; f++) stepScenario(st, tc, in, s, act);
+    CHECK_EQ(static_cast<int>(kTcTechWindow), static_cast<int>(st.tcPhase));
+    in.cpuStatus = game::kStatusCapturePulled;
+    stepScenario(st, tc, in, s, act);
+    CHECK_EQ(2u, static_cast<unsigned>(st.techStreak));
+
+    // 3. Escape with residual LA-Int[0x38] hitstun still grades grounded settlement and resets streak.
+    in.cpuStatus = game::kStatusDamageFly;
+    in.cpuAir = true;
+    in.cpuHitstun = 25;
+    for (int f = 0; f < 5; f++) stepScenario(st, tc, in, s, act);
+    in.cpuAir = false;
+    in.cpuStatus = game::kStatusPassiveFb;
+    in.cpuHitstun = 15;
+    for (int f = 0; f < 12; f++) stepScenario(st, tc, in, s, act);
+    in.cpuStatus = game::kStatusWait; // actionable with residual hitstun still in LA-Int[0x38]
+    in.cpuActionable = true;
+    in.cpuHitstun = 15;
+    stepScenario(st, tc, in, s, act);
+    CHECK(act.techFlashCpu);
+    for (int f = 0; f < 45 && !act.warpCpu; f++) stepScenario(st, tc, in, s, act);
+    CHECK(act.warpCpu);
+    CHECK_EQ(0u, static_cast<unsigned>(st.techStreak));
+    CHECK_EQ(2u, static_cast<unsigned>(st.techBest));
+}

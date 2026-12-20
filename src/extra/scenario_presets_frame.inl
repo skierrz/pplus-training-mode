@@ -1488,7 +1488,7 @@ namespace extra {
 
         in.cpuStatus = cpuFs.status;
         in.cpuHitlag = readFighterHitlag(cm);
-        in.cpuHitstun = cpuFs.hitstun;
+        in.cpuHitstun = game::effectiveHitstun(cpuFs.status, cpuFs.hitstun);
         in.cpuShieldStun = cpuFs.shieldStun;
         in.cpuFtKind = cpuFtKind;
         in.cpuTechDist = game::techDistinguishable(in.cpuFtKind);
