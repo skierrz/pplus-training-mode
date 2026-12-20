@@ -11,7 +11,10 @@ namespace cpu {
         // (for ECB/slope prediction margin), avoiding pre-tech air drift.
         // P+ Fighter.pac Term_Passive_Fb (0x80FAB024) and Passive_Fb entry
         // (0x80FB563C) sample stickX on the landing frame itself.
-        kTechRollLead = 1
+        kTechRollLead = 1,
+        // Frames before a landing in which a tech press still counts
+        // (docs/internals.md, "CPU tech timing": the 20-frame tech window).
+        kTechPressWindow = 20
     };
 
     // P+ Naner Tripping is now Techable v4 (Source/Injects/MoveDef/Items.asm:10-39):
@@ -70,6 +73,17 @@ namespace cpu {
     inline int techLeadForLockout(int techLockout, int standardLead, int earliestLead)
     {
         return techLockout == kLockoutEarliest ? earliestLead : standardLead;
+    }
+
+    // Hitstun that ends in air tumble this close to the landing leaves the
+    // landing to the Tech and Get Up options: a tech press still counts, so
+    // the air counter (Jump Neutral by default) must not take the tech away,
+    // and a ground counter's guard press on the last air frame would restart
+    // the tech lockout. framesToLand: frames until the predicted landing, or
+    // -1 when none is predicted within the window.
+    inline bool tumbleLandingKeepsTech(bool airTumble, bool comboTrainer, int framesToLand)
+    {
+        return airTumble && !comboTrainer && framesToLand >= 0 && framesToLand < kTechPressWindow;
     }
 
     // Upward ECB top margin when raycasting toward a ceiling during Damage_Fly.

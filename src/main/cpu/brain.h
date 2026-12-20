@@ -477,6 +477,9 @@ namespace cpu {
         // teching
         int tech;
         bool techChosen, techPressed;
+        // Hitstun ended in tumble just before the landing (kHit -> kTechFall):
+        // the counter still runs if the fall is not a tumble after all.
+        bool counterIfNoTumble;
         u32 preTechRoll;
         float groundY, gravity;
         bool groundKnown;
