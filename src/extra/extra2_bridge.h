@@ -81,6 +81,7 @@ namespace extra {
         u32 (*fighterSwapGrid)(u32 op, const main::MenuPad* pad);
         void (*drawPageOverlay)(u8 pageId, bool railMode);
         u32 (*fighterKitsInputOp)(u32 op, int entryId);
+        void (*olimarWarpOp)(Fighter* olimar, u32 flags);
     };
 
     // Exported from extra (called by extra2::attach / extra2::detach):
@@ -94,6 +95,7 @@ namespace extra {
     int extra2ScenarioPlateRows(const game::MatchState& match);
     void extra2SwapOp(u32 op, const void* argA = NULL, const void* argB = NULL);
     void extra2StageOptionsDiState(void* outState);
+    void extra2OlimarWarp(Fighter* olimar, u32 flags);
 #endif
 }
 }

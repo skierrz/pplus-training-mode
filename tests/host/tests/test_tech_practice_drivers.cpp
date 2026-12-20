@@ -54,6 +54,7 @@ TEST(tech_practice, config_defaults_and_sanitization)
     CHECK_EQ(static_cast<u8>(kTargetOff), cfg.floatDjcTarget);
     CHECK_EQ(static_cast<u8>(0), cfg.wdTargetZone);
     CHECK_EQ(static_cast<u8>(kPsMoveStill), cfg.psMovement);
+    CHECK_EQ(static_cast<u8>(kLedgeStartDrop), cfg.ledgeStartMode);
 
     // Out-of-range values sanitize cleanly back to defaults.
     cfg.psAttackMode = 99;
@@ -66,6 +67,7 @@ TEST(tech_practice, config_defaults_and_sanitization)
     cfg.floatDjcTarget = 99;
     cfg.wdTargetZone = 42;
     cfg.psMovement = 7;
+    cfg.ledgeStartMode = 99;
     sanitizePracticeConfig(cfg);
 
     CHECK_EQ(static_cast<u8>(kPsAtkProjectile), cfg.psAttackMode);
@@ -78,6 +80,7 @@ TEST(tech_practice, config_defaults_and_sanitization)
     CHECK_EQ(static_cast<u8>(kTargetOff), cfg.floatDjcTarget);
     CHECK_EQ(static_cast<u8>(1), cfg.wdTargetZone);
     CHECK_EQ(static_cast<u8>(kPsMovePace), cfg.psMovement);
+    CHECK_EQ(static_cast<u8>(kLedgeStartDrop), cfg.ledgeStartMode);
 }
 
 TEST(tech_practice, powershield_projectile_profiles_and_fallback)
@@ -354,23 +357,28 @@ TEST(tech_practice, ledgedash_cliff_box_snap_camera_and_driver)
     stepLedgeDriver(in, cfg, st, act);
     CHECK(!act.doSnap);
 
-    // Rep finishes (seq increments): Auto-Reset counts down 28f then snaps to Opposite side (0).
+    // Rep finishes (ledgedash outcome=1): Auto-Reset waits calmer 60f breathing room
+    // before snapping to Opposite side (0), never yanking early at 28f.
     in.hmnStatus = 0x00;
     in.ledgeSeq = 1;
+    in.lastLedgeOutcome = 1; // kLedgeOutcomeLedgedash
     bool autoSnapped = false;
     u8 autoSide = 99;
-    for (int f = 0; f < 35; f++)
+    int snapFrame = -1;
+    for (int f = 0; f < 70; f++)
     {
         stepLedgeDriver(in, cfg, st, act);
         if (act.doSnap)
         {
             autoSnapped = true;
             autoSide = act.snapSide;
+            snapFrame = f;
             break;
         }
     }
     CHECK(autoSnapped);
     CHECK_EQ(static_cast<u8>(0), autoSide);
+    CHECK_EQ(kLedgeGraceLedgedash - 1, snapFrame);
 
     // While Dead (0xBD), snap is deferred until Rebirth (0xBE).
     in.hmnStatus = 0xBD;
@@ -385,7 +393,7 @@ TEST(tech_practice, ledgedash_cliff_box_snap_camera_and_driver)
     // Watchdog retries with bounded backoff (max 4 retries) if fighter never catches ledge (no infinite loop).
     in.hmnStatus = 0x00;
     int retries = 0;
-    for (int f = 0; f < 140; f++)
+    for (int f = 0; f < 320; f++)
     {
         stepLedgeDriver(in, cfg, st, act);
         if (act.doSnap)
@@ -913,4 +921,182 @@ TEST(tech_practice, wavedash_3d_zone_hit_ring_and_miss_chevron_fx)
     CHECK(fabsf(z.fxMissDir + 1.0f) < 0.001f);
     CHECK_EQ(static_cast<u8>(kWdZoneOvershoot), scoreWavedashZone(z, z.minX - 2.0f, true));
     CHECK(fabsf(z.fxMissDir - 1.0f) < 0.001f);
+}
+
+TEST(tech_practice, ledgedash_above_ledge_drop_spawn_and_regrab_pacing)
+{
+    // 1. Verified P+ 3.2.1b fighters across fast-faller, mid-weight, heavy, wide, and floaty archetypes:
+    //    every fighter spawns cleanly above ledge (+5u..+18u), strictly outside floor ECB,
+    //    strictly inside P+ Ledge.asm cliff-hang reach, and descends for 14-22f before grab.
+    struct DropCase {
+        CliffHangBox box;
+        float gravity;
+        float maxFall;
+        float ecbHalf;
+    };
+    const DropCase cases[8] = {
+        {{-4.18f,  8.88f, 11.49f,  9.40f}, 0.230f, 2.80f, 3.5f}, // Fox
+        {{-4.20f,  8.92f, 11.55f,  9.45f}, 0.170f, 3.10f, 3.6f}, // Falco
+        {{-3.96f,  9.90f, 11.88f,  9.90f}, 0.095f, 1.70f, 3.4f}, // Mario
+        {{-3.90f, 11.21f,  9.75f, 10.73f}, 0.085f, 2.20f, 3.4f}, // Marth
+        {{-3.76f,  5.64f, 12.37f, 12.81f}, 0.130f, 1.90f, 5.8f}, // Bowser
+        {{-2.40f,  3.00f, 10.80f, 18.00f}, 0.200f, 2.80f, 8.5f}, // Giga Bowser
+        {{-3.76f,  5.17f,  8.46f,  8.46f}, 0.064f, 1.30f, 3.0f}, // Jigglypuff
+        {{-4.00f, 10.00f, 12.00f, 10.00f}, 0.069f, 1.60f, 3.3f}  // Luigi
+    };
+    for (int i = 0; i < 8; i++)
+    {
+        const DropCase& c = cases[i];
+        float sx = 0.0f, sy = 0.0f;
+        // Left ledge at (-68.4, 0.0), facing +1.
+        computeCliffDropSpawn(-68.4f, 0.0f, 1.0f, c.box, c.gravity, c.maxFall, c.ecbHalf, sx, sy);
+        const float dxL = -68.4f - sx;
+        CHECK(dxL >= c.ecbHalf + 1.49f && dxL >= 4.99f);
+        CHECK(dxL <= c.box.width + c.ecbHalf - 1.49f);
+        CHECK(sy >= 5.0f && sy <= 18.0f);
+
+        // Simulate free-fall from rest to first frame where bottom of cliff box touches ledgeY.
+        float y = sy;
+        float vy = 0.0f;
+        int grabFrame = 0;
+        for (int f = 1; f <= 40; f++)
+        {
+            vy += c.gravity;
+            if (vy > c.maxFall) vy = c.maxFall;
+            y -= vy;
+            if (y + c.box.offsetY <= 0.0f)
+            {
+                grabFrame = f;
+                break;
+            }
+        }
+        CHECK(grabFrame >= 14 && grabFrame <= 22);
+
+        // Right ledge mirror at (+85.56, 0.0), facing -1.
+        computeCliffDropSpawn(85.56f, 0.0f, -1.0f, c.box, c.gravity, c.maxFall, c.ecbHalf, sx, sy);
+        const float dxR = sx - 85.56f;
+        CHECK(fabsf(dxR - dxL) < 0.001f);
+        CHECK(sy >= 5.0f && sy <= 18.0f);
+    }
+
+    // Invalid inputs degrade gracefully to safe above-ledge fallback.
+    CliffHangBox bad = {-99.0f, 99.0f, 0.0f, -5.0f};
+    float fx = 0.0f, fy = 0.0f;
+    computeCliffDropSpawn(-68.4f, 0.0f, 1.0f, bad, -1.0f, 0.0f, 99.0f, fx, fy);
+    CHECK(fx <= -68.4f - 5.0f && fx >= -68.4f - 12.0f);
+    CHECK(fy >= 5.0f && fy <= 18.0f);
+
+    // 2. Drop-entry watchdog waits 40f (never interrupts a natural 14-22f fall).
+    PracticeConfig cfg;
+    practiceConfigDefaults(cfg);
+    CHECK_EQ(static_cast<u8>(kLedgeStartDrop), cfg.ledgeStartMode);
+
+    LedgeDriverState st;
+    ledgeDriverReset(st);
+    LedgeDriverInput in;
+    memset(&in, 0, sizeof(in));
+    in.hmnStatus = 0x0E; // Fall
+    in.ledgeY = 0.0f;
+
+    LedgeDriverAction act;
+    stepLedgeDriver(in, cfg, st, act);
+    CHECK(act.doSnap);
+    CHECK_EQ(static_cast<u8>(kLedgeWatchdogDrop), st.snapWatchdog);
+    for (int f = 0; f < 22; f++)
+    {
+        stepLedgeDriver(in, cfg, st, act);
+        CHECK(!act.doSnap); // uninterrupted natural descent
+    }
+    in.hmnStatus = 0x73; // Cliff_Catch_Move
+    stepLedgeDriver(in, cfg, st, act);
+    CHECK(!act.doSnap);
+    CHECK_EQ(static_cast<u8>(0), st.snapWatchdog);
+
+    // 3. Mid-rep ledge regrab (including deep recovery drop below ledgeY - 48u!) NEVER force-resets.
+    in.hmnStatus = 0x75; // Cliff_Wait
+    stepLedgeDriver(in, cfg, st, act);
+    in.hmnStatus = 0x0E; // Drop off ledge
+    for (int f = 0; f < 50; f++)
+    {
+        in.hmnY = -12.0f - static_cast<float>(f) * 1.1f; // dips to -66u while recovering
+        stepLedgeDriver(in, cfg, st, act);
+        CHECK(!act.doSnap);
+        CHECK_EQ(static_cast<u8>(0), st.waitGrace);
+    }
+    in.hmnStatus = 0x74; // Regrabs ledge cleanly!
+    in.hmnY = -10.0f;
+    stepLedgeDriver(in, cfg, st, act);
+    CHECK(!act.doSnap);
+
+    // 4. Regrabbing ledge (or tether reel-in) during post-rep waitGrace cancels auto-reset cleanly!
+    in.hmnStatus = 0x00; // Landed ledgedash onstage
+    in.ledgeSeq = 1;
+    in.lastLedgeOutcome = 1; // kLedgeOutcomeLedgedash
+    stepLedgeDriver(in, cfg, st, act);
+    CHECK(st.waitGrace > 0u);
+    for (int f = 0; f < 25; f++)
+    {
+        stepLedgeDriver(in, cfg, st, act);
+        CHECK(!act.doSnap);
+    }
+    in.hmnStatus = 0x75; // Player wavedashed back to ledge before waitGrace expired
+    stepLedgeDriver(in, cfg, st, act);
+    CHECK_EQ(static_cast<u8>(0), st.waitGrace);
+    in.hmnStatus = 0x0E; // Drops off ledge again -> must NOT snap!
+    for (int f = 0; f < 50; f++)
+    {
+        stepLedgeDriver(in, cfg, st, act);
+        CHECK(!act.doSnap);
+    }
+
+    // Tether reel-in (Air_Lasso 0x80) also cancels pending waitGrace without yanking P1.
+    in.hmnStatus = 0x00;
+    in.ledgeSeq = 2;
+    in.lastLedgeOutcome = 3; // kLedgeOutcomeTourneyWinner -> 45f grace
+    stepLedgeDriver(in, cfg, st, act);
+    CHECK_EQ(static_cast<u8>(kLedgeGraceGroundedMiss - 1), st.waitGrace);
+    in.hmnStatus = 0x80; // Air_Lasso_Catch
+    stepLedgeDriver(in, cfg, st, act);
+    CHECK_EQ(static_cast<u8>(0), st.waitGrace);
+    CHECK(!act.doSnap);
+
+    // 5. Grounded miss waits 45f; SD defers through Dead (0xBD) and snaps on Rebirth (0xBE).
+    in.hmnStatus = 0x00;
+    in.ledgeSeq = 3;
+    in.lastLedgeOutcome = 7; // kLedgeOutcomeLandedNoDodge -> 45f grace
+    int missFrame = -1;
+    for (int f = 0; f < 55; f++)
+    {
+        stepLedgeDriver(in, cfg, st, act);
+        if (act.doSnap)
+        {
+            missFrame = f;
+            break;
+        }
+    }
+    CHECK_EQ(kLedgeGraceGroundedMiss - 1, missFrame);
+
+    in.hmnStatus = 0x75;
+    stepLedgeDriver(in, cfg, st, act);
+    in.hmnStatus = 0xBD; // Dead
+    in.hmnOutOfPlay = true;
+    in.ledgeSeq = 4;
+    in.lastLedgeOutcome = 5; // kLedgeOutcomeSd
+    for (int f = 0; f < 40; f++)
+    {
+        stepLedgeDriver(in, cfg, st, act);
+        CHECK(!act.doSnap); // deferred during Dead
+    }
+    in.hmnStatus = 0xBE; // Rebirth
+    stepLedgeDriver(in, cfg, st, act);
+    CHECK(act.doSnap);
+
+    // 6. On Ledge mode uses snappy 8f initial watchdog.
+    cfg.ledgeStartMode = kLedgeStartOnLedge;
+    ledgeDriverReset(st);
+    in.hmnStatus = 0x00;
+    in.hmnOutOfPlay = false;
+    stepLedgeDriver(in, cfg, st, act);
+    CHECK(act.doSnap);
+    CHECK_EQ(static_cast<u8>(kLedgeWatchdogSnap), st.snapWatchdog);
 }

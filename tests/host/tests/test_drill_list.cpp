@@ -34,6 +34,7 @@
 #include "shared/game/pad_map.h"
 #include "shared/interface.h"
 #include "shared/per_char_bests.h"
+#include "shared/version.h"
 
 using namespace tm;
 
@@ -44,6 +45,26 @@ namespace {
         kButtonX = 0x400,
         kDpadDown = 0x4
     };
+
+#if defined(TM_NIGHTLY) && TM_NIGHTLY
+    enum {
+        kAllModesCharTrainingRow = 20,
+        kAllModesQuickSetupRow = 21,
+        kAllModesSavedSetupsRow = 22,
+        kAllModesCreditsRow = 23,
+        kTechArcadeCharTrainingRow = 7,
+        kTechArcadeBttRow = 8,
+        kTechArcadeLastRow = 8
+    };
+#else
+    enum {
+        kAllModesQuickSetupRow = 20,
+        kAllModesSavedSetupsRow = 21,
+        kAllModesCreditsRow = 22,
+        kTechArcadeBttRow = 7,
+        kTechArcadeLastRow = 7
+    };
+#endif
 
     void initPads(gfPadStatus pads[iface::kPadCount], u32 connectedMask,
                   u32 wiiType = static_cast<u32>(gfPadType::WIIMOTE))
@@ -387,13 +408,13 @@ TEST(drill_list, browser_load_uses_new_owner_port_after_takeover)
     menu::modeSelect::attach();
     stepFrame(pads); // neutral frame clears wait-release
 
-    // Port 1 opens Saved Lab Setups via All Modes row 21 (X shortcut removed).
+    // Port 1 opens Saved Lab Setups via All Modes utility row (X shortcut removed).
     setPadInput(pads[0], kButtonX);
     stepFrame(pads);
     CHECK(!host::log::contains("browser: opened"));
     setPadInput(pads[0], 0);
     stepFrame(pads);
-    tapDown(pads, 0, 21);
+    tapDown(pads, 0, kAllModesSavedSetupsRow);
     setPadInput(pads[0], kButtonA);
     stepFrame(pads);
     CHECK(host::log::contains("browser: opened for port 1"));
@@ -599,13 +620,13 @@ TEST(drill_list, wii_browser_load_writes_wii_controller_slot)
     menu::modeSelect::attach();
     stepFrame(pads); // neutral clears wait-release
 
-    // Sideways navigates down to All Modes row 21 (Saved Lab Setups) and presses 2 (confirm).
+    // Sideways navigates down to All Modes Saved Lab Setups row and presses 2 (confirm).
     setPadInput(pads[4], game::kPadWiiA);
     stepFrame(pads);
     CHECK(!host::log::contains("browser: opened"));
     setPadInput(pads[4], 0);
     stepFrame(pads);
-    tapDown(pads, 4, 21, game::kPadDDown);
+    tapDown(pads, 4, kAllModesSavedSetupsRow, game::kPadDDown);
     setPadInput(pads[4], game::kPadA | game::kPadWii2);
     stepFrame(pads);
     CHECK(host::log::contains("browser: opened for port 5"));
@@ -823,7 +844,7 @@ TEST(drill_list, browser_load_passes_recording_hazard_off_to_stage_data)
         menu::modeSelect::attach();
         stepFrame(pads);
 
-        tapDown(pads, 0, 21);
+        tapDown(pads, 0, kAllModesSavedSetupsRow);
         setPadInput(pads[0], kButtonA);
         stepFrame(pads);
         setPadInput(pads[0], 0);
@@ -883,8 +904,8 @@ TEST(drill_list, per_controller_footer_and_browser_labels)
     CHECK(canvasDrew("2"));
     CHECK(canvasDrew("1"));
 
-    // Open Saved Lab Setups via All Modes row 21 on Sideways -> Sideways badges, page pills, delete confirm.
-    tapDown(pads, 4, 21, game::kPadDDown);
+    // Open Saved Lab Setups via All Modes on Sideways -> Sideways badges, page pills, delete confirm.
+    tapDown(pads, 4, kAllModesSavedSetupsRow, game::kPadDDown);
     setPadInput(pads[4], game::kPadA | game::kPadWii2);
     stepFrame(pads);
     setPadInput(pads[4], 0);
@@ -971,10 +992,10 @@ TEST(drill_list, scenarios_page_navigation_pending_handoff_and_section_cycling)
     menu::modeSelect::attach();
     stepFrame(pads); // neutral clears wait-release
 
-    // Starts on Page 0 (All Modes, 23 rows: Training Lab, Replays, 18 curated modes, divider + 3 utility rows).
+    // Starts on Page 0 (All Modes: 23 rows stable / 24 rows nightly).
     CHECK_EQ(0, static_cast<int>(menu::session().pendingScenario));
 
-    tapDown(pads, 0, 22);
+    tapDown(pads, 0, kAllModesCreditsRow);
     CHECK(host::log::contains("drills: row 1 Replays"));
     CHECK(host::log::contains("drills: row 2 Combo Lab"));
     CHECK(host::log::contains("drills: row 3 Techchase"));
@@ -986,10 +1007,17 @@ TEST(drill_list, scenarios_page_navigation_pending_handoff_and_section_cycling)
     CHECK(host::log::contains("drills: row 9 Powershield"));
     CHECK(host::log::contains("drills: row 10 Break the Targets!"));
     CHECK(host::log::contains("drills: row 11 Shield Drop"));
+#if defined(TM_NIGHTLY) && TM_NIGHTLY
+    CHECK(host::log::contains("drills: row 20 Character Training"));
+    CHECK(host::log::contains("drills: row 21 Quick Setup"));
+    CHECK(host::log::contains("drills: row 22 Saved Lab Setups"));
+    CHECK(host::log::contains("drills: row 23 Credits"));
+#else
     CHECK(!host::log::contains("Character Training"));
     CHECK(host::log::contains("drills: row 20 Quick Setup"));
     CHECK(host::log::contains("drills: row 21 Saved Lab Setups"));
     CHECK(host::log::contains("drills: row 22 Credits"));
+#endif
 
     // X/Y/Z shortcuts are removed; move up 1 to Saved Lab Setups (row 21) and press A.
     setPadInput(pads[0], game::kPadX | game::kPadY | game::kPadZ);
@@ -1097,8 +1125,8 @@ TEST(drill_list, scenarios_page_navigation_pending_handoff_and_section_cycling)
     CHECK(host::log::contains("drills: page All Modes"));
     setPadInput(pads[0], 0);
     stepFrame(pads);
-    // Per-tab RAM memory kept All Modes on row 21 (Saved Lab Setups); move back to row 0 (Training Lab).
-    for (int i = 0; i < 21; i++)
+    // Per-tab RAM memory kept All Modes on Saved Lab Setups; move back to row 0 (Training Lab).
+    for (int i = 0; i < kAllModesSavedSetupsRow; i++)
     {
         setPadInput(pads[0], game::kPadDUp);
         stepFrame(pads);
@@ -1462,13 +1490,13 @@ TEST(drill_list, y_quick_osds_patches_osd_area_in_place_without_clobbering_other
     menu::modeSelect::attach();
     stepFrame(pads);
 
-    // Open Quick Setup via All Modes row 20 + A (Y shortcut removed).
+    // Open Quick Setup via All Modes utility row + A (Y shortcut removed).
     setPadInput(pads[0], game::kPadY);
     stepFrame(pads);
     CHECK(!menu::quickSetup::isOpen());
     setPadInput(pads[0], 0);
     stepFrame(pads);
-    tapDown(pads, 0, 20);
+    tapDown(pads, 0, kAllModesQuickSetupRow);
     setPadInput(pads[0], kButtonA);
     stepFrame(pads);
     CHECK(menu::quickSetup::isOpen());
@@ -1573,8 +1601,8 @@ TEST(drill_list, y_quick_osds_blocks_edits_on_v1_and_newer_saves)
         menu::modeSelect::attach();
         stepFrame(pads);
 
-        // Open Quick Setup via All Modes row 20 + A.
-        tapDown(pads, 0, 20);
+        // Open Quick Setup via All Modes utility row + A.
+        tapDown(pads, 0, kAllModesQuickSetupRow);
         setPadInput(pads[0], kButtonA);
         stepFrame(pads);
         CHECK(menu::quickSetup::isOpen());
@@ -1733,7 +1761,7 @@ TEST(drill_list, y_quick_setup_partial_save_and_custom_presets)
     host::fakes::setTrainingSelectRunning(true);
     menu::modeSelect::attach();
     stepFrame(pads);
-    tapDown(pads, 0, 20);
+    tapDown(pads, 0, kAllModesQuickSetupRow);
     setPadInput(pads[0], kButtonA);
     stepFrame(pads);
     REQUIRE(menu::quickSetup::isOpen());
@@ -1822,8 +1850,9 @@ TEST(drill_list, minigames_and_tech_tab_and_locked_flags)
     menu::modeSelect::attach();
     stepFrame(pads);
 
-    // L from All Modes wraps directly to Page 2 (Tech & Arcade: 8 rows).
-    // Row 4 = Float & DJC, Row 5 = Footstool, Row 6 = Item Training, Row 7 = Break the Targets!
+    // L from All Modes wraps directly to Page 2 (Tech & Arcade: 8 rows stable / 9 rows nightly).
+    // Row 4 = Float & DJC, Row 5 = Footstool, Row 6 = Item Training,
+    // Row 7 = Character Training (nightly) / Break the Targets! (stable), Row 8 = Break the Targets! (nightly).
     setPadInput(pads[0], game::kPadL);
     stepFrame(pads);
     CHECK(host::log::contains("drills: page Tech & Arcade"));
@@ -1848,6 +1877,17 @@ TEST(drill_list, minigames_and_tech_tab_and_locked_flags)
     stepFrame(pads);
     host::canvas::clear();
     menu::modeSelect::onRender(0);
+#if defined(TM_NIGHTLY) && TM_NIGHTLY
+    CHECK(canvasDrew("Character Training"));
+    CHECK(canvasDrew("21 Fighters"));
+    CHECK(canvasDrew("19 Drills"));
+    setPadInput(pads[0], kDpadDown);
+    stepFrame(pads);
+    setPadInput(pads[0], 0);
+    stepFrame(pads);
+    host::canvas::clear();
+    menu::modeSelect::onRender(0);
+#endif
     CHECK(canvasDrew("Tech & Arcade"));
     CHECK(canvasDrew("Break the Targets!"));
     CHECK(canvasDrew("Target Chains"));
@@ -1860,12 +1900,12 @@ TEST(drill_list, minigames_and_tech_tab_and_locked_flags)
     setPadInput(pads[0], 0);
     stepFrame(pads);
 
-    // Reopen, move up 3 rows to Row 4 (Float & DJC) and select it.
+    // Reopen, move up to Row 4 (Float & DJC) and select it.
     setPadInput(pads[0], game::kPadL | game::kPadR);
     stepFrame(pads);
     setPadInput(pads[0], 0);
     stepFrame(pads);
-    for (int step = 0; step < 3; step++)
+    for (int step = 0; step < (kTechArcadeBttRow - 4); step++)
     {
         setPadInput(pads[0], game::kPadDUp);
         stepFrame(pads);
@@ -1886,12 +1926,12 @@ TEST(drill_list, minigames_and_tech_tab_and_locked_flags)
     menu::modeSelect::onRender(0);
     CHECK(canvasDrew("FLOAT & DJC"));
 
-    // Verify Tech & Arcade clamps at row 8 (9 rows total).
+    // Verify Tech & Arcade clamps cleanly at its last row (row 7 stable / row 8 nightly).
     setPadInput(pads[0], game::kPadL | game::kPadR);
     stepFrame(pads);
     setPadInput(pads[0], 0);
     stepFrame(pads);
-    for (int step = 0; step < 4; step++)
+    for (int step = 0; step < (kTechArcadeLastRow - 4); step++)
     {
         setPadInput(pads[0], kDpadDown);
         stepFrame(pads);
@@ -1901,7 +1941,107 @@ TEST(drill_list, minigames_and_tech_tab_and_locked_flags)
     host::log::clear();
     setPadInput(pads[0], kDpadDown);
     stepFrame(pads);
-    CHECK(!host::log::contains("drills: row 9 "));
+    CHECK(!host::log::contains("drills: row "));
+    menu::modeSelect::detach();
+}
+
+TEST(drill_list, char_training_visibility_and_selection)
+{
+    gfPadStatus pads[iface::kPadCount];
+    initPads(pads, 1u << 0);
+    host::fakes::setMenuPort(0);
+    host::fakes::setTrainingSelectRunning(true);
+    menu::modeSelect::attach();
+    stepFrame(pads);
+
+#if defined(TM_NIGHTLY) && TM_NIGHTLY
+    // Nightly exposes Character Training at All Modes row 20 and Tech & Arcade row 7.
+    tapDown(pads, 0, kAllModesCharTrainingRow);
+    CHECK(host::log::contains("drills: row 20 Character Training"));
+    host::canvas::clear();
+    menu::modeSelect::onRender(0);
+    CHECK(canvasDrew("Character Training"));
+    CHECK(canvasDrew("21 Fighters"));
+    CHECK(canvasDrew("19 Drills"));
+
+    // Selecting Character Training from All Modes arms kDrillCharTraining and closes the list.
+    setPadInput(pads[0], kButtonA);
+    stepFrame(pads);
+    CHECK_EQ(static_cast<int>(drills::kDrillCharTraining), static_cast<int>(menu::session().drill));
+    CHECK_EQ(0, static_cast<int>(menu::session().pendingScenario));
+    CHECK(host::log::contains("drills: list closed (Character Training)"));
+    setPadInput(pads[0], 0);
+    stepFrame(pads);
+    host::canvas::clear();
+    menu::modeSelect::onRender(0);
+    CHECK(canvasDrew("CHARACTER TRAINING"));
+
+    // Reopen, wrap to Tech & Arcade, navigate to row 7 (Character Training), render, and arm it.
+    menu::session().drill = drills::kDrillNone;
+    setPadInput(pads[0], game::kPadL | game::kPadR);
+    stepFrame(pads);
+    setPadInput(pads[0], 0);
+    stepFrame(pads);
+    host::log::clear();
+    setPadInput(pads[0], game::kPadL);
+    stepFrame(pads);
+    CHECK(host::log::contains("drills: page Tech & Arcade"));
+    setPadInput(pads[0], 0);
+    stepFrame(pads);
+    tapDown(pads, 0, kTechArcadeCharTrainingRow);
+    CHECK(host::log::contains("drills: row 7 Character Training"));
+    host::canvas::clear();
+    menu::modeSelect::onRender(0);
+    CHECK(canvasDrew("Character Training"));
+    CHECK(canvasDrew("21 Fighters"));
+    CHECK(canvasDrew("19 Drills"));
+    setPadInput(pads[0], kButtonA);
+    stepFrame(pads);
+    CHECK_EQ(static_cast<int>(drills::kDrillCharTraining), static_cast<int>(menu::session().drill));
+    CHECK_EQ(0, static_cast<int>(menu::session().pendingScenario));
+#else
+    // Stable builds keep Character Training absent from both All Modes and Tech & Arcade.
+    for (int step = 0; step < kAllModesCreditsRow; step++)
+    {
+        setPadInput(pads[0], kDpadDown);
+        stepFrame(pads);
+        setPadInput(pads[0], 0);
+        stepFrame(pads);
+        host::canvas::clear();
+        menu::modeSelect::onRender(0);
+        CHECK(!canvasDrew("Character Training"));
+    }
+    CHECK(host::log::contains("drills: row 22 Credits"));
+    CHECK(!host::log::contains("Character Training"));
+    host::log::clear();
+    setPadInput(pads[0], kDpadDown);
+    stepFrame(pads);
+    CHECK(!host::log::contains("drills: row "));
+    setPadInput(pads[0], 0);
+    stepFrame(pads);
+
+    setPadInput(pads[0], game::kPadL);
+    stepFrame(pads);
+    CHECK(host::log::contains("drills: page Tech & Arcade"));
+    setPadInput(pads[0], 0);
+    stepFrame(pads);
+    for (int step = 0; step < kTechArcadeLastRow; step++)
+    {
+        setPadInput(pads[0], kDpadDown);
+        stepFrame(pads);
+        setPadInput(pads[0], 0);
+        stepFrame(pads);
+        host::canvas::clear();
+        menu::modeSelect::onRender(0);
+        CHECK(!canvasDrew("Character Training"));
+    }
+    CHECK(host::log::contains("drills: row 7 Break the Targets!"));
+    CHECK(!host::log::contains("Character Training"));
+    host::log::clear();
+    setPadInput(pads[0], kDpadDown);
+    stepFrame(pads);
+    CHECK(!host::log::contains("drills: row "));
+#endif
     menu::modeSelect::detach();
 }
 
@@ -2119,7 +2259,7 @@ TEST(drill_list, replays_row_launches_sq_replay_and_osd_quick_sfx)
     stepFrame(pads);
 
     // Quick Setup SFX check: subpage B plays kSoundMove, root close B plays kSoundBack.
-    tapDown(pads, 0, 20);
+    tapDown(pads, 0, kAllModesQuickSetupRow);
     setPadInput(pads[0], kButtonA);
     stepFrame(pads);
     REQUIRE(menu::quickSetup::isOpen());
@@ -2153,7 +2293,7 @@ TEST(drill_list, replays_row_launches_sq_replay_and_osd_quick_sfx)
     stepFrame(pads);
 
     // Navigate back up to row 1 (Replays) and press A -> launches sqReplay.
-    for (int i = 0; i < 19; i++)
+    for (int i = 0; i < (kAllModesQuickSetupRow - 1); i++)
     {
         setPadInput(pads[0], game::kPadDUp);
         stepFrame(pads);

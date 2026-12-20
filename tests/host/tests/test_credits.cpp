@@ -18,6 +18,7 @@
 #include "shared/game/menu_sound.h"
 #include "shared/game/pad_bits.h"
 #include "shared/interface.h"
+#include "shared/version.h"
 
 namespace {
     using namespace tm;
@@ -324,8 +325,13 @@ TEST(credits, lab_menu_utility_row_and_boot_menu_shortcut)
     CHECK(!host::log::contains("drills: credits opened"));
     pads[0].m_buttonsCurrentFrame.bits = 0;
     menu::modeSelect::onPads(iface::kPadsSystem, pads);
-    // Navigate down 23 rows in All Modes to Credits and press A.
-    for (int i = 0; i < 23; i++)
+    // Navigate down in All Modes to Credits (row 22 stable / row 23 nightly) and press A.
+#if defined(TM_NIGHTLY) && TM_NIGHTLY
+    const int kCreditsSteps = 23;
+#else
+    const int kCreditsSteps = 22;
+#endif
+    for (int i = 0; i < kCreditsSteps; i++)
     {
         pads[0].m_buttonsCurrentFrame.bits = game::kPadDDown;
         menu::modeSelect::onPads(iface::kPadsSystem, pads);

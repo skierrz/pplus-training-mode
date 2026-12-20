@@ -71,8 +71,9 @@ namespace storage {
                 float bw = tw + padX * 2.0f;
                 float bh = lineH + padY * 2.0f;
                 float halfBox = bw * 0.5f;
-                // Keep long menu-strip notices clear of the bottom-right watermark slot on 4:3.
-                const float kMaxRight = 476.0f;
+                // Keep long menu-strip notices clear of the bottom-right watermark slot on 4:3
+                // (including 19-char nightly marks such as "P+TM n-0000-0000000").
+                const float kMaxRight = 468.0f;
                 if (cx + halfBox > kMaxRight)
                 {
                     cx = kMaxRight - halfBox;

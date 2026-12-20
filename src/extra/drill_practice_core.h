@@ -86,6 +86,12 @@ namespace extra {
         kLedgeInvulnCount = 2
     };
 
+    enum LedgeStartMode {
+        kLedgeStartDrop = 0,
+        kLedgeStartOnLedge = 1,
+        kLedgeStartCount = 2
+    };
+
     enum PracticeTargetMode {
         kTargetOff = 0,
         kTargetStationary = 1,
@@ -139,7 +145,8 @@ namespace extra {
         u8 floatDjcTarget;
         u8 wdTargetZone;
         u8 psMovement;
-        u8 reserved[2];
+        u8 ledgeStartMode;
+        u8 reserved;
     };
 
 #ifdef __MWERKS__
@@ -147,29 +154,29 @@ namespace extra {
 #endif
     static inline void practiceConfigDefaults(PracticeConfig& cfg)
     {
-        static const u8 kDefs[10] = {
+        static const u8 kDefs[11] = {
             kPsAtkProjectile, kPsHeightLow, kPsCadenceMedium,
             kLedgeSideSame, 1, kLedgeInvulnPPlus5,
-            kTargetOff, kTargetOff, 0, kPsMoveStill
+            kTargetOff, kTargetOff, 0, kPsMoveStill, kLedgeStartDrop
         };
         memset(&cfg, 0, sizeof(cfg));
-        memcpy(&cfg.psAttackMode, kDefs, 10);
+        memcpy(&cfg.psAttackMode, kDefs, 11);
     }
 
     static inline void sanitizePracticeConfig(PracticeConfig& cfg)
     {
-        static const u8 kMax[10] = {
+        static const u8 kMax[11] = {
             kPsAtkModeCount, kPsHeightCount, kPsCadenceCount,
             kLedgeSideCount, 2, kLedgeInvulnCount,
-            kTargetModeCount, kTargetModeCount, 2, kPsMoveCount
+            kTargetModeCount, kTargetModeCount, 2, kPsMoveCount, kLedgeStartCount
         };
-        static const u8 kDef[10] = {
+        static const u8 kDef[11] = {
             kPsAtkProjectile, kPsHeightLow, kPsCadenceMedium,
             kLedgeSideSame, 1, kLedgeInvulnPPlus5,
-            kTargetOff, kTargetOff, 0, kPsMoveStill
+            kTargetOff, kTargetOff, 0, kPsMoveStill, kLedgeStartDrop
         };
         u8* f = &cfg.psAttackMode;
-        for (int i = 0; i < 10; i++)
+        for (int i = 0; i < 11; i++)
         {
             if (i == 4 || i == 8 || i == 9)
             {
@@ -587,6 +594,54 @@ namespace extra {
         outY = ledgeY - dy;
     }
 
+    // Natural above-ledge drop spawn for Ledgedash Trainer: places the fighter
+    // outside the stage floor lip (clearing front ECB half-width by >= 1.5u
+    // while staying inside P+ 3.2.1b's Ledge.asm cliff-hang reach) and calibrated
+    // by gravity/max-fall for ~14-21f of visible descent onto the ledge.
+    inline void computeCliffDropSpawn(float ledgeX, float ledgeY, float ledgeDir, const CliffHangBox& b,
+                                      float gravity, float maxFall, float ecbHalf,
+                                      float& outX, float& outY)
+    {
+        bool ok = b.width > 1.0f && b.width < 40.0f && b.height > 1.0f && b.height < 40.0f
+                  && b.offsetX >= -20.0f && b.offsetX <= 25.0f && b.offsetY >= -15.0f && b.offsetY <= 30.0f;
+        float bw = ok ? b.width : 10.0f;
+        float offY = ok ? b.offsetY : 9.0f;
+        float g = (gravity >= 0.03f && gravity <= 0.40f) ? gravity : 0.10f;
+        float mf = (maxFall >= 0.60f && maxFall <= 5.0f) ? maxFall : 2.0f;
+        float eh = (ecbHalf >= 1.5f && ecbHalf <= 8.5f) ? ecbHalf : 3.5f;
+
+        float minDx = eh + 1.5f;
+        if (minDx < 5.0f) minDx = 5.0f;
+        float maxDx = bw + eh * 0.5f - 1.5f;
+        if (maxDx < minDx) maxDx = minDx;
+        float dx = 0.55f * bw;
+        if (dx < minDx) dx = minDx;
+        if (dx > maxDx) dx = maxDx;
+
+        float vy = 0.0f;
+        float dropDist = 0.0f;
+        for (int f = 0; f < 15; f++)
+        {
+            vy += g;
+            if (vy > mf) vy = mf;
+            dropDist += vy;
+        }
+        float aboveLedge = dropDist - offY;
+        if (aboveLedge < 5.0f) aboveLedge = 5.0f;
+        if (aboveLedge > 18.0f) aboveLedge = 18.0f;
+
+        outX = ledgeX - (ledgeDir >= 0.0f ? dx : -dx);
+        outY = ledgeY + aboveLedge;
+    }
+
+    enum {
+        kLedgeGraceLedgedash = 60,
+        kLedgeGraceGroundedMiss = 45,
+        kLedgeGraceSd = 16,
+        kLedgeWatchdogDrop = 40,
+        kLedgeWatchdogSnap = 8
+    };
+
     inline u8 pickNextLedgeSide(u8 currentSide, u8 resetSideMode, u32& rng)
     {
         u8 cur = currentSide & 1u;
@@ -640,6 +695,9 @@ namespace extra {
     {
         const bool unlim = (cfg.ledgeInvulnLimit == kLedgeInvulnUnlimited);
         const bool onLedge = (in.hmnStatus >= 0x73 && in.hmnStatus <= 0x75);
+        const bool onTether = (in.hmnStatus >= 0x7F && in.hmnStatus <= 0x82);
+        const bool onLedgeOrTether = onLedge || onTether;
+        const bool dropEntry = (cfg.ledgeStartMode != kLedgeStartOnLedge);
         const u8 curAuto = cfg.ledgeAutoReset != 0 ? 2u : 1u;
         const bool reEnabledAuto = (st.prevAutoReset == 1u && curAuto == 2u);
         st.prevAutoReset = curAuto;
@@ -659,9 +717,10 @@ namespace extra {
             st.waitGrace = st.snapWatchdog = st.snapRetries = 0u;
             st.lastSeenLedgeSeq = in.ledgeSeq;
         }
-        if (onLedge)
+        if (onLedgeOrTether)
         {
             st.snapWatchdog = st.snapRetries = 0u;
+            st.waitGrace = 0u;
         }
 
         if (cfg.ledgeAutoReset == 0)
@@ -675,7 +734,7 @@ namespace extra {
             if (reEnabledAuto)
             {
                 st.lastSeenLedgeSeq = in.ledgeSeq;
-                if (!onLedge && !st.snapPending && st.waitGrace == 0u)
+                if (!onLedgeOrTether && !st.snapPending && st.waitGrace == 0u)
                 {
                     st.snapPending = 1u;
                     st.snapRetries = 0u;
@@ -685,15 +744,25 @@ namespace extra {
             {
                 st.lastSeenLedgeSeq = in.ledgeSeq;
                 st.snapWatchdog = 0u;
-                if (!st.snapPending)
+                if (!st.snapPending && !onLedgeOrTether)
                 {
-                    st.waitGrace = (in.lastLedgeOutcome == 5u) ? 8u : 28u;
+                    if (in.lastLedgeOutcome == 5u)
+                    {
+                        st.waitGrace = kLedgeGraceSd;
+                    }
+                    else if (in.lastLedgeOutcome == 1u || in.lastLedgeOutcome == 2u)
+                    {
+                        st.waitGrace = kLedgeGraceLedgedash;
+                    }
+                    else
+                    {
+                        st.waitGrace = kLedgeGraceGroundedMiss;
+                    }
                 }
             }
-            else if (!st.snapPending && st.waitGrace == 0u && !onLedge
-                     && (in.hmnOutOfPlay || in.hmnY < in.ledgeY - 48.0f))
+            else if (!st.snapPending && st.waitGrace == 0u && !onLedgeOrTether && in.hmnOutOfPlay)
             {
-                st.waitGrace = 8u;
+                st.waitGrace = kLedgeGraceSd;
             }
         }
 
@@ -707,17 +776,29 @@ namespace extra {
             st.snapPending = 1u;
             st.snapRetries = 0u;
         }
-        if (st.snapWatchdog > 0u && --st.snapWatchdog == 0u && !onLedge && !in.hmnOutOfPlay && st.snapRetries < 4u)
+        if (st.snapWatchdog > 0u && --st.snapWatchdog == 0u && !onLedgeOrTether && !in.hmnOutOfPlay
+            && st.snapRetries < 4u)
         {
             st.snapRetries++;
             st.snapPending = 1u;
         }
         if (st.snapPending && in.hmnStatus != 0xBD && in.hmnStatus != 0x10B)
         {
-            u8 wd = st.snapRetries == 0u ? 6u
-                    : (st.snapRetries == 1u ? 12u
-                       : (st.snapRetries == 2u ? 20u
-                          : (st.snapRetries == 3u ? 30u : 45u)));
+            u8 wd;
+            if (dropEntry)
+            {
+                wd = st.snapRetries == 0u ? static_cast<u8>(kLedgeWatchdogDrop)
+                     : (st.snapRetries == 1u ? 48u
+                        : (st.snapRetries == 2u ? 56u
+                           : (st.snapRetries == 3u ? 64u : 72u)));
+            }
+            else
+            {
+                wd = st.snapRetries == 0u ? static_cast<u8>(kLedgeWatchdogSnap)
+                     : (st.snapRetries == 1u ? 14u
+                        : (st.snapRetries == 2u ? 22u
+                           : (st.snapRetries == 3u ? 32u : 45u)));
+            }
             st.snapPending = 0u;
             st.snapWatchdog = wd;
             st.snapCount++;

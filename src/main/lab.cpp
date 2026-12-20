@@ -445,7 +445,7 @@ namespace lab {
     {
         u8 mode = extra::olimarDpadMode(settings().fighterMechanics);
         if (mode == main::kOlimarDpadOff || !m.running || !m.training || m.paused || comboLHeld(m)
-            || detail::activeScenarioPreset() != ui::pages::kPresetOff || ui::pages::practiceMenuState()->activeDrill != 0)
+            || resetLeftPreset(detail::activeScenarioPreset()) || ui::pages::practiceMenuState()->activeDrill != 0)
         {
             return false;
         }
@@ -1902,6 +1902,17 @@ namespace lab {
                 st.cStickWaitTicks = kStickWaitMax;
             }
         }
+    }
+
+    void clearResetStickGuard(int port)
+    {
+        if (detail::s_net == NULL || port < 0 || port >= kPorts)
+        {
+            return;
+        }
+        u8 mask = static_cast<u8>(~(1u << port));
+        detail::s_net->st.stickWaitMask &= mask;
+        detail::s_net->st.cStickWaitMask &= mask;
     }
 
     void closeMenu()

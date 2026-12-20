@@ -13,7 +13,8 @@ namespace pages {
         u8 dpadMode;      // 0..2 (main::OlimarDpadMode)
         u8 whistleColor;  // 0..5 (Default, R, Y, B, W, P)
         u8 allMaturity;   // 0..3 (Default, Leaf, Bud, Flower)
-        u8 colorMat[5];   // 0..3 per color (R, Y, B, W, P)
+        u8 slotMat[4];    // 0..3 per start slot (Default, Leaf, Bud, Flower)
+        u8 pad;           // reserved (keeps 16 B layout inside menuScratch)
         u8 startSlot[4];  // 0..6 per slot (Default, R, Y, B, W, P, Empty)
         u8 dpadPreset[4]; // 0..15 per D-pad dir (Up, Down, Left, Right)
     };

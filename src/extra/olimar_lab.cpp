@@ -50,13 +50,17 @@ namespace extra {
             const Fighter* fighter;
             s32 prevStatus;
             bool startSwapPending;
+            bool forceStartSwap;
             bool rebirthPending;
             bool shufflePending;
             bool hasShuffleMaturity;
+            bool hasSlotMat;
             u8 rebirthFrames;
             u8 initFrames;
             OlimarLineupSpec shuffleSpec;
             s8 shuffleMaturity[4];
+            const void* slotArt[4];
+            s8 slotMat[4];
             OlimarPendingLatch pendingPreset;
         };
 
@@ -79,14 +83,26 @@ namespace extra {
             c.tried = false;
         }
 
+        void clearSlotMaturity(OlimarPlayerState& ps)
+        {
+            ps.hasSlotMat = false;
+            for (int i = 0; i < 4; i++)
+            {
+                ps.slotArt[i] = NULL;
+                ps.slotMat[i] = -1;
+            }
+        }
+
         void resetPlayerState(OlimarPlayerState& ps)
         {
             ps.fighter = NULL;
             ps.prevStatus = -1;
             ps.startSwapPending = false;
+            ps.forceStartSwap = false;
             ps.rebirthPending = false;
             ps.shufflePending = false;
             ps.hasShuffleMaturity = false;
+            clearSlotMaturity(ps);
             ps.rebirthFrames = 0;
             ps.initFrames = 0;
             memset(&ps.shuffleSpec, 0, sizeof(ps.shuffleSpec));
@@ -453,21 +469,21 @@ namespace extra {
             }
         }
 
-        void genArtCreate(void* genArt, s32 articleId)
+        void* genArtCreate(void* genArt, s32 articleId)
         {
             if (!game::isRam(genArt))
             {
-                return;
+                return NULL;
             }
             u32* vt = *reinterpret_cast<u32**>(genArt);
             if (!game::isRam(vt))
             {
-                return;
+                return NULL;
             }
             GenArtCreateFn fn = reinterpret_cast<GenArtCreateFn>(vt[0x14 / 4]);
             if (!game::isRam(reinterpret_cast<const void*>(fn)))
             {
-                return;
+                return NULL;
             }
             void* art = fn(genArt, articleId, NULL, 0);
             // Register the created soArticle* in m_articles (+0x2C) and its
@@ -480,15 +496,20 @@ namespace extra {
                 {
                     addFn(genArt, art);
                 }
+                return art;
             }
+            return NULL;
         }
 
-        // Locks each active wnPikminPikmin's maturity by color (LA-Basic[5]),
-        // zeroes growth timer LA-Basic[9], and syncs visibility group 0 via
-        // setStatusDefault + setDefaultAll (ft_pikmin.rel:0x1b61c..0x1b828).
-        void applyOlimarMaturity(const soModuleEnumeration* m, const main::FighterMechanicsSettings& s)
+        // Locks each active wnPikminPikmin's maturity by exact spawned Start Slot
+        // pointer (when set) or color (LA-Basic[5]), zeroes growth timer LA-Basic[9],
+        // and syncs visibility group 0 via setStatusDefault + setDefaultAll
+        // (ft_pikmin.rel:0x1b61c..0x1b828).
+        void applyOlimarMaturity(const soModuleEnumeration* m, const main::FighterMechanicsSettings& s,
+                                 OlimarPlayerState* ps)
         {
-            if (!olimarHasAnyMaturityLock(s) || !game::isRam(m->m_generateArticleManageModule))
+            bool trackSlots = (ps != NULL && ps->hasSlotMat);
+            if ((!olimarHasAnyMaturityLock(s) && !trackSlots) || !game::isRam(m->m_generateArticleManageModule))
             {
                 return;
             }
@@ -500,8 +521,13 @@ namespace extra {
             s32 count = listSize(arr);
             if (count <= 0 || count > 16)
             {
+                if (trackSlots && count == 0)
+                {
+                    clearSlotMaturity(*ps);
+                }
                 return;
             }
+            u8 seenMask = 0u;
             for (s32 i = 0; i < count; i++)
             {
                 void* art = listElemAt(arr, i);
@@ -518,6 +544,19 @@ namespace extra {
                 if (!game::isRam(reinterpret_cast<const void*>(idFn)) || idFn(art) != kPikminArticleId)
                 {
                     continue;
+                }
+                // Record live Start Slot article before isActiveArticle() so freshly
+                // spawned articles are not pruned while still initializing.
+                if (trackSlots)
+                {
+                    for (int k = 0; k < 4; k++)
+                    {
+                        if (ps->slotArt[k] == art)
+                        {
+                            seenMask = static_cast<u8>(seenMask | (1u << k));
+                            break;
+                        }
+                    }
                 }
                 // Guard active article via soArticle::isActiveArticle() (vtable + 0x58).
                 ArtIsActiveFn activeFn = reinterpret_cast<ArtIsActiveFn>(artVt[0x58 / 4]);
@@ -544,7 +583,9 @@ namespace extra {
                 soWorkManageModule* aWork = am->m_workManageModule;
                 soVisibilityModule* aVis = am->m_visibilityModule;
                 s32 color = aWork->getInt(kOliVarPikminColor);
-                int target = olimarResolvedMaturityTarget(s, static_cast<int>(color));
+                int target = olimarResolveArticleMaturity(
+                    art, static_cast<int>(color), s, trackSlots ? ps->slotArt : NULL,
+                    trackSlots ? ps->slotMat : NULL, seenMask);
                 if (target < 0)
                 {
                     continue;
@@ -567,6 +608,10 @@ namespace extra {
                     aVis->setStatusDefault(0, static_cast<u8>(target), true);
                     aVis->setDefaultAll();
                 }
+            }
+            if (trackSlots)
+            {
+                ps->hasSlotMat = olimarPruneSlotMaturities(seenMask, ps->slotArt, ps->slotMat);
             }
         }
 
@@ -689,15 +734,20 @@ namespace extra {
         }
 
         // Native despawn + ordered respawn (0..4 Pikmin), restoring base pull
-        // pool weights and immediately applying per-color maturity locks.
+        // pool weights and immediately applying per-slot and per-color maturity locks.
         void applyOlimarLineup(OlimarNet& net, Fighter* fighter, const soModuleEnumeration* m,
-                               const main::FighterMechanicsSettings& s, const OlimarLineupSpec& spec)
+                               const main::FighterMechanicsSettings& s, const OlimarLineupSpec& spec,
+                               OlimarPlayerState* ps, const s8 slotMats[4])
         {
             u8* mgr = pikminManager(fighter, m);
             if (mgr == NULL || !game::isRam(m->m_generateArticleManageModule) || !game::isRam(m->m_workManageModule)
                 || !ensureWeights(net))
             {
                 return;
+            }
+            if (ps != NULL)
+            {
+                clearSlotMaturity(*ps);
             }
             void* genArt = m->m_generateArticleManageModule;
             soWorkManageModule* work = m->m_workManageModule;
@@ -733,13 +783,19 @@ namespace extra {
                     olimarPullPoolWeights(s, c.orig, want);
                     writeWeights(c.weights, want);
                 }
-                genArtCreate(genArt, kPikminArticleId);
+                void* art = genArtCreate(genArt, kPikminArticleId);
+                if (ps != NULL && slotMats != NULL && slotMats[i] >= 0 && slotMats[i] <= 2 && art != NULL)
+                {
+                    ps->slotArt[i] = art;
+                    ps->slotMat[i] = slotMats[i];
+                    ps->hasSlotMat = true;
+                }
             }
 
             // Restore base Pull Pool weights and re-apply maturity + whistle seed.
             olimarPullPoolWeights(s, c.orig, want);
             writeWeights(c.weights, want);
-            applyOlimarMaturity(m, s);
+            applyOlimarMaturity(m, s, ps);
             u8 whistle = olimarWhistleColor(s);
             if (whistle > 0u)
             {
@@ -890,11 +946,13 @@ namespace extra {
                 ps.fighter = fighter;
                 // Training Mode spawns Olimar straight into Wait (skipping Entry),
                 // so arm Starting Lineup on every newly-seen Olimar instance too.
-                ps.startSwapPending = olimarStartLineupEnabled(s);
+                ps.startSwapPending = olimarStartLineupHasConfig(s);
+                ps.forceStartSwap = olimarHasAnySlotMaturity(s);
             }
             if (status == game::kStatusEntry)
             {
                 ps.startSwapPending = true;
+                ps.forceStartSwap = olimarHasAnySlotMaturity(s);
                 ps.rebirthPending = false;
                 ps.rebirthFrames = 0;
                 ps.initFrames = 0;
@@ -928,8 +986,16 @@ namespace extra {
                 {
                     OlimarLineupSpec spec;
                     olimarResolvePreset(static_cast<u8>(pendingId), s, spec);
-                    applyOlimarLineup(*net, fighter, m, s, spec);
+                    s8 slotMats[4];
+                    const s8* useMats = NULL;
+                    if (pendingId == 0 && olimarHasAnySlotMaturity(s))
+                    {
+                        olimarResolveStartLineupMaturity(s, slotMats);
+                        useMats = slotMats;
+                    }
+                    applyOlimarLineup(*net, fighter, m, s, spec, &ps, useMats);
                     ps.startSwapPending = false;
+                    ps.forceStartSwap = false;
                     ps.rebirthPending = false;
                     ps.shufflePending = false;
                 }
@@ -942,21 +1008,24 @@ namespace extra {
                     }
                     else if (safeNow)
                     {
-                        applyOlimarLineup(*net, fighter, m, s, ps.shuffleSpec);
+                        applyOlimarLineup(*net, fighter, m, s, ps.shuffleSpec, &ps, NULL);
                         if (ps.hasShuffleMaturity)
                         {
                             applyShuffleMaturity(fighter, m, ps.shuffleSpec, ps.shuffleMaturity);
                         }
                         ps.shufflePending = false;
                         ps.startSwapPending = false;
+                        ps.forceStartSwap = false;
                         ps.rebirthPending = false;
                     }
                 }
                 else if (ps.startSwapPending)
                 {
-                    if (!olimarStartLineupEnabled(s))
+                    if (!olimarStartLineupHasConfig(s))
                     {
                         ps.startSwapPending = false;
+                        ps.forceStartSwap = false;
+                        clearSlotMaturity(ps);
                     }
                     else
                     {
@@ -969,17 +1038,25 @@ namespace extra {
                         {
                             OlimarLineupSpec spec;
                             olimarResolveStartLineup(s, spec);
-                            if (!lineupMatchesList0(mgr, spec))
+                            if (ps.forceStartSwap || !lineupMatchesList0(mgr, spec))
                             {
-                                applyOlimarLineup(*net, fighter, m, s, spec);
+                                s8 slotMats[4];
+                                const s8* useMats = NULL;
+                                if (olimarHasAnySlotMaturity(s))
+                                {
+                                    olimarResolveStartLineupMaturity(s, slotMats);
+                                    useMats = slotMats;
+                                }
+                                applyOlimarLineup(*net, fighter, m, s, spec, &ps, useMats);
                             }
                             ps.startSwapPending = false;
+                            ps.forceStartSwap = false;
                         }
                     }
                 }
                 else if (ps.rebirthPending)
                 {
-                    if (!olimarStartLineupEnabled(s))
+                    if (!olimarStartLineupHasConfig(s))
                     {
                         ps.rebirthPending = false;
                     }
@@ -996,9 +1073,17 @@ namespace extra {
                         {
                             OlimarLineupSpec spec;
                             olimarResolveStartLineup(s, spec);
-                            if (!lineupMatchesList0(mgr, spec))
+                            bool hasSlot = olimarHasAnySlotMaturity(s);
+                            if (hasSlot || !lineupMatchesList0(mgr, spec))
                             {
-                                applyOlimarLineup(*net, fighter, m, s, spec);
+                                s8 slotMats[4];
+                                const s8* useMats = NULL;
+                                if (hasSlot)
+                                {
+                                    olimarResolveStartLineupMaturity(s, slotMats);
+                                    useMats = slotMats;
+                                }
+                                applyOlimarLineup(*net, fighter, m, s, spec, &ps, useMats);
                             }
                             ps.rebirthPending = false;
                         }
@@ -1008,10 +1093,11 @@ namespace extra {
             ps.prevStatus = status;
         }
 
-        // Feature 2: Per-color maturity locks + global Set All (+ shuffle maturity).
-        if (playerNo >= 0 && playerNo < game::kMaxFighters && net->players[playerNo].hasShuffleMaturity)
+        // Feature 2: Per-slot & per-color maturity locks + global Set All (+ shuffle maturity).
+        OlimarPlayerState* psPtr = (playerNo >= 0 && playerNo < game::kMaxFighters) ? &net->players[playerNo] : NULL;
+        if (psPtr != NULL && psPtr->hasShuffleMaturity)
         {
-            OlimarPlayerState& mps = net->players[playerNo];
+            OlimarPlayerState& mps = *psPtr;
 #ifdef TM_MODULE_EXTRA_CHAR
             const bool keepUniform = true;
             const bool shuffleOn = true;
@@ -1027,7 +1113,7 @@ namespace extra {
                 {
                     mps.shuffleMaturity[k] = -1;
                 }
-                applyOlimarMaturity(m, s);
+                applyOlimarMaturity(m, s, psPtr);
             }
             else
             {
@@ -1042,7 +1128,7 @@ namespace extra {
         }
         else
         {
-            applyOlimarMaturity(m, s);
+            applyOlimarMaturity(m, s, psPtr);
         }
 #endif
     }
@@ -1086,8 +1172,10 @@ namespace extra {
             {
                 OlimarPlayerState& ps = net->players[i];
                 ps.startSwapPending = false;
+                ps.forceStartSwap = false;
                 ps.shufflePending = false;
                 ps.hasShuffleMaturity = false;
+                clearSlotMaturity(ps);
                 for (int k = 0; k < 4; k++)
                 {
                     ps.shuffleMaturity[k] = -1;
@@ -1096,6 +1184,27 @@ namespace extra {
                 ps.rebirthFrames = 0;
                 ps.initFrames = 0;
                 ps.pendingPreset.clear();
+            }
+            return;
+        }
+        if (action == main::kOlimarApplyStartLineup)
+        {
+            const main::FighterMechanicsSettings& s = main::settings().fighterMechanics;
+            bool hasCfg = olimarStartLineupHasConfig(s);
+            for (int i = 0; i < game::kMaxFighters; i++)
+            {
+                OlimarPlayerState& ps = net->players[i];
+                if (hasCfg)
+                {
+                    ps.startSwapPending = true;
+                    ps.forceStartSwap = true;
+                }
+                else
+                {
+                    ps.startSwapPending = false;
+                    ps.forceStartSwap = false;
+                    clearSlotMaturity(ps);
+                }
             }
             return;
         }

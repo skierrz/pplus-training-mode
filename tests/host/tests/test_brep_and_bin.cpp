@@ -10,8 +10,8 @@
 #include "host/test.h"
 #include "main/game/replay_takeover_core.h"
 #include "shared/brep_core.h"
-#include "shared/game/name_tags.h"
 #include "shared/brep_inflate.h"
+#include "shared/game/name_tags.h"
 #include "shared/replay_bin_core.h"
 #include "shared/replay_bridge.h"
 
@@ -855,61 +855,367 @@ TEST(brep_and_bin, pad_to_record_input_honors_custom_gc_layout)
     CHECK(bi.cx > 0.7f);
 }
 
-TEST(brep_and_bin, name_tag_takes_the_played_tag_else_the_name_with_font_gaps_swapped)
-{
-    u8 out[brep::kNameTagBytes];
-    // No tag in the port values: the INFO name's first 5, '_' as its fullwidth form (font_hira has no '_').
-    u8 pv[brep::kPortValuesBytes];
-    memset(pv, 0, sizeof(pv));
-    brep::writeNameTag(out, pv, 1u, "KoF_comatoast");
-    CHECK(brep::readBe16(out + 0) == 'K');
-    CHECK(brep::readBe16(out + 2) == 'o');
-    CHECK(brep::readBe16(out + 4) == 'F');
-    CHECK(brep::readBe16(out + 6) == 0xFF3Fu);
-    CHECK(brep::readBe16(out + 8) == 'c');
-    CHECK(brep::readBe16(out + 10) == 0u);
-    // The tag they played under (flags bit 0, UTF-16BE at +0x02) wins, '%' and lookalikes swapped.
-    pv[0] = 1u;
-    const u16 tag[] = {'[', 'a', '%', '|', 0x30DCu};
-    for (int i = 0; i < 5; i++) writeBe16(pv + 2 + i * 2, tag[i]);
-    brep::writeNameTag(out, pv, 1u, "KoF_comatoast");
-    CHECK(brep::readBe16(out + 0) == 0xFF08u);
-    CHECK(brep::readBe16(out + 2) == 'a');
-    CHECK(brep::readBe16(out + 4) == ' ');
-    CHECK(brep::readBe16(out + 6) == 'l');
-    CHECK(brep::readBe16(out + 8) == 0x30DCu);
-    CHECK(brep::readBe16(out + 10) == 0u);
-    // A layout-only slice (2) carries no tag: the name; nothing at all: zeros.
-    brep::writeNameTag(out, pv, 2u, "ab");
-    CHECK(brep::readBe16(out + 0) == 'a' && brep::readBe16(out + 2) == 'b' && brep::readBe16(out + 4) == 0u);
-    brep::writeNameTag(out, NULL, 0u, "");
-    for (u32 i = 0; i < brep::kNameTagBytes; i++) CHECK(out[i] == 0u);
+namespace {
+    static void buildMinimalSetpPrefix(char* dst, u32 simVal, const char* extraJson, u32 startFrame)
+    {
+        char initHex[65];
+        memset(initHex, '0', 64);
+        initHex[64] = '\0';
+        char skHex[65];
+        memset(skHex, '0', 64);
+        skHex[64] = '\0';
+        // Put extraJson (such as "cd") BEFORE "start_frame" to match picojson alphabetical key order.
+        dst[0] = '\0';
+        char head[128];
+        sprintf(head, "{\"v\":1,\"sim\":%u,\"ports\":3,\"init\":\"", simVal);
+        strcat(dst, head);
+        strcat(dst, initHex);
+        strcat(dst, "\",\"setup_key\":\"");
+        strcat(dst, skHex);
+        strcat(dst, "\"");
+        if (extraJson != NULL && extraJson[0] != '\0')
+        {
+            strcat(dst, ",");
+            strcat(dst, extraJson);
+        }
+        char tail[48];
+        sprintf(tail, ",\"start_frame\":%u}", startFrame);
+        strcat(dst, tail);
+    }
 }
 
-TEST(brep_and_bin, save_name_tags_list_find_and_name_skip_unused_slots)
+TEST(brep_and_bin, sim_version_5_gate_and_cd_parsing)
 {
-    static u8 recs[game::tags::kSlots * game::tags::kRecordSize];
-    memset(recs, 0, sizeof(recs));
-    // Slot 3 "kitty", slot 7 "KoF" (slot 0 unused).
-    const char* a = "kitty";
-    for (int k = 0; k < 5; k++) writeBe16(recs + 3 * game::tags::kRecordSize + k * 2, static_cast<u16>(a[k]));
-    const char* b = "KoF";
-    for (int k = 0; k < 3; k++) writeBe16(recs + 7 * game::tags::kRecordSize + k * 2, static_cast<u16>(b[k]));
-    recs[7 * game::tags::kRecordSize + game::tags::kLayoutOff] = 0x0Eu;
-    u8 slots[game::tags::kSlots];
-    CHECK(game::tags::list(recs, slots, game::tags::kSlots) == 2);
-    CHECK(slots[0] == 3u && slots[1] == 7u);
-    CHECK(game::tags::record(recs, 0) == NULL);
-    CHECK(game::tags::record(recs, 120) == NULL);
+    // Version gate: accept 1..5, reject 0 and >= 6.
+    CHECK(!brep::simVersionSupported(0u));
+    CHECK(brep::simVersionSupported(1u));
+    CHECK(brep::simVersionSupported(2u));
+    CHECK(brep::simVersionSupported(3u));
+    CHECK(brep::simVersionSupported(4u));
+    CHECK(brep::simVersionSupported(5u));
+    CHECK(!brep::simVersionSupported(6u));
+    CHECK(!brep::simVersionSupported(0xFFFFFFFFu));
+
+    static brep::SetpData s;
+    char buf[2048];
+
+    // 1. Valid SIM_VERSION 5 SETP with "cd" BEFORE "start_frame" and "a" BEFORE "from"
+    //    (exact picojson alphabetical key order), non-default start_frame=240, and reserved bits masked.
+    buildMinimalSetpPrefix(
+        buf, 5u,
+        "\"holds\":[64,4096,0,0],"
+        "\"cd\":{\"a\":[[0,20,2,5,0,205],[0,10,4351,3,0,217],[0,230],[0,230]],\"from\":10,\"x\":[1,2]}",
+        240u);
+    CHECK(brep::parseSetpJson(buf, static_cast<u32>(strlen(buf)), s));
+    CHECK_EQ(5u, s.sim);
+    CHECK_EQ(240u, s.startFrame);
+    CHECK_EQ(1u, static_cast<u32>(s.hasCd));
+    CHECK_EQ(10u, static_cast<u32>(s.cdFrom));
+    CHECK_EQ(230u, static_cast<u32>(s.cdCount));
+    // P1: frames 0..19 = 0, 20..24 = 0x0002 (D-Right), 25..229 = 0.
+    CHECK_EQ(0u, static_cast<u32>(s.cdButtons[19][0]));
+    CHECK_EQ(2u, static_cast<u32>(s.cdButtons[20][0]));
+    CHECK_EQ(2u, static_cast<u32>(s.cdButtons[24][0]));
+    CHECK_EQ(0u, static_cast<u32>(s.cdButtons[25][0]));
+    // P2: 4351 (0x10FF) masked by kHoldButtonsMask (0x0F7F) -> 0x007F (START + 0x0080 stripped).
+    CHECK_EQ(0u, static_cast<u32>(s.cdButtons[9][1]));
+    CHECK_EQ(0x007Fu, static_cast<u32>(s.cdButtons[10][1]));
+    CHECK_EQ(0x007Fu, static_cast<u32>(s.cdButtons[12][1]));
+    CHECK_EQ(0u, static_cast<u32>(s.cdButtons[13][1]));
+    CHECK_EQ(0u, static_cast<u32>(s.cdButtons[229][2]));
+    CHECK_EQ(0u, static_cast<u32>(s.cdButtons[229][3]));
+
+    // 2. SIM_VERSION 4 with all-zero "cd" (recorded when nobody pressed buttons during countdown)
+    //    and empty runs [[],[],[],[]] with integer-float "from": 6.0.
+    buildMinimalSetpPrefix(
+        buf, 4u, "\"cd\":{\"from\":6.0,\"a\":[[0,114],[0,114],[0,114],[0,114]]}", 120u);
+    CHECK(brep::parseSetpJson(buf, static_cast<u32>(strlen(buf)), s));
+    CHECK_EQ(4u, s.sim);
+    CHECK(brep::simVersionSupported(s.sim));
+    CHECK_EQ(1u, static_cast<u32>(s.hasCd));
+    CHECK_EQ(6u, static_cast<u32>(s.cdFrom));
+    CHECK_EQ(114u, static_cast<u32>(s.cdCount));
+
+    buildMinimalSetpPrefix(buf, 5u, "\"cd\":{\"from\":6,\"a\":[[],[],[],[]]}", 120u);
+    CHECK(brep::parseSetpJson(buf, static_cast<u32>(strlen(buf)), s));
+    CHECK_EQ(1u, static_cast<u32>(s.hasCd));
+    CHECK_EQ(6u, static_cast<u32>(s.cdFrom));
+    CHECK_EQ(0u, static_cast<u32>(s.cdCount));
+
+    // 3. SIM_VERSION 5 with absent "cd" parses cleanly (falls back to holds only).
+    buildMinimalSetpPrefix(buf, 5u, "", 120u);
+    CHECK(brep::parseSetpJson(buf, static_cast<u32>(strlen(buf)), s));
+    CHECK_EQ(0u, static_cast<u32>(s.hasCd));
+    CHECK_EQ(0u, static_cast<u32>(s.cdFrom));
+    CHECK_EQ(0u, static_cast<u32>(s.cdCount));
+
+    // 4. SIM_VERSION 6 parses sim=6 and is cleanly rejected by simVersionSupported().
+    buildMinimalSetpPrefix(buf, 6u, "\"cd\":{\"from\":6,\"a\":[[0,10],[0,10],[0,10],[0,10]]}", 120u);
+    CHECK(brep::parseSetpJson(buf, static_cast<u32>(strlen(buf)), s));
+    CHECK_EQ(6u, s.sim);
+    CHECK(!brep::simVersionSupported(s.sim));
+}
+
+TEST(brep_and_bin, sim_version_5_cd_hostile_and_truncated_json)
+{
+    static brep::SetpData s;
+    char buf[2048];
+
+    // Every malformed / hostile "cd" payload MUST be rejected cleanly.
+    static const struct BadCase {
+        const char* cdJson;
+        u32 startFrame;
+    } kBad[] = {
+        {"\"cd\":null", 120u},
+        {"\"cd\":123", 120u},
+        {"\"cd\":[]", 120u},
+        {"\"cd\":{}", 120u},
+        {"\"cd\":{\"from\":6}", 120u},                                                 // missing "a"
+        {"\"cd\":{\"a\":[[],[],[],[]]}", 120u},                                       // missing "from"
+        {"\"cd\":{\"from\":0,\"a\":[[],[],[],[]]}", 120u},                            // from == 0
+        {"\"cd\":{\"from\":120,\"a\":[[],[],[],[]]}", 120u},                          // from >= start_frame
+        {"\"cd\":{\"from\":-1,\"a\":[[],[],[],[]]}", 120u},                           // negative from
+        {"\"cd\":{\"from\":65536,\"a\":[[],[],[],[]]}", 120u},                        // from > 0xFFFF
+        {"\"cd\":{\"from\":6.5,\"a\":[[],[],[],[]]}", 120u},                          // fractional from
+        {"\"cd\":{\"from\":1e2,\"a\":[[],[],[],[]]}", 120u},                          // exponent from
+        {"\"cd\":{\"from\":4294967296,\"a\":[[],[],[],[]]}", 120u},                   // u32 overflow
+        {"\"cd\":{\"from\":6,\"a\":[[0,115],[0,115],[0,115],[0,115]]}", 120u},        // count > start_frame - from
+        {"\"cd\":{\"from\":1,\"a\":[[0,601],[0,601],[0,601],[0,601]]}", 600u},        // count > kMaxCdFrames
+        {"\"cd\":{\"from\":1,\"a\":[[0,400,1,201],[0,601],[0,601],[0,601]]}", 600u},  // multi-run overflow > 600
+        {"\"cd\":{\"from\":1,\"a\":[[0,10],[0,10],[0,10],[0,10]]}", 601u},            // start_frame > 600
+        {"\"cd\":{\"from\":6,\"a\":[[1,0],[1,0],[1,0],[1,0]]}", 120u},                // zero run count
+        {"\"cd\":{\"from\":6,\"a\":[[1],[0],[0],[0]]}", 120u},                        // odd-length run array
+        {"\"cd\":{\"from\":6,\"a\":[[1,2,3],[0,2],[0,2],[0,2]]}", 120u},              // trailing unpaired value
+        {"\"cd\":{\"from\":6,\"a\":[[0,10],[0,9],[0,10],[0,10]]}", 120u},             // mismatched port counts
+        {"\"cd\":{\"from\":6,\"a\":[[0,10],[0,10],[0,10]]}", 120u},                   // only 3 ports
+        {"\"cd\":{\"from\":6,\"a\":[[0,10],[0,10],[0,10],[0,10],[0,10]]}", 120u},     // 5 ports
+        {"\"cd\":{\"from\":6,\"a\":[]}", 120u},                                       // 0 ports
+        {"\"cd\":{\"from\":6,\"a\":[[65536,1],[0,1],[0,1],[0,1]]}", 120u},            // button val > 0xFFFF
+        {"\"cd\":{\"from\":6,\"a\":[[-1,1],[0,1],[0,1],[0,1]]}", 120u},               // negative button val
+        {"\"cd\":{\"from\":6,\"from\":6,\"a\":[[],[],[],[]]}", 120u},                 // duplicate "from"
+        {"\"cd\":{\"from\":6,\"a\":[[],[],[],[]],\"a\":[[],[],[],[]]}", 120u},        // duplicate "a"
+        {"\"cd\":{\"from\":6,\"a\":[[],[],[],[]]},\"cd\":{\"from\":6,\"a\":[[],[],[],[]]}", 120u}, // duplicate "cd"
+        {"\"cd\":{\"from\":6,\"a\":[[0,10,],[0,10],[0,10],[0,10]]}", 120u},           // trailing comma
+    };
+    for (u32 i = 0u; i < sizeof(kBad) / sizeof(kBad[0]); i++)
+    {
+        buildMinimalSetpPrefix(buf, 5u, kBad[i].cdJson, kBad[i].startFrame);
+        CHECK(!brep::parseSetpJson(buf, static_cast<u32>(strlen(buf)), s));
+    }
+
+    // Truncating a valid SIM_VERSION 5 SETP JSON at EVERY prefix length < full length must fail cleanly.
+    buildMinimalSetpPrefix(
+        buf, 5u, "\"cd\":{\"from\":6,\"a\":[[0,10,2,5],[0,15],[0,15],[0,15]]}", 120u);
+    u32 fullLen = static_cast<u32>(strlen(buf));
+    CHECK(brep::parseSetpJson(buf, fullLen, s));
+    for (u32 trunc = 0u; trunc < fullLen; trunc++)
+    {
+        CHECK(!brep::parseSetpJson(buf, trunc, s));
+    }
+}
+
+TEST(brep_and_bin, sim_version_5_countdown_playback_transitions)
+{
+    // P1: GC holding L (0x0040); P2: Wii Classic (type 1 = 0x1000) holding nothing;
+    // P3/P4: inactive (0xFF NO_CONTROLLER).
+    u16 holds[4] = {0x0040u, 0x1000u, 0u, 0u};
+    u8 basePads[4][brep::kPadBytes];
+    brep::buildCountdownSlots(0x03u, holds, basePads);
+
+    static u16 cdBtns[4][4];
+    memset(cdBtns, 0, sizeof(cdBtns));
+    // cdFrom = 6, cdCount = 4 (covers game frames 6, 7, 8, 9):
+    // Frame 6 (idx 0): P1 presses D-Right (0x0002), P2 presses A (0x0100) + START (0x1000 stripped),
+    //                  inactive P3 has stray bits 0x000F (must be ignored!).
+    cdBtns[0][0] = 0x0002u;
+    cdBtns[0][1] = 0x1100u;
+    cdBtns[0][2] = 0x000Fu;
+    // Frame 7 (idx 1): P1 presses B (0x0200), P2 neutral.
+    cdBtns[1][0] = 0x0200u;
+    // Frame 8 (idx 2): neutral.
+    // Frame 9 (idx 3): P2 presses D-Left (0x0001).
+    cdBtns[3][1] = 0x0001u;
+
+    u8 framePads[4][brep::kPadBytes];
+
+    // Barrier frame (0) & pre-cdFrom frame (5): barrier holds ONLY.
+    for (u32 fi = 0u; fi <= 5u; fi += 5u)
+    {
+        memcpy(framePads, basePads, sizeof(framePads));
+        brep::applyCountdownLive(0x03u, 6u, 4u, cdBtns, fi, framePads);
+        CHECK_EQ(0x00u, framePads[0][0x02]);
+        CHECK_EQ(0x40u, framePads[0][0x03]);
+        CHECK_EQ(0x00u, framePads[1][0x02]);
+        CHECK_EQ(0x00u, framePads[1][0x03]);
+        CHECK_EQ(0x01u, framePads[1][0x3F]); // Wii type preserved
+        CHECK_EQ(0xFFu, framePads[2][0x38]);
+    }
+
+    // Frame 6 (first live cd frame): P1 gets L | D-Right (0x0042) in BOTH +0x02 and +0x06;
+    // P2 gets A (0x0100, START stripped) with Wii type 1 preserved; inactive P3 stays 0xFF/0.
+    memcpy(framePads, basePads, sizeof(framePads));
+    brep::applyCountdownLive(0x03u, 6u, 4u, cdBtns, 6u, framePads);
+    CHECK_EQ(0x00u, framePads[0][0x02]);
+    CHECK_EQ(0x42u, framePads[0][0x03]);
+    CHECK_EQ(0x00u, framePads[0][0x06]);
+    CHECK_EQ(0x42u, framePads[0][0x07]);
+    CHECK_EQ(0x01u, framePads[1][0x02]);
+    CHECK_EQ(0x00u, framePads[1][0x03]);
+    CHECK_EQ(0x01u, framePads[1][0x06]);
+    CHECK_EQ(0x00u, framePads[1][0x07]);
+    CHECK_EQ(0x01u, framePads[1][0x3F]);
+    CHECK_EQ(0xFFu, framePads[2][0x38]);
+    CHECK_EQ(0x00u, framePads[2][0x03]);
+
+    // Frame 7: P1 gets L | B (0x0240); P2 returns to neutral holds.
+    memcpy(framePads, basePads, sizeof(framePads));
+    brep::applyCountdownLive(0x03u, 6u, 4u, cdBtns, 7u, framePads);
+    CHECK_EQ(0x02u, framePads[0][0x02]);
+    CHECK_EQ(0x40u, framePads[0][0x03]);
+    CHECK_EQ(0x00u, framePads[1][0x02]);
+
+    // Frame 9 (last live cd frame): P2 gets D-Left (0x0001).
+    memcpy(framePads, basePads, sizeof(framePads));
+    brep::applyCountdownLive(0x03u, 6u, 4u, cdBtns, 9u, framePads);
+    CHECK_EQ(0x00u, framePads[1][0x02]);
+    CHECK_EQ(0x01u, framePads[1][0x03]);
+
+    // Frame 10 (past cdFrom + cdCount - 1): reverts cleanly to barrier holds only.
+    memcpy(framePads, basePads, sizeof(framePads));
+    brep::applyCountdownLive(0x03u, 6u, 4u, cdBtns, 10u, framePads);
+    CHECK_EQ(0x00u, framePads[0][0x02]);
+    CHECK_EQ(0x40u, framePads[0][0x03]);
+    CHECK_EQ(0x00u, framePads[1][0x02]);
+    CHECK_EQ(0x00u, framePads[1][0x03]);
+
+    // Absent cd (cdFrom == 0) is a clean no-op even on matching frame numbers.
+    memcpy(framePads, basePads, sizeof(framePads));
+    brep::applyCountdownLive(0x03u, 0u, 4u, cdBtns, 6u, framePads);
+    CHECK_EQ(0x40u, framePads[0][0x03]);
+    CHECK_EQ(0x00u, framePads[1][0x02]);
+}
+
+TEST(brep_and_bin, name_tags_font_hira_and_info_timestamps)
+{
+    // 1. Played UTF-16BE tag from full portValues (hasPortValues == 1, flags bit 0 set).
+    u8 pv[brep::kPortValuesBytes];
+    memset(pv, 0, sizeof(pv));
+    pv[0] = 0x01u;
+    writeBe16(pv + 0x02u, '#'); // -> fullwidth 0xFF03
+    writeBe16(pv + 0x04u, '*'); // -> multiplication 0x00D7
+    writeBe16(pv + 0x06u, '<'); // -> left arrow 0x2190
+    writeBe16(pv + 0x08u, '%'); // -> space (format-specifier strip)
+    writeBe16(pv + 0x0Au, '|'); // -> 'l'
+    u8 tagOut[brep::kNameTagBytes];
+    brep::writeNameTag(tagOut, pv, 1u, "FALLBACK");
+    CHECK_EQ(0xFF03u, brep::readBe16(tagOut + 0u));
+    CHECK_EQ(0x00D7u, brep::readBe16(tagOut + 2u));
+    CHECK_EQ(0x2190u, brep::readBe16(tagOut + 4u));
+    CHECK_EQ(static_cast<u16>(' '), brep::readBe16(tagOut + 6u));
+    CHECK_EQ(static_cast<u16>('l'), brep::readBe16(tagOut + 8u));
+    CHECK_EQ(0u, brep::readBe16(tagOut + 10u));
+
+    // 2. Layout-only portValues (hasPortValues == 2) or flags bit 0 clear falls back to INFO displayName.
+    brep::writeNameTag(tagOut, pv, 2u, "[A]>_");
+    CHECK_EQ(0xFF08u, brep::readBe16(tagOut + 0u)); // '[' -> fullwidth '('
+    CHECK_EQ(static_cast<u16>('A'), brep::readBe16(tagOut + 2u));
+    CHECK_EQ(0xFF09u, brep::readBe16(tagOut + 4u)); // ']' -> fullwidth ')'
+    CHECK_EQ(0x2192u, brep::readBe16(tagOut + 6u)); // '>' -> right arrow
+    CHECK_EQ(0xFF3Fu, brep::readBe16(tagOut + 8u)); // '_' -> fullwidth '_'
+    CHECK_EQ(0u, brep::readBe16(tagOut + 10u));
+
+    // Empty name + no portValues writes all zeroes.
+    brep::writeNameTag(tagOut, NULL, 0u, "");
+    for (u32 i = 0u; i < brep::kNameTagBytes; i++) CHECK_EQ(0u, static_cast<u32>(tagOut[i]));
+
+    // 3. Brawl save-file name tag table lookup & validated TMC1 checksummed tag file.
+    static u8 s_records[game::tags::kSlots * game::tags::kRecordSize];
+    memset(s_records, 0, sizeof(s_records));
+    // Slot 3: "FOX"
+    writeBe16(s_records + 3 * game::tags::kRecordSize + 0, 'F');
+    writeBe16(s_records + 3 * game::tags::kRecordSize + 2, 'O');
+    writeBe16(s_records + 3 * game::tags::kRecordSize + 4, 'X');
+    // Slot 77: "SKIER"
+    writeBe16(s_records + 77 * game::tags::kRecordSize + 0, 'S');
+    writeBe16(s_records + 77 * game::tags::kRecordSize + 2, 'K');
+    writeBe16(s_records + 77 * game::tags::kRecordSize + 4, 'I');
+    writeBe16(s_records + 77 * game::tags::kRecordSize + 6, 'E');
+    writeBe16(s_records + 77 * game::tags::kRecordSize + 8, 'R');
+
+    u8 idxBuf[8];
+    CHECK_EQ(2, game::tags::list(s_records, idxBuf, 8));
+    CHECK_EQ(3u, static_cast<u32>(idxBuf[0]));
+    CHECK_EQ(77u, static_cast<u32>(idxBuf[1]));
+    CHECK(game::tags::record(s_records, -1) == NULL);
+    CHECK(game::tags::record(s_records, game::tags::kSlots) == NULL);
+    CHECK(game::tags::record(s_records, 0) == NULL);
+
     u16 name[game::tags::kNameChars];
-    game::tags::nameOf(game::tags::record(recs, 7), name);
-    CHECK(name[0] == 'K' && name[2] == 'F' && name[3] == 0u && name[4] == 0u);
-    CHECK(game::tags::find(recs, name) == 7);
-    CHECK(game::tags::record(recs, 7)[game::tags::kLayoutOff] == 0x0Eu);
-    // "KoFx" and an empty name are no tag.
-    name[3] = 'x';
-    CHECK(game::tags::find(recs, name) == -1);
-    memset(name, 0, sizeof(name));
-    CHECK(game::tags::find(recs, name) == -1);
-    CHECK(game::tags::list(NULL, slots, game::tags::kSlots) == 0);
+    game::tags::nameOf(game::tags::record(s_records, 77), name);
+    CHECK_EQ(77, game::tags::find(s_records, name));
+
+    u8 encoded[game::tags::kTagFileBytes];
+    game::tags::encodeTagFile(name, encoded);
+    u16 decoded[game::tags::kNameChars];
+    memset(decoded, 0, sizeof(decoded));
+    CHECK(game::tags::decodeTagFile(encoded, game::tags::kTagFileBytes, decoded));
+    CHECK_EQ(77, game::tags::find(s_records, decoded));
+
+    // Bit flip in payload or checksum is rejected cleanly.
+    encoded[5] ^= 0x01u;
+    CHECK(!game::tags::decodeTagFile(encoded, game::tags::kTagFileBytes, decoded));
+    encoded[5] ^= 0x01u;
+    encoded[15] ^= 0x01u;
+    CHECK(!game::tags::decodeTagFile(encoded, game::tags::kTagFileBytes, decoded));
+
+    // Legacy raw 10-byte UTF-16BE tag file decodes cleanly too.
+    u8 legacy[game::tags::kTagFileLegacyBytes];
+    for (int k = 0; k < game::tags::kNameChars; k++) writeBe16(legacy + k * 2, name[k]);
+    CHECK(game::tags::decodeTagFile(legacy, game::tags::kTagFileLegacyBytes, decoded));
+    CHECK_EQ(77, game::tags::find(s_records, decoded));
+    CHECK(!game::tags::decodeTagFile(legacy, 9, decoded));
+
+    // 4. INFO startTime + signed utcOffsetMin (negative Western hemisphere, positive Eastern, out-of-range clamp).
+    static const char kInfoEst[] =
+        "{\"v\":1,\"stageId\":1,\"startTime\":\"2026-04-17T03:30:00Z\",\"utcOffsetMin\":-300,"
+        "\"players\":[{\"port\":1,\"characterId\":6}]}";
+    brep::InfoMeta meta;
+    CHECK(brep::parseInfoJson(kInfoEst, static_cast<u32>(strlen(kInfoEst)), meta));
+    CHECK_EQ(1u, static_cast<u32>(meta.hasStart));
+    CHECK_EQ(-300, meta.utcOffsetMin);
+    s32 localMin = static_cast<s32>(meta.startUtcMin) + meta.utcOffsetMin;
+    s32 day = localMin / 1440;
+    s32 y = 0;
+    u32 m = 0u, d = 0u;
+    brep::civilFromDays(day + brep::kDays1970To2000, y, m, d);
+    // 2026-04-17 03:30 UTC - 5h = 2026-04-16 22:30 EST.
+    CHECK_EQ(2026, y);
+    CHECK_EQ(4u, m);
+    CHECK_EQ(16u, d);
+    CHECK_EQ(22 * 60 + 30, localMin - day * 1440);
+
+    static const char kInfoJst[] =
+        "{\"v\":1,\"stageId\":1,\"startTime\":\"2024-02-29T23:45:00Z\",\"utcOffsetMin\":540,"
+        "\"players\":[{\"port\":1,\"characterId\":6}]}";
+    CHECK(brep::parseInfoJson(kInfoJst, static_cast<u32>(strlen(kInfoJst)), meta));
+    CHECK_EQ(1u, static_cast<u32>(meta.hasStart));
+    CHECK_EQ(540, meta.utcOffsetMin);
+    localMin = static_cast<s32>(meta.startUtcMin) + meta.utcOffsetMin;
+    day = localMin / 1440;
+    brep::civilFromDays(day + brep::kDays1970To2000, y, m, d);
+    // Leap day 2024-02-29 23:45 UTC + 9h = 2024-03-01 08:45 JST.
+    CHECK_EQ(2024, y);
+    CHECK_EQ(3u, m);
+    CHECK_EQ(1u, d);
+    CHECK_EQ(8 * 60 + 45, localMin - day * 1440);
+
+    // Out-of-range utcOffsetMin clamps cleanly to 0; malformed "- 5" fails cleanly.
+    static const char kInfoHugeOff[] =
+        "{\"v\":1,\"utcOffsetMin\":-9999,\"players\":[{\"port\":1,\"characterId\":6}]}";
+    CHECK(brep::parseInfoJson(kInfoHugeOff, static_cast<u32>(strlen(kInfoHugeOff)), meta));
+    CHECK_EQ(0, meta.utcOffsetMin);
+
+    static const char kInfoBadNeg[] =
+        "{\"v\":1,\"utcOffsetMin\":- 5,\"players\":[{\"port\":1,\"characterId\":6}]}";
+    CHECK(!brep::parseInfoJson(kInfoBadNeg, static_cast<u32>(strlen(kInfoBadNeg)), meta));
 }

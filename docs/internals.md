@@ -176,10 +176,10 @@ To keep audio DMA and hardware interrupts safe on real Wii hardware, copies run 
 
 `gfApplication::mainLoop` (`0x80016EE0` / `fn_80016F8C`) steps the game by subtracting `frameRate (+0xF8) * pendingFrames` from the step budget (`s32` at `+0xFC`) and adding `60` per executed step. Recording rewind sets the budget to `1 - 60 * (k - 1)` to execute `k` steps silently in one render pass, clearing `gfPadSystem + 0x30` (`consumeFrameCounter` `0x800293DC`) so Brawl does not catch up with 3-step bursts afterward.
 
-A pass of several steps needs two things from an SD `.brep` replay's pad injection (`src/extra/brep_player.cpp`), or the replayed match comes out different from the recording. This covers the takeover pre-roll, seeks, fast-forward, and a machine that falls behind.
+Multi-step render passes during SD `.brep` playback (takeover pre-roll, seeks, fast-forward, or catch-up bursts) require two additional guards in `src/extra/brep_player.cpp`:
 
-- **New controls every step:** `gfPadSystem::updateGame` lets `ipSwitch::update` make the fighters' controls only while `gfPadSystem + 0x36` (steps since the pass began: cleared by `updateSystem` at `0x8002A4E0`, incremented at the end of `updateGame` at `0x8002A884`) is 0. Brawl keeps a pass's first-step controls for its later steps. The recording made controls every step, so the injection clears `+0x36` each step.
-- **Live pads back only after the step:** the tracker hands a step over from the next step's pad hook (`0x8002A7A8`) when no render comes between them. That point is after the injection at `updateGame`'s entry and before `ipSwitch` reads the raw pads (P+'s input lag fix at `0x8002AD8C`). So `brepPlayerPostStep` leaves the injected pads in place while `midStep` is set (from the injection until `0x8004AB30`). It checks the earlier step's checksum (`pend*`) instead of putting the viewer's pads back.
+- **Rebuild controls each step:** `gfPadSystem::updateGame` (`0x8002A6C0`) runs `ipSwitch::update` only while `gfPadSystem + 0x36` (steps executed since the render pass began) is 0. Clearing `+0x36` on every injected step prevents Brawl from reusing step 1's controls across subsequent steps.
+- **Hold injected pads until `ipSwitch` finishes:** When no render occurs between consecutive steps, the tracker hands over the previous step from the next step's game-pad hook (`0x8002A7A8`), which runs after `onBeforeUpdateGame` injection and before `ipSwitch` reads raw pads (`0x8002AD8C`). `brepPlayerPostStep` keeps injected pads active while `midStep` is set (cleared at `0x8004AB30`) and verifies the prior step's pending checksum (`pend*`) instead of restoring live pads early.
 
 ### Lite Position Restore
 

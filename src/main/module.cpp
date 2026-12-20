@@ -356,16 +356,13 @@ namespace main {
         game::trackerStepRuns(live);
     }
 
-    // Brawl's HOME Menu archive is kept out of a replay match. sora_melee lifts its own ban and
-    // preloads gfHomeMenu on every pause (Brawl Pause among them) and at the match's end: an
-    // asynchronous read of /system/homebutton/home_eng.pac (0xD0260 bytes) and a 0x1D000 buffer
-    // into Heaps::Network. After a takeover the archive was still there in the Vault (0xF6B80 of
-    // 0x143800 used, largest free 0x2FC20), short of the costume reserve, so every replay after it
-    // was refused with "Not enough memory for replay."
-    // Dolphin's read takes about 40 frames and the scene's end cancels it; an emulator that reads
-    // the disc at once (EmissaryRecomp) keeps it. Any ban bit makes the preload return at once,
-    // and HOME on a Wii Remote shows the game's "cannot be used" icon. Bit 6 is the collection
-    // viewer's (sora_menu_collect_viewer), never set in a match.
+    // Prevent Brawl from preloading /system/homebutton/home_eng.pac (~0xED260 B into
+    // Heaps::Network) on pause or match end during a replay, which starves the Vault's
+    // costume reserve for the next replay on fast-disc hosts. Bit 6 is the collection
+    // viewer's ban bit (unused during matches), cleared cleanly on replay detach.
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static void banHomeMenu(bool ban)
     {
 #ifdef __MWERKS__
@@ -379,6 +376,9 @@ namespace main {
         (void)ban;
 #endif
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     // Two-phase sqReplay callback: strictly passive read-only observation while
     // watching (zero RNG/heap/pad mutations), transitioning cleanly to savestates
@@ -387,7 +387,6 @@ namespace main {
     {
         if (phase == iface::kPadsGame)
         {
-            // Set again every match frame, in case anything clears bit 6 while the match runs.
             banHomeMenu(true);
         }
         if (game::codeMenuOpen())
@@ -586,13 +585,24 @@ namespace main {
     static void detach()
     {
         game::endFighterCache();
-        if (s_sessionMode == kSessionReplay)
+        if (s_sessionMode == kSessionVsReadOnly)
         {
-            game::brepRemoveAllHooks();
-            game::replayDetach();
-            banHomeMenu(false);
+            lab::detach();
+        }
+        else
+        {
+            if (s_sessionMode == kSessionReplay)
+            {
+                game::brepRemoveAllHooks();
+                game::replayDetach();
+                banHomeMenu(false);
+            }
             storage::detach();
             savestate::detach();
+            if (s_sessionMode == kSessionTraining)
+            {
+                record::detach();
+            }
             cpu::moduleDetach();
             lab::detach();
             ui::labMenuDetach();
@@ -600,44 +610,19 @@ namespace main {
             cpu::actionsDetach();
             ui::pages::pagesDetach();
 #endif
-            TM_LOG("main: detaching\n");
-#ifdef TM_PERF
-            perf::detach();
-#endif
-            s_sessionMode = kSessionTraining;
-            s_vsPrevRan = false;
-            s_cpuInput = NULL;
-            s_iface = NULL;
-            return;
+            if (s_sessionMode == kSessionTraining)
+            {
+                game::trainingControllerRestore();
+                s_recordPads = NULL;
+            }
         }
-        if (s_sessionMode == kSessionVsReadOnly)
-        {
-            lab::detach();
-            TM_LOG("main: detaching\n");
-#ifdef TM_PERF
-            perf::detach();
-#endif
-            s_sessionMode = kSessionTraining;
-            s_vsPrevRan = false;
-            s_iface = NULL;
-            return;
-        }
-        storage::detach();
-        savestate::detach();
-        record::detach();
-        cpu::moduleDetach();
-        lab::detach();
-        ui::labMenuDetach();
-#ifdef __MWERKS__
-        cpu::actionsDetach();
-        ui::pages::pagesDetach();
-#endif
-        game::trainingControllerRestore();
         TM_LOG("main: detaching\n");
 #ifdef TM_PERF
         perf::detach();
 #endif
-        s_recordPads = NULL;
+        s_sessionMode = kSessionTraining;
+        s_vsPrevRan = false;
+        s_cpuInput = NULL;
         s_iface = NULL;
     }
 

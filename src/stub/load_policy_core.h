@@ -36,7 +36,7 @@ namespace policy {
         bool assistTrophiesEnabled;
         bool pokeBallsEnabled;
         bool sdBrepArmed;
-        u8 activePorts; // the SD .brep's fighters' ports (bit per port), 0 = unknown
+        u8 activePorts; // SD .brep active fighter ports bitmask (bit p = port p), 0 = unknown
         ReplayGateInput()
             : sceneIsMelee(false),
               isSqReplay(false),
@@ -85,14 +85,11 @@ namespace policy {
         kExtraHeapNone = 0,
         kExtraHeapAssist = 1,   // Heaps::AssistFigureResource (MEM2, 410 KiB)
         kExtraHeapPokemon = 2,  // Heaps::PokemonResource (MEM2, 1,024 KiB)
-        kExtraHeapFighter = 3   // Heaps::Fighter<N>Resource of a port no fighter plays (MEM2, 5.3 MiB)
+        kExtraHeapFighter = 3   // Heaps::Fighter<N>Resource of lowest unused port (MEM2, 5.3 MiB)
     };
 
-    // The port whose FighterResource heap an SD .brep's modules take: the lowest one the replay
-    // has no fighter in (its heap stays empty the whole match). Lowest, since Fighter4Resource is
-    // the savestates' own heap (snapshot_bank.cpp): port 4's only in a 3-player replay that left
-    // it free, where the replay playing right comes before savestates. -1 when all four play or
-    // the replay's ports are unknown.
+    // Lowest fighter port (0..3) unused in an SD .brep replay, so Fighter4Resource
+    // stays free for savestates in 2P matches. Returns -1 when all 4 play or unknown.
     static inline int freeFighterPort(u8 activePorts)
     {
         if ((activePorts & 0x0Fu) == 0u)
@@ -300,12 +297,10 @@ namespace policy {
         return iface::kKindExtraLab;
     }
 
-    // Pure sqReplay -> scMelee load + extra-heap decision. Prefers
-    // AssistFigureResource (leaving all 1,024 KiB of PokemonResource untouched)
-    // when Poke Balls are on and Assist Trophies are off, and otherwise loads
-    // extra + extra_replay into PokemonResource (leaving >= 639 KiB free).
-    // An armed SD .brep handoff always loads match + extra + extra_replay so
-    // playback runs even when Replay Takeover chrome is toggled Off.
+    // Pure sqReplay -> scMelee load + extra-heap decision. For SD .brep replays with
+    // at least one unused port, place extra + extra_replay in that port's FighterResource
+    // so both item heaps stay untouched for match preloads (Pokemon Stadium / Assist
+    // Trophy RNG). Otherwise prefer AssistFigureResource when Assist Trophies are off.
     static inline MatchPlan decideReplayPlacement(const ReplayGateInput& in, ExtraHeapChoice& outExtraHeap)
     {
         outExtraHeap = kExtraHeapNone;
@@ -318,17 +313,11 @@ namespace policy {
         {
             return kPlanNone;
         }
-        // An SD .brep with a port no fighter plays: that port's FighterResource. The match fills
-        // the item heaps itself even with items off (it preloads Pokemon and an Assist Trophy,
-        // drawing g_mtRand), so taking one changed the recorded match: an Assist Trophy that is
-        // never loaded made itManager draw g_mtRand every 60 frames and the replay desynced.
         if (in.sdBrepArmed && freeFighterPort(in.activePorts) >= 0)
         {
             outExtraHeap = kExtraHeapFighter;
             return kPlanMatchExtraAndReplay;
         }
-        // Assist Trophies off: AssistFigureResource even with Poke Balls off (a stage can preload Pokemon
-        // anyway: Pokemon Stadium filled PokemonResource and the match never loaded).
         outExtraHeap = !in.assistTrophiesEnabled ? kExtraHeapAssist : kExtraHeapPokemon;
         return kPlanMatchExtraAndReplay;
     }

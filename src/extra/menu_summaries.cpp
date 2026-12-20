@@ -424,7 +424,7 @@ namespace extra {
                 else if (mode == main::kOlimarDpadPresets) litIdx = 22;
                 else if (olimarEffectivePullMask(fm) != main::kOlimarPullPoolAll || olimarWhistleColor(fm) != 0u
                          || fm.olimarMaturity != 0 || (fm.olimarColorMatAndMode & 0x03FFu) != 0u
-                         || (fm.olimarStartLineup & 0x0FFFu) != 0u || s.fighterKits.olimarShuffleOnReset != 0)
+                         || olimarStartLineupHasConfig(fm) || s.fighterKits.olimarShuffleOnReset != 0)
                 {
                     litIdx = 1;
                 }

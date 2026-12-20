@@ -22,6 +22,8 @@
 #include "main/cpu/sdi_logic.h"
 #include "main/cpu/shield_timing_logic.h"
 #include "main/display/display.h"
+#include "main/extra.h"
+#include "main/game/olimar_warp.h"
 #include "main/game/replay_takeover.h"
 #include "main/game/tech_frames.h"
 #include "main/game/tracker.h"
@@ -613,6 +615,10 @@ namespace cpu {
             moveX += s_moveX * kMoveSpeed;
             moveY += s_moveY * kMoveSpeed;
             placeAt(f, moveX, moveY);
+            if (!who.sub && game::fighterKind(who.entryId, false) == game::kOlimarFtKind)
+            {
+                main::extraWarpOlimarPikmin(f, game::kOlimarFlagAirborne | game::kOlimarFlagMoveDrag);
+            }
             return true;
         }
         if (placed)

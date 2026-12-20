@@ -44,7 +44,7 @@ namespace ui {
             kSugLockoutTimers,                  // kPresetLedgetech (6)
             kSugActOoHitstun,                   // kPresetSlideOff (7)
             kSugGrabBreakout,                   // kPresetGrabDefense (8)
-            kSugActOoHitstun,                   // kPresetMultiHitSdi (9): Panel B already tracks SDI shifts/dist
+            0u,                                 // kPresetMultiHitSdi (9): Panel B owns live SDI feedback
             kSugActOoHitstun                    // kPresetCrouchCancel (10)
         };
         TM_STATIC_ASSERT(sizeof(kScenMasks) / sizeof(kScenMasks[0]) == main::kDrillOsdScenarioCount + 1,

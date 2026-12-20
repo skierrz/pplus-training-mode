@@ -25,6 +25,7 @@
 #include "extra/stage_geom.h"
 #include "main/cpu/options.h"
 #include "main/cpu/view.h"
+#include "main/display/display.h"
 #include "main/game/body.h"
 #include "main/game/fighters.h"
 #include "main/game/freeze.h"
@@ -671,9 +672,16 @@ namespace extra {
                             warpGroundClean(refs[h], anc.x, anc.y, hmnDmg, hlr, true, -1, hmnOnPlat);
                         }
                     }
+                    // A new combo starts with fresh moves: the last one's hits
+                    // would otherwise stay in the attacker's stale-move queue.
+                    display::resetStaling();
 #if !defined(TM_MODULE_EXTRA2) || defined(TM_MODULE_EXTRA_LAB)
                     fighterKitsNotifyAllReset();
 #endif
+                    if (main::settings().fighterKits.olimarShuffleOnReset == 0u)
+                    {
+                        main::extraOlimarAction(main::kOlimarApplyStartLineup, 0u, 0u);
+                    }
                 }
             }
 

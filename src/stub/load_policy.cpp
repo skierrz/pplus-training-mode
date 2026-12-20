@@ -135,17 +135,16 @@ namespace policy {
                     return kPlanNone;
                 }
                 out[0].onlyIfEmpty = true;
-                // An SD .brep with a port no fighter plays: that port's FighterResource, which stays
-                // empty (the item heaps are the match's own: see decideReplayPlacement). The lowest
-                // such port, as freeFighterPort, so port 4's (the savestates' heap) only in 3P.
-                u32 freePorts = ~static_cast<u32>(br->activePlayers) & 0x0Fu;
-                if (sdBrepArmed && freePorts != 0u)
+                // SD .brep with an unused port: load extra + extra_replay in that lowest unused
+                // port's FighterResource (matching freeFighterPort) so item heaps stay untouched
+                // and Fighter4Resource stays free for savestates in 2P replays.
+                u32 activePorts = static_cast<u32>(br->activePlayers) & 0x0Fu;
+                if (sdBrepArmed && activePorts - 1u < 14u)
                 {
+                    u32 freePorts = ~activePorts & 0x0Fu;
                     out[1].heap = static_cast<Heaps::HeapType>(Heaps::Fighter1Resource + 31
                                                                - __cntlzw(freePorts & (0u - freePorts)));
                 }
-                // Assist Trophies off: AssistFigureResource, even with Poke Balls off, since a stage can
-                // preload Pokemon anyway (Pokemon Stadium: PokemonResource full, the match never loads).
                 else if (!assistOn)
                 {
                     out[1].heap = Heaps::AssistFigureResource;

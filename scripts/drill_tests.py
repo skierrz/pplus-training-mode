@@ -50,6 +50,8 @@ def args(rest):
     ap.add_argument("--cycles", type=int, default=10)
     ap.add_argument("--only", choices=("all", "gc", "wii", "wii-list", "wii-record", "wii-inmatch"),
                     default="all")
+    ap.add_argument("--nightly", action="store_true", default=NIGHTLY_BUILD,
+                    help="Expect NIGHTLY=1 Boot Mode Select layout (Character Training visible).")
     return ap.parse_args(rest)
 
 
@@ -113,10 +115,15 @@ def go_to_row(emu, row):
 
 ALL_MODES_REPLAYS = 1
 ALL_MODES_LEDGEDASH = 8
-ALL_MODES_QUICK_SETUP = 20
-ALL_MODES_SAVED_SETUPS = 21
-ALL_MODES_CREDITS = 22
-ALL_MODES_LAST_ROW = 22
+ALL_MODES_CHAR_TRAINING = 20
+ALL_MODES_QUICK_SETUP_STABLE = 20
+ALL_MODES_SAVED_SETUPS_STABLE = 21
+ALL_MODES_CREDITS_STABLE = 22
+ALL_MODES_LAST_ROW_STABLE = 22
+ALL_MODES_QUICK_SETUP_NIGHTLY = 21
+ALL_MODES_SAVED_SETUPS_NIGHTLY = 22
+ALL_MODES_CREDITS_NIGHTLY = 23
+ALL_MODES_LAST_ROW_NIGHTLY = 23
 
 TECH_ARCADE_LCANCEL = 0
 TECH_ARCADE_WAVEDASH = 1
@@ -125,12 +132,35 @@ TECH_ARCADE_POWERSHIELD = 3
 TECH_ARCADE_FLOAT_DJC = 4
 TECH_ARCADE_FOOTSTOOL = 5
 TECH_ARCADE_ITEM_TRAINING = 6
-TECH_ARCADE_BTT = 7
-TECH_ARCADE_LAST_ROW = 7
+TECH_ARCADE_CHAR_TRAINING = 7
+TECH_ARCADE_BTT_STABLE = 7
+TECH_ARCADE_LAST_ROW_STABLE = 7
+TECH_ARCADE_BTT_NIGHTLY = 8
+TECH_ARCADE_LAST_ROW_NIGHTLY = 8
 
 SCENARIOS_TECHCHASE = 1
 SCENARIOS_LAST_ROW = 9
 QUICK_SETUP_ALL_OSDS = 6
+
+NIGHTLY_BUILD = os.environ.get("NIGHTLY", "0") == "1"
+ALL_MODES_QUICK_SETUP = ALL_MODES_QUICK_SETUP_NIGHTLY if NIGHTLY_BUILD else ALL_MODES_QUICK_SETUP_STABLE
+ALL_MODES_SAVED_SETUPS = ALL_MODES_SAVED_SETUPS_NIGHTLY if NIGHTLY_BUILD else ALL_MODES_SAVED_SETUPS_STABLE
+ALL_MODES_CREDITS = ALL_MODES_CREDITS_NIGHTLY if NIGHTLY_BUILD else ALL_MODES_CREDITS_STABLE
+ALL_MODES_LAST_ROW = ALL_MODES_LAST_ROW_NIGHTLY if NIGHTLY_BUILD else ALL_MODES_LAST_ROW_STABLE
+TECH_ARCADE_BTT = TECH_ARCADE_BTT_NIGHTLY if NIGHTLY_BUILD else TECH_ARCADE_BTT_STABLE
+TECH_ARCADE_LAST_ROW = TECH_ARCADE_LAST_ROW_NIGHTLY if NIGHTLY_BUILD else TECH_ARCADE_LAST_ROW_STABLE
+
+
+def set_nightly(enabled):
+    global NIGHTLY_BUILD, ALL_MODES_QUICK_SETUP, ALL_MODES_SAVED_SETUPS, ALL_MODES_CREDITS
+    global ALL_MODES_LAST_ROW, TECH_ARCADE_BTT, TECH_ARCADE_LAST_ROW
+    NIGHTLY_BUILD = bool(enabled)
+    ALL_MODES_QUICK_SETUP = ALL_MODES_QUICK_SETUP_NIGHTLY if NIGHTLY_BUILD else ALL_MODES_QUICK_SETUP_STABLE
+    ALL_MODES_SAVED_SETUPS = ALL_MODES_SAVED_SETUPS_NIGHTLY if NIGHTLY_BUILD else ALL_MODES_SAVED_SETUPS_STABLE
+    ALL_MODES_CREDITS = ALL_MODES_CREDITS_NIGHTLY if NIGHTLY_BUILD else ALL_MODES_CREDITS_STABLE
+    ALL_MODES_LAST_ROW = ALL_MODES_LAST_ROW_NIGHTLY if NIGHTLY_BUILD else ALL_MODES_LAST_ROW_STABLE
+    TECH_ARCADE_BTT = TECH_ARCADE_BTT_NIGHTLY if NIGHTLY_BUILD else TECH_ARCADE_BTT_STABLE
+    TECH_ARCADE_LAST_ROW = TECH_ARCADE_LAST_ROW_NIGHTLY if NIGHTLY_BUILD else TECH_ARCADE_LAST_ROW_STABLE
 
 
 def open_all_modes_row(emu, row):
@@ -219,6 +249,14 @@ def check_list_screens(emu, taken, notes):
     emu.advance(10)
     if last_row(emu) != ALL_MODES_LAST_ROW:
         raise nav.NavError(f"Down at bottom row moved off row {ALL_MODES_LAST_ROW} to {last_row(emu)}")
+    visit_tail = emu.log_text()
+    visit_tail = visit_tail[visit_tail.rfind("] menu: attached"):]
+    if NIGHTLY_BUILD:
+        want_char = f"] drills: row {ALL_MODES_CHAR_TRAINING} Character Training"
+        if want_char not in visit_tail:
+            raise nav.NavError(f"NIGHTLY=1 All Modes scroll missing {want_char!r}")
+    elif "Character Training" in visit_tail:
+        raise nav.NavError("NIGHTLY=0 All Modes unexpectedly showed Character Training")
     path = shot(emu, taken, "drills-list-all-bottom")
     hi9, c9 = row_highlighted(path, 9)
     hi8, c8 = row_highlighted(path, 8)
@@ -265,6 +303,17 @@ def check_list_screens(emu, taken, notes):
     emu.advance(10)
     if last_row(emu) != TECH_ARCADE_LAST_ROW:
         raise nav.NavError(f"Down repeat did not reach bottom Tech & Arcade row {TECH_ARCADE_LAST_ROW}, at {last_row(emu)}")
+    ta_tail = emu.log_text()
+    ta_tail = ta_tail[ta_tail.rfind("] drills: page Tech & Arcade"):]
+    if NIGHTLY_BUILD:
+        want_ta_char = f"] drills: row {TECH_ARCADE_CHAR_TRAINING} Character Training"
+        want_ta_btt = f"] drills: row {TECH_ARCADE_BTT} Break the Targets!"
+        if want_ta_char not in ta_tail or want_ta_btt not in ta_tail:
+            raise nav.NavError(f"NIGHTLY=1 Tech & Arcade scroll missing expected rows ({want_ta_char!r}, {want_ta_btt!r})")
+    else:
+        want_ta_btt = f"] drills: row {TECH_ARCADE_BTT} Break the Targets!"
+        if want_ta_btt not in ta_tail or "Character Training" in ta_tail:
+            raise nav.NavError("NIGHTLY=0 Tech & Arcade row check failed")
     go_to_page(emu, "All Modes", "R")
     emu.advance(10)
 
@@ -1411,6 +1460,7 @@ def run_wii_inmatch(emu, notes, state, taken):
 
 def cmd_test_drills(rest):
     opts = args(rest)
+    set_nightly(opts.nightly)
     label = "test-drills"
     backend = E.env("VIDEO_BACKEND", required=False) or "D3D"
     t0 = time.monotonic()

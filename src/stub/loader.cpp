@@ -468,15 +468,11 @@ namespace loader {
             bool haveTemp = game::heapUsage(tempHeap, tempUsage);
             if (!haveTemp || tempUsage.largest < tailAlloc)
             {
-                static const Heaps::HeapType kFallbackHeaps[2] = {
-                    Heaps::PokemonResource,
-                    Heaps::AssistFigureResource
-                };
                 game::HeapUsage fb;
                 bool picked = false;
                 for (int fi = 0; fi < 2; fi++)
                 {
-                    Heaps::HeapType cand = kFallbackHeaps[fi];
+                    Heaps::HeapType cand = (fi == 0) ? Heaps::PokemonResource : Heaps::AssistFigureResource;
                     u32 need = tailAlloc + (heap == cand ? bytes + 0x1000u : 0u);
                     if (heapFits(cand, false, need, fb))
                     {
@@ -658,12 +654,12 @@ namespace loader {
     void onSequenceChange()
     {
         drills::Session* sess = dispatch::session();
-        if (sess == NULL || (sess->pendingSequence != drills::kPendingSeqReplay
-                             && sess->pendingSequence != drills::kPendingSeqTraining))
+        u8 req = (sess != NULL) ? sess->pendingSequence : 0u;
+        if (req == 0u || req > drills::kPendingSeqTraining)
         {
             return;
         }
-        const char* want = sess->pendingSequence == drills::kPendingSeqReplay ? "sqReplay" : "sqTraining";
+        const char* want = req == drills::kPendingSeqReplay ? "sqReplay" : "sqTraining";
         sess->pendingSequence = drills::kPendingSeqNone;
         gfSceneManager* m = game::sceneMgr();
         if (m == NULL)

@@ -101,6 +101,26 @@ namespace extra {
             return s == game::kStatusCliffCatchMove || s == game::kStatusCliffCatch || s == game::kStatusCliffWait;
         }
 
+        bool sdiHasLowPlatformAt(const StageGeometry& geom, float x, float floorY, float halfSpan)
+        {
+            const float pad = halfSpan + 6.0f;
+            for (int i = 0; i < geom.platformCount && i < kMaxStagePlatforms; i++)
+            {
+                const StagePlatform& p = geom.platforms[i];
+                if (p.valid && p.y < floorY + 36.0f && (x + pad) >= p.leftX && (x - pad) <= p.rightX)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        bool sdiRoutineIsVertical(u8 rt)
+        {
+            return rt == kSdiRtFoxUthrow || rt == kSdiRtLucasUsmash || rt == kSdiRtLucasDairUsm
+                   || rt == kSdiRtSquirtleUsm || rt == kSdiRtSonicUsm;
+        }
+
         inline bool isTetherGrabStatus(int s)
         {
             return s >= game::kStatusAirLasso && s <= game::kStatusAirLassoRewind;
@@ -513,9 +533,9 @@ namespace extra {
             {
                 span = 3.5f; // 7.0u apart for multi-hit D-Smash
             }
-            else if (rt == kSdiRtPikaUair)
+            else if (rt == kSdiRtPikaFair)
             {
-                span = 3.25f;
+                span = 3.5f; // 7.0u apart for short-hop 5-hit F-Air
             }
             else if (rt == kSdiRtNessPkFire)
             {
@@ -527,7 +547,25 @@ namespace extra {
                 u8 idx = (rt >= kSdiRtNair && rt <= kSdiRtDownB) ? static_cast<u8>(rt - kSdiRtNair) : 3u;
                 span = i2fScale(kSdiSp2[idx], 0.25f);
             }
-            setSymmetricFloor(out, centerX, floorY, -dir, minf(span, halfW * 0.30f));
+            float effSpan = minf(span, halfW * 0.30f);
+            float spawnMid = centerX;
+            if (geom.platformCount > 0 && sdiRoutineIsVertical(rt)
+                && sdiHasLowPlatformAt(geom, spawnMid, floorY, effSpan))
+            {
+                static const float kFracs[4] = {-0.35f, 0.35f, -0.55f, 0.55f};
+                float minMid = geom.floor.leftX + effSpan + 10.0f;
+                float maxMid = geom.floor.rightX - effSpan - 10.0f;
+                for (int ci = 0; ci < 4; ci++)
+                {
+                    float cand = centerX + kFracs[ci] * halfW;
+                    if (cand >= minMid && cand <= maxMid && !sdiHasLowPlatformAt(geom, cand, floorY, effSpan))
+                    {
+                        spawnMid = cand;
+                        break;
+                    }
+                }
+            }
+            setSymmetricFloor(out, spawnMid, floorY, -dir, effSpan);
             break;
         }
 
@@ -593,12 +631,26 @@ namespace extra {
             float sign = half >= 0.0f ? 1.0f : -1.0f;
             float absHalf = math::absf(half);
             float maxHalf = maxf(4.0f, 0.5f * (geom.floor.rightX - geom.floor.leftX) - 10.0f);
-            float newHalf = clampf(absHalf + randSym(rng, 1.8f * sc), 3.0f, maxHalf);
-            float minMid = geom.floor.leftX + 8.0f + newHalf;
-            float maxMid = geom.floor.rightX - 8.0f - newHalf;
+            // SDI Training preserves each routine's exact attacker-victim spacing;
+            // Random Spacing shifts only the stage X anchor.
+            float newHalf = (cfg.preset == kScenarioMultiHitSdi)
+                                ? absHalf
+                                : clampf(absHalf + randSym(rng, 1.8f * sc), 3.0f, maxHalf);
+            float margin = (cfg.preset == kScenarioMultiHitSdi) ? 10.0f : 8.0f;
+            float minMid = geom.floor.leftX + margin + newHalf;
+            float maxMid = geom.floor.rightX - margin - newHalf;
             float newMid = minMid <= maxMid ? clampf(mid + randSym(rng, 4.5f * sc), minMid, maxMid) : mid;
-            out.hmnX = clampFloorX(geom, newMid - sign * newHalf, 8.0f);
-            out.cpuX = clampFloorX(geom, newMid + sign * newHalf, 8.0f);
+            if (cfg.preset == kScenarioMultiHitSdi && geom.platformCount > 0 && geom.floor.valid)
+            {
+                float floorY = geom.floor.centerY;
+                if (sdiHasLowPlatformAt(geom, newMid, floorY, newHalf)
+                    && !sdiHasLowPlatformAt(geom, mid, floorY, newHalf))
+                {
+                    newMid = mid;
+                }
+            }
+            out.hmnX = clampFloorX(geom, newMid - sign * newHalf, margin);
+            out.cpuX = clampFloorX(geom, newMid + sign * newHalf, margin);
             float dir = out.cpuX >= out.hmnX ? 1.0f : -1.0f;
             out.hmnLr = dir;
             out.cpuLr = -dir;
@@ -880,7 +932,10 @@ namespace extra {
             st.lastFailReason = failReason;
             st.consecutiveSameFail = 1u;
         }
-        u8 tipThresh = (failReason == kFailSdSpotDodge) ? 3u : 2u;
+        u8 tipThresh = (failReason == kFailSdSpotDodge
+                        || (failReason >= kFailSdiNoSdi && failReason <= kFailSdiDir))
+                           ? 3u
+                           : 2u;
         if (st.consecutiveSameFail >= tipThresh)
         {
             st.activeTipReason = failReason;
@@ -890,15 +945,88 @@ namespace extra {
 
     static u8 sdiMinInputsForRoutine(u8 routineId, u8 leniency)
     {
+        // Ordered magnitude: 0 = Forgiving, 1 = Normal, 2 = Strict.
         u8 l = leniency < 3 ? leniency : 1u;
-        if (routineId == kSdiRtFoxUthrow) return 1u;
+        if (routineId == kSdiRtSonicUsm) return 1u; // Hit 1 has 2f hitlag (max 1 SDI shift)
+        if (routineId == kSdiRtFoxUthrow)
+        {
+            static const u8 kFox[3] = {1, 1, 2};
+            return kFox[l];
+        }
         if (routineId == kSdiRtLucasUsmash || routineId == kSdiRtLucasDairUsm)
         {
-            static const u8 kLuc[3] = {3, 2, 1};
+            static const u8 kLuc[3] = {1, 2, 3};
             return kLuc[l];
         }
-        static const u8 kStd[3] = {2, 1, 1};
+        static const u8 kStd[3] = {1, 1, 2};
         return kStd[l];
+    }
+
+    // Matches techniques.cpp::sdiShifted: requires both flick counters reset to
+    // 254 alongside a genuine X or Y flick, subtracts moving floor OR ground
+    // velocity (never both), and checks > 0.01u displacement.
+    static bool scenarioSdiShifted(float rawDx, float rawDy, bool grounded, u8 prevValid, u8 prevFlickX, u8 prevFlickY,
+                                   const ScenarioStepInput& in, float& outSdx, float& outSdy)
+    {
+        static const u8 kFlickReset = 254u;
+        static const u8 kSdiFlickWindow = 4u;
+        float envDx = in.sdiGroundDx;
+        float envDy = in.sdiGroundDy;
+        if (in.sdiSampleValid != 0u)
+        {
+            if (prevValid != 0u)
+            {
+                bool flickedX = in.sdiFlickNoResetX == 0u
+                                || (prevFlickX < kSdiFlickWindow - 1u && in.sdiFlickNoResetX < kSdiFlickWindow);
+                bool flickedY = in.sdiFlickNoResetY == 0u
+                                || (prevFlickY < kSdiFlickWindow - 1u && in.sdiFlickNoResetY < kSdiFlickWindow);
+                if (in.sdiFlickX != kFlickReset || in.sdiFlickY != kFlickReset || (!flickedX && !flickedY))
+                {
+                    outSdx = 0.0f;
+                    outSdy = 0.0f;
+                    return false;
+                }
+            }
+            else if (in.sdiFlickX != kFlickReset || in.sdiFlickY != kFlickReset)
+            {
+                outSdx = 0.0f;
+                outSdy = 0.0f;
+                return false;
+            }
+            if (in.sdiTouchDown != 0u)
+            {
+                if (grounded)
+                {
+                    envDx = in.sdiFloorDx;
+                    envDy = in.sdiFloorDy;
+                }
+                else if (math::absf(in.sdiFloorDy) > math::absf(in.sdiGroundDy))
+                {
+                    envDy = in.sdiFloorDy;
+                }
+            }
+        }
+        float sdx = rawDx - envDx;
+        float sdy = rawDy - envDy;
+        if (math::absf(sdx) >= 15.0f || math::absf(sdy) >= 15.0f)
+        {
+            outSdx = 0.0f;
+            outSdy = 0.0f;
+            return false;
+        }
+        outSdx = sdx;
+        outSdy = sdy;
+        return sdx > 0.01f || sdx < -0.01f || sdy > 0.01f || sdy < -0.01f;
+    }
+
+    static inline u8 sdiFailOutcome(u16 inputs)
+    {
+        return inputs == 0u ? static_cast<u8>(kSdiOutNoSdi) : static_cast<u8>(kSdiOutLowSdi);
+    }
+
+    static inline u8 sdiFailReason(u16 inputs)
+    {
+        return inputs == 0u ? static_cast<u8>(kFailSdiNoSdi) : static_cast<u8>(kFailSdiWeak);
     }
 
     static u8 classifyLtFailDiagnostic(ScenarioState& st, bool noWallCase)
@@ -965,7 +1093,7 @@ namespace extra {
         recordRepTip(st, true, kFailNone);
     }
 
-    static void finishSdiRep(ScenarioState& st, u8 outcome, bool pass, u8 failReason)
+    static void finishSdiRep(ScenarioState& st, u8 outcome, bool pass, u8 failReason, u8 minIn)
     {
         st.sdiPhase = kSdiGraded;
         st.sdiOutcome = outcome;
@@ -974,7 +1102,39 @@ namespace extra {
             st.sdiEscaped = true;
             st.completionCount++;
         }
+        // Freeze Panel B snapshot atomically on rep completion (zero mid-rep churn).
+        st.sdiDispHitCount = st.sdiHitCount;
+        st.sdiDispHitlagFrames = st.sdiHitlagFrames;
+        st.sdiDispX = st.sdiLiveDispX;
+        st.sdiDispY = st.sdiLiveDispY;
+        memcpy(st.sdiDispHits, st.sdiHits, sizeof(st.sdiDispHits));
+        st.sdiDispHitRecCount = st.sdiHitRecCount;
+        st.sdiDispTotalInputs = st.sdiTotalInputs;
+        st.sdiDispTotalPossible = st.sdiTotalPossible;
+        st.sdiDispOutcome = outcome;
+        st.sdiDispMinInputs = minIn;
+        st.sdiDispEscaped = st.sdiEscaped;
         recordRepTip(st, pass, failReason);
+    }
+
+    static void finishSdiWhiff(ScenarioState& st, u16& graceLim)
+    {
+        st.sdiPhase = kSdiWhiffed;
+        st.sdiOutcome = kSdiOutWhiffed;
+        st.repNoContest = true;
+        st.sdiNoContest = true;
+        st.sdiDispHitCount = 0u;
+        st.sdiDispHitlagFrames = 0u;
+        st.sdiDispX = 0.0f;
+        st.sdiDispY = 0.0f;
+        memset(st.sdiDispHits, 0, sizeof(st.sdiDispHits));
+        st.sdiDispHitRecCount = 0u;
+        st.sdiDispTotalInputs = 0u;
+        st.sdiDispTotalPossible = 0u;
+        st.sdiDispOutcome = kSdiOutWhiffed;
+        st.sdiDispMinInputs = 0u;
+        st.sdiDispEscaped = false;
+        graceLim = kSdiWhiffGraceFrames;
     }
 
     static void stepLedgetechCase(ScenarioState& st, const ScenarioConfig& cfg, const ScenarioStepInput& in,
@@ -1051,23 +1211,25 @@ namespace extra {
             st.ltSdiCount = 0u;
             st.sdiPrevX = in.hmnX;
             st.sdiPrevY = in.hmnY;
+            st.sdiPrevFlickX = in.sdiFlickX;
+            st.sdiPrevFlickY = in.sdiFlickY;
+            st.sdiPrevSampleValid = in.sdiSampleValid;
             st.repNoContest = false;
         }
         else if (hmnInDamageLag && st.ltPhase == kLtHitTaken)
         {
-            float dx = (in.hmnX - st.sdiPrevX) - (in.sdiGroundDx + in.sdiFloorDx);
-            float dy = (in.hmnY - st.sdiPrevY) - (in.sdiGroundDy + in.sdiFloorDy);
-            if (math::absf(dx) < 15.0f && math::absf(dy) < 15.0f)
+            float sdx = 0.0f, sdy = 0.0f;
+            if (scenarioSdiShifted(in.hmnX - st.sdiPrevX, in.hmnY - st.sdiPrevY, !in.hmnAir,
+                                   st.sdiPrevSampleValid, st.sdiPrevFlickX, st.sdiPrevFlickY, in, sdx, sdy)
+                && st.ltSdiCount < 255u)
             {
-                float d2 = dx * dx + dy * dy;
-                bool flickOk = in.sdiSampleValid == 0u || in.sdiFlickX == 254u || in.sdiFlickY == 254u;
-                if (d2 >= 1.0f && flickOk && st.ltSdiCount < 255u)
-                {
-                    st.ltSdiCount++;
-                }
+                st.ltSdiCount++;
             }
             st.sdiPrevX = in.hmnX;
             st.sdiPrevY = in.hmnY;
+            st.sdiPrevFlickX = in.sdiFlickX;
+            st.sdiPrevFlickY = in.sdiFlickY;
+            st.sdiPrevSampleValid = in.sdiSampleValid;
         }
         bool leftSide = st.resolvedSide == kScenarioSideLeft;
         int wSide = leftSide ? 0 : 1;
@@ -1216,22 +1378,70 @@ namespace extra {
 
     static void stepMultiHitSdiCase(ScenarioState& st, const ScenarioConfig& cfg, const ScenarioStepInput& in,
                                     bool hmnDanger, bool cpuDanger, bool autoReset, u16 specGrace,
-                                    u16& graceLim, bool& wantReset)
+                                    u16& graceLim, bool& wantReset, ScenarioStepAction& act)
     {
         const u8 rt = (st.resolvedSdiRoutine != kSdiRtAuto && st.resolvedSdiRoutine < kSdiRtCount)
                           ? st.resolvedSdiRoutine
                           : ((cfg.multiHitMove != kMultiHitAuto && cfg.multiHitMove < kMultiHitMoveCount)
                                  ? multiHitMoveToRoutineId(cfg.multiHitMove)
                                  : sdiResolveRoutine(in.cpuFtKind, cfg.sdiRoutine));
-        const bool isUsmashRt = (rt == kSdiRtLucasUsmash || rt == kSdiRtLucasDairUsm
-                                 || rt == kSdiRtSquirtleUsm || rt == kSdiRtSonicUsm);
+        const bool isSurvUsmashRt = (rt == kSdiRtLucasUsmash || rt == kSdiRtLucasDairUsm || rt == kSdiRtSquirtleUsm);
+        const bool isAttackHi4Now = (in.cpuStatus >= game::kStatusAttackHi4Start && in.cpuStatus <= game::kStatusAttackHi4);
+        const bool isFoxAirHit = (in.cpuStatus == game::kStatusAttackAir)
+                                 || (in.cpuStatus == game::kStatusLandingAttackAir
+                                     && st.prevCpuStatus == game::kStatusAttackAir);
+        const bool sdiDone = st.sdiPhase == kSdiGraded || st.sdiPhase == kSdiWhiffed;
+
+        // Track single-attack completion so CPU holds idle after finishing its move
+        // instead of infinitely re-hitting P1 before hitstun ends.
+        if (!sdiDone)
+        {
+            bool cpuSwinging = false;
+            if (rt == kSdiRtFoxUthrow)
+            {
+                cpuSwinging = (in.cpuStatus == game::kStatusAttackAir || in.cpuStatus == game::kStatusLandingAttackAir);
+            }
+            else if (rt == kSdiRtLucasDairUsm)
+            {
+                cpuSwinging = isAttackHi4Now;
+            }
+            else if (rt == kSdiRtFoxDrillShine)
+            {
+                cpuSwinging = (in.cpuStatus >= game::kStatusSpecialLw);
+            }
+            else
+            {
+                cpuSwinging = (isAttackOrSpecial(in.cpuStatus) && in.cpuStatus != game::kStatusThrow)
+                              || in.cpuStatus == game::kStatusLandingAttackAir;
+            }
+            if (cpuSwinging)
+            {
+                st.sdiCpuSawAttack = true;
+            }
+            else if (st.sdiCpuSawAttack && !in.cpuAir && in.cpuActionable && !isCatchStatus(in.cpuStatus)
+                     && in.cpuStatus != game::kStatusThrow)
+            {
+                st.sdiCpuAttackDone = true;
+            }
+        }
+
         bool hmnInDamageLag = in.hmnHitlag > 0 && in.hmnDamageHitlag;
-        bool newHit = hmnInDamageLag && (!st.prevInDamageHitlag || in.hmnHitlag > st.prevHmnHitlag);
+        bool dmgUp = st.havePrev && in.hmnDamage > st.sdiPrevDamage + 0.05f;
+        bool newHit = !sdiDone && hmnInDamageLag
+                      && (!st.prevInDamageHitlag || in.hmnHitlag > st.prevHmnHitlag || in.hmnHitThisFrame || dmgUp);
+        if (newHit)
+        {
+            // Ignore non-U-Air damage hits (e.g. U-Throw lasers) on Fox U-Throw -> U-Air so
+            // they never churn Panel B, clear sdiNoContest, or break whiff detection.
+            if (rt == kSdiRtFoxUthrow && !isFoxAirHit)
+            {
+                newHit = false;
+            }
+        }
         if (newHit)
         {
             if (st.sdiPhase != kSdiTracking)
             {
-                clearEventTelemetry(st);
                 st.sdiWhiffFrames = 0u;
                 st.repNoContest = false;
                 st.sdiNoContest = false;
@@ -1243,17 +1453,23 @@ namespace extra {
             bool countRecord = true;
             if (rt == kSdiRtFoxUthrow)
             {
-                if (in.cpuStatus == game::kStatusAttackAir) st.sdiUairHits++;
-                else countRecord = false;
+                st.sdiUairHits++;
             }
             else if (rt == kSdiRtFoxDrillShine)
             {
-                if (in.cpuStatus >= game::kStatusSpecialLw) { st.sdiHitByShine = true; countRecord = false; }
-                else if (in.cpuStatus == game::kStatusAttackAir) st.sdiUairHits++;
+                if (in.cpuStatus >= game::kStatusSpecialLw)
+                {
+                    st.sdiHitByShine = true;
+                    countRecord = false;
+                }
+                else if (isFoxAirHit)
+                {
+                    st.sdiUairHits++;
+                }
             }
-            else if (isUsmashRt)
+            else if (isSurvUsmashRt || rt == kSdiRtSonicUsm)
             {
-                if (in.cpuStatus >= game::kStatusAttackHi4Start && in.cpuStatus <= game::kStatusAttackHi4)
+                if (isAttackHi4Now)
                 {
                     st.sdiSawLaunchHit = true;
                 }
@@ -1261,159 +1477,105 @@ namespace extra {
             if (countRecord)
             {
                 st.sdiTotalPossible = static_cast<u16>(st.sdiTotalPossible + poss);
-                if (st.sdiHitRecCount < 4u)
+                if (st.sdiHitIdx < 4u)
                 {
-                    st.sdiHits[st.sdiHitRecCount].inputs = 0u;
-                    st.sdiHits[st.sdiHitRecCount].possible = poss;
-                    st.sdiHitRecCount++;
+                    st.sdiHits[st.sdiHitIdx].inputs = 0u;
+                    st.sdiHits[st.sdiHitIdx].possible = poss;
+                    st.sdiHitRecCount = static_cast<u8>(st.sdiHitIdx + 1u);
                 }
+                if (st.sdiHitIdx < 255u) st.sdiHitIdx++;
             }
             st.sdiPrevX = in.hmnX;
             st.sdiPrevY = in.hmnY;
+            st.sdiPrevFlickX = in.sdiFlickX;
+            st.sdiPrevFlickY = in.sdiFlickY;
+            st.sdiPrevSampleValid = in.sdiSampleValid;
             st.sdiLaunchFrames = 0u;
             st.graceFrames = 0;
         }
-        else if (hmnInDamageLag)
+        else if (!sdiDone && hmnInDamageLag && st.sdiPhase == kSdiTracking)
         {
             st.sdiHitlagFrames++;
-            float dx = (in.hmnX - st.sdiPrevX) - (in.sdiGroundDx + in.sdiFloorDx);
-            float dy = (in.hmnY - st.sdiPrevY) - (in.sdiGroundDy + in.sdiFloorDy);
-            bool countLag = rt != kSdiRtFoxUthrow || st.sdiUairHits > 0u;
-            if (countLag && math::absf(dx) < 15.0f && math::absf(dy) < 15.0f)
+            bool countLag = (rt != kSdiRtFoxUthrow || st.sdiUairHits > 0u)
+                            && (rt != kSdiRtFoxDrillShine || !st.sdiHitByShine);
+            float sdx = 0.0f, sdy = 0.0f;
+            if (countLag
+                && scenarioSdiShifted(in.hmnX - st.sdiPrevX, in.hmnY - st.sdiPrevY, !in.hmnAir,
+                                      st.sdiPrevSampleValid, st.sdiPrevFlickX, st.sdiPrevFlickY, in, sdx, sdy))
             {
-                float d2 = dx * dx + dy * dy;
-                bool flickOk = in.sdiSampleValid == 0u || in.sdiFlickX == 254u || in.sdiFlickY == 254u;
-                if (d2 >= 1.0f && flickOk)
+                st.sdiLiveDispX += sdx;
+                st.sdiLiveDispY += sdy;
+                if (st.sdiTotalInputs < st.sdiTotalPossible)
                 {
-                    st.sdiDispX += dx;
-                    st.sdiDispY += dy;
                     st.sdiTotalInputs++;
-                    if (st.sdiHitRecCount > 0u && st.sdiHits[st.sdiHitRecCount - 1u].inputs < 255u)
+                }
+                if (st.sdiHitIdx >= 1u && st.sdiHitIdx <= 4u)
+                {
+                    SdiHitRecord& rec = st.sdiHits[st.sdiHitIdx - 1u];
+                    if (rec.inputs < rec.possible)
                     {
-                        st.sdiHits[st.sdiHitRecCount - 1u].inputs++;
+                        rec.inputs++;
                     }
                 }
             }
             st.sdiPrevX = in.hmnX;
             st.sdiPrevY = in.hmnY;
+            st.sdiPrevFlickX = in.sdiFlickX;
+            st.sdiPrevFlickY = in.sdiFlickY;
+            st.sdiPrevSampleValid = in.sdiSampleValid;
         }
 
-        const bool sdiDone = st.sdiPhase == kSdiGraded || st.sdiPhase == kSdiWhiffed;
         if (!sdiDone && !hmnInDamageLag)
         {
             u8 minIn = sdiMinInputsForRoutine(rt, cfg.leniency);
+            bool cpuIdle = !in.cpuAir && in.cpuActionable && !isAttackOrSpecial(in.cpuStatus)
+                           && !isCatchStatus(in.cpuStatus);
+            bool hmnDownOrTech = isDownOrTechStatus(in.hmnStatus);
+
             if (rt == kSdiRtFoxUthrow)
             {
-                u8 h1In = st.sdiHitRecCount > 0u ? st.sdiHits[0].inputs : 0u;
-                if (st.sdiUairHits >= 2u)
+                if (st.sdiPhase == kSdiTracking)
                 {
-                    finishSdiRep(st, kSdiOutHit2, false, h1In == 0u ? kFailSdiNoSdi : kFailSdiWeak);
-                    graceLim = specGrace;
-                }
-                else if (st.sdiUairHits == 1u)
-                {
-                    if (st.sdiLaunchFrames < 255u) st.sdiLaunchFrames++;
-                    if (in.cpuStatus != game::kStatusAttackAir || in.hmnHitstun == 0 || st.sdiLaunchFrames >= 14u)
+                    u8 h1In = st.sdiHitRecCount > 0u ? st.sdiHits[0].inputs : 0u;
+                    if (st.sdiUairHits >= 2u)
                     {
-                        bool pass = h1In >= minIn || (cfg.leniency == 2u && scenarioSdiDist(st.sdiDispX, st.sdiDispY) >= 2.0f);
-                        finishSdiRep(st, pass ? kSdiOutEscaped : kSdiOutNoSdi, pass, pass ? kFailNone : kFailSdiNoSdi);
+                        finishSdiRep(st, kSdiOutHit2, false, sdiFailReason(h1In), minIn);
                         graceLim = specGrace;
                     }
-                }
-                else if (st.sinceResetFrames > 25u && in.cpuStatus == game::kStatusAttackAir) st.sdiWhiffFrames = 1u;
-                else if (st.sdiWhiffFrames > 0u && in.cpuStatus != game::kStatusAttackAir && ++st.sdiWhiffFrames >= 16u)
-                {
-                    st.sdiPhase = kSdiWhiffed;
-                    st.sdiOutcome = kSdiOutWhiffed;
-                    st.repNoContest = true;
-                    st.sdiNoContest = true;
-                    graceLim = 18u;
-                }
-                if (st.sdiHitCount == 0u && st.sinceResetFrames > 35u && !in.cpuAir && in.cpuActionable
-                    && !isAttackOrSpecial(in.cpuStatus) && !isCatchStatus(in.cpuStatus)
-                    && in.hmnHitstun == 0 && in.hmnHitlag == 0)
-                {
-                    if (++st.sdiWhiffFrames >= 24u)
+                    else if (st.sdiUairHits == 1u)
                     {
-                        st.sdiPhase = kSdiWhiffed;
-                        st.sdiOutcome = kSdiOutWhiffed;
-                        st.repNoContest = true;
-                        st.sdiNoContest = true;
-                        graceLim = 18u;
-                    }
-                }
-                else if (st.sdiUairHits == 0u && st.sinceResetFrames >= 220u)
-                {
-                    st.sdiPhase = kSdiWhiffed;
-                    st.sdiOutcome = kSdiOutWhiffed;
-                    st.repNoContest = true;
-                    st.sdiNoContest = true;
-                    graceLim = 18u;
-                }
-            }
-            else if (isUsmashRt)
-            {
-                bool launched = st.sdiSawLaunchHit || (st.sdiHitCount > 0u && rt != kSdiRtLucasDairUsm);
-                if (launched)
-                {
-                    if (st.sdiLaunchFrames < 255u) st.sdiLaunchFrames++;
-                    bool topKo = in.geom.blast.valid && isTumbleStatus(in.hmnStatus)
-                                 && in.hmnY > in.geom.blast.top - 14.0f;
-                    if (hmnDanger || topKo)
-                    {
-                        finishSdiRep(st, kSdiOutKo, false, st.sdiTotalInputs == 0u ? kFailSdiNoSdi : kFailSdiWeak);
-                        if (autoReset) wantReset = true;
-                    }
-                    else
-                    {
-                        bool escapedEarly = rt == kSdiRtSonicUsm && in.hmnHitstun == 0
-                                            && !isTumbleStatus(in.hmnStatus) && st.sdiLaunchFrames >= 6u;
-                        bool survived = (in.hmnHitstun == 0 && !isTumbleStatus(in.hmnStatus))
-                                        || (in.hmnVy <= 0.0f && st.sdiLaunchFrames >= 24u
-                                            && (!in.geom.blast.valid || in.hmnY < in.geom.blast.top - 12.0f));
-                        if (escapedEarly || survived)
+                        if (st.sdiLaunchFrames < 255u) st.sdiLaunchFrames++;
+                        if ((in.cpuStatus != game::kStatusAttackAir && in.cpuStatus != game::kStatusLandingAttackAir)
+                            || in.hmnHitstun == 0 || st.sdiLaunchFrames >= 14u)
                         {
-                            bool pass = st.sdiTotalInputs >= minIn;
-                            u8 outc = pass ? (escapedEarly ? kSdiOutEscaped : kSdiOutSurvived) : kSdiOutNoSdi;
-                            finishSdiRep(st, outc, pass,
-                                         pass ? kFailNone : (st.sdiTotalInputs == 0u ? kFailSdiNoSdi : kFailSdiWeak));
+                            bool pass = h1In >= minIn;
+                            finishSdiRep(st, pass ? kSdiOutEscaped : sdiFailOutcome(h1In), pass,
+                                         pass ? kFailNone : sdiFailReason(h1In), minIn);
                             graceLim = specGrace;
                         }
                     }
                 }
                 else
                 {
-                    bool cpuIdle = !in.cpuAir && in.cpuActionable && !isAttackOrSpecial(in.cpuStatus)
-                                   && !isCatchStatus(in.cpuStatus);
-                    if (st.sinceResetFrames > 35u && cpuIdle && in.hmnHitstun == 0 && in.hmnHitlag == 0)
+                    if (st.sdiCpuSawAttack && in.cpuStatus != game::kStatusAttackAir
+                        && in.cpuStatus != game::kStatusLandingAttackAir)
                     {
-                        if (++st.sdiWhiffFrames >= 18u)
+                        if (++st.sdiWhiffFrames >= 14u)
                         {
-                            if (rt == kSdiRtLucasDairUsm && st.sdiHitCount > 0u)
-                            {
-                                // Player SDI'd out of D-Air confirm so U-Smash missed: clean escape!
-                                bool pass = st.sdiTotalInputs >= minIn;
-                                finishSdiRep(st, pass ? kSdiOutEscaped : kSdiOutNoSdi, pass,
-                                             pass ? kFailNone : kFailSdiNoSdi);
-                                graceLim = specGrace;
-                            }
-                            else
-                            {
-                                st.sdiPhase = kSdiWhiffed;
-                                st.sdiOutcome = kSdiOutWhiffed;
-                                st.repNoContest = true;
-                                st.sdiNoContest = true;
-                                graceLim = 18u;
-                            }
+                            finishSdiWhiff(st, graceLim);
                         }
                     }
-                    else if (st.sinceResetFrames >= 240u)
+                    else if (!st.sdiCpuSawAttack && st.sinceResetFrames > 35u && cpuIdle && !in.hmnAir
+                             && !isCaptureHoldStatus(in.hmnStatus) && in.hmnHitstun == 0 && in.hmnHitlag == 0)
                     {
-                        st.sdiPhase = kSdiWhiffed;
-                        st.sdiOutcome = kSdiOutWhiffed;
-                        st.repNoContest = true;
-                        st.sdiNoContest = true;
-                        graceLim = 18u;
+                        if (++st.sdiWhiffFrames >= 20u)
+                        {
+                            finishSdiWhiff(st, graceLim);
+                        }
+                    }
+                    else if (st.sinceResetFrames >= kSdiStallCapFrames)
+                    {
+                        finishSdiWhiff(st, graceLim);
                     }
                     else
                     {
@@ -1421,37 +1583,41 @@ namespace extra {
                     }
                 }
             }
-            else if (rt == kSdiRtFoxDrillShine)
+            else if (rt == kSdiRtSonicUsm)
             {
-                if (st.sdiHitByShine)
+                if (st.sdiPhase == kSdiTracking)
                 {
-                    finishSdiRep(st, kSdiOutHitShine, false, st.sdiTotalInputs == 0u ? kFailSdiNoSdi : kFailSdiDir);
-                    graceLim = specGrace;
-                }
-                else if (st.sdiUairHits > 0u)
-                {
-                    if (st.sdiLaunchFrames < 255u) st.sdiLaunchFrames++;
-                    if (in.cpuStatus != game::kStatusAttackAir
-                        && ((in.hmnHitstun == 0 && in.hmnActionable) || st.sdiLaunchFrames >= 24u))
+                    if (hmnDanger)
                     {
-                        bool pass = st.sdiTotalInputs >= minIn;
-                        finishSdiRep(st, pass ? kSdiOutEscaped : kSdiOutNoSdi, pass, pass ? kFailNone : kFailSdiNoSdi);
+                        finishSdiRep(st, kSdiOutKo, false, sdiFailReason(st.sdiTotalInputs), minIn);
+                        if (autoReset) wantReset = true;
+                    }
+                    else if (st.sdiHitCount >= 2u)
+                    {
+                        u8 h1In = st.sdiHitRecCount > 0u ? st.sdiHits[0].inputs : 0u;
+                        finishSdiRep(st, kSdiOutHit2, false, sdiFailReason(h1In), minIn);
                         graceLim = specGrace;
+                    }
+                    else
+                    {
+                        if (st.sdiLaunchFrames < 255u) st.sdiLaunchFrames++;
+                        if ((!isAttackHi4Now || st.sdiLaunchFrames >= 12u)
+                            && (in.hmnHitstun == 0 || !isAttackHi4Now || st.sdiLaunchFrames >= 16u))
+                        {
+                            bool pass = st.sdiTotalInputs >= minIn;
+                            finishSdiRep(st, pass ? kSdiOutEscaped : sdiFailOutcome(st.sdiTotalInputs), pass,
+                                         pass ? kFailNone : sdiFailReason(st.sdiTotalInputs), minIn);
+                            graceLim = specGrace;
+                        }
                     }
                 }
                 else
                 {
-                    bool cpuIdle = !in.cpuAir && in.cpuActionable && !isAttackOrSpecial(in.cpuStatus)
-                                   && !isCatchStatus(in.cpuStatus);
-                    if ((st.sinceResetFrames > 45u && cpuIdle && in.hmnHitstun == 0 && in.hmnHitlag == 0
-                         && ++st.sdiWhiffFrames >= 20u)
-                        || st.sinceResetFrames >= 220u)
+                    if ((st.sinceResetFrames > 35u && cpuIdle && in.hmnHitstun == 0 && in.hmnHitlag == 0
+                         && ++st.sdiWhiffFrames >= 18u)
+                        || st.sinceResetFrames >= kSdiStallCapFrames)
                     {
-                        st.sdiPhase = kSdiWhiffed;
-                        st.sdiOutcome = kSdiOutWhiffed;
-                        st.repNoContest = true;
-                        st.sdiNoContest = true;
-                        graceLim = 18u;
+                        finishSdiWhiff(st, graceLim);
                     }
                     else if (!cpuIdle)
                     {
@@ -1459,22 +1625,143 @@ namespace extra {
                     }
                 }
             }
-            else if (st.sdiPhase == kSdiTracking)
+            else if (isSurvUsmashRt)
             {
-                if (hmnDanger)
+                if (st.sdiPhase == kSdiTracking)
                 {
-                    finishSdiRep(st, kSdiOutKo, false, st.sdiTotalInputs == 0u ? kFailSdiNoSdi : kFailSdiWeak);
-                    if (autoReset) wantReset = true;
+                    bool launched = st.sdiSawLaunchHit || (st.sdiHitCount > 0u && rt != kSdiRtLucasDairUsm);
+                    if (launched)
+                    {
+                        if (st.sdiLaunchFrames < 255u) st.sdiLaunchFrames++;
+                        bool topKo = in.geom.blast.valid && isTumbleStatus(in.hmnStatus)
+                                     && in.hmnY > in.geom.blast.top - 14.0f;
+                        if (hmnDanger || topKo)
+                        {
+                            finishSdiRep(st, kSdiOutKo, false, sdiFailReason(st.sdiTotalInputs), minIn);
+                            if (autoReset) wantReset = true;
+                        }
+                        else
+                        {
+                            bool canGradeSurv = !isAttackHi4Now || st.sdiLaunchFrames >= 10u;
+                            bool survived = canGradeSurv
+                                            && (((in.hmnHitstun == 0 && !isTumbleStatus(in.hmnStatus)) || hmnDownOrTech)
+                                                || (in.hmnVy <= 0.0f && st.sdiLaunchFrames >= 24u
+                                                    && (!in.geom.blast.valid || in.hmnY < in.geom.blast.top - 12.0f)));
+                            if (survived)
+                            {
+                                bool pass = st.sdiTotalInputs >= minIn;
+                                finishSdiRep(st, pass ? kSdiOutSurvived : sdiFailOutcome(st.sdiTotalInputs), pass,
+                                             pass ? kFailNone : sdiFailReason(st.sdiTotalInputs), minIn);
+                                graceLim = specGrace;
+                            }
+                        }
+                    }
+                    else if ((st.sinceResetFrames > 35u && cpuIdle && in.hmnHitstun == 0 && in.hmnHitlag == 0
+                              && ++st.sdiWhiffFrames >= 18u)
+                             || st.sinceResetFrames >= kSdiStallCapFrames)
+                    {
+                        // Player SDI'd out of D-Air confirm so U-Smash missed: clean escape!
+                        bool pass = st.sdiTotalInputs >= minIn;
+                        finishSdiRep(st, pass ? kSdiOutEscaped : sdiFailOutcome(st.sdiTotalInputs), pass,
+                                     pass ? kFailNone : sdiFailReason(st.sdiTotalInputs), minIn);
+                        graceLim = specGrace;
+                    }
+                    else if (!cpuIdle)
+                    {
+                        st.sdiWhiffFrames = 0u;
+                    }
                 }
                 else
                 {
-                    bool separated = st.sdiTotalInputs >= minIn
-                                     && (math::absf(in.hmnX - in.cpuX) > 16.0f || in.hmnY - in.cpuY > 14.0f);
-                    if (separated || (in.hmnHitstun == 0 && in.hmnActionable))
+                    if ((st.sinceResetFrames > 35u && cpuIdle && in.hmnHitstun == 0 && in.hmnHitlag == 0
+                         && ++st.sdiWhiffFrames >= 18u)
+                        || st.sinceResetFrames >= kSdiStallCapFrames)
                     {
-                        bool pass = st.sdiTotalInputs >= minIn;
-                        finishSdiRep(st, pass ? kSdiOutEscaped : kSdiOutNoSdi, pass, pass ? kFailNone : kFailSdiNoSdi);
+                        finishSdiWhiff(st, graceLim);
+                    }
+                    else if (!cpuIdle)
+                    {
+                        st.sdiWhiffFrames = 0u;
+                    }
+                }
+            }
+            else if (rt == kSdiRtFoxDrillShine)
+            {
+                if (st.sdiPhase == kSdiTracking)
+                {
+                    if (st.sdiHitByShine)
+                    {
+                        finishSdiRep(st, kSdiOutHitShine, false,
+                                     st.sdiTotalInputs == 0u ? kFailSdiNoSdi : kFailSdiDir, minIn);
                         graceLim = specGrace;
+                    }
+                    else if (st.sdiUairHits > 0u)
+                    {
+                        if (st.sdiLaunchFrames < 255u) st.sdiLaunchFrames++;
+                        if (in.cpuStatus != game::kStatusAttackAir && in.cpuStatus != game::kStatusLandingAttackAir
+                            && ((in.hmnHitstun == 0 && (in.hmnActionable || hmnDownOrTech)) || st.sdiLaunchFrames >= 24u))
+                        {
+                            bool pass = st.sdiTotalInputs >= minIn;
+                            finishSdiRep(st, pass ? kSdiOutEscaped : sdiFailOutcome(st.sdiTotalInputs), pass,
+                                         pass ? kFailNone : sdiFailReason(st.sdiTotalInputs), minIn);
+                            graceLim = specGrace;
+                        }
+                    }
+                }
+                else
+                {
+                    if ((st.sinceResetFrames > 45u && cpuIdle && in.hmnHitstun == 0 && in.hmnHitlag == 0
+                         && ++st.sdiWhiffFrames >= 20u)
+                        || st.sinceResetFrames >= kSdiStallCapFrames)
+                    {
+                        finishSdiWhiff(st, graceLim);
+                    }
+                    else if (!cpuIdle)
+                    {
+                        st.sdiWhiffFrames = 0u;
+                    }
+                }
+            }
+            else
+            {
+                if (st.sdiPhase == kSdiTracking)
+                {
+                    if (st.sdiLaunchFrames < 255u) st.sdiLaunchFrames++;
+                    if (hmnDanger)
+                    {
+                        finishSdiRep(st, kSdiOutKo, false, sdiFailReason(st.sdiTotalInputs), minIn);
+                        if (autoReset) wantReset = true;
+                    }
+                    else
+                    {
+                        bool separated = st.sdiTotalInputs >= minIn
+                                         && (math::absf(in.hmnX - in.cpuX) > 16.0f || in.hmnY - in.cpuY > 14.0f);
+                        bool ended = (in.hmnHitstun == 0 && (in.hmnActionable || hmnDownOrTech))
+                                     || (st.sdiCpuAttackDone && st.sdiLaunchFrames >= 24u);
+                        if (rt == kSdiRtNessPkFire && st.sdiLaunchFrames < 14u)
+                        {
+                            separated = false;
+                            ended = false;
+                        }
+                        if (separated || ended)
+                        {
+                            bool pass = st.sdiTotalInputs >= minIn;
+                            finishSdiRep(st, pass ? kSdiOutEscaped : sdiFailOutcome(st.sdiTotalInputs), pass,
+                                         pass ? kFailNone : sdiFailReason(st.sdiTotalInputs), minIn);
+                            graceLim = specGrace;
+                        }
+                    }
+                }
+                else
+                {
+                    if ((st.sdiCpuAttackDone && in.hmnHitstun == 0 && in.hmnHitlag == 0 && ++st.sdiWhiffFrames >= 18u)
+                        || st.sinceResetFrames >= kSdiStallCapFrames)
+                    {
+                        finishSdiWhiff(st, graceLim);
+                    }
+                    else if (!st.sdiCpuAttackDone)
+                    {
+                        st.sdiWhiffFrames = 0u;
                     }
                 }
             }
@@ -1484,20 +1771,15 @@ namespace extra {
             if (hmnDanger && autoReset) wantReset = true;
             else
             {
-                graceLim = (st.sdiPhase == kSdiWhiffed) ? 18u : specGrace;
+                graceLim = (st.sdiPhase == kSdiWhiffed) ? kSdiWhiffGraceFrames : specGrace;
                 if (!autoReset && st.graceFrames + 1u >= graceLim)
                 {
-                    st.sdiPhase = kSdiWaitHit;
-                    st.sdiWhiffFrames = 0u;
-                    st.sinceResetFrames = 0u;
-                    st.sdiHitCount = 0u;
-                    st.sdiUairHits = 0u;
-                    st.sdiLaunchFrames = 0u;
-                    st.sdiSawLaunchHit = false;
-                    st.sdiHitByShine = false;
-                    st.sdiTotalInputs = 0u;
-                    st.graceFrames = 0;
+                    clearCycleTrackers(st);
                     st.autoResetRepDone++;
+                    if (!st.sdiUserPctOverride)
+                    {
+                        act.applyHmnPercent = true;
+                    }
                     graceLim = 0;
                 }
             }
@@ -2739,7 +3021,27 @@ namespace extra {
         u16 prevCpuPct = s.cpu.percent;
         ScenarioConfig cfg;
         sanitizeScenarioConfigInto(rawCfg, cfg);
+        // Detect manual Tab-0 P1 Damage edits in SDI Training so Difficulty changes
+        // never clobber user-edited %, while switching routines/presets resets cleanly.
+        if (st.activePreset == kScenarioMultiHitSdi && cfg.preset == kScenarioMultiHitSdi)
+        {
+            bool drillChanged = (cfg.sdiRoutine != st.lastCfg.sdiRoutine
+                                 || cfg.sdiMatchupPreset != st.lastCfg.sdiMatchupPreset
+                                 || cfg.multiHitMove != st.lastCfg.multiHitMove);
+            if (drillChanged)
+            {
+                st.sdiUserPctOverride = false;
+            }
+            else if (s.general.playerPercent != st.sdiLastAutoPct)
+            {
+                st.sdiUserPctOverride = true;
+            }
+        }
         applyScenarioConfig(st, cfg, s);
+        if (st.activePreset == kScenarioMultiHitSdi && !st.sdiUserPctOverride)
+        {
+            st.sdiLastAutoPct = s.general.playerPercent;
+        }
         bool leftToOff = prevPreset != kScenarioOff && st.activePreset == kScenarioOff;
         if (s.general.playerPercent != prevPct || leftToOff
             || (prevPreset == kScenarioGrabDefense && st.activePreset != kScenarioGrabDefense))
@@ -2760,11 +3062,29 @@ namespace extra {
             st.liveCpuFtKind = static_cast<s16>(in.cpuFtKind);
             if (cpuChanged && st.activePreset == kScenarioMultiHitSdi)
             {
-                applyPresetOverrides(cfg, s, st.liveCpuFtKind);
+                st.sdiUserPctOverride = false;
+                applyPresetOverrides(cfg, s, st.liveCpuFtKind, false);
+                st.sdiLastAutoPct = s.general.playerPercent;
                 if (s.general.playerPercent != prevPct)
                 {
                     act.applyHmnPercent = true;
                 }
+            }
+        }
+        if (st.activePreset == kScenarioMultiHitSdi && in.sdiLiveSurvValid != 0u)
+        {
+            st.sdiSurvPct = in.sdiLiveSurvPct;
+            st.sdiSurvValid = 1u;
+            u8 liveRt = (cfg.multiHitMove != kMultiHitAuto && cfg.multiHitMove < kMultiHitMoveCount)
+                            ? multiHitMoveToRoutineId(cfg.multiHitMove)
+                            : sdiResolveRoutine(in.cpuFtKind, cfg.sdiRoutine);
+            if (!st.sdiUserPctOverride
+                && (liveRt == kSdiRtLucasUsmash || liveRt == kSdiRtLucasDairUsm || liveRt == kSdiRtSquirtleUsm)
+                && s.general.playerPercent != static_cast<u16>(in.sdiLiveSurvPct))
+            {
+                s.general.playerPercent = static_cast<u16>(in.sdiLiveSurvPct);
+                st.sdiLastAutoPct = s.general.playerPercent;
+                act.applyHmnPercent = true;
             }
         }
 
@@ -3105,7 +3425,7 @@ namespace extra {
             break;
 
         case kScenarioMultiHitSdi:
-            stepMultiHitSdiCase(st, cfg, in, hmnDanger, cpuDanger, autoReset, specGrace, graceLim, wantReset);
+            stepMultiHitSdiCase(st, cfg, in, hmnDanger, cpuDanger, autoReset, specGrace, graceLim, wantReset, act);
             break;
 
         case kScenarioCrouchCancel:
@@ -3129,6 +3449,7 @@ namespace extra {
         st.prevHmnY = in.hmnY;
         st.prevCpuStatus = in.cpuStatus;
         st.prevHmnAttackActive = in.hmnAttackActive;
+        st.sdiPrevDamage = in.hmnDamage;
 
         if (wantReset)
         {

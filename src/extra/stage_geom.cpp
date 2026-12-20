@@ -23,10 +23,12 @@
 #include <st/stage.h>
 #include <string.h>
 
+#include "extra/extra2_bridge.h"
 #include "extra/net_alloc.h"
 #include "main/cpu/options.h"
 #include "main/cpu/view.h"
 #include "main/display/display.h"
+#include "main/game/olimar_warp.h"
 #include "main/game/status_ids.h"
 #include "main/game/tracker.h"
 #include "main/lab.h"
@@ -580,19 +582,20 @@ namespace extra {
         {
             m->m_stopModule->cancelHitStop();
         }
-        if (game::isRam(m->m_workManageModule))
+        soWorkManageModule* wm = game::isRam(m->m_workManageModule) ? m->m_workManageModule : NULL;
+        if (wm != NULL)
         {
-            m->m_workManageModule->setInt(0, kHitstunLaBasic);
+            wm->setInt(0, kHitstunLaBasic);
             if (game::fighterStatus(m) == game::kStatusRebirth)
             {
                 enum { kLaBitRebirthNoInv = 0x12000023, kRaBasicRebirthEf = 0x20000003 };
-                int handle = m->m_workManageModule->getInt(kRaBasicRebirthEf);
+                int handle = wm->getInt(kRaBasicRebirthEf);
                 if (handle != 0 && game::isRam(m->m_effectModule))
                 {
                     m->m_effectModule->kill(handle, true, true);
-                    m->m_workManageModule->setInt(0, kRaBasicRebirthEf);
+                    wm->setInt(0, kRaBasicRebirthEf);
                 }
-                m->m_workManageModule->onFlag(kLaBitRebirthNoInv);
+                wm->onFlag(kLaBitRebirthNoInv);
             }
         }
 
@@ -638,10 +641,10 @@ namespace extra {
         // Clear global XLU/invincibility AFTER changeStatusForce so leaving
         // Rebirth/Entry cannot leak respawn invulnerability frames.
         clearWarpIntangSingle(f);
-        if (game::isRam(m->m_workManageModule))
+        if (wm != NULL)
         {
             enum { kLaBitRebirthNoInv = 0x12000023 };
-            m->m_workManageModule->offFlag(kLaBitRebirthNoInv);
+            wm->offFlag(kLaBitRebirthNoInv);
         }
         if (game::isRam(m->m_cameraModule))
         {
@@ -662,10 +665,8 @@ namespace extra {
             if (isCpu)
             {
                 m->m_controllerModule->resetButton();
-                m->m_controllerModule->resetMainStick();
-                m->m_controllerModule->resetSubStick();
             }
-            else if (!effFalling)
+            if (isCpu || !effFalling)
             {
                 // Clear same-frame buffered stick/c-stick on grounded human warps
                 // so previous-rep inputs cannot fire a frame-1 dash/crouch/roll.
@@ -678,10 +679,9 @@ namespace extra {
         }
         if (effFalling)
         {
-            Vec3f airPos(x, y, 0.0f);
             if (game::isRam(m->m_postureModule))
             {
-                m->m_postureModule->initPos(&airPos);
+                m->m_postureModule->initPos(&pos);
             }
             cpu::placeAt(f, x, y);
             setFacingSingle(f, useLr);
@@ -696,13 +696,13 @@ namespace extra {
         {
             gm->selectCliffHangData(0, 0);
         }
-        if (!effFalling)
+        if (!effFalling || doRefreshAir)
         {
-            refreshAirSingle(f, ftKind, true, false);
+            refreshAirSingle(f, ftKind, !effFalling, effFalling && spendDj);
         }
-        else if (doRefreshAir)
+        if (ftKind == game::kOlimarFtKind)
         {
-            refreshAirSingle(f, ftKind, false, spendDj);
+            extra2OlimarWarp(f, effFalling ? game::kOlimarFlagAirborne : 0u);
         }
     }
 
@@ -1102,6 +1102,10 @@ namespace extra {
                     }
                     cpu::clearKnockback(f);
                     cpu::placeAt(f, cx, py);
+                }
+                if (k == 0)
+                {
+                    extra2OlimarWarp(f, game::kOlimarFlagStandby | (want ? game::kOlimarFlagAirborne : 0u));
                 }
             }
             if (want)

@@ -42,6 +42,7 @@ namespace replay {
         kSdBrepCodeMenuMax = 96u,
         kSdBrepLayoutSize = 45u,
         kSdBrepSelCharBytes = 4u * 0x5Cu,
+        kSdBrepMaxCdFrames = 600u,
 
         // Guest -> Host commands (guestCmd; guest bumps guestSeq after writing).
         kCmdNone = 0u,
@@ -273,8 +274,12 @@ namespace replay {
         u32 savedCodeMenuCount;
         u32 savedCodeMenuAddr[kSdBrepCodeMenuMax];
         u32 savedCodeMenuVal[kSdBrepCodeMenuMax];
-        // Takeover controls (the Vault's Controls pick): the controls of the player's name tag,
-        // which a takeover gives the controller that takes over; 0: the replay's own.
+        // SIM_VERSION 5 live countdown inputs (SETP "cd"; cdFrom == 0 when absent).
+        u16 cdFrom;
+        u16 cdCount;
+        u16 cdButtons[kSdBrepMaxCdFrames][4];
+        // Takeover controls picked in the Vault: player's save-file name tag layout
+        // applied to the live controller on takeover (0 = use recorded replay layout).
         u8 hasTakeoverLayout;
         u8 takeoverLayout[kSdBrepLayoutSize];
     };
@@ -309,7 +314,7 @@ namespace replay {
                && b->pad1 == kSdBrepMagic;
     }
 
-    // The armed SD .brep handoff's address (the caller checks it is RAM), or 0.
+    // Armed SD .brep handoff address (caller verifies isRam), or 0.
     static inline u32 bridgeSdBrepHandoffAddr(const u8* block)
     {
         return bridgeSdBrepArmed(block) ? bridgeIn(block)->pad0 : 0u;

@@ -47,11 +47,11 @@ namespace extra {
             bool injectedValid;
             bool wasFrozen;
             bool crcSuppressed;
-            // Set from the injection at updateGame's entry until ipSwitch has made the
+            // Set from the injection at updateGame's entry until ipSwitch has built the
             // fighters' controls from the pads (0x8004AB30); see brepPlayerPostStep.
             bool midStep;
-            // The step before this one, when it ended without a hand-over (several
-            // steps in one pass): its checksum is checked at the next hand-over.
+            // The step before this one when a render pass executes multiple steps in a row:
+            // its checksum is checked at the next tracker hand-over inside brepPlayerPostStep.
             bool pendValid;
             u32 curReplayIdx;
             u32 preStepFc;
@@ -674,7 +674,8 @@ namespace extra {
             }
             u32 fc = *reinterpret_cast<const u32*>(addrs::dol::kGameFrameCounter);
             u32 pc = *reinterpret_cast<const u32*>(addrs::dol::kGameFramePersist);
-            if (!bp->simStarted)
+            bool barrierPass = !bp->simStarted;
+            if (barrierPass)
             {
                 if (fc == 1u && pc > 1u)
                 {
@@ -701,9 +702,9 @@ namespace extra {
             }
             // Re-read fc after possible SETP.sync or freeze restore.
             fc = *reinterpret_cast<const u32*>(addrs::dol::kGameFrameCounter);
-            // A step still injected here had no hand-over after it: the pass runs several
-            // steps (a catch-up burst, fast-forward, a slow machine). Its checksum is checked
-            // when the tracker hands it over, from inside this step (brepPlayerPostStep).
+            // A step still injected here had no hand-over after it (multi-step render pass
+            // during takeover pre-roll, seeks, fast-forward, or slow-machine catch-up).
+            // Its checksum is verified when the tracker hands it over inside brepPlayerPostStep.
             bp->pendValid = bp->injectedValid;
             bp->pendReplayIdx = bp->injectedReplayIdx;
             bp->pendExpectedCrc = bp->injectedExpectedCrc;
@@ -715,6 +716,8 @@ namespace extra {
             if (nextFc < bp->handoff->startFrame)
             {
                 memcpy(framePads, bp->countdownPads, sizeof(framePads));
+                brep::applyCountdownLive(bp->handoff->ports, bp->handoff->cdFrom, bp->handoff->cdCount,
+                                         bp->handoff->cdButtons, barrierPass ? 0u : nextFc, framePads);
                 bp->curReplayIdx = 0u;
             }
             else
@@ -750,12 +753,9 @@ namespace extra {
             }
 
             setPadSystemUseQueue(false);
-            // gfPadSystem::updateGame (0x8002A6C0) lets ipSwitch make the fighters' controls
-            // only while +0x36, its step count since the pass began (updateSystem clears it at
-            // 0x8002A4E0, updateGame adds one at 0x8002A884), is 0. On a pass's later steps
-            // Brawl keeps the controls of its first step. The recording made new controls
-            // every step, so a pass of several steps here must too, or each step past the
-            // first replays the first one's inputs.
+            // gfPadSystem::updateGame (0x8002A6C0) lets ipSwitch rebuild fighter controls
+            // only while +0x36 (steps since the render pass began) is 0. Clear it every step
+            // so multi-step passes (pre-roll, seek, fast-forward) do not repeat step 1 inputs.
             {
                 u8* padSys = *reinterpret_cast<u8* const*>(addrs::dol::kPadSystemPtr);
                 if (game::isRam(padSys))
@@ -782,7 +782,7 @@ namespace extra {
             OSRestoreInterrupts(irq);
         }
 
-        // ipSwitch::update at 0x8004AB30, both paths: the fighters' controls are made.
+        // Fires at 0x8004AB30 once ipSwitch::update has consumed injected raw pads.
         static void onAfterIpSwitch()
         {
             BrepRuntime* bp = s_bp;
@@ -893,15 +893,15 @@ namespace extra {
     bool brepPlayerAttach(u8* settingsBlock)
     {
 #ifdef __MWERKS__
-        if (!replay::bridgeSdBrepArmed(settingsBlock))
+        if (!brepBridgeSdArmed(settingsBlock))
         {
             return false;
         }
         const replay::ExternalReplayBridge* br = replay::bridgeIn(settingsBlock);
-        replay::SdBrepHandoff* ho = reinterpret_cast<replay::SdBrepHandoff*>(br->pad0);
+        replay::SdBrepHandoff* ho = br != NULL ? reinterpret_cast<replay::SdBrepHandoff*>(br->pad0) : NULL;
         if (!game::isRam(ho) || ho->magic != replay::kSdBrepMagic)
         {
-            replay::bridgeClearSdBrep(settingsBlock);
+            brepBridgeClearSd(settingsBlock);
             return false;
         }
         BrepRuntime* bp = static_cast<BrepRuntime*>(allocNetZero(static_cast<u32>(sizeof(BrepRuntime))));
@@ -910,7 +910,7 @@ namespace extra {
             TM_LOG("brep: runtime alloc failed\n");
             brepRestoreViewerGlobals(ho);
             free(ho);
-            replay::bridgeClearSdBrep(settingsBlock);
+            brepBridgeClearSd(settingsBlock);
             return false;
         }
         bp->handoff = ho;
@@ -922,7 +922,7 @@ namespace extra {
             freeNetSlot(&slot);
             brepRestoreViewerGlobals(ho);
             free(ho);
-            replay::bridgeClearSdBrep(settingsBlock);
+            brepBridgeClearSd(settingsBlock);
             return false;
         }
         bp->watching = true;
@@ -975,7 +975,7 @@ namespace extra {
                 free(ho);
             }
         }
-        replay::bridgeClearSdBrep(settingsBlock);
+        brepBridgeClearSd(settingsBlock);
 #else
         (void)settingsBlock;
 #endif
@@ -1051,7 +1051,6 @@ namespace extra {
 
 #ifdef __MWERKS__
     namespace {
-        // Compares the live checksum with a step's recorded one, right after that step.
         void checkStepCrc(game::ReplayTakeoverCore& core, u32 replayIdx, u32 expectedCrc, u32 preStepFc)
         {
             if (s_bp->crcSuppressed || core.phase != game::kReplayWatching || core.modal.desyncIgnored != 0u
@@ -1091,12 +1090,9 @@ namespace extra {
         if (bp != NULL && bp->watching && bp->midStep
             && *reinterpret_cast<const u32*>(addrs::dol::kGameFrameCounter) == bp->preStepFc)
         {
-            // The tracker hands a step over at the next draw, or, when a pass runs several
-            // steps, from the next step's game-pad hook inside updateGame: after this step's
-            // pads went in and before ipSwitch makes the fighters' controls from them (P+
-            // reads the raw pads there, 0x8002AD8C). Putting the live pads back now would
-            // play the step on the viewer's controller, so they stay in until the draw or
-            // the next step's own injection. The step before was played in full; check it.
+            // During multi-step passes, the tracker hands over the previous step from the next
+            // step's game-pad hook inside updateGame (after this step's injection and before
+            // ipSwitch reads raw pads). Keep injected pads in place and verify the previous step.
             if (bp->pendValid)
             {
                 bp->pendValid = false;
@@ -1154,6 +1150,34 @@ namespace extra {
         return (s_bp != NULL && s_bp->handoff != NULL) ? s_bp->handoff->takeoverAtLaunch : 1u;
 #else
         return 1u;
+#endif
+    }
+
+    // The controls the controller that takes over plays with: the Vault's Controls pick (a name
+    // tag's), else the replayed player's own recorded layout. The replay gives each player's
+    // layout to that player's own controller (player i, pad i), so without the second the
+    // controller that takes over kept the layout of whichever player had its number: taking over
+    // P2 from controller 1 played with P1's controls (Brawl Online bug report #869).
+    const u8* brepPlayerTakeoverLayout(int targetPlayer)
+    {
+#ifdef __MWERKS__
+        if (s_bp == NULL || s_bp->handoff == NULL)
+        {
+            return NULL;
+        }
+        const replay::SdBrepHandoff* ho = s_bp->handoff;
+        if (ho->hasTakeoverLayout != 0u)
+        {
+            return ho->takeoverLayout;
+        }
+        if (targetPlayer >= 0 && targetPlayer < 4 && ho->portPad[targetPlayer] != 0xFFu)
+        {
+            return ho->padLayouts[targetPlayer];
+        }
+        return NULL;
+#else
+        (void)targetPlayer;
+        return NULL;
 #endif
     }
 

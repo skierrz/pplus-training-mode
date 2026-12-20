@@ -149,23 +149,16 @@ MAIN_BUDGET ?= 292832
 # The menu module (its block, as above), loaded for Training's character
 # select (293,728 B free in OverlayMenu) and Vault Replays scReplay
 # (217,664 B free in OverlayMenu alongside mod6+mod7; match is not loaded).
-# 144 KiB: auto-play (menu/autoplay.h) took it past 140 KiB; 148 KiB: a
-# launcher's list (the same file) took it past 144 KiB; 152 KiB: the Vault's
-# takeover Controls list (a name tag's controls for every takeover) took it
-# past 148 KiB (scReplay keeps ~62 KiB of OverlayMenu free after it).
 MENU_BUDGET ?= 155648
 # Core extra module (HUD/DI/VS/core drill engines): loaded into PokemonResource
 # (1,024 KiB) or AssistFigureResource (409.6 KiB) for Offline VS when Poke Balls
 # are on. Mode-family Slot-2 modules co-locate after extra and unload strictly LIFO.
-# EXTRA + EXTRA_REPLAY stay at 417,792 B so a replay's two fit AssistFigureResource
-# (419,584 B; a replay with four players, or a stock one): 4 KiB of extra's slack
-# went to extra_replay when the Vault's takeover Controls took it past 72 KiB.
-EXTRA_BUDGET        ?= 339968
-EXTRA_REPLAY_BUDGET ?= 77824
-EXTRA_LAB_BUDGET    ?= 356352
-EXTRA_SCEN_BUDGET   ?= 344064
-EXTRA_DRILLS_BUDGET ?= 278528
-EXTRA_CHAR_BUDGET   ?= 352256
+EXTRA_BUDGET        ?= 344064
+EXTRA_REPLAY_BUDGET ?= 73728
+EXTRA_LAB_BUDGET    ?= 360448
+EXTRA_SCEN_BUDGET   ?= 372736
+EXTRA_DRILLS_BUDGET ?= 286720
+EXTRA_CHAR_BUDGET   ?= 360448
 # Peak split-stream relocation tail buffer during OSLinkFixed (current peak is
 # ~35 KiB across Normal/PERF=1/TELEMETRY=0; 64 KiB cap catches any split-stream
 # regression well below MenuInstance's 0x79A60 = 498,272 B free ceiling).
@@ -197,7 +190,7 @@ EXTRA_REPLAY_CORE_SRCS := src/extra/brep_player.cpp src/extra/brep_tramp_install
 EXTRA2_SHARED_MAIN_SRCS := src/main/lab_menu_driver.cpp src/main/ui/settings_modal.cpp \
                            src/main/game/code_menu.cpp src/main/game/training_controller.cpp \
                            src/main/game/training_damage.cpp src/main/game/overlays.cpp \
-                           src/main/ui/pages/scenarios.cpp
+                           src/main/game/olimar_warp.cpp src/main/ui/pages/scenarios.cpp
 EXTRA2_LAB_MAIN_SRCS := src/main/record/hud.cpp src/main/savestate/snapshot_tms.cpp \
                         src/main/ui/pages/recording.cpp src/main/ui/pages/olimar.cpp \
                         src/main/ui/pages/slot_odds.cpp src/main/ui/pages/recording_slots.cpp \
@@ -229,7 +222,8 @@ EXTRA2_LAB_CORE_SRCS    := src/extra/attack_editor.cpp src/extra/hud_draw_lab.cp
                            src/extra/lab_tools.cpp \
                            src/extra/move_framedata.cpp src/extra/study_tools.cpp \
                            src/extra/tms_streamer.cpp src/extra/lab_aids.cpp
-EXTRA2_SCEN_CORE_SRCS   := src/extra/scenario_presets.cpp src/extra/move_framedata.cpp
+EXTRA2_SCEN_CORE_SRCS   := src/extra/scenario_presets.cpp src/extra/move_framedata.cpp \
+                           src/extra/olimar_lab.cpp
 EXTRA2_DRILLS_CORE_SRCS := src/extra/break_targets.cpp src/extra/drill_hud.cpp \
                            src/extra/drill_practice_driver.cpp src/extra/item_spawn.cpp \
                            src/extra/item_training.cpp
@@ -249,7 +243,8 @@ EXTRA_REPLAY_SRCS := $(EXTRA_REPLAY_CORE_SRCS) $(EXTRA_REPLAY_MAIN_SRCS) \
 EXTRA_LAB_SRCS    := $(EXTRA2_SHARED_CORE_SRCS) $(EXTRA2_CHAR_LAB_SRCS) $(EXTRA2_LAB_CORE_SRCS) \
                      $(EXTRA2_SHARED_MAIN_SRCS) $(EXTRA2_LAB_MAIN_SRCS) $(EXTRA2_BOILERPLATE)
 EXTRA_SCEN_SRCS   := $(EXTRA2_SHARED_CORE_SRCS) $(EXTRA2_CURATED_SRCS) \
-                     $(EXTRA2_SCEN_CORE_SRCS) $(EXTRA2_SHARED_MAIN_SRCS) $(EXTRA2_BOILERPLATE)
+                     $(EXTRA2_SCEN_CORE_SRCS) $(EXTRA2_SHARED_MAIN_SRCS) \
+                     src/main/ui/pages/olimar.cpp $(EXTRA2_BOILERPLATE)
 EXTRA_DRILLS_SRCS := $(EXTRA2_SHARED_CORE_SRCS) $(EXTRA2_CURATED_SRCS) $(EXTRA2_DRILLS_CORE_SRCS) \
                      $(EXTRA2_SHARED_MAIN_SRCS) $(EXTRA2_BOILERPLATE)
 EXTRA_CHAR_SRCS   := $(EXTRA2_SHARED_CORE_SRCS) $(EXTRA2_CURATED_SRCS) $(EXTRA2_CHAR_CORE_SRCS) \
@@ -281,8 +276,19 @@ MAIN_EXPORTS := $(BUILD)/main/exports.lst
 EXTRA_EXPORTS := $(BUILD)/extra/exports.lst
 NEGATIVE := $(BUILD)/negative
 
+# Optional build-time override for TM_VERSION_MARK (written to $(BUILD)/version_mark.h
+# so spaces never pass through shell or MWCC CLI quoting) and NIGHTLY=1 experimental flag.
+VERSION_MARK ?=
+export VERSION_MARK
+NIGHTLY ?= 0
+ifneq ($(filter-out 0 1,$(NIGHTLY)),)
+$(error NIGHTLY must be 0 or 1 (got $(NIGHTLY)))
+endif
+export NIGHTLY
+VERSION_MARK_HDR := $(BUILD)/version_mark.h
+
 # Paths before -I- are searched for "quoted" includes only; the rest for both.
-INCLUDES := -Isrc -Ibuild/gen -I- \
+INCLUDES := -Isrc -I$(BUILD) -Ibuild/gen -I- \
             -I$(SY) \
             -I$(BH)/Brawl/Include \
             -I$(BH)/nw4r/include \
@@ -297,12 +303,15 @@ INCLUDES := -Isrc -Ibuild/gen -I- \
 CFLAGS   := -msgstyle gcc -Cpp_exceptions off -proc gekko -nostdinc \
             -opt level=4,space,peephole,nostrength \
             -inline auto -fp hard -enum int -sdata 0 -sdata2 0 -func_align 4 -use_lmw_stmw on
-CXXFLAGS := -lang=c++ $(CFLAGS) -DTM_STUB_MODULE_ID=$(STUB_ID)
+CXXFLAGS := -lang=c++ $(CFLAGS) -DTM_STUB_MODULE_ID=$(STUB_ID) -DTM_VERSION_MARK_HEADER=1
 ifeq ($(PERF),1)
 CXXFLAGS += -DTM_PERF=1
 endif
 ifeq ($(TELEMETRY),0)
 CXXFLAGS += -DTM_TEST_TELEMETRY=0
+endif
+ifeq ($(NIGHTLY),1)
+CXXFLAGS += -DTM_NIGHTLY=1
 endif
 # -r1: partial link (elf2rel resolves game symbols); -m: module entry point.
 LDFLAGS  := -lcf $(LCF) -r1 -fp hard -m _prolog -g -strip_partial -code_merging all,aggressive
@@ -335,7 +344,7 @@ endif
 .PHONY: all gen check-gen clean tools negative sd-folder install run test-load \
         test-reject test-storage test-card test-release-smoke test-fighter-sets-no-extra \
         test-wii-torture test-perf test-big-file match-baseline match-compare check-host fuzz-host \
-        fuzz-deep fuzz-godmode verify-release
+        fuzz-deep fuzz-godmode verify-release __version_mark_force
 
 GEN_DIR := build/gen
 GEN_SCRIPTS := scripts/gen_psa_opcodes.py scripts/gen_page_strings.py scripts/gen_menu_descriptions.py scripts/gen_status_names.py scripts/gen_menu_strings.py
@@ -354,7 +363,12 @@ PAGE_GEN_INPUTS := $(filter-out src/main/ui/pages/page_strings.cpp,$(sort $(wild
 MENU_GEN_INPUTS := src/menu/mode_select.cpp src/menu/quick_setup.cpp src/menu/names.cpp \
                    src/menu/setup_browser.cpp src/common/credits_modal.h
 
-all: $(GEN_FILES) $(BUILT_REL)
+all: $(GEN_FILES) $(VERSION_MARK_HDR) $(BUILT_REL)
+
+__version_mark_force:
+
+$(VERSION_MARK_HDR): __version_mark_force
+	$(Q)MSYS2_ARG_CONV_EXCL='*' $(PYTHON) scripts/write_version_mark.py --out $@ $(if $(filter 1,$(NIGHTLY)),--nightly,--no-nightly)
 
 gen: $(GEN_FILES)
 
@@ -542,19 +556,19 @@ $(BUILD)/extra_char/$(TARGET)ExtraChar.elf: $(EXTRA_CHAR_OBJS) $(LCF) | $(MWLD)
 	@echo "link    $@"
 	$(Q)$(MWLD) $(EXTRA_CHAR_OBJS) $(LDFLAGS) -map $(@:.elf=.map) -o $@
 
-$(BUILD)/stub/shared/global_chain.o: src/shared/global_chain.cpp Makefile | $(MWCC)
+$(BUILD)/stub/shared/global_chain.o: src/shared/global_chain.cpp Makefile | $(MWCC) $(VERSION_MARK_HDR)
 	@echo "c++     $< (stub)"
 	@mkdir -p $(@D)
 	$(Q)$(MWCC) $(CXXFLAGS) -DTM_MODULE_STUB=1 -MMD -gccdep $(INCLUDES) -c $< -o $@
 	$(Q)$(FIXDEPS)
 
-$(BUILD)/stub/stub/rel.o: src/stub/rel.cpp Makefile | $(MWCC)
+$(BUILD)/stub/stub/rel.o: src/stub/rel.cpp Makefile | $(MWCC) $(VERSION_MARK_HDR)
 	@echo "c++     $< (stub)"
 	@mkdir -p $(@D)
 	$(Q)$(MWCC) $(CXXFLAGS) -DTM_MODULE_STUB=1 -MMD -gccdep $(INCLUDES) -c $< -o $@
 	$(Q)$(FIXDEPS)
 
-$(BUILD)/stub/%.o: src/%.cpp Makefile | $(MWCC)
+$(BUILD)/stub/%.o: src/%.cpp Makefile | $(MWCC) $(VERSION_MARK_HDR)
 	@echo "c++     $< (stub)"
 	@mkdir -p $(@D)
 	$(Q)$(MWCC) $(COMPACT_CXXFLAGS) -DTM_MODULE_STUB=1 -MMD -gccdep $(INCLUDES) -c $< -o $@
@@ -569,86 +583,86 @@ COMMA := ,
 COMPACT_CXXFLAGS := $(subst -inline auto,-inline on$(COMMA)noauto,$(CXXFLAGS)) \
                     -ipa file -schedule off -func_align 4 -use_lmw_stmw on -str pool,reuse,readonly -fp_contract on
 
-$(BUILD)/main/shared/global_chain.o: src/shared/global_chain.cpp Makefile | $(MWCC)
+$(BUILD)/main/shared/global_chain.o: src/shared/global_chain.cpp Makefile | $(MWCC) $(VERSION_MARK_HDR)
 	@echo "c++     $< (main)"
 	@mkdir -p $(@D)
 	$(Q)$(MWCC) $(CXXFLAGS) -DTM_MODULE_MAIN=1 -MMD -gccdep $(INCLUDES) -c $< -o $@
 	$(Q)$(FIXDEPS)
 
-$(BUILD)/main/main/rel.o: src/main/rel.cpp Makefile | $(MWCC) $(GEN_FILES)
+$(BUILD)/main/main/rel.o: src/main/rel.cpp Makefile | $(MWCC) $(GEN_FILES) $(VERSION_MARK_HDR)
 	@echo "c++     $< (main)"
 	@mkdir -p $(@D)
 	$(Q)$(MWCC) $(CXXFLAGS) -DTM_MODULE_MAIN=1 -MMD -gccdep $(INCLUDES) -c $< -o $@
 	$(Q)$(FIXDEPS)
 
-$(BUILD)/main/%.o: src/%.cpp Makefile | $(MWCC) $(GEN_FILES)
+$(BUILD)/main/%.o: src/%.cpp Makefile | $(MWCC) $(GEN_FILES) $(VERSION_MARK_HDR)
 	@echo "c++     $< (main)"
 	@mkdir -p $(@D)
 	$(Q)$(MWCC) $(COMPACT_CXXFLAGS) -DTM_MODULE_MAIN=1 -MMD -gccdep $(INCLUDES) -c $< -o $@
 	$(Q)$(FIXDEPS)
 
-$(BUILD)/menu/shared/global_chain.o: src/shared/global_chain.cpp Makefile | $(MWCC)
+$(BUILD)/menu/shared/global_chain.o: src/shared/global_chain.cpp Makefile | $(MWCC) $(VERSION_MARK_HDR)
 	@echo "c++     $< (menu)"
 	@mkdir -p $(@D)
 	$(Q)$(MWCC) $(CXXFLAGS) -DTM_MODULE_MENU=1 -MMD -gccdep $(INCLUDES) -c $< -o $@
 	$(Q)$(FIXDEPS)
 
-$(BUILD)/menu/menu/rel.o: src/menu/rel.cpp Makefile | $(MWCC) $(GEN_FILES)
+$(BUILD)/menu/menu/rel.o: src/menu/rel.cpp Makefile | $(MWCC) $(GEN_FILES) $(VERSION_MARK_HDR)
 	@echo "c++     $< (menu)"
 	@mkdir -p $(@D)
 	$(Q)$(MWCC) $(CXXFLAGS) -DTM_MODULE_MENU=1 -MMD -gccdep $(INCLUDES) -c $< -o $@
 	$(Q)$(FIXDEPS)
 
-$(BUILD)/menu/%.o: src/%.cpp Makefile | $(MWCC) $(GEN_FILES)
+$(BUILD)/menu/%.o: src/%.cpp Makefile | $(MWCC) $(GEN_FILES) $(VERSION_MARK_HDR)
 	@echo "c++     $< (menu)"
 	@mkdir -p $(@D)
 	$(Q)$(MWCC) $(COMPACT_CXXFLAGS) -DTM_MODULE_MENU=1 -MMD -gccdep $(INCLUDES) -c $< -o $@
 	$(Q)$(FIXDEPS)
 
-$(BUILD)/extra/shared/global_chain.o: src/shared/global_chain.cpp Makefile | $(MWCC)
+$(BUILD)/extra/shared/global_chain.o: src/shared/global_chain.cpp Makefile | $(MWCC) $(VERSION_MARK_HDR)
 	@echo "c++     $< (extra)"
 	@mkdir -p $(@D)
 	$(Q)$(MWCC) $(CXXFLAGS) -DTM_MODULE_EXTRA=1 -MMD -gccdep $(INCLUDES) -c $< -o $@
 	$(Q)$(FIXDEPS)
 
-$(BUILD)/extra/extra/rel.o: src/extra/rel.cpp Makefile | $(MWCC) $(GEN_FILES)
+$(BUILD)/extra/extra/rel.o: src/extra/rel.cpp Makefile | $(MWCC) $(GEN_FILES) $(VERSION_MARK_HDR)
 	@echo "c++     $< (extra)"
 	@mkdir -p $(@D)
 	$(Q)$(MWCC) $(CXXFLAGS) -DTM_MODULE_EXTRA=1 -MMD -gccdep $(INCLUDES) -c $< -o $@
 	$(Q)$(FIXDEPS)
 
-$(BUILD)/extra/extra/save_rest_gpr_fpr.o: src/extra/save_rest_gpr_fpr.cpp Makefile | $(MWCC)
+$(BUILD)/extra/extra/save_rest_gpr_fpr.o: src/extra/save_rest_gpr_fpr.cpp Makefile | $(MWCC) $(VERSION_MARK_HDR)
 	@echo "c++     $< (extra)"
 	@mkdir -p $(@D)
 	$(Q)$(MWCC) $(CXXFLAGS) -DTM_MODULE_EXTRA=1 -MMD -gccdep $(INCLUDES) -c $< -o $@
 	$(Q)$(FIXDEPS)
 
-$(BUILD)/extra/%.o: src/%.cpp Makefile | $(MWCC) $(GEN_FILES)
+$(BUILD)/extra/%.o: src/%.cpp Makefile | $(MWCC) $(GEN_FILES) $(VERSION_MARK_HDR)
 	@echo "c++     $< (extra)"
 	@mkdir -p $(@D)
 	$(Q)$(MWCC) $(COMPACT_CXXFLAGS) -DTM_MODULE_EXTRA=1 -MMD -gccdep $(INCLUDES) -c $< -o $@
 	$(Q)$(FIXDEPS)
 
 define SLOT2_RULES
-$$(BUILD)/$(1)/shared/global_chain.o: src/shared/global_chain.cpp Makefile | $$(MWCC)
+$$(BUILD)/$(1)/shared/global_chain.o: src/shared/global_chain.cpp Makefile | $$(MWCC) $$(VERSION_MARK_HDR)
 	@echo "c++     $$< ($(1))"
 	@mkdir -p $$(@D)
 	$$(Q)$$(MWCC) $$(CXXFLAGS) $(2) -MMD -gccdep $$(INCLUDES) -c $$< -o $$@
 	$$(Q)$$(FIXDEPS)
 
-$$(BUILD)/$(1)/$(3)/rel.o: src/$(3)/rel.cpp Makefile | $$(MWCC) $$(GEN_FILES)
+$$(BUILD)/$(1)/$(3)/rel.o: src/$(3)/rel.cpp Makefile | $$(MWCC) $$(GEN_FILES) $$(VERSION_MARK_HDR)
 	@echo "c++     $$< ($(1))"
 	@mkdir -p $$(@D)
 	$$(Q)$$(MWCC) $$(CXXFLAGS) $(2) -MMD -gccdep $$(INCLUDES) -c $$< -o $$@
 	$$(Q)$$(FIXDEPS)
 
-$$(BUILD)/$(1)/extra/save_rest_gpr_fpr.o: src/extra/save_rest_gpr_fpr.cpp Makefile | $$(MWCC)
+$$(BUILD)/$(1)/extra/save_rest_gpr_fpr.o: src/extra/save_rest_gpr_fpr.cpp Makefile | $$(MWCC) $$(VERSION_MARK_HDR)
 	@echo "c++     $$< ($(1))"
 	@mkdir -p $$(@D)
 	$$(Q)$$(MWCC) $$(CXXFLAGS) $(2) -MMD -gccdep $$(INCLUDES) -c $$< -o $$@
 	$$(Q)$$(FIXDEPS)
 
-$$(BUILD)/$(1)/%.o: src/%.cpp Makefile | $$(MWCC) $$(GEN_FILES)
+$$(BUILD)/$(1)/%.o: src/%.cpp Makefile | $$(MWCC) $$(GEN_FILES) $$(VERSION_MARK_HDR)
 	@echo "c++     $$< ($(1))"
 	@mkdir -p $$(@D)
 	$$(Q)$$(MWCC) $$(COMPACT_CXXFLAGS) $(2) -MMD -gccdep $$(INCLUDES) -c $$< -o $$@

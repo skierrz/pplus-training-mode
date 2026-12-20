@@ -36,10 +36,14 @@ CHARS = {
     "fox": (0x07, 0x07),
     "pikachu": (0x08, 0x08),
     "ness": (0x0B, 0x0B),
+    "bowser": (0x0C, 0x0C),
+    "peach": (0x0D, 0x0D),
     "marth": (0x13, 0x11),
     "wario": (0x17, 0x15),
     "meta_knight": (0x18, 0x16),
+    "olimar": (0x1A, 0x18),
     "lucas": (0x1B, 0x19),
+    "diddy_kong": (0x1C, 0x1A),
     "ivysaur": (0x22, 0x2C),
     "jigglypuff": (0x27, 0x23),
     "snake": (0x2A, 0x26),
@@ -1652,13 +1656,26 @@ def scenario_sdi_routine_matchup_swap_rapid_pause(emu, r, sb):
             fox_labels = [p.decode("ascii", "replace") for p in parts]
 
     foreign_fox = any(w in " ".join(fox_labels) for w in ("Lucas", "Squirtle", "Peach", "Ness", "Sonic", "MK"))
-    res.row("Curated SDI menu has 4 tabs, Routine (Fox only), Matchup Preset", "4 cats, Fox routines, no Load CPU",
-            f"cats={mdef['cat_count']} title={tab0['title']!r} opts={opt_names[:3]} labels={fox_labels}",
-            mdef["cat_count"] == 4 and tab0["title"] == "SDI Training"
-            and len(opt_names) >= 2 and opt_names[0] == "Routine" and opt_names[1] == "Matchup Preset"
-            and "Load Preset CPU" not in opt_names and len(fox_labels) == 3 and not foreign_fox)
+    # Also inspect Difficulty choice order (index 3 on Tab 0: Forgiving / Normal / Strict).
+    diff_labels = []
+    if len(tab0["options"]) > 3:
+        pptr = mdef["page_ptrs"][tab0_id]
+        opts_ptr = emu.u32(pptr + 4)
+        d_ptr = emu.u32(opts_ptr + 3 * 24 + 12)
+        d_cnt = tab0["options"][3]["max"] + 1
+        if emu.is_ram(d_ptr) and d_cnt > 0:
+            raw_d = emu.read(d_ptr, 48)
+            diff_labels = [p.decode("ascii", "replace") for p in raw_d.split(b"\x00")[:d_cnt]]
 
-    # 2. Navigate via real controller: A (enter Tab 0) -> DDOWN (Matchup Preset >) -> A -> DDOWN x2 (Lucas U-Smash) -> A!
+    res.row("Curated SDI menu has 4 tabs, CPU Attack (Fox), Matchup Presets", "4 cats, 9 rows, Forgiving..Strict",
+            f"cats={mdef['cat_count']} title={tab0['title']!r} rows={len(opt_names)} opts={opt_names[:4]} "
+            f"labels={fox_labels} diff={diff_labels}",
+            mdef["cat_count"] == 4 and tab0["title"] == "SDI Training" and len(opt_names) == 9
+            and opt_names[0] == "CPU Attack" and opt_names[1] == "Matchup Presets"
+            and "Load Preset CPU" not in opt_names and len(fox_labels) == 3 and not foreign_fox
+            and diff_labels == ["Forgiving", "Normal", "Strict"])
+
+    # 2. Navigate via real controller: A (enter Tab 0) -> DDOWN (Matchup Presets >) -> A -> DDOWN x2 (Lucas U-Smash) -> A!
     emu.press(0, ["A"], frames=2, after=6)
     emu.press(0, ["DDOWN"], frames=2, after=4)
     emu.press(0, ["A"], frames=2, after=6)
@@ -1666,9 +1683,16 @@ def scenario_sdi_routine_matchup_swap_rapid_pause(emu, r, sb):
     aux_pid = aux_state["stack"][aux_state["depth"]]
     aux_page = lab.read_page(aux_pid, mdef)
     aux_names = [o["name"] for o in aux_page["options"]]
-    res.row("Matchup Preset subpage lists 10 curated drills", "10 drills incl Lucas U-Smash",
-            f"cnt={aux_page['count']} first3={aux_names[:3]}",
-            aux_page["count"] == 10 and len(aux_names) >= 3 and aux_names[2] == "Lucas U-Smash")
+    aux_badges = []
+    aux_pptr = mdef["page_ptrs"][aux_pid]
+    aux_opts_ptr = emu.u32(aux_pptr + 4)
+    for bi in range(aux_page["count"]):
+        dp = emu.u32(aux_opts_ptr + bi * 24 + 12)
+        aux_badges.append(emu.cstr(dp, 16) if emu.is_ram(dp) else "")
+    res.row("Matchup Presets subpage lists 10 curated drills + Active badge", "10 drills, Active on row 0",
+            f"cnt={aux_page['count']} first3={aux_names[:3]} badges={aux_badges[:3]}",
+            aux_page["count"] == 10 and len(aux_names) >= 3 and aux_names[2] == "Lucas U-Smash"
+            and aux_badges[0] == "Active" and aux_badges[2] == "")
 
     log_pos = len(emu.log_text())
     emu.press(0, ["DDOWN"], frames=2, after=4)
@@ -1733,8 +1757,206 @@ def scenario_sdi_routine_matchup_swap_rapid_pause(emu, r, sb):
             f"lucas={saw_lucas} cats={mdef_post['cat_count']} page={cur_page_post['title']!r} "
             f"preset={d_post['activePreset']} labels={lucas_labels} leaked={brawl_pause_leaked}",
             saw_lucas and curated_intact and not brawl_pause_leaked
-            and len(lucas_labels) >= 2 and lucas_labels[0] == "Offense U-Smash"
+            and len(lucas_labels) >= 2 and lucas_labels[0] == "Offense Up U-Sm"
             and "U-Throw" not in " ".join(lucas_labels))
+    return res
+
+
+def _run_sdi_fox_uthrow_reps(r, sb, mode, n_reps=2, hold_stick=None):
+    """Run n_reps of Fox U-Throw -> U-Air and return per-rep (hits, reset_f, disp_x)."""
+    emu = r.emu
+    h_en = r.g.entry(CT.P1)
+    c_en = r.g.entry(CT.CPU)
+    if hold_stick is None:
+        emu.neutral(0)
+    sb.set_menu(SCEN_OFF)
+    emu.advance(4)
+    prev_rst = sb.read()["resetCount"]
+    sb.set_menu(SCEN_MULTI_HIT_SDI, auto_reset=1, side=SIDE_RIGHT, sdi_routine=0, leniency=1)
+    for _ in range(30):
+        if hold_stick is not None:
+            emu.hold(0, [], stick=hold_stick)
+        emu.advance(1)
+        if sb.read()["resetCount"] > prev_rst:
+            break
+    out = []
+    for _ in range(n_reps):
+        d0 = sb.read()
+        base_rst = d0["resetCount"]
+        away_x = 0 if d0["hmnSpawnX"] <= d0["cpuSpawnX"] else 255
+        max_hits = 0
+        max_disp = 0.0
+        saw_grab_or_throw = False
+        rst_f = None
+        lag_f = 0
+        for f in range(1, 180):
+            hf = r.g.fighter(h_en)
+            cf = r.g.fighter(c_en)
+            d = sb.read()
+            if d["resetCount"] > base_rst:
+                rst_f = f
+                break
+            if hf["status"] in (0x3D, 0x3E, 0x3F, 0x42) or cf["status"] in (0x34, 0x35, 0x39, 0x3C):
+                saw_grab_or_throw = True
+            if d["sdiHitCount"] > max_hits:
+                max_hits = d["sdiHitCount"]
+            if abs(d["sdiDispX"]) > max_disp:
+                max_disp = abs(d["sdiDispX"])
+            if mode == "di_left" and saw_grab_or_throw:
+                emu.hold(0, [], stick=(28, 128))
+            elif mode == "di_right" and saw_grab_or_throw:
+                emu.hold(0, [], stick=(228, 128))
+            elif mode == "hold_left":
+                emu.hold(0, [], stick=(28, 128))
+            elif mode == "sdi_1" and hf["hitlag"] > 0 and max_hits >= 1:
+                lag_f += 1
+                emu.hold(0, [], stick=(away_x, 128) if lag_f == 1 else (128, 128))
+            else:
+                lag_f = 0
+                emu.neutral(0)
+            emu.advance(1)
+        out.append((max_hits, rst_f, round(max_disp, 2)))
+    emu.neutral(0)
+    sb.set_menu(SCEN_OFF)
+    emu.advance(3)
+    return out
+
+
+def scenario_sdi_hardening_diddy_fox(r, sb, stage_tag):
+    """Verify Diddy Kong (45%) vs Fox U-Throw -> U-Air across Neutral, DI-L, DI-R, Hold-Left, and SDI."""
+    res = CT.Result(f"sdi-fox-uthrow-diddy-{stage_tag}")
+    for mode, label, hold_stk in (
+        ("neutral", "Neutral DI", None),
+        ("di_left", "DI-Left (Away)", None),
+        ("di_right", "DI-Right (Toward)", None),
+        ("hold_left", "Hold-Left across reset", (28, 128)),
+    ):
+        reps = _run_sdi_fox_uthrow_reps(r, sb, mode, n_reps=2, hold_stick=hold_stk)
+        ok = all(h == 2 and rf is not None and 60 <= rf <= 140 for h, rf, _ in reps)
+        res.row(f"Diddy/Fox {stage_tag} {label}", "2/2 hits=2 & clean reset", str(reps), ok)
+
+    sdi_reps = _run_sdi_fox_uthrow_reps(r, sb, "sdi_1", n_reps=2)
+    sdi_ok = all(h >= 1 and rf is not None and rf <= 140 and dx > 1.0 for h, rf, dx in sdi_reps)
+    res.row(f"Diddy/Fox {stage_tag} 1-input SDI flick", "hit & dispX>1.0 & reset", str(sdi_reps), sdi_ok)
+    return res
+
+
+def scenario_sdi_hardening_bowser_fox(r, sb):
+    """Verify heavy Bowser (45%) vs Fox U-Throw -> U-Air connects on Neutral and DI-Left."""
+    res = CT.Result("sdi-fox-uthrow-bowser-fd")
+    for mode, label in (("neutral", "Neutral DI"), ("di_left", "DI-Left (Away)")):
+        reps = _run_sdi_fox_uthrow_reps(r, sb, mode, n_reps=2)
+        ok = all(h == 2 and rf is not None and 65 <= rf <= 145 for h, rf, _ in reps)
+        res.row(f"Bowser/Fox FD {label}", "2/2 hits=2 & clean reset", str(reps), ok)
+    return res
+
+
+def scenario_sdi_hardening_routines_and_cleanup(emu, r, sb, ensure_match):
+    """Verify Fox Drill->Shine Rep 2+ non-fake grading, Univ D-Air finite rep, Peach D-Smash knockdown, and Ness PK Fire D-Pad Left cleanup."""
+    res = CT.Result("sdi-hardening-routines-and-cleanup")
+
+    # 1. Fox Drill -> Shine (rt=1) & Universal D-Air (rt=2): 2 clean reps each, zero instant fake grades or infinite loops.
+    ensure_match("final_destination", "fox", p1_name="mario")
+    for rt_slot, label, min_rst, max_rst in (
+        (1, "Fox Drill->Shine", 50, 140),
+        (2, "Univ D-Air (Fox rt2)", 45, 130),
+    ):
+        sb.set_menu(SCEN_OFF)
+        emu.advance(4)
+        prev_rst = sb.read()["resetCount"]
+        sb.set_menu(SCEN_MULTI_HIT_SDI, auto_reset=1, side=SIDE_RIGHT, sdi_routine=rt_slot, leniency=1)
+        for _ in range(25):
+            emu.advance(1)
+            if sb.read()["resetCount"] > prev_rst:
+                break
+        reps = []
+        for _ in range(2):
+            base_rst = sb.read()["resetCount"]
+            max_h = 0
+            rf = None
+            for f in range(1, 160):
+                emu.advance(1)
+                d = sb.read()
+                if d["sdiHitCount"] > max_h:
+                    max_h = d["sdiHitCount"]
+                if d["resetCount"] > base_rst:
+                    rf = f
+                    break
+            reps.append((max_h, rf))
+        ok = all(h >= 2 and rf is not None and min_rst <= rf <= max_rst for h, rf in reps)
+        res.row(f"{label} 2 clean finite reps", f"hits>=2 & {min_rst}<=rst<={max_rst}", str(reps), ok)
+
+    # 2. Peach D-Smash (rt=0): knockdown grades cleanly (< 125f, no 300f hang).
+    ensure_match("final_destination", "peach", p1_name="mario")
+    sb.set_menu(SCEN_OFF)
+    emu.advance(4)
+    prev_rst = sb.read()["resetCount"]
+    sb.set_menu(SCEN_MULTI_HIT_SDI, auto_reset=1, side=SIDE_RIGHT, sdi_routine=0, leniency=1)
+    for _ in range(25):
+        emu.advance(1)
+        if sb.read()["resetCount"] > prev_rst:
+            break
+    peach_reps = []
+    for _ in range(2):
+        base_rst = sb.read()["resetCount"]
+        max_h = 0
+        rf = None
+        for f in range(1, 150):
+            emu.advance(1)
+            d = sb.read()
+            if d["sdiHitCount"] > max_h:
+                max_h = d["sdiHitCount"]
+            if d["resetCount"] > base_rst:
+                rf = f
+                break
+        peach_reps.append((max_h, rf))
+    res.row("Peach D-Smash knockdown grades without hang", "2/2 hits>=1 & rst<=125",
+            str(peach_reps), all(h >= 1 and rf is not None and 40 <= rf <= 125 for h, rf in peach_reps))
+
+    # 3. Ness PK Fire D-Pad Left mid-hitlag: clean immediate warp (Wait, hitlag=0) & clean follow-up rep.
+    ensure_match("final_destination", "ness", p1_name="mario")
+    h_en = r.g.entry(CT.P1)
+    sb.set_menu(SCEN_OFF)
+    emu.advance(4)
+    prev_rst = sb.read()["resetCount"]
+    sb.set_menu(SCEN_MULTI_HIT_SDI, auto_reset=1, side=SIDE_RIGHT, sdi_routine=0, leniency=1)
+    for _ in range(25):
+        emu.advance(1)
+        if sb.read()["resetCount"] > prev_rst:
+            break
+    base_rst = sb.read()["resetCount"]
+    dpad_rst = None
+    for f in range(1, 120):
+        hf = r.g.fighter(h_en)
+        if hf["hitlag"] > 0:
+            for df in range(5):
+                emu.hold(0, ["DLEFT"], stick=(128, 128))
+                emu.advance(1)
+                if sb.read()["resetCount"] > base_rst:
+                    dpad_rst = f + df + 1
+                    break
+            break
+        emu.advance(1)
+    emu.neutral(0)
+    hf_post = r.g.fighter(h_en)
+    base_rst2 = sb.read()["resetCount"]
+    rep2_hits = 0
+    rep2_rst = None
+    for f in range(1, 160):
+        emu.advance(1)
+        d = sb.read()
+        if d["sdiHitCount"] > rep2_hits:
+            rep2_hits = d["sdiHitCount"]
+        if d["resetCount"] > base_rst2:
+            rep2_rst = f
+            break
+    res.row("Ness PK Fire D-Pad Left mid-hitlag cleans pillar", "Wait, hl=0, clean rep2",
+            f"dpadRst={dpad_rst} post=(st={hf_post['status']:#x},hl={hf_post['hitlag']}) rep2=(h={rep2_hits},rst={rep2_rst})",
+            dpad_rst is not None and hf_post["status"] == 0 and hf_post["hitlag"] == 0
+            and rep2_hits >= 3 and rep2_rst is not None and 70 <= rep2_rst <= 150)
+
+    sb.set_menu(SCEN_OFF)
+    emu.advance(3)
     return res
 
 
@@ -1898,6 +2120,204 @@ def scenario_crouch_cancel_dash_in_marth(r, sb):
     return res
 
 
+def read_olimar_pikmin(emu, fighter_ptr):
+    """Read all active Pikmin across ftPikmin's PikminManager lists 0..2 (+0x1FD08)."""
+    if not emu.is_ram(fighter_ptr):
+        return []
+    mgr = fighter_ptr + 0x1FD08
+    if emu.u32(mgr) != 0x80B19960:
+        return []
+    out = []
+    seen_ptrs = set()
+    for list_idx, off in ((0, 0x00), (1, 0x80), (2, 0x100)):
+        packed = emu.u32(mgr + off + 0x04)
+        top = (packed >> 22) & 0x1F
+        size = (packed >> 12) & 0x1F
+        if top == 0x1F or size == 0 or size > 10:
+            continue
+        units = emu.read(mgr + off + 0x08, 10 * 12)
+        idx = top
+        seen_idx = set()
+        while 0 <= idx < 10 and idx not in seen_idx and len(seen_idx) < size:
+            seen_idx.add(idx)
+            base = idx * 12
+            pik = struct.unpack_from(">I", units, base + 4)[0]
+            nxt = struct.unpack_from(">b", units, base + 9)[0]
+            if emu.is_ram(pik) and pik not in seen_ptrs:
+                seen_ptrs.add(pik)
+                acc = emu.ptr(pik + 0x60)
+                enum_ptr = emu.ptr(acc + 0xD8) if acc else 0
+                if enum_ptr:
+                    mods = emu.read(enum_ptr, 0x78)
+                    posture = struct.unpack_from(">I", mods, 0x0C)[0]
+                    sit = struct.unpack_from(">I", mods, 0x14)[0]
+                    status_mod = struct.unpack_from(">I", mods, 0x70)[0]
+                    if emu.is_ram(posture) and emu.is_ram(sit) and emu.is_ram(status_mod):
+                        px, py = struct.unpack(">2f", emu.read(posture + 0x0C, 8))
+                        plr = struct.unpack(">f", emu.read(posture + 0x40, 4))[0]
+                        p_air = (emu.u32(sit + 0x2C) == 2)
+                        p_st = struct.unpack(">i", emu.read(status_mod + 0x34, 4))[0]
+                        color = struct.unpack(">i", emu.read(pik + 0x24FC, 4))[0]
+                        out.append({
+                            "ptr": pik, "list": list_idx, "color": color,
+                            "x": px, "y": py, "lr": plr, "air": p_air, "status": p_st,
+                        })
+            idx = nxt
+    return out
+
+
+def scenario_olimar_edgeguard_pikmin_warp(r, sb):
+    """Verify Olimar Pikmin warp with Olimar across Edgeguard Trainer side flips,
+    Random Side resets, thrown/clinging recall, and airborne Defense warps."""
+    res = CT.Result("olimar-edgeguard-pikmin-warp")
+    h_en = r.g.entry(CT.P1)
+    sb.set_menu(SCEN_OFF)
+    r.emu.advance(10)
+
+    def oli_state():
+        hf = r.g.fighter(h_en)
+        return hf, read_olimar_pikmin(r.emu, h_en["fighters"][0])
+
+    # Pluck until Olimar has at least 4 live Pikmin (spawns with 3).
+    for _ in range(3):
+        _, piks = oli_state()
+        if len(piks) >= 4:
+            break
+        r.emu.press(0, ["B"], frames=3, after=22)
+    hf0, piks0 = oli_state()
+    base_count = len(piks0)
+    res.row("Olimar starts with >=4 live Pikmin", ">=4",
+            f"count={base_count} colors={[p['color'] for p in piks0]}",
+            base_count >= 4)
+
+    def all_near(hf, piks, max_dx=35.0, same_sign=True, min_y=-5.0):
+        if len(piks) != base_count:
+            return False
+        for p in piks:
+            if abs(p["x"] - hf["x"]) > max_dx:
+                return False
+            if same_sign and (p["x"] * hf["x"] <= 0.0):
+                return False
+            if min_y is not None and p["y"] < min_y:
+                return False
+        return True
+
+    # 1. Right -> Left grounded Offense flip + 45f follow-history stability check.
+    sb.set_menu(SCEN_EDGEGUARD, auto_reset=1, side=SIDE_RIGHT, eg_setup=EG_SETUP_SPAWN, eg_role=EG_ROLE_OFFENSE)
+    r.emu.advance(3)
+    hf_r0, piks_r0 = oli_state()
+    r.emu.advance(45)
+    hf_r45, piks_r45 = oli_state()
+    res.row("Edgeguard Right: Pikmin warp & hold 45f", "all right, dx<35",
+            f"oli={hf_r0['x']:.1f}->{hf_r45['x']:.1f} x0={[round(p['x'], 1) for p in piks_r0]} x45={[round(p['x'], 1) for p in piks_r45]}",
+            hf_r0["x"] > 55.0 and all_near(hf_r0, piks_r0) and all_near(hf_r45, piks_r45))
+
+    sb.set_menu(SCEN_EDGEGUARD, auto_reset=1, side=SIDE_LEFT, eg_setup=EG_SETUP_SPAWN, eg_role=EG_ROLE_OFFENSE)
+    r.emu.advance(3)
+    hf_l0, piks_l0 = oli_state()
+    r.emu.advance(45)
+    hf_l45, piks_l45 = oli_state()
+    res.row("Edgeguard Right->Left flip: Pikmin warp & hold 45f", "all left, dx<35, y>=-5",
+            f"oli={hf_l0['x']:.1f}->{hf_l45['x']:.1f} x0={[round(p['x'], 1) for p in piks_l0]} x45={[round(p['x'], 1) for p in piks_l45]}",
+            hf_l0["x"] < -55.0 and all_near(hf_l0, piks_l0) and all_near(hf_l45, piks_l45))
+
+    # 2. Edgeguard Random Side across real D-Pad Left manual resets.
+    sb.set_menu(SCEN_EDGEGUARD, auto_reset=1, side=SIDE_RANDOM, eg_setup=EG_SETUP_SPAWN, eg_role=EG_ROLE_OFFENSE)
+    r.emu.advance(3)
+    saw_left = False
+    saw_right = False
+    rand_ok = True
+    rand_log = []
+    for rep in range(8):
+        if rep > 0:
+            prev_resets = sb.read()["resetCount"]
+            r.emu.press(0, ["DLEFT"], frames=3, after=3)
+            if sb.read()["resetCount"] == prev_resets:
+                r.emu.advance(4)
+        hf_a, piks_a = oli_state()
+        r.emu.advance(30)
+        hf_b, piks_b = oli_state()
+        if hf_a["x"] < -50.0:
+            saw_left = True
+        elif hf_a["x"] > 50.0:
+            saw_right = True
+        ok_rep = (abs(hf_a["x"]) > 50.0) and all_near(hf_a, piks_a) and all_near(hf_b, piks_b)
+        if not ok_rep:
+            rand_ok = False
+        rand_log.append((round(hf_a["x"], 1), [round(p["x"], 1) for p in piks_b]))
+    res.row("Edgeguard Random Side (8 D-Pad Left resets): 0 stranded", "both sides & all near",
+            f"L={saw_left} R={saw_right} ok={rand_ok} sample={rand_log[:3]}",
+            saw_left and saw_right and rand_ok)
+
+    # 3. Thrown Pikmin (List 2) recalled cleanly back to List 0 on side flip.
+    sb.set_menu(SCEN_EDGEGUARD, auto_reset=1, side=SIDE_RIGHT, eg_setup=EG_SETUP_SPAWN, eg_role=EG_ROLE_OFFENSE)
+    r.emu.advance(6)
+    r.emu.press(0, ["B"], stick=(255, 128), frames=3, after=10)
+    _, piks_thrown = oli_state()
+    had_detached = any(p["list"] != 0 for p in piks_thrown)
+    sb.set_menu(SCEN_EDGEGUARD, auto_reset=1, side=SIDE_LEFT, eg_setup=EG_SETUP_SPAWN, eg_role=EG_ROLE_OFFENSE)
+    r.emu.advance(3)
+    hf_rec0, piks_rec0 = oli_state()
+    r.emu.advance(35)
+    hf_rec35, piks_rec35 = oli_state()
+    all_list0 = all(p["list"] == 0 for p in piks_rec0)
+    res.row("Thrown Pikmin recalled to List 0 on side flip", "detached->all list0 left",
+            f"detached={had_detached} list0={all_list0} x0={[round(p['x'], 1) for p in piks_rec0]} x35={[round(p['x'], 1) for p in piks_rec35]}",
+            had_detached and all_list0 and all_near(hf_rec0, piks_rec0) and all_near(hf_rec35, piks_rec35))
+
+    # 3b. Active SpecialSCling (status 23) recalled cleanly and remains throwable (slot 3 restored).
+    c_en = r.g.entry(CT.CPU)
+    sb.set_menu(SCEN_COMBO_LAB, auto_reset=0, side=SIDE_RIGHT)
+    r.emu.advance(10)
+    hf_c, cf_c = r.g.fighter(h_en), r.g.fighter(c_en)
+    stick_to_cpu = (255, 128) if cf_c["x"] > hf_c["x"] else (0, 128)
+    r.emu.press(0, ["B"], stick=stick_to_cpu, frames=3, after=0)
+    saw_cling = False
+    for _ in range(45):
+        r.emu.advance(1)
+        _, piks_cl = oli_state()
+        if any(p["status"] == 23 for p in piks_cl):
+            saw_cling = True
+            break
+    sb.set_menu(SCEN_EDGEGUARD, auto_reset=1, side=SIDE_LEFT, eg_setup=EG_SETUP_SPAWN, eg_role=EG_ROLE_OFFENSE)
+    r.emu.advance(3)
+    hf_cl0, piks_cl0 = oli_state()
+    r.emu.advance(30)
+    hf_cl30, piks_cl30 = oli_state()
+    # Throw after cling recall to prove link slot 3 points cleanly back to Olimar (no null parent deref).
+    r.emu.press(0, ["B"], stick=(255, 128), frames=3, after=10)
+    _, piks_post_throw = oli_state()
+    rethrow_ok = any(p["list"] != 0 for p in piks_post_throw)
+    res.row("SpecialSCling (st=23) recalled to List 0 & re-throwable", "cling->list0 left & rethrow",
+            f"cling={saw_cling} list0={all(p['list'] == 0 for p in piks_cl0)} rethrow={rethrow_ok} "
+            f"x0={[round(p['x'], 1) for p in piks_cl0]} x30={[round(p['x'], 1) for p in piks_cl30]}",
+            saw_cling and all(p["list"] == 0 for p in piks_cl0) and rethrow_ok
+            and all_near(hf_cl0, piks_cl0) and all_near(hf_cl30, piks_cl30))
+
+    # 4. Edgeguard Defense (Olimar warped offstage airborne right <-> left).
+    sb.set_menu(SCEN_EDGEGUARD, auto_reset=1, side=SIDE_RIGHT, eg_setup=EG_SETUP_SPAWN,
+                eg_dist=EG_DIST_MID, eg_role=EG_ROLE_DEFENSE)
+    r.emu.advance(2)
+    hf_dr, piks_dr = oli_state()
+    sb.set_menu(SCEN_EDGEGUARD, auto_reset=1, side=SIDE_LEFT, eg_setup=EG_SETUP_SPAWN,
+                eg_dist=EG_DIST_MID, eg_role=EG_ROLE_DEFENSE)
+    r.emu.advance(2)
+    hf_dl, piks_dl = oli_state()
+    def_ok = (hf_dr["x"] > 80.0 and hf_dl["x"] < -80.0
+              and all_near(hf_dr, piks_dr, max_dx=15.0, same_sign=True, min_y=None)
+              and all_near(hf_dl, piks_dl, max_dx=15.0, same_sign=True, min_y=None)
+              and all(abs(p["y"] - hf_dr["y"]) < 15.0 for p in piks_dr)
+              and all(abs(p["y"] - hf_dl["y"]) < 15.0 for p in piks_dl))
+    res.row("Edgeguard Defense airborne offstage warp R->L", "tight group at Olimar",
+            f"R=({hf_dr['x']:.1f},{hf_dr['y']:.1f})->{[(round(p['x'],1),round(p['y'],1)) for p in piks_dr]} "
+            f"L=({hf_dl['x']:.1f},{hf_dl['y']:.1f})->{[(round(p['x'],1),round(p['y'],1)) for p in piks_dl]}",
+            def_ok)
+
+    sb.set_menu(SCEN_OFF)
+    r.emu.advance(3)
+    return res
+
+
 ALL_SCENARIOS = [
     "off-snapshot-restore",
     "combo-lab",
@@ -1916,6 +2336,7 @@ ALL_SCENARIOS = [
     "grab-escape",
     "multi-hit-sdi",
     "sdi-routine-matchup-swap-rapid-pause",
+    "sdi-hardening-fox-uthrow-and-routines",
     "crouch-cancel-dash-in-marth",
     "battlefield-platforms",
     "slide-off-zero-and-offstage-switch",
@@ -1928,6 +2349,7 @@ ALL_SCENARIOS = [
     "multihit-sdi-auto-wario",
     "multihit-sdi-auto-meta-knight",
     "multihit-sdi-auto-fox",
+    "olimar-edgeguard-pikmin-warp",
 ]
 
 
@@ -2097,10 +2519,30 @@ def cmd_test_scenarios(rest):
                     run_one("sdi-routine-matchup-swap-rapid-pause",
                             lambda: scenario_sdi_routine_matchup_swap_rapid_pause(emu, r, sb))
 
+                if "sdi-hardening-fox-uthrow-and-routines" in wanted:
+                    step = "sdi-hardening-fox-uthrow-and-routines"
+                    ensure_match("final_destination", "fox", p1_name="diddy_kong")
+                    run_one("sdi-hardening-fox-uthrow-and-routines",
+                            lambda: scenario_sdi_hardening_diddy_fox(r, sb, "fd"))
+                    ensure_match("battlefield", "fox", p1_name="diddy_kong")
+                    run_one("sdi-hardening-fox-uthrow-and-routines",
+                            lambda: scenario_sdi_hardening_diddy_fox(r, sb, "bf"))
+                    ensure_match("final_destination", "fox", p1_name="bowser")
+                    run_one("sdi-hardening-fox-uthrow-and-routines",
+                            lambda: scenario_sdi_hardening_bowser_fox(r, sb))
+                    run_one("sdi-hardening-fox-uthrow-and-routines",
+                            lambda: scenario_sdi_hardening_routines_and_cleanup(emu, r, sb, ensure_match))
+
                 if "ledgetech-djc-tether" in wanted:
                     step = "ledgetech-djc-tether"
                     ensure_match("battlefield", "fox", p1_name="ness")
                     run_one("ledgetech-djc-tether", lambda: scenario_ledgetech_djc_tether(r, sb))
+
+                if "olimar-edgeguard-pikmin-warp" in wanted:
+                    step = "olimar-edgeguard-pikmin-warp"
+                    ensure_match("final_destination", "fox", p1_name="olimar")
+                    run_one("olimar-edgeguard-pikmin-warp",
+                            lambda: scenario_olimar_edgeguard_pikmin_warp(r, sb))
 
                 step = "finish"
                 emu.h.call("resume")
