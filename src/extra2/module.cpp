@@ -64,6 +64,7 @@
 #include "extra/theme_ini.h"
 #include "extra/input_timing_bar.h"
 #if TM_E2_HAS_LAB
+#include "extra/adaptive_cpu.h"
 #include "extra/hud_draw.h"
 #include "extra/lab_tools.h"
 #include "extra/study_tools.h"
@@ -179,7 +180,10 @@ namespace extra2 {
         bool drawTiming = liveTrain && main::settings().osd.timingBar != main::kTimingBarOff;
         bool drawCredits = creditsModalVisible();
 #if TM_E2_HAS_LAB
-        drawCredits = drawCredits || studyToolsVisible() || labAidsWants2dDraw(match) || (liveTrain && match.training);
+        bool drawAdap = liveTrain && !extra2CpuInStandby()
+                        && main::settings().cpu.options.control == cpu::kControlLab
+                        && main::settings().cpu.options.adaptiveMode != cpu::kAdaptiveOff;
+        drawCredits = drawCredits || drawAdap || studyToolsVisible() || labAidsWants2dDraw(match) || (liveTrain && match.training);
 #endif
 #if TM_E2_HAS_CHAR
         drawCredits = drawCredits || charTrainingPickerOpen();
@@ -214,6 +218,11 @@ namespace extra2 {
 #if TM_E2_HAS_LAB
             if (liveTrain && match.training)
             {
+                if (!extra2CpuInStandby() && main::settings().cpu.options.control == cpu::kControlLab
+                    && main::settings().cpu.options.adaptiveMode != cpu::kAdaptiveOff)
+                {
+                    adaptiveCpuDraw(match);
+                }
                 drawCpuStatusTag(match, lab::menuOpen());
                 labAidsDraw2d(match);
             }
@@ -275,6 +284,7 @@ namespace extra2 {
         inputTimingBarFrame();
         autoFadeFrame();
 #if TM_E2_HAS_LAB
+        adaptiveCpuFrame();
         labItemFrame();
         studyToolsFrame();
         labAidsFrame();
@@ -305,6 +315,7 @@ namespace extra2 {
         inputTimingBarReset();
         autoFadeResetRuntime();
 #if TM_E2_HAS_LAB
+        adaptiveCpuReset();
         labAidsResetTransient();
 #endif
 #if TM_E2_HAS_DRILLS
@@ -484,6 +495,7 @@ namespace extra2 {
             techTrackerReset();
             movementFxReset();
 #if TM_E2_HAS_LAB
+            adaptiveCpuReset();
             studyToolsPrepareSwap();
             labAidsResetTransient();
 #endif
@@ -938,7 +950,14 @@ namespace extra2 {
 #else
         NULL,
 #endif
-        game::warpOlimarPikminOp
+        game::warpOlimarPikminOp,
+#if TM_E2_HAS_LAB
+        adaptiveCpuBias,
+        adaptiveCpuReset
+#else
+        NULL,
+        NULL
+#endif
     };
 
     // Training-only backing buffer for MenuDescNet inside the loaded Slot-2
@@ -1044,6 +1063,7 @@ namespace extra2 {
 #endif
         creditsModalAttach();
 #if TM_E2_HAS_LAB
+        adaptiveCpuAttach();
         studyToolsAttach();
         labAidsAttach();
 #endif
@@ -1067,6 +1087,7 @@ namespace extra2 {
 #if TM_E2_HAS_LAB
         labAidsDetach();
         studyToolsDetach();
+        adaptiveCpuDetach();
 #endif
         creditsModalDetach();
 #if TM_E2_HAS_DRILLS

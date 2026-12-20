@@ -2,6 +2,7 @@
 
 #include <gf/gf_camera.h>
 
+#include "extra/hitbox_colors.h"
 #include "main/extra.h"
 #include "main/game/fighters.h"
 #include "main/game/freeze.h"
@@ -202,13 +203,13 @@ namespace display {
                  && (set.general.frameAdvance != 0u || game::heldByOthers() || game::otherStopBits() != 0u))
                 || (game::replaySession() && game::replayWatchPaused());
             bool wantArrows = main::studyDisplayActive(set.inputViewerOpts.hitboxArrows, inFrameAdv);
-            bool colored = wantColored && main::extraDrawColoredHitboxes(fighter);
+            bool colored = wantColored && extra::drawColoredHitboxes(fighter);
             if (!colored)
             {
                 callWithR31(attack, accesser, attackDraw);
                 if (wantArrows)
                 {
-                    main::extraDrawColoredHitboxes(fighter);
+                    extra::drawColoredHitboxes(fighter);
                 }
             }
         }

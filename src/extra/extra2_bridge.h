@@ -82,6 +82,8 @@ namespace extra {
         void (*drawPageOverlay)(u8 pageId, bool railMode);
         u32 (*fighterKitsInputOp)(u32 op, int entryId);
         void (*olimarWarpOp)(Fighter* olimar, u32 flags);
+        int (*adaptiveBias)(int cpuPlayerNo, int list, bool inCounter, float opponentDist, bool commit);
+        void (*adaptiveReset)();
     };
 
     // Exported from extra (called by extra2::attach / extra2::detach):

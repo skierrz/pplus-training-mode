@@ -156,7 +156,7 @@ MENU_BUDGET ?= 147456
 # are on. Mode-family Slot-2 modules co-locate after extra and unload strictly LIFO.
 EXTRA_BUDGET        ?= 344064
 EXTRA_REPLAY_BUDGET ?= 81920
-EXTRA_LAB_BUDGET    ?= 360448
+EXTRA_LAB_BUDGET    ?= 368640
 EXTRA_SCEN_BUDGET   ?= 372736
 EXTRA_DRILLS_BUDGET ?= 286720
 EXTRA_CHAR_BUDGET   ?= 360448
@@ -180,7 +180,7 @@ rwildcard = $(foreach d,$(wildcard $(1:=/*)),$(call rwildcard,$d,$2) $(filter $(
 SHARED_SRCS := $(filter-out src/shared/game/build_profile.cpp src/shared/game/menu_sound.cpp,$(sort $(call rwildcard,src/shared,*.cpp)))
 STUB_SRCS   := $(sort $(call rwildcard,src/stub,*.cpp)) $(filter-out src/shared/per_char_bests.cpp,$(SHARED_SRCS))
 INFO_EXTRA_SRCS := src/main/ui/info_display.cpp src/main/game/status_names.cpp src/main/ui/ledgedash_hud.cpp \
-                   src/main/ui/debug_overlay.cpp \
+                   src/main/ui/debug_overlay.cpp src/main/display/debug_draw.cpp \
                    src/main/ui/menu_draw.cpp src/main/ui/pages/page_strings.cpp \
                    src/main/ui/match_hud.cpp \
                    src/main/game/ready_go_skip.cpp \
@@ -219,7 +219,7 @@ EXTRA2_CHAR_LAB_SRCS    := src/extra/character_lab.cpp src/extra/fighter_kits.cp
                            src/extra/olimar_lab.cpp
 EXTRA2_CURATED_SRCS     := src/extra/curated_isolation.cpp src/extra/curated_menu.cpp \
                            src/extra/hud_draw_curated.cpp
-EXTRA2_LAB_CORE_SRCS    := src/extra/attack_editor.cpp src/extra/hud_draw_lab.cpp \
+EXTRA2_LAB_CORE_SRCS    := src/extra/adaptive_cpu.cpp src/extra/attack_editor.cpp src/extra/hud_draw_lab.cpp \
                            src/extra/lab_tools.cpp \
                            src/extra/move_framedata.cpp src/extra/study_tools.cpp \
                            src/extra/tms_streamer.cpp src/extra/lab_aids.cpp

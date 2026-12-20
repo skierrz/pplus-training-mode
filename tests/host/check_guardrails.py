@@ -773,7 +773,7 @@ def check_vs_readonly_hooks(errors):
         "advantageMeasured", "shieldHoldFullMove", "comboReset",
         "heatmapDraw", "heatmapReset", "grabVizDraw",
         "infoWanted", "infoStep", "infoDraw", "infoReset", "infoApplyPreset",
-        "inputViewerDraw", "drawColoredHitboxes", "diCompassDraw", "psaInspectorDraw",
+        "inputViewerDraw", "debugDraw", "diCompassDraw", "psaInspectorDraw",
         "timingBarDraw",
         "osdTopStartY", "debugOverlay", "recordHudDraw",
         "backendHook", "replayStepPads",
