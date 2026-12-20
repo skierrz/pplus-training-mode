@@ -161,8 +161,12 @@ namespace display {
 
     // ---- staling --------------------------------------------------------------
 
-    static void clearStaling()
+    void clearStaling()
     {
+        if (!s_rt.staleOk)
+        {
+            return;
+        }
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
         for (int i = 0; i < n; i++)

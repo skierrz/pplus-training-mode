@@ -25,6 +25,7 @@
 #include "extra/stage_geom.h"
 #include "main/cpu/options.h"
 #include "main/cpu/view.h"
+#include "main/display/display.h"
 #include "main/game/body.h"
 #include "main/game/fighters.h"
 #include "main/game/freeze.h"
@@ -286,6 +287,7 @@ namespace extra {
         }
         if (comboActive)
         {
+            display::clearStaling();
             storage::notice(storage::kNoticeOk, "CPU anchor updated");
         }
         return true;
@@ -671,6 +673,7 @@ namespace extra {
                             warpGroundClean(refs[h], anc.x, anc.y, hmnDmg, hlr, true, -1, hmnOnPlat);
                         }
                     }
+                    display::clearStaling();
 #if !defined(TM_MODULE_EXTRA2) || defined(TM_MODULE_EXTRA_LAB)
                     fighterKitsNotifyAllReset();
 #endif

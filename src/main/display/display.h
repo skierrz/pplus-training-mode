@@ -88,6 +88,9 @@ namespace display {
     // Bit p set: player p's model is hidden (Character Models).
     u8 hiddenModels();
 
+    // Clears every active fighter's move-staling queue (ftLogPatternModule).
+    void clearStaling();
+
     // After a savestate load: the scene's layer bits are the state's, so
     // what this module hid is read back from them.
     void savestateLoaded();

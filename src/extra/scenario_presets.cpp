@@ -48,6 +48,7 @@
 #include "main/cpu/driver.h"
 #include "main/cpu/options.h"
 #include "main/cpu/view.h"
+#include "main/display/display.h"
 #include "main/display/input_display.h"
 #include "main/extra.h"
 #include "main/game/body.h"

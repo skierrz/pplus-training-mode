@@ -1107,6 +1107,7 @@ namespace extra {
             cpuAnchorX = cx + dir * span;
             warpGroundClean(hmnRef, hmnAnchorX, floorY, hmnPct, dir, false, -1);
             warpGroundClean(cpuRef, cpuAnchorX, floorY, cpuPct, -dir, false, -1);
+            display::clearStaling();
             s_placedPlayer[0] = static_cast<s8>(hmnRef.playerNo);
             s_placedPlayer[1] = static_cast<s8>(cpuRef.playerNo);
             net->tcdLaunchApplied = 0u;
@@ -2408,6 +2409,7 @@ namespace extra {
         }
         if (act.resetComboTrainer)
         {
+            display::clearStaling();
             comboLabReset();
             if (s_state.activePreset == kScenarioComboLab && act.warpHmn && act.warpCpu)
             {
