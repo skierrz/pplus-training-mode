@@ -897,6 +897,21 @@ TEST(cpu_tech, slip_tech_countdown_matches_pplus_frame_20_threshold)
     CHECK_EQ(0, framesToSlipTech(18.0f, 2.0f));
 }
 
+TEST(cpu_tech, tumble_landing_inside_tech_window_keeps_tech_over_air_counter)
+{
+    // Hitstun ending 3 to 14 frames above the floor (Pit down throw on Fox):
+    // the tech options decide, not the air counter.
+    CHECK(tumbleLandingKeepsTech(true, false, 0));
+    CHECK(tumbleLandingKeepsTech(true, false, 10));
+    CHECK(tumbleLandingKeepsTech(true, false, kTechPressWindow - 1));
+    // Too far from the floor for a tech press to count, or no floor predicted.
+    CHECK(!tumbleLandingKeepsTech(true, false, kTechPressWindow));
+    CHECK(!tumbleLandingKeepsTech(true, false, -1));
+    // Not tumble, or Combo Lab's post-hitstun escape.
+    CHECK(!tumbleLandingKeepsTech(false, false, 5));
+    CHECK(!tumbleLandingKeepsTech(true, true, 5));
+}
+
 TEST(cpu_tech, slip_and_down_status_classification)
 {
     // Techable slips: Slip (0x89) and Slip_Down (0x8A) only.

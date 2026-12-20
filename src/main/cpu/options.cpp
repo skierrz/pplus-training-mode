@@ -1007,6 +1007,7 @@ namespace cpu {
                     chooseDi(c);
                     sdiDone = hitlagFrame = afterHitlag = 0;
                     techChosen = false;
+                    counterIfNoTumble = false;
                     TM_LOG("cpu: P%d hit %d: hitlag %d hitstun %d, di %d,%d sdi %d,%d asdi %d,%d, frame %u\n",
                            who.playerNo + 1, hits, v.hitlag, v.hitstun, game::f2i(tdiX * 100.0f),
                            game::f2i(tdiY * 100.0f), game::f2i(sdiX * 100.0f), game::f2i(sdiY * 100.0f),
@@ -1032,6 +1033,7 @@ namespace cpu {
                 clearAction(kTechFall);
                 techChosen = false;
                 techPressed = false;
+                counterIfNoTumble = false;
             }
             // Put in tumble or down without a hit: tech and get up.
             if (state == kIdle && v.hitlag == 0)
@@ -1040,6 +1042,7 @@ namespace cpu {
                 {
                     state = kTechFall;
                     techChosen = false;
+                    counterIfNoTumble = false;
                 }
                 else if (isDown)
                 {
@@ -1261,6 +1264,19 @@ namespace cpu {
                     {
                         techInput(out, who, afterHitlag > kDiHold);
                     }
+                    else if ((actable || justOut()) && isAirTumble
+                             && tumbleLandingKeepsTech(true, st.comboTrainer.enabled != 0,
+                                                       framesToLand(kTechPressWindow - 1, ecbLift())))
+                    {
+                        // Out of hitstun in tumble just before landing: the
+                        // Tech / Get Up options decide, the counter runs after
+                        // the tech (kTechFall -> kCounter on Passive).
+                        TM_LOG("cpu: P%d out of hitstun in tumble before landing: tech %d decides, frame %u\n",
+                               who.playerNo + 1, techChosen ? tech : -1, frameOf(slot));
+                        state = kTechFall;
+                        counterIfNoTumble = true;
+                        techInput(out, who, afterHitlag > kDiHold);
+                    }
                     else if (actable || justOut())
                     {
                         state = kCounter;
@@ -1296,7 +1312,18 @@ namespace cpu {
                     }
                     else if (!isTumble)
                     {
-                        state = kAfter;
+                        // Weak knockback ends in Fall, not tumble: no tech,
+                        // so the counter the landing was kept for runs.
+                        if (counterIfNoTumble && actable)
+                        {
+                            counterIfNoTumble = false;
+                            state = kCounter;
+                            counter(out, who);
+                        }
+                        else
+                        {
+                            state = kAfter;
+                        }
                     }
                     else
                     {
