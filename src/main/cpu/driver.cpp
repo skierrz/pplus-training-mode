@@ -94,7 +94,13 @@ namespace cpu {
         s.driven = 0;
     }
 
-    // Puts the AI flag back if we cleared it.
+    // Puts the AI flag back if we cleared it. Not into a slot whose fighter is gone: aiInput's
+    // destructor sets its slot to -1 (aiMgr's remove, 0x808FC784), and a new aiInput keeps a
+    // slot's value that is not -1 as its AI type (0x808FDDD8), whatever its player is. The match
+    // ending releases after the scene has deleted the fighters, so putting Training's CPU flag
+    // back there made the next match's fighter in that slot an AI: a replay played after
+    // Training ran the AI for its port 2 player, whose random draws desynced it at replay frame
+    // 96 (bug report #895).
     static void unsilence(Slot& s, int slot, const char* why)
     {
         if (!s.silenced)
@@ -102,6 +108,12 @@ namespace cpu {
             return;
         }
         s.silenced = false;
+        u8 now = 0;
+        if (aiFlag(slot, now) && now == 0xFFu)
+        {
+            TM_LOG("cpu: slot %d AI flag left at -1 (%s: its fighter is gone)\n", slot, why);
+            return;
+        }
         if (setAiFlag(slot, s.savedFlag))
         {
             s_net->restores++;

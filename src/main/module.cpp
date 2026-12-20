@@ -250,6 +250,36 @@ namespace main {
 #endif
     }
 
+    // What skipTrainingItemPreload changed, put back for any other match (a replay, Versus).
+    // itManager is made once and kept for the rest of the boot (sora_melee creates it only while
+    // its holder's +0x5A4 is null, 0x809AC8F8), and Brawl writes the Pokemon preload timer only
+    // in its constructor and its clear (0, 0x809AC3C0 and 0x809AD26C), on a retry (0x3C) and as a
+    // Poke Ball goes (0x10): never -1. So the -1 of a Training match stayed into the next match,
+    // which then preloaded no Pokemon where the same match from boot preloads five (a replay
+    // played after Training, bug report #895). +0x149F is 1 from itManager's creation
+    // (0x809AC964) and nothing else in Brawl writes it.
+    static void releaseTrainingItemPreload()
+    {
+#ifdef __MWERKS__
+        itManager* mgr = itManager::getInstance();
+        if (!game::isRam(mgr))
+        {
+            return;
+        }
+        if (mgr->m_preloadPokemonTimer == -1)
+        {
+            mgr->m_preloadPokemonTimer = 0;
+            TM_LOG("main: Pokemon preload timer back to 0 (Training left -1)\n");
+        }
+        u8* assistPreload = reinterpret_cast<u8*>(reinterpret_cast<u32>(mgr) + 0x149Fu);
+        if (*assistPreload == 0)
+        {
+            *assistPreload = 1;
+            TM_LOG("main: assist preload back on (Training turned it off)\n");
+        }
+#endif
+    }
+
     // While P+'s Code Menu is open (state 4), it pauses gfTaskScheduler and
     // masks pads; close our lab menu if open and keep every pad consumer
     // (recording, savestates, lab, drills) quiet until it closes.
@@ -438,6 +468,10 @@ namespace main {
                             && !replay::bridgeSdBrepArmed(block));
         s_sessionMode = isReplay ? kSessionReplay : (game::trainingGameMode() ? kSessionTraining : kSessionVsReadOnly);
         s_vsPrevRan = false;
+        if (s_sessionMode != kSessionTraining)
+        {
+            releaseTrainingItemPreload();
+        }
 #ifdef __MWERKS__
         {
             u32 slabHint = 48u * 1024u;
