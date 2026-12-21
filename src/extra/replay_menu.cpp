@@ -111,7 +111,7 @@ namespace extra {
             "Choose whether a live try resets manually or auto-retries.\0"
             "Adjust passive replay playback speed while watching.\0"
             "Drop a gold bookmark on the timeline at the current frame.\0"
-            "Save this moment (positions and opponent inputs) as a .tmr recording.\0"
+            "Save this moment (positions and opponent inputs) as a recording.\0"
             "Open Brawl's native pause screen to move the camera.\0"
             "Exit this replay and return to Vault Replays.\0"
             "Takeover controls, opponent behavior, lead-in, speed, and bookmarks.\0"
@@ -498,7 +498,7 @@ namespace extra {
                 TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kReplaySpeedScratchOffset, 4, 0, "Playback Speed",
                                 kSpeedLabels, onSettingsChanged, isWatchPhase),
                 TM_FUNC("Bookmark Frame", onBookmark),
-                TM_ROW(ui::kKindFunc, 0, 0, 0, 0, 0, "Export Moment (.tmr)", NULL, onExportMoment, isTakeoverActive),
+                TM_ROW(ui::kKindFunc, 0, 0, 0, 0, 0, "Export Moment", NULL, onExportMoment, isTakeoverActive),
                 TM_ROW(ui::kKindFunc, ui::kFlagTabsOnly, 0, 0, 0, 0, "Brawl Pause", NULL, onBrawlPause, NULL),
                 TM_ROW(ui::kKindFunc, ui::kFlagTabsOnly, 0, 0, 0, 0, "Return to Vault", NULL, onReturnVault, NULL)
             };

@@ -28,19 +28,19 @@ namespace extra {
 
     namespace {
         enum {
-            kColWash = 0x000000BDu,          // 74% feathered dark wash center
-            kColWashWhisper = 0x000000ADu,   // 68% feathered whisper center
-            kColSeekTrack = 0xFFFFFF3Du,     // 24% hairline future track
+            kColWash = 0x000000CCu,          // 80% feathered dark wash center (bright-stage safe)
+            kColWashWhisper = 0x000000BDu,   // 74% feathered whisper center
+            kColSeekTrack = 0xFFFFFF58u,     // 35% hairline future track (bright-stage safe)
             kColSoloGold = 0xF7CE38FFu,
             kColLocatorGold = 0xFFE038FFu,
-            kColLiveRed = 0xFF3B48FFu,
-            kColP1Red = 0xFF3B48FFu,
-            kColP2Blue = 0x2E90FFFFu,
-            kColP3Yellow = 0xFFD438FFu,
-            kColP4Green = 0x38D468FFu,
-            kColSeekCyan = 0x38E8FFFFu,
-            kColShadow = 0x05080DE8u,
-            kColOutline = 0x05080DF2u,
+            kColLiveRed = 0xFF666EFFu,       // High-luminance coral-crimson (>= 4.5:1 on dark & bright stages)
+            kColP1Red = 0xFF5A64FFu,
+            kColP2Blue = 0x4CA4FFFFu,
+            kColP3Yellow = 0xFFD840FFu,
+            kColP4Green = 0x44DC74FFu,
+            kColSeekCyan = 0x4CEEFFFFu,
+            kColShadow = 0x05080DF2u,
+            kColOutline = 0x05080DFFu,
             kColTextBright = 0xF8FCFFFFu,
             kColTextGold = 0xFFE478FFu
         };
@@ -49,7 +49,7 @@ namespace extra {
         // Packed NUL-separated string table scraped by scripts/gen_menu_descriptions.py.
         static const char kReplayHudStr[] =
             // 0..9: transient notices (ReplayNoticeKind 1..10)
-            "Bookmarked\0Exported .tmr\0Export failed\0Returned to Watch\0Takeover Active\0"
+            "Bookmarked\0Moment saved\0Export failed\0Returned to Watch\0Takeover Active\0"
             "No watch keyframe yet\0Retry\0Jumped -1s\0Paused\0Playing\0"
             // 10..11: hidden HUD whisper (standard / Sideways Wiimote)
             "Replay HUD hidden - press B to show\0"
@@ -79,7 +79,7 @@ namespace extra {
             {
                 return x;
             }
-            return gfx::textOutlined(x, y, s, col, outCol, scale, scale, xs, 1.0f);
+            return gfx::textOutlined(x, y, s, col, outCol, scale, scale, 1.25f * xs, 1.25f);
         }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -339,28 +339,30 @@ namespace extra {
 #endif
         }
 
-        // Exact width measurement matching drawFooterBadges() with kBadgeDense + tight paired pills
-        // (e.g. discrete [X] [Y] Stock with zero slash, centered cleanly on both 16:9 and 4:3).
-        float denseBadgeWidth(const FooterBadgeItem& it, float badgeH, float xs, bool pairedPrev)
+        // Exact width measurement matching drawFooterBadges() with kBadgeTightGap (full kTypeMeta
+        // CRT-safe cap height) and tight paired pills (discrete [X] [Y] Stock with zero slash).
+        float watchBadgeWidth(const FooterBadgeItem& it, float badgeH, float xs, bool pairedPrev, float itemPad)
         {
-            float scale = scaleForCap(kTypeMicro);
+            float scale = scaleForCap(kTypeMeta);
             float gwPx = gfx::textWidth(it.glyph, scale);
             float lwPx = gfx::textWidth(it.label, scale);
             bool round = (it.flags & kBadgeRound) != 0;
-            float bw = round ? (badgeH * xs) : (gwPx + 12.0f * xs);
+            float bw = round ? (badgeH * xs) : (gwPx + 18.0f * xs);
             float minW = (round ? badgeH : (badgeH + 3.0f)) * xs;
             if (bw < minW) bw = minW;
             if (pairedPrev)
             {
                 return bw + 2.5f * xs;
             }
-            return bw + 3.5f * xs + lwPx + 6.5f * xs;
+            return bw + kFibTight * xs + lwPx + itemPad * xs;
         }
 
-        void drawWatchBadgeRow(float cy, const char* takeLbl, const char* pauseLbl, bool watchPaused, float xs, u8 ct)
+        void drawWatchBadgeRow(float cy, const char* takeLbl, const char* pauseLbl, bool watchPaused, float xs,
+                               bool wide, u8 ct)
         {
-            const float badgeH = 14.0f;
-            const u8 denseFlags = kBadgeTightGap | kBadgeDense;
+            const float badgeH = 16.0f;
+            const u8 badgeFlags = kBadgeTightGap;
+            const float itemPad = wide ? 9.0f : 7.5f;
             const char* rLbl = watchPaused ? "+1f" : "4x";
             gfx::Rgba rCol = watchPaused ? kColTextGold : kColTextBright;
             const bool isWiimote = (ct == 2u);  // gfPadType::WIIMOTE
@@ -372,45 +374,48 @@ namespace extra {
             int n = 0;
             int pairIdx = -1;
             items[n].glyph = isWiimote ? "2" : "A"; items[n].label = takeLbl; items[n].theme = kBtnA;
-            items[n].flags = kBadgeRound | denseFlags; items[n].labelCol = kColTextBright; n++;
+            items[n].flags = kBadgeRound | badgeFlags; items[n].labelCol = kColTextBright; n++;
             items[n].glyph = "D-Pad"; items[n].label = "Port"; items[n].theme = kBtnLight;
-            items[n].flags = denseFlags; items[n].labelCol = kColTextBright; n++;
+            items[n].flags = badgeFlags; items[n].labelCol = kColTextBright; n++;
             if (!isWiimote && !isNunchuk)
             {
                 // Discrete [X] [Y] Stock pills on GCC & Classic (zero "X/Y" slash).
                 pairIdx = n;
                 items[n].glyph = "X"; items[n].label = ""; items[n].theme = kBtnLight;
-                items[n].flags = denseFlags; items[n].labelCol = kColTextBright; n++;
+                items[n].flags = badgeFlags; items[n].labelCol = kColTextBright; n++;
                 items[n].glyph = "Y"; items[n].label = "Stock"; items[n].theme = kBtnLight;
-                items[n].flags = denseFlags; items[n].labelCol = kColTextBright; n++;
+                items[n].flags = badgeFlags; items[n].labelCol = kColTextBright; n++;
             }
             else if (isNunchuk)
             {
                 items[n].glyph = "C"; items[n].label = "Stock"; items[n].theme = kBtnLight;
-                items[n].flags = kBadgeRound | denseFlags; items[n].labelCol = kColTextBright; n++;
+                items[n].flags = kBadgeRound | badgeFlags; items[n].labelCol = kColTextBright; n++;
             }
             if (!isWiimote)
             {
                 items[n].glyph = isClassic ? "ZL/ZR" : "Z"; items[n].label = pauseLbl;
                 items[n].theme = isClassic ? kBtnLight : kBtnZ;
-                items[n].flags = denseFlags; items[n].labelCol = kColTextBright; n++;
+                items[n].flags = badgeFlags; items[n].labelCol = kColTextBright; n++;
             }
             if (!isWiimote && !isNunchuk)
             {
                 items[n].glyph = "R"; items[n].label = rLbl; items[n].theme = kBtnLight;
-                items[n].flags = denseFlags; items[n].labelCol = rCol; n++;
+                items[n].flags = badgeFlags; items[n].labelCol = rCol; n++;
             }
-            items[n].glyph = isWiimote ? "1" : "B"; items[n].label = "Hide"; items[n].theme = kBtnB;
-            items[n].flags = kBadgeRound | denseFlags; items[n].labelCol = kColTextBright; n++;
+            if (wide || isWiimote || isNunchuk)
+            {
+                items[n].glyph = isWiimote ? "1" : "B"; items[n].label = "Hide"; items[n].theme = kBtnB;
+                items[n].flags = kBadgeRound | badgeFlags; items[n].labelCol = kColTextBright; n++;
+            }
             items[n].glyph = isWii ? "+" : "START"; items[n].label = "Menu"; items[n].theme = kBtnLight;
-            items[n].flags = (isWii ? kBadgeRound : 0u) | denseFlags; items[n].labelCol = kColTextBright; n++;
+            items[n].flags = (isWii ? kBadgeRound : 0u) | badgeFlags; items[n].labelCol = kColTextBright; n++;
 
             float totalW = 0.0f;
             for (int i = 0; i < n; i++)
             {
-                totalW += denseBadgeWidth(items[i], badgeH, xs, i == pairIdx);
+                totalW += watchBadgeWidth(items[i], badgeH, xs, i == pairIdx, itemPad);
             }
-            totalW -= 6.5f * xs; // no trailing pad after final badge
+            totalW -= itemPad * xs; // no trailing pad after final badge
 
             float curX = snapPx(320.0f - totalW * 0.5f);
             if (curX < 36.0f)
@@ -420,27 +425,27 @@ namespace extra {
             for (int i = 0; i < n; i++)
             {
                 drawFooterBadges(curX, cy, badgeH, &items[i], 1);
-                curX += denseBadgeWidth(items[i], badgeH, xs, i == pairIdx);
+                curX += watchBadgeWidth(items[i], badgeH, xs, i == pairIdx, itemPad);
             }
         }
 
-        // Frameless top-right Live Takeover cue (zero scrim, clean air gap):
-        //   [D-Left] Retry   [START/+] Menu  (omits Retry in 4P local replays)
-        void drawLiveTopRightCue(float tlCapY, float scLead, float xs, bool canRetry, u8 ct)
+        // Frameless top-right Live Takeover cue (zero scrim, full CRT-safe kTypeMeta badges):
+        //   [D-Pad Left] Retry   [START/+] Menu  (or Reset Pos in 4P local replays)
+        void drawLiveTopRightCue(float tlCapY, float scLead, float xs, const char* retryLbl, u8 ct)
         {
-            const float badgeH = 14.0f;
-            const float scPill = scaleForCap(kTypeMicro);
+            const float badgeH = 16.0f;
+            const float scPill = scaleForCap(kTypeMeta);
             const bool isWii = (ct != 0u);
             const char* startGlyph = isWii ? "+" : "START";
-            const u8 startFlags = static_cast<u8>((isWii ? kBadgeRound : 0u) | kBadgeTightGap | kBadgeDense);
-            float startW = isWii ? (badgeH * xs) : (gfx::textWidth(startGlyph, scPill) + 12.0f * xs);
+            const u8 startFlags = static_cast<u8>((isWii ? kBadgeRound : 0u) | kBadgeTightGap);
+            float startW = isWii ? (badgeH * xs) : (gfx::textWidth(startGlyph, scPill) + 18.0f * xs);
             float menuW = gfx::textWidth("Menu", scLead);
-            float gap = 4.0f * xs;
-            float airGap = 12.0f * xs;
-            float pillCy = tlCapY + 5.0f;
+            float gap = kFibTight * xs;
+            float airGap = 11.0f * xs;
+            float pillCy = tlCapY + 5.5f;
             float txtY = textYForCap(tlCapY + 1.0f, scLead);
             FooterBadgeItem stItem = {startGlyph, "", kBtnLight, startFlags, kColTextBright};
-            if (!canRetry)
+            if (retryLbl == NULL)
             {
                 float x = snapPx(608.0f - (startW + gap + menuW));
                 drawFooterBadges(x, pillCy, badgeH, &stItem, 1);
@@ -448,16 +453,16 @@ namespace extra {
                 outlinedText(x, txtY, "Menu", kColTextBright, kColOutline, scLead, xs);
                 return;
             }
-            const char* retryGlyph = (ct == 2u) ? "- + D-Left" : "D-Left";
-            float dLeftW = gfx::textWidth(retryGlyph, scPill) + 12.0f * xs;
-            float retryW = gfx::textWidth("Retry", scLead);
+            const char* retryGlyph = (ct == 2u) ? "- + D-Pad Left" : "D-Pad Left";
+            float dLeftW = gfx::textWidth(retryGlyph, scPill) + 18.0f * xs;
+            float retryW = gfx::textWidth(retryLbl, scLead);
             float totalW = dLeftW + gap + retryW + airGap + startW + gap + menuW;
             float x = snapPx(608.0f - totalW);
 
-            FooterBadgeItem dlItem = {retryGlyph, "", kBtnLight, kBadgeTightGap | kBadgeDense, kColTextBright};
+            FooterBadgeItem dlItem = {retryGlyph, "", kBtnLight, kBadgeTightGap, kColTextBright};
             drawFooterBadges(x, pillCy, badgeH, &dlItem, 1);
             x += dLeftW + gap;
-            x = outlinedText(x, txtY, "Retry", kColTextBright, kColOutline, scLead, xs);
+            x = outlinedText(x, txtY, retryLbl, kColTextBright, kColOutline, scLead, xs);
             x += airGap;
             drawFooterBadges(x, pillCy, badgeH, &stItem, 1);
             x += startW + gap;
@@ -581,16 +586,16 @@ namespace extra {
             const u8 ct = game::replayViewerControllerType();
             if (!isLive)
             {
-                // 3. WATCH 3-segment feathered dark wash cleanly ABOVE bottom P1-P4 portraits (y=338..382).
-                float stripW = wide ? 548.0f : 568.0f;
+                // 3. WATCH 3-segment feathered dark wash with clear air above bottom P1-P4 stocks/portraits (y=324..372).
+                float stripW = wide ? 560.0f : 576.0f;
                 float stripX = 320.0f - stripW * 0.5f;
-                float stripH = 44.0f;
-                float stripTop = 338.0f;
+                float stripH = 48.0f;
+                float stripTop = 324.0f;
                 drawFeatheredWash(stripX, stripTop, stripW, stripH, kColWash);
 
-                // Upper row: tabular timestamp + centered 3px hairline seekbar + muted total duration.
-                const float ty = stripTop + 12.0f;
-                const float scTime = scaleForCap(kTypeMicro);
+                // Upper row: CRT-safe tabular timestamp + centered 3px hairline seekbar + total duration.
+                const float ty = stripTop + 13.0f;
+                const float scTime = scaleForCap(kTypeMeta);
                 u32 curF = core.watchFrame;
                 u32 span = core.totalFrames;
                 if (span < curF + 180u) span = curF + 180u;
@@ -600,9 +605,9 @@ namespace extra {
                 formatFrameTime(curF, timeBuf, sizeof(timeBuf));
                 float tw = gfx::textTabularWidth(timeBuf, scTime);
                 bool hasTotal = (core.totalFrames > 0u);
-                float barW = stripW * (hasTotal ? 0.60f : 0.66f);
+                float barW = stripW * (hasTotal ? 0.54f : 0.62f);
                 float barX = hasTotal ? (320.0f - barW * 0.5f) : (320.0f - barW * 0.5f + tw * 0.45f);
-                float timeY = textYForCap(ty - 4.0f, scTime);
+                float timeY = textYForCap(ty - kTypeMeta * 0.5f, scTime);
                 gfx::textTabular(barX - 8.0f * xs - tw + xs, timeY + 1.0f, timeBuf, kColShadow, scTime);
                 gfx::textTabular(barX - 8.0f * xs - tw, timeY, timeBuf, kColTextBright, scTime);
                 if (hasTotal)
@@ -648,17 +653,17 @@ namespace extra {
                 gfx::fillEllipse(px, ty, 4.4f * xs, 4.4f, kColOutline);
                 gfx::fillEllipse(px, ty, 3.2f * xs, 3.2f, 0xFFFFFFFFu);
 
-                // Lower row: mathematically centered native glossy badges on BOTH 16:9 and 4:3.
+                // Lower row: mathematically centered full kTypeMeta glossy badges on BOTH 16:9 and 4:3.
                 char takeLbl[16];
                 snprintf(takeLbl, sizeof(takeLbl), "Take P%d", activePlayer + 1);
                 const char* pauseLbl = core.watchPaused != 0u ? "Play" : "Pause";
-                drawWatchBadgeRow(stripTop + 31.5f, takeLbl, pauseLbl, core.watchPaused != 0u, xs, ct);
+                drawWatchBadgeRow(stripTop + 34.5f, takeLbl, pauseLbl, core.watchPaused != 0u, xs, wide, ct);
             }
             else
             {
                 bool canRetry = (core.sourceKind == game::kReplaySrcExternalBridge)
                                 || game::replaySavestateAllowed(core, fighterCount);
-                drawLiveTopRightCue(tlCapY, scLead, xs, canRetry, ct);
+                drawLiveTopRightCue(tlCapY, scLead, xs, canRetry ? "Retry" : NULL, ct);
             }
         }
 
