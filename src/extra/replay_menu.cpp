@@ -417,6 +417,10 @@ namespace extra {
             }
             if (pageId == kReplayPageMain)
             {
+                if (row == kRmTakeOver && !game::replayTakeoverReady(game::replayCoreState()))
+                {
+                    return "Close the menu and let the replay reach its target first.";
+                }
                 if (row == kRmTakeOver && s_rm != NULL && s_rm->state.controllerType == gfPadType::WIIMOTE)
                 {
                     return "Pick a player with Left/Right, then press 2 to take live control.";
@@ -820,6 +824,12 @@ namespace extra {
             u8 idx = ui::menuScratch()[ui::kReplayTargetScratchOffset];
             int targetP = (idx < s_rm->occupiedCount) ? static_cast<int>(s_rm->occupiedPlayerNo[idx]) : 0;
             const game::ReplayTakeoverCore& core = game::replayCoreState();
+            // Preserve selection so a repeated A cannot toggle Takeover off.
+            if (!game::replayTakeoverReady(core))
+            {
+                ui::menuSound(game::kSoundError);
+                return true;
+            }
             ui::menuSound(game::kSoundConfirm);
             replayMenuClose(false);
             if (!(core.phase == game::kReplayActive && static_cast<int>(core.targetPlayer) == targetP))

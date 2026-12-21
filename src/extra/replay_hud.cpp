@@ -464,6 +464,37 @@ namespace extra {
             outlinedText(x, txtY, "Menu", kColTextBright, kColOutline, scLead, xs);
         }
 
+        // A backward seek may need to re-simulate from the first checkpoint.
+        // Cover the unrelated opening frames and show the requested destination.
+        void drawWatchSeek(const game::ReplayTakeoverCore& core)
+        {
+            char clock[16];
+            formatFrameTime(core.pendingSeekFrame, clock, sizeof(clock));
+            const float title = scaleForCap(12.0f);
+            const float time = scaleForCap(28.0f);
+            const bool preparing = core.phase == game::kReplayPrerollBurst;
+            const char* label = preparing ? "PREPARING LEAD-IN" :
+                                core.seekMode == game::kSeekReturn ? "RETURNING TO REPLAY" : "JUMPING TO";
+            gfx::fillRect(0.0f, 0.0f, 640.0f, 480.0f, 0x0B1523FFu);
+            gfx::text(320.0f - gfx::textWidth(label, title) * 0.5f, 166.0f, label, kColSoloGold, title);
+            gfx::textTabular(320.0f - gfx::textTabularWidth(clock, time) * 0.5f, 194.0f, clock,
+                             kColTextBright, time);
+            gfx::fillRect(175.0f, 253.0f, 290.0f, 4.0f, kColSeekTrack);
+            if (core.watchFrame > core.seekOrigin && core.pendingSeekFrame > core.seekOrigin)
+            {
+                float t = static_cast<float>(core.watchFrame - core.seekOrigin)
+                          / static_cast<float>(core.pendingSeekFrame - core.seekOrigin);
+                gfx::fillRect(175.0f, 253.0f, 290.0f * (t < 1.0f ? t : 1.0f), 4.0f, kColSeekCyan);
+            }
+            if (!preparing && !core.hudHidden && core.seekMode != game::kSeekReturn)
+            {
+                const char* hint = core.watchPaused ? "X / Y   Target     Z   Play"
+                                                    : "X / Y   Target     Z   Pause";
+                const float sc = scaleForCap(10.0f);
+                gfx::text(320.0f - gfx::textWidth(hint, sc) * 0.5f, 283.0f, hint, kLabMutedText, sc);
+            }
+        }
+
         void drawTimelineHud(const game::ReplayTakeoverCore& core)
         {
             const float xs = gfx::xScale();
@@ -743,7 +774,11 @@ namespace extra {
         }
         else
         {
-            drawTimelineHud(core);
+            if ((core.phase == game::kReplayWatching && core.seekMode != game::kSeekIdle)
+                || (core.phase == game::kReplayPrerollBurst && core.sourceKind == game::kReplaySrcSdBrep))
+                drawWatchSeek(core);
+            else
+                drawTimelineHud(core);
             if (replayMenuWantsDraw())
             {
                 replayMenuDraw(); // 4f non-blocking exit animation over live HUD

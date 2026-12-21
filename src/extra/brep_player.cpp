@@ -1185,6 +1185,11 @@ namespace extra {
     {
 #ifdef __MWERKS__
         if (s_bp == NULL || !s_bp->chunkLoaded) return false;
+        // Pausing and resuming can leave the last injected cursor one
+        // update behind the game clock. Never pair those two in a snapshot.
+        if (s_bp->wasFrozen || !s_bp->handoff ||
+            *reinterpret_cast<const u32*>(addrs::dol::kGameFrameCounter)
+                != s_bp->handoff->startFrame + s_bp->curReplayIdx) return false;
         outFileOff = s_bp->chunkFileOff;
         outReplayIdx = s_bp->curReplayIdx;
         return true;

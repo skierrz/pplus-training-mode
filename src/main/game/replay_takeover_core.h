@@ -235,6 +235,10 @@ namespace game {
         u32 desyncFrame;
     };
 
+    enum ReplaySeekMode {
+        kSeekIdle, kSeekQueued, kSeekMarker, kSeekReturn
+    };
+
     struct ReplayTakeoverCore {
         u8 phase;
         u8 targetPlayer;
@@ -248,7 +252,7 @@ namespace game {
         u8 prerollTargetPlayer;
         u8 prerollLivePort;
         u8 prerollOppMode;
-        u16 prerollBurstRemaining;
+        u32 prerollBurstRemaining;
         u16 prerollCountdown;
         u32 takeoverFrame;
         u32 watchFrame;
@@ -273,6 +277,9 @@ namespace game {
         u16 tryCount;
         u32 tryElapsedFrames;
         u32 pendingSeekFrame;
+        u32 seekOrigin;
+        u8 seekMode;
+        u8 seekDelay;
         ReplayKeyframeRing keyframes;
         ReplaySliceState slice;
         ReplayMarkerRing markers;
@@ -362,6 +369,68 @@ namespace game {
         core.tryCount = 1u;
     }
 
+    static inline bool replayMarkerAnchorAllowed(const ReplayTakeoverCore& core, int index)
+    {
+        // An SD replay checkpoint during combat can omit controller history.
+        // Reserve the rolling slot for short takeover lead-ins only.
+        return core.sourceKind != kReplaySrcSdBrep || index == 0;
+    }
+
+    static inline void replayCancelSeek(ReplayTakeoverCore& core)
+    {
+        core.seekMode = kSeekIdle;
+        core.seekDelay = core.pendingSeekTimer = 0u;
+        core.seekOrigin = core.pendingSeekFrame = 0u;
+    }
+
+    static inline void replayDisableWatchControls(ReplayTakeoverCore& core)
+    {
+        // A return from live control must finish reconstructing the recorded
+        // timeline even if the user turned Takeover off to leave live play.
+        if (core.seekMode != kSeekReturn) replayCancelSeek(core);
+        core.watchPaused = core.stepOneFrame = core.ffHoldActive = 0u;
+    }
+
+    static inline void replayQueueSeek(ReplayTakeoverCore& core, u32 target)
+    {
+        // Coalesce rapid taps on the system pad hook, not once per simulated frame.
+        core.seekMode = kSeekQueued;
+        core.seekDelay = 13u;
+        core.pendingSeekFrame = target;
+        core.pendingSeekTimer = kReplayPendingSeekFrames;
+        core.seekOrigin = core.watchFrame;
+        core.stepOneFrame = 0u;
+    }
+
+    static inline bool replaySeekReady(ReplayTakeoverCore& core)
+    {
+        return core.seekMode == kSeekQueued && core.seekDelay && --core.seekDelay == 0u;
+    }
+
+    static inline void replayBeginSeek(ReplayTakeoverCore& core, u32 from, u32 target, ReplaySeekMode mode)
+    {
+        core.watchFrame = core.seekOrigin = from;
+        core.pendingSeekFrame = target;
+        core.pendingSeekTimer = kReplayPendingSeekFrames;
+        core.seekDelay = 0u;
+        core.seekMode = mode;
+    }
+
+    static inline bool replaySeeking(const ReplayTakeoverCore& core)
+    {
+        return core.seekMode == kSeekMarker || core.seekMode == kSeekReturn;
+    }
+
+    static inline bool replayFreezeWatch(const ReplayTakeoverCore& core)
+    {
+        return core.seekMode == kSeekQueued || (core.watchPaused && !replaySeeking(core));
+    }
+
+    static inline u32 replaySeekDistance(const ReplayTakeoverCore& core, u32 at)
+    {
+        return replaySeeking(core) && core.pendingSeekFrame > at ? core.pendingSeekFrame - at : 0u;
+    }
+
     static inline void replayTickVisualTimers(ReplayTakeoverCore& core)
     {
         if (core.switchPopTimer > 0u) core.switchPopTimer--;
@@ -369,7 +438,7 @@ namespace game {
         if (core.bodyFlashTimer > 0u) core.bodyFlashTimer--;
         if (core.youTagTimer > 0u) core.youTagTimer--;
         if (core.whisperTimer > 0u) core.whisperTimer--;
-        if (core.pendingSeekTimer > 0u) core.pendingSeekTimer--;
+        if (core.seekMode == kSeekIdle && core.pendingSeekTimer > 0u) core.pendingSeekTimer--;
     }
 
     static inline u8 replayCycleTryEnd(u8 cur, int delta)
@@ -572,6 +641,19 @@ namespace game {
         core.modal.noticeTimer = (kind != kReplayNoticeNone) ? static_cast<u8>(kReplayNoticeDuration) : 0u;
     }
 
+    static inline bool replayFinishSeek(ReplayTakeoverCore& core, u32 at, bool playing)
+    {
+        if (!replaySeeking(core) || (playing && replaySeekDistance(core, at))) return false;
+        core.watchFrame = at;
+        const bool arrived = at == core.pendingSeekFrame;
+        const bool returning = core.seekMode == kSeekReturn;
+        core.seekMode = kSeekIdle;
+        if (!arrived || returning) replayCancelSeek(core);
+        replaySetNotice(core, !arrived ? kReplayNoticeNoKeyframe
+                             : returning ? kReplayNoticeReturned : kReplayNoticeJumped);
+        return true;
+    }
+
     static inline void replayTickNotice(ReplayTakeoverCore& core)
     {
         if (core.modal.noticeTimer > 0u)
@@ -716,11 +798,22 @@ namespace game {
         return 0u;
     }
 
-    // Strict preconditions before switching from Passive Watching / Pre-Roll to Active Takeover.
+    static inline bool replayUsesRecordedSdPads(const ReplayTakeoverCore& core)
+    {
+        return core.sourceKind == kReplaySrcSdBrep && (core.phase == kReplayWatching
+            || core.phase == kReplayPrerollBurst || core.phase == kReplayPrerollCountdown);
+    }
+
+    // Both the menu and the input hook must wait for the selected frame.
+    static inline bool replayTakeoverReady(const ReplayTakeoverCore& core)
+    {
+        return core.seekMode == kSeekIdle && (core.phase == kReplayWatching || core.phase == kReplayActive);
+    }
+
     static inline bool replayCanTakeover(const ReplayTakeoverCore& core, bool matchRunning, bool matchPaused,
                                          bool loadingFiles, int fighterCount, int targetPlayer, int livePort)
     {
-        if (core.phase != kReplayWatching && core.phase != kReplayPrerollCountdown)
+        if (core.phase != kReplayWatching || !replayTakeoverReady(core))
         {
             return false;
         }
@@ -808,6 +901,7 @@ namespace game {
             }
         }
         core.opponentMode = static_cast<u8>(oppMode);
+        replayCancelSeek(core);
         core.takeoverFrame = frame;
         core.fastForwardMult = 1u;
         core.ffHoldActive = 0u;
@@ -837,6 +931,7 @@ namespace game {
             return false;
         }
         core.phase = static_cast<u8>(kReplayWatching);
+        replayCancelSeek(core);
         core.watchFrame = restoredWatchFrame;
         core.pendingSave = 0u;
         core.fastForwardMult = 1u;
@@ -978,7 +1073,8 @@ namespace game {
     // Finds the newest valid keyframe at or before (curFrame - prerollFrames)
     // within `maxBurst` frames so pre-roll rewind can restore and burst forward.
     static inline bool replayPlanPrerollEx(const ReplayKeyframeRing& ring, u32 curFrame, u32 prerollFrames,
-                                           u32 maxBurst, u8& outIdx, u8& outSlot, u32& outBurstFrames)
+                                           u32 maxBurst, u8& outIdx, u8& outSlot, u32& outBurstFrames,
+                                           bool allowPinnedOpening = false)
     {
         outIdx = 0u;
         outSlot = 0u;
@@ -1000,7 +1096,9 @@ namespace game {
                 continue;
             }
             u32 burst = targetFrame - e.frame;
-            if (burst > maxBurst)
+            // A late combat snapshot may lack controller history. Only the
+            // pinned SD opening is safe for a longer reconstruction.
+            if (burst > maxBurst && !(allowPinnedOpening && i == 0))
             {
                 continue;
             }
@@ -1029,6 +1127,31 @@ namespace game {
         return replayPlanPrerollEx(ring, curFrame, prerollFrames, maxBurst, idx, outSlot, outBurstFrames);
     }
 
+    static inline void replayAbortPreroll(ReplayTakeoverCore& core, u32 at)
+    {
+        // Turning Takeover off during reconstruction should resume Watch
+        // where the user pressed A, even if the lead-in has not begun yet.
+        const u32 target = core.pendingSeekFrame;
+        if (replayCoreReturnToWatch(core, at) && core.sourceKind == kReplaySrcSdBrep && target > at)
+            replayBeginSeek(core, at, target, kSeekReturn);
+    }
+
+    // Re-read the SD cursor each pass. A burst can advance fewer frames
+    // than requested, and a menu can interrupt the countdown.
+    static inline void replaySyncSdPreroll(ReplayTakeoverCore& core, u32 at)
+    {
+        core.watchFrame = at;
+        const u32 remaining = core.pendingSeekFrame > at ? core.pendingSeekFrame - at : 0u;
+        if (remaining > core.prerollCountdown)
+        {
+            core.prerollBurstRemaining = remaining - core.prerollCountdown;
+            return;
+        }
+        core.phase = kReplayPrerollCountdown;
+        core.prerollBurstRemaining = 0u;
+        core.prerollCountdown = static_cast<u16>(remaining);
+    }
+
     // Begins pre-roll burst/countdown transition toward takeover.
     static inline bool replayBeginPreroll(ReplayTakeoverCore& core, int targetPlayer, int livePort,
                                           ReplayOpponentMode oppMode, u32 burstFrames, u16 countdownFrames)
@@ -1040,7 +1163,7 @@ namespace game {
         core.prerollTargetPlayer = static_cast<u8>(targetPlayer);
         core.prerollLivePort = static_cast<u8>(livePort);
         core.prerollOppMode = static_cast<u8>(oppMode);
-        core.prerollBurstRemaining = static_cast<u16>(burstFrames);
+        core.prerollBurstRemaining = burstFrames;
         core.prerollCountdown = countdownFrames;
         core.fastForwardMult = 1u;
         core.phase = static_cast<u8>(burstFrames > 0u ? kReplayPrerollBurst : kReplayPrerollCountdown);

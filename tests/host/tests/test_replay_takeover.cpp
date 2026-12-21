@@ -1011,3 +1011,198 @@ TEST(replay_takeover, heavy_hits_never_evict_stocks_or_bookmarks_and_bookmark_co
     CHECK(game::replayRecordMarker(ring, 6000u, game::kReplayMarkStock, 1u));
     CHECK_EQ(static_cast<u8>(game::kReplayMaxMarkers - 1u), ring.bookmarkCount);
 }
+
+TEST(replay_takeover, seek_advances_from_restored_cursor_and_preserves_pause)
+{
+    game::ReplayTakeoverCore c;
+    game::replayCoreReset(c, true, game::kReplaySrcSdBrep);
+    c.watchPaused = 1u;
+    game::replayBeginSeek(c, 997u, 1133u, game::kSeekMarker);
+    CHECK(!game::replayFreezeWatch(c));
+    CHECK_EQ(136u, game::replaySeekDistance(c, 997u));
+    CHECK(!game::replayFinishSeek(c, 1128u, true));
+    CHECK_EQ(5u, game::replaySeekDistance(c, 1128u));
+    CHECK(game::replayFinishSeek(c, 1133u, true));
+    CHECK_EQ(1133u, c.watchFrame);
+    CHECK_EQ(game::kReplayNoticeJumped, c.modal.noticeKind);
+    CHECK(game::replayFreezeWatch(c));
+
+    // A long jump must not truncate to 1200 steps or even to a 16-bit counter.
+    c.watchPaused = 0u;
+    game::replayBeginSeek(c, 95u, 75000u, game::kSeekMarker);
+    CHECK_EQ(74905u, game::replaySeekDistance(c, 95u));
+    CHECK(!game::replayFinishSeek(c, 1295u, true));
+    CHECK(!game::replayFinishSeek(c, 74999u, true));
+    CHECK(game::replayFinishSeek(c, 75000u, true));
+    CHECK(!game::replayFreezeWatch(c));
+}
+
+TEST(replay_takeover, rapid_direction_changes_use_requested_marker_and_commit_once)
+{
+    game::ReplayTakeoverCore c;
+    game::replayCoreReset(c, true, game::kReplaySrcSdBrep);
+    game::replayRecordMarker(c.markers, 600u, game::kReplayMarkStock, 0u);
+    game::replayRecordMarker(c.markers, 1600u, game::kReplayMarkBookmark, 0u);
+    game::replayRecordMarker(c.markers, 3300u, game::kReplayMarkStock, 1u);
+    game::replayBeginSeek(c, 95u, 3240u, game::kSeekMarker);
+    for (int i = 0; i < 100; ++i)
+    {
+        game::replayTickVisualTimers(c);
+    }
+    CHECK(c.pendingSeekTimer > 0u);
+    const int directions[] = {-1, -1, 1, -1, 1};
+    const u32 targets[] = {1540u, 540u, 1540u, 540u, 1540u};
+    for (int i = 0; i < 5; ++i)
+    {
+        u32 target = 0u;
+        CHECK(game::replayPlanMarkerJump(c.markers, c.pendingSeekFrame, directions[i], target));
+        CHECK_EQ(targets[i], target);
+        game::replayQueueSeek(c, target);
+        CHECK(game::replayFreezeWatch(c));
+        CHECK(!game::replaySeekReady(c));
+        CHECK_EQ(0u, game::replaySeekDistance(c, c.watchFrame));
+    }
+    int requests = 0;
+    for (int t = 0; t < 30; ++t)
+    {
+        if (game::replaySeekReady(c)) ++requests;
+    }
+    CHECK_EQ(1, requests);
+    CHECK_EQ(1540u, c.pendingSeekFrame);
+}
+
+TEST(replay_takeover, disable_clears_queued_and_active_jump_but_finishes_return)
+{
+    game::ReplayTakeoverCore c;
+    game::replayCoreReset(c, true, game::kReplaySrcSdBrep);
+    for (int running = 0; running < 2; ++running)
+    {
+        game::replayQueueSeek(c, 8300u);
+        if (running) game::replayBeginSeek(c, 95u, 8300u, game::kSeekMarker);
+        c.watchPaused = c.stepOneFrame = c.ffHoldActive = 1u;
+        game::replayDisableWatchControls(c);
+        CHECK_EQ(game::kSeekIdle, c.seekMode);
+        CHECK_EQ(0u, c.pendingSeekTimer);
+        CHECK_EQ(0u, c.pendingSeekFrame);
+        CHECK_EQ(0u, c.seekDelay);
+        CHECK_EQ(0u, c.stepOneFrame);
+        CHECK_EQ(0u, c.ffHoldActive);
+        CHECK(!game::replayFreezeWatch(c));
+        CHECK(!game::replayFinishSeek(c, 8300u, true));
+    }
+    game::replayBeginSeek(c, 95u, 8300u, game::kSeekReturn);
+    game::replayDisableWatchControls(c);
+    CHECK_EQ(8205u, game::replaySeekDistance(c, 95u));
+    CHECK(game::replayFinishSeek(c, 8300u, true));
+    CHECK_EQ(game::kReplayNoticeReturned, c.modal.noticeKind);
+    CHECK_EQ(0u, c.pendingSeekTimer);
+    CHECK_EQ(game::kSeekIdle, c.seekMode);
+}
+
+TEST(replay_takeover, sd_marker_seek_only_uses_the_pinned_anchor)
+{
+    game::ReplayTakeoverCore c;
+    game::replayCoreReset(c, true, game::kReplaySrcSdBrep);
+    CHECK(game::replayMarkerAnchorAllowed(c, 0));
+    CHECK(!game::replayMarkerAnchorAllowed(c, 1));
+    game::replayBeginSeek(c, 2941u, 2941u, game::kSeekMarker);
+    CHECK(game::replayFinishSeek(c, 2941u, true));
+    CHECK_EQ(game::kSeekIdle, c.seekMode);
+    CHECK_EQ(game::kReplayNoticeJumped, c.modal.noticeKind);
+    game::replayCoreReset(c, true, game::kReplaySrcSqReplay);
+    CHECK(game::replayMarkerAnchorAllowed(c, 0));
+    CHECK(game::replayMarkerAnchorAllowed(c, 1));
+}
+
+TEST(replay_takeover, seek_reports_unreachable_target_without_stale_cursor)
+{
+    game::ReplayTakeoverCore c;
+    game::replayCoreReset(c, true, game::kReplaySrcSdBrep);
+    game::replayBeginSeek(c, 98u, 4400u, game::kSeekMarker);
+    CHECK(game::replayFinishSeek(c, 4010u, false));
+    CHECK_EQ(game::kReplayNoticeNoKeyframe, c.modal.noticeKind);
+    CHECK_EQ(0u, c.pendingSeekFrame);
+    CHECK_EQ(4010u, c.watchFrame);
+    CHECK(!game::replaySeeking(c));
+}
+
+TEST(replay_takeover, pending_jump_blocks_pad_and_menu_takeover_until_arrival)
+{
+    game::ReplayTakeoverCore core;
+    game::replayCoreReset(core, true, game::kReplaySrcSdBrep);
+    CHECK(game::replayTakeoverReady(core));
+    game::replayQueueSeek(core, 9009u);
+    CHECK(!game::replayTakeoverReady(core));
+    CHECK(!game::replayCanTakeover(core, true, false, false, 2, 0, 3));
+    game::replayBeginSeek(core, 95u, 9009u, game::kSeekMarker);
+    CHECK(!game::replayFinishSeek(core, 960u, true));
+    CHECK(!game::replayTakeoverReady(core));
+    CHECK(!game::replayCanTakeover(core, true, false, false, 2, 0, 3));
+    CHECK(game::replayFinishSeek(core, 9009u, true));
+    CHECK(game::replayTakeoverReady(core));
+    CHECK(game::replayCanTakeover(core, true, false, false, 2, 0, 3));
+    game::replayBeginSeek(core, 95u, 9009u, game::kSeekReturn);
+    CHECK(!game::replayTakeoverReady(core));
+}
+
+TEST(replay_takeover, sd_lead_in_survives_recent_rolling_save_and_long_seek)
+{
+    game::ReplayTakeoverCore core;
+    game::replayCoreReset(core, true, game::kReplaySrcSdBrep);
+    game::replayRecordKeyframe(core.keyframes, 95u);
+    game::replayRecordKeyframe(core.keyframes, 635u);
+    u8 idx = 0u, slot = 0u;
+    u32 burst = 0u;
+    CHECK(!game::replayPlanPrerollEx(core.keyframes, 648u, 0u, 360u, idx, slot, burst, true));
+    CHECK(!game::replayPlanPrerollEx(core.keyframes, 648u, 30u, 360u, idx, slot, burst));
+    for (u32 lead = 15u; lead <= 60u; lead *= 2u)
+    {
+        CHECK(game::replayPlanPrerollEx(core.keyframes, 648u, lead, 360u, idx, slot, burst, true));
+        CHECK_EQ(1u, slot);
+        CHECK_EQ(648u - lead - 95u, burst);
+    }
+    core.keyframes.entries[1].frame = 4561u;
+    CHECK(game::replayPlanPrerollEx(core.keyframes, 4700u, 30u, 360u, idx, slot, burst, true));
+    CHECK_EQ(2u, slot);
+    CHECK(game::replayPlanPrerollEx(core.keyframes, 5681u, 30u, 360u, idx, slot, burst, true));
+    CHECK_EQ(1u, slot);
+    CHECK_EQ(5556u, burst);
+    CHECK(game::replayPlanPrerollEx(core.keyframes, 75000u, 30u, 360u, idx, slot, burst, true));
+    CHECK(game::replayBeginPreroll(core, 1, 3, game::kReplayOppLabCpu, burst, 30u));
+    CHECK_EQ(74875u, core.prerollBurstRemaining);
+    CHECK(!game::replayTakeoverReady(core));
+    core.pendingSeekFrame = 75000u;
+    CHECK(game::replayUsesRecordedSdPads(core));
+    game::replaySyncSdPreroll(core, 74965u);
+    CHECK_EQ(5u, core.prerollBurstRemaining);
+    game::replaySyncSdPreroll(core, 74970u);
+    CHECK_EQ(game::kReplayPrerollCountdown, core.phase);
+    CHECK_EQ(30u, core.prerollCountdown);
+    CHECK(!game::replayTakeoverReady(core));
+    CHECK(game::replayUsesRecordedSdPads(core));
+    game::replaySyncSdPreroll(core, 74999u);
+    CHECK_EQ(1u, core.prerollCountdown);
+    game::replaySyncSdPreroll(core, 75000u);
+    CHECK_EQ(0u, core.prerollCountdown);
+}
+
+TEST(replay_takeover, disable_during_sd_preroll_returns_to_requested_frame)
+{
+    game::ReplayTakeoverCore core;
+    game::replayCoreReset(core, true, game::kReplaySrcSdBrep);
+    CHECK(game::replayBeginPreroll(core, 1, 3, game::kReplayOppLabCpu, 523u, 30u));
+    core.pendingSeekFrame = 648u;
+    game::replayAbortPreroll(core, 215u);
+    game::replayDisableWatchControls(core);
+    CHECK_EQ(game::kReplayWatching, core.phase);
+    CHECK_EQ(game::kSeekReturn, core.seekMode);
+    CHECK_EQ(433u, game::replaySeekDistance(core, 215u));
+    CHECK(game::replayFinishSeek(core, 648u, true));
+    CHECK_EQ(648u, core.watchFrame);
+    game::replayCoreReset(core, true, game::kReplaySrcSqReplay);
+    CHECK(!game::replayUsesRecordedSdPads(core));
+    CHECK(game::replayBeginPreroll(core, 1, 3, game::kReplayOppLabCpu, 30u, 30u));
+    game::replayAbortPreroll(core, 215u);
+    CHECK_EQ(game::kSeekIdle, core.seekMode);
+    CHECK_EQ(215u, core.watchFrame);
+}
