@@ -1126,12 +1126,32 @@ namespace extra {
 #endif
     }
 
-    u32 brepPlayerTotalFrames()
+    void brepPlayerLoadTimeline(game::ReplayTakeoverCore& core)
     {
 #ifdef __MWERKS__
-        return (s_bp != NULL && s_bp->handoff != NULL) ? s_bp->handoff->lastFrame : 0u;
+        if (s_bp == NULL || s_bp->handoff == NULL)
+        {
+            return;
+        }
+        core.totalFrames = s_bp->handoff->lastFrame;
+        const replay::StockIndex& index = s_bp->handoff->stocks;
+        if (index.count > replay::kMaxStockLosses || index.count >= game::kReplayMaxMarkers)
+        {
+            return;
+        }
+        // replayAttach has just cleared the ring. Reserve its prefix in one
+        // pass without pulling dynamic marker eviction into the player.
+        game::ReplayMarkerRing& ring = core.markers;
+        for (u32 i = 0; i < index.count; ++i)
+        {
+            game::ReplayMarker& mark = ring.items[i];
+            mark.frame = index.losses[i] >> 2;
+            mark.kind = game::kReplayMarkStock;
+            mark.playerNo = static_cast<u8>(index.losses[i] & 3u);
+        }
+        ring.indexedStocks = ring.count = ring.writeIdx = static_cast<u8>(index.count);
 #else
-        return 0u;
+        (void)core;
 #endif
     }
 

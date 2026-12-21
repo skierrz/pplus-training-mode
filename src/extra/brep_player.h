@@ -18,7 +18,7 @@ namespace extra {
     const gfPadStatus* brepPlayerLivePads();
     void brepPlayerPostStep(game::ReplayTakeoverCore& core);
     u32 brepPlayerCurFrame();
-    u32 brepPlayerTotalFrames();
+    void brepPlayerLoadTimeline(game::ReplayTakeoverCore& core);
     u8 brepPlayerPorts();
     u8 brepPlayerTakeoverAtLaunch();
     const u8* brepPlayerTakeoverLayout(int targetPlayer);

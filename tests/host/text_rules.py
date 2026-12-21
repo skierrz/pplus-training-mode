@@ -1006,7 +1006,7 @@ FILE_RULES = {
         _take_rule(lambda l: l.var in ("kSettingsSpec", "kRoots") or "kCtrlTagFile" in l.stmt or l.func in (
             "scanDirFiles", "scanRoot", "scanSdReplays", "hydrateBrep", "hydrateBin", "loadTakeoverSetting",
             "toggleTakeover", "launchBinReplay", "launchBrepReplay", "findReplayWork", "endsWithCi",
-            "loadCtrlTag", "saveCtrlTag")
+            "loadCtrlTag", "saveCtrlTag", "scanBrepStocks", "indexBrepStocks")
             and l.name != "setNotice"),
         _squeeze_rule(lambda l: l.name == "setNotice" and l.arg == 0, 8.5, 504.0, buf=96.0),
         _squeeze_rule(lambda l: l.func == "formatMatchup", 12.0, 340.0, buf=56.0),

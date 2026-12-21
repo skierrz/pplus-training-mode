@@ -217,6 +217,13 @@ namespace replay {
         b->vaultTakeoverPref = savedPref;
     }
 
+    enum { kMaxStockLosses = 24u };
+
+    struct StockIndex {
+        u32 count;
+        u32 losses[kMaxStockLosses]; // (frame << 2) | zero-based port
+    };
+
     // Console-native SD .brep launch handoff allocated in Heaps::Network by
     // scReplay (menu) and consumed/freed by scMelee (extra). Pointer lives in
     // ExternalReplayBridge::pad0 with pad1 == kSdBrepMagic.
@@ -282,6 +289,7 @@ namespace replay {
         // applied to the live controller on takeover (0 = use recorded replay layout).
         u8 hasTakeoverLayout;
         u8 takeoverLayout[kSdBrepLayoutSize];
+        StockIndex stocks;
     };
 
     // True ONLY when an external offline playback host (or native SD .brep

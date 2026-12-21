@@ -30,6 +30,7 @@
 #include "shared/block_layout.h"
 #include "shared/brep_core.h"
 #include "shared/brep_inflate.h"
+#include "shared/brep_stock_index.h"
 #include "shared/drill_session.h"
 #include "shared/game/code_menu.h"
 #include "shared/game/code_probe.h"
@@ -579,6 +580,89 @@ namespace replayVault {
         }
         void* p = gfMemoryPool::alloc(gfHeapManager::getHeap(Heaps::MenuResource), need, 32);
         return game::isRam(p) ? p : NULL;
+    }
+
+    // Only scan the selected recording, never every entry in the Vault.
+    // One decompressed FTRM and one bounded input buffer are live at a time.
+    enum { kStockCompressedBytes = 65536u };
+
+    static bool scanBrepStocks(FAHandle* fh, replay::SdBrepHandoff& ho, u8* raw, u32 capacity, u8* comp)
+    {
+        brep::StockScan scan = {};
+        u32 off = ho.firstFrmsFileOff;
+        while (off <= ho.fileSize && brep::kChunkHdrSize <= ho.fileSize - off)
+        {
+            u8 header[brep::kChunkHdrSize];
+            brep::ChunkHeader ch;
+            if (FAFseek(fh, static_cast<s32>(off), 0) != 0
+                || FAFread(header, 1, sizeof(header), fh) != static_cast<int>(sizeof(header))
+                || !brep::parseChunkHeader(header, sizeof(header), ch))
+            {
+                return false;
+            }
+            off += sizeof(header);
+            if (ch.storedLen > ho.fileSize - off)
+            {
+                return false;
+            }
+            off += ch.storedLen;
+            if (!brep::tagEquals(ch.tag, "FTRM"))
+            {
+                continue;
+            }
+            bool compressed = (ch.flags & brep::kChunkFlagDeflate) != 0u;
+            u8* stored = compressed ? comp : raw;
+            if ((ch.flags & ~brep::kChunkFlagDeflate) != 0u || ch.rawLen > capacity || ch.storedLen == 0u
+                || ch.storedLen > (compressed ? static_cast<u32>(kStockCompressedBytes) : capacity)
+                || FAFread(stored, 1, static_cast<int>(ch.storedLen), fh) != static_cast<int>(ch.storedLen)
+                || replay::crc32Compute(stored, ch.storedLen) != ch.crc32)
+            {
+                return false;
+            }
+            u32 len = ch.storedLen;
+            if (compressed && !brep::zlibInflate(comp, ch.storedLen, raw, capacity, &s_v->inflateWork, len))
+            {
+                return false;
+            }
+            if (len != ch.rawLen || !brep::appendStockChunk(scan, ho.stocks, ho.ports, ho.lastFrame, raw, len))
+            {
+                return false;
+            }
+            if (scan.nextFrame == ho.lastFrame + 1u)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static void indexBrepStocks(replay::SdBrepHandoff& ho)
+    {
+        ho.stocks.count = 0;
+        u32 capacity = brep::stockBufferSize(ho.ports);
+        if (ho.takeoverAtLaunch == 0u || capacity == 0u || ho.lastFrame == 0u)
+        {
+            return;
+        }
+        FAHandle* fh = FAFopen(ho.path, "rb");
+        if (fh == NULL)
+        {
+            return;
+        }
+        u8* raw = static_cast<u8*>(allocMenuResource(capacity));
+        u8* comp = static_cast<u8*>(allocMenuResource(kStockCompressedBytes));
+        if (raw == NULL || comp == NULL || !scanBrepStocks(fh, ho, raw, capacity, comp))
+        {
+            ho.stocks.count = 0;
+            TM_LOG("vault: stock index unavailable, using live detection\n");
+        }
+        else
+        {
+            TM_LOG("vault: indexed %u KOs, %u frames\n", ho.stocks.count, ho.lastFrame + 1u);
+        }
+        if (comp != NULL) free(comp);
+        if (raw != NULL) free(raw);
+        FAFclose(fh);
     }
 
     static bool hydrateBrep(ReplayEntry& e)
@@ -1475,6 +1559,7 @@ namespace replayVault {
         ho->hasStartPos = setp.hasStartPos;
         ho->syncTaskOrder = setp.syncTaskOrder;
         ho->takeoverAtLaunch = s_v->takeoverOn ? 1u : 0u;
+        indexBrepStocks(*ho);
         {
             const u8* rec = game::tags::record(saveTags(), game::tags::find(saveTags(), s_v->ctrlTag));
             if (rec != NULL)
