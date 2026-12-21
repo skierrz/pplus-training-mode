@@ -252,7 +252,7 @@ namespace game {
         u8 prerollTargetPlayer;
         u8 prerollLivePort;
         u8 prerollOppMode;
-        u16 prerollBurstRemaining;
+        u32 prerollBurstRemaining;
         u16 prerollCountdown;
         u32 takeoverFrame;
         u32 watchFrame;
@@ -798,11 +798,22 @@ namespace game {
         return 0u;
     }
 
-    // Strict preconditions before switching from Passive Watching / Pre-Roll to Active Takeover.
+    static inline bool replayUsesRecordedSdPads(const ReplayTakeoverCore& core)
+    {
+        return core.sourceKind == kReplaySrcSdBrep && (core.phase == kReplayWatching
+            || core.phase == kReplayPrerollBurst || core.phase == kReplayPrerollCountdown);
+    }
+
+    // Both the menu and the input hook must wait for the selected frame.
+    static inline bool replayTakeoverReady(const ReplayTakeoverCore& core)
+    {
+        return core.seekMode == kSeekIdle && (core.phase == kReplayWatching || core.phase == kReplayActive);
+    }
+
     static inline bool replayCanTakeover(const ReplayTakeoverCore& core, bool matchRunning, bool matchPaused,
                                          bool loadingFiles, int fighterCount, int targetPlayer, int livePort)
     {
-        if (core.phase != kReplayWatching && core.phase != kReplayPrerollCountdown)
+        if (core.phase != kReplayWatching || !replayTakeoverReady(core))
         {
             return false;
         }
@@ -1062,7 +1073,8 @@ namespace game {
     // Finds the newest valid keyframe at or before (curFrame - prerollFrames)
     // within `maxBurst` frames so pre-roll rewind can restore and burst forward.
     static inline bool replayPlanPrerollEx(const ReplayKeyframeRing& ring, u32 curFrame, u32 prerollFrames,
-                                           u32 maxBurst, u8& outIdx, u8& outSlot, u32& outBurstFrames)
+                                           u32 maxBurst, u8& outIdx, u8& outSlot, u32& outBurstFrames,
+                                           bool allowPinnedOpening = false)
     {
         outIdx = 0u;
         outSlot = 0u;
@@ -1084,7 +1096,9 @@ namespace game {
                 continue;
             }
             u32 burst = targetFrame - e.frame;
-            if (burst > maxBurst)
+            // A late combat snapshot may lack controller history. Only the
+            // pinned SD opening is safe for a longer reconstruction.
+            if (burst > maxBurst && !(allowPinnedOpening && i == 0))
             {
                 continue;
             }
@@ -1113,6 +1127,31 @@ namespace game {
         return replayPlanPrerollEx(ring, curFrame, prerollFrames, maxBurst, idx, outSlot, outBurstFrames);
     }
 
+    static inline void replayAbortPreroll(ReplayTakeoverCore& core, u32 at)
+    {
+        // Turning Takeover off during reconstruction should resume Watch
+        // where the user pressed A, even if the lead-in has not begun yet.
+        const u32 target = core.pendingSeekFrame;
+        if (replayCoreReturnToWatch(core, at) && core.sourceKind == kReplaySrcSdBrep && target > at)
+            replayBeginSeek(core, at, target, kSeekReturn);
+    }
+
+    // Re-read the SD cursor each pass. A burst can advance fewer frames
+    // than requested, and a menu can interrupt the countdown.
+    static inline void replaySyncSdPreroll(ReplayTakeoverCore& core, u32 at)
+    {
+        core.watchFrame = at;
+        const u32 remaining = core.pendingSeekFrame > at ? core.pendingSeekFrame - at : 0u;
+        if (remaining > core.prerollCountdown)
+        {
+            core.prerollBurstRemaining = remaining - core.prerollCountdown;
+            return;
+        }
+        core.phase = kReplayPrerollCountdown;
+        core.prerollBurstRemaining = 0u;
+        core.prerollCountdown = static_cast<u16>(remaining);
+    }
+
     // Begins pre-roll burst/countdown transition toward takeover.
     static inline bool replayBeginPreroll(ReplayTakeoverCore& core, int targetPlayer, int livePort,
                                           ReplayOpponentMode oppMode, u32 burstFrames, u16 countdownFrames)
@@ -1124,7 +1163,7 @@ namespace game {
         core.prerollTargetPlayer = static_cast<u8>(targetPlayer);
         core.prerollLivePort = static_cast<u8>(livePort);
         core.prerollOppMode = static_cast<u8>(oppMode);
-        core.prerollBurstRemaining = static_cast<u16>(burstFrames);
+        core.prerollBurstRemaining = burstFrames;
         core.prerollCountdown = countdownFrames;
         core.fastForwardMult = 1u;
         core.phase = static_cast<u8>(burstFrames > 0u ? kReplayPrerollBurst : kReplayPrerollCountdown);

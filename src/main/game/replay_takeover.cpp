@@ -1120,7 +1120,7 @@ namespace game {
         {
             setReplaySfxMuted(false);
             forgetPadFrames();
-            returnToWatch(core.watchFrame);
+            replayAbortPreroll(core, core.sourceKind == kReplaySrcSdBrep ? curReplayFrame(core) : core.watchFrame);
         }
     }
 
@@ -1641,8 +1641,8 @@ namespace game {
             u8 kfIdx = 0u;
             u8 kfSlot = 0u;
             u32 burst = 0u;
-            if (replayPlanPrerollEx(core.keyframes, curFrame, core.keyframes.prerollFrames, 360u, kfIdx, kfSlot,
-                                    burst)
+            if (replayPlanPrerollEx(core.keyframes, curFrame, core.keyframes.prerollFrames,
+                                    360u, kfIdx, kfSlot, burst, core.sourceKind == kReplaySrcSdBrep)
                 && kfIdx < kReplayKeyframeCount)
             {
                 bool restored = false;
@@ -1661,6 +1661,12 @@ namespace game {
                 {
                     core.keyframes.lastCaptureFrame = core.keyframes.entries[kfIdx].frame;
                     s_net->lastWatchCursorIdx = static_cast<int>(kfIdx);
+                    if (core.sourceKind == kReplaySrcSdBrep)
+                    {
+                        replayCancelSeek(core);
+                        core.pendingSeekFrame = curFrame;
+                        core.watchFrame = core.seekOrigin = core.keyframes.entries[kfIdx].frame;
+                    }
                     replayBeginPreroll(core, targetPlayer, livePort, oppMode, burst, core.keyframes.prerollFrames);
                     TM_LOG("replay: pre-roll started (kf slot %u, burst=%uf, countdown=%uf)\n",
                            static_cast<unsigned>(kfSlot), burst, static_cast<unsigned>(core.keyframes.prerollFrames));
@@ -2180,7 +2186,7 @@ namespace game {
             {
                 return;
             }
-            if (core.sourceKind == kReplaySrcSdBrep && core.phase == kReplayWatching && core.modal.open == 0u
+            if (replayUsesRecordedSdPads(core) && core.modal.open == 0u
                 && core.modal.desyncOpen == 0u)
             {
                 return;
@@ -2246,7 +2252,7 @@ namespace game {
                 else if (s_net->swallowGameOnce)
                 {
                     s_net->swallowGameOnce = false;
-                    if (core.sourceKind != kReplaySrcSdBrep || core.phase != kReplayWatching)
+                    if (!replayUsesRecordedSdPads(core))
                     {
                         s_net->swallowFighterMask = 0xFFu;
                         swallowAllPads(pads);
@@ -2596,13 +2602,34 @@ namespace game {
             }
         }
 
+        if (core.sourceKind == kReplaySrcSdBrep &&
+            (core.phase == kReplayPrerollBurst || core.phase == kReplayPrerollCountdown))
+        {
+            if (!match.running || match.paused) return;
+            const u32 at = curReplayFrame(core);
+            if (!replayPlaybackActive(core) || at > core.pendingSeekFrame)
+            {
+                returnToWatch(at);
+                replaySetNotice(core, kReplayNoticeNoKeyframe);
+                return;
+            }
+            const bool wasBurst = core.phase == kReplayPrerollBurst;
+            replaySyncSdPreroll(core, at);
+            if (core.prerollBurstRemaining != 0u)
+            {
+                runStepBurst(core.prerollBurstRemaining);
+                return;
+            }
+            if (wasBurst) forgetPadFrames();
+            if (core.prerollCountdown != 0u) return;
+        }
+
         if (core.phase == kReplayPrerollBurst)
         {
             bool stillPlaying = replayPlaybackActive(core);
             if (stillPlaying && match.running && !match.paused && core.prerollBurstRemaining > 0u)
             {
-                core.prerollBurstRemaining =
-                    static_cast<u16>(core.prerollBurstRemaining - runStepBurst(core.prerollBurstRemaining));
+                core.prerollBurstRemaining -= runStepBurst(core.prerollBurstRemaining);
                 return;
             }
             forgetPadFrames();
