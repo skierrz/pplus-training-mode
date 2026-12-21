@@ -662,7 +662,7 @@ namespace game {
         if (inSession && src == kReplaySrcSdBrep)
         {
             s_net->core.extSourceSubKind = static_cast<u8>(replay::kSrcSdBrep);
-            s_net->core.totalFrames = extra::brepPlayerTotalFrames();
+            extra::brepPlayerLoadTimeline(s_net->core);
             if (extra::brepPlayerTakeoverAtLaunch() == 0u)
             {
                 main::settings().controls.replayTakeover = 0u;

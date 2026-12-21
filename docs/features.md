@@ -61,6 +61,7 @@ Launch **Replays** right under **Training Lab** on **All Modes** (or via Brawl's
 - **Vault Filters & Safeguards:** Persistent `Takeover: On / Off` toggle in the Vault footer, `Hide Short Replays` (`<30s` default filter), automatic rejection of cross-build `.brep` replays up front, and a clear mid-replay prompt (`Continue Watching` / `Exit to Vault`) if a same-build replay ever desyncs.
 - **3-Tab Replay Pause Menu (`Start`):** **Playback | Visuals | OSDs**, with **Return to Watch** at Row 1 during Live Takeover, `Take Over: P1..P4` port selection, `Lead-In`, `Auto-Retry`, `Brawl Pause`, and `Return to Vault`.
 - **Watch & Takeover Controls:** In Watch mode, `Z` pauses, `R` steps `+1f` while paused (or holds `4x` fast-forward), `X` / `Y` jumps between stocks, and `B` hides or shows the bottom seekbar HUD. In Live Takeover, `D-Pad Left` (or `Start -> Z`) retries the moment instantly, and you can export any takeover spot as a shareable `.tmr` setup.
+- **Brawl Online stock markers:** With Takeover on, the Vault scans the selected SD replay’s fighter data at launch, so X and Y can select stocks before the first KO. This can add load time. Missing, unsupported or incomplete data falls back to marking stocks during playback. Rewinding still requires an available snapshot.
 
 ---
 

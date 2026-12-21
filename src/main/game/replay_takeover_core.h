@@ -147,7 +147,7 @@ namespace game {
         kReplayDefaultSliceFrames = 180u, // 3 s opponent replay-slice capture
         kReplayMaxSliceFrames = 300u,     // 5 s max opponent replay-slice capture
         kReplayFastForwardMaxUs = 12000u, // real-Wii 12 ms sim budget per presented frame
-        kReplayMaxMarkers = 16,
+        kReplayMaxMarkers = 32,
         kReplayHeavyHitDelta = 12,        // >= 12% damage delta emits amber event marker
         kReplayEventCooldown = 20u,
         kReplayNoticeDuration = 100u,     // ~1.7 s subtle status toast on top-right
@@ -216,6 +216,7 @@ namespace game {
         u8 writeIdx;
         u8 bookmarkCount;
         u8 eventInit;
+        u8 indexedStocks; // initial slots reserved for recorded stock losses
         u8 prevStocks[kReplayMaxPlayers];
         u16 prevPercent[kReplayMaxPlayers];
         u32 lastHeavyFrame[kReplayMaxPlayers];
@@ -587,7 +588,7 @@ namespace game {
     static inline bool replayRecordMarker(ReplayMarkerRing& ring, u32 frame, ReplayMarkerKind kind,
                                           u8 playerNo, u8 slot = 0u)
     {
-        if (kind == kReplayMarkNone)
+        if (kind == kReplayMarkNone || (kind == kReplayMarkStock && ring.indexedStocks != 0u))
         {
             return false;
         }
@@ -601,6 +602,10 @@ namespace game {
             ring.lastHeavyFrame[playerNo] = frame;
         }
         u8 idx = static_cast<u8>(ring.writeIdx % kReplayMaxMarkers);
+        if (idx < ring.indexedStocks)
+        {
+            idx = ring.indexedStocks;
+        }
         bool advanceWrite = true;
         if (ring.count >= kReplayMaxMarkers)
         {
