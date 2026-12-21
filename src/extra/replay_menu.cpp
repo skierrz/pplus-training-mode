@@ -380,7 +380,7 @@ namespace extra {
                                      && (core.sourceKind == game::kReplaySrcExternalBridge
                                          || game::replaySavestateAllowed(core, static_cast<int>(s_rm->occupiedCount)));
             bool canLiteReset = (core.phase == game::kReplayActive) && !canSavestateRetry && core.liteResetReady != 0u;
-            s_scope.zActionLabel = canSavestateRetry ? "Retry" : (canLiteReset ? "Reset Pos" : NULL);
+            s_scope.zActionLabel = canSavestateRetry ? "Retry" : (canLiteReset ? "Reset" : NULL);
         }
 
         static bool pushScratchToCore()

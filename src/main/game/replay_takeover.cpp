@@ -688,7 +688,14 @@ namespace game {
         applyFighterInputsAndRumble(core, false);
     }
 
-    static void restartBrepMultiSlice(ReplayTakeoverCore& core, u8 occ)
+    static u8 liveOccupiedMask()
+    {
+        FighterRef refs[kMaxFighters];
+        int n = listFighters(refs, kMaxFighters);
+        return collectOccupiedMask(refs, n);
+    }
+
+    static void restartBrepMultiSlice(ReplayTakeoverCore& core)
     {
         if (s_net == NULL || core.sourceKind != kReplaySrcSdBrep || !s_net->brepMultiValid)
         {
@@ -697,7 +704,7 @@ namespace game {
         if (extra::brepPlayerStartMultiSlice(s_net->brepMultiStartIdx, kReplayMaxSliceFrames))
         {
             s_net->multiCursor = 1u;
-            core.multiSliceMask = static_cast<u8>(occ & ~core.targetMask);
+            core.multiSliceMask = static_cast<u8>(liveOccupiedMask() & ~core.targetMask);
         }
     }
 
@@ -1512,9 +1519,7 @@ namespace game {
             extra::brepPlayerStopMultiSlice();
         }
         refreshTeamMetadata(core);
-        FighterRef allRefs[kMaxFighters];
-        int allN = listFighters(allRefs, kMaxFighters);
-        u8 occupiedMask = collectOccupiedMask(allRefs, allN);
+        u8 occupiedMask = liveOccupiedMask();
         u8 nextMultiMask = 0u;
         if (core.sourceKind == kReplaySrcSdBrep)
         {
@@ -1689,18 +1694,14 @@ namespace game {
                 playMenuSound(kSoundError);
                 return;
             }
-            FighterRef refs[kMaxFighters];
-            int n = listFighters(refs, kMaxFighters);
-            restartBrepMultiSlice(core, collectOccupiedMask(refs, n));
+            restartBrepMultiSlice(core);
             applyWiiTakeoverMulti(core, false);
             notice = kReplayNoticeLiteReset;
         }
         else
         {
             savestate::requestLoad();
-            FighterRef refs[kMaxFighters];
-            int n = listFighters(refs, kMaxFighters);
-            restartBrepMultiSlice(core, collectOccupiedMask(refs, n));
+            restartBrepMultiSlice(core);
             if (core.sourceKind != kReplaySrcSdBrep && core.opponentMode == kReplayOppReplaySlice
                 && core.slice.capturedFrames > 0u)
             {
@@ -2738,14 +2739,7 @@ namespace game {
         pollExternalBridge(match);
         FighterRef refs[kMaxFighters];
         int fighterCount = listFighters(refs, kMaxFighters);
-        u8 occupiedMask = 0u;
-        for (int i = 0; i < fighterCount; i++)
-        {
-            if (refs[i].playerNo >= 0 && refs[i].playerNo < kReplayMaxPlayers)
-            {
-                occupiedMask |= static_cast<u8>(1u << refs[i].playerNo);
-            }
-        }
+        u8 occupiedMask = collectOccupiedMask(refs, fighterCount);
         if (occupiedMask != 0u && (core.armedPlayer >= kReplayMaxPlayers || (occupiedMask & (1u << core.armedPlayer)) == 0u))
         {
             core.armedPlayer = replayFirstOccupiedPort(occupiedMask, fighterCount);
@@ -3451,10 +3445,7 @@ namespace game {
 #ifdef __MWERKS__
         if (core.phase == kReplayActive && core.isTeams != 0u)
         {
-            FighterRef refs[kMaxFighters];
-            int n = listFighters(refs, kMaxFighters);
-            u8 occ = collectOccupiedMask(refs, n);
-            int mateP = replayFindTeammate(core, static_cast<int>(core.targetPlayer), occ);
+            int mateP = replayFindTeammate(core, static_cast<int>(core.targetPlayer), liveOccupiedMask());
             if (mateP >= 0)
             {
                 replayCoopLeave(core, mateP);

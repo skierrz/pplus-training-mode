@@ -33,7 +33,8 @@ namespace extra {
             kColSeekTrack = 0xFFFFFF58u,     // 35% hairline future track (bright-stage safe)
             kColSoloGold = 0xF7CE38FFu,
             kColLocatorGold = 0xFFE038FFu,
-            kColLiveRed = 0xFF666EFFu,       // High-luminance coral-crimson (>= 4.5:1 on dark & bright stages)
+            kColLiveTop = 0xD8242EFFu,       // Brawl slanted crimson plate top (>= 6:1 w/ pure white ink)
+            kColLiveBot = 0xA61622FFu,       // Brawl slanted crimson plate bottom
             kColP1Red = 0xFF5A64FFu,
             kColP2Blue = 0x4CA4FFFFu,
             kColP3Yellow = 0xFFD840FFu,
@@ -178,50 +179,59 @@ namespace extra {
 #endif
         }
 
-        // Brawl-official slanted metallic-gold emblem plate ("YOU" for 1P, "P1".."P4" for Co-Op).
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+        // Shared Brawl-official slanted gradient plate with obsidian border + drop shadow.
+        void drawSlantedPlate(float left, float top, float bw, float bh, float slant, float xs,
+                              gfx::Rgba topCol, gfx::Rgba botCol, float alpha)
+        {
+            float sx = 1.5f * xs;
+            float ex = 1.4f * xs;
+            float r = left + bw;
+            float b = top + bh;
+            gfx::Rgba shCol = scaleAlpha(0x04060AEBu, alpha);
+            gfx::Rgba edgeCol = scaleAlpha(0x07090FFFu, alpha);
+            drawSlantGradV(left + slant + sx, left + sx, r + sx, r - slant + sx, top + 2.0f, b + 2.0f, shCol, shCol);
+            drawSlantGradV(left + slant - ex, left - ex, r + ex, r - slant + ex, top - 1.4f, b + 1.4f, edgeCol,
+                           edgeCol);
+            drawSlantGradV(left + slant, left, r, r - slant, top, b, topCol, botCol);
+        }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
+        // Port palette table: [0..3] = P1 Red, P2 Blue, P3 Gold (also Solo YOU), P4 Green.
+        // Columns: {topCol, botCol, chevCol, inkCol}.
+        static const u32 kEmblemPal[4][4] = {
+            {0xF24444FFu, 0xB4161EFFu, 0xE52828FFu, 0xFFFFFFFFu}, // P1 Red
+            {0x468CFFFFu, 0x1C4EB8FFu, 0x2E74F0FFu, 0xFFFFFFFFu}, // P2 Blue
+            {0xFFF5B0FFu, 0xC88A0AFFu, kColSoloGold, 0x090C12FFu}, // P3 Gold / Solo YOU
+            {0x36C85CFFu, 0x168034FFu, 0x26AE4AFFu, 0xFFFFFFFFu}  // P4 Green
+        };
+
+        // Brawl-official slanted emblem plate ("YOU" in Solo-Gold for 1P; Smash port colors for Co-Op P1..P4).
         void drawBrawlYouEmblem(float cxPos, float bottomY, float alpha, float scale, float xs,
-                                const char* label = "YOU")
+                                const char* label = "YOU", int portPalette = 2)
         {
             if (alpha <= 0.02f)
             {
                 return;
             }
+            int pi = (portPalette >= 0 && portPalette < 4) ? portPalette : 2;
             float bw = 42.0f * scale * xs;
             float bh = 16.0f * scale;
             float slant = 4.5f * scale * xs;
             float left = cxPos - bw * 0.5f;
             float top = bottomY - bh - 5.5f * scale;
 
-            gfx::Rgba shCol = scaleAlpha(0x04060AEBu, alpha);
             gfx::Rgba edgeCol = scaleAlpha(0x07090FFFu, alpha);
-            gfx::Rgba topCol = scaleAlpha(0xFFF5B0FFu, alpha);
-            gfx::Rgba botCol = scaleAlpha(0xC88A0AFFu, alpha);
-            gfx::Rgba specCol = scaleAlpha(0xFFFFFFC8u, alpha);
-            gfx::Rgba inkCol = scaleAlpha(0x090C12FFu, alpha);
-            gfx::Rgba chevCol = scaleAlpha(kColSoloGold, alpha);
+            gfx::Rgba topCol = scaleAlpha(kEmblemPal[pi][0], alpha);
+            gfx::Rgba botCol = scaleAlpha(kEmblemPal[pi][1], alpha);
+            gfx::Rgba chevCol = scaleAlpha(kEmblemPal[pi][2], alpha);
+            gfx::Rgba inkCol = scaleAlpha(kEmblemPal[pi][3], alpha);
 
-#ifdef __MWERKS__
-            gfx::prepare();
-            GXBegin(GX_QUADS, GX_VTXFMT1, 16);
-            gfx::vertex(left + slant + 1.5f * xs, top + 2.0f, shCol);
-            gfx::vertex(left + bw + 1.5f * xs, top + 2.0f, shCol);
-            gfx::vertex(left + bw - slant + 1.5f * xs, top + bh + 2.0f, shCol);
-            gfx::vertex(left + 1.5f * xs, top + bh + 2.0f, shCol);
-            gfx::vertex(left + slant - 1.4f * xs, top - 1.4f, edgeCol);
-            gfx::vertex(left + bw + 1.4f * xs, top - 1.4f, edgeCol);
-            gfx::vertex(left + bw - slant + 1.4f * xs, top + bh + 1.4f, edgeCol);
-            gfx::vertex(left - 1.4f * xs, top + bh + 1.4f, edgeCol);
-            gfx::vertex(left + slant, top, topCol);
-            gfx::vertex(left + bw, top, topCol);
-            gfx::vertex(left + bw - slant, top + bh, botCol);
-            gfx::vertex(left, top + bh, botCol);
-            gfx::vertex(left + slant + 1.0f * xs, top + 1.0f, specCol);
-            gfx::vertex(left + bw - 1.5f * xs, top + 1.0f, specCol);
-            gfx::vertex(left + bw - 2.0f * xs, top + 2.2f, specCol);
-            gfx::vertex(left + slant + 0.5f * xs, top + 2.2f, specCol);
-#else
-            gfx::fillRect(left, top, bw, bh, botCol);
-#endif
+            drawSlantedPlate(left, top, bw, bh, slant, xs, topCol, botCol, alpha);
             float cw = 5.2f * scale * xs;
             gfx::fillTri(cxPos - cw - xs, bottomY - 5.2f * scale, cxPos + cw + xs, bottomY - 5.2f * scale, cxPos,
                          bottomY + 2.0f * scale, edgeCol);
@@ -240,7 +250,8 @@ namespace extra {
         // Projects an armed/active fighter and draws the 18f contracting locator ring + Brawl-official emblem
         // cleanly ABOVE Brawl's native P1-P4 / nametag marker (never overwriting native Brawl tags!).
         void drawOverheadPointer(const game::ReplayTakeoverCore& core, int activePlayer,
-                                 const game::FighterRef* refs, int fighterCount, const char* label = "YOU")
+                                 const game::FighterRef* refs, int fighterCount, const char* label = "YOU",
+                                 int portPalette = 4)
         {
 #ifdef __MWERKS__
             gfCameraManager* camMgr = gfCameraManager::getManager();
@@ -287,6 +298,8 @@ namespace extra {
             float xs = gfx::xScale();
             if (spCenter.m_x >= 16.0f && spCenter.m_x <= 624.0f && spCenter.m_y >= 16.0f && spCenter.m_y <= 464.0f)
             {
+                int pi = (portPalette >= 0 && portPalette < 4) ? portPalette : 2;
+                gfx::Rgba ringCol = (portPalette >= 0 && portPalette < 4) ? kEmblemPal[pi][2] : kColLocatorGold;
                 if (core.lockRingTimer > 0u)
                 {
                     float prog = 1.0f - static_cast<float>(core.lockRingTimer) / static_cast<float>(game::kReplayLockRingFrames);
@@ -294,7 +307,7 @@ namespace extra {
                     float ease = 1.0f - inv * inv;
                     float radius = 64.0f - ease * 36.0f;
                     float alpha = 4.0f * prog * inv * 0.95f;
-                    drawRing24(spCenter.m_x, spCenter.m_y, radius, 3.0f, xs, scaleAlpha(kColLocatorGold, alpha));
+                    drawRing24(spCenter.m_x, spCenter.m_y, radius, 3.0f, xs, scaleAlpha(ringCol, alpha));
                     gfx::Rgba tickCol = scaleAlpha(0xFFFFFFFFu, alpha);
                     float tw = 2.4f * xs;
                     gfx::fillRect(spCenter.m_x - tw * 0.5f, spCenter.m_y - (radius + 6.0f), tw, 10.0f, tickCol);
@@ -318,7 +331,7 @@ namespace extra {
                 popLift = 4.0f * p * (1.0f - p) * 5.0f;
             }
             float anchorX = spTop.m_x;
-            float anchorY = spTop.m_y - 52.0f - popLift;
+            float anchorY = spTop.m_y - 68.0f - popLift;
             if (anchorX >= 48.0f && anchorX <= 592.0f && anchorY >= 46.0f && anchorY <= 408.0f)
             {
                 if (core.phase == game::kReplayWatching)
@@ -326,12 +339,12 @@ namespace extra {
                     int cyc = static_cast<int>(core.watchTicks % 60u);
                     float bob = (cyc < 30 ? (static_cast<float>(cyc) / 15.0f - 1.0f)
                                           : (1.0f - static_cast<float>(cyc - 30) / 15.0f)) * 1.6f;
-                    drawBrawlYouEmblem(anchorX, anchorY + bob, 0.96f, 0.96f, xs, label);
+                    drawBrawlYouEmblem(anchorX, anchorY + bob, 0.96f, 0.96f, xs, label, portPalette);
                 }
                 else if (core.phase == game::kReplayActive && core.youTagTimer > 0u)
                 {
                     float a = core.youTagTimer >= 22u ? 1.0f : (static_cast<float>(core.youTagTimer) / 22.0f);
-                    drawBrawlYouEmblem(anchorX, anchorY, a, 1.05f, xs, label);
+                    drawBrawlYouEmblem(anchorX, anchorY, a, 1.05f, xs, label, portPalette);
                 }
             }
 #else
@@ -340,6 +353,7 @@ namespace extra {
             (void)refs;
             (void)fighterCount;
             (void)label;
+            (void)portPalette;
 #endif
         }
 
@@ -361,14 +375,23 @@ namespace extra {
             return bw + kFibTight * xs + lwPx + itemPad * xs;
         }
 
+        static void pushBadge(FooterBadgeItem* items, int& n, const char* glyph, const char* label, u8 theme, u8 flags)
+        {
+            FooterBadgeItem& it = items[n++];
+            it.glyph = glyph;
+            it.label = label;
+            it.theme = theme;
+            it.flags = flags;
+            it.labelCol = kColTextBright;
+        }
+
         void drawWatchBadgeRow(float cy, const char* takeLbl, const char* pauseLbl, bool watchPaused, float xs,
                                bool wide, u8 ct)
         {
             const float badgeH = 16.0f;
-            const u8 badgeFlags = kBadgeTightGap;
+            const u8 bf = kBadgeTightGap;
             const float itemPad = wide ? 9.0f : 7.5f;
             const char* rLbl = watchPaused ? "+1f" : "4x";
-            gfx::Rgba rCol = watchPaused ? kColTextGold : kColTextBright;
             const bool isWiimote = (ct == 2u);  // gfPadType::WIIMOTE
             const bool isNunchuk = (ct == 3u);  // gfPadType::NUNCHUK
             const bool isClassic = (ct == 1u);  // gfPadType::WII_CLASSIC
@@ -377,42 +400,32 @@ namespace extra {
             FooterBadgeItem items[8];
             int n = 0;
             int pairIdx = -1;
-            items[n].glyph = isWiimote ? "2" : "A"; items[n].label = takeLbl; items[n].theme = kBtnA;
-            items[n].flags = kBadgeRound | badgeFlags; items[n].labelCol = kColTextBright; n++;
-            items[n].glyph = "D-Pad"; items[n].label = "Port"; items[n].theme = kBtnLight;
-            items[n].flags = badgeFlags; items[n].labelCol = kColTextBright; n++;
+            pushBadge(items, n, isWiimote ? "2" : "A", takeLbl, kBtnA, static_cast<u8>(kBadgeRound | bf));
+            pushBadge(items, n, "D-Pad", "Port", kBtnLight, bf);
             if (!isWiimote && !isNunchuk)
             {
                 // Discrete [X] [Y] Stock pills on GCC & Classic (zero "X/Y" slash).
                 pairIdx = n;
-                items[n].glyph = "X"; items[n].label = ""; items[n].theme = kBtnLight;
-                items[n].flags = badgeFlags; items[n].labelCol = kColTextBright; n++;
-                items[n].glyph = "Y"; items[n].label = "Stock"; items[n].theme = kBtnLight;
-                items[n].flags = badgeFlags; items[n].labelCol = kColTextBright; n++;
+                pushBadge(items, n, "X", "", kBtnLight, bf);
+                pushBadge(items, n, "Y", "Stock", kBtnLight, bf);
             }
             else if (isNunchuk)
             {
-                items[n].glyph = "C"; items[n].label = "Stock"; items[n].theme = kBtnLight;
-                items[n].flags = kBadgeRound | badgeFlags; items[n].labelCol = kColTextBright; n++;
+                pushBadge(items, n, "C", "Stock", kBtnLight, static_cast<u8>(kBadgeRound | bf));
             }
             if (!isWiimote)
             {
-                items[n].glyph = isClassic ? "ZL/ZR" : "Z"; items[n].label = pauseLbl;
-                items[n].theme = isClassic ? kBtnLight : kBtnZ;
-                items[n].flags = badgeFlags; items[n].labelCol = kColTextBright; n++;
+                pushBadge(items, n, isClassic ? "ZL/ZR" : "Z", pauseLbl, isClassic ? kBtnLight : kBtnZ, bf);
             }
             if (!isWiimote && !isNunchuk)
             {
-                items[n].glyph = "R"; items[n].label = rLbl; items[n].theme = kBtnLight;
-                items[n].flags = badgeFlags; items[n].labelCol = rCol; n++;
+                pushBadge(items, n, "R", rLbl, kBtnLight, bf);
+                if (watchPaused) items[n - 1].labelCol = kColTextGold;
             }
-            if (wide || isWiimote || isNunchuk)
-            {
-                items[n].glyph = isWiimote ? "1" : "B"; items[n].label = "Hide"; items[n].theme = kBtnB;
-                items[n].flags = kBadgeRound | badgeFlags; items[n].labelCol = kColTextBright; n++;
-            }
-            items[n].glyph = isWii ? "+" : "START"; items[n].label = "Menu"; items[n].theme = kBtnLight;
-            items[n].flags = (isWii ? kBadgeRound : 0u) | badgeFlags; items[n].labelCol = kColTextBright; n++;
+            int hideIdx = n;
+            pushBadge(items, n, isWiimote ? "1" : "B", "Hide", kBtnB, static_cast<u8>(kBadgeRound | bf));
+            pushBadge(items, n, isWii ? "+" : "START", "Menu", kBtnLight,
+                      static_cast<u8>((isWii ? kBadgeRound : 0u) | bf));
 
             float totalW = 0.0f;
             for (int i = 0; i < n; i++)
@@ -420,6 +433,13 @@ namespace extra {
                 totalW += watchBadgeWidth(items[i], badgeH, xs, i == pairIdx, itemPad);
             }
             totalW -= itemPad * xs; // no trailing pad after final badge
+            // Only drop [B] Hide dynamically if wide glyphs (e.g. Classic ZL/ZR in 4:3) exceed safe strip width.
+            if (totalW > 552.0f && hideIdx == n - 2)
+            {
+                totalW -= watchBadgeWidth(items[hideIdx], badgeH, xs, false, itemPad);
+                items[hideIdx] = items[n - 1];
+                n--;
+            }
 
             float curX = snapPx(320.0f - totalW * 0.5f);
             if (curX < 36.0f)
@@ -434,7 +454,7 @@ namespace extra {
         }
 
         // Frameless top-right Live Takeover cue (zero scrim, full CRT-safe kTypeMeta badges):
-        //   [D-Pad Left] Retry   [START/+] Menu  (or Reset Pos in 4P local replays)
+        //   [D-Pad Left] Retry   [START/+] Menu  (or Reset in 4P local replays)
         void drawLiveTopRightCue(float tlCapY, float scLead, float xs, const char* retryLbl, u8 ct)
         {
             const float badgeH = 16.0f;
@@ -449,28 +469,22 @@ namespace extra {
             float pillCy = tlCapY + 5.5f;
             float txtY = textYForCap(tlCapY + 1.0f, scLead);
             FooterBadgeItem stItem = {startGlyph, "", kBtnLight, startFlags, kColTextBright};
-            if (retryLbl == NULL)
-            {
-                float x = snapPx(608.0f - (startW + gap + menuW));
-                drawFooterBadges(x, pillCy, badgeH, &stItem, 1);
-                x += startW + gap;
-                outlinedText(x, txtY, "Menu", kColTextBright, kColOutline, scLead, xs);
-                return;
-            }
             const char* retryGlyph = (ct == 2u) ? "- + D-Pad Left" : "D-Pad Left";
-            float dLeftW = gfx::textWidth(retryGlyph, scPill) + 18.0f * xs;
-            float retryW = gfx::textWidth(retryLbl, scLead);
-            float totalW = dLeftW + gap + retryW + airGap + startW + gap + menuW;
+            float dLeftW = retryLbl != NULL ? (gfx::textWidth(retryGlyph, scPill) + 18.0f * xs) : 0.0f;
+            float totalW = startW + gap + menuW;
+            if (retryLbl != NULL)
+            {
+                totalW += dLeftW + gap + gfx::textWidth(retryLbl, scLead) + airGap;
+            }
             float x = snapPx(608.0f - totalW);
-
-            FooterBadgeItem dlItem = {retryGlyph, "", kBtnLight, kBadgeTightGap, kColTextBright};
-            drawFooterBadges(x, pillCy, badgeH, &dlItem, 1);
-            x += dLeftW + gap;
-            x = outlinedText(x, txtY, retryLbl, kColTextBright, kColOutline, scLead, xs);
-            x += airGap;
+            if (retryLbl != NULL)
+            {
+                FooterBadgeItem dlItem = {retryGlyph, "", kBtnLight, kBadgeTightGap, kColTextBright};
+                drawFooterBadges(x, pillCy, badgeH, &dlItem, 1);
+                x = outlinedText(x + dLeftW + gap, txtY, retryLbl, kColTextBright, kColOutline, scLead, xs) + airGap;
+            }
             drawFooterBadges(x, pillCy, badgeH, &stItem, 1);
-            x += startW + gap;
-            outlinedText(x, txtY, "Menu", kColTextBright, kColOutline, scLead, xs);
+            outlinedText(x + startW + gap, txtY, "Menu", kColTextBright, kColOutline, scLead, xs);
         }
 
         void drawTimelineHud(const game::ReplayTakeoverCore& core)
@@ -523,7 +537,7 @@ namespace extra {
             const char* fighterName = fighterNameForPlayer(activePlayer);
             const int humanCnt = isLive ? game::replayHumanCount(core) : 1;
 
-            // 1. Peripheral-first overhead locator ring + Brawl-official YOU / P1..P4 emblem(s).
+            // 1. Peripheral-first overhead locator ring + Brawl-official YOU / port-colored P1..P4 emblem(s).
             if (isLive && humanCnt >= 2)
             {
                 for (int p = 0; p < game::kReplayMaxPlayers; p++)
@@ -533,12 +547,12 @@ namespace extra {
                     pTag[0] = 'P';
                     pTag[1] = static_cast<char>('1' + p);
                     pTag[2] = '\0';
-                    drawOverheadPointer(core, p, refs, fighterCount, pTag);
+                    drawOverheadPointer(core, p, refs, fighterCount, pTag, p);
                 }
             }
             else
             {
-                drawOverheadPointer(core, activePlayer, refs, fighterCount, "YOU");
+                drawOverheadPointer(core, activePlayer, refs, fighterCount, "YOU", 4);
             }
 
             // 2. TOP-LEFT: 100% frameless outlined status (zero scrim wash).
@@ -567,9 +581,19 @@ namespace extra {
             float curX = tlX;
             if (isLive)
             {
-                curX = outlinedText(curX, textYForCap(tlCapY + 1.0f, scLead), humanCnt >= 2 ? "CO-OP" : "LIVE",
-                                    kColLiveRed, kColOutline, scLead, xs);
-                curX += 6.0f * xs;
+                // Compact Brawl-official slanted crimson plate + bold pure white text (>= 6:1 contrast
+                // over dark FD, dusk blue, and bright daylight clouds at 1x IR CRT), leaving fighter name
+                // and Try counter cleanly frameless beside it.
+                const char* tagLbl = humanCnt >= 2 ? "CO-OP" : "LIVE";
+                float tagTw = gfx::textWidth(tagLbl, scLead);
+                float tagSlant = 3.5f * xs;
+                float tagW = tagTw + 14.0f * xs;
+                float tagH = 14.5f;
+                float tagTop = snapPx(tlCapY - 1.5f);
+                drawSlantedPlate(curX, tagTop, tagW, tagH, tagSlant, xs, kColLiveTop, kColLiveBot, 1.0f);
+                gfx::text(snapPx(curX + (tagW - tagTw) * 0.5f), textYForCap(tagTop + (tagH - kTypeMeta) * 0.5f, scLead),
+                          tagLbl, 0xFFFFFFFFu, scLead);
+                curX += tagW + 7.0f * xs;
                 curX = outlinedText(curX, textYForCap(tlCapY, scName), portBuf, kColTextBright, kColOutline, scName, xs);
                 char tryBuf[16];
                 snprintf(tryBuf, sizeof(tryBuf), "Try %u", static_cast<unsigned>(core.tryCount > 0u ? core.tryCount : 1u));
@@ -699,7 +723,7 @@ namespace extra {
                 bool canSavestateRetry = (core.sourceKind == game::kReplaySrcExternalBridge)
                                          || game::replaySavestateAllowed(core, fighterCount);
                 const char* retryLbl = canSavestateRetry ? "Retry"
-                                                         : (core.liteResetReady != 0u ? "Reset Pos" : NULL);
+                                                         : (core.liteResetReady != 0u ? "Reset" : NULL);
                 drawLiveTopRightCue(tlCapY, scLead, xs, retryLbl, ct);
             }
         }
