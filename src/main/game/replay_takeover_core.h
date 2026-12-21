@@ -235,6 +235,10 @@ namespace game {
         u32 desyncFrame;
     };
 
+    enum ReplaySeekMode {
+        kSeekIdle, kSeekQueued, kSeekMarker, kSeekReturn
+    };
+
     struct ReplayTakeoverCore {
         u8 phase;
         u8 targetPlayer;
@@ -273,6 +277,9 @@ namespace game {
         u16 tryCount;
         u32 tryElapsedFrames;
         u32 pendingSeekFrame;
+        u32 seekOrigin;
+        u8 seekMode;
+        u8 seekDelay;
         ReplayKeyframeRing keyframes;
         ReplaySliceState slice;
         ReplayMarkerRing markers;
@@ -362,6 +369,68 @@ namespace game {
         core.tryCount = 1u;
     }
 
+    static inline bool replayMarkerAnchorAllowed(const ReplayTakeoverCore& core, int index)
+    {
+        // An SD replay checkpoint during combat can omit controller history.
+        // Reserve the rolling slot for short takeover lead-ins only.
+        return core.sourceKind != kReplaySrcSdBrep || index == 0;
+    }
+
+    static inline void replayCancelSeek(ReplayTakeoverCore& core)
+    {
+        core.seekMode = kSeekIdle;
+        core.seekDelay = core.pendingSeekTimer = 0u;
+        core.seekOrigin = core.pendingSeekFrame = 0u;
+    }
+
+    static inline void replayDisableWatchControls(ReplayTakeoverCore& core)
+    {
+        // A return from live control must finish reconstructing the recorded
+        // timeline even if the user turned Takeover off to leave live play.
+        if (core.seekMode != kSeekReturn) replayCancelSeek(core);
+        core.watchPaused = core.stepOneFrame = core.ffHoldActive = 0u;
+    }
+
+    static inline void replayQueueSeek(ReplayTakeoverCore& core, u32 target)
+    {
+        // Coalesce rapid taps on the system pad hook, not once per simulated frame.
+        core.seekMode = kSeekQueued;
+        core.seekDelay = 13u;
+        core.pendingSeekFrame = target;
+        core.pendingSeekTimer = kReplayPendingSeekFrames;
+        core.seekOrigin = core.watchFrame;
+        core.stepOneFrame = 0u;
+    }
+
+    static inline bool replaySeekReady(ReplayTakeoverCore& core)
+    {
+        return core.seekMode == kSeekQueued && core.seekDelay && --core.seekDelay == 0u;
+    }
+
+    static inline void replayBeginSeek(ReplayTakeoverCore& core, u32 from, u32 target, ReplaySeekMode mode)
+    {
+        core.watchFrame = core.seekOrigin = from;
+        core.pendingSeekFrame = target;
+        core.pendingSeekTimer = kReplayPendingSeekFrames;
+        core.seekDelay = 0u;
+        core.seekMode = mode;
+    }
+
+    static inline bool replaySeeking(const ReplayTakeoverCore& core)
+    {
+        return core.seekMode == kSeekMarker || core.seekMode == kSeekReturn;
+    }
+
+    static inline bool replayFreezeWatch(const ReplayTakeoverCore& core)
+    {
+        return core.seekMode == kSeekQueued || (core.watchPaused && !replaySeeking(core));
+    }
+
+    static inline u32 replaySeekDistance(const ReplayTakeoverCore& core, u32 at)
+    {
+        return replaySeeking(core) && core.pendingSeekFrame > at ? core.pendingSeekFrame - at : 0u;
+    }
+
     static inline void replayTickVisualTimers(ReplayTakeoverCore& core)
     {
         if (core.switchPopTimer > 0u) core.switchPopTimer--;
@@ -369,7 +438,7 @@ namespace game {
         if (core.bodyFlashTimer > 0u) core.bodyFlashTimer--;
         if (core.youTagTimer > 0u) core.youTagTimer--;
         if (core.whisperTimer > 0u) core.whisperTimer--;
-        if (core.pendingSeekTimer > 0u) core.pendingSeekTimer--;
+        if (core.seekMode == kSeekIdle && core.pendingSeekTimer > 0u) core.pendingSeekTimer--;
     }
 
     static inline u8 replayCycleTryEnd(u8 cur, int delta)
@@ -570,6 +639,19 @@ namespace game {
     {
         core.modal.noticeKind = static_cast<u8>(kind);
         core.modal.noticeTimer = (kind != kReplayNoticeNone) ? static_cast<u8>(kReplayNoticeDuration) : 0u;
+    }
+
+    static inline bool replayFinishSeek(ReplayTakeoverCore& core, u32 at, bool playing)
+    {
+        if (!replaySeeking(core) || (playing && replaySeekDistance(core, at))) return false;
+        core.watchFrame = at;
+        const bool arrived = at == core.pendingSeekFrame;
+        const bool returning = core.seekMode == kSeekReturn;
+        core.seekMode = kSeekIdle;
+        if (!arrived || returning) replayCancelSeek(core);
+        replaySetNotice(core, !arrived ? kReplayNoticeNoKeyframe
+                             : returning ? kReplayNoticeReturned : kReplayNoticeJumped);
+        return true;
     }
 
     static inline void replayTickNotice(ReplayTakeoverCore& core)
@@ -808,6 +890,7 @@ namespace game {
             }
         }
         core.opponentMode = static_cast<u8>(oppMode);
+        replayCancelSeek(core);
         core.takeoverFrame = frame;
         core.fastForwardMult = 1u;
         core.ffHoldActive = 0u;
@@ -837,6 +920,7 @@ namespace game {
             return false;
         }
         core.phase = static_cast<u8>(kReplayWatching);
+        replayCancelSeek(core);
         core.watchFrame = restoredWatchFrame;
         core.pendingSave = 0u;
         core.fastForwardMult = 1u;

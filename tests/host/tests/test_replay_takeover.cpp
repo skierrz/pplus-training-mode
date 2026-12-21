@@ -1011,3 +1011,117 @@ TEST(replay_takeover, heavy_hits_never_evict_stocks_or_bookmarks_and_bookmark_co
     CHECK(game::replayRecordMarker(ring, 6000u, game::kReplayMarkStock, 1u));
     CHECK_EQ(static_cast<u8>(game::kReplayMaxMarkers - 1u), ring.bookmarkCount);
 }
+
+TEST(replay_takeover, seek_advances_from_restored_cursor_and_preserves_pause)
+{
+    game::ReplayTakeoverCore c;
+    game::replayCoreReset(c, true, game::kReplaySrcSdBrep);
+    c.watchPaused = 1u;
+    game::replayBeginSeek(c, 997u, 1133u, game::kSeekMarker);
+    CHECK(!game::replayFreezeWatch(c));
+    CHECK_EQ(136u, game::replaySeekDistance(c, 997u));
+    CHECK(!game::replayFinishSeek(c, 1128u, true));
+    CHECK_EQ(5u, game::replaySeekDistance(c, 1128u));
+    CHECK(game::replayFinishSeek(c, 1133u, true));
+    CHECK_EQ(1133u, c.watchFrame);
+    CHECK_EQ(game::kReplayNoticeJumped, c.modal.noticeKind);
+    CHECK(game::replayFreezeWatch(c));
+
+    // A long jump must not truncate to 1200 steps or even to a 16-bit counter.
+    c.watchPaused = 0u;
+    game::replayBeginSeek(c, 95u, 75000u, game::kSeekMarker);
+    CHECK_EQ(74905u, game::replaySeekDistance(c, 95u));
+    CHECK(!game::replayFinishSeek(c, 1295u, true));
+    CHECK(!game::replayFinishSeek(c, 74999u, true));
+    CHECK(game::replayFinishSeek(c, 75000u, true));
+    CHECK(!game::replayFreezeWatch(c));
+}
+
+TEST(replay_takeover, rapid_direction_changes_use_requested_marker_and_commit_once)
+{
+    game::ReplayTakeoverCore c;
+    game::replayCoreReset(c, true, game::kReplaySrcSdBrep);
+    game::replayRecordMarker(c.markers, 600u, game::kReplayMarkStock, 0u);
+    game::replayRecordMarker(c.markers, 1600u, game::kReplayMarkBookmark, 0u);
+    game::replayRecordMarker(c.markers, 3300u, game::kReplayMarkStock, 1u);
+    game::replayBeginSeek(c, 95u, 3240u, game::kSeekMarker);
+    for (int i = 0; i < 100; ++i)
+    {
+        game::replayTickVisualTimers(c);
+    }
+    CHECK(c.pendingSeekTimer > 0u);
+    const int directions[] = {-1, -1, 1, -1, 1};
+    const u32 targets[] = {1540u, 540u, 1540u, 540u, 1540u};
+    for (int i = 0; i < 5; ++i)
+    {
+        u32 target = 0u;
+        CHECK(game::replayPlanMarkerJump(c.markers, c.pendingSeekFrame, directions[i], target));
+        CHECK_EQ(targets[i], target);
+        game::replayQueueSeek(c, target);
+        CHECK(game::replayFreezeWatch(c));
+        CHECK(!game::replaySeekReady(c));
+        CHECK_EQ(0u, game::replaySeekDistance(c, c.watchFrame));
+    }
+    int requests = 0;
+    for (int t = 0; t < 30; ++t)
+    {
+        if (game::replaySeekReady(c)) ++requests;
+    }
+    CHECK_EQ(1, requests);
+    CHECK_EQ(1540u, c.pendingSeekFrame);
+}
+
+TEST(replay_takeover, disable_clears_queued_and_active_jump_but_finishes_return)
+{
+    game::ReplayTakeoverCore c;
+    game::replayCoreReset(c, true, game::kReplaySrcSdBrep);
+    for (int running = 0; running < 2; ++running)
+    {
+        game::replayQueueSeek(c, 8300u);
+        if (running) game::replayBeginSeek(c, 95u, 8300u, game::kSeekMarker);
+        c.watchPaused = c.stepOneFrame = c.ffHoldActive = 1u;
+        game::replayDisableWatchControls(c);
+        CHECK_EQ(game::kSeekIdle, c.seekMode);
+        CHECK_EQ(0u, c.pendingSeekTimer);
+        CHECK_EQ(0u, c.pendingSeekFrame);
+        CHECK_EQ(0u, c.seekDelay);
+        CHECK_EQ(0u, c.stepOneFrame);
+        CHECK_EQ(0u, c.ffHoldActive);
+        CHECK(!game::replayFreezeWatch(c));
+        CHECK(!game::replayFinishSeek(c, 8300u, true));
+    }
+    game::replayBeginSeek(c, 95u, 8300u, game::kSeekReturn);
+    game::replayDisableWatchControls(c);
+    CHECK_EQ(8205u, game::replaySeekDistance(c, 95u));
+    CHECK(game::replayFinishSeek(c, 8300u, true));
+    CHECK_EQ(game::kReplayNoticeReturned, c.modal.noticeKind);
+    CHECK_EQ(0u, c.pendingSeekTimer);
+    CHECK_EQ(game::kSeekIdle, c.seekMode);
+}
+
+TEST(replay_takeover, sd_marker_seek_only_uses_the_pinned_anchor)
+{
+    game::ReplayTakeoverCore c;
+    game::replayCoreReset(c, true, game::kReplaySrcSdBrep);
+    CHECK(game::replayMarkerAnchorAllowed(c, 0));
+    CHECK(!game::replayMarkerAnchorAllowed(c, 1));
+    game::replayBeginSeek(c, 2941u, 2941u, game::kSeekMarker);
+    CHECK(game::replayFinishSeek(c, 2941u, true));
+    CHECK_EQ(game::kSeekIdle, c.seekMode);
+    CHECK_EQ(game::kReplayNoticeJumped, c.modal.noticeKind);
+    game::replayCoreReset(c, true, game::kReplaySrcSqReplay);
+    CHECK(game::replayMarkerAnchorAllowed(c, 0));
+    CHECK(game::replayMarkerAnchorAllowed(c, 1));
+}
+
+TEST(replay_takeover, seek_reports_unreachable_target_without_stale_cursor)
+{
+    game::ReplayTakeoverCore c;
+    game::replayCoreReset(c, true, game::kReplaySrcSdBrep);
+    game::replayBeginSeek(c, 98u, 4400u, game::kSeekMarker);
+    CHECK(game::replayFinishSeek(c, 4010u, false));
+    CHECK_EQ(game::kReplayNoticeNoKeyframe, c.modal.noticeKind);
+    CHECK_EQ(0u, c.pendingSeekFrame);
+    CHECK_EQ(4010u, c.watchFrame);
+    CHECK(!game::replaySeeking(c));
+}
