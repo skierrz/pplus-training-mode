@@ -955,7 +955,6 @@ namespace extra {
             {
                 pplusRecoveryReset(-1);
             }
-            record::liteStartState().clear();
             storage::recordingAttach(main::services().settings());
             fillReplayPromotedHooks(s_trainHooks);
             if (main::setExtraHooks(&s_trainHooks))

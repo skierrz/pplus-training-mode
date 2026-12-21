@@ -145,6 +145,7 @@ namespace game {
         u16 multiCursor;
         u8 connectedPortsMask;
         bool brepMultiValid;
+        bool suppressReapplyOnLoad;
 #endif
     };
 
@@ -1429,8 +1430,15 @@ namespace game {
                 return false;
             }
             const ReplayKeyframeEntry& kf = core.keyframes.entries[s_net->lastWatchCursorIdx];
-            if (kf.valid == 0u || s_net->brepKfFileOff[s_net->lastWatchCursorIdx] == 0u
-                || !savestate::restoreDirect(kf.savestateSlot)
+            if (kf.valid == 0u || s_net->brepKfFileOff[s_net->lastWatchCursorIdx] == 0u)
+            {
+                replaySetNotice(core, kReplayNoticeNoKeyframe);
+                return false;
+            }
+            s_net->suppressReapplyOnLoad = true;
+            bool restored = savestate::restoreDirect(kf.savestateSlot);
+            s_net->suppressReapplyOnLoad = false;
+            if (!restored
                 || !extra::brepPlayerRestoreCursor(s_net->brepKfFileOff[s_net->lastWatchCursorIdx],
                                                    s_net->brepKfReplayIdx[s_net->lastWatchCursorIdx]))
             {
@@ -1461,7 +1469,10 @@ namespace game {
             replaySetNotice(core, kReplayNoticeNoKeyframe);
             return false;
         }
-        if (!savestate::restoreDirect(kf.savestateSlot))
+        s_net->suppressReapplyOnLoad = true;
+        bool restored = savestate::restoreDirect(kf.savestateSlot);
+        s_net->suppressReapplyOnLoad = false;
+        if (!restored)
         {
             return false;
         }
@@ -1589,6 +1600,7 @@ namespace game {
         // In 4P local replays (no full-RAM savestate headroom), capture an instant
         // 4-fighter Lite Position Reset snapshot (< 0.1 ms, 0 SD writes).
         core.liteResetReady = 0u;
+        record::liteStartState().clear();
         if (core.sourceKind != kReplaySrcExternalBridge && !replaySavestateAllowed(core, fighterCount)
             && fighterCount >= 2 && opponentPlayer >= 0)
         {
@@ -3263,7 +3275,7 @@ namespace game {
     void replayApplyTakeoverControlsLive()
     {
 #ifdef __MWERKS__
-        if (s_net == NULL || s_net->core.phase != kReplayActive)
+        if (s_net == NULL || s_net->core.phase != kReplayActive || s_net->suppressReapplyOnLoad)
         {
             return;
         }
