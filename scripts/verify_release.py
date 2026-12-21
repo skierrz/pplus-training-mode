@@ -235,9 +235,19 @@ def check_builds(make_cmd, env, args, expected_mark):
             if budget and used > budget:
                 errors.append(f"{mod} over budget by {used - budget} B")
         if "extra" in sizes and "extra_replay" in sizes:
+            # Primary replay placement separates extra (Fighter4Resource2 / PokemonResource /
+            # AssistFigureResource) from extra_replay (ItemExtraResource, 204.8 KiB). Even on
+            # the worst-case fallback where ItemExtraResource is occupied and both co-locate in
+            # AssistFigureResource (419,424 B usable), keep the pair <= 418,816 B (409 KiB).
+            if sizes["extra"][0] > 409600:
+                errors.append(f"extra {sizes['extra'][0]} B > 409600 B AssistFigureResource ceiling")
+            if sizes["extra_replay"][0] > 204800:
+                errors.append(f"extra_replay {sizes['extra_replay'][0]} B > 204800 B ItemExtraResource ceiling")
             replay_pair = sizes["extra"][0] + sizes["extra_replay"][0]
-            if replay_pair > 409600:
-                errors.append(f"extra + extra_replay {replay_pair} B > 409600 B AssistFigureResource ceiling")
+            if replay_pair > 418816:
+                errors.append(
+                    f"extra + extra_replay {replay_pair} B > 418816 B AssistFigureResource co-location ceiling"
+                )
         if label == "PERF=1" and "match" in sizes:
             used, budget = sizes["match"]
             headroom = budget - used
