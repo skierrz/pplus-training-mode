@@ -1232,4 +1232,21 @@ TEST(replay_takeover, coop_secondary_controller_dropin_and_multi_human_retry_cho
     btns[2] = 0x0001u;
     CHECK_EQ(static_cast<int>(game::kReplayActNone),
              static_cast<int>(game::replayPollChords(core, btns, conn, 4, target, port, NULL, 0x0Fu)));
+
+    // Verify .brep multi-slice expiration / hitstun never wakes stale core.slice.active.
+    core.slice.opponentPlayer = 2u;
+    core.slice.capturedFrames = 180u;
+    core.multiSliceMask = 0u;
+    CHECK(!game::replaySliceValidForTarget(core, 0));
+    core.opponentMode = static_cast<u8>(game::kReplayOppGameAi);
+    game::ReplayOpponentMode cyc = game::replayCoreCycleOpponentMode(core, true, 1);
+    CHECK(cyc != game::kReplayOppReplaySlice);
+    CHECK_EQ(0u, core.slice.active);
+    // When multiSliceMask IS active on .brep, cycling to ReplaySlice keeps core.slice.active == 0.
+    core.multiSliceMask = 0x0Cu;
+    CHECK(game::replaySliceValidForTarget(core, 0));
+    core.opponentMode = static_cast<u8>(game::kReplayOppGameAi);
+    cyc = game::replayCoreCycleOpponentMode(core, true, 1);
+    CHECK_EQ(static_cast<int>(game::kReplayOppReplaySlice), static_cast<int>(cyc));
+    CHECK_EQ(0u, core.slice.active);
 }

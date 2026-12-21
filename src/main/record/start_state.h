@@ -40,6 +40,10 @@ namespace record {
     };
 
     StartState& liteStartState();
+    // Optional Replay Takeover human-player bitmask override for LiteStartState::restore().
+    // When non-zero, restoreOne() treats bit p as human (skipping CPU controller resets and
+    // Lab reset guards) instead of reading Brawl's match-start ref.cpu flag.
+    void liteSetHumanMaskOverride(u8 humanMask);
 
     // Pure decision helper for LiteStartState::place(): resolves target status,
     // ground-correct mode (soGroundShapeImpl::Correct_Ground_Cliff_Stop = 2,

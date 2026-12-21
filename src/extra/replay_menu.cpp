@@ -266,6 +266,7 @@ namespace extra {
                 if (port == ownerP) continue;
                 bool isAssigned = (core.coopPartnerPort == static_cast<u8>(port));
                 if ((conn & (1u << port)) == 0u && !isAssigned) continue;
+                if (game::replayPortHasHuman(core, port) && !isAssigned) continue;
                 snprintf(s_rm->mateBuf[dynIdx], sizeof(s_rm->mateBuf[dynIdx]),
                          port < 4 ? "Co-Op Port %d" : "Co-Op Wii %d", port < 4 ? (port + 1) : (port - 3));
                 s_rm->mateLabels[count] = s_rm->mateBuf[dynIdx++];
@@ -731,8 +732,8 @@ namespace extra {
                 game::replayMenuSetArmedPlayer(core.targetPlayer);
             }
         }
-        syncScratchFromCore();
         s_rm->ownerPort = static_cast<u8>(ownerPort >= 0 && ownerPort < iface::kPadCount ? ownerPort : 0);
+        syncScratchFromCore();
         s_rm->open = true;
         s_rm->closePending = false;
         s_rm->nextCatHold = 0u;

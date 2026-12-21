@@ -428,7 +428,8 @@ namespace loader {
         game::HeapUsage before;
         bool onlyIfEmpty = place.onlyIfEmpty;
         bool heapOk = heapFits(heap, onlyIfEmpty, bytes, before);
-        if (!heapOk && place.hasFallback && place.fallbackHeap != heap
+        if (!heapOk && place.hasFallback
+            && (place.fallbackHeap != heap || (onlyIfEmpty && !place.fallbackOnlyIfEmpty))
             && heapFits(place.fallbackHeap, place.fallbackOnlyIfEmpty, bytes, before))
         {
             heap = place.fallbackHeap;

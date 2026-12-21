@@ -529,11 +529,9 @@ namespace extra {
                 for (int p = 0; p < game::kReplayMaxPlayers; p++)
                 {
                     if ((core.targetMask & (1u << p)) == 0u) continue;
-                    int portNum = (core.humanPort[p] < 4u) ? (static_cast<int>(core.humanPort[p]) + 1)
-                                                           : (static_cast<int>(core.humanPort[p]) - 3);
                     char pTag[4];
                     pTag[0] = 'P';
-                    pTag[1] = static_cast<char>('0' + (portNum > 0 ? portNum : (p + 1)));
+                    pTag[1] = static_cast<char>('1' + p);
                     pTag[2] = '\0';
                     drawOverheadPointer(core, p, refs, fighterCount, pTag);
                 }

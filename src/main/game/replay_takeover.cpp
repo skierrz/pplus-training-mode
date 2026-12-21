@@ -144,6 +144,7 @@ namespace game {
         u32 brepMultiStartIdx;
         u16 multiCursor;
         u8 connectedPortsMask;
+        bool brepMultiValid;
 #endif
     };
 
@@ -167,6 +168,9 @@ namespace game {
     {
         if (s_net != NULL)
         {
+#ifdef __MWERKS__
+            s_net->brepMultiValid = false;
+#endif
             replayCoreReset(s_net->core, inSession, src);
         }
     }
@@ -178,6 +182,7 @@ namespace game {
 #ifdef __MWERKS__
             s_net->seekBurstRemaining = 0u;
             s_net->seekBurstSync = false;
+            s_net->brepMultiValid = false;
 #endif
             replayCoreReturnToWatch(s_net->core, frame);
         }
@@ -604,6 +609,10 @@ namespace game {
             memcpy(s_net->savedLayouts, padCfg, kPadCfgLayoutsBytes);
             s_net->layoutsSaved = true;
         }
+        else
+        {
+            memcpy(padCfg, s_net->savedLayouts, kPadCfgLayoutsBytes);
+        }
         u8 pv[brep::kPortValuesBytes];
         memset(pv, 0, sizeof(pv));
         pv[0] = 1u;
@@ -680,7 +689,7 @@ namespace game {
 
     static void restartBrepMultiSlice(ReplayTakeoverCore& core, u8 occ)
     {
-        if (s_net == NULL || core.sourceKind != kReplaySrcSdBrep)
+        if (s_net == NULL || core.sourceKind != kReplaySrcSdBrep || !s_net->brepMultiValid)
         {
             return;
         }
@@ -1057,6 +1066,7 @@ namespace game {
                 if (!extra::brepPlayerStepMultiSlice(s_net->multiCursor))
                 {
                     core.multiSliceMask = 0u;
+                    core.slice.active = 0u;
                     syncAiFlagsForMode(core);
                 }
                 else if (s_net->multiCursor < 0xFFFFu)
@@ -1487,6 +1497,7 @@ namespace game {
             // Switching target mid-takeover invalidates any pre-takeover opponent slice.
             clearSliceState(core);
             core.multiSliceMask = 0u;
+            s_net->brepMultiValid = false;
             extra::brepPlayerStopMultiSlice();
         }
         refreshTeamMetadata(core);
@@ -1506,6 +1517,7 @@ namespace game {
                 {
                     s_net->brepMultiStartIdx = startIdx;
                     s_net->multiCursor = 1u;
+                    s_net->brepMultiValid = true;
                     nextMultiMask = static_cast<u8>(occupiedMask & ~static_cast<u8>(1u << targetPlayer));
                 }
                 // Also fill primary opponent slice in runLog(1) so Export Moment works cleanly.
@@ -1562,8 +1574,11 @@ namespace game {
             return false;
         }
         // Apply pre-armed 2v2 Co-Op partner immediately on Frame 1 when selected in Watch/Menu.
-        if (core.isTeams != 0u && core.coopPartnerPort < kReplayMaxPorts
-            && static_cast<int>(core.coopPartnerPort) != livePort)
+        if (core.coopPartnerPort == static_cast<u8>(livePort))
+        {
+            core.coopPartnerPort = 0xFFu;
+        }
+        else if (core.isTeams != 0u && core.coopPartnerPort < kReplayMaxPorts)
         {
             int mateP = replayFindTeammate(core, targetPlayer, occupiedMask);
             if (mateP >= 0 && replayCoopJoin(core, mateP, static_cast<int>(core.coopPartnerPort)))
@@ -1595,7 +1610,8 @@ namespace game {
         // so Takeover's initial Retry checkpoint (slot 0) always fits inside the 12.5 MB bank.
         dropOlderWatchKeyframes(core);
         latchTakeoverActionButtons(livePort);
-        if (oppMode == kReplayOppReplaySlice && replaySliceValidForTarget(core, targetPlayer))
+        if (core.sourceKind != kReplaySrcSdBrep && oppMode == kReplayOppReplaySlice
+            && replaySliceValidForTarget(core, targetPlayer))
         {
             replaySliceStartPlayback(core);
         }
@@ -1635,13 +1651,6 @@ namespace game {
                 return;
             }
         }
-        if (core.tryCount < 999u) core.tryCount++;
-        core.tryElapsedFrames = 0u;
-        core.tryWasInCombo = 0u;
-        core.divergenceFrames = 0u;
-        core.lockRingTimer = static_cast<u8>(kReplayLockRingFrames);
-        core.bodyFlashTimer = static_cast<u8>(kReplayBodyFlashFrames);
-        core.youTagTimer = static_cast<u8>(kReplayYouRetryFrames);
         ReplayNoticeKind notice = kReplayNoticeRetry;
         if (core.sourceKind == kReplaySrcExternalBridge)
         {
@@ -1660,7 +1669,10 @@ namespace game {
         {
             static const int kZeroExtra[2] = {0, 0};
             const char* why = NULL;
-            if (!record::liteStartState().restore(false, kZeroExtra, why))
+            record::liteSetHumanMaskOverride(core.targetMask);
+            bool ok = record::liteStartState().restore(false, kZeroExtra, why);
+            record::liteSetHumanMaskOverride(0u);
+            if (!ok)
             {
                 playMenuSound(kSoundError);
                 return;
@@ -1677,14 +1689,30 @@ namespace game {
             FighterRef refs[kMaxFighters];
             int n = listFighters(refs, kMaxFighters);
             restartBrepMultiSlice(core, collectOccupiedMask(refs, n));
-            if (core.opponentMode == kReplayOppReplaySlice && core.slice.capturedFrames > 0u)
+            if (core.sourceKind != kReplaySrcSdBrep && core.opponentMode == kReplayOppReplaySlice
+                && core.slice.capturedFrames > 0u)
             {
                 replaySliceStartPlayback(core);
             }
         }
+        for (int p = 0; p < kReplayMaxPlayers; p++)
+        {
+            if ((core.targetMask & (1u << p)) != 0u && core.humanPort[p] < kReplayMaxPorts)
+            {
+                latchTakeoverActionButtons(static_cast<int>(core.humanPort[p]));
+            }
+        }
+        if (core.tryCount < 999u) core.tryCount++;
+        core.tryElapsedFrames = 0u;
+        core.tryWasInCombo = 0u;
+        core.divergenceFrames = 0u;
+        core.lockRingTimer = static_cast<u8>(kReplayLockRingFrames);
+        core.bodyFlashTimer = static_cast<u8>(kReplayBodyFlashFrames);
+        core.youTagTimer = static_cast<u8>(kReplayYouRetryFrames);
         replaySetNotice(core, notice);
         playMenuSound(kSoundConfirm);
-        TM_LOG("replay: retry (Try %u, lite=%u)\n", static_cast<unsigned>(core.tryCount), useLiteReset ? 1u : 0u);
+        TM_LOG("replay: instant retry (Try %u, lite=%u)\n", static_cast<unsigned>(core.tryCount),
+               useLiteReset ? 1u : 0u);
     }
 #endif
 
@@ -1990,6 +2018,10 @@ namespace game {
                 if (oppHit)
                 {
                     core.multiSliceMask &= static_cast<u8>(~(1u << who.playerNo));
+                    if (who.playerNo == static_cast<int>(core.slice.opponentPlayer))
+                    {
+                        core.slice.active = 0u;
+                    }
                     syncAiFlagsForMode(core);
                     return;
                 }
@@ -3235,19 +3267,7 @@ namespace game {
         {
             return;
         }
-        const ReplayTakeoverCore& core = s_net->core;
-        int targetPlayer = static_cast<int>(core.targetPlayer);
-        int livePort = static_cast<int>(core.livePort);
-        if (targetPlayer < 0 || targetPlayer >= kReplayMaxPlayers || livePort < 0 || livePort >= kReplayMaxPorts)
-        {
-            return;
-        }
-        u8 p2port[kReplayMaxPlayers];
-        s32 port2p[kReplayMaxPorts];
-        replayComputePadMapMulti(core.targetMask, core.humanPort, p2port, port2p);
-        u8* padCfg = *reinterpret_cast<u8* const*>(addrs::dol::kIpPadConfigPtr);
-        applyTakeoverControls(padCfg, targetPlayer, livePort, p2port, port2p);
-        applyTakeoverRumble(core);
+        applyWiiTakeoverMulti(s_net->core, false);
 #endif
     }
 
@@ -3311,8 +3331,10 @@ namespace game {
         if (oppMode < kReplayOppModeCount && oppMode != core.opponentMode)
         {
             core.opponentMode = oppMode;
-            core.slice.active =
-                (oppMode == kReplayOppReplaySlice && replaySliceValidForTarget(core, core.targetPlayer)) ? 1u : 0u;
+            core.slice.active = (core.sourceKind != kReplaySrcSdBrep && oppMode == kReplayOppReplaySlice
+                                 && replaySliceValidForTarget(core, core.targetPlayer))
+                                    ? 1u
+                                    : 0u;
             if (core.slice.active != 0u)
             {
                 core.slice.playCursor = 0u;
@@ -3429,6 +3451,10 @@ namespace game {
                     if (replayCoopJoin(core, mateP, static_cast<int>(core.coopPartnerPort)))
                     {
                         latchTakeoverActionButtons(static_cast<int>(core.coopPartnerPort));
+                    }
+                    else
+                    {
+                        core.coopPartnerPort = 0xFFu;
                     }
                 }
                 applyWiiTakeoverMulti(core, false);

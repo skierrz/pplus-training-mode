@@ -1066,10 +1066,9 @@ namespace game {
 
     static inline bool replaySliceValidForTarget(const ReplayTakeoverCore& core, int targetPlayer)
     {
-        u8 nonHumanMulti = static_cast<u8>(core.multiSliceMask & ~static_cast<u8>(1u << targetPlayer));
-        if (nonHumanMulti != 0u)
+        if (core.sourceKind == kReplaySrcSdBrep)
         {
-            return true;
+            return (core.multiSliceMask & static_cast<u8>(~(1u << targetPlayer))) != 0u;
         }
         return core.slice.capturedFrames > 0u && core.slice.opponentPlayer < kReplayMaxPlayers
                && static_cast<int>(core.slice.opponentPlayer) != targetPlayer;
@@ -1093,7 +1092,10 @@ namespace game {
             break;
         }
         core.opponentMode = static_cast<u8>(cur);
-        core.slice.active = (cur == static_cast<int>(kReplayOppReplaySlice) && sliceUsable) ? 1u : 0u;
+        core.slice.active = (core.sourceKind != kReplaySrcSdBrep
+                             && cur == static_cast<int>(kReplayOppReplaySlice) && sliceUsable)
+                                ? 1u
+                                : 0u;
         if (core.slice.active != 0u)
         {
             core.slice.playCursor = 0u;
