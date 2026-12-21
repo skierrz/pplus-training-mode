@@ -327,8 +327,10 @@ namespace policy {
     // extra_replay lives in empty ItemExtraResource (204.8 KiB) - leaving both
     // item heaps (PokemonResource, AssistFigureResource) and both savestate
     // heaps (Fighter3Resource, Fighter4Resource) 100% untouched. In 4P with 4
-    // distinct sets or Special VS (All-Star swaps), extra falls back to
-    // AssistFigureResource when Assist Trophies are off, else PokemonResource.
+    // distinct sets or Special VS (All-Star swaps), extra targets empty
+    // PokemonResource (1,024 KiB) when Poke Balls are off, else
+    // AssistFigureResource (409.6 KiB) when Assist Trophies are off, else
+    // PokemonResource.
     static inline MatchPlan decideReplayPlacement(const ReplayGateInput& in, ExtraHeapChoice& outExtraHeap)
     {
         outExtraHeap = kExtraHeapNone;
@@ -344,6 +346,11 @@ namespace policy {
         if (in.gameMode == kMeleeGameMode && in.distinctSets >= 1u && in.distinctSets <= 3u)
         {
             outExtraHeap = kExtraHeapFighter4Res2;
+            return kPlanMatchExtraAndReplay;
+        }
+        if (!in.pokeBallsEnabled)
+        {
+            outExtraHeap = kExtraHeapPokemon;
             return kPlanMatchExtraAndReplay;
         }
         outExtraHeap = !in.assistTrophiesEnabled ? kExtraHeapAssist : kExtraHeapPokemon;

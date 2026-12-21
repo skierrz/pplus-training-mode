@@ -82,5 +82,7 @@ namespace game {
     void replayMenuActionExport();
     void replayMenuActionVanillaPause();
     bool replayMenuSyncSettings(u8 oppMode, u8 prerollFrames, u8 tryEndMode, u8 ffMult, bool takeoverOn);
+    void replayMenuSyncTeammate(u8 mateMode, u8 coopPort);
+    u8 replayConnectedPortsMask();
 }
 }

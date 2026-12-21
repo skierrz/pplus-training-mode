@@ -48,10 +48,11 @@ namespace extra {
 #ifndef TM_MODULE_EXTRA
         // Packed NUL-separated string table scraped by scripts/gen_menu_descriptions.py.
         static const char kReplayHudStr[] =
-            // 0..9: transient notices (ReplayNoticeKind 1..10)
+            // 0..11: transient notices (ReplayNoticeKind 1..12)
             "Bookmarked\0Moment saved\0Export failed\0Returned to Watch\0Takeover Active\0"
             "No watch keyframe yet\0Retry\0Jumped -1s\0Paused\0Playing\0"
-            // 10..11: hidden HUD whisper (standard / Sideways Wiimote)
+            "Positions reset\0Co-op joined\0"
+            // 12..13: hidden HUD whisper (standard / Sideways Wiimote)
             "Replay HUD hidden - press B to show\0"
             "Replay HUD hidden - press 1 to show";
 #endif
@@ -87,7 +88,7 @@ namespace extra {
 
         const char* noticeLabel(u8 kind)
         {
-            if (kind >= 1u && kind <= 10u)
+            if (kind >= 1u && kind <= 12u)
             {
                 return rhStr(static_cast<u8>(kind - 1u));
             }
@@ -177,8 +178,9 @@ namespace extra {
 #endif
         }
 
-        // Brawl-official slanted metallic-gold YOU emblem plate + obsidian border + specular top rim + chevron.
-        void drawBrawlYouEmblem(float cxPos, float bottomY, float alpha, float scale, float xs)
+        // Brawl-official slanted metallic-gold emblem plate ("YOU" for 1P, "P1".."P4" for Co-Op).
+        void drawBrawlYouEmblem(float cxPos, float bottomY, float alpha, float scale, float xs,
+                                const char* label = "YOU")
         {
             if (alpha <= 0.02f)
             {
@@ -228,16 +230,17 @@ namespace extra {
 
             float cap = 10.2f * scale;
             float dScale = displayScaleForCap(cap);
-            float tw = gfx::displayTextWidth("YOU", dScale);
+            const char* txt = (label != NULL && label[0] != '\0') ? label : "YOU";
+            float tw = gfx::displayTextWidth(txt, dScale);
             float tx = cxPos - tw * 0.5f;
             float ty = displayYForCap(top + (bh - cap) * 0.5f, dScale);
-            gfx::displayText(tx, ty, "YOU", inkCol, inkCol, dScale, dScale, 0.0f, 0u);
+            gfx::displayText(tx, ty, txt, inkCol, inkCol, dScale, dScale, 0.0f, 0u);
         }
 
-        // Projects the armed/active fighter and draws the 18f contracting locator ring + Brawl-official YOU emblem
+        // Projects an armed/active fighter and draws the 18f contracting locator ring + Brawl-official emblem
         // cleanly ABOVE Brawl's native P1-P4 / nametag marker (never overwriting native Brawl tags!).
         void drawOverheadPointer(const game::ReplayTakeoverCore& core, int activePlayer,
-                                 const game::FighterRef* refs, int fighterCount)
+                                 const game::FighterRef* refs, int fighterCount, const char* label = "YOU")
         {
 #ifdef __MWERKS__
             gfCameraManager* camMgr = gfCameraManager::getManager();
@@ -323,12 +326,12 @@ namespace extra {
                     int cyc = static_cast<int>(core.watchTicks % 60u);
                     float bob = (cyc < 30 ? (static_cast<float>(cyc) / 15.0f - 1.0f)
                                           : (1.0f - static_cast<float>(cyc - 30) / 15.0f)) * 1.6f;
-                    drawBrawlYouEmblem(anchorX, anchorY + bob, 0.96f, 0.96f, xs);
+                    drawBrawlYouEmblem(anchorX, anchorY + bob, 0.96f, 0.96f, xs, label);
                 }
                 else if (core.phase == game::kReplayActive && core.youTagTimer > 0u)
                 {
                     float a = core.youTagTimer >= 22u ? 1.0f : (static_cast<float>(core.youTagTimer) / 22.0f);
-                    drawBrawlYouEmblem(anchorX, anchorY, a, 1.05f, xs);
+                    drawBrawlYouEmblem(anchorX, anchorY, a, 1.05f, xs, label);
                 }
             }
 #else
@@ -336,6 +339,7 @@ namespace extra {
             (void)activePlayer;
             (void)refs;
             (void)fighterCount;
+            (void)label;
 #endif
         }
 
@@ -482,7 +486,7 @@ namespace extra {
                     drawFeatheredWash(140.0f, 434.0f, 360.0f, 22.0f, scaleAlpha(kColWashWhisper, a));
                     float sc = scaleForCap(kTypeMicro);
                     bool isWii = (game::replayViewerControllerType() == game::kPadTypeWiimote);
-                    const char* msg = rhStr(isWii ? 11u : 10u);
+                    const char* msg = rhStr(isWii ? 13u : 12u);
                     float tw = gfx::textWidth(msg, sc);
                     float ty = textYForCap(441.0f, sc);
                     gfx::text(320.0f - tw * 0.5f + xs, ty + 1.0f, msg, scaleAlpha(kColShadow, a), sc);
@@ -517,9 +521,27 @@ namespace extra {
             }
 
             const char* fighterName = fighterNameForPlayer(activePlayer);
+            const int humanCnt = isLive ? game::replayHumanCount(core) : 1;
 
-            // 1. Peripheral-first overhead locator ring + Brawl-official YOU emblem.
-            drawOverheadPointer(core, activePlayer, refs, fighterCount);
+            // 1. Peripheral-first overhead locator ring + Brawl-official YOU / P1..P4 emblem(s).
+            if (isLive && humanCnt >= 2)
+            {
+                for (int p = 0; p < game::kReplayMaxPlayers; p++)
+                {
+                    if ((core.targetMask & (1u << p)) == 0u) continue;
+                    int portNum = (core.humanPort[p] < 4u) ? (static_cast<int>(core.humanPort[p]) + 1)
+                                                           : (static_cast<int>(core.humanPort[p]) - 3);
+                    char pTag[4];
+                    pTag[0] = 'P';
+                    pTag[1] = static_cast<char>('0' + (portNum > 0 ? portNum : (p + 1)));
+                    pTag[2] = '\0';
+                    drawOverheadPointer(core, p, refs, fighterCount, pTag);
+                }
+            }
+            else
+            {
+                drawOverheadPointer(core, activePlayer, refs, fighterCount, "YOU");
+            }
 
             // 2. TOP-LEFT: 100% frameless outlined status (zero scrim wash).
             const float tlX = ui::layout::kSafeMarginX;
@@ -527,13 +549,28 @@ namespace extra {
             const float scLead = scaleForCap(kTypeMeta);
             const float scName = scaleForCap(kTypeBody);
             char portBuf[32];
-            snprintf(portBuf, sizeof(portBuf), "P%d %s", activePlayer + 1, fighterName);
+            if (isLive && humanCnt >= 2)
+            {
+                u32 pos = 0u;
+                for (int p = 0; p < game::kReplayMaxPlayers; p++)
+                {
+                    if ((core.targetMask & (1u << p)) == 0u) continue;
+                    if (pos > 0u) portBuf[pos++] = '+';
+                    portBuf[pos++] = 'P';
+                    portBuf[pos++] = static_cast<char>('1' + p);
+                }
+                portBuf[pos] = '\0';
+            }
+            else
+            {
+                snprintf(portBuf, sizeof(portBuf), "P%d %s", activePlayer + 1, fighterName);
+            }
 
             float curX = tlX;
             if (isLive)
             {
-                curX = outlinedText(curX, textYForCap(tlCapY + 1.0f, scLead), "LIVE", kColLiveRed, kColOutline, scLead,
-                                    xs);
+                curX = outlinedText(curX, textYForCap(tlCapY + 1.0f, scLead), humanCnt >= 2 ? "CO-OP" : "LIVE",
+                                    kColLiveRed, kColOutline, scLead, xs);
                 curX += 6.0f * xs;
                 curX = outlinedText(curX, textYForCap(tlCapY, scName), portBuf, kColTextBright, kColOutline, scName, xs);
                 char tryBuf[16];
@@ -661,9 +698,11 @@ namespace extra {
             }
             else
             {
-                bool canRetry = (core.sourceKind == game::kReplaySrcExternalBridge)
-                                || game::replaySavestateAllowed(core, fighterCount);
-                drawLiveTopRightCue(tlCapY, scLead, xs, canRetry ? "Retry" : NULL, ct);
+                bool canSavestateRetry = (core.sourceKind == game::kReplaySrcExternalBridge)
+                                         || game::replaySavestateAllowed(core, fighterCount);
+                const char* retryLbl = canSavestateRetry ? "Retry"
+                                                         : (core.liteResetReady != 0u ? "Reset Pos" : NULL);
+                drawLiveTopRightCue(tlCapY, scLead, xs, retryLbl, ct);
             }
         }
 

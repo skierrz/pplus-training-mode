@@ -124,11 +124,21 @@ namespace policy {
                 if (gm == kMeleeGameMode && distinct >= 1u && distinct <= 3u)
                 {
                     out[1].heap = Heaps::Fighter4Resource2;
+                    setFallback(out[1],
+                                !pokeOn ? Heaps::PokemonResource
+                                        : (!assistOn ? Heaps::AssistFigureResource : Heaps::PokemonResource),
+                                !pokeOn || !assistOn);
+                }
+                else if (!pokeOn)
+                {
+                    out[1].heap = Heaps::PokemonResource;
+                    out[1].onlyIfEmpty = true;
                     setFallback(out[1], !assistOn ? Heaps::AssistFigureResource : Heaps::PokemonResource, !assistOn);
                 }
                 else if (!assistOn)
                 {
                     out[1].heap = Heaps::AssistFigureResource;
+                    out[1].onlyIfEmpty = true;
                     setFallback(out[1], Heaps::PokemonResource, false);
                 }
                 else

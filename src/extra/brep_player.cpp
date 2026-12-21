@@ -82,6 +82,17 @@ namespace extra {
             u8 dmaAlignPad[30];
             u8 compBuf[kCompBufBytes];
             u8 rawBuf[kRawBufBytes];
+            // Multi-port .brep Original Inputs stream state during active Takeover
+            // (placed after rawBuf to keep 32B DMA alignment untouched).
+            bool multiActive;
+            u32 multiStartIdx;
+            u16 multiMaxFrames;
+            u16 multiLastOff;
+            u8 multiValidMask;
+            bool multiPrevC[4];
+            float multiPrevL[4];
+            float multiPrevR[4];
+            record::Input multiInputs[4];
         };
         TM_STATIC_ASSERT((offsetof(BrepRuntime, compBuf) & 31u) == 0u, brep_compbuf_aligned32);
         TM_STATIC_ASSERT((offsetof(BrepRuntime, rawBuf) & 31u) == 0u, brep_rawbuf_aligned32);
@@ -1213,6 +1224,30 @@ namespace extra {
 #endif
     }
 
+    static bool decodeBrepPortInput(BrepRuntime* bp, int p, u32 local, bool& prevC, float& prevL, float& prevR,
+                                    record::Input& out)
+    {
+        if (bp == NULL || p < 0 || p >= 4 || bp->chunkPortBase[p] == 0u)
+        {
+            return false;
+        }
+        u8 rec[brep::kPadBytes];
+        memcpy(rec, bp->rawBuf + bp->chunkPortBase[p] + local * brep::kPadBytes, brep::kPadBytes);
+        brep::sanitizeBrepPad(rec, true);
+        const u8* gcLayout = (bp->handoff != NULL && bp->handoff->portPad[p] < 4u) ? bp->handoff->padLayouts[p] : NULL;
+        brep::BrepRecordInput bi;
+        brep::brepPadToRecordInput(rec, prevC, prevL, prevR, bi, gcLayout);
+        out.x = bi.x;
+        out.y = bi.y;
+        out.cx = bi.cx;
+        out.cy = bi.cy;
+        out.l = bi.l;
+        out.r = bi.r;
+        out.buttons = bi.buttons;
+        out.press = bi.press;
+        return true;
+    }
+
     u16 brepPlayerFillOpponentSlice(int oppPlayer, u32 fromReplayIdx, u16 maxFrames)
     {
 #ifdef __MWERKS__
@@ -1230,28 +1265,12 @@ namespace extra {
         for (u16 i = 0u; i < maxFrames; i++)
         {
             u32 idx = fromReplayIdx + static_cast<u32>(i);
-            if (!ensureReplayIdxLoaded(s_bp, idx) || s_bp->chunkPortBase[oppPlayer] == 0u)
+            record::Input in;
+            if (!ensureReplayIdxLoaded(s_bp, idx)
+                || !decodeBrepPortInput(s_bp, oppPlayer, idx - s_bp->chunkHdr.firstFrame, prevC, prevL, prevR, in))
             {
                 break;
             }
-            u32 local = idx - s_bp->chunkHdr.firstFrame;
-            u8 rec[brep::kPadBytes];
-            memcpy(rec, s_bp->rawBuf + s_bp->chunkPortBase[oppPlayer] + local * brep::kPadBytes, brep::kPadBytes);
-            brep::sanitizeBrepPad(rec, true);
-            const u8* gcLayout = (s_bp->handoff != NULL && s_bp->handoff->portPad[oppPlayer] < 4u)
-                                     ? s_bp->handoff->padLayouts[oppPlayer]
-                                     : NULL;
-            brep::BrepRecordInput bi;
-            brep::brepPadToRecordInput(rec, prevC, prevL, prevR, bi, gcLayout);
-            record::Input in;
-            in.x = bi.x;
-            in.y = bi.y;
-            in.cx = bi.cx;
-            in.cy = bi.cy;
-            in.l = bi.l;
-            in.r = bi.r;
-            in.buttons = bi.buttons;
-            in.press = bi.press;
             record::runLogWrite(1, static_cast<int>(i), in);
             written++;
         }
@@ -1268,6 +1287,97 @@ namespace extra {
         (void)fromReplayIdx;
         (void)maxFrames;
         return 0u;
+#endif
+    }
+
+    bool brepPlayerStartMultiSlice(u32 startReplayIdx, u16 maxFrames)
+    {
+#ifdef __MWERKS__
+        if (s_bp == NULL || maxFrames == 0u)
+        {
+            return false;
+        }
+        s_bp->multiActive = true;
+        s_bp->multiStartIdx = startReplayIdx;
+        s_bp->multiMaxFrames = maxFrames;
+        s_bp->multiLastOff = 0xFFFFu;
+        s_bp->multiValidMask = 0u;
+        memset(s_bp->multiPrevC, 0, sizeof(s_bp->multiPrevC));
+        memset(s_bp->multiPrevL, 0, sizeof(s_bp->multiPrevL));
+        memset(s_bp->multiPrevR, 0, sizeof(s_bp->multiPrevR));
+        memset(s_bp->multiInputs, 0, sizeof(s_bp->multiInputs));
+        return brepPlayerStepMultiSlice(0u);
+#else
+        (void)startReplayIdx;
+        (void)maxFrames;
+        return false;
+#endif
+    }
+
+    bool brepPlayerStepMultiSlice(u16 frameOff)
+    {
+#ifdef __MWERKS__
+        if (s_bp == NULL || !s_bp->multiActive || frameOff >= s_bp->multiMaxFrames)
+        {
+            if (s_bp != NULL) s_bp->multiValidMask = 0u;
+            return false;
+        }
+        if (s_bp->multiLastOff == frameOff)
+        {
+            return s_bp->multiValidMask != 0u;
+        }
+        u32 idx = s_bp->multiStartIdx + static_cast<u32>(frameOff);
+        if (!ensureReplayIdxLoaded(s_bp, idx))
+        {
+            s_bp->multiActive = false;
+            s_bp->multiValidMask = 0u;
+            return false;
+        }
+        u32 local = idx - s_bp->chunkHdr.firstFrame;
+        u8 mask = 0u;
+        for (int p = 0; p < 4; p++)
+        {
+            if (decodeBrepPortInput(s_bp, p, local, s_bp->multiPrevC[p], s_bp->multiPrevL[p], s_bp->multiPrevR[p],
+                                    s_bp->multiInputs[p]))
+            {
+                mask |= static_cast<u8>(1u << p);
+            }
+        }
+        s_bp->multiValidMask = mask;
+        s_bp->multiLastOff = frameOff;
+        return mask != 0u;
+#else
+        (void)frameOff;
+        return false;
+#endif
+    }
+
+    bool brepPlayerReadSliceInput(int playerNo, record::Input& out)
+    {
+#ifdef __MWERKS__
+        if (s_bp == NULL || !s_bp->multiActive || playerNo < 0 || playerNo >= 4
+            || (s_bp->multiValidMask & (1u << playerNo)) == 0u)
+        {
+            return false;
+        }
+        out = s_bp->multiInputs[playerNo];
+        return true;
+#else
+        (void)playerNo;
+        (void)out;
+        return false;
+#endif
+    }
+
+    void brepPlayerStopMultiSlice()
+    {
+#ifdef __MWERKS__
+        if (s_bp != NULL)
+        {
+            s_bp->multiActive = false;
+            s_bp->multiValidMask = 0u;
+            s_bp->multiLastOff = 0xFFFFu;
+        }
 #endif
     }
 }
