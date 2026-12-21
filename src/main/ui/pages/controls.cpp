@@ -183,7 +183,7 @@ namespace pages {
         TM_L("Off") TM_L("Beep") TM_L("Tick") TM_L("Buzz")
     TM_LABELS_END
     TM_LABELS_BEGIN(kTakeoverCtrlFallback)
-        TM_L("Replay")
+        TM_L("From Replay")
     TM_LABELS_END
     TM_LABELS_ASSERT(kAdvanceButton, main::kAdvanceButtonCount, tm_adv_btn_labels_match);
     TM_LABELS_ASSERT(kRewindButton, main::kRewindButtonCount, tm_dec_btn_labels_match);

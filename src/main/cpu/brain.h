@@ -174,10 +174,10 @@ namespace cpu {
     }
 
     // Resolves one per-attempt Combo Lab escape delay uniformly in
-    // [max(0, baseDelay - spread), min(60, baseDelay + spread)].
+    // [max(0, baseDelay - spread), min(99, baseDelay + spread)].
     static inline int resolveComboEscapeDelay(int baseDelay, u8 spreadMode, u32 rnd)
     {
-        int base = baseDelay < 0 ? 0 : (baseDelay > 60 ? 60 : baseDelay);
+        int base = baseDelay < 0 ? 0 : (baseDelay > 99 ? 99 : baseDelay);
         int spread = comboEscapeRandomSpread(spreadMode);
         if (spread <= 0)
         {
@@ -189,9 +189,9 @@ namespace cpu {
             lo = 0;
         }
         int hi = base + spread;
-        if (hi > 60)
+        if (hi > 99)
         {
-            hi = 60;
+            hi = 99;
         }
         int span = hi - lo + 1;
         return lo + static_cast<int>(rnd % static_cast<u32>(span));

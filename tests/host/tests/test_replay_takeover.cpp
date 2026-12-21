@@ -1050,10 +1050,10 @@ TEST(replay_takeover, brawl_name_tags_picker_rumble_and_atomic_settings_persiste
     CHECK_EQ(0, game::tags::count(NULL));
 
     char buf[16];
-    CHECK(strcmp(game::tags::formatChoiceLabel(recs, 0, buf, sizeof(buf)), "Replay") == 0);
+    CHECK(strcmp(game::tags::formatChoiceLabel(recs, 0, buf, sizeof(buf)), "From Replay") == 0);
     CHECK(strcmp(game::tags::formatChoiceLabel(recs, 1, buf, sizeof(buf)), "SKIER") == 0);
     CHECK(strcmp(game::tags::formatChoiceLabel(recs, 2, buf, sizeof(buf)), "AB1") == 0);
-    CHECK(strcmp(game::tags::formatChoiceLabel(recs, 3, buf, sizeof(buf)), "Replay") == 0);
+    CHECK(strcmp(game::tags::formatChoiceLabel(recs, 3, buf, sizeof(buf)), "From Replay") == 0);
 
     const u8* rec1 = game::tags::recordAtIndex(recs, 1);
     const u8* rec2 = game::tags::recordAtIndex(recs, 2);

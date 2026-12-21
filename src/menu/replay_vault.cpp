@@ -32,6 +32,7 @@
 #include "shared/game/code_menu.h"
 #include "shared/game/code_probe.h"
 #include "shared/game/heap.h"
+#include "shared/game/home_menu.h"
 #include "shared/game/mem.h"
 #include "shared/game/menu_sound.h"
 #include "shared/game/pad_bits.h"
@@ -1270,24 +1271,7 @@ namespace replayVault {
         }
         // Evict idle preloaded /system/homebutton/home_eng.pac (~1,090 KiB in
         // Heaps::Network) left behind by prior Training/VS pauses or HOME presses.
-        // Only unload when loadState == 2 (fully loaded) and HOME Menu is closed
-        // (+0xB4 == 0, (+0xB1 & 0x10) == 0, +0x9C == 0), avoiding open-menu UAF
-        // and RSBE01's in-flight cancel quirk at 0x80037C3C.
-        {
-            void* hm = *reinterpret_cast<void* const*>(addrs::dol::kHomeMenuPtr);
-            if (game::isRam(hm))
-            {
-                const u8* hb = reinterpret_cast<const u8*>(hm);
-                u32 wB0 = *reinterpret_cast<const u32*>(hb + 0xB0u);
-                u32 wB4 = *reinterpret_cast<const u32*>(hb + 0xB4u);
-                u32 w9C = *reinterpret_cast<const u32*>(hb + 0x9Cu);
-                if ((wB0 >> 28) == 2u && wB4 == 0u && (hb[0xB1u] & 0x10u) == 0u && w9C == 0u)
-                {
-                    typedef bool (*UnloadFn)(void*);
-                    reinterpret_cast<UnloadFn>(addrs::dol::kHomeMenuUnload)(hm);
-                }
-            }
-        }
+        game::evictIdleHomeMenu();
         // Allocate persistent handoff in Heaps::Network enforcing 0x110000 costume reserve.
         replay::SdBrepHandoff* ho = static_cast<replay::SdBrepHandoff*>(
             game::allocNetworkReserve(static_cast<u32>(sizeof(replay::SdBrepHandoff)), game::kCostumeReserve, true));
@@ -1562,7 +1546,7 @@ namespace replayVault {
                 return;
             }
         }
-        snprintf(out, cap, "%uP %s  -  %s", static_cast<unsigned>(e.playerCount),
+        snprintf(out, cap, "%uP %s - %s", static_cast<unsigned>(e.playerCount),
                  e.isTeams != 0u ? "Teams" : "Match", stageName(e.stageKind));
     }
 

@@ -441,6 +441,10 @@ namespace extra {
     {
         onVsReadOnlyReset();
         pplusRecoveryReset(-1);
+        if (s_extraReplay != NULL && s_extraReplay->backendOp != NULL)
+        {
+            s_extraReplay->backendOp(27u, 0u, NULL);
+        }
     }
 
     static void onComboReset()
@@ -852,8 +856,9 @@ namespace extra {
         // extra_replay attaches (after BrepRuntime claims s_arena) and before
         // the first rolling Watch keyframe harvests StockResource.
         {
+#include "menu_descriptions_size.inc"
             game::HeapUsage su;
-            const u32 kNeed = game::kStockPackReserve + game::kPoolBlockHeader + 52u * 1024u;
+            const u32 kNeed = game::kStockPackReserve + game::kPoolBlockHeader + kMenuDescBackingBytes;
             if (game::code_probe::resolve50ccStockHandle() != 0u && game::heapUsage(0x3Du, su) && su.largest >= kNeed
                 && strcmp(game::heapName(0x3Du), "StockResource") == 0)
             {

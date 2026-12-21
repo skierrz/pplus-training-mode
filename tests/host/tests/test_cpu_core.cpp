@@ -1770,13 +1770,13 @@ TEST(cpu_core, combo_escape_delay_and_random_spread_resolution)
     }
     CHECK_EQ(0x3Eu, mask3);
 
-    // 15f + +-5f covers [10, 20], and extreme bases clamp cleanly inside [0, 60].
+    // 15f + +-5f covers [10, 20], and high Counter Delay + Escape Delay clamps inside [0, 99].
     for (u32 r = 0; r < 25; r++)
     {
         int d = cpu::resolveComboEscapeDelay(15, cpu::kComboEscRand5f, r);
         CHECK(d >= 10 && d <= 20);
-        int hi = cpu::resolveComboEscapeDelay(59, cpu::kComboEscRand5f, r);
-        CHECK(hi >= 54 && hi <= 60);
+        int hi = cpu::resolveComboEscapeDelay(97, cpu::kComboEscRand5f, r);
+        CHECK(hi >= 92 && hi <= 99);
     }
 }
 } // namespace cpu_shffl_unit

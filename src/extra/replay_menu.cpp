@@ -97,7 +97,7 @@ namespace extra {
             TM_L("1x") TM_L("2x") TM_L("4x") TM_L("8x")
         TM_LABELS_END
         TM_LABELS_BEGIN(kTakeoverCtrlFallback)
-            TM_L("Replay")
+            TM_L("From Replay")
         TM_LABELS_END
 
         // Plain Smash English descriptions for Replay tab rows and Left Rail items (packed NUL-separated).
@@ -105,7 +105,7 @@ namespace extra {
             "Leave live Takeover and resume watching the replay.\0"
             "Pick a player with Left/Right, then press A to take live control.\0"
             "Enable or disable Takeover controls and HUD (saved to SD).\0"
-            "Use a saved Brawl tag's controls and rumble during Replay Takeover.\0"
+            "Use the replay's controls or a saved Brawl tag's layout and rumble.\0"
             "Original Inputs replays the opponent's moves, then hands off to Training CPU.\0"
             "Rewind and play a brief visual lead-in before handing you control.\0"
             "Choose whether a live try resets manually or auto-retries.\0"

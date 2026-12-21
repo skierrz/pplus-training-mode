@@ -283,7 +283,7 @@ TABLES = {
         "Sound cue played on missed reps in Drills and Scenarios (silent in Lab).",
         "Jump straight into control when entering Training.",
         "Take over fighters live inside Brawl's local Replay Vault.",
-        "Use a saved Brawl tag's controls and rumble during Replay Takeover.",
+        "Use the replay's controls or a saved Brawl tag's layout and rumble.",
         "Hide SD replays under 30 seconds in Vault's SD Replays browser.",
         "Suppress OEM GameCube stick snapback on fast release (0f dashback lag).",
         "Show read-only OSDs, Info, Ledgedash HUD, and PSA in Offline VS.",

@@ -39,6 +39,7 @@
 #include "shared/game/code_menu.h"
 #include "shared/game/code_probe.h"
 #include "shared/game/heap.h"
+#include "shared/game/home_menu.h"
 #include "shared/game/mem.h"
 #include "shared/game/scene.h"
 #include "shared/log.h"
@@ -333,16 +334,7 @@ namespace main {
 #endif
     static void banHomeMenu(bool ban)
     {
-#ifdef __MWERKS__
-        typedef int (*SetBanFn)(void*, u32, u32);
-        void* menu = *reinterpret_cast<void* const*>(addrs::dol::kHomeMenuPtr);
-        if (game::isRam(menu))
-        {
-            reinterpret_cast<SetBanFn>(addrs::dol::kHomeMenuSetBan)(menu, ban ? 1u : 0u, 6u);
-        }
-#else
-        (void)ban;
-#endif
+        game::banHomeMenu(ban);
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -435,6 +427,14 @@ namespace main {
                             && !replay::bridgeSdBrepArmed(block));
         s_sessionMode = isReplay ? kSessionReplay : (game::trainingGameMode() ? kSessionTraining : kSessionVsReadOnly);
         s_vsPrevRan = false;
+        if (s_sessionMode == kSessionReplay)
+        {
+            // Evict any idle preloaded home_eng.pac (~1,090 KiB in Heaps::Network)
+            // left by prior Training/VS pauses BEFORE replay/storage/extra allocs
+            // so stock .bin and external replays never hit kCostumeReserve OOM.
+            banHomeMenu(true);
+            game::evictIdleHomeMenu();
+        }
 #ifdef __MWERKS__
         {
             u32 slabHint = 48u * 1024u;

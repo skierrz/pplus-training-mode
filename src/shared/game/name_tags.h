@@ -232,25 +232,25 @@ namespace tags {
     {
         if (out == NULL || cap <= 0)
         {
-            return "Replay";
+            return "From Replay";
         }
         const u8* rec = recordAtIndex(records, idx);
         if (rec == NULL)
         {
-            if (cap > 6)
+            if (cap > 11)
             {
-                strcpy(out, "Replay");
+                strcpy(out, "From Replay");
                 return out;
             }
             out[0] = '\0';
-            return "Replay";
+            return "From Replay";
         }
         u16 name[kNameChars];
         nameOf(rec, name);
         formatNameAscii(name, out, cap);
         if (out[0] == '\0')
         {
-            return "Replay";
+            return "From Replay";
         }
         return out;
     }

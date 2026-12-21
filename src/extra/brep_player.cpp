@@ -644,6 +644,7 @@ namespace extra {
             // Never enter SD I/O, early returns, or nested disable with IRQs/pads still held
             // from an unexecuted post-ipSwitch hook (e.g. fast-forward burst or pause).
             restoreSwappedPads(bp);
+            bp->midStep = false;
             disarmKeyRecorder();
             if (!bp->watching)
             {

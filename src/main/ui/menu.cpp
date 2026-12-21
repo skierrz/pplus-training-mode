@@ -349,7 +349,7 @@ namespace ui {
             if (o.offset == kCtrlAdvScratchOffset || o.offset == kCtrlRewindScratchOffset
                 || o.offset == kRecTakeoverScratchOffset || o.offset == kOsdPosScratchOffset
                 || o.offset == kCpuRecoveryScratchOffset || o.offset == kCpuControlScratchOffset
-                || o.offset == kCpuShieldTimingScratchOffset)
+                || o.offset == kCpuShieldTimingScratchOffset || o.offset == kReplayControlsScratchOffset)
             {
                 setOptionValue(def, o, clampTo(o, o.def));
                 if (o.onChange != NULL)
