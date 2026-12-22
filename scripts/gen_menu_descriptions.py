@@ -243,7 +243,7 @@ TABLES = {
         "Grant Mewtwo unlimited hover duration without landing resets.",
         "Hold Lucario stored Aura charges at 0, 1, or 2.",
         "Hold Lucario Aura Sphere at Empty or Full charge.",
-        "Hold Wario Waft charge at Empty, Half, or Full.",
+        "Hold Wario Waft charge at Empty, Small, Half, or Full.",
         "Hold Wario-Man Waft charge at Empty, Half, or Full.",
         "Hold Donkey Kong Giant Punch at Empty or Full charge.",
         "Hold Ivysaur Solarbeam and Synthesis charge at Empty, Half, or Full.",

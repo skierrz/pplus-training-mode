@@ -312,6 +312,92 @@ namespace extra {
         st.completedThisFrame = 1u;
     }
 
+    inline void ascGradeCancel(AscState& st, s16 holdF, bool isRoll, s32 frame)
+    {
+        if (holdF < 1)
+        {
+            holdF = 1;
+        }
+        st.isRollCancel = isRoll ? 1u : 0u;
+        // In P+ 3.2.1b FitLucario.pac, 0x117 cancels on Frame 1 on HELD shield,
+        // so buffering L/R during 0x112 IS optimal execution (never an Early fail).
+        if (holdF == 1)
+        {
+            ascEmitGrade(st, kAscGradePerfect, 0, 1, 0u, frame);
+        }
+        else if (holdF < kAscOverchargeFrames)
+        {
+            ascEmitGrade(st, kAscGradeLate, static_cast<s16>(holdF - 1), holdF, 0u, frame);
+        }
+        else
+        {
+            ascEmitGrade(st, kAscGradeDropped, static_cast<s16>(holdF - 1), holdF, kAscFlagOvercharged, frame);
+        }
+        st.phase = kAscCancelAnim;
+        st.cancelStartFrame = frame;
+    }
+
+    // Processes one status observation for HitWindow / SpecialNStart / ChargeWindow.
+    // Returns: 0 = no transition, 1 = advanced (continue event scan), 2 = terminal (stop event scan).
+    inline int ascHandleStatus(AscState& st, s16 evSt, u8 evAir, s32 frame)
+    {
+        if (st.phase == kAscHitWindow)
+        {
+            if (evSt == kAscStSpecialNStart)
+            {
+                st.phase = kAscSpecialNStart;
+                st.specialNStartFrame = frame;
+                st.entryAirborne = evAir;
+                st.earlyShieldFrame = kAscNoFrame;
+                st.sawFreshBInStart = 0u;
+                return 1;
+            }
+        }
+        else if (st.phase == kAscSpecialNStart)
+        {
+            if (evSt == kAscStSpecialNHold || evSt == kAscStSpecialNMax)
+            {
+                st.phase = kAscChargeWindow;
+                st.chargeStartFrame = frame;
+                return 1;
+            }
+            if (evSt == kAscStSpecialNShoot || evSt != kAscStSpecialNStart)
+            {
+                u16 f = 0u;
+                if (evSt == kAscStSpecialNShoot)
+                {
+                    f = (st.fullSphereAtEntry != 0u && st.sawFreshBInStart == 0u)
+                            ? static_cast<u16>(kAscFlagFullSphere)
+                            : static_cast<u16>(kAscFlagDoubleBShoot);
+                }
+                ascEmitGrade(st, kAscGradeDropped, 0, 0, f, frame);
+                ascResetTransient(st);
+                st.completedThisFrame = 1u;
+                return 2;
+            }
+        }
+        else if (st.phase == kAscChargeWindow)
+        {
+            const bool isCancel = (evSt == kAscStSpecialNCancel);
+            const bool isRoll = (evSt == game::kStatusEscapeF || evSt == game::kStatusEscapeB);
+            if (isCancel || isRoll)
+            {
+                ascGradeCancel(st, static_cast<s16>((frame - st.chargeStartFrame) + 1), isRoll, frame);
+                return 2;
+            }
+            if (evSt == kAscStSpecialNShoot)
+            {
+                u16 f = st.fullSphereAtEntry != 0u ? static_cast<u16>(kAscFlagFullSphere)
+                                                   : static_cast<u16>(kAscFlagDoubleBShoot);
+                ascEmitGrade(st, kAscGradeDropped, 0, static_cast<s16>((frame - st.chargeStartFrame) + 1), f, frame);
+                ascResetTransient(st);
+                st.completedThisFrame = 1u;
+                return 2;
+            }
+        }
+        return 0;
+    }
+
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
@@ -413,174 +499,22 @@ namespace extra {
         bool transitionedThisFrame = false;
         for (int i = 0; i < evCount; i++)
         {
-            s16 evSt = in.events[i].status;
-            if (st.phase == kAscHitWindow && evSt == kAscStSpecialNStart)
+            const u8 evAir = (in.events[i].airborne != 0u || in.airborne != 0u) ? 1u : 0u;
+            const int res = ascHandleStatus(st, in.events[i].status, evAir, in.frame);
+            if (res != 0)
             {
-                st.phase = kAscSpecialNStart;
-                st.specialNStartFrame = in.frame;
-                st.entryAirborne = (in.events[i].airborne != 0u || in.airborne != 0u) ? 1u : 0u;
-                st.earlyShieldFrame = kAscNoFrame;
-                st.sawFreshBInStart = 0u;
                 transitionedThisFrame = true;
-                continue;
-            }
-            if (st.phase == kAscSpecialNStart)
-            {
-                if (evSt == kAscStSpecialNHold || evSt == kAscStSpecialNMax)
+                if (res == 2)
                 {
-                    st.phase = kAscChargeWindow;
-                    st.chargeStartFrame = in.frame;
-                    transitionedThisFrame = true;
-                    continue;
-                }
-                if (evSt == kAscStSpecialNShoot)
-                {
-                    u16 f = (st.fullSphereAtEntry != 0u && st.sawFreshBInStart == 0u)
-                                ? static_cast<u16>(kAscFlagFullSphere)
-                                : static_cast<u16>(kAscFlagDoubleBShoot);
-                    ascEmitGrade(st, kAscGradeDropped, 0, 0, f, in.frame);
-                    ascResetTransient(st);
-                    st.completedThisFrame = 1u;
-                    transitionedThisFrame = true;
-                    break;
-                }
-                if (evSt != kAscStSpecialNStart)
-                {
-                    ascEmitGrade(st, kAscGradeDropped, 0, 0, 0u, in.frame);
-                    ascResetTransient(st);
-                    st.completedThisFrame = 1u;
-                    transitionedThisFrame = true;
-                    break;
-                }
-            }
-            if (st.phase == kAscChargeWindow)
-            {
-                bool isCancel = (evSt == kAscStSpecialNCancel);
-                bool isRoll = (evSt == game::kStatusEscapeF || evSt == game::kStatusEscapeB);
-                if (isCancel || isRoll)
-                {
-                    s16 holdF = static_cast<s16>((in.frame - st.chargeStartFrame) + 1);
-                    if (holdF < 1)
-                    {
-                        holdF = 1;
-                    }
-                    st.isRollCancel = isRoll ? 1u : 0u;
-                    bool freshGuardOnCharge = guardEdge && (in.frame >= st.chargeStartFrame);
-                    if (st.earlyShieldFrame != kAscNoFrame && !freshGuardOnCharge)
-                    {
-                        s16 earlyDelta = static_cast<s16>(-(st.chargeStartFrame - st.earlyShieldFrame));
-                        ascEmitGrade(st, kAscGradeEarly, earlyDelta, holdF, kAscFlagEarlyShield, in.frame);
-                    }
-                    else if (holdF == 1)
-                    {
-                        ascEmitGrade(st, kAscGradePerfect, 0, 1, 0u, in.frame);
-                    }
-                    else if (holdF < kAscOverchargeFrames)
-                    {
-                        ascEmitGrade(st, kAscGradeLate, static_cast<s16>(holdF - 1), holdF, 0u, in.frame);
-                    }
-                    else
-                    {
-                        ascEmitGrade(st, kAscGradeDropped, static_cast<s16>(holdF - 1), holdF, kAscFlagOvercharged,
-                                     in.frame);
-                    }
-                    st.phase = kAscCancelAnim;
-                    st.cancelStartFrame = in.frame;
-                    transitionedThisFrame = true;
-                    break;
-                }
-                if (evSt == kAscStSpecialNShoot)
-                {
-                    u16 f = st.fullSphereAtEntry != 0u ? static_cast<u16>(kAscFlagFullSphere)
-                                                       : static_cast<u16>(kAscFlagDoubleBShoot);
-                    ascEmitGrade(st, kAscGradeDropped, 0, static_cast<s16>((in.frame - st.chargeStartFrame) + 1), f,
-                                 in.frame);
-                    ascResetTransient(st);
-                    st.completedThisFrame = 1u;
-                    transitionedThisFrame = true;
                     break;
                 }
             }
         }
 
-        // Fallback end-of-frame status checks when caller supplies status without events[].
+        // Fallback end-of-frame status check when caller supplies status without events[].
         if (!transitionedThisFrame)
         {
-            if (st.phase == kAscHitWindow && in.status == kAscStSpecialNStart)
-            {
-                st.phase = kAscSpecialNStart;
-                st.specialNStartFrame = in.frame;
-                st.entryAirborne = in.airborne != 0u ? 1u : 0u;
-                st.earlyShieldFrame = kAscNoFrame;
-                st.sawFreshBInStart = 0u;
-            }
-            else if (st.phase == kAscSpecialNStart)
-            {
-                if (in.status == kAscStSpecialNHold || in.status == kAscStSpecialNMax)
-                {
-                    st.phase = kAscChargeWindow;
-                    st.chargeStartFrame = in.frame;
-                }
-                else if (in.status == kAscStSpecialNShoot)
-                {
-                    u16 f = (st.fullSphereAtEntry != 0u && st.sawFreshBInStart == 0u)
-                                ? static_cast<u16>(kAscFlagFullSphere)
-                                : static_cast<u16>(kAscFlagDoubleBShoot);
-                    ascEmitGrade(st, kAscGradeDropped, 0, 0, f, in.frame);
-                    ascResetTransient(st);
-                    st.completedThisFrame = 1u;
-                }
-                else if (in.status != kAscStSpecialNStart)
-                {
-                    ascEmitGrade(st, kAscGradeDropped, 0, 0, 0u, in.frame);
-                    ascResetTransient(st);
-                    st.completedThisFrame = 1u;
-                }
-            }
-            else if (st.phase == kAscChargeWindow)
-            {
-                bool isCancel = (in.status == kAscStSpecialNCancel);
-                bool isRoll = (in.status == game::kStatusEscapeF || in.status == game::kStatusEscapeB);
-                if (isCancel || isRoll)
-                {
-                    s16 holdF = static_cast<s16>((in.frame - st.chargeStartFrame) + 1);
-                    if (holdF < 1)
-                    {
-                        holdF = 1;
-                    }
-                    st.isRollCancel = isRoll ? 1u : 0u;
-                    bool freshGuardOnCharge = guardEdge && (in.frame >= st.chargeStartFrame);
-                    if (st.earlyShieldFrame != kAscNoFrame && !freshGuardOnCharge)
-                    {
-                        s16 earlyDelta = static_cast<s16>(-(st.chargeStartFrame - st.earlyShieldFrame));
-                        ascEmitGrade(st, kAscGradeEarly, earlyDelta, holdF, kAscFlagEarlyShield, in.frame);
-                    }
-                    else if (holdF == 1)
-                    {
-                        ascEmitGrade(st, kAscGradePerfect, 0, 1, 0u, in.frame);
-                    }
-                    else if (holdF < kAscOverchargeFrames)
-                    {
-                        ascEmitGrade(st, kAscGradeLate, static_cast<s16>(holdF - 1), holdF, 0u, in.frame);
-                    }
-                    else
-                    {
-                        ascEmitGrade(st, kAscGradeDropped, static_cast<s16>(holdF - 1), holdF, kAscFlagOvercharged,
-                                     in.frame);
-                    }
-                    st.phase = kAscCancelAnim;
-                    st.cancelStartFrame = in.frame;
-                }
-                else if (in.status == kAscStSpecialNShoot)
-                {
-                    u16 f = st.fullSphereAtEntry != 0u ? static_cast<u16>(kAscFlagFullSphere)
-                                                       : static_cast<u16>(kAscFlagDoubleBShoot);
-                    ascEmitGrade(st, kAscGradeDropped, 0, static_cast<s16>((in.frame - st.chargeStartFrame) + 1), f,
-                                 in.frame);
-                    ascResetTransient(st);
-                    st.completedThisFrame = 1u;
-                }
-            }
+            ascHandleStatus(st, in.status, in.airborne != 0u ? 1u : 0u, in.frame);
         }
 
         // Per-phase steady-state checks.

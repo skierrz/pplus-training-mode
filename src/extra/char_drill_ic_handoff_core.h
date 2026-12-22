@@ -10,8 +10,9 @@
 // Verified Project+ 3.2.1b FitPopo.pac & CustomAI.asm (ai_nana 0x6100) facts:
 //  - ftKind = 0x0F (Popo) & 0x10 (Nana).
 //  - ai_nana 0x6100 enforces a hard 30.0-unit ledge boundary: within < 30.0u
-//    of the nearest ledge Nana deterministically throws toward the ledge;
-//    at >= 30.0u center stage Nana throws randomly.
+//    of the nearest ledge Nana deterministically throws toward the ledge
+//    (F-Throw or B-Throw); at >= 30.0u center stage Nana deterministically
+//    Up-Throws (Stick 0, +1; zero RNG in P+ 3.2.1b).
 //  - Fighter::Status::Kind grab statuses are 0x34..0x3C (CatchPull 0x35,
 //    CatchDashPull 0x37, CatchWait 0x39, CatchAttack 0x3A, Throw 0x3C) and
 //    victim capture statuses are 0x3D..0x42.

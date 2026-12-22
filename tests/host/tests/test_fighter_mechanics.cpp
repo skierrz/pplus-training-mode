@@ -262,19 +262,35 @@ TEST(fighter_mechanics, every_tier2_fighter_work_var_mappings)
     CHECK_EQ(0, findOp(plan, extra::kOpFlag, extra::kVarLucarioSphereFull)->flagValue);
     CHECK(findOp(plan, extra::kOpFlag, 0x1200003Eu) == NULL);
 
-    // Wario Waft: Empty (0, 0, off), Half (1800, 2, off), Full (3600, 3, on)
+    // Wario Waft: Empty (0, 0, off), Small (900, 1, off), Half (1800, 2, off), Full (3600, 3, on)
     memset(&s, 0, sizeof(s));
-    s.warioWaft = main::kCharge3Half;
+    s.warioWaft = main::kWarioWaftEmpty;
+    extra::buildFighterPlan(extra::kFtWario, 0, false, s, plan);
+    CHECK_EQ(0, findOp(plan, extra::kOpInt, extra::kVarWarioWaftFrames)->intValue);
+    CHECK_EQ(0, findOp(plan, extra::kOpInt, extra::kVarWarioWaftStage)->intValue);
+    CHECK_EQ(0, findOp(plan, extra::kOpFlag, extra::kVarWarioWaftFull)->flagValue);
+
+    s.warioWaft = main::kWarioWaftSmall;
+    extra::buildFighterPlan(extra::kFtWario, 0, false, s, plan);
+    CHECK_EQ(900, findOp(plan, extra::kOpInt, extra::kVarWarioWaftFrames)->intValue);
+    CHECK_EQ(1, findOp(plan, extra::kOpInt, extra::kVarWarioWaftStage)->intValue);
+    CHECK_EQ(0, findOp(plan, extra::kOpFlag, extra::kVarWarioWaftFull)->flagValue);
+
+    s.warioWaft = main::kWarioWaftHalf;
     extra::buildFighterPlan(extra::kFtWario, 0, false, s, plan);
     CHECK_EQ(1800, findOp(plan, extra::kOpInt, extra::kVarWarioWaftFrames)->intValue);
     CHECK_EQ(2, findOp(plan, extra::kOpInt, extra::kVarWarioWaftStage)->intValue);
     CHECK_EQ(0, findOp(plan, extra::kOpFlag, extra::kVarWarioWaftFull)->flagValue);
 
-    s.warioWaft = main::kCharge3Full;
+    s.warioWaft = main::kWarioWaftFull;
     extra::buildFighterPlan(extra::kFtWario, 0, false, s, plan);
     CHECK_EQ(3600, findOp(plan, extra::kOpInt, extra::kVarWarioWaftFrames)->intValue);
     CHECK_EQ(3, findOp(plan, extra::kOpInt, extra::kVarWarioWaftStage)->intValue);
     CHECK_EQ(1, findOp(plan, extra::kOpFlag, extra::kVarWarioWaftFull)->flagValue);
+
+    s.warioWaft = main::kWarioWaftCount; // out of range clamps to Default
+    extra::buildFighterPlan(extra::kFtWario, 0, false, s, plan);
+    CHECK_EQ(0, plan.count);
 
     // DK Giant Punch: Empty (0), Full (10)
     memset(&s, 0, sizeof(s));
@@ -389,7 +405,7 @@ TEST(fighter_mechanics, systemic_visual_sync_plans_for_common_and_custom_fighter
         {extra::kFtSamus, offsetof(main::FighterMechanicsSettings, samusCharge), main::kCharge3Half, main::kCharge3Full, 26},
         {extra::kFtMewtwo, offsetof(main::FighterMechanicsSettings, mewtwoShadowBall), main::kCharge3Empty, main::kCharge3Full, 26},
         {extra::kFtLucario, offsetof(main::FighterMechanicsSettings, lucarioSphere), main::kCharge2Empty, main::kCharge2Full, 26},
-        {extra::kFtWario, offsetof(main::FighterMechanicsSettings, warioWaft), main::kCharge3Half, main::kCharge3Full, 39},
+        {extra::kFtWario, offsetof(main::FighterMechanicsSettings, warioWaft), main::kWarioWaftSmall, main::kWarioWaftFull, 39},
         {extra::kFtDonkeyKong, offsetof(main::FighterMechanicsSettings, dkPunch), main::kCharge2Empty, main::kCharge2Full, 26},
         {extra::kFtRob, offsetof(main::FighterMechanicsSettings, robGyro), main::kCharge2Empty, main::kCharge2Full, 26},
         {extra::kFtSquirtle, offsetof(main::FighterMechanicsSettings, squirtleWaterGun), main::kCharge2Empty, main::kCharge2Full, 26},
@@ -599,7 +615,7 @@ TEST(fighter_mechanics, settings_offsets_and_storage_roundtrip)
     fm.samusCharge = main::kCharge3Full;
     fm.samusBeam = main::kBeamIce;
     fm.mewtwoHover = main::kMechAlways;
-    fm.warioWaft = main::kCharge3Half;
+    fm.warioWaft = main::kWarioWaftSmall;
     fm.robBeam = main::kRobBeamSuper;
     fm.dededeWaddle = main::kWaddleGordo;
     fm.ganonFloat = main::kMechAlways;
@@ -622,7 +638,7 @@ TEST(fighter_mechanics, settings_offsets_and_storage_roundtrip)
     CHECK_EQ(main::kCharge3Default, loaded.samusCharge);
     CHECK_EQ(main::kBeamDefault, loaded.samusBeam);
     CHECK_EQ(main::kMechDefault, loaded.mewtwoHover);
-    CHECK_EQ(main::kCharge3Default, loaded.warioWaft);
+    CHECK_EQ(main::kWarioWaftDefault, loaded.warioWaft);
     CHECK_EQ(main::kRobBeamDefault, loaded.robBeam);
     CHECK_EQ(main::kWaddleDefault, loaded.dededeWaddle);
     CHECK_EQ(main::kMechDefault, loaded.ganonFloat);

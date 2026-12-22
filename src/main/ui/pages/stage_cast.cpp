@@ -35,7 +35,9 @@ namespace pages {
             int fk = game::findFighter(false, hRef) ? game::fighterKind(hRef.entryId, false) : -1;
             return fk == 0x02 || fk == 0x29 || fk == 0x2E;
         }
-        return ic == main::kLabItemLinkBomb || ic == main::kLabItemSnakeGrenade || ic == main::kLabItemBobOmb;
+        TM_STATIC_ASSERT(main::kLabItemLinkBomb == 3 && main::kLabItemSnakeGrenade == 4 && main::kLabItemBobOmb == 5,
+                         tm_lab_item_fuse_contiguous);
+        return ic >= main::kLabItemLinkBomb && ic <= main::kLabItemBobOmb;
     }
 
 #ifndef __MWERKS__
@@ -75,6 +77,7 @@ namespace pages {
     TM_LABELS_BEGIN(kUnlimited) TM_L("Default") TM_L("Unlimited") TM_LABELS_END
     TM_LABELS_BEGIN(kCharge2) TM_L("Default") TM_L("Empty") TM_L("Full") TM_LABELS_END
     TM_LABELS_BEGIN(kCharge3) TM_L("Default") TM_L("Empty") TM_L("Half") TM_L("Full") TM_LABELS_END
+    TM_LABELS_BEGIN(kWarioWaft) TM_L("Default") TM_L("Empty") TM_L("Small") TM_L("Half") TM_L("Full") TM_LABELS_END
     TM_LABELS_BEGIN(kGnwBucket) TM_L("Default") TM_L("Empty") TM_L("1") TM_L("2") TM_L("Full") TM_LABELS_END
     TM_LABELS_BEGIN(kGnwBucketPower)
         TM_L("Default") TM_L("Low (12%)") TM_L("Mid (24%)") TM_L("Heavy (36%)") TM_L("Max (60%)")
@@ -110,6 +113,7 @@ namespace pages {
     TM_LABELS_ASSERT(kUnlimited, main::kMechToggleCount, tm_unlimited_labels_match_the_setting);
     TM_LABELS_ASSERT(kCharge2, main::kCharge2Count, tm_charge2_labels_match_the_setting);
     TM_LABELS_ASSERT(kCharge3, main::kCharge3Count, tm_charge3_labels_match_the_setting);
+    TM_LABELS_ASSERT(kWarioWaft, main::kWarioWaftCount, tm_wario_waft_labels_match_the_setting);
     TM_LABELS_ASSERT(kGnwBucket, main::kGnwBucketCount, tm_bucket_labels_match_the_setting);
     TM_LABELS_ASSERT(kGnwBucketPower, main::kGnwPowerCount, tm_bucket_power_labels_match_the_setting);
     TM_LABELS_ASSERT(kSamusBeam, main::kSamusBeamCount, tm_samus_beam_labels_match_the_setting);
@@ -160,7 +164,7 @@ namespace pages {
         TM_FROW(fighterMechanics.mewtwoHover, kUnlimited, main::kMechToggleCount, "Mewtwo Hover", main::extraMewtwoRows),
         TM_FROW(fighterMechanics.lucarioAura, kLucarioAura, main::kLucarioAuraCount, "Lucario Aura", main::extraLucarioRows),
         TM_FROW(fighterMechanics.lucarioSphere, kCharge2, main::kCharge2Count, "Lucario Sphere", main::extraLucarioRows),
-        TM_FROW(fighterMechanics.warioWaft, kCharge3, main::kCharge3Count, "Wario Waft", main::extraWarioRows),
+        TM_FROW(fighterMechanics.warioWaft, kWarioWaft, main::kWarioWaftCount, "Wario Waft", main::extraWarioRows),
         TM_FROW(fighterKits.warioManWaft, kCharge3, main::kWarioManWaftCount, "Wario-Man Waft", main::extraWarioManRows),
         TM_FROW(fighterMechanics.dkPunch, kCharge2, main::kCharge2Count, "DK Giant Punch", main::extraDonkeyKongRows),
         TM_FROW(fighterMechanics.ivysaurSolarbeam, kCharge3, main::kCharge3Count, "Ivysaur Solarbeam", main::extraIvysaurRows),
@@ -258,7 +262,7 @@ namespace main {
                          && extra::kPresetGenericMoving == 9 && extra::kPresetYoshisIsland == 10
                          && extra::kPresetCount == 11,
                          tm_stage_preset_idx_table_matches_enum);
-        int idx = (preset >= 0 && preset < extra::kPresetCount) ? static_cast<int>(kPresetIdx[preset]) : 0;
+        int idx = (static_cast<u32>(preset) < static_cast<u32>(extra::kPresetCount)) ? static_cast<int>(kPresetIdx[preset]) : 0;
 #ifdef __MWERKS__
         row.data = pageStr(kOffs[idx]);
 #else

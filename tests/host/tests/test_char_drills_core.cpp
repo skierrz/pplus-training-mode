@@ -13,6 +13,7 @@
 #include "extra/char_drill_luigi_misfire_core.h"
 #include "extra/char_drill_pkt2_core.h"
 #include "extra/char_drill_yoshi_armor_core.h"
+#include "extra/fighter_tech_overlay_core.h"
 #include "host/test.h"
 
 using namespace tm;
@@ -1453,4 +1454,54 @@ TEST(char_drills, yoshi_offstage_ledge_clamp_and_luigi_setup_power_preserved)
     CHECK(luigiMisfireStep(ls, lcfg, g, lin, lact));
     CHECK_EQ(kLuigiOutMisfireFired, ls.lastOutcome);
     CHECK_STR("Missed (18%)", ls.panelB.value[1]);
+}
+
+TEST(char_drills, ic_30u_ledge_boundary_floor_ticks_overlay)
+{
+    FighterTechOverlaySlot slot;
+    FighterTechOverlayInput in;
+    FighterTechOverlayFrame fr;
+
+    // 1. Center stage grounded Popo+Nana -> 30u floor ticks at [-55, +55] in calm Beam color.
+    fighterTechOverlayResetSlot(slot);
+    memset(&in, 0, sizeof(in));
+    in.valid = true;
+    in.overlayOn = true;
+    in.ftKind = kFtEvalPopo;
+    in.hasPartner = true;
+    in.hasFloor = true;
+    in.floorLeftX = -85.0f;
+    in.floorRightX = 85.0f;
+    in.x = 0.0f;
+    in.partnerX = 4.0f;
+    stepFighterTechOverlay(slot, in, fr);
+    CHECK(fr.ray.active);
+    CHECK_EQ(2u, static_cast<unsigned>(fr.ray.tickCount));
+    CHECK_NEAR(-55.0f, fr.ray.ox, 1e-4);
+    CHECK_NEAR(55.0f, fr.ray.ex, 1e-4);
+    CHECK_NEAR(0.0f, fr.ray.tickFrac[0], 1e-4);
+    CHECK_NEAR(1.0f, fr.ray.tickFrac[1], 1e-4);
+    CHECK_EQ(static_cast<u8>(kFtoColBeam), fr.ray.colKind);
+
+    // 2. Inside < 30u edge throw zone (x = -70) with desynced Nana -> Good (Emerald) edge ticks + Popo sync rails preserved.
+    in.x = -70.0f;
+    in.partnerX = -52.0f;
+    stepFighterTechOverlay(slot, in, fr);
+    CHECK(fr.ray.active);
+    CHECK_EQ(static_cast<u8>(kFtoColGood), fr.ray.colKind);
+    CHECK_EQ(static_cast<u8>(kFtoReachFloorTicks), fr.reach.kind);
+
+    // 3. Offstage moving platform (outside main floor bounds) -> no floor ticks drawn.
+    in.x = -110.0f;
+    in.partnerX = -92.0f;
+    stepFighterTechOverlay(slot, in, fr);
+    CHECK(!fr.ray.active);
+
+    // 4. Solo Popo (isSopo) -> strict 0-pixel no-op.
+    in.x = 0.0f;
+    in.partnerX = 0.0f;
+    in.isSopo = true;
+    stepFighterTechOverlay(slot, in, fr);
+    CHECK(!fr.ray.active);
+    CHECK_EQ(static_cast<u8>(kFtoReachNone), fr.reach.kind);
 }
