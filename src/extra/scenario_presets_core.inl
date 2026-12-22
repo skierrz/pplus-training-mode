@@ -155,9 +155,10 @@ namespace extra {
                 }
                 cpuOpts.tdi = cpu::kTdiRandom;
                 cpuOpts.tech = cpu::kTechRandom;
-                cpuOpts.counterGround = 0;
-                cpuOpts.counterAir = 0;
+                cpuOpts.counterGround = kCounterGroundSpotdodge;
+                cpuOpts.counterAir = cpu::kAirAirdodge;
                 cpuOpts.counterShield = 0;
+                cpuOpts.counterDelay = 0;
                 break;
 
             case kScenarioTechchase:
@@ -172,20 +173,6 @@ namespace extra {
                 }
                 cpuOpts.tech = cpu::kTechRandom;
                 cpuOpts.getup = cpu::kGetupRandom;
-                int tSum = 0, gSum = 0;
-                for (int wi = 0; wi < 4; wi++)
-                {
-                    tSum += cpuOpts.techChance[wi];
-                    gSum += cpuOpts.getupChance[wi];
-                }
-                if (tSum != 100)
-                {
-                    for (int wi = 0; wi < 4; wi++) cpuOpts.techChance[wi] = 25;
-                }
-                if (gSum != 100)
-                {
-                    for (int wi = 0; wi < 4; wi++) cpuOpts.getupChance[wi] = 25;
-                }
                 cpuOpts.tdi = resolveTechTdi(cfg.techTdi);
                 cpuOpts.techSound = cfg.techSound != 0 ? 1 : 0;
                 cpuOpts.counterGround = resolveTechEscapeCounter(cfg.techEscape);

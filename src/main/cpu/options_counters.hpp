@@ -57,7 +57,8 @@ namespace cpu {
 
     bool Brain::justOut() const
     {
-        return cpuJustOut(havePrev, prevHitstun, v.hitstun, v.hitlag, v.air, v.status);
+        return !isFootstoolVictimStatus(v.status)
+               && cpuJustOut(havePrev, prevHitstun, v.hitstun, v.hitlag, v.air, v.status);
     }
 
     bool Brain::takeable(const Action* a, bool airNow, bool fresh) const
@@ -276,7 +277,6 @@ namespace cpu {
     // Starts action `a` (NULL: none) from this frame.
     void Brain::start(Frame& out, const Action* a)
     {
-        revPicked = false;
         comboEscDelayPicked = -1;
         // When no aerial jump remains, wiggle out of tumble or do nothing
         // instead of retrying jump.
@@ -286,6 +286,10 @@ namespace cpu {
         }
         if (a == NULL)
         {
+            if (cpuCounterBailHoldShield(shieldKind, opts().behavior, false))
+            {
+                holdShield(out);
+            }
             state = (v.air && tumbleStatus(v.status)) ? kTechFall : kAfter;
             return;
         }
@@ -320,9 +324,16 @@ namespace cpu {
         tries = 0;
         playSlot = recording;
         playFrame = 0;
-        if (!runPlay(out) && v.air && tumbleStatus(v.status))
+        if (!runPlay(out))
         {
-            state = kTechFall;
+            if (v.air && tumbleStatus(v.status))
+            {
+                state = kTechFall;
+            }
+            else if (cpuCounterBailHoldShield(shieldKind, opts().behavior, false))
+            {
+                holdShield(out);
+            }
         }
     }
 
@@ -480,7 +491,6 @@ namespace cpu {
         if (shieldKind && (v.air || !guardStatus(v.status)))
         {
             actionable = 0;
-            revPicked = false;
             comboEscDelayPicked = -1;
             enterIdle(out, who);
             return;
@@ -491,7 +501,6 @@ namespace cpu {
             // Reset while unactionable so pre-landing air frames do not
             // shorten the delay after landing.
             actionable = 0;
-            revPicked = false;
             comboEscDelayPicked = -1;
             if (shieldKind)
             {
@@ -511,33 +520,24 @@ namespace cpu {
         const main::Settings& st = main::settings();
         const CpuOptions& c = st.cpu.options;
         const main::ComboTrainerSettings& combo = st.comboTrainer;
-        const int comboDelayF = (combo.resetDelay < main::kComboDelayCount ? static_cast<int>(combo.resetDelay) * 15 : 30)
-                                + static_cast<int>(combo.comboTimerAdjustment);
-        const bool comboFixPos = !shieldKind && combo.enabled != 0 && combo.fixPosition != 0
-                                 && combo.recoveryTrainer == 0;
-        if (comboFixPos && comboDelayF <= 0 && combo.postHitstunEscape != main::kComboEscapeCounter)
+        const bool comboLab = !shieldKind && combo.enabled != 0 && combo.recoveryTrainer == 0;
+        const bool comboEscapeActive = cpuComboEscapeActive(shieldKind, combo.enabled, combo.recoveryTrainer,
+                                                            combo.postHitstunEscape == main::kComboEscapeCounter);
+        if (comboLab && combo.fixPosition != 0 && comboEscapeActive)
         {
-            revPicked = false;
-            comboEscDelayPicked = -1;
-            state = kAfter;
-            return;
+            const int comboDelayF =
+                (combo.resetDelay < main::kComboDelayCount ? static_cast<int>(combo.resetDelay) * 15 : 30)
+                + static_cast<int>(combo.comboTimerAdjustment);
+            if (comboDelayF <= 0)
+            {
+                comboEscDelayPicked = -1;
+                state = kAfter;
+                return;
+            }
         }
-        const ui::pages::ScenarioAuxMenuState* aux = ui::pages::scenarioAuxMenuState();
-        const int comboEscBase = (aux != NULL && aux->comboEscapeDelay <= kComboEscDelayMax)
-                                     ? static_cast<int>(aux->comboEscapeDelay)
-                                     : 0;
-        const u8 comboEscRand = (aux != NULL && aux->comboEscapeRandomDelay < kComboEscRandCount)
-                                    ? aux->comboEscapeRandomDelay
-                                    : 0u;
-        const bool comboEscapeActive = comboFixPos && comboDelayF > 0
-                                       && combo.postHitstunEscape != main::kComboEscapeCounter;
         if (comboEscapeActive)
         {
-            if (comboEscDelayPicked < 0)
-            {
-                comboEscDelayPicked = static_cast<s8>(resolveComboEscapeDelay(comboEscBase, comboEscRand, cpuRnd()));
-            }
-            delay = static_cast<int>(comboEscDelayPicked);
+            delay = c.counterDelay;
             switch (combo.postHitstunEscape)
             {
             case main::kComboEscapeDodge:
@@ -559,6 +559,7 @@ namespace cpu {
                 break;
             case main::kComboEscapeNone:
             default:
+                delay = 0;
                 index = 0;
                 break;
             }
@@ -566,37 +567,34 @@ namespace cpu {
         else if (!counterChoice(c, list, index, delay))
         {
             TM_LOG("cpu: P%d counter disabled for hit %d\n", who.playerNo + 1, hits);
-            revPicked = false;
             comboEscDelayPicked = -1;
+            if (cpuCounterBailHoldShield(shieldKind, c.behavior, false))
+            {
+                holdShield(out);
+            }
             state = kAfter;
             return;
         }
-        else if (comboFixPos && (comboEscBase > 0 || comboEscRand > 0u))
+        if (comboLab && (!comboEscapeActive || combo.postHitstunEscape != main::kComboEscapeNone))
         {
-            if (comboEscDelayPicked < 0)
+            const ui::pages::ScenarioAuxMenuState* aux = ui::pages::scenarioAuxMenuState();
+            if (aux != NULL)
             {
-                comboEscDelayPicked = static_cast<s8>(
-                    resolveComboEscapeDelay(delay + comboEscBase, comboEscRand, cpuRnd()));
-            }
-            delay = static_cast<int>(comboEscDelayPicked);
-        }
-        if (list == kListAir || comboEscapeActive)
-        {
-            revPicked = false;
-        }
-        else
-        {
-            if (!revPicked)
-            {
-                revPicked = true;
-                TM_STATIC_ASSERT((kListGround >> 1) == kRevOnHit && (kListShield >> 1) == kRevOnShield,
-                                 tm_list_to_rev_trigger);
-                pickMultiRev(list >> 1, who.entryId);
-            }
-            if (revAction != 0)
-            {
-                index = revAction;
-                delay = revDelay;
+                const int comboEscBase = aux->comboEscapeDelay <= kComboEscDelayMax
+                                             ? static_cast<int>(aux->comboEscapeDelay)
+                                             : 0;
+                const u8 comboEscRand = aux->comboEscapeRandomDelay < kComboEscRandCount
+                                            ? aux->comboEscapeRandomDelay
+                                            : 0u;
+                if (comboEscBase > 0 || comboEscRand > 0u)
+                {
+                    if (comboEscDelayPicked < 0)
+                    {
+                        comboEscDelayPicked = static_cast<s8>(
+                            cpuComboEscapeDelay(delay, comboEscBase, comboEscRand, false, cpuRnd()));
+                    }
+                    delay = static_cast<int>(comboEscDelayPicked);
+                }
             }
         }
         // A held guard acts on hitstun's last frame, but delays count from
@@ -615,8 +613,7 @@ namespace cpu {
             return;
         }
         bool adaptiveUsed = false;
-        if (revAction == 0 && c.adaptiveMode == kAdaptiveActive && list != kListAir && !comboEscapeActive
-            && main::extraLoaded())
+        if (c.adaptiveMode == kAdaptiveActive && list != kListAir && !comboEscapeActive && main::extraLoaded())
         {
             int biasIdx = main::extraAdaptiveBias(who.playerNo, list, true, oppDist, false);
             if (biasIdx > 0)
@@ -632,7 +629,6 @@ namespace cpu {
             int pick = randomSlot();
             TM_LOG("cpu: P%d counter list %d: Play Random Slot picks slot %d, frame %u\n", who.playerNo + 1, list,
                    pick + 1, frameOf(slot));
-            revPicked = false;
             comboEscDelayPicked = -1;
             startPlay(out, pick);
             return;
@@ -640,6 +636,10 @@ namespace cpu {
         const Action* a = actionFor(list, chosen, fk);
         if (!takeable(a, airNow, fresh))
         {
+            if (cpuCounterBailHoldShield(shieldKind, c.behavior, true))
+            {
+                holdShield(out);
+            }
             return;
         }
         if (adaptiveUsed)

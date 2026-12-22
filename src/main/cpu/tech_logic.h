@@ -24,6 +24,53 @@ namespace cpu {
         return s == game::kStatusSlip || s == game::kStatusSlipDown;
     }
 
+    // Footstool victim statuses: grounded (0x6E..0x6F) and airborne (0x70..0x71).
+    // Tread_Jump (0x6D) is the attacker, not the victim.
+    inline bool isFootstoolVictimStatus(int s)
+    {
+        return s >= game::kStatusTreadDamage && s <= game::kStatusTreadFall;
+    }
+
+    // Airborne tumble statuses that can ground-tech on landing, including
+    // footstool's Tread_Fall (0x71).
+    inline bool isTumbleOrFootstoolFall(int s)
+    {
+        return (s >= game::kStatusDamageFly && s <= game::kStatusDamageFall) || s == game::kStatusTreadFall;
+    }
+
+    // Normalized share percentage (0..100, rounded) for independent 4-way mixup
+    // weights; all-zero falls back to uniform 25% each.
+    inline int cpuWeightPercent(const u8 w[4], int idx)
+    {
+        if (idx < 0 || idx >= 4)
+        {
+            return 0;
+        }
+        int sum = static_cast<int>(w[0]) + w[1] + w[2] + w[3];
+        return sum > 0 ? (static_cast<int>(w[idx]) * 100 + sum / 2) / sum : 25;
+    }
+
+    // Index 0..3 picked proportionally to arbitrary non-negative weights
+    // (all-zero falls back to uniform).
+    inline int cpuWeightedPick(const u8 w[4], u32 roll)
+    {
+        int total = static_cast<int>(w[0]) + w[1] + w[2] + w[3];
+        if (total <= 0)
+        {
+            return static_cast<int>(roll % 4u);
+        }
+        int r = static_cast<int>(roll % static_cast<u32>(total));
+        for (int i = 0; i < 4; i++)
+        {
+            if (r < w[i])
+            {
+                return i;
+            }
+            r -= w[i];
+        }
+        return 3;
+    }
+
     inline bool isDownStatus(int s)
     {
         return (s >= game::kStatusDown && s <= game::kStatusDownStandAttack)

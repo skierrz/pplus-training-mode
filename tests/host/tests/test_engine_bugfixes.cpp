@@ -1153,6 +1153,43 @@ TEST(engine_bugfixes, fastfall_resets_after_rise_gates_status_and_handles_fall_s
     CHECK_EQ(3, s_ebSink.ffCount);
     CHECK_EQ(2, static_cast<int>(s_ebSink.lastFf.frame));
 
+    // 4. Air specials (e.g. Ness aerial PK Fire = kStatusSpecialS 0x113) set canFastfall
+    // and emit kTechFastfall on descent, while kStatusFinal (0x116) does not.
+    const int kAirSpecials[4] = {
+        game::kStatusSpecialN, game::kStatusSpecialS, game::kStatusSpecialHi, game::kStatusSpecialLw
+    };
+    int wantCount = 3;
+    for (int k = 0; k < 4; k++)
+    {
+        s_ebBody.fastfall = 0;
+        s_ebBody.y = 8.0f;
+        fireStatus(p1, game::kStatusJump, kAirSpecials[k], Situation_Air);
+        stepEb();
+        s_ebBody.y = 12.0f; // rising -> resets window
+        stepEb();
+        s_ebBody.y = 11.0f; // first descent frame
+        stepEb();
+        CHECK(st->canFastfall);
+        s_ebBody.y = 9.0f;
+        s_ebBody.fastfall = 1;
+        stepEb();
+        wantCount++;
+        CHECK_EQ(wantCount, s_ebSink.ffCount);
+        CHECK_EQ(2, static_cast<int>(s_ebSink.lastFf.frame));
+    }
+
+    s_ebBody.fastfall = 0;
+    s_ebBody.y = 15.0f;
+    fireStatus(p1, game::kStatusSpecialS, game::kStatusFinal, Situation_Air);
+    stepEb();
+    s_ebBody.y = 14.0f;
+    stepEb();
+    CHECK(!st->canFastfall);
+    s_ebBody.y = 12.0f;
+    s_ebBody.fastfall = 1;
+    stepEb();
+    CHECK_EQ(wantCount, s_ebSink.ffCount);
+
     teardownEbWorld();
 }
 

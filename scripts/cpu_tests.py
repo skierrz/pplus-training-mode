@@ -2383,8 +2383,8 @@ def o_menu(r):
     status = sname(r.g.fighter(r.g.entry(CPU))["status"])
     res.row("Right on CPU Control, Right on Behavior", "control 1 (Lab), behavior 1 (Shield)",
             f"control {control}, behavior {behavior}", control == LAB and behavior == 1)
-    res.row("Right on Tech in Place Chance (25 each before)", "26, the others to a sum of 100",
-            chances, chances[0] == 26 and sum(chances) == 100)
+    res.row("Right on Tech in Place Chance (25 each before)", "[26, 25, 25, 25] (independent weights)",
+            chances, chances == [26, 25, 25, 25])
     res.row("after closing the menus the CPU shields", "Guard_On/Guard", status, status in ("Guard_On", "Guard"))
     res.note(f"screenshots: {shot}, {shot2}")
     r.opt.set(control=TRAINING, behavior=0, techChance=[25, 25, 25, 25])

@@ -718,3 +718,33 @@ TEST(cpu_ai_hardening, proximity_preempt_yields_to_active_brain_and_multirev_pla
     CHECK(!cpuPlaybackHitCounterDisabled(1u, 1, kLogicDisable)); // Multi-Reversal On -> never disabled!
     CHECK(!cpuPlaybackHitCounterDisabled(2u, 2, kLogicDisable));
 }
+
+TEST(cpu_ai_hardening, shield_counter_bail_retains_guard_and_combo_escape_ownership)
+{
+    // Non-shield counters never emit holdShield on early bail.
+    CHECK(!cpuCounterBailHoldShield(false, kBehaviorShield, true));
+    CHECK(!cpuCounterBailHoldShield(false, kBehaviorShield, false));
+
+    // Waiting for !takeable on an OoS counter keeps guard held for every behavior so
+    // the shield does not drop into 15f Guard_Off before the counter can start.
+    for (u8 b = kBehaviorStand; b <= kBehaviorPerfectShield; b++)
+    {
+        CHECK(cpuCounterBailHoldShield(true, b, true));
+    }
+
+    // Terminal counter exits (!counterChoice / NULL action / empty Play Slot) keep guard
+    // held ONLY when Behavior is Shield; other behaviors release shield cleanly.
+    CHECK(cpuCounterBailHoldShield(true, kBehaviorShield, false));
+    CHECK(!cpuCounterBailHoldShield(true, kBehaviorStand, false));
+    CHECK(!cpuCounterBailHoldShield(true, kBehaviorCrouch, false));
+    CHECK(!cpuCounterBailHoldShield(true, kBehaviorJump, false));
+    CHECK(!cpuCounterBailHoldShield(true, kBehaviorPerfectShield, false));
+
+    // Combo Lab owns post-hitstun escape (including None) whenever comboEnabled && !recoveryTrainer
+    // && !shieldKind && !useCpuCounters, regardless of Auto-Reset (fixPosition).
+    CHECK(cpuComboEscapeActive(false, 1u, 0u, false));
+    CHECK(!cpuComboEscapeActive(true, 1u, 0u, false));  // shield hit uses Shield Counter
+    CHECK(!cpuComboEscapeActive(false, 0u, 0u, false)); // General Lab uses CPU Options
+    CHECK(!cpuComboEscapeActive(false, 1u, 1u, false)); // Edgeguard recovery trainer uses CPU Options
+    CHECK(!cpuComboEscapeActive(false, 1u, 0u, true));  // Combo Escape: Counter delegates to CPU Options
+}

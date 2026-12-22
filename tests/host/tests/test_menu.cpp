@@ -5668,3 +5668,196 @@ TEST(menu, combo_lab_escape_delay_and_random_delay_rows_and_gating)
     CHECK(extra::curatedMenuUninstall());
     storage::detach();
 }
+
+TEST(menu, combo_lab_counter_sync_shield_behavior_upgrade_and_independent_tech_weights)
+{
+    bootLab();
+    main::setExtraHooks(&kNoHooks);
+    const ui::MenuDef& menu = ui::labMenu();
+    ui::MenuState st;
+    ui::menuReset(menu, st);
+    ui::MenuInput inLeft = {0, 0, 1, 0, false, false, false, false};
+    ui::MenuInput inRight = {0, 0, 0, 1, false, false, false, false};
+
+    // 1. Combo Lab: Counter Mode <-> postHitstunEscape stay honestly synced.
+    main::settings().comboTrainer.enabled = 1;
+    main::settings().comboTrainer.recoveryTrainer = 0;
+    main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeDodge;
+    main::settings().cpu.options.counterGround = cpu::kGroundSpotdodge;
+    main::settings().cpu.options.counterAir = cpu::kAirAirdodge;
+    main::settings().cpu.options.counterShield = 0;
+
+    const u8 ctrPath[] = {ui::pages::P_CPU, ui::pages::P_CPU_COUNTERS};
+    REQUIRE(ui::menuJump(menu, st, ctrPath, 2));
+    CHECK_EQ(1, ui::optionValue(menu, ui::pages::kCpuCounters.options[0])); // Single Action (not Off)
+
+    // Turning Counter Mode -> Off clears counters AND sets postHitstunEscape = None.
+    CHECK(ui::menuStep(menu, st, inLeft));
+    CHECK_EQ(0, ui::optionValue(menu, ui::pages::kCpuCounters.options[0]));
+    CHECK_EQ(0, static_cast<int>(main::settings().cpu.options.counterGround));
+    CHECK_EQ(0, static_cast<int>(main::settings().cpu.options.counterAir));
+    CHECK_EQ(0, static_cast<int>(main::settings().cpu.options.counterShield));
+    CHECK_EQ(static_cast<int>(main::kComboEscapeNone),
+             static_cast<int>(main::settings().comboTrainer.postHitstunEscape));
+
+    // Stepping Counter Mode -> Single Action switches Combo Escape to Counter; -> Custom Mix to CustomPool.
+    CHECK(ui::menuStep(menu, st, inRight));
+    CHECK_EQ(static_cast<int>(main::kComboEscapeCounter),
+             static_cast<int>(main::settings().comboTrainer.postHitstunEscape));
+    CHECK(ui::menuStep(menu, st, inRight));
+    CHECK_EQ(static_cast<int>(main::kComboEscapeCustomPool),
+             static_cast<int>(main::settings().comboTrainer.postHitstunEscape));
+    CHECK(ui::menuStep(menu, st, inLeft)); // Back to Single Action
+
+    // Zeroing all single counters manually in Combo Lab clears postHitstunEscape to None.
+    main::settings().cpu.options.counterGround = cpu::kGroundSpotdodge;
+    main::settings().cpu.options.counterAir = 0;
+    main::settings().cpu.options.counterShield = 0;
+    st.cursor[ui::pages::P_CPU_COUNTERS] = 1; // Ground Counter
+    CHECK(ui::menuStep(menu, st, inLeft));    // Spotdodge -> None
+    CHECK_EQ(0, static_cast<int>(main::settings().cpu.options.counterGround));
+    CHECK_EQ(static_cast<int>(main::kComboEscapeNone),
+             static_cast<int>(main::settings().comboTrainer.postHitstunEscape));
+    CHECK_EQ(0, ui::optionValue(menu, ui::pages::kCpuCounters.options[0]));
+
+    // Setting postHitstunEscape = None directly causes Counter Mode to derive Off.
+    main::settings().cpu.options.counterGround = cpu::kGroundSpotdodge;
+    main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeNone;
+    CHECK(ui::pages::kCpuCounters.options[0].enabled());
+    CHECK_EQ(0, ui::optionValue(menu, ui::pages::kCpuCounters.options[0]));
+
+    // Round-trip: Counter Mode = Off zeroes counters, then switching Combo Lab's Combo Escape
+    // back to Custom Mix / Jump Out / Dodge repopulates counters and re-derives active Counter Mode.
+    main::settings().cpu.options.counterGround = 0;
+    main::settings().cpu.options.counterAir = 0;
+    main::settings().cpu.options.counterShield = 0;
+    main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeNone;
+    ui::pages::ScenarioMenuState* sm = ui::pages::scenarioMenuState();
+    memset(static_cast<void*>(sm), 0, sizeof(*sm));
+    sm->preset = ui::pages::kPresetComboLab;
+    st.railFocus = false;
+    st.depth = 0;
+    st.stack[0] = ui::pages::P_SCENARIOS;
+    st.cursor[ui::pages::P_SCENARIOS] = 4; // Combo Escape (starts at None = 4)
+
+    CHECK(ui::menuStep(menu, st, inLeft)); // None -> Custom Mix (3)
+    CHECK_EQ(static_cast<int>(main::kComboEscapeCustomPool),
+             static_cast<int>(main::settings().comboTrainer.postHitstunEscape));
+    CHECK_EQ(static_cast<int>(cpu::kGroundCustomPool), static_cast<int>(main::settings().cpu.options.counterGround));
+    CHECK_EQ(static_cast<int>(cpu::kAirCustomPool), static_cast<int>(main::settings().cpu.options.counterAir));
+    CHECK(ui::pages::kCpuCounters.options[0].enabled());
+    CHECK_EQ(2, ui::optionValue(menu, ui::pages::kCpuCounters.options[0])); // Custom Mix (2)
+    CHECK(ui::pages::kCpuCounters.options[5].enabled()); // Counter Delay visible
+    CHECK(ui::pages::kCpuCounters.options[6].enabled()); // Edit Counter Mix visible
+
+    CHECK(ui::menuStep(menu, st, inLeft)); // Custom Mix -> Counter (2)
+    CHECK(ui::menuStep(menu, st, inLeft)); // Counter -> Jump Out (1)
+    CHECK_EQ(static_cast<int>(cpu::kGroundShortHop), static_cast<int>(main::settings().cpu.options.counterGround));
+    CHECK_EQ(static_cast<int>(cpu::kAirJumpAway), static_cast<int>(main::settings().cpu.options.counterAir));
+    CHECK(ui::pages::kCpuCounters.options[0].enabled());
+    CHECK_EQ(1, ui::optionValue(menu, ui::pages::kCpuCounters.options[0])); // Single Action (1)
+    CHECK(ui::pages::kCpuCounters.options[5].enabled()); // Counter Delay visible
+
+    CHECK(ui::menuStep(menu, st, inLeft)); // Jump Out -> Dodge (0)
+    CHECK_EQ(static_cast<int>(cpu::kGroundSpotdodge), static_cast<int>(main::settings().cpu.options.counterGround));
+    CHECK_EQ(static_cast<int>(cpu::kAirAirdodge), static_cast<int>(main::settings().cpu.options.counterAir));
+    CHECK(ui::pages::kCpuCounters.options[0].enabled());
+    CHECK_EQ(1, ui::optionValue(menu, ui::pages::kCpuCounters.options[0])); // Single Action (1)
+
+    // Even if counters were still zeroed directly, deriveCounterMode still maps Dodge/Jump/CustomMix cleanly.
+    main::settings().cpu.options.counterGround = 0;
+    main::settings().cpu.options.counterAir = 0;
+    main::settings().cpu.options.counterShield = 0;
+    CHECK(ui::pages::kCpuCounters.options[0].enabled());
+    CHECK_EQ(1, ui::optionValue(menu, ui::pages::kCpuCounters.options[0]));
+    main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeCustomPool;
+    CHECK(ui::pages::kCpuCounters.options[0].enabled());
+    CHECK_EQ(2, ui::optionValue(menu, ui::pages::kCpuCounters.options[0]));
+    sm->preset = ui::pages::kPresetOff;
+    REQUIRE(ui::menuJump(menu, st, ctrPath, 2));
+
+    // Outside Combo Lab, changing Counter Mode leaves postHitstunEscape untouched.
+    main::settings().comboTrainer.enabled = 0;
+    main::settings().cpu.options.counterGround = 0;
+    main::settings().cpu.options.counterAir = 0;
+    main::settings().cpu.options.counterShield = 0;
+    main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeDodge;
+    st.cursor[ui::pages::P_CPU_COUNTERS] = 0;
+    CHECK(ui::menuStep(menu, st, inRight)); // Off -> Single
+    CHECK(ui::menuStep(menu, st, inLeft));  // Single -> Off
+    CHECK_EQ(static_cast<int>(main::kComboEscapeDodge),
+             static_cast<int>(main::settings().comboTrainer.postHitstunEscape));
+
+    // 2. CPU Behavior -> Shield auto-upgrades Infinite Shield from Until Hit to On,
+    //    while preserving an explicit Infinite Shield: Off.
+    const u8 cpuPath[] = {ui::pages::P_CPU};
+    REQUIRE(ui::menuJump(menu, st, cpuPath, 1));
+    st.cursor[ui::pages::P_CPU] = 3; // CPU Behavior
+    main::settings().cpu.options.behavior = cpu::kBehaviorStand;
+    main::settings().cpu.options.infiniteShields = cpu::kShieldsUntilHit;
+    CHECK(ui::menuStep(menu, st, inRight)); // Stand -> Shield
+    CHECK_EQ(static_cast<int>(cpu::kBehaviorShield), static_cast<int>(main::settings().cpu.options.behavior));
+    CHECK_EQ(static_cast<int>(cpu::kShieldsOn), static_cast<int>(main::settings().cpu.options.infiniteShields));
+
+    main::settings().cpu.options.behavior = cpu::kBehaviorStand;
+    main::settings().cpu.options.infiniteShields = cpu::kShieldsOff;
+    CHECK(ui::menuStep(menu, st, inRight)); // Stand -> Shield with explicit Off
+    CHECK_EQ(static_cast<int>(cpu::kBehaviorShield), static_cast<int>(main::settings().cpu.options.behavior));
+    CHECK_EQ(static_cast<int>(cpu::kShieldsOff), static_cast<int>(main::settings().cpu.options.infiniteShields));
+
+    // 3. Mixup Weights (P_TECH_WEIGHTS): independent weights never mutate siblings,
+    //    and menuDraw renders live normalized percentages and odds.
+    const u8 twPath[] = {ui::pages::P_CPU, ui::pages::P_TECH, ui::pages::P_TECH_WEIGHTS};
+    REQUIRE(ui::menuJump(menu, st, twPath, 3));
+    main::settings().cpu.options.tech = cpu::kTechRandom;
+    main::settings().cpu.options.getup = cpu::kGetupRandom;
+    for (int i = 0; i < 4; i++)
+    {
+        main::settings().cpu.options.techChance[i] = 25;
+        main::settings().cpu.options.getupChance[i] = 25;
+    }
+    st.cursor[ui::pages::P_TECH_WEIGHTS] = 0; // Tech In Place %
+    CHECK(ui::menuStep(menu, st, inRight));
+    CHECK_EQ(26, static_cast<int>(main::settings().cpu.options.techChance[0]));
+    CHECK_EQ(25, static_cast<int>(main::settings().cpu.options.techChance[1]));
+    CHECK_EQ(25, static_cast<int>(main::settings().cpu.options.techChance[2]));
+    CHECK_EQ(25, static_cast<int>(main::settings().cpu.options.techChance[3]));
+
+    st.cursor[ui::pages::P_TECH_WEIGHTS] = 4; // Stand %
+    CHECK(ui::menuStep(menu, st, inLeft));
+    CHECK_EQ(24, static_cast<int>(main::settings().cpu.options.getupChance[0]));
+    CHECK_EQ(25, static_cast<int>(main::settings().cpu.options.getupChance[1]));
+    CHECK_EQ(25, static_cast<int>(main::settings().cpu.options.getupChance[2]));
+    CHECK_EQ(25, static_cast<int>(main::settings().cpu.options.getupChance[3]));
+
+    // Non-100 sum {25, 25, 25, 0} draws "25 (33%)", "0 (0%)", and normalized footer odds "(~1 in 3)".
+    main::settings().cpu.options.techChance[0] = 25;
+    main::settings().cpu.options.techChance[1] = 25;
+    main::settings().cpu.options.techChance[2] = 25;
+    main::settings().cpu.options.techChance[3] = 0;
+    st.cursor[ui::pages::P_TECH_WEIGHTS] = 0;
+    host::canvas::clear();
+    ui::menuDraw(menu, st);
+    CHECK(menuCanvasDrew("25 (33%)"));
+    CHECK(menuCanvasDrew("0 (0%)"));
+    bool sawNormalizedOdds = false;
+    for (int r = 0; r < host::canvas::runs(); r++)
+    {
+        if (strstr(host::canvas::run(r).text, "(~1 in 3)") != NULL)
+        {
+            sawNormalizedOdds = true;
+            break;
+        }
+    }
+    CHECK(sawNormalizedOdds);
+
+    // All-zero weights fall back to uniform 25% each and keep Knockdown Wait % enabled.
+    for (int i = 0; i < 4; i++) main::settings().cpu.options.techChance[i] = 0;
+    CHECK(ui::pages::kTechWeights.options[8].enabled());
+    host::canvas::clear();
+    ui::menuDraw(menu, st);
+    CHECK(menuCanvasDrew("0 (25%)"));
+
+    main::setExtraHooks(NULL);
+    storage::detach();
+}

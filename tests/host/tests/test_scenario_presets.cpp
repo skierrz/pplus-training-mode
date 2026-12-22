@@ -254,7 +254,8 @@ namespace {
 
 TEST(scenario_presets, all_nine_presets_map_settings_and_snapshot_restores_cleanly)
 {
-    const cpu::CpuOptions origCpu = makeCustomCpuOpts();
+    cpu::CpuOptions origCpu = makeCustomCpuOpts();
+    origCpu.counterDelay = 12;
     main::ComboTrainerSettings origCombo = makeCustomComboCfg();
     origCombo.enabledMeters = 0;
     cpu::CpuOptions cpuOpts = origCpu;
@@ -273,7 +274,7 @@ TEST(scenario_presets, all_nine_presets_map_settings_and_snapshot_restores_clean
     ScenarioState st;
     scenarioStateInit(st);
 
-    // 1. Combo Lab (resets stale comboTrainer fields cleanly and sets Hitstun | DI Ring starter meters)
+    // 1. Combo Lab (resets stale comboTrainer/counterDelay fields cleanly and sets Hitstun | DI Ring starter meters)
     applyScenarioConfig(st, makeCfg(kScenarioComboLab), cpuOpts, comboCfg, &gen, &cpuSet);
     CHECK(st.snapshotActive);
     CHECK_EQ(1, comboCfg.enabled);
@@ -287,6 +288,10 @@ TEST(scenario_presets, all_nine_presets_map_settings_and_snapshot_restores_clean
     CHECK_EQ(cpu::kTdiRandom, cpuOpts.tdi);
     CHECK_EQ(cpu::kRecoveryPPlusAi, cpuOpts.recovery);
     CHECK_EQ(cpu::kTechRandom, cpuOpts.tech);
+    CHECK_EQ(static_cast<int>(cpu::kGroundSpotdodge), static_cast<int>(cpuOpts.counterGround));
+    CHECK_EQ(static_cast<int>(cpu::kAirAirdodge), static_cast<int>(cpuOpts.counterAir));
+    CHECK_EQ(0, static_cast<int>(cpuOpts.counterShield));
+    CHECK_EQ(0, static_cast<int>(cpuOpts.counterDelay));
 
     // 2. Techchase (transition A -> B must restore snapshot first: comboTrainer.enabled back to 0!)
     applyScenarioConfig(st, makeCfg(kScenarioTechchase), cpuOpts, comboCfg, &gen, &cpuSet);
@@ -5379,13 +5384,21 @@ TEST(scenario_presets, regression_combo_lab_grab_defense_and_techchase_fixes)
         ScenarioConfig tcCfg = makeCfg(kScenarioTechchase);
         applyScenarioConfig(tcSt, tcCfg, s);
         s.cpu.options.techChance[0] = 70;
-        s.cpu.options.techChance[1] = 10;
-        s.cpu.options.techChance[2] = 10;
-        s.cpu.options.techChance[3] = 10;
+        s.cpu.options.techChance[1] = 25;
+        s.cpu.options.techChance[2] = 25;
+        s.cpu.options.techChance[3] = 0;
+        s.cpu.options.getupChance[0] = 50;
+        s.cpu.options.getupChance[1] = 50;
+        s.cpu.options.getupChance[2] = 0;
+        s.cpu.options.getupChance[3] = 50;
         tcCfg.randomPercent = kScenarioVarLow;
         tcCfg.techSound = 1;
         applyScenarioConfig(tcSt, tcCfg, s);
         CHECK_EQ(70u, static_cast<u32>(s.cpu.options.techChance[0]));
+        CHECK_EQ(25u, static_cast<u32>(s.cpu.options.techChance[1]));
+        CHECK_EQ(0u, static_cast<u32>(s.cpu.options.techChance[3]));
+        CHECK_EQ(50u, static_cast<u32>(s.cpu.options.getupChance[0]));
+        CHECK_EQ(50u, static_cast<u32>(s.cpu.options.getupChance[3]));
     }
 
     // 6. Ledgetech Offstage D-Air / Leniency & Multi-Hit SDI Leniency re-apply required P1 percent/lock overrides.

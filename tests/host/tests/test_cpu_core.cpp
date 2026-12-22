@@ -1778,5 +1778,103 @@ TEST(cpu_core, combo_escape_delay_and_random_spread_resolution)
         int hi = cpu::resolveComboEscapeDelay(97, cpu::kComboEscRand5f, r);
         CHECK(hi >= 92 && hi <= 99);
     }
+
+    // CPU Options > Counters > Counter Delay is honored under Combo Lab Dodge, Jump, Custom Mix,
+    // and Counter, composes with Escape Delay / Random Delay, and stays 0 when Combo Escape is None.
+    CHECK_EQ(15, cpu::cpuComboEscapeDelay(15, 0, cpu::kComboEscRandOff, false, 0u));
+    CHECK_EQ(20, cpu::cpuComboEscapeDelay(15, 5, cpu::kComboEscRandOff, false, 0u));
+    CHECK_EQ(99, cpu::cpuComboEscapeDelay(95, 10, cpu::kComboEscRandOff, false, 0u));
+    CHECK_EQ(0, cpu::cpuComboEscapeDelay(15, 5, cpu::kComboEscRand5f, true, 3u));
+    u32 mask15 = 0u;
+    for (u32 r = 0; r < 20; r++)
+    {
+        int d = cpu::cpuComboEscapeDelay(10, 5, cpu::kComboEscRand2f, false, r);
+        CHECK(d >= 13 && d <= 17);
+        mask15 |= (1u << (d - 13));
+    }
+    CHECK_EQ(0x1Fu, mask15);
+}
+
+TEST(cpu_core, footstool_victim_detection_tumble_fall_and_recovery_hold)
+{
+    // Victim statuses: Tread_Damage (0x6E), Tread_Damage_Rv (0x6F), Tread_Damage_Air (0x70), Tread_Fall (0x71).
+    CHECK(cpu::isFootstoolVictimStatus(game::kStatusTreadDamage));
+    CHECK(cpu::isFootstoolVictimStatus(game::kStatusTreadDamageRv));
+    CHECK(cpu::isFootstoolVictimStatus(game::kStatusTreadDamageAir));
+    CHECK(cpu::isFootstoolVictimStatus(game::kStatusTreadFall));
+    // Attacker (Tread_Jump 0x6D) and adjacent/other statuses must be excluded.
+    CHECK(!cpu::isFootstoolVictimStatus(game::kStatusTreadJump));
+    CHECK(!cpu::isFootstoolVictimStatus(game::kStatusPass));
+    CHECK(!cpu::isFootstoolVictimStatus(game::kStatusDamageFall));
+    CHECK(!cpu::isFootstoolVictimStatus(game::kStatusWait));
+
+    // Tread_Fall (0x71) joins DamageFly..DamageFall as a ground-techable tumble status.
+    CHECK(cpu::isTumbleOrFootstoolFall(game::kStatusDamageFly));
+    CHECK(cpu::isTumbleOrFootstoolFall(game::kStatusDamageFall));
+    CHECK(cpu::isTumbleOrFootstoolFall(game::kStatusTreadFall));
+    CHECK(!cpu::isTumbleOrFootstoolFall(game::kStatusTreadDamage));
+    CHECK(!cpu::isTumbleOrFootstoolFall(game::kStatusTreadDamageAir));
+    CHECK(!cpu::isTumbleOrFootstoolFall(game::kStatusFall));
+
+    // Fresh entry into any footstool victim status triggers kCounter (including out of hitstun),
+    // while in-animation transitions (0x6E->0x6F, 0x70->0x71) or simultaneous hits do not re-trigger.
+    CHECK(cpu::cpuFootstoolEntered(game::kStatusTreadDamage, game::kStatusWait, false));
+    CHECK(cpu::cpuFootstoolEntered(game::kStatusTreadDamageAir, game::kStatusDamageFly, false));
+    CHECK(cpu::cpuFootstoolEntered(game::kStatusTreadFall, game::kStatusFall, false));
+    CHECK(!cpu::cpuFootstoolEntered(game::kStatusTreadDamageRv, game::kStatusTreadDamage, false));
+    CHECK(!cpu::cpuFootstoolEntered(game::kStatusTreadFall, game::kStatusTreadDamageAir, false));
+    CHECK(!cpu::cpuFootstoolEntered(game::kStatusTreadDamageAir, game::kStatusFall, true));
+    CHECK(!cpu::cpuFootstoolEntered(game::kStatusTreadJump, game::kStatusFall, false));
+
+    // Offstage airborne kCounter stays protected during footstool animations, then yields once exited.
+    CHECK(!cpu::cpuCounterActiveWork(true, true, 0, 0, false, false, -1, false));
+    CHECK(cpu::cpuCounterActiveWork(true, true, 0, 0, false, false, -1, true));
+    CHECK(!cpu::cpuCounterActiveWork(false, true, 0, 0, false, false, -1, true));
+}
+
+TEST(cpu_core, independent_mixup_weights_normalize_and_pick_proportionally)
+{
+    const u8 eq[4] = {25, 25, 25, 25};
+    for (int i = 0; i < 4; i++)
+    {
+        CHECK_EQ(25, cpu::cpuWeightPercent(eq, i));
+    }
+
+    // Non-100 sum (75): three equal weights -> 33% each, zero weight -> 0%.
+    const u8 threeWay[4] = {25, 25, 25, 0};
+    CHECK_EQ(33, cpu::cpuWeightPercent(threeWay, 0));
+    CHECK_EQ(33, cpu::cpuWeightPercent(threeWay, 1));
+    CHECK_EQ(33, cpu::cpuWeightPercent(threeWay, 2));
+    CHECK_EQ(0, cpu::cpuWeightPercent(threeWay, 3));
+
+    // Arbitrary sum > 100 (200): {100, 100, 0, 0} -> 50% / 50% / 0% / 0%.
+    const u8 twoMax[4] = {100, 100, 0, 0};
+    CHECK_EQ(50, cpu::cpuWeightPercent(twoMax, 0));
+    CHECK_EQ(50, cpu::cpuWeightPercent(twoMax, 1));
+    CHECK_EQ(0, cpu::cpuWeightPercent(twoMax, 2));
+
+    // All-zero falls back to uniform 25% each and uniform picks.
+    const u8 zeros[4] = {0, 0, 0, 0};
+    for (int i = 0; i < 4; i++)
+    {
+        CHECK_EQ(25, cpu::cpuWeightPercent(zeros, i));
+        CHECK_EQ(i, cpu::cpuWeightedPick(zeros, static_cast<u32>(i)));
+    }
+    CHECK_EQ(0, cpu::cpuWeightPercent(eq, -1));
+    CHECK_EQ(0, cpu::cpuWeightPercent(eq, 4));
+
+    // Proportional pick distribution for arbitrary non-100 weights {10, 30, 0, 20} (sum 60).
+    const u8 skew[4] = {10, 30, 0, 20};
+    int counts[4] = {0, 0, 0, 0};
+    for (u32 r = 0; r < 60u; r++)
+    {
+        int pick = cpu::cpuWeightedPick(skew, r);
+        REQUIRE(pick >= 0 && pick < 4);
+        counts[pick]++;
+    }
+    CHECK_EQ(10, counts[0]);
+    CHECK_EQ(30, counts[1]);
+    CHECK_EQ(0, counts[2]);
+    CHECK_EQ(20, counts[3]);
 }
 } // namespace cpu_shffl_unit

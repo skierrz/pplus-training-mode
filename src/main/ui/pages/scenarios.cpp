@@ -76,15 +76,36 @@ namespace pages {
     static bool scenarioComboLabActive() { return presetIs(kPresetComboLab); }
     static void comboEscapeChanged()
     {
-        if (main::settings().comboTrainer.postHitstunEscape == main::kComboEscapeCounter)
+        main::Settings& s = main::settings();
+        cpu::CpuOptions& c = s.cpu.options;
+        switch (s.comboTrainer.postHitstunEscape)
         {
-            cpu::CpuOptions& c = main::settings().cpu.options;
-            if (c.counterGround == 0 && c.counterAir == 0 && c.counterShield == 0)
+        case main::kComboEscapeDodge:
+            c.counterGround = cpu::kGroundSpotdodge;
+            c.counterAir = cpu::kAirAirdodge;
+            break;
+        case main::kComboEscapeJumpInvuln:
+            c.counterGround = cpu::kGroundShortHop;
+            c.counterAir = cpu::kAirJumpAway;
+            break;
+        case main::kComboEscapeCounter:
+            if ((c.counterGround | c.counterAir | c.counterShield) == 0)
             {
                 c.counterGround = cpu::kGroundSpotdodge;
                 c.counterAir = cpu::kAirJumpNeutral;
                 c.counterShield = cpu::kShieldGrab;
             }
+            break;
+        case main::kComboEscapeCustomPool:
+            c.counterGround = cpu::kGroundCustomPool;
+            c.counterAir = cpu::kAirCustomPool;
+            c.counterShield = cpu::kShieldCustomPool;
+            break;
+        case main::kComboEscapeNone:
+            c.counterGround = c.counterAir = c.counterShield = 0;
+            break;
+        default:
+            break;
         }
     }
     static bool scenarioEditAirPoolActive()

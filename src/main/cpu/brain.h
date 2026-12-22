@@ -4,6 +4,7 @@
 
 #include "main/cpu/cpu_settings.h"
 #include "main/cpu/cue.h"
+#include "main/cpu/tech_logic.h"
 #include "main/game/status_ids.h"
 #include "shared/pplus_addrs.h"
 #include "shared/telemetry.h"
@@ -102,14 +103,40 @@ namespace cpu {
         playSlot = -1;
     }
 
+    // True on fresh entry into a footstool victim animation (0x6E..0x71)
+    // without a damage hit (footstool sets neither damageHitlag nor hitstun > 0).
+    static inline bool cpuFootstoolEntered(int status, int prevStatus, bool newHit)
+    {
+        return isFootstoolVictimStatus(status) && !isFootstoolVictimStatus(prevStatus) && !newHit;
+    }
+
+    // True when an early exit out of Brain::counter()/start()/startPlay() must
+    // still emit holdShield(out) so a shielding CPU never drops guard for 1f
+    // (triggering 15f Guard_Off). waitingToAct covers !takeable retries across
+    // all behaviors; terminal exits (disabled/empty/none) keep shield held only
+    // when Behavior is Shield.
+    static inline bool cpuCounterBailHoldShield(bool shieldKind, u8 behavior, bool waitingToAct)
+    {
+        return shieldKind && (waitingToAct || behavior == kBehaviorShield);
+    }
+
+    // True when Combo Lab's Combo Escape owns post-hitstun responses instead of
+    // CPU Options > Counters. Covers all non-Counter escape modes (including
+    // None) even when Auto-Reset (fixPosition) is Off.
+    static inline bool cpuComboEscapeActive(bool shieldKind, u8 comboEnabled, u8 recoveryTrainer, bool useCpuCounters)
+    {
+        return !shieldKind && comboEnabled != 0 && recoveryTrainer == 0 && !useCpuCounters;
+    }
+
     // True while a CPU in kCounter must NOT be aborted into offstage/airborne
     // recovery routing: grounded, still in hitlag/hitstun (e.g. On CPU Hit
-    // handover during airborne Damage_Air), or executing/pending a counter
-    // script or playback slot.
+    // handover during airborne Damage_Air), in a footstool victim animation, or
+    // executing/pending a counter script or playback slot.
     static inline bool cpuCounterActiveWork(bool inCounterState, bool air, int hitlag, int hitstun, bool hasScript,
-                                            bool hasPending, int playSlot)
+                                            bool hasPending, int playSlot, bool footstool = false)
     {
-        return inCounterState && (!air || hitlag > 0 || hitstun > 0 || hasScript || hasPending || playSlot >= 0);
+        return inCounterState
+               && (!air || hitlag > 0 || hitstun > 0 || footstool || hasScript || hasPending || playSlot >= 0);
     }
 
     // Per-frame CPU shield upkeep decision matching HMN stepPlayerShield:
@@ -195,6 +222,21 @@ namespace cpu {
         }
         int span = hi - lo + 1;
         return lo + static_cast<int>(rnd % static_cast<u32>(span));
+    }
+
+    // Resolves the total Combo Lab post-hitstun escape delay (base Counter Delay
+    // + Combo Lab Escape Delay +- Random Delay). Always 0 when Combo Escape is None.
+    static inline int cpuComboEscapeDelay(int baseDelay, int comboEscBase, u8 comboEscRand, bool isEscapeNone, u32 rnd)
+    {
+        if (isEscapeNone)
+        {
+            return 0;
+        }
+        if (comboEscBase > 0 || comboEscRand > 0u)
+        {
+            return resolveComboEscapeDelay(baseDelay + comboEscBase, comboEscRand, rnd);
+        }
+        return baseDelay < 0 ? 0 : (baseDelay > 99 ? 99 : baseDelay);
     }
 
     struct OpponentCandidate {
@@ -465,7 +507,7 @@ namespace cpu {
     static bool downStatus(int s) { return isDownStatus(s); }
     static bool slipTechStatus(int s) { return isSlipTechStatus(s); }
     static bool passiveStatus(int s) { return s == game::kStatusPassive || s == game::kStatusPassiveFb; }
-    static bool tumbleStatus(int s) { return s >= game::kStatusDamageFly && s <= game::kStatusDamageFall; }
+    static bool tumbleStatus(int s) { return isTumbleOrFootstoolFall(s); }
 
     static bool cliffStatus(int s) { return s >= game::kStatusCliffCatchMove && s <= game::kStatusCliffJump3; }
 
@@ -496,8 +538,6 @@ namespace cpu {
         int slot;
         int player;      // the player driven last
         bool noReaction; // set on the CPU: undone when the option goes off (not by reset)
-        u8 revAction;
-        u8 revDelay;
         int state;
         bool shieldKind;    // the counter follows a hit on shield
         bool shieldHit;     // main fighter's shield was hit since guard was last dropped
@@ -553,7 +593,6 @@ namespace cpu {
         u32 freezeGen;
         // Move CPU
         bool placed;
-        bool revPicked;
         s8 comboEscDelayPicked; // latched per escape attempt (-1 = not rolled yet)
         float moveX, moveY;
         bool techSounded;
@@ -622,7 +661,6 @@ namespace cpu {
         int framesToWall(int lead, float lift) { return framesToSurface(lead, lift, 2); }
         float ecbLift() const;
         void techInput(Frame& out, const Owner& who, bool allowStick = true);
-        bool pickMultiRev(int trigger, int entryId);
         void getupInput(Frame& out, const Owner& who);
         bool held(Frame& out, const Owner& who);
         void idle(Frame& out, const Owner& who);
