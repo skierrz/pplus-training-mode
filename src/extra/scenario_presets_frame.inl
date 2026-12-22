@@ -1108,6 +1108,7 @@ namespace extra {
             warpGroundClean(hmnRef, hmnAnchorX, floorY, hmnPct, dir, false, -1);
             warpGroundClean(cpuRef, cpuAnchorX, floorY, cpuPct, -dir, false, -1);
             display::clearStaling();
+            main::extraOlimarAction(main::kOlimarApplyStartLineup, 0u, 0u);
             s_placedPlayer[0] = static_cast<s8>(hmnRef.playerNo);
             s_placedPlayer[1] = static_cast<s8>(cpuRef.playerNo);
             net->tcdLaunchApplied = 0u;
@@ -2417,7 +2418,7 @@ namespace extra {
             {
                 comboLabSetAnchors(sp.hmnX, sp.hmnY, sp.hmnLr, sp.cpuX, sp.cpuY);
             }
-            if (s_state.activePreset == kScenarioComboLab && act.warpHmn)
+            if (act.warpHmn && curatedMenuAllowsOlimar(curatedModeForScenario(s_state.activePreset)))
             {
                 main::extraOlimarAction(main::kOlimarApplyStartLineup, 0u, 0u);
             }

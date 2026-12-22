@@ -682,6 +682,14 @@ namespace main {
     enum MechToggle { kMechDefault = 0, kMechAlways, kMechToggleCount };
     enum Charge2 { kCharge2Default = 0, kCharge2Empty, kCharge2Full, kCharge2Count };
     enum Charge3 { kCharge3Default = 0, kCharge3Empty, kCharge3Half, kCharge3Full, kCharge3Count };
+    enum WarioWaft {
+        kWarioWaftDefault = 0,
+        kWarioWaftEmpty,
+        kWarioWaftSmall,
+        kWarioWaftHalf,
+        kWarioWaftFull,
+        kWarioWaftCount
+    };
     enum GnwBucket { kBucketDefault = 0, kBucketEmpty, kBucket1, kBucket2, kBucketFull, kGnwBucketCount };
     enum SamusBeam { kBeamDefault = 0, kBeamPlasma, kBeamIce, kSamusBeamCount };
     enum LucarioAura { kAuraDefault = 0, kAura0, kAura1, kAura2, kLucarioAuraCount };
@@ -722,7 +730,9 @@ namespace main {
         kPikminLeaf,
         kPikminBud,
         kPikminFlower,
-        kOlimarMaturityCount
+        kOlimarMaturityCount,       // 4: 2-bit per-color / per-slot choices (Default / Leaf / Bud / Flower)
+        kPikminRandom = 4,          // Global olimarMaturity only: random Leaf/Bud/Flower per Pikmin per rep
+        kOlimarGlobalMaturityCount = 5
     };
     enum OlimarDpadMode {
         kOlimarDpadOff = 0,
@@ -755,7 +765,7 @@ namespace main {
         u8 mewtwoHover;      // MechToggle (Default / Unlimited)
         u8 lucarioAura;      // LucarioAura (Default / 0 / 1 / 2)
         u8 lucarioSphere;    // Charge2 (Default / Empty / Full)
-        u8 warioWaft;        // Charge3 (Default / Empty / Half / Full)
+        u8 warioWaft;        // WarioWaft (Default / Empty / Small / Half / Full)
         u8 dkPunch;          // Charge2 (Default / Empty / Full)
         u8 ivysaurSolarbeam; // Charge3 (Default / Empty / Half / Full)
         u8 robAirBoosts;     // MechToggle (Default / Unlimited)

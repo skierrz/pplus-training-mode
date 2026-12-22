@@ -158,7 +158,7 @@ EXTRA_BUDGET        ?= 344064
 EXTRA_REPLAY_BUDGET ?= 81920
 EXTRA_LAB_BUDGET    ?= 368640
 EXTRA_SCEN_BUDGET   ?= 372736
-EXTRA_DRILLS_BUDGET ?= 286720
+EXTRA_DRILLS_BUDGET ?= 327680
 EXTRA_CHAR_BUDGET   ?= 360448
 # Peak split-stream relocation tail buffer during OSLinkFixed (current peak is
 # ~35 KiB across Normal/PERF=1/TELEMETRY=0; 64 KiB cap catches any split-stream
@@ -227,7 +227,7 @@ EXTRA2_SCEN_CORE_SRCS   := src/extra/scenario_presets.cpp src/extra/move_frameda
                            src/extra/olimar_lab.cpp
 EXTRA2_DRILLS_CORE_SRCS := src/extra/break_targets.cpp src/extra/drill_hud.cpp \
                            src/extra/drill_practice_driver.cpp src/extra/item_spawn.cpp \
-                           src/extra/item_training.cpp
+                           src/extra/item_training.cpp src/extra/olimar_lab.cpp
 EXTRA2_CHAR_CORE_SRCS   := src/extra/char_training.cpp src/extra/olimar_lab.cpp
 EXTRA2_CORE_SRCS := $(EXTRA2_SHARED_CORE_SRCS) $(EXTRA2_CHAR_LAB_SRCS) $(EXTRA2_CURATED_SRCS) \
                     $(EXTRA2_LAB_CORE_SRCS) $(EXTRA2_SCEN_CORE_SRCS) $(EXTRA2_DRILLS_CORE_SRCS) \
@@ -247,7 +247,7 @@ EXTRA_SCEN_SRCS   := $(EXTRA2_SHARED_CORE_SRCS) $(EXTRA2_CURATED_SRCS) \
                      $(EXTRA2_SCEN_CORE_SRCS) $(EXTRA2_SHARED_MAIN_SRCS) \
                      src/main/ui/pages/olimar.cpp $(EXTRA2_BOILERPLATE)
 EXTRA_DRILLS_SRCS := $(EXTRA2_SHARED_CORE_SRCS) $(EXTRA2_CURATED_SRCS) $(EXTRA2_DRILLS_CORE_SRCS) \
-                     $(EXTRA2_SHARED_MAIN_SRCS) $(EXTRA2_BOILERPLATE)
+                     $(EXTRA2_SHARED_MAIN_SRCS) src/main/ui/pages/olimar.cpp $(EXTRA2_BOILERPLATE)
 EXTRA_CHAR_SRCS   := $(EXTRA2_SHARED_CORE_SRCS) $(EXTRA2_CURATED_SRCS) $(EXTRA2_CHAR_CORE_SRCS) \
                      $(EXTRA2_SHARED_MAIN_SRCS) $(EXTRA2_BOILERPLATE)
 # Each module compiles its sources into $(BUILD)/<mod>/ with its own TM_MODULE_*.

@@ -133,7 +133,8 @@ namespace extra {
         kKitOliMatLeaf = 1,
         kKitOliMatBud = 2,
         kKitOliMatFlower = 3,
-        kKitOliMatCount = 4
+        kKitOliMatRandom = 4,
+        kKitOliMatCount = 5
     };
 
     enum KitIcNanaState {
@@ -251,7 +252,7 @@ namespace extra {
         // Flagship 1: Olimar (0x19)
         u8 olimarRandomizeOnReset; // 0 = Off, 1 = Shuffle 4-Pikmin lineup on resetEdge
         u8 olimarPullPoolMask;     // 5-bit R/Y/B/W/P mask (0 falls back to all-5 0x1F)
-        u8 olimarGlobalMaturity;   // KitOlimarMaturity (0 Default, 1 Leaf, 2 Bud, 3 Flower)
+        u8 olimarGlobalMaturity;   // KitOlimarMaturity (0 Default, 1 Leaf, 2 Bud, 3 Flower, 4 Random)
         u16 olimarColorMaturity;   // bits 0..9: 5x 2-bit per-color maturity (0 inherit global)
 
         // Flagship 2: Ice Climbers (0x0F / 0x10)
@@ -447,7 +448,7 @@ namespace extra {
         fighterKitAddWrite(plan, kVarRaBit, target, id, 0, 0.0f, v);
     }
 
-    // Resolves per-color maturity (0 Leaf, 1 Bud, 2 Flower, or -1 Default)
+    // Resolves fixed per-color maturity (0 Leaf, 1 Bud, 2 Flower, or -1 Default/Random)
     // using 5x 2-bit per-color overrides with fallback to globalMaturity.
     static inline s8 kitOlimarResolveMaturity(u8 globalMaturity, u16 colorMaturityBits, u8 color)
     {
@@ -461,12 +462,14 @@ namespace extra {
             return static_cast<s8>(per - 1u);
         }
         const u8 glob = kitClampChoice(globalMaturity, kKitOliMatCount);
-        return glob == kKitOliMatDefault ? static_cast<s8>(-1) : static_cast<s8>(glob - 1u);
+        return (glob == kKitOliMatDefault || glob == kKitOliMatRandom) ? static_cast<s8>(-1)
+                                                                       : static_cast<s8>(glob - 1u);
     }
 
     // Deterministic PRNG 4-Pikmin lineup shuffler honoring 5-bit pullPoolMask
     // (bit 0..4 = Red/Yellow/Blue/White/Purple; 0 falls back to all-5 0x1F)
-    // and resolving global + per-color maturity for each drawn slot.
+    // and resolving global + per-color maturity (rolling independent Leaf/Bud/Flower
+    // per slot when globalMaturity == kKitOliMatRandom).
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
@@ -487,13 +490,19 @@ namespace extra {
                 pool[poolCount++] = static_cast<u8>(c);
             }
         }
+        const u8 glob = kitClampChoice(globalMaturity, kKitOliMatCount);
         u32 prng = seed;
         for (int i = 0; i < 4; i++)
         {
             const u32 r = kitPrngNext(prng);
             const u8 color = pool[static_cast<int>(r % static_cast<u32>(poolCount))];
             outLineup[i] = color;
-            outMaturity[i] = kitOlimarResolveMaturity(globalMaturity, colorMaturityBits, color);
+            s8 mat = kitOlimarResolveMaturity(glob, colorMaturityBits, color);
+            if (mat < 0 && glob == kKitOliMatRandom)
+            {
+                mat = static_cast<s8>(kitPrngNext(prng) % 3u);
+            }
+            outMaturity[i] = mat;
         }
     }
 #ifdef __MWERKS__

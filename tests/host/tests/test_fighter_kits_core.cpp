@@ -400,6 +400,52 @@ TEST(fighter_kits_core, olimar_deterministic_shuffle_pull_pool_and_maturity)
         CHECK(plan.olimarLineup[i] == 1u || plan.olimarLineup[i] == 4u);
         CHECK_EQ(plan.olimarLineup[i] == 4u ? 2 : 0, plan.olimarMaturity[i]);
     }
+
+    // Global kKitOliMatRandom (4): kitOlimarResolveMaturity returns -1 (never invalid 3),
+    // while olimarShuffleLineup rolls independent Leaf/Bud/Flower (0..2) per slot,
+    // still honoring any explicit per-color maturity override.
+    CHECK_EQ(-1, static_cast<int>(kitOlimarResolveMaturity(kKitOliMatRandom, 0u, 0u)));
+    CHECK_EQ(2, static_cast<int>(kitOlimarResolveMaturity(kKitOliMatRandom, perColor, 4u)));
+    u8 seenStages = 0u;
+    bool sawMixedInOneRep = false;
+    for (u32 s = 1u; s <= 48u; s++)
+    {
+        u8 line[4], line2[4];
+        s8 mat[4], mat2[4];
+        olimarShuffleLineup(0x1Fu, kKitOliMatRandom, 0u, s * 7919u, line, mat);
+        olimarShuffleLineup(0x1Fu, kKitOliMatRandom, 0u, s * 7919u, line2, mat2);
+        for (int i = 0; i < 4; i++)
+        {
+            CHECK_EQ(line[i], line2[i]);
+            CHECK_EQ(mat[i], mat2[i]);
+            CHECK(mat[i] >= 0 && mat[i] <= 2);
+            seenStages |= static_cast<u8>(1u << mat[i]);
+        }
+        if (mat[0] != mat[1] || mat[1] != mat[2] || mat[2] != mat[3])
+        {
+            sawMixedInOneRep = true;
+        }
+    }
+    CHECK_EQ(0x07u, seenStages);
+    CHECK(sawMixedInOneRep);
+
+    // Planner integration with kKitOliMatRandom + per-color Purple Flower override.
+    cfg.olimarGlobalMaturity = kKitOliMatRandom;
+    cfg.olimarColorMaturity = perColor;
+    fighterKitPlanStep(cfg, mkIn(kKitFtOlimar, game::kStatusWait, 1, 1337u), st, plan);
+    CHECK_EQ(1u, plan.triggerOlimarShuffle);
+    for (int i = 0; i < 4; i++)
+    {
+        CHECK(plan.olimarLineup[i] == 1u || plan.olimarLineup[i] == 4u);
+        if (plan.olimarLineup[i] == 4u)
+        {
+            CHECK_EQ(2, plan.olimarMaturity[i]);
+        }
+        else
+        {
+            CHECK(plan.olimarMaturity[i] >= 0 && plan.olimarMaturity[i] <= 2);
+        }
+    }
 }
 
 TEST(fighter_kits_core, ice_climbers_state_offset_clamping_and_hold_spot_yields)

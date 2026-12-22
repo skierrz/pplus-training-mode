@@ -653,7 +653,7 @@ namespace storage {
         fm.mewtwoHover = shareClampU8(fm.mewtwoHover, 0u, main::kMechToggleCount - 1u);
         fm.lucarioAura = shareClampU8(fm.lucarioAura, 0u, main::kLucarioAuraCount - 1u);
         fm.lucarioSphere = shareClampU8(fm.lucarioSphere, 0u, main::kCharge2Count - 1u);
-        fm.warioWaft = shareClampU8(fm.warioWaft, 0u, main::kCharge3Count - 1u);
+        fm.warioWaft = shareClampU8(fm.warioWaft, 0u, main::kWarioWaftCount - 1u);
         fm.dkPunch = shareClampU8(fm.dkPunch, 0u, main::kCharge2Count - 1u);
         fm.ivysaurSolarbeam = shareClampU8(fm.ivysaurSolarbeam, 0u, main::kCharge3Count - 1u);
         fm.robAirBoosts = shareClampU8(fm.robAirBoosts, 0u, main::kMechToggleCount - 1u);
@@ -668,7 +668,7 @@ namespace storage {
         fm.ganonFloat = shareClampU8(fm.ganonFloat, 0u, main::kMechToggleCount - 1u);
         fm.nanaThrow = shareClampU8(fm.nanaThrow, 0u, main::kNanaThrowCount - 1u);
         fm.olimarPikmin = shareClampU8(fm.olimarPikmin, 0u, main::kOlimarPikminCount - 1u);
-        fm.olimarMaturity = shareClampU8(fm.olimarMaturity, 0u, main::kOlimarMaturityCount - 1u);
+        fm.olimarMaturity = shareClampU8(fm.olimarMaturity, 0u, main::kOlimarGlobalMaturityCount - 1u);
 
         main::FighterKitsSettings& fk = s.fighterKits;
         fk.bowserFireball = shareClampU8(fk.bowserFireball, 0u, main::kBowserFireCount - 1u);

@@ -306,7 +306,7 @@ TEST(guardrails, total_settings_clamp_exhaustiveness_across_all_19_areas)
 
         // Area 16: Fighter Mechanics (including Olimar bitpacks)
         CHECK(s.fighterMechanics.olimarPikmin < main::kOlimarPikminCount);
-        CHECK(s.fighterMechanics.olimarMaturity < main::kOlimarMaturityCount);
+        CHECK(s.fighterMechanics.olimarMaturity < main::kOlimarGlobalMaturityCount);
         CHECK(s.fighterMechanics.nanaThrow < main::kNanaThrowCount);
 
         // Area 17 & 18: OSD Presets & Drill OSDs

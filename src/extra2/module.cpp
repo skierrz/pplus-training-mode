@@ -83,14 +83,16 @@
 #include "extra/curated_isolation.h"
 #include "extra/curated_menu.h"
 #endif
-#if TM_E2_HAS_SCEN
+#if TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS
 #include <so/so_module_accesser.h>
 
 #include "extra/fighter_mechanics_logic.h"
 #include "extra/olimar_lab.h"
-#include "extra/scenario_presets.h"
 #include "main/game/fighters.h"
 #include "shared/game/mem.h"
+#endif
+#if TM_E2_HAS_SCEN
+#include "extra/scenario_presets.h"
 #endif
 #if TM_E2_HAS_DRILLS
 #include "extra/break_targets.h"
@@ -503,7 +505,7 @@ namespace extra2 {
 #if TM_E2_HAS_CHAR_LAB
             characterLabPrepareSwap();
             labItemPrepareSwap();
-#elif TM_E2_HAS_SCEN
+#elif TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS
             olimarLabPrepareSwap();
 #endif
             inputTimingBarReset();
@@ -798,10 +800,10 @@ namespace extra2 {
         return creditsModalHook(op & 0xFFFFu, pad);
     }
 
-#if TM_E2_HAS_SCEN
-    static bool scenCharacterLab(int call)
+#if TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS
+    static bool curatedCharacterLab(int call)
     {
-        if (curatedMenuActiveMode() != kCurModeComboLab)
+        if (!curatedMenuAllowsOlimar(curatedMenuActiveMode()))
         {
             if (call == main::kCharLabApply)
             {
@@ -856,9 +858,9 @@ namespace extra2 {
         return call == main::kCharLabOlimar ? anyOlimar : p1Olimar;
     }
 
-    static void scenOlimarAction(u32 action, u32 dpadHeld, u32 dpadPressed)
+    static void curatedOlimarAction(u32 action, u32 dpadHeld, u32 dpadPressed)
     {
-        if (action == main::kOlimarSavestateLoaded || curatedMenuActiveMode() == kCurModeComboLab)
+        if (action == main::kOlimarSavestateLoaded || curatedMenuAllowsOlimar(curatedMenuActiveMode()))
         {
             olimarLabAction(action, dpadHeld, dpadPressed);
         }
@@ -899,8 +901,8 @@ namespace extra2 {
 #endif
 #if TM_E2_HAS_CHAR_LAB
         characterLab,
-#elif TM_E2_HAS_SCEN
-        scenCharacterLab,
+#elif TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS
+        curatedCharacterLab,
 #else
         NULL,
 #endif
@@ -914,8 +916,8 @@ namespace extra2 {
 #endif
 #if TM_E2_HAS_CHAR_LAB || TM_E2_HAS_CHAR
         olimarLabAction,
-#elif TM_E2_HAS_SCEN
-        scenOlimarAction,
+#elif TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS
+        curatedOlimarAction,
 #else
         NULL,
 #endif
@@ -984,8 +986,8 @@ namespace extra2 {
             ui::pages::syncSlotOddsSide();
         }
     }
-#elif TM_E2_HAS_SCEN
-    static void onScenPageSync(u32 op)
+#elif TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS
+    static void onCuratedPageSync(u32 op)
     {
         if (op == 0u)
         {
@@ -1024,11 +1026,11 @@ namespace extra2 {
             (void)p;
             ui::pages::setLabPageSync(onLabPageSync);
         }
-#elif TM_E2_HAS_SCEN
+#elif TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS
         if (ui::Option* labBuf = ui::pages::extra2LabRowsBase())
         {
             ui::pages::initOlimarPage(labBuf);
-            ui::pages::setLabPageSync(onScenPageSync);
+            ui::pages::setLabPageSync(onCuratedPageSync);
         }
 #endif
         game::overlaysAttach();
@@ -1037,8 +1039,10 @@ namespace extra2 {
 #if TM_E2_HAS_CURATED
         curatedIsolationAttach();
 #endif
-#if TM_E2_HAS_SCEN
+#if TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS
         olimarLabAttach();
+#endif
+#if TM_E2_HAS_SCEN
         scenarioPresetsAttach();
 #endif
         stageOptionsAttach();
@@ -1111,6 +1115,8 @@ namespace extra2 {
         techTrackerDetach();
 #if TM_E2_HAS_SCEN
         scenarioPresetsDetach();
+#endif
+#if TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS
         olimarLabDetach();
 #endif
 #if TM_E2_HAS_CURATED
@@ -1134,7 +1140,7 @@ namespace extra2 {
         clearPageRows(ui::pages::kRecordingSlots);
         clearPageRows(ui::pages::kSlotOdds);
         clearPageRows(ui::pages::kOlimar);
-#elif TM_E2_HAS_SCEN
+#elif TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS
         ui::pages::setLabPageSync(NULL);
         clearPageRows(ui::pages::kOlimar);
 #endif

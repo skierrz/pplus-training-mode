@@ -4728,7 +4728,7 @@ TEST(menu, fast_step_page_jump_and_curated_z_reset_parity)
         if (mode == extra::kCurModeTechchase)
         {
             const ui::Page* sub = ui::labMenu().pages[extra::kCurPageSub];
-            REQUIRE(sub != NULL && sub->count == 16);
+            REQUIRE(sub != NULL && sub->count == 17);
             CHECK(strcmp(sub->options[1].name, "Move CPU") == 0);
             CHECK(strcmp(sub->options[2].name, "Move Player") == 0);
         }
@@ -5858,6 +5858,90 @@ TEST(menu, combo_lab_counter_sync_shield_behavior_upgrade_and_independent_tech_w
     ui::menuDraw(menu, st);
     CHECK(menuCanvasDrew("0 (25%)"));
 
+    main::setExtraHooks(NULL);
+    storage::detach();
+}
+
+namespace {
+    bool s_curatedTestOlimarPresent = false;
+    bool curatedTestOlimarRng(int call)
+    {
+        return (call == main::kCharLabOlimar || call == main::kCharLabOlimarP1) ? s_curatedTestOlimarPresent : false;
+    }
+}
+
+TEST(lab_menu, olimar_curated_mode_exposure_and_zero_clutter_for_other_fighters)
+{
+    bootLab();
+
+    main::ExtraHooks hooks = makeNoHooks();
+    hooks.characterLab = curatedTestOlimarRng;
+    main::setExtraHooks(&hooks);
+
+    static const u8 kOlimarModes[8] = {
+        extra::kCurModeBtt, extra::kCurModeComboLab, extra::kCurModeTechchase, extra::kCurModeEdgeguard,
+        extra::kCurModeSlideOff, extra::kCurModeCc, extra::kCurModeShieldPressure, extra::kCurModeFootstool
+    };
+    static const u8 kNonOlimarModes[11] = {
+        extra::kCurModeLedgedash, extra::kCurModeWavedash, extra::kCurModeLCancel, extra::kCurModeFloatDjc,
+        extra::kCurModePowershield, extra::kCurModeSdi, extra::kCurModeLedgetech, extra::kCurModeShieldDrop,
+        extra::kCurModeGrabDefense, extra::kCurModeItemTraining, extra::kCurModeCharTraining
+    };
+
+    for (int i = 0; i < 8; i++)
+    {
+        u8 m = kOlimarModes[i];
+        CHECK(extra::curatedMenuAllowsOlimar(m));
+        REQUIRE(extra::curatedMenuInstall(m, NULL));
+        const ui::MenuDef& cm = ui::labMenu();
+        const ui::MenuScope* sc = ui::menuScope();
+        REQUIRE(sc != NULL);
+        CHECK_EQ(0u, sc->hiddenPagesLo & (1u << ui::pages::P_OLIMAR));
+
+        // Combo Lab exposes Olimar > on Tab 0 (Main); the other 7 expose it in Speed & Stage (Sub).
+        u8 expectedPage = (m == extra::kCurModeComboLab) ? extra::kCurPageMain : extra::kCurPageSub;
+        const ui::Page* pg = cm.pages[expectedPage];
+        REQUIRE(pg != NULL);
+        int oliRow = -1;
+        for (int r = 0; r < pg->count; r++)
+        {
+            if (pg->options[r].kind == ui::kKindMenu && pg->options[r].max == ui::pages::P_OLIMAR)
+            {
+                oliRow = r;
+                break;
+            }
+        }
+        REQUIRE(oliRow >= 0);
+        CHECK_STR("Olimar", pg->options[oliRow].name);
+        CHECK((pg->options[oliRow].flags & ui::kFlagHideWhenDisabled) != 0);
+        REQUIRE(pg->options[oliRow].enabled != NULL);
+        // Zero clutter for the other 44 fighters; visible when Olimar is in the match.
+        s_curatedTestOlimarPresent = false;
+        CHECK(!pg->options[oliRow].enabled());
+        s_curatedTestOlimarPresent = true;
+        CHECK(pg->options[oliRow].enabled());
+        const char* desc = sc->optionDesc(expectedPage, static_cast<u8>(oliRow), &pg->options[oliRow]);
+        CHECK(desc != NULL && desc[0] != '\0');
+    }
+
+    for (int i = 0; i < 11; i++)
+    {
+        u8 m = kNonOlimarModes[i];
+        CHECK(!extra::curatedMenuAllowsOlimar(m));
+        REQUIRE(extra::curatedMenuInstall(m, NULL));
+        const ui::MenuDef& cm = ui::labMenu();
+        for (int p = 0; p < 2; p++)
+        {
+            const ui::Page* pg = cm.pages[p == 0 ? extra::kCurPageMain : extra::kCurPageSub];
+            if (pg == NULL) continue;
+            for (int r = 0; r < pg->count; r++)
+            {
+                CHECK(!(pg->options[r].kind == ui::kKindMenu && pg->options[r].max == ui::pages::P_OLIMAR));
+            }
+        }
+    }
+
+    CHECK(extra::curatedMenuUninstall());
     main::setExtraHooks(NULL);
     storage::detach();
 }

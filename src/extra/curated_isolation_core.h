@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stddef.h>
 #include <string.h>
 #include <types.h>
 
@@ -37,7 +38,8 @@ namespace extra {
         kCuratedAllowRecording    = 1u << 4, // Mode intentionally uses Recording
         kCuratedAllowCameraMode   = 1u << 5, // Mode intentionally uses Lab camera choice
         kCuratedAllowFighterMech  = 1u << 6, // Mode intentionally allows Fighter Mechanics/RNG
-        kCuratedResetLayer2       = 1u << 7  // Reset Layer-2 inspection goggles clean on initial entry
+        kCuratedResetLayer2       = 1u << 7, // Reset Layer-2 inspection goggles clean on initial entry
+        kCuratedAllowOlimar       = 1u << 8  // Preserve Olimar Pikmin lineup/maturity/shuffle overrides
     };
 
     struct CuratedIsolationState {
@@ -204,7 +206,22 @@ namespace extra {
         }
         if ((allowFlags & kCuratedAllowFighterMech) == 0u)
         {
-            curatedClearFighterMechOverrides(live);
+            if ((allowFlags & kCuratedAllowOlimar) != 0u)
+            {
+                u8 savedOli[9];
+                TM_STATIC_ASSERT(offsetof(main::FighterMechanicsSettings, olimarDpadPresets) + sizeof(u16)
+                                     - offsetof(main::FighterMechanicsSettings, olimarPikmin) == sizeof(savedOli),
+                                 tm_olimar_mech_block_is_9_bytes);
+                memcpy(savedOli, &live.fighterMechanics.olimarPikmin, sizeof(savedOli));
+                u8 savedOliShuffle = live.fighterKits.olimarShuffleOnReset;
+                curatedClearFighterMechOverrides(live);
+                memcpy(&live.fighterMechanics.olimarPikmin, savedOli, sizeof(savedOli));
+                live.fighterKits.olimarShuffleOnReset = savedOliShuffle;
+            }
+            else
+            {
+                curatedClearFighterMechOverrides(live);
+            }
         }
         if ((allowFlags & kCuratedAllowStageOptions) == 0u)
         {

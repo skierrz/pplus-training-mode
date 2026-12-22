@@ -150,6 +150,7 @@ namespace extra {
     u32 curatedMenuIsolationAllow(u8 modeId, bool freeMode);
     bool curatedMenuBlocksSavestates(u8 modeId);
     bool curatedMenuSanitizesCpuOnInit(u8 modeId);
+    bool curatedMenuAllowsOlimar(u8 modeId);
 
     // Maps active Skill Drill (1..5) or Scenario (1..10) to a CuratedModeId (0 if none).
     u8 curatedModeForDrill(u8 drillId);

@@ -614,3 +614,80 @@ TEST(curated_isolation, preserves_layer1_recording_and_controls_prefs)
     CHECK_EQ(0, static_cast<int>(live.recording.respawnAutoDrop));
     CHECK_EQ(0, static_cast<int>(live.recording.savestateRng));
 }
+
+TEST(curated_isolation, olimar_preserved_only_in_olimar_enabled_curated_modes)
+{
+    static const u8 kOlimarModes[8] = {
+        extra::kCurModeBtt, extra::kCurModeComboLab, extra::kCurModeTechchase, extra::kCurModeEdgeguard,
+        extra::kCurModeSlideOff, extra::kCurModeCc, extra::kCurModeShieldPressure, extra::kCurModeFootstool
+    };
+    static const u8 kNonOlimarModes[11] = {
+        extra::kCurModeLedgedash, extra::kCurModeWavedash, extra::kCurModeLCancel, extra::kCurModeFloatDjc,
+        extra::kCurModePowershield, extra::kCurModeSdi, extra::kCurModeLedgetech, extra::kCurModeShieldDrop,
+        extra::kCurModeGrabDefense, extra::kCurModeItemTraining, extra::kCurModeCharTraining
+    };
+
+    for (int i = 0; i < 8; i++)
+    {
+        u32 allow = extra::curatedMenuIsolationAllow(kOlimarModes[i], true);
+        CHECK((allow & extra::kCuratedAllowOlimar) != 0u);
+        CHECK_EQ(0u, allow & extra::kCuratedAllowFighterMech);
+
+        main::Settings live;
+        populateDirtyHomeLab(live);
+        live.fighterMechanics.olimarPikmin = main::kPikminPurple;
+        live.fighterMechanics.olimarMaturity = main::kPikminRandom;
+        live.fighterMechanics.olimarPullAndWhistle = 0x52u; // Yellow+Purple pull + Blue lead
+        live.fighterMechanics.olimarColorMatAndMode = (main::kOlimarDpadPresets << 10) | 0x3000u;
+        live.fighterMechanics.olimarStartLineup = 0x1543u;
+        live.fighterMechanics.olimarDpadPresets = 0x6789u;
+        live.fighterKits.olimarShuffleOnReset = 1u;
+        main::Settings originalHome = live;
+
+        extra::CuratedIsolationState iso;
+        extra::curatedIsolationReset(iso);
+        extra::curatedIsolationEnter(iso, live, allow);
+
+        // Olimar Pikmin settings survive entry, while non-Olimar cheats are neutralized.
+        CHECK_EQ(main::kPikminPurple, static_cast<int>(live.fighterMechanics.olimarPikmin));
+        CHECK_EQ(main::kPikminRandom, static_cast<int>(live.fighterMechanics.olimarMaturity));
+        CHECK_EQ(0x52u, static_cast<unsigned>(live.fighterMechanics.olimarPullAndWhistle));
+        CHECK_EQ(static_cast<unsigned>((main::kOlimarDpadPresets << 10) | 0x3000u),
+                 static_cast<unsigned>(live.fighterMechanics.olimarColorMatAndMode));
+        CHECK_EQ(0x1543u, static_cast<unsigned>(live.fighterMechanics.olimarStartLineup));
+        CHECK_EQ(0x6789u, static_cast<unsigned>(live.fighterMechanics.olimarDpadPresets));
+        CHECK_EQ(1, static_cast<int>(live.fighterKits.olimarShuffleOnReset));
+        CHECK_EQ(0, static_cast<int>(live.characterRng.peachTurnip));
+        CHECK_EQ(0, static_cast<int>(live.fighterMechanics.peachFloat));
+        CHECK_EQ(0, static_cast<int>(live.fighterKits.bowserFireball));
+        CHECK_EQ(0, static_cast<int>(live.fighterKits.startHoldingItem));
+
+        // Dynamic allow update (e.g. BTT Timed <-> Infinite) also retains Olimar edits.
+        live.fighterMechanics.olimarMaturity = main::kPikminFlower;
+        extra::curatedIsolationUpdateAllow(iso, live, extra::curatedMenuIsolationAllow(kOlimarModes[i], false));
+        CHECK_EQ(main::kPikminFlower, static_cast<int>(live.fighterMechanics.olimarMaturity));
+
+        // Exit still restores Home Lab bit-for-bit.
+        extra::curatedIsolationExit(iso, live);
+        CHECK_EQ(0, memcmp(&originalHome, &live, sizeof(live)));
+    }
+
+    for (int i = 0; i < 11; i++)
+    {
+        u32 allow = extra::curatedMenuIsolationAllow(kNonOlimarModes[i], true);
+        CHECK_EQ(0u, allow & extra::kCuratedAllowOlimar);
+        main::Settings live;
+        populateDirtyHomeLab(live);
+        live.fighterMechanics.olimarMaturity = main::kPikminRandom;
+        live.fighterMechanics.olimarStartLineup = 0x0543u;
+        live.fighterKits.olimarShuffleOnReset = 1u;
+        extra::CuratedIsolationState iso;
+        extra::curatedIsolationReset(iso);
+        extra::curatedIsolationEnter(iso, live, allow);
+        CHECK_EQ(0, static_cast<int>(live.fighterMechanics.olimarMaturity));
+        CHECK_EQ(0u, static_cast<unsigned>(live.fighterMechanics.olimarStartLineup));
+        CHECK_EQ(0, static_cast<int>(live.fighterKits.olimarShuffleOnReset));
+        CHECK_EQ(main::kOlimarPullPoolAll, static_cast<int>(live.fighterMechanics.olimarPullAndWhistle));
+        extra::curatedIsolationExit(iso, live);
+    }
+}
