@@ -1183,6 +1183,8 @@ def drill_hud_cpp(c, src):
                 for t in c.expand(lit, 2):
                     c.item("squeeze", lit, t, scale_for_cap(cap), 0, room, 0.0)
                     c.buffer(lit, t, buf)
+            elif lit.name == "drawOutlinedCapCenter":
+                c.item("squeeze", lit, lit.text, scale_for_cap(10.5), 0, 440.0, 0.0)
             else:
                 c.item("squeeze", lit, lit.text, scale_for_cap(13.0), 0, 108.0, 0.0)
         else:

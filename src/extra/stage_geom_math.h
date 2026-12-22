@@ -46,12 +46,27 @@ namespace extra {
         LedgeInfo leftLedge;
         LedgeInfo rightLedge;
         bool hasLedges;
+        bool hasLedge[2];     // 0 = left ledge valid, 1 = right ledge valid
         bool hasWall[2];      // 0 = left ledge wall, 1 = right ledge wall
         float wallBottomY[2]; // lowest sampled wall Y below ledge (valid when hasWall[s])
         float wallXAtMid[2];  // sampled wall X near ledge.y - 16 (fallback ledge.x)
         StagePlatform platforms[kMaxStagePlatforms];
         int platformCount;
     };
+
+    struct StageCliffCandidate {
+        float x;
+        float y;
+        u8 side; // 0 = left ledge (hangL, dir +1), 1 = right ledge (hangR, dir -1)
+    };
+
+    // Per-side ledge validity helper. Treats legacy zero-initialized hasLedge[0..1]
+    // with hasLedges == true as both sides valid.
+    inline bool stageHasLedgeSide(const StageGeometry& g, int side)
+    {
+        int s = (side == 0) ? 0 : 1;
+        return g.hasLedges && (g.hasLedge[s] || (!g.hasLedge[0] && !g.hasLedge[1]));
+    }
 
     // Interpolated stage wall X at vertical height y below ledge (side: 0 = left, 1 = right).
     inline float stageWallXAt(const StageGeometry& g, int side, float y)
@@ -121,6 +136,9 @@ namespace extra {
     float stageLowestFloorY(const StageGeometry& g);
     u32 geomNextRng(u32& state);
     float geomRand01(u32& state);
+    void resolveStageLedgesFromCliffs(const StageCliffCandidate* cands, int count, bool collScanOk,
+                                      const BlastZones& blast, const StageFloor& floor,
+                                      bool rayLeftValid, bool rayRightValid, StageGeometry& g);
     bool nearestLedge(const StageGeometry& g, float x, float y, LedgeInfo& out);
     bool sampleSafeCandidate(const StageGeometry& g, u32& rng, bool onGround, float& outX, float& outY);
     bool sampleOffstageMode(const StageGeometry& g, int sideChoice, u8 mode, u32& rng, float& outX, float& outY);
@@ -137,11 +155,83 @@ namespace extra {
     TM_GEOM_FN float stageLowestFloorY(const StageGeometry& g)
     {
         float refY = g.floor.centerY;
-        if (g.hasLedges)
+        if (stageHasLedgeSide(g, 0))
         {
-            refY = minf(refY, minf(g.leftLedge.y, g.rightLedge.y));
+            refY = minf(refY, g.leftLedge.y);
+        }
+        if (stageHasLedgeSide(g, 1))
+        {
+            refY = minf(refY, g.rightLedge.y);
         }
         return refY;
+    }
+
+    // Resolves per-side stage ledges from live grCollisionLine cliff candidates,
+    // rejecting wall-top caps outside the playable blast zones and picking the
+    // cliff nearest each main floor edge when multiple islands exist. Falls back
+    // to ray-probe edges ONLY when collScanOk is false and the edge was not
+    // blocked by a wall or blast-zone clamp.
+    TM_GEOM_FN void resolveStageLedgesFromCliffs(const StageCliffCandidate* cands, int count, bool collScanOk,
+                                                 const BlastZones& blast, const StageFloor& floor,
+                                                 bool rayLeftValid, bool rayRightValid, StageGeometry& g)
+    {
+        g.hasLedge[0] = false;
+        g.hasLedge[1] = false;
+        g.hasLedges = false;
+        g.leftLedge.x = floor.leftX;
+        g.leftLedge.y = floor.leftY;
+        g.leftLedge.dir = 1.0f;
+        g.rightLedge.x = floor.rightX;
+        g.rightLedge.y = floor.rightY;
+        g.rightLedge.dir = -1.0f;
+
+        if (collScanOk)
+        {
+            float bestScore[2] = {1e30f, 1e30f};
+            for (int i = 0; i < count; i++)
+            {
+                const StageCliffCandidate& c = cands[i];
+                if (c.side > 1u || !math::inCoordRange(c.x) || !math::inCoordRange(c.y))
+                {
+                    continue;
+                }
+                if (blast.valid
+                    && (c.x <= blast.left + 8.0f || c.x >= blast.right - 8.0f
+                        || c.y <= blast.bottom + 8.0f || c.y >= blast.top - 8.0f))
+                {
+                    continue;
+                }
+                int s = static_cast<int>(c.side);
+                float score = 0.0f;
+                if (floor.valid)
+                {
+                    float rx = (s == 0) ? floor.leftX : floor.rightX;
+                    float ry = (s == 0) ? floor.leftY : floor.rightY;
+                    float dx = c.x - rx;
+                    float dy = c.y - ry;
+                    score = dx * dx + dy * dy;
+                }
+                else
+                {
+                    score = (s == 0) ? c.x : -c.x;
+                }
+                if (!g.hasLedge[s] || score < bestScore[s])
+                {
+                    bestScore[s] = score;
+                    g.hasLedge[s] = true;
+                    LedgeInfo& dst = (s == 0) ? g.leftLedge : g.rightLedge;
+                    dst.x = c.x;
+                    dst.y = c.y;
+                    dst.dir = (s == 0) ? 1.0f : -1.0f;
+                }
+            }
+        }
+        else if (floor.valid)
+        {
+            g.hasLedge[0] = rayLeftValid;
+            g.hasLedge[1] = rayRightValid;
+        }
+        g.hasLedges = g.hasLedge[0] || g.hasLedge[1];
     }
 
     TM_GEOM_FN u32 geomNextRng(u32& state)
@@ -172,9 +262,21 @@ namespace extra {
 
     TM_GEOM_FN bool nearestLedge(const StageGeometry& g, float x, float y, LedgeInfo& out)
     {
-        if (!g.hasLedges)
+        bool hasL = stageHasLedgeSide(g, 0);
+        bool hasR = stageHasLedgeSide(g, 1);
+        if (!hasL && !hasR)
         {
             return false;
+        }
+        if (hasL && !hasR)
+        {
+            out = g.leftLedge;
+            return true;
+        }
+        if (hasR && !hasL)
+        {
+            out = g.rightLedge;
+            return true;
         }
         float dlx = g.leftLedge.x - x;
         float dly = g.leftLedge.y - y;
@@ -202,8 +304,21 @@ namespace extra {
             return math::inCoordRange(g.floor.leftX) && math::inCoordRange(g.floor.rightX)
                    && g.floor.rightX > g.floor.leftX && math::inCoordRange(g.floor.centerY);
         }
-        return g.hasLedges && math::inCoordRange(g.leftLedge.x) && math::inCoordRange(g.leftLedge.y)
-               && math::inCoordRange(g.rightLedge.x) && math::inCoordRange(g.rightLedge.y);
+        bool hasL = stageHasLedgeSide(g, 0);
+        bool hasR = stageHasLedgeSide(g, 1);
+        if (!hasL && !hasR)
+        {
+            return false;
+        }
+        if (hasL && (!math::inCoordRange(g.leftLedge.x) || !math::inCoordRange(g.leftLedge.y)))
+        {
+            return false;
+        }
+        if (hasR && (!math::inCoordRange(g.rightLedge.x) || !math::inCoordRange(g.rightLedge.y)))
+        {
+            return false;
+        }
+        return true;
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -260,7 +375,10 @@ namespace extra {
         const float* b = kBoxes[mode < 4 ? mode : 0];
         float pad = mode == 0 ? 28.0f : 26.0f;
         float loFrac = mode == 0 ? 0.50f : 0.75f;
-        bool rightSide = sideChoice < 2 ? (sideChoice == 0) : ((geomNextRng(rng) & 1u) != 0);
+        bool hasL = stageHasLedgeSide(g, 0);
+        bool hasR = stageHasLedgeSide(g, 1);
+        bool rightSide = (hasL && hasR) ? (sideChoice < 2 ? (sideChoice == 0) : ((geomNextRng(rng) & 1u) != 0))
+                                        : hasR;
         const LedgeInfo& ledge = rightSide ? g.rightLedge : g.leftLedge;
         float outward = rightSide ? 1.0f : -1.0f;
         float availOut = rightSide ? (g.blast.right - ledge.x - pad) : (ledge.x - g.blast.left - pad);

@@ -11,6 +11,7 @@
 #include <so/controller/so_controller_module_impl.h>
 #include <so/ground/so_ground_module_impl.h>
 #include <so/ground/so_ground_shape_impl.h>
+#include <so/item/so_item_manage_module_impl.h>
 #include <so/posture/so_posture_module_impl.h>
 #include <so/so_module_accesser.h>
 #include <so/so_value_accesser.h>
@@ -930,6 +931,8 @@ namespace extra {
             LedgeDriverState& ldg = net.sub.ledge;
             const LedgeCoreState* ls = p1Slot >= 0 ? coreDrillLedgeState(p1Slot) : NULL;
             const LedgeInfo& curLedge = (ldg.activeSide == 0u) ? geom.leftLedge : geom.rightLedge;
+            const u8 missLedgeMask = static_cast<u8>((stageHasLedgeSide(geom, 0) ? 0u : 1u)
+                                                     | (stageHasLedgeSide(geom, 1) ? 0u : 2u));
             ldg.rng ^= game::frameCounter() * 0x9E3779B9u;
 
             LedgeDriverInput lin;
@@ -941,6 +944,7 @@ namespace extra {
             lin.lastLedgeOutcome = ls != NULL ? ls->last.outcome : 0u;
             lin.dpadLeftEdge = (net.pendingDpad & 1u) != 0u;
             lin.dpadRightEdge = (net.pendingDpad & 2u) != 0u;
+            lin.missingLedgeMask = missLedgeMask;
             net.pendingDpad &= static_cast<u8>(~3u);
 
             LedgeDriverAction lact;
@@ -965,7 +969,7 @@ namespace extra {
                     hm->m_workManageModule->setInt(0, kLaLedgeGrabs);
                 }
             }
-            if (geom.hasLedges && lact.doSnap
+            if (stageHasLedgeSide(geom, ldg.activeSide) && lact.doSnap
                 && hmnFs.status != game::kStatusDead && hmnFs.status != game::kStatusStandby)
             {
                 const LedgeInfo& clg = (ldg.activeSide == 0u) ? geom.leftLedge : geom.rightLedge;
@@ -1048,9 +1052,19 @@ namespace extra {
                 {
                     continue;
                 }
+                int cKind = game::fighterKind(refs[i].entryId, false);
+                if (cKind == 0x23 && net.cfg.psAttackMode == kPsAtkProjectile)
+                {
+                    // Keep R.O.B.'s Robo Beam (LA-Float[19]) charged so Fast/Medium cadence never duds.
+                    const soModuleEnumeration* cm = game::fighterModules(refs[i].fighter);
+                    if (cm != NULL && game::isRam(cm->m_workManageModule)
+                        && cm->m_workManageModule->getFloat(0x11000013) < 180.0f)
+                    {
+                        cm->m_workManageModule->setFloat(180.0f, 0x11000013);
+                    }
+                }
                 if (!ps.placed || game::outOfPlay(cfs.status, true))
                 {
-                    int cKind = game::fighterKind(refs[i].entryId, false);
                     const ProjectileProfile* prof = (net.cfg.psAttackMode == kPsAtkProjectile)
                                                         ? findProjectileProfile(cKind)
                                                         : NULL;
@@ -1145,6 +1159,7 @@ namespace extra {
         bool act = false;
         u32 btn = 0u;
         float sx = 0.0f;
+        float sy = 0.0f;
 
         if (d == kPracticeDrillPowershield)
         {
@@ -1160,6 +1175,7 @@ namespace extra {
             }
             ps.rng ^= game::frameCounter() * 0x9E3779B9u + static_cast<u32>(slot);
             PsCpuInput in;
+            memset(&in, 0, sizeof(in));
             in.cpuFtKind = game::fighterKind(who.entryId, who.sub);
             in.cpuStatus = v.status;
             in.cpuAir = v.air;
@@ -1171,6 +1187,28 @@ namespace extra {
             in.hmnX = net.cachedHmn.x;
             in.floorLeft = floorL;
             in.floorRight = floorR;
+            const soModuleEnumeration* cm = game::fighterModules(f);
+            if (cm != NULL)
+            {
+                if (game::isRam(cm->m_itemManageModule))
+                {
+                    in.cpuHoldingItem = cm->m_itemManageModule->isHaveItem(0u);
+                }
+                if (in.cpuFtKind == 0x19 && game::isRam(cm->m_generateArticleManageModule))
+                {
+                    const void* arr = reinterpret_cast<const void*>(
+                        game::wordAt(cm->m_generateArticleManageModule, 0x2Cu));
+                    const void* vt = game::isRam(arr) ? reinterpret_cast<const void*>(game::wordAt(arr, 0u)) : NULL;
+                    typedef s32 (*ListSizeFn)(const void*);
+                    ListSizeFn szFn = game::isRamWord(vt, 0x14u)
+                                          ? reinterpret_cast<ListSizeFn>(game::wordAt(vt, 0x14u))
+                                          : NULL;
+                    if (game::isRam(reinterpret_cast<const void*>(szFn)))
+                    {
+                        in.cpuNeedPrep = (szFn(arr) == 0);
+                    }
+                }
+            }
             PsCpuOutput po;
             stepPsPracticeCpu(in, net.cfg, ps, po);
 #if TM_TEST_TELEMETRY
@@ -1179,6 +1217,7 @@ namespace extra {
             act = po.active;
             btn = po.buttons;
             sx = po.stickX;
+            sy = po.stickY;
         }
         else
         {
@@ -1211,7 +1250,7 @@ namespace extra {
         {
             out.buttons = btn;
             out.x = sx;
-            out.y = 0.0f;
+            out.y = sy;
         }
         return act;
     }

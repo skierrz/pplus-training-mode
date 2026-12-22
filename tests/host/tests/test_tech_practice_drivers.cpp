@@ -112,29 +112,39 @@ TEST(tech_practice, powershield_projectile_profiles_and_fallback)
     CHECK(hasNeutralBProjectile(0x23)); // R.O.B.
     CHECK(hasNeutralBProjectile(0x0E)); // Sheik
 
-    // Melee-only fighters, Ivysaur (Synthesis/Solarbeam), and Snake (timed grenade)
-    // cleanly fall back to Physical (Jab).
+    // Melee-only fighters and Squirtle (Water Gun is a 0-dmg unshieldable windbox)
+    // cleanly fall back to Physical (Jab), while newly added directional/2-step
+    // projectile fighters (Ivysaur, Snake, Peach, Olimar, etc.) resolve to Projectile.
     CHECK(!hasNeutralBProjectile(0x11)); // Marth
     CHECK(!hasNeutralBProjectile(0x09)); // Captain Falcon
     CHECK(!hasNeutralBProjectile(0x14)); // Ganondorf
-    CHECK(!hasNeutralBProjectile(0x1F)); // Ivysaur
-    CHECK(!hasNeutralBProjectile(0x2E)); // Snake
+    CHECK(!hasNeutralBProjectile(0x1E)); // Squirtle (windbox-only Water Gun)
+    CHECK(hasNeutralBProjectile(0x1F));  // Ivysaur (Side-B Razor Leaf)
+    CHECK(hasNeutralBProjectile(0x2E));  // Snake (Neutral-B Grenade)
+    CHECK(hasNeutralBProjectile(0x0C));  // Peach (Down-B Turnip -> Toss)
+    CHECK(hasNeutralBProjectile(0x19));  // Olimar (Side-B Pikmin Throw)
 
     CHECK_EQ(static_cast<u8>(kPsAtkProjectile), resolvePsAttackMode(kPsAtkProjectile, 0x13));
     CHECK_EQ(static_cast<u8>(kPsAtkPhysical), resolvePsAttackMode(kPsAtkPhysical, 0x13));
     CHECK_EQ(static_cast<u8>(kPsAtkPhysical), resolvePsAttackMode(kPsAtkProjectile, 0x11));
-    CHECK_EQ(static_cast<u8>(kPsAtkPhysical), resolvePsAttackMode(kPsAtkProjectile, 0x1F));
-    CHECK_EQ(static_cast<u8>(kPsAtkPhysical), resolvePsAttackMode(kPsAtkProjectile, 0x2E));
+    CHECK_EQ(static_cast<u8>(kPsAtkPhysical), resolvePsAttackMode(kPsAtkProjectile, 0x1E));
+    CHECK_EQ(static_cast<u8>(kPsAtkProjectile), resolvePsAttackMode(kPsAtkProjectile, 0x1F));
+    CHECK_EQ(static_cast<u8>(kPsAtkProjectile), resolvePsAttackMode(kPsAtkProjectile, 0x2E));
 
-    // Charge-tap fighters (Samus/Lucario/Mewtwo/Sheik), Popo, and long-hold bows
-    // (Link/Toon Link) force Ground fire so they never land mid-charge or mid-hold.
-    CHECK(psMustGroundFire(*findProjectileProfile(0x03))); // Samus
-    CHECK(psMustGroundFire(*findProjectileProfile(0x21))); // Lucario
-    CHECK(psMustGroundFire(*findProjectileProfile(0x26))); // Mewtwo
-    CHECK(psMustGroundFire(*findProjectileProfile(0x0E))); // Sheik
-    CHECK(psMustGroundFire(*findProjectileProfile(0x0F))); // Popo
-    CHECK(psMustGroundFire(*findProjectileProfile(0x02))); // Link (10f hold)
-    CHECK(psMustGroundFire(*findProjectileProfile(0x29))); // Toon Link (10f hold)
+    // Charge-tap fighters (Lucario/Mewtwo/Sheik), Popo, Kirby, Bowser, Peach, Zelda,
+    // and Snake force Ground fire; Samus/Link/Toon Link Side-B work both ground and SH.
+    CHECK(!psMustGroundFire(*findProjectileProfile(0x03))); // Samus Side-B Missile
+    CHECK(!psMustGroundFire(*findProjectileProfile(0x02))); // Link Side-B Boomerang
+    CHECK(!psMustGroundFire(*findProjectileProfile(0x29))); // Toon Link Side-B Boomerang
+    CHECK(psMustGroundFire(*findProjectileProfile(0x21)));  // Lucario
+    CHECK(psMustGroundFire(*findProjectileProfile(0x26)));  // Mewtwo
+    CHECK(psMustGroundFire(*findProjectileProfile(0x0E)));  // Sheik
+    CHECK(psMustGroundFire(*findProjectileProfile(0x0F)));  // Popo
+    CHECK(psMustGroundFire(*findProjectileProfile(0x05)));  // Kirby
+    CHECK(psMustGroundFire(*findProjectileProfile(0x0B)));  // Bowser
+    CHECK(psMustGroundFire(*findProjectileProfile(0x0C)));  // Peach
+    CHECK(psMustGroundFire(*findProjectileProfile(0x0D)));  // Zelda
+    CHECK(psMustGroundFire(*findProjectileProfile(0x2E)));  // Snake
 
     // Aerial hold-release fighters (Pit, Diddy, ZSS) always release BEFORE landing.
     const int aerialHoldKinds[3] = {0x17, 0x1B, 0x18};
@@ -216,30 +226,30 @@ TEST(tech_practice, powershield_cpu_driver_shl_charge_hold_and_physical)
     CHECK_EQ(static_cast<u8>(kPsCpuIdle), st.phase);
     CHECK_EQ(static_cast<u16>(38), st.cooldown);
 
-    // Charge-tap fighter (Samus): even when Low height is requested, forces Ground
-    // fire so she never lands mid-charge and cancels the shot.
+    // Charge-tap fighter (Mewtwo): even when Low height is requested, forces Ground
+    // fire and waits past 13f SpecialNStart (24f) before firing Shadow Ball.
     psCpuStateReset(st);
     st.cooldown = 0u;
     cfg.psHeight = kPsHeightLow;
-    in.cpuFtKind = 0x03; // Samus
+    in.cpuFtKind = 0x26; // Mewtwo
     in.cpuAir = false;
-    in.cpuX = 22.0f;
+    in.cpuX = 20.0f;
     in.hmnX = -16.0f;
     stepPsPracticeCpu(in, cfg, st, out);
     CHECK_EQ(static_cast<u8>(kPsHeightGround), st.resolvedHeight);
     CHECK_EQ(static_cast<u32>(kPrBtnSpecial), out.buttons);
     CHECK_EQ(static_cast<u8>(kPsCpuChargeWait), st.phase);
-    bool released = false;
-    for (int f = 0; f < 20; f++)
+    int releaseAt = -1;
+    for (int f = 1; f <= 30; f++)
     {
         stepPsPracticeCpu(in, cfg, st, out);
         if ((out.buttons & kPrBtnSpecial) != 0u)
         {
-            released = true;
+            releaseAt = f;
             break;
         }
     }
-    CHECK(released);
+    CHECK_EQ(24, releaseAt);
     CHECK_EQ(static_cast<u8>(kPsCpuIdle), st.phase);
 
     // Physical mode: runs in if far, walks closer past 10.5u, jabs once <= 8u, no intangibility.
@@ -1099,4 +1109,281 @@ TEST(tech_practice, ledgedash_above_ledge_drop_spawn_and_regrab_pacing)
     stepLedgeDriver(in, cfg, st, act);
     CHECK(act.doSnap);
     CHECK_EQ(static_cast<u8>(kLedgeWatchdogSnap), st.snapWatchdog);
+}
+
+TEST(tech_practice, ledgedash_no_ledge_and_single_ledge_stage_safety)
+{
+    PracticeConfig cfg;
+    practiceConfigDefaults(cfg);
+    cfg.ledgeAutoReset = 1;
+    cfg.ledgeResetSide = kLedgeSideOpposite;
+
+    // 1. No-ledge stage (missingLedgeMask = 3): never snaps, never spins watchdog,
+    // even across D-Pad taps and Out-of-Play frames.
+    LedgeDriverState st;
+    memset(&st, 0, sizeof(st));
+    ledgeDriverReset(st);
+
+    LedgeDriverInput in;
+    memset(&in, 0, sizeof(in));
+    in.hmnStatus = 0x00;
+    in.missingLedgeMask = 3u;
+    LedgeDriverAction act;
+    for (int f = 0; f < 80; f++)
+    {
+        in.dpadLeftEdge = (f == 10);
+        in.dpadRightEdge = (f == 25);
+        in.hmnOutOfPlay = (f == 40);
+        stepLedgeDriver(in, cfg, st, act);
+        CHECK(act.stageLacksLedges);
+        CHECK(!act.doSnap);
+        CHECK_EQ(static_cast<u8>(0), st.snapWatchdog);
+        CHECK_EQ(0u, st.snapCount);
+    }
+
+    // 2. Single-ledge stage (right-only, e.g. Training Room Sandbag alt: missingLedgeMask = 1):
+    // clamps activeSide to 1, ignores D-Pad Left, and Opposite reset stays on side 1.
+    ledgeDriverReset(st);
+    memset(&in, 0, sizeof(in));
+    in.hmnStatus = 0x00;
+    in.missingLedgeMask = 1u; // left missing, right valid
+    stepLedgeDriver(in, cfg, st, act);
+    CHECK(!act.stageLacksLedges);
+    CHECK(act.doSnap);
+    CHECK_EQ(static_cast<u8>(1), act.snapSide);
+
+    in.hmnStatus = 0x75; // caught right ledge
+    stepLedgeDriver(in, cfg, st, act);
+    in.dpadLeftEdge = true; // missing side ignored
+    stepLedgeDriver(in, cfg, st, act);
+    CHECK(!act.doSnap);
+    CHECK_EQ(static_cast<u8>(1), st.activeSide);
+
+    // Trigger Opposite auto-reset: must stay clamped to right side (1).
+    in.dpadLeftEdge = false;
+    in.hmnStatus = 0x00;
+    in.ledgeSeq = 1;
+    in.lastLedgeOutcome = 5; // SD -> 16f grace
+    bool resnapped = false;
+    for (int f = 0; f < 30; f++)
+    {
+        stepLedgeDriver(in, cfg, st, act);
+        if (act.doSnap)
+        {
+            resnapped = true;
+            CHECK_EQ(static_cast<u8>(1), act.snapSide);
+            break;
+        }
+    }
+    CHECK(resnapped);
+}
+
+TEST(tech_practice, powershield_cast_overhaul_directional_shdl_fh_and_pull_toss)
+{
+    PracticeConfig cfg;
+    practiceConfigDefaults(cfg);
+    cfg.psAttackMode = kPsAtkProjectile;
+    cfg.psCadence = kPsCadenceMedium;
+
+    PsCpuState st;
+    PsCpuInput in;
+    PsCpuOutput out;
+
+    // 1. Mewtwo stuck-in-0x117 safety release recovers even if idle in SpecialNHold.
+    psCpuStateReset(st);
+    st.cooldown = 0u;
+    memset(&in, 0, sizeof(in));
+    in.cpuFtKind = 0x26;
+    in.cpuStatus = 0x117; // SpecialNHold
+    in.cpuCanAct = false;
+    in.cpuX = 20.0f;
+    in.cpuLr = -1.0f;
+    in.hmnX = -16.0f;
+    in.floorLeft = -68.4f;
+    in.floorRight = 68.4f;
+    bool recovered = false;
+    for (int f = 0; f < 20; f++)
+    {
+        stepPsPracticeCpu(in, cfg, st, out);
+        if ((out.buttons & kPrBtnSpecial) != 0u)
+        {
+            recovered = true;
+            break;
+        }
+    }
+    CHECK(recovered);
+
+    // 2. Fox SHDL (kProjFlagDoubleTap): High height fires 2 lasers in one short hop.
+    psCpuStateReset(st);
+    st.cooldown = 0u;
+    cfg.psHeight = kPsHeightHigh;
+    memset(&in, 0, sizeof(in));
+    in.cpuFtKind = 0x06; // Fox
+    in.cpuCanAct = true;
+    in.cpuX = 20.0f;
+    in.cpuLr = -1.0f;
+    in.hmnX = -16.0f;
+    in.floorLeft = -68.4f;
+    in.floorRight = 68.4f;
+    stepPsPracticeCpu(in, cfg, st, out);
+    CHECK_EQ(static_cast<u32>(kPrBtnJump), out.buttons);
+    in.cpuAir = true;
+    int laserTaps = 0;
+    for (int f = 0; f < 18; f++)
+    {
+        stepPsPracticeCpu(in, cfg, st, out);
+        if ((out.buttons & kPrBtnSpecial) != 0u)
+        {
+            laserTaps++;
+        }
+    }
+    CHECK_EQ(2, laserTaps);
+
+    // 3. Mario Full-Hop Fireball (kProjFlagFullHop): holds Jump during jump squat until airborne.
+    psCpuStateReset(st);
+    st.cooldown = 0u;
+    cfg.psHeight = kPsHeightMid;
+    memset(&in, 0, sizeof(in));
+    in.cpuFtKind = 0x00; // Mario
+    in.cpuCanAct = true;
+    in.cpuX = 16.0f;
+    in.cpuLr = -1.0f;
+    in.hmnX = -16.0f;
+    in.floorLeft = -68.4f;
+    in.floorRight = 68.4f;
+    stepPsPracticeCpu(in, cfg, st, out);
+    CHECK_EQ(static_cast<u32>(kPrBtnJump), out.buttons);
+    CHECK_EQ(static_cast<u8>(kPsCpuJumpSquat), st.phase);
+    for (int f = 0; f < 4; f++)
+    {
+        stepPsPracticeCpu(in, cfg, st, out);
+        CHECK_EQ(static_cast<u32>(kPrBtnJump), out.buttons); // FH holds jump through jumpsquat
+    }
+    in.cpuAir = true;
+    bool marioFired = false;
+    for (int f = 0; f < 45; f++)
+    {
+        stepPsPracticeCpu(in, cfg, st, out);
+        if ((out.buttons & kPrBtnSpecial) != 0u)
+        {
+            marioFired = true;
+            break;
+        }
+    }
+    CHECK(marioFired);
+
+    // 4. Directional Side-B fighters (Samus, Link, Toon Link, Dedede, Ivysaur, Lucas, Ness):
+    // emit Special + stickX toward P1.
+    const int sideBFighters[7] = {0x03, 0x02, 0x29, 0x20, 0x1F, 0x1A, 0x0A};
+    cfg.psHeight = kPsHeightGround;
+    for (int i = 0; i < 7; i++)
+    {
+        const ProjectileProfile* p = findProjectileProfile(sideBFighters[i]);
+        REQUIRE(p != NULL);
+        psCpuStateReset(st);
+        st.cooldown = 0u;
+        memset(&in, 0, sizeof(in));
+        in.cpuFtKind = sideBFighters[i];
+        in.cpuCanAct = true;
+        in.cpuX = static_cast<float>(p->spacing);
+        in.cpuLr = -1.0f;
+        in.hmnX = 0.0f;
+        in.floorLeft = -68.4f;
+        in.floorRight = 68.4f;
+        stepPsPracticeCpu(in, cfg, st, out);
+        CHECK_EQ(static_cast<u32>(kPrBtnSpecial), out.buttons);
+        CHECK(out.stickX <= -0.90f);
+        CHECK_NEAR(0.0f, out.stickY, 0.01f);
+    }
+
+    // 5. Up-B fighters (Yoshi aimed hold, Kirby grounded Final Cutter): emit Special + stickY > 0.9.
+    const int upBFighters[2] = {0x04, 0x05};
+    for (int i = 0; i < 2; i++)
+    {
+        const ProjectileProfile* p = findProjectileProfile(upBFighters[i]);
+        REQUIRE(p != NULL);
+        psCpuStateReset(st);
+        st.cooldown = 0u;
+        memset(&in, 0, sizeof(in));
+        in.cpuFtKind = upBFighters[i];
+        in.cpuCanAct = true;
+        in.cpuX = static_cast<float>(p->spacing);
+        in.cpuLr = -1.0f;
+        in.hmnX = 0.0f;
+        in.floorLeft = -68.4f;
+        in.floorRight = 68.4f;
+        stepPsPracticeCpu(in, cfg, st, out);
+        CHECK_EQ(static_cast<u32>(kPrBtnSpecial), out.buttons);
+        CHECK(out.stickY >= 0.90f);
+    }
+
+    // 6. Zelda Din's Fire hold+release & Snake Grenade hold+release steer forward during hold.
+    const int holdSteerFighters[2] = {0x0D, 0x2E};
+    for (int i = 0; i < 2; i++)
+    {
+        psCpuStateReset(st);
+        st.cooldown = 0u;
+        memset(&in, 0, sizeof(in));
+        in.cpuFtKind = holdSteerFighters[i];
+        in.cpuCanAct = true;
+        in.cpuX = 36.0f;
+        in.cpuLr = -1.0f;
+        in.hmnX = 0.0f;
+        in.floorLeft = -68.4f;
+        in.floorRight = 68.4f;
+        stepPsPracticeCpu(in, cfg, st, out);
+        CHECK_EQ(static_cast<u32>(kPrBtnSpecial), out.buttons);
+        CHECK_EQ(static_cast<u8>(kPsCpuFireHold), st.phase);
+        stepPsPracticeCpu(in, cfg, st, out);
+        CHECK_EQ(static_cast<u32>(kPrBtnSpecial), out.buttons);
+        CHECK(out.stickX <= -0.80f);
+    }
+
+    // 7. Peach 2-step Turnip pull -> Forward Throw.
+    psCpuStateReset(st);
+    st.cooldown = 0u;
+    memset(&in, 0, sizeof(in));
+    in.cpuFtKind = 0x0C; // Peach
+    in.cpuCanAct = true;
+    in.cpuX = 34.0f;
+    in.cpuLr = -1.0f;
+    in.hmnX = 0.0f;
+    in.floorLeft = -68.4f;
+    in.floorRight = 68.4f;
+    in.cpuHoldingItem = false;
+    stepPsPracticeCpu(in, cfg, st, out);
+    CHECK_EQ(static_cast<u32>(kPrBtnSpecial), out.buttons);
+    CHECK(out.stickY <= -0.90f); // Step 1: Down-B pull
+    CHECK_EQ(static_cast<u16>(12), st.cooldown);
+
+    st.cooldown = 0u;
+    in.cpuHoldingItem = true;
+    stepPsPracticeCpu(in, cfg, st, out);
+    CHECK_EQ(static_cast<u32>(kPrBtnAttack), out.buttons); // Step 2: Forward item throw
+    CHECK(out.stickX <= -0.95f);
+
+    // 8. Olimar 0-Pikmin pluck fallback -> Side-B Pikmin Throw once plucked.
+    psCpuStateReset(st);
+    st.cooldown = 0u;
+    cfg.psHeight = kPsHeightLow;
+    memset(&in, 0, sizeof(in));
+    in.cpuFtKind = 0x19; // Olimar
+    in.cpuCanAct = true;
+    in.cpuX = 34.0f;
+    in.cpuLr = -1.0f;
+    in.hmnX = 0.0f;
+    in.floorLeft = -68.4f;
+    in.floorRight = 68.4f;
+    in.cpuNeedPrep = true;
+    stepPsPracticeCpu(in, cfg, st, out);
+    CHECK_EQ(static_cast<u32>(kPrBtnSpecial), out.buttons); // Neutral-B pluck (ground forced)
+    CHECK_NEAR(0.0f, out.stickX, 0.01f);
+    CHECK_NEAR(0.0f, out.stickY, 0.01f);
+
+    st.cooldown = 0u;
+    cfg.psHeight = kPsHeightGround;
+    in.cpuNeedPrep = false;
+    stepPsPracticeCpu(in, cfg, st, out);
+    CHECK_EQ(static_cast<u32>(kPrBtnSpecial), out.buttons); // Side-B Pikmin Throw
+    CHECK(out.stickX <= -0.90f);
 }

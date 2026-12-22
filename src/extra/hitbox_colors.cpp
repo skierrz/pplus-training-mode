@@ -58,6 +58,21 @@ namespace extra {
         bool s_deferArrows = false;
         HitboxArrowsNet* s_arrows = NULL;
 
+        const void* nextVisibleAttackPart(CollPartCursor& cur, int& outId)
+        {
+            while (cur.nextId < cur.limit)
+            {
+                int id = cur.nextId++;
+                const void* part = collArrayAt(cur.parts, cur.calls, id);
+                if (game::isRam(part) && hitboxAttackPartStatusVisible(game::wordAt(part, 0)))
+                {
+                    outId = id;
+                    return part;
+                }
+            }
+            return NULL;
+        }
+
         bool emitColoredShape(const void* coll, int gCount, int id, u32 group, u32 c1, const float viewMtx[3][4],
                               bool& drewBubble, const void** outShape = NULL)
         {
@@ -157,7 +172,7 @@ namespace extra {
 #endif
     }
 
-    bool drawColoredHitboxes(Fighter* fighter)
+    bool drawColoredHitboxesModules(const soModuleEnumeration* m, bool isFighter)
     {
         const main::Settings& set = main::settings();
         const main::DisplaySettings& d = set.display;
@@ -173,7 +188,6 @@ namespace extra {
             s_deferArrows = false;
             return false;
         }
-        const soModuleEnumeration* m = game::fighterModules(fighter);
         gfCameraManager* camMgr = gfCameraManager::getManager();
         if (m == NULL || !game::isRam(m->m_collisionAttackModule) || !game::isRam(camMgr))
         {
@@ -223,14 +237,14 @@ namespace extra {
 #endif
 
         CollPartCursor cur;
-        if (collOpenModule(attack, kCollModAttack, cur))
+        if (collOpenModule(attack, kCollModAttack, cur, isFighter))
         {
             s32 minP = 0x7FFFFFFF;
             s32 maxP = -0x7FFFFFFF;
             int id = 0;
             if (isProp)
             {
-                while (const void* part = collNextActivePart(cur, id))
+                while (const void* part = nextVisibleAttackPart(cur, id))
                 {
                     s32 pwr = static_cast<s32>(game::wordAt(part, kPartPower));
                     if (pwr < minP) minP = pwr;
@@ -238,7 +252,7 @@ namespace extra {
                 }
                 cur.nextId = 0;
             }
-            while (const void* part = collNextActivePart(cur, id))
+            while (const void* part = nextVisibleAttackPart(cur, id))
             {
                 HitboxPartProps props = decodeAttackPartFlags(
                     static_cast<s32>(game::wordAt(part, kPartPower)),
@@ -297,8 +311,8 @@ namespace extra {
 #endif
         }
 
-        // In Property mode, draw emerald grabboxes when Grab Visualizer is Off.
-        if (isProp && d.grabVisualizer == display::kWhoNone
+        // In Property mode, draw emerald grabboxes for fighters when Grab Visualizer is Off.
+        if (isFighter && isProp && d.grabVisualizer == display::kWhoNone
             && collOpenModule(m->m_collisionCatchModule, kCollModCatch, cur))
         {
             int id = 0;
@@ -334,6 +348,11 @@ namespace extra {
             emitLaunchArrows(s_arrows, candCount, lrSign, cbMode);
         }
         return wantBubbles;
+    }
+
+    bool drawColoredHitboxes(Fighter* fighter)
+    {
+        return drawColoredHitboxesModules(game::fighterModules(fighter), true);
     }
 }
 }

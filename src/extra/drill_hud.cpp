@@ -275,6 +275,18 @@ namespace extra {
             return slot;
         }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+        bool stageHasAnyLedge()
+        {
+            StageGeometry g;
+            return liveGeometry(g, false, false) && g.hasLedges;
+        }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
         void drawLiveHud(const DrillHudState& st, float alphaOverride = -1.0f)
         {
             Runtime& s_rt = *s_rtPtr;
@@ -1128,13 +1140,20 @@ namespace extra {
                 hudAlpha = ui::style::easeOutCubic(i2f(s_rt.hudFade) * 0.2f);
             }
 
-            const bool ledgeBarOff = (d == drills::kDrillLedgedash && main::settings().general.ledgeHud == 0);
+            const bool ledgeNoLedges = (d == drills::kDrillLedgedash) && !stageHasAnyLedge();
+            const bool ledgeBarOff = (d == drills::kDrillLedgedash
+                                      && (main::settings().general.ledgeHud == 0 || ledgeNoLedges));
             const bool itemBarOff = (d == drills::kDrillItemTraining
                                      && ui::pages::itemMenuState()->focus != kItemFocusAgt
                                      && ui::pages::itemMenuState()->focus != kItemFocusGlideToss);
             const bool footstoolBarOff = (d == drills::kDrillFootstool);
             const bool ledgePlateOff = ledgeBarOff
                                        || (d == drills::kDrillLedgedash && main::settings().general.ledgePanel == 0);
+            if (ledgeNoLedges)
+            {
+                drawOutlinedCapCenter(320.0f, 36.0f, "No ledges on this stage", ui::gradeColor(ui::kGradeOkay, cbMode),
+                                      ui::style::kTypeBody, ui::style::w(440.0f), hudAlpha);
+            }
             if (!ledgeBarOff && !itemBarOff && !footstoolBarOff)
             {
                 if (d == drills::kDrillLedgedash)
@@ -1374,6 +1393,10 @@ namespace extra {
             Runtime& s_rt = *s_rtPtr;
             drillHudRetry(s_rt.st);
             resetDrillRunRuntime(s_rt, true);
+            if (s_rt.st.activeDrill == drills::kDrillFootstool)
+            {
+                main::extraOlimarAction(main::kOlimarApplyStartLineup, 0u, 0u);
+            }
             syncDebug();
         }
 
@@ -1412,6 +1435,7 @@ namespace extra {
                 s.cpu.options.behavior = cpu::kBehaviorStand;
                 s.cpu.options.tech = cpu::kTechNone;
                 s.cpu.options.recovery = cpu::kRecoveryPPlusAi;
+                curatedClearFighterMechOverrides(s);
             }
             if (cur == drills::kDrillItemTraining)
             {

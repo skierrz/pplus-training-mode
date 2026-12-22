@@ -125,7 +125,15 @@ namespace extra {
         kProjFlagNone = 0,
         kProjFlagHoldRelease = 1 << 0,
         kProjFlagChargeTap = 1 << 1,
-        kProjFlagGroundOnly = 1 << 2
+        kProjFlagGroundOnly = 1 << 2,
+        kProjDirNeutral = 0 << 3,
+        kProjDirSide = 1 << 3,
+        kProjDirUp = 2 << 3,
+        kProjDirDown = 3 << 3,
+        kProjFlagDirMask = 3 << 3,
+        kProjFlagFullHop = 1 << 5,
+        kProjFlagDoubleTap = 1 << 6,
+        kProjFlagPullToss = 1 << 7
     };
 
     enum PsMovement {
@@ -202,34 +210,50 @@ namespace extra {
         u8 holdBFrames;
         u8 flags;
         u8 spacing;
+        u8 auxParam; // ChargeTap: wait frames; DoubleTap: 2nd-tap gap; FullHop: FH air frames
     };
 
+#if defined(__MWERKS__) && !defined(TM_MODULE_EXTRA_DRILLS)
+    static inline const ProjectileProfile* findProjectileProfile(int) { return NULL; }
+#else
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-    // Ivysaur (Synthesis/Solarbeam) and Snake (timed bouncing grenade) are
-    // intentionally omitted so both cleanly fall back to Physical (Jab).
+    // Verified P+ 3.2.1b cast projectile profiles (29 fighters).
+    // Squirtle Water Gun (FitPokeZenigame.pac) is a 0-dmg unshieldable windbox
+    // stream and is omitted so Squirtle cleanly falls back to Physical (Jab).
     static inline const ProjectileProfile* findProjectileProfile(int ftKind)
     {
         static const ProjectileProfile kTable[] = {
-            {0x06,  8, 20,  1, kProjFlagNone,        36}, // Fox
-            {0x13, 12, 24,  1, kProjFlagNone,        36}, // Falco
-            {0x2C, 14, 25,  1, kProjFlagNone,        36}, // Wolf
-            {0x00, 13, 31,  1, kProjFlagNone,        32}, // Mario
-            {0x08, 16, 42,  1, kProjFlagNone,        34}, // Luigi
-            {0x03, 14, 53,  1, kProjFlagChargeTap,   38}, // Samus
-            {0x02, 17, 29, 10, kProjFlagHoldRelease, 38}, // Link
-            {0x29, 17, 29, 10, kProjFlagHoldRelease, 38}, // Toon Link
-            {0x17, 12, 29,  6, kProjFlagHoldRelease, 38}, // Pit
-            {0x07, 18, 33,  1, kProjFlagNone,        32}, // Pikachu
-            {0x21, 14, 31,  1, kProjFlagChargeTap,   36}, // Lucario
-            {0x26, 15, 36,  1, kProjFlagChargeTap,   36}, // Mewtwo
-            {0x23, 24, 40,  1, kProjFlagNone,        38}, // R.O.B.
-            {0x0E, 11, 38,  1, kProjFlagChargeTap,   34}, // Sheik
-            {0x18, 15, 30,  2, kProjFlagHoldRelease, 36}, // ZSS
-            {0x1B, 12, 34,  6, kProjFlagHoldRelease, 34}, // Diddy
-            {0x0F, 16, 30,  1, kProjFlagGroundOnly,  30}, // Popo
-            {0x12, 17, 31,  1, kProjFlagNone,        30}  // G&W
+            {0x06,  8, 20,  1, kProjFlagDoubleTap,                                     36,  8}, // Fox (SHDL)
+            {0x13, 12, 24,  1, kProjFlagNone,                                          36,  0}, // Falco
+            {0x2C, 14, 25,  1, kProjFlagNone,                                          36,  0}, // Wolf
+            {0x00, 13, 31,  1, kProjFlagFullHop,                                       32, 51}, // Mario (FH Fireball)
+            {0x08, 16, 42,  1, kProjFlagNone,                                          34,  0}, // Luigi
+            {0x03, 21, 54,  1, kProjDirSide,                                           38,  0}, // Samus (Side-B Missile)
+            {0x02, 22, 29,  1, kProjDirSide,                                           38,  0}, // Link (Side-B Boomerang)
+            {0x29, 20, 29,  1, kProjDirSide,                                           38,  0}, // Toon Link (Side-B Boomerang)
+            {0x17, 12, 29,  6, kProjFlagHoldRelease,                                   38,  0}, // Pit
+            {0x07, 18, 33,  1, kProjFlagNone,                                          32,  0}, // Pikachu
+            {0x21, 14, 31,  1, kProjFlagChargeTap | kProjFlagGroundOnly,               36, 28}, // Lucario (Aura Sphere)
+            {0x26, 15, 36,  1, kProjFlagChargeTap | kProjFlagGroundOnly,               36, 24}, // Mewtwo (Shadow Ball)
+            {0x23, 24, 39,  1, kProjFlagNone,                                          38,  0}, // R.O.B. (Robo Beam)
+            {0x0E, 11, 38,  1, kProjFlagChargeTap | kProjFlagGroundOnly,               34, 14}, // Sheik (Needles)
+            {0x18, 15, 30,  2, kProjFlagHoldRelease,                                   36,  0}, // ZSS
+            {0x1B, 12, 34,  6, kProjFlagHoldRelease,                                   34,  0}, // Diddy (Peanut Popgun)
+            {0x0F, 16, 30,  1, kProjFlagGroundOnly,                                    30,  0}, // Popo (Ice Shot)
+            {0x12, 17, 31,  1, kProjFlagNone,                                          30,  0}, // G&W (Chef)
+            {0x04, 18, 40,  8, kProjDirUp | kProjFlagHoldRelease,                      34,  0}, // Yoshi (Up-B Egg Throw)
+            {0x05, 22, 39,  1, kProjDirUp | kProjFlagGroundOnly,                       36,  0}, // Kirby (Up-B Final Cutter)
+            {0x0A, 15, 35,  1, kProjDirSide,                                           32,  0}, // Ness (Side-B PK Fire)
+            {0x0B, 16, 26, 14, kProjFlagHoldRelease | kProjFlagGroundOnly,             30,  0}, // Bowser (Fire Breath)
+            {0x0C, 12, 42,  1, kProjDirDown | kProjFlagPullToss | kProjFlagGroundOnly, 34,  0}, // Peach (Down-B Turnip -> Toss)
+            {0x0D, 16, 43, 20, kProjDirSide | kProjFlagHoldRelease | kProjFlagGroundOnly, 36, 0}, // Zelda (Side-B Din's Fire)
+            {0x19,  8, 28,  1, kProjDirSide,                                           34,  0}, // Olimar (Side-B Pikmin; B pluck if 0)
+            {0x1A, 15, 27,  1, kProjDirSide,                                           36,  0}, // Lucas (Side-B PK Fire)
+            {0x1F, 21, 40,  1, kProjDirSide,                                           36,  0}, // Ivysaur (Side-B Razor Leaf)
+            {0x20, 17, 33,  1, kProjDirSide,                                           36,  0}, // Dedede (Side-B Waddle Dee)
+            {0x2E, 19, 32, 22, kProjFlagHoldRelease | kProjFlagGroundOnly,             36,  0}  // Snake (Neutral-B Grenade)
         };
         for (u32 i = 0; i < sizeof(kTable) / sizeof(kTable[0]); i++)
         {
@@ -243,6 +267,7 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline reset
 #endif
+#endif
 
     inline bool hasNeutralBProjectile(int ftKind) { return findProjectileProfile(ftKind) != NULL; }
 
@@ -253,10 +278,17 @@ namespace extra {
                    : static_cast<u8>(kPsAtkPhysical);
     }
 
+    inline int psEffectiveAirFrames(const ProjectileProfile& prof)
+    {
+        return ((prof.flags & kProjFlagFullHop) != 0u && prof.auxParam > prof.shAirFrames)
+                   ? static_cast<int>(prof.auxParam)
+                   : static_cast<int>(prof.shAirFrames);
+    }
+
     inline bool psMustGroundFire(const ProjectileProfile& prof)
     {
-        return ((prof.flags & (kProjFlagGroundOnly | kProjFlagChargeTap)) != 0)
-               || (static_cast<int>(prof.shAirFrames) - static_cast<int>(prof.shStartup)
+        return ((prof.flags & (kProjFlagGroundOnly | kProjFlagChargeTap | kProjFlagPullToss)) != 0u)
+               || (psEffectiveAirFrames(prof) - static_cast<int>(prof.shStartup)
                    - static_cast<int>(prof.holdBFrames) - 2 < 2);
     }
 
@@ -286,7 +318,7 @@ namespace extra {
         {
             return 1u;
         }
-        int avail = static_cast<int>(prof.shAirFrames) - static_cast<int>(prof.shStartup)
+        int avail = psEffectiveAirFrames(prof) - static_cast<int>(prof.shStartup)
                     - static_cast<int>(prof.holdBFrames) - 2;
         if (avail < 2)
         {
@@ -300,7 +332,8 @@ namespace extra {
         kPsCpuJumpSquat = 1,
         kPsCpuAirDelay = 2,
         kPsCpuFireHold = 3,
-        kPsCpuChargeWait = 4
+        kPsCpuChargeWait = 4,
+        kPsCpuDoubleWait = 5
     };
 
     struct PsCpuState {
@@ -327,6 +360,8 @@ namespace extra {
         float hmnX;
         float floorLeft;
         float floorRight;
+        bool cpuHoldingItem; // Peach Turnip / Snake held item ready to throw
+        bool cpuNeedPrep;    // Olimar has 0 Pikmin and needs Neutral-B pluck first
     };
 
     struct PsCpuOutput {
@@ -400,12 +435,18 @@ namespace extra {
                     st.phase = kPsCpuIdle;
                     st.cooldown = 12u;
                 }
+                else if ((prof->flags & kProjFlagFullHop) != 0u)
+                {
+                    out.buttons = kPrBtnJump;
+                }
                 return;
             }
         }
 
         u32 btn = 0u;
         float sx = 0.0f;
+        float sy = 0.0f;
+        float toward = (in.hmnX >= in.cpuX) ? 1.0f : -1.0f;
         bool setCd = false;
         bool fire = false;
 
@@ -421,10 +462,33 @@ namespace extra {
                 fire = true;
             }
         }
+        else if (st.phase == kPsCpuDoubleWait)
+        {
+            if (!in.cpuAir)
+            {
+                st.phase = kPsCpuIdle;
+                setCd = true;
+            }
+            else if (--st.timer == 0u)
+            {
+                btn = kPrBtnSpecial;
+                st.phase = kPsCpuIdle;
+                setCd = true;
+            }
+        }
         else if (st.phase == kPsCpuFireHold || st.phase == kPsCpuChargeWait)
         {
             bool done = (--st.timer == 0u);
-            if (st.phase == kPsCpuFireHold || done)
+            if (st.phase == kPsCpuFireHold)
+            {
+                btn = kPrBtnSpecial;
+                u8 dir = static_cast<u8>(prof->flags & kProjFlagDirMask);
+                if (dir == kProjDirSide || dir == kProjDirUp || prof->ftKind == 0x2Eu)
+                {
+                    sx = toward * 0.85f;
+                }
+            }
+            else if (done)
             {
                 btn = kPrBtnSpecial;
             }
@@ -434,13 +498,22 @@ namespace extra {
                 setCd = true;
             }
         }
+        else if (prof != NULL && (prof->flags & kProjFlagChargeTap) != 0u && !in.cpuCanAct && in.cpuStatus == 0x117)
+        {
+            // Safety release if a charge-tap fighter is ever left in SpecialNHold.
+            if (++st.timer >= 12u)
+            {
+                btn = kPrBtnSpecial;
+                st.timer = 0u;
+                setCd = true;
+            }
+        }
         else if (st.cooldown > 0u)
         {
             st.cooldown--;
             if (cfg.psMovement == kPsMovePace && prof != NULL && !in.cpuAir && in.cpuCanAct)
             {
                 float dx = in.hmnX - in.cpuX;
-                float toward = dx >= 0.0f ? 1.0f : -1.0f;
                 float absDx = dx < 0.0f ? -dx : dx;
                 if (st.cooldown > 4u)
                 {
@@ -478,7 +551,6 @@ namespace extra {
         else if (!in.cpuAir && in.cpuCanAct)
         {
             float dx = in.hmnX - in.cpuX;
-            float toward = dx >= 0.0f ? 1.0f : -1.0f;
             float absDx = dx < 0.0f ? -dx : dx;
             float physRange = psPhysicalJabRange(in.cpuFtKind);
             float stallRange = physRange + 7.0f;
@@ -518,8 +590,8 @@ namespace extra {
             }
             else
             {
-                int avail = prof->shAirFrames - prof->shStartup - prof->holdBFrames - 2;
-                u8 h = (((prof->flags & (kProjFlagGroundOnly | kProjFlagChargeTap)) != 0) || avail < 2)
+                bool mustGround = psMustGroundFire(*prof) || in.cpuNeedPrep;
+                u8 h = mustGround
                            ? static_cast<u8>(kPsHeightGround)
                            : (cfg.psHeight == kPsHeightRandom ? static_cast<u8>(geomNextRng(st.rng) & 3u) : cfg.psHeight);
                 st.resolvedHeight = h;
@@ -530,8 +602,7 @@ namespace extra {
                 else
                 {
                     btn = kPrBtnJump;
-                    st.airWaitTarget = static_cast<u8>(
-                        h == kPsHeightHigh ? 1 : (h == kPsHeightMid ? (avail / 2 < 2 ? 2 : avail / 2) : avail));
+                    st.airWaitTarget = psShortHopPressDelay(*prof, h);
                     st.phase = kPsCpuJumpSquat;
                     st.timer = 0u;
                 }
@@ -540,21 +611,58 @@ namespace extra {
 
         if (fire)
         {
-            btn = kPrBtnSpecial;
-            if ((prof->flags & kProjFlagChargeTap) != 0)
+            if (in.cpuHoldingItem && ((prof->flags & kProjFlagPullToss) != 0u || prof->ftKind == 0x2Eu))
             {
-                st.phase = kPsCpuChargeWait;
-                st.timer = 13u;
+                btn = kPrBtnAttack;
+                sx = toward;
+                st.phase = kPsCpuIdle;
+                setCd = true;
             }
-            else if (prof->holdBFrames > 1u)
+            else if ((prof->flags & kProjFlagPullToss) != 0u)
             {
-                st.phase = kPsCpuFireHold;
-                st.timer = static_cast<u16>(prof->holdBFrames - 1u);
+                btn = kPrBtnSpecial;
+                u8 dir = static_cast<u8>(prof->flags & kProjFlagDirMask);
+                if (dir == kProjDirDown) sy = -0.95f;
+                else if (dir == kProjDirSide) sx = toward * 0.95f;
+                st.phase = kPsCpuIdle;
+                st.cooldown = 12u;
+            }
+            else if (in.cpuNeedPrep)
+            {
+                btn = kPrBtnSpecial;
+                st.phase = kPsCpuIdle;
+                st.cooldown = 12u;
             }
             else
             {
-                st.phase = kPsCpuIdle;
-                setCd = true;
+                btn = kPrBtnSpecial;
+                u8 dir = static_cast<u8>(prof->flags & kProjFlagDirMask);
+                if (dir == kProjDirSide) sx = toward * 0.95f;
+                else if (dir == kProjDirUp) sy = 0.95f;
+                else if (dir == kProjDirDown) sy = -0.95f;
+
+                if ((prof->flags & kProjFlagChargeTap) != 0u)
+                {
+                    st.phase = kPsCpuChargeWait;
+                    st.timer = prof->auxParam > 0u ? static_cast<u16>(prof->auxParam) : 16u;
+                }
+                else if ((prof->flags & kProjFlagDoubleTap) != 0u && in.cpuAir && prof->auxParam > 0u
+                         && static_cast<int>(st.airWaitTarget) + static_cast<int>(prof->auxParam)
+                                + static_cast<int>(prof->shStartup) <= static_cast<int>(prof->shAirFrames))
+                {
+                    st.phase = kPsCpuDoubleWait;
+                    st.timer = static_cast<u16>(prof->auxParam);
+                }
+                else if (prof->holdBFrames > 1u)
+                {
+                    st.phase = kPsCpuFireHold;
+                    st.timer = static_cast<u16>(prof->holdBFrames - 1u);
+                }
+                else
+                {
+                    st.phase = kPsCpuIdle;
+                    setCd = true;
+                }
             }
         }
         if (setCd)
@@ -569,6 +677,7 @@ namespace extra {
         }
         out.buttons = btn;
         out.stickX = sx;
+        out.stickY = sy;
     }
 
     // -------------------------------------------------------------------------
@@ -673,6 +782,7 @@ namespace extra {
         u8 lastLedgeOutcome;
         bool dpadLeftEdge;
         bool dpadRightEdge;
+        u8 missingLedgeMask; // bit 0: left missing, bit 1: right missing (0 = both present)
     };
 
     struct LedgeDriverAction {
@@ -680,6 +790,7 @@ namespace extra {
         u8 snapSide;
         bool holdCliffTimer;
         bool clearGrabCounter;
+        bool stageLacksLedges;
     };
 
     inline void ledgeDriverReset(LedgeDriverState& st)
@@ -693,6 +804,8 @@ namespace extra {
     inline void stepLedgeDriver(const LedgeDriverInput& in, const PracticeConfig& cfg, LedgeDriverState& st,
                                 LedgeDriverAction& act)
     {
+        const bool hasLeft = (in.missingLedgeMask & 1u) == 0u;
+        const bool hasRight = (in.missingLedgeMask & 2u) == 0u;
         const bool unlim = (cfg.ledgeInvulnLimit == kLedgeInvulnUnlimited);
         const bool onLedge = (in.hmnStatus >= 0x73 && in.hmnStatus <= 0x75);
         const bool onTether = (in.hmnStatus >= 0x7F && in.hmnStatus <= 0x82);
@@ -702,17 +815,38 @@ namespace extra {
         const bool reEnabledAuto = (st.prevAutoReset == 1u && curAuto == 2u);
         st.prevAutoReset = curAuto;
         act.doSnap = false;
+        act.holdCliffTimer = false;
+        act.clearGrabCounter = false;
+        act.stageLacksLedges = (!hasLeft && !hasRight);
+        if (act.stageLacksLedges)
+        {
+            st.snapPending = 0u;
+            st.snapWatchdog = 0u;
+            st.snapRetries = 0u;
+            st.waitGrace = 0u;
+            act.snapSide = st.activeSide;
+            return;
+        }
         act.holdCliffTimer = (in.hmnStatus == 0x75);
         act.clearGrabCounter = unlim && !act.holdCliffTimer;
+
+        if (!hasLeft && st.activeSide == 0u)
+        {
+            st.activeSide = 1u;
+        }
+        else if (!hasRight && st.activeSide != 0u)
+        {
+            st.activeSide = 0u;
+        }
 
         if (!st.syncedSeq)
         {
             st.lastSeenLedgeSeq = in.ledgeSeq;
             st.syncedSeq = 1u;
         }
-        if (in.dpadLeftEdge || in.dpadRightEdge)
+        if ((in.dpadLeftEdge && hasLeft) || (in.dpadRightEdge && hasRight))
         {
-            st.activeSide = in.dpadLeftEdge ? 0u : 1u;
+            st.activeSide = (in.dpadLeftEdge && hasLeft) ? 0u : 1u;
             st.snapPending = 1u;
             st.waitGrace = st.snapWatchdog = st.snapRetries = 0u;
             st.lastSeenLedgeSeq = in.ledgeSeq;
@@ -768,11 +902,18 @@ namespace extra {
 
         if (st.waitGrace > 0u && --st.waitGrace == 0u)
         {
-            u8 cur = st.activeSide & 1u;
-            st.activeSide = cfg.ledgeResetSide == kLedgeSideOpposite
-                                ? static_cast<u8>(1u - cur)
-                                : (cfg.ledgeResetSide == kLedgeSideRandom ? static_cast<u8>(geomNextRng(st.rng) & 1u)
-                                                                          : cur);
+            if (hasLeft && hasRight)
+            {
+                u8 cur = st.activeSide & 1u;
+                st.activeSide = cfg.ledgeResetSide == kLedgeSideOpposite
+                                    ? static_cast<u8>(1u - cur)
+                                    : (cfg.ledgeResetSide == kLedgeSideRandom ? static_cast<u8>(geomNextRng(st.rng) & 1u)
+                                                                              : cur);
+            }
+            else
+            {
+                st.activeSide = hasLeft ? 0u : 1u;
+            }
             st.snapPending = 1u;
             st.snapRetries = 0u;
         }

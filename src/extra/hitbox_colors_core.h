@@ -361,6 +361,30 @@ namespace extra {
         return (r << 24) | (g << 16) | (b << 8) | a;
     }
 
+    // Stock P+ soCollisionAttackModuleImpl::renderDebug draws any non-inactive
+    // attack part (Status_Set = 1 or Status_Active = 2) so 1-frame active
+    // projectiles are never skipped; callers still verify shape m_isActive == 1.
+    inline bool hitboxAttackPartStatusVisible(u32 status)
+    {
+        return status == 1u || status == 2u;
+    }
+
+    // Owner filter for Weapon/Item hitboxes: draw owned tasks iff their owning
+    // fighter slot is wanted under Hitboxes (P1/CPU/Both), and draw unowned
+    // spawned/dropped items whenever Hitboxes != Off.
+    inline bool hitboxObjectWanted(int ownerSlot, int slotCount, const bool* slotWanted, u8 hitboxesWho)
+    {
+        if (hitboxesWho == 0u)
+        {
+            return false;
+        }
+        if (ownerSlot >= 0)
+        {
+            return ownerSlot < slotCount && slotWanted != NULL && slotWanted[ownerSlot];
+        }
+        return true;
+    }
+
     inline void hitboxIdentityMatrix34(float m[3][4])
     {
         m[0][0] = 1.0f;

@@ -79,6 +79,10 @@
 #endif
 
 namespace tm {
+namespace display {
+    void drawHitboxPass();
+}
+
 namespace extra {
     enum {
         kLogAtFrame = 120, // tracker frame of the one log line per match
@@ -619,6 +623,7 @@ namespace extra {
         case 5u: return display::boxesAvailable() ? 1u : 0u;
         case 6u: return display::collisionAvailable() ? 1u : 0u;
         case 7u: display::drawEcb(static_cast<Fighter*>(const_cast<void*>(ptr))); break;
+        case 8u: display::drawHitboxPass(); break;
         default: break;
         }
         return 0u;

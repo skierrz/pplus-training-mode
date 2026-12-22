@@ -425,12 +425,12 @@ namespace display {
         {
             return;
         }
-        game::FighterRef refs[game::kMaxFighters];
-        int n = game::listFighters(refs, game::kMaxFighters);
         debugDrawBegin();
-        bool cpuStandby = main::extraCpuInStandby();
         if (d.envCollision)
         {
+            game::FighterRef refs[game::kMaxFighters];
+            int n = game::listFighters(refs, game::kMaxFighters);
+            bool cpuStandby = main::extraCpuInStandby();
             drawStageCollision();
             for (int i = 0; i < n; i++)
             {
@@ -447,22 +447,7 @@ namespace display {
         }
         if (d.hitboxes != kWhoNone)
         {
-            for (int i = 0; i < n; i++)
-            {
-                bool cpu = cpuPlayer(refs[i]);
-                if (cpuStandby && cpu)
-                {
-                    continue;
-                }
-                if (shows(d.hitboxes, cpu))
-                {
-                    drawBoxes(refs[i].fighter);
-                    if (refs[i].partner != NULL)
-                    {
-                        drawBoxes(refs[i].partner);
-                    }
-                }
-            }
+            main::extraDebugDraw(8u);
         }
         if (heatmap)
         {
