@@ -12,6 +12,7 @@
 #include "main/game/replay_takeover_core.h"
 #include "main/settings.h"
 #include "shared/block_layout.h"
+#include "shared/brep_core.h"
 #include "shared/drill_session.h"
 #include "shared/game/name_tags.h"
 #include "shared/replay_bridge.h"
@@ -1249,4 +1250,126 @@ TEST(replay_takeover, coop_secondary_controller_dropin_and_multi_human_retry_cho
     cyc = game::replayCoreCycleOpponentMode(core, true, 1);
     CHECK_EQ(static_cast<int>(game::kReplayOppReplaySlice), static_cast<int>(cyc));
     CHECK_EQ(0u, core.slice.active);
+}
+
+TEST(replay_takeover, native_brep_takeover_pad_plan_collision_free_and_exhaustive)
+{
+    const u8 allGc[4] = {0u, 1u, 2u, 3u};
+    const u8 mixed[4] = {4u, 1u, 6u, 3u};
+
+    // Case 1: 1v1 no collision - Human P1 on Port 0, Replay P2 keeps GC slot 1.
+    {
+        const u8 hp[4] = {0u, 0xFFu, 0xFFu, 0xFFu};
+        brep::TakeoverPadPlan plan;
+        brep::planTakeoverPadMap(0x01u, hp, 0x02u, allGc, plan);
+        CHECK_EQ(0u, static_cast<u32>(plan.playerToPort[0]));
+        CHECK_EQ(1u, static_cast<u32>(plan.playerToPort[1]));
+        CHECK_EQ(0, plan.portToPlayer[0]);
+        CHECK_EQ(1, plan.portToPlayer[1]);
+        CHECK_EQ(0x02u, static_cast<u32>(plan.replayMask));
+        CHECK_EQ(1u, static_cast<u32>(plan.replaySlot[1]));
+        CHECK_EQ(0x02u, static_cast<u32>(plan.replaySlotMask));
+    }
+
+    // Case 2: 1v1 collision - Human P2 takes over on Port 0, Replay P1 (recorded on GC0) shifts to GC1.
+    {
+        const u8 hp[4] = {0xFFu, 0u, 0xFFu, 0xFFu};
+        brep::TakeoverPadPlan plan;
+        brep::planTakeoverPadMap(0x02u, hp, 0x01u, allGc, plan);
+        CHECK_EQ(1u, static_cast<u32>(plan.playerToPort[0]));
+        CHECK_EQ(0u, static_cast<u32>(plan.playerToPort[1]));
+        CHECK_EQ(1, plan.portToPlayer[0]);
+        CHECK_EQ(0, plan.portToPlayer[1]);
+        CHECK_EQ(0x01u, static_cast<u32>(plan.replayMask));
+        CHECK_EQ(1u, static_cast<u32>(plan.replaySlot[0]));
+        CHECK_EQ(0x02u, static_cast<u32>(plan.replaySlotMask));
+    }
+
+    // Case 3: Mixed GC + Wii - Human P2 on GC0, Replay P1 (recorded Wii0=4) stays in Wii domain (4).
+    {
+        const u8 hp[4] = {0xFFu, 0u, 0xFFu, 0xFFu};
+        brep::TakeoverPadPlan plan;
+        brep::planTakeoverPadMap(0x02u, hp, 0x01u, mixed, plan);
+        CHECK_EQ(4u, static_cast<u32>(plan.playerToPort[0]));
+        CHECK_EQ(0u, static_cast<u32>(plan.playerToPort[1]));
+        CHECK_EQ(0x01u, static_cast<u32>(plan.replayMask));
+        CHECK_EQ(4u, static_cast<u32>(plan.replaySlot[0]));
+        CHECK_EQ(0x10u, static_cast<u32>(plan.replaySlotMask));
+    }
+
+    // Case 4: 4P Co-Op GC - Human P2 on Port 0, Human P4 on Port 2; Replay P1->1, P3->3.
+    {
+        const u8 hp[4] = {0xFFu, 0u, 0xFFu, 2u};
+        brep::TakeoverPadPlan plan;
+        brep::planTakeoverPadMap(0x0Au, hp, 0x05u, allGc, plan);
+        CHECK_EQ(1u, static_cast<u32>(plan.playerToPort[0]));
+        CHECK_EQ(0u, static_cast<u32>(plan.playerToPort[1]));
+        CHECK_EQ(3u, static_cast<u32>(plan.playerToPort[2]));
+        CHECK_EQ(2u, static_cast<u32>(plan.playerToPort[3]));
+        CHECK_EQ(0x05u, static_cast<u32>(plan.replayMask));
+        CHECK_EQ(0x0Au, static_cast<u32>(plan.replaySlotMask));
+    }
+
+    // Case 5: Exhaustive pigeonhole & bijection sweep over all targetMask x replayWantMask x GC/Wii domains.
+    const u8* recSets[2] = {allGc, mixed};
+    for (int ds = 0; ds < 2; ds++)
+    {
+        const u8* rec = recSets[ds];
+        for (u32 tMask = 1u; tMask < 16u; tMask++)
+        {
+            // Assign distinct physical ports to all human bits in tMask (test both GC-only and Wii humans).
+            for (int humWii = 0; humWii < 2; humWii++)
+            {
+                u8 hp[4] = {0xFFu, 0xFFu, 0xFFu, 0xFFu};
+                u8 humSlotMask = 0u;
+                u8 nextPort = humWii != 0 ? 4u : 0u;
+                for (int p = 0; p < 4; p++)
+                {
+                    if ((tMask & (1u << p)) != 0u)
+                    {
+                        hp[p] = nextPort;
+                        humSlotMask |= static_cast<u8>(1u << nextPort);
+                        nextPort++;
+                    }
+                }
+                for (u32 rMask = 0u; rMask < 16u; rMask++)
+                {
+                    brep::TakeoverPadPlan plan;
+                    brep::planTakeoverPadMap(static_cast<u8>(tMask), hp, static_cast<u8>(rMask), rec, plan);
+                    // Pigeonhole completeness: every wanted non-human fighter gets a slot.
+                    CHECK_EQ(static_cast<u32>(rMask & ~tMask), static_cast<u32>(plan.replayMask));
+                    // Zero overlap between .brep injected slots and live human ports.
+                    CHECK_EQ(0u, static_cast<u32>(plan.replaySlotMask & humSlotMask));
+                    // Exact bijection and domain preservation.
+                    u8 seenSlots = 0u;
+                    for (int p = 0; p < 4; p++)
+                    {
+                        u8 slot = plan.playerToPort[p];
+                        if ((tMask & (1u << p)) != 0u)
+                        {
+                            CHECK_EQ(static_cast<u32>(hp[p]), static_cast<u32>(slot));
+                            CHECK_EQ(p, plan.portToPlayer[slot]);
+                            CHECK((seenSlots & (1u << slot)) == 0u);
+                            seenSlots |= static_cast<u8>(1u << slot);
+                        }
+                        else if ((rMask & (1u << p)) != 0u)
+                        {
+                            CHECK(slot < 8u);
+                            CHECK_EQ(static_cast<u32>(slot), static_cast<u32>(plan.replaySlot[p]));
+                            CHECK_EQ(p, plan.portToPlayer[slot]);
+                            CHECK((seenSlots & (1u << slot)) == 0u);
+                            seenSlots |= static_cast<u8>(1u << slot);
+                            // Recorded controller domain (GC 0..3 vs Wii 4..7) preserved.
+                            CHECK_EQ(rec[p] >= 4u ? 1 : 0, slot >= 4u ? 1 : 0);
+                        }
+                        else
+                        {
+                            CHECK_EQ(0xFFu, static_cast<u32>(slot));
+                            CHECK_EQ(0xFFu, static_cast<u32>(plan.replaySlot[p]));
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

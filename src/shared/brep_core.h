@@ -844,44 +844,148 @@ namespace brep {
         return true;
     }
 
+    // Computes the next unconsumed .brep FRMS index matching Watch playback's
+    // `nextFc = curFc + 1; replayIdx = nextFc - startFrame` convention.
+    static inline u32 nextReplayIdx(u32 curFc, u32 startFrame)
+    {
+        u32 nextFc = curFc + 1u;
+        return nextFc >= startFrame ? (nextFc - startFrame) : 0u;
+    }
+
+    // Maps fighter slot playerNo (0..3) to its recorded FRMS chunk slot (0..3)
+    // via SETP portPad[playerNo] (& 3), or -1 if absent/out of range.
+    static inline int resolveBrepChunkSlot(int playerNo, const u8 portPad[4])
+    {
+        if (playerNo < 0 || playerNo >= 4)
+        {
+            return -1;
+        }
+        if (portPad == NULL)
+        {
+            return playerNo;
+        }
+        u8 pp = portPad[playerNo];
+        return (pp < 8u) ? static_cast<int>(pp & 3u) : -1;
+    }
+
+    // Collision-free player <-> hardware/virtual pad slot assignment during
+    // .brep Takeover so non-human Original Inputs fighters run natively through
+    // Brawl's gfPadSystem / ipSwitch / ipPadConfig / IpHuman pipeline.
+    struct TakeoverPadPlan {
+        u8 playerToPort[4]; // ipPadConfig +0xB5 (0..7, or 0xFF if none)
+        s32 portToPlayer[8]; // ipPadConfig +0x18C (0..3, or -1 if none)
+        u8 replayMask;      // bit p = fighter p fed natively from .brep pads
+        u8 replaySlot[4];   // virtual pad slot (0..7) per replay fighter, else 0xFF
+        u8 replaySlotMask;  // bit s (0..7) = pad buffer slot s is .brep-injected
+    };
+
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static inline void planTakeoverPadMap(u8 targetMask, const u8 humanPort[4], u8 replayWantMask,
+                                          const u8 recPortPad[4], TakeoverPadPlan& out)
+    {
+        memset(&out, 0xFF, sizeof(out));
+        out.replayMask = 0u;
+        out.replaySlotMask = 0u;
+        u8 usedSlots = 0u;
+        for (int p = 0; p < 4; p++)
+        {
+            if ((targetMask & (1u << p)) != 0u && humanPort[p] < 8u && out.portToPlayer[humanPort[p]] < 0)
+            {
+                u8 s = humanPort[p];
+                out.playerToPort[p] = s;
+                out.portToPlayer[s] = static_cast<s32>(p);
+                usedSlots |= static_cast<u8>(1u << s);
+            }
+        }
+        for (int p = 0; p < 4; p++)
+        {
+            if ((replayWantMask & (1u << p)) == 0u || (targetMask & (1u << p)) != 0u
+                || out.playerToPort[p] != 0xFFu)
+            {
+                continue;
+            }
+            u8 rp = (recPortPad != NULL) ? recPortPad[p] : static_cast<u8>(p);
+            if (rp >= 8u)
+            {
+                continue;
+            }
+            u8 base = (rp >= 4u) ? 4u : 0u;
+            u8 slot = ((usedSlots & (1u << rp)) == 0u) ? rp : 0xFFu;
+            for (u8 cand = base; slot == 0xFFu && cand < base + 4u; cand++)
+            {
+                if ((usedSlots & (1u << cand)) == 0u)
+                {
+                    slot = cand;
+                }
+            }
+            if (slot < 8u)
+            {
+                usedSlots |= static_cast<u8>(1u << slot);
+                out.playerToPort[p] = slot;
+                out.portToPlayer[slot] = static_cast<s32>(p);
+                out.replayMask |= static_cast<u8>(1u << p);
+                out.replaySlot[p] = slot;
+                out.replaySlotMask |= static_cast<u8>(1u << slot);
+            }
+        }
+    }
+
     static inline float brepNormStick(s8 v)
     {
-        float f = static_cast<float>(v) / 80.0f;
-        if (f > 1.0f) f = 1.0f;
-        else if (f < -1.0f) f = -1.0f;
-        return f == 0.0f ? 0.0f : f;
+        // Brawl GC hardware stick deadzone (|v| < 15 -> 0).
+        if (v > -15 && v < 15) return 0.0f;
+        if (v >= 80) return 1.0f;
+        if (v <= -80) return -1.0f;
+        return static_cast<float>(v) * 0.0125f;
     }
 
     static inline float brepNormTrig(u8 a, bool dig)
     {
-        if (a > 0u)
-        {
-            return a >= 150u ? 1.0f : (static_cast<float>(a) / 150.0f);
-        }
-        return dig ? 1.0f : 0.0f;
+        if (a == 0u) return dig ? 1.0f : 0.0f;
+        return a >= 150u ? 1.0f : (static_cast<float>(a) * (1.0f / 150.0f));
     }
+
+    // Namespace-scope lookup tables (never inside inline functions, avoiding
+    // weak @LOCAL@ symbols under MWCC).
+    static const u16 kBrepActionBits[13] = {
+        0x0001u, // 0x00 Attack
+        0x0002u, // 0x01 Special
+        0x0004u, // 0x02 Jump
+        0x0008u, // 0x03 Shield / Guard
+        0x0009u, // 0x04 Grab (Attack | Guard)
+        0x0000u, // 0x05 Smash (C-Stick only)
+        0x0000u, // 0x06 Up Smash (Nunchuk)
+        0x0000u, // 0x07 Side Smash (Nunchuk)
+        0x0000u, // 0x08 Down Smash (Nunchuk)
+        0x0000u, // 0x09 Taunt (Wiimote)
+        0x0400u, // 0x0A Up Taunt
+        0x0800u, // 0x0B Side Taunt
+        0x1000u  // 0x0C Down Taunt
+    };
+    static const u8 kBrepDefaultGcLayout[12] = {
+        0x03u, 0x03u, 0x04u, 0x0Au, 0x0Bu, 0x0Cu, 0x00u, 0x01u, 0x05u, 0x02u, 0x02u, 0x80u
+    };
+    static const u16 kBrepGcRawBit[9] = {
+        0x0010u, 0x0008u, 0x0001u, 0x0002u, 0x0004u, 0x0100u, 0x0200u, 0x0800u, 0x0400u
+    };
+    static const u8 kBrepGcLayIdx[9] = {2u, 3u, 4u, 4u, 5u, 6u, 7u, 9u, 10u};
 
     // Maps Brawl/P+ GC padLayout action code (0x00..0x0E) to ipPadButton bitmask.
     static inline u32 brepActionToIpButton(u8 action, u32 sideTauntBit)
     {
-        switch (action)
+        if (action == 0x0Bu)
         {
-            case 0x00u: return 0x0001u; // Attack
-            case 0x01u: return 0x0002u; // Special
-            case 0x02u: return 0x0004u; // Jump
-            case 0x03u: return 0x0008u; // Shield / Guard
-            case 0x04u: return 0x0009u; // Grab (Attack | Guard)
-            case 0x0Au: return 0x0400u; // Up Taunt
-            case 0x0Bu: return sideTauntBit; // Side Taunt
-            case 0x0Cu: return 0x1000u; // Down Taunt
-            default: return 0u;
+            return sideTauntBit;
         }
+        return (action <= 0x0Cu) ? static_cast<u32>(kBrepActionBits[action]) : 0u;
     }
 
-    // Direct 64 B `gfPadStatus` -> `record::Input` conversion for zero-latency
-    // Takeover opponent slice playback. When `gcLayout` is non-NULL, applies
-    // Brawl/P+'s 12-byte GC custom control mapping (0=L, 1=R, 2=Z, 3=DUp,
-    // 4=DL/DR, 5=DDown, 6=A, 7=B, 8=C-Stick, 9=Y, 10=X).
+    // Direct 64 B `gfPadStatus` -> `record::Input` conversion (used for Export
+    // Moment .tmr slices). When `gcLayout` is non-NULL, applies Brawl/P+'s
+    // 12-byte GC custom control mapping (0=L, 1=R, 2=Z, 3=DUp, 4=DL/DR,
+    // 5=DDown, 6=A, 7=B, 8=C-Stick, 9=Y, 10=X, 11=Tap Jump flag 0x80).
     static inline void brepPadToRecordInput(const u8 pad[kPadBytes], bool& prevCActive,
                                             float& prevL, float& prevR, BrepRecordInput& out,
                                             const u8* gcLayout = NULL)
@@ -894,74 +998,80 @@ namespace brep {
             prevR = 0.0f;
             return;
         }
+        const u8* lay = (gcLayout != NULL) ? gcLayout : kBrepDefaultGcLayout;
         u32 raw = readBe32(pad);
-        s8 sx = static_cast<s8>(pad[0x30]);
-        s8 sy = static_cast<s8>(pad[0x31]);
         s8 cx = static_cast<s8>(pad[0x32]);
         s8 cy = static_cast<s8>(pad[0x33]);
         bool digL = (raw & 0x0040u) != 0u;
         bool digR = (raw & 0x0020u) != 0u;
 
-        out.x = brepNormStick(sx);
-        out.y = brepNormStick(sy);
-        out.cx = brepNormStick(cx);
-        out.cy = brepNormStick(cy);
-        float rawL = brepNormTrig(pad[0x34], digL);
-        float rawR = brepNormTrig(pad[0x35], digR);
-        u8 actL = gcLayout != NULL ? gcLayout[0] : 0x03u;
-        u8 actR = gcLayout != NULL ? gcLayout[1] : 0x03u;
-        out.l = (actL == 0x03u) ? rawL : 0.0f;
-        out.r = (actR == 0x03u) ? rawR : 0.0f;
+        out.x = brepNormStick(static_cast<s8>(pad[0x30]));
+        out.y = brepNormStick(static_cast<s8>(pad[0x31]));
+        out.cx = brepNormStick(static_cast<s8>(pad[0x32]));
+        out.cy = brepNormStick(static_cast<s8>(pad[0x33]));
+        u8 actL = lay[0];
+        u8 actR = lay[1];
+        out.l = (actL == 0x03u) ? brepNormTrig(pad[0x34], digL) : 0.0f;
+        out.r = (actR == 0x03u) ? brepNormTrig(pad[0x35], digR) : 0.0f;
 
-        u32 btns = 0u;
-        if (gcLayout != NULL)
+        // Tap Jump flag (ipPadButton::MASK_FLICK_JUMP, CSSCustomControls.asm:388,564).
+        u32 btns = ((lay[11] & 0x80u) != 0u) ? 0x8000u : 0u;
+        // Light L/R presses (>= 45 when not Shield, ButtonPresses.asm:141-162).
+        if (digL || pad[0x34] >= (actL == 0x03u ? 1u : 45u))
         {
-            if (digL || (actL == 0x03u && rawL > 0.0f)) btns |= brepActionToIpButton(actL, 0x0800u);
-            if (digR || (actR == 0x03u && rawR > 0.0f)) btns |= brepActionToIpButton(actR, 0x0800u);
-            if ((raw & 0x0010u) != 0u) btns |= brepActionToIpButton(gcLayout[2], 0x0800u); // Z
-            if ((raw & 0x0008u) != 0u) btns |= brepActionToIpButton(gcLayout[3], 0x0800u); // D-Up
-            if ((raw & 0x0001u) != 0u) btns |= brepActionToIpButton(gcLayout[4], 0x2800u); // D-Left
-            if ((raw & 0x0002u) != 0u) btns |= brepActionToIpButton(gcLayout[4], 0x4800u); // D-Right
-            if ((raw & 0x0004u) != 0u) btns |= brepActionToIpButton(gcLayout[5], 0x0800u); // D-Down
-            if ((raw & 0x0100u) != 0u) btns |= brepActionToIpButton(gcLayout[6], 0x0800u); // A
-            if ((raw & 0x0200u) != 0u) btns |= brepActionToIpButton(gcLayout[7], 0x0800u); // B
-            if ((raw & 0x0800u) != 0u) btns |= brepActionToIpButton(gcLayout[9], 0x0800u); // Y
-            if ((raw & 0x0400u) != 0u) btns |= brepActionToIpButton(gcLayout[10], 0x0800u); // X
+            btns |= brepActionToIpButton(actL, 0x0800u);
         }
-        else
+        if (digR || pad[0x35] >= (actR == 0x03u ? 1u : 45u))
         {
-            if ((raw & 0x0100u) != 0u) btns |= 0x0001u; // A
-            if ((raw & 0x0200u) != 0u) btns |= 0x0002u; // B
-            if ((raw & 0x0C00u) != 0u) btns |= 0x0004u; // X | Y
-            if ((raw & 0x0010u) != 0u) btns |= 0x0009u; // Z (grab = attack + shield)
-            if ((raw & 0x0008u) != 0u) btns |= 0x0400u; // D-Up
-            if ((raw & 0x0004u) != 0u) btns |= 0x1000u; // D-Down
-            if ((raw & 0x0001u) != 0u) btns |= 0x2800u; // D-Left
-            if ((raw & 0x0002u) != 0u) btns |= 0x4800u; // D-Right
-            if (digL || digR || out.l > 0.0f || out.r > 0.0f)
+            btns |= brepActionToIpButton(actR, 0x0800u);
+        }
+        for (int i = 0; i < 9; i++)
+        {
+            if ((raw & kBrepGcRawBit[i]) != 0u)
             {
-                btns |= 0x0008u;
+                u32 side = (i == 2) ? 0x2800u : ((i == 3) ? 0x4800u : 0x0800u);
+                btns |= brepActionToIpButton(lay[kBrepGcLayIdx[i]], side);
             }
         }
-        bool cAct = (cx <= -28 || cx >= 28 || cy <= -28 || cy >= 28);
-        u8 cActCode = gcLayout != NULL ? gcLayout[8] : 0x05u;
+        // P+ C-Stick radius^2 >= 2500 threshold (CStick.asm:378) and custom C-Stick modes.
+        s32 cMag2 = static_cast<s32>(cx) * static_cast<s32>(cx) + static_cast<s32>(cy) * static_cast<s32>(cy);
+        bool cAct = (cMag2 >= 2500);
+        bool cEdge = cAct && !prevCActive;
+        u8 cActCode = lay[8];
         if (cAct)
         {
+            float ovScale = 0.0f;
             if (cActCode == 0x05u) // Smash (default)
             {
-                btns |= 0x0100u;
-                if (!prevCActive)
+                btns |= cEdge ? 0x0121u : 0x0100u;
+                ovScale = 1.0f;
+            }
+            else if (cActCode == 0x0Cu || cActCode == 0x00u) // Tilt / Attack (CStick.asm:265-285)
+            {
+                if (cEdge)
                 {
-                    btns |= 0x0021u;
+                    btns |= 0x0001u;
+                    ovScale = (cActCode == 0x0Cu) ? 0.502f : 0.35f;
                 }
             }
-            else if (cActCode == 0x0Cu || cActCode == 0x00u) // Tilt / Attack
+            else if (cActCode == 0x0Bu) // Charge Smash (CStick.asm:250-263)
             {
-                btns |= 0x0001u;
+                btns |= 0x0021u;
+                ovScale = 1.0f;
+            }
+            else if (cActCode == 0x0Au) // Taunt Stick (CStick.asm:221-248)
+            {
+                btns |= (cx >= 75) ? 0x49C0u : ((cx <= -75) ? 0x2940u : ((cy >= 0) ? 0x0580u : 0x1100u));
             }
             else if (cActCode != 0x0Eu)
             {
+                if (cActCode == 0x01u) ovScale = 1.0f;
                 btns |= brepActionToIpButton(cActCode, 0x0800u);
+            }
+            if (cEdge && ovScale > 0.0f)
+            {
+                out.x = out.cx * ovScale;
+                out.y = out.cy * ovScale;
             }
         }
         prevCActive = cAct;
@@ -969,21 +1079,13 @@ namespace brep {
 
         bool lOn = (out.l >= 0.3f);
         bool rOn = (out.r >= 0.3f);
-        if (!lOn && !rOn)
-        {
-            out.press = 0u;
-        }
-        else if ((lOn && prevL < 0.3f) || (rOn && prevR < 0.3f))
-        {
-            out.press = 1u;
-        }
-        else
-        {
-            out.press = 2u;
-        }
+        out.press = (!lOn && !rOn) ? 0u : (((lOn && prevL < 0.3f) || (rOn && prevR < 0.3f)) ? 1u : 2u);
         prevL = out.l;
         prevR = out.r;
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     // --- Minimal zero-alloc, non-recursive JSON scanner for INFO & SETP ---
     struct JsonCursor {

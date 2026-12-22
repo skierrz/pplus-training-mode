@@ -441,14 +441,15 @@ TEST(brep_and_bin, frms_delta_xor_countdown_sanitize_and_record_input)
     brep::sanitizeBrepPad(badPad, true);
     CHECK_EQ(0u, badPad[0x02]);
 
-    // Convert P1 frame 0 (Z + cStickX=60) to record::Input.
+    // Convert P1 frame 0 (Z + cStickX=60) to record::Input (default GC has Tap Jump ON = 0x8000).
     bool prevC = false;
     float prevL = 0.0f, prevR = 0.0f;
     brep::BrepRecordInput recIn;
     brep::brepPadToRecordInput(pads + 1u * 64u, prevC, prevL, prevR, recIn);
     CHECK(prevC);
-    CHECK_EQ(0x0009u | 0x0100u | 0x0021u, recIn.buttons);
+    CHECK_EQ(0x8000u | 0x0009u | 0x0100u | 0x0021u, recIn.buttons);
     CHECK(recIn.cx > 0.7f && recIn.cx < 0.8f);
+    CHECK(recIn.x > 0.7f && recIn.x < 0.8f);
 }
 
 TEST(brep_and_bin, info_setp_json_tasks_and_sd_brep_bridge)
@@ -1150,4 +1151,95 @@ TEST(brep_and_bin, info_local_timestamps_and_overhead_name_tags)
     CHECK_EQ(0x00D7u, brep::readBe16(tagOut + 6));
     CHECK_EQ(0xFF03u, brep::readBe16(tagOut + 8));
     CHECK_EQ(0u, brep::readBe16(tagOut + 10));
+}
+
+TEST(brep_and_bin, pad_to_record_input_deadzone_tilt_cstick_tap_jump_and_next_idx)
+{
+    // 1. Brawl GC stick deadzone (|v| < 15 -> 0).
+    CHECK(brep::brepNormStick(0) == 0.0f);
+    CHECK(brep::brepNormStick(14) == 0.0f);
+    CHECK(brep::brepNormStick(-14) == 0.0f);
+    CHECK(brep::brepNormStick(15) > 0.18f);
+    CHECK(brep::brepNormStick(-15) < -0.18f);
+    CHECK(brep::brepNormStick(80) == 1.0f);
+    CHECK(brep::brepNormStick(-100) == -1.0f);
+
+    // Small stick drift and sub-threshold C-stick (< radius 50) must stay neutral.
+    u8 pad[brep::kPadBytes];
+    memset(pad, 0, sizeof(pad));
+    pad[0x30] = static_cast<u8>(static_cast<s8>(12));
+    pad[0x31] = static_cast<u8>(static_cast<s8>(-14));
+    pad[0x32] = static_cast<u8>(static_cast<s8>(40)); // 40^2 = 1600 < 2500
+    pad[0x33] = static_cast<u8>(static_cast<s8>(25)); // 1600 + 625 = 2225 < 2500
+    bool prevC = false;
+    float prevL = 0.0f, prevR = 0.0f;
+    brep::BrepRecordInput bi;
+    brep::brepPadToRecordInput(pad, prevC, prevL, prevR, bi);
+    CHECK(bi.x == 0.0f && bi.y == 0.0f);
+    CHECK(!prevC);
+    CHECK_EQ(0x8000u, bi.buttons); // Default GC layout has Tap Jump ON
+
+    // 2. DK crouch + C-Stick Up-Tilt (0x0C) with Tap Jump OFF (layout[11] = 0x00).
+    u8 tiltOffLay[12] = {0x03u, 0x03u, 0x04u, 0x0Au, 0x0Bu, 0x0Cu, 0x00u, 0x01u, 0x0Cu, 0x02u, 0x02u, 0x00u};
+    memset(pad, 0, sizeof(pad));
+    pad[0x31] = static_cast<u8>(static_cast<s8>(-80)); // main stick holding full crouch
+    pad[0x33] = static_cast<u8>(static_cast<s8>(80));  // C-stick flicked Up
+    prevC = false;
+    brep::brepPadToRecordInput(pad, prevC, prevL, prevR, bi, tiltOffLay);
+    CHECK(prevC);
+    CHECK_EQ(0x0001u, bi.buttons); // Attack only (no 0x0100 C-Smash, no 0x8000 Tap Jump)
+    CHECK(bi.x == 0.0f);
+    CHECK(bi.y > 0.45f && bi.y < 0.55f); // C-stick Up-Tilt overrides crouch (-1.0 -> +0.502)
+    CHECK(bi.cy == 1.0f);
+
+    // Frame 2 holding the same C-stick Up + crouch must NOT re-emit Attack or override crouch.
+    brep::brepPadToRecordInput(pad, prevC, prevL, prevR, bi, tiltOffLay);
+    CHECK(prevC);
+    CHECK_EQ(0u, bi.buttons);
+    CHECK(bi.y == -1.0f);
+
+    // Frame 3 releasing C-stick re-arms prevC; Attack C-Stick (0x00) uses 0.35 scale.
+    pad[0x33] = 0u;
+    brep::brepPadToRecordInput(pad, prevC, prevL, prevR, bi, tiltOffLay);
+    CHECK(!prevC);
+    tiltOffLay[8] = 0x00u;
+    pad[0x33] = static_cast<u8>(static_cast<s8>(80));
+    brep::brepPadToRecordInput(pad, prevC, prevL, prevR, bi, tiltOffLay);
+    CHECK_EQ(0x0001u, bi.buttons);
+    CHECK(bi.y > 0.30f && bi.y < 0.40f);
+
+    // 3. Default Smash C-Stick (0x05) while crouching overrides direction on edge frame only.
+    prevC = false;
+    brep::brepPadToRecordInput(pad, prevC, prevL, prevR, bi);
+    CHECK_EQ(0x8000u | 0x0121u, bi.buttons);
+    CHECK(bi.y == 1.0f);
+    brep::brepPadToRecordInput(pad, prevC, prevL, prevR, bi);
+    CHECK_EQ(0x8000u | 0x0100u, bi.buttons);
+    CHECK(bi.y == -1.0f);
+
+    // 4. Light L press (>= 45) triggers remapped Jump when L is not Shield.
+    u8 lightLay[12] = {0x02u, 0x03u, 0x04u, 0x0Au, 0x0Bu, 0x0Cu, 0x00u, 0x01u, 0x05u, 0x02u, 0x02u, 0x00u};
+    memset(pad, 0, sizeof(pad));
+    pad[0x34] = 44u;
+    prevC = false;
+    brep::brepPadToRecordInput(pad, prevC, prevL, prevR, bi, lightLay);
+    CHECK_EQ(0u, bi.buttons);
+    pad[0x34] = 45u;
+    brep::brepPadToRecordInput(pad, prevC, prevL, prevR, bi, lightLay);
+    CHECK_EQ(0x0004u, bi.buttons);
+    CHECK(bi.l == 0.0f);
+
+    // 5. Port/player chunk slot alignment & nextReplayIdx off-by-1 contract.
+    const u8 pp[4] = {2u, 0u, 5u, 0xFFu};
+    CHECK_EQ(2, brep::resolveBrepChunkSlot(0, pp));
+    CHECK_EQ(0, brep::resolveBrepChunkSlot(1, pp));
+    CHECK_EQ(1, brep::resolveBrepChunkSlot(2, pp));
+    CHECK_EQ(-1, brep::resolveBrepChunkSlot(3, pp));
+    CHECK_EQ(-1, brep::resolveBrepChunkSlot(-1, pp));
+    CHECK_EQ(-1, brep::resolveBrepChunkSlot(4, pp));
+
+    CHECK_EQ(0u, brep::nextReplayIdx(50u, 100u));
+    CHECK_EQ(0u, brep::nextReplayIdx(99u, 100u));
+    CHECK_EQ(1u, brep::nextReplayIdx(100u, 100u));
+    CHECK_EQ(501u, brep::nextReplayIdx(600u, 100u));
 }
