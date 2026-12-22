@@ -235,7 +235,7 @@ namespace lab {
     }
 
     // Removes `mask` from every button word of the record, edges included.
-    static void hide(gfPadStatus& pad, u32 mask, bool sticks)
+    static void hide(gfPadStatus& pad, u32 mask, bool mainStick, bool subStick)
     {
         if (mask != 0)
         {
@@ -252,10 +252,13 @@ namespace lab {
                 }
             }
         }
-        if (sticks)
+        if (mainStick)
         {
             pad.m_stickX = 0;
             pad.m_stickY = 0;
+        }
+        if (subStick)
+        {
             pad.m_subStickX = 0;
             pad.m_subStickY = 0;
         }
@@ -265,34 +268,19 @@ namespace lab {
     {
         for (int i = 0; i < kPorts; i++)
         {
-            hide(pads[i], kAllButtons, true);
+            hide(pads[i], kAllButtons, true, true);
         }
     }
-#pragma dont_inline reset
-
-    static bool subStickNeutral(const gfPadStatus& pad)
+    static bool stickOutsideDeadZone(int x, int y)
     {
-        return pad.m_subStickX <= kStickDeadZone && pad.m_subStickX >= -kStickDeadZone
-               && pad.m_subStickY <= kStickDeadZone && pad.m_subStickY >= -kStickDeadZone;
-    }
-
-    static bool stickNeutral(const gfPadStatus& pad)
-    {
-        int v[4] = {pad.m_stickX, pad.m_stickY, pad.m_subStickX, pad.m_subStickY};
-        for (int i = 0; i < 4; i++)
-        {
-            if (v[i] > kStickDeadZone || v[i] < -kStickDeadZone)
-            {
-                return false;
-            }
-        }
-        return true;
+        return x > kStickDeadZone || x < -kStickDeadZone || y > kStickDeadZone || y < -kStickDeadZone;
     }
 
     static bool frameAdvanceOn(const game::MatchState& m)
     {
         return settings().general.frameAdvance && m.running && m.training;
     }
+#pragma dont_inline reset
 
     bool minusBoundToFrameAdvance(const game::MatchState& m)
     {
@@ -492,7 +480,7 @@ namespace lab {
         const MatchPadState& st = detail::s_net->st;
         if (st.open)
         {
-            hide(pad, kAllButtons, true);
+            hide(pad, kAllButtons, true, true);
             return;
         }
         if (port >= kPorts || !game::padConnectedInMatch(static_cast<int>(port), pad))
@@ -540,12 +528,8 @@ namespace lab {
         {
             mask |= game::inMatchPad(type).start;
         }
-        hide(pad, mask | st.releaseMask[port], (st.stickWaitMask & (1u << port)) != 0);
-        if ((st.cStickWaitMask & (1u << port)) != 0)
-        {
-            pad.m_subStickX = 0;
-            pad.m_subStickY = 0;
-        }
+        hide(pad, mask | st.releaseMask[port], (st.stickWaitMask & (1u << port)) != 0,
+             (st.cStickWaitMask & (1u << port)) != 0);
     }
 
     static void applyHiding(gfPadStatus* pads, const game::MatchState& m)
@@ -627,11 +611,13 @@ namespace lab {
         {
             st.releaseMask[i] &= st.sys[i].held;
             u8 bit = static_cast<u8>(1u << i);
-            if ((st.stickWaitMask & bit) && (!st.sys[i].connected || stickNeutral(pads[i])))
+            if ((st.stickWaitMask & bit)
+                && (!st.sys[i].connected || !stickOutsideDeadZone(pads[i].m_stickX, pads[i].m_stickY)))
             {
                 st.stickWaitMask &= static_cast<u8>(~bit);
             }
-            if ((st.cStickWaitMask & bit) && (!st.sys[i].connected || subStickNeutral(pads[i])))
+            if ((st.cStickWaitMask & bit)
+                && (!st.sys[i].connected || !stickOutsideDeadZone(pads[i].m_subStickX, pads[i].m_subStickY)))
             {
                 st.cStickWaitMask &= static_cast<u8>(~bit);
             }
@@ -1422,6 +1408,9 @@ namespace lab {
         setLabBand(labBand(timer, ledgeH, gfx::widescreen(), trainingSidebar));
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static const char* pauseHint()
     {
         const MatchPadState& st = detail::s_net->st;
@@ -1438,6 +1427,9 @@ namespace lab {
         }
         return game::pauseHint(static_cast<u32>(p) < kPorts ? st.sys[p].controllerType : 0u);
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     // Info panels and OSD messages hide while the lab menu or pause is open.
     void onRender(u32 call, const game::MatchState& m)
@@ -1843,7 +1835,9 @@ namespace lab {
             st.releaseMask[i] = st.sys[i].held;
         }
         st.stickWaitMask = 0xFF;
-        st.stickWaitTicks = 60u;
+        st.stickWaitTicks = kStickWaitMax;
+        st.cStickWaitMask = 0xFF;
+        st.cStickWaitTicks = kStickWaitMax;
     }
 #pragma dont_inline reset
 
@@ -1887,19 +1881,17 @@ namespace lab {
             if (includeMoveAndShield)
             {
                 actMask |= game::resetShieldButtonsMask(st.sys[i].controllerType);
-                if (st.sys[i].stickX > kStickDeadZone || st.sys[i].stickX < -kStickDeadZone
-                    || st.sys[i].stickY > kStickDeadZone || st.sys[i].stickY < -kStickDeadZone)
+                if (stickOutsideDeadZone(st.sys[i].stickX, st.sys[i].stickY))
                 {
                     st.stickWaitMask |= static_cast<u8>(1u << i);
                     st.stickWaitTicks = kStickWaitMax;
                 }
             }
             st.releaseMask[i] |= (st.sys[i].held & actMask);
-            if (st.sys[i].cStickX > kStickDeadZone || st.sys[i].cStickX < -kStickDeadZone
-                || st.sys[i].cStickY > kStickDeadZone || st.sys[i].cStickY < -kStickDeadZone)
+            if (stickOutsideDeadZone(st.sys[i].cStickX, st.sys[i].cStickY))
             {
                 st.cStickWaitMask |= static_cast<u8>(1u << i);
-                st.cStickWaitTicks = kStickWaitMax;
+                st.cStickWaitTicks = kCStickWaitMax;
             }
         }
     }

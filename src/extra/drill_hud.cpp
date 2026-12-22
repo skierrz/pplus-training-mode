@@ -601,6 +601,7 @@ namespace extra {
                     const LedgeResult& r = lg->last;
                     bool ffDrop = (r.failFlags & kLedgeFailFastfallDrop) != 0u;
                     bool stickLock = (r.failFlags & kLedgeFailLateStickNeutral) != 0u;
+                    bool twSuccess = (r.outcome == kLedgeOutcomeTourneyWinner && ledgeResultIsSuccess(r));
                     if (r.cellCount > 0u)
                     {
                         lin.rawCells = r.cells;
@@ -614,7 +615,7 @@ namespace extra {
                         {
                             lin.specialOutcome = ffDrop ? ui::kLedgeSpecialSdFastfall : ui::kLedgeSpecialSd;
                         }
-                        else if (r.outcome == kLedgeOutcomeTourneyWinner)
+                        else if (r.outcome == kLedgeOutcomeTourneyWinner && !twSuccess)
                         {
                             lin.specialOutcome = ui::kLedgeSpecialTourneyWinner;
                         }
@@ -630,8 +631,17 @@ namespace extra {
                     }
                     else if (r.outcome == kLedgeOutcomeTourneyWinner)
                     {
-                        v0 = liveStr(50);
-                        col0 = cbBad;
+                        if (twSuccess)
+                        {
+                            snprintf(val0, sizeof(val0), "TW +%df", static_cast<int>(r.galint));
+                            v0 = val0;
+                            col0 = ui::ledgedashCellColor(ui::kLedgeTokGalint, cbMode);
+                        }
+                        else
+                        {
+                            v0 = liveStr(50);
+                            col0 = cbBad;
+                        }
                     }
                     else if (r.outcome == kLedgeOutcomeLandedNoDodge && r.galint <= 0)
                     {

@@ -136,6 +136,9 @@ namespace game {
             }
         }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
         void writePikminFollowVars(const soModuleEnumeration* am, float targetX, float targetY, float lr,
                                    bool airborne)
         {
@@ -222,6 +225,9 @@ namespace game {
                 gm->setShapeSafePos(&p2, 0);
             }
         }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
         bool tryAttachPikminGround(const soModuleEnumeration* am, float px, float py, float lr)
         {
@@ -305,9 +311,49 @@ namespace game {
         const float x = oliPos.m_x;
         const float y = oliPos.m_y;
         const float useLr = isStandby ? 1.0f : olimarNormalizeFacing(m->m_postureModule->getLr(), 1.0f);
+        const int oliStatus = fighterStatus(m);
+
+        float anchorX = x;
+        float anchorY = y;
+        float lineupLr = useLr;
+        bool placeAirborne = airborne;
+        if (!isStandby)
+        {
+            float directY = y;
+            bool hasDirectGround = airborne && !olimarIsLedgeStatus(oliStatus)
+                                   && extra::rayCheckGround(x, y + 4.0f, 28.0f, directY, false);
+            if (olimarShouldProbeLedgeLip(oliStatus, airborne, hasDirectGround))
+            {
+                bool found = false;
+                float candX = x;
+                const float step = 6.0f * useLr;
+                for (int p = 0; p < kOlimarLedgeProbeCount; p++)
+                {
+                    candX += step;
+                    float hitY = y;
+                    if (extra::rayCheckGround(candX, y + 28.0f, 52.0f, hitY, false)
+                        && (found ? olimarLedgeStepSmooth(anchorY, hitY) : olimarLedgeHitInRange(y, hitY)))
+                    {
+                        anchorX = candX;
+                        anchorY = hitY;
+                        if (found)
+                        {
+                            break;
+                        }
+                        found = true;
+                        lineupLr = -useLr;
+                        placeAirborne = false;
+                    }
+                    else if (found)
+                    {
+                        break;
+                    }
+                }
+            }
+        }
         if (!isStandby || airborne)
         {
-            resetPositionHistory(mgr, x, y, useLr, isStandby || airborne);
+            resetPositionHistory(mgr, anchorX, anchorY, useLr, placeAirborne);
         }
 
         static const u32 kListOffs[3] = {0u, kOlimarList1Offset, kOlimarList2Offset};
@@ -332,17 +378,17 @@ namespace game {
             return;
         }
 
-        float lastSafeX = x;
-        float lastSafeY = y;
+        float lastSafeX = anchorX;
+        float lastSafeY = anchorY;
         int slotIdx = 0;
         bool movedToList0 = false;
         const s32 olimarTaskId = olimar->getTaskId();
         bool onPlatform = false;
-        if (!isStandby && !airborne)
+        if (!isStandby && !placeAirborne)
         {
-            float solidY = y;
-            bool solidHit = extra::rayCheckGround(x, y + 4.0f, 8.0f, solidY, false);
-            float sdy = solidY - y;
+            float solidY = anchorY;
+            bool solidHit = extra::rayCheckGround(anchorX, anchorY + 4.0f, 8.0f, solidY, false);
+            float sdy = solidY - anchorY;
             onPlatform = !solidHit || sdy < -2.0f || sdy > 2.0f;
         }
 
@@ -387,19 +433,19 @@ namespace game {
             {
                 continue;
             }
-            float px = x;
-            float py = y;
-            if (!airborne)
+            float px = anchorX;
+            float py = anchorY;
+            if (!placeAirborne)
             {
                 float backDist = olimarSlotBackOffset(slotIdx, false);
                 float wallDist = backDist;
-                bool wallHit = extra::rayCheckWall(x, y + 4.0f, -useLr, backDist, &wallDist);
+                bool wallHit = extra::rayCheckWall(anchorX, anchorY + 4.0f, -lineupLr, backDist, &wallDist);
                 float probeDist = wallHit ? (wallDist - 2.0f) : backDist;
-                float candX = x - useLr * (probeDist > 0.0f ? probeDist : 0.0f);
-                float hitY = y;
+                float candX = anchorX - lineupLr * (probeDist > 0.0f ? probeDist : 0.0f);
+                float hitY = anchorY;
                 bool groundHit = probeDist > 0.0f
-                                 && extra::rayCheckGround(candX, y + 6.0f, 14.0f, hitY, onPlatform);
-                olimarResolveGroundSlot(x, y, useLr, backDist, wallHit, wallDist, groundHit, hitY,
+                                 && extra::rayCheckGround(candX, anchorY + 6.0f, 14.0f, hitY, onPlatform);
+                olimarResolveGroundSlot(anchorX, anchorY, lineupLr, backDist, wallHit, wallDist, groundHit, hitY,
                                         lastSafeX, lastSafeY, px, py);
                 lastSafeX = px;
                 lastSafeY = py;
@@ -412,7 +458,7 @@ namespace game {
             }
             setPikminPostureAndGround(am, px, py, useLr);
 
-            int targetStatus = olimarWarpTargetStatus(airborne, !airborne);
+            int targetStatus = olimarWarpTargetStatus(placeAirborne, !placeAirborne);
             bool shouldForce = (mode == kOlimarWarpReset)
                                || (curStatus != targetStatus && curStatus != kPikminStatusFall);
             if (shouldForce && isRam(am->m_statusModule))

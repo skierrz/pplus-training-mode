@@ -519,6 +519,154 @@ TEST(stage4a_core, ledge_tourney_winner_quick_slow_and_xlu_strip)
     CHECK_EQ(2u, static_cast<unsigned>(st.stats.tourneyWinners));
 }
 
+TEST(stage4a_core, ledge_fast_tw_wavedash_and_aerial_interrupt_galint)
+{
+    LedgeCoreState st;
+    ledgeCoreResetAll(st);
+
+    // 1. Fast (<100%) Tourney Winner -> Wavedash landing with +10f GALINT counts as success.
+    {
+        LedgeFrameInput in = makeLedgeIn(1, game::kStatusCliffWait, game::kStatusCliffCatch);
+        in.xluFrames = 31;
+        in.ledgeGrabCount = 1;
+        in.damage = 35.0f;
+        addLedgeEv(in, game::kStatusCliffCatch, game::kStatusCliffWait);
+        ledgeCoreStep(st, in);
+    }
+    {
+        LedgeFrameInput in = makeLedgeIn(2, game::kStatusCliffJump1, game::kStatusCliffWait);
+        in.xluFrames = 30;
+        in.damage = 35.0f;
+        addLedgeEv(in, game::kStatusCliffWait, game::kStatusCliffJump1, 0xDA, 0);
+        ledgeCoreStep(st, in);
+    }
+    {
+        LedgeFrameInput in = makeLedgeIn(8, game::kStatusCliffJump2, game::kStatusCliffJump1);
+        in.xluFrames = 24;
+        in.airborne = 1;
+        in.damage = 35.0f;
+        addLedgeEv(in, game::kStatusCliffJump1, game::kStatusCliffJump2, 0xDB, 1);
+        ledgeCoreStep(st, in);
+    }
+    {
+        LedgeFrameInput in = makeLedgeIn(10, game::kStatusEscapeAir, game::kStatusCliffJump2);
+        in.xluFrames = 22;
+        in.airborne = 1;
+        in.stickX = 0.8f;
+        in.stickY = -0.4f;
+        addLedgeEv(in, game::kStatusCliffJump2, game::kStatusEscapeAir, -1, 1);
+        ledgeCoreStep(st, in);
+    }
+    {
+        LedgeFrameInput in = makeLedgeIn(11, game::kStatusLandingFallSpecial, game::kStatusEscapeAir);
+        in.xluFrames = 21;
+        addLedgeEv(in, game::kStatusEscapeAir, game::kStatusLandingFallSpecial, -1, 0);
+        ledgeCoreStep(st, in);
+    }
+    {
+        LedgeFrameInput in = makeLedgeIn(21, 0x00, game::kStatusLandingFallSpecial);
+        in.xluFrames = 10;
+        in.actionable = 1;
+        addLedgeEv(in, game::kStatusLandingFallSpecial, 0x00, -1, 0);
+        CHECK(ledgeCoreStep(st, in));
+    }
+    CHECK_EQ(static_cast<int>(kLedgeOutcomeTourneyWinner), static_cast<int>(st.last.outcome));
+    CHECK_EQ(0, static_cast<int>(st.last.tourneyWinnerSlow));
+    CHECK_EQ(10, static_cast<int>(st.last.galint));
+    CHECK(ledgeResultIsSuccess(st.last));
+    CHECK_EQ(1u, static_cast<unsigned>(st.stats.successes));
+    CHECK_EQ(0u, static_cast<unsigned>(st.stats.tourneyWinners));
+    CHECK_EQ(1u, static_cast<unsigned>(st.stats.streak));
+    CHECK_EQ(1, static_cast<int>(st.stats.hasBestGalint));
+    CHECK_EQ(10, static_cast<int>(st.stats.bestGalint));
+
+    // 2. Aerial Interrupt / NIL (LandedNoDodge with +5f GALINT) also counts as success and continues streak.
+    {
+        LedgeFrameInput in = makeLedgeIn(40, game::kStatusCliffWait, game::kStatusCliffCatch);
+        in.xluFrames = 31;
+        in.ledgeGrabCount = 1;
+        addLedgeEv(in, game::kStatusCliffCatch, game::kStatusCliffWait);
+        ledgeCoreStep(st, in);
+    }
+    {
+        LedgeFrameInput in = makeLedgeIn(43, game::kStatusFall, game::kStatusCliffWait);
+        in.xluFrames = 28;
+        in.airborne = 1;
+        addLedgeEv(in, game::kStatusCliffWait, game::kStatusFall, -1, 1);
+        ledgeCoreStep(st, in);
+    }
+    {
+        LedgeFrameInput in = makeLedgeIn(44, game::kStatusJumpAerial, game::kStatusFall);
+        in.xluFrames = 27;
+        in.airborne = 1;
+        addLedgeEv(in, game::kStatusFall, game::kStatusJumpAerial, -1, 1);
+        ledgeCoreStep(st, in);
+    }
+    {
+        LedgeFrameInput in = makeLedgeIn(45, game::kStatusAttackAir, game::kStatusJumpAerial);
+        in.xluFrames = 26;
+        in.airborne = 1;
+        addLedgeEv(in, game::kStatusJumpAerial, game::kStatusAttackAir, -1, 1);
+        ledgeCoreStep(st, in);
+    }
+    {
+        LedgeFrameInput in = makeLedgeIn(50, game::kStatusLanding, game::kStatusAttackAir);
+        in.xluFrames = 21;
+        addLedgeEv(in, game::kStatusAttackAir, game::kStatusLanding, -1, 0);
+        ledgeCoreStep(st, in);
+    }
+    {
+        LedgeFrameInput in = makeLedgeIn(54, 0x00, game::kStatusLanding);
+        in.xluFrames = 5;
+        in.actionable = 1;
+        addLedgeEv(in, game::kStatusLanding, 0x00, -1, 0);
+        CHECK(ledgeCoreStep(st, in));
+    }
+    CHECK_EQ(static_cast<int>(kLedgeOutcomeLandedNoDodge), static_cast<int>(st.last.outcome));
+    CHECK_EQ(5, static_cast<int>(st.last.galint));
+    CHECK(ledgeResultIsSuccess(st.last));
+    CHECK_EQ(2u, static_cast<unsigned>(st.stats.successes));
+    CHECK_EQ(2u, static_cast<unsigned>(st.stats.streak));
+    CHECK_EQ(2u, static_cast<unsigned>(st.stats.bestStreak));
+    CHECK_EQ(10, static_cast<int>(st.stats.bestGalint));
+
+    // 3. LandedNoDodge with 0f GALINT fails and breaks streak.
+    {
+        LedgeFrameInput in = makeLedgeIn(70, game::kStatusCliffWait, game::kStatusCliffCatch);
+        in.xluFrames = 31;
+        in.ledgeGrabCount = 1;
+        addLedgeEv(in, game::kStatusCliffCatch, game::kStatusCliffWait);
+        ledgeCoreStep(st, in);
+    }
+    {
+        LedgeFrameInput in = makeLedgeIn(73, game::kStatusFall, game::kStatusCliffWait);
+        in.xluFrames = 28;
+        in.airborne = 1;
+        addLedgeEv(in, game::kStatusCliffWait, game::kStatusFall, -1, 1);
+        ledgeCoreStep(st, in);
+    }
+    {
+        LedgeFrameInput in = makeLedgeIn(104, 0x00, game::kStatusLanding);
+        in.xluFrames = 0;
+        in.actionable = 1;
+        addLedgeEv(in, game::kStatusLanding, 0x00, -1, 0);
+        CHECK(ledgeCoreStep(st, in));
+    }
+    CHECK_EQ(static_cast<int>(kLedgeOutcomeLandedNoDodge), static_cast<int>(st.last.outcome));
+    CHECK(st.last.galint <= 0);
+    CHECK(!ledgeResultIsSuccess(st.last));
+    CHECK_EQ(2u, static_cast<unsigned>(st.stats.successes));
+    CHECK_EQ(0u, static_cast<unsigned>(st.stats.streak));
+
+    // 4. Slow (>=100%) Tourney Winner fails even if xluFrames > 0 were ever present.
+    LedgeResult slowTw;
+    memset(&slowTw, 0, sizeof(slowTw));
+    slowTw.outcome = kLedgeOutcomeTourneyWinner;
+    slowTw.tourneyWinnerSlow = 1;
+    slowTw.galint = 4;
+    CHECK(!ledgeResultIsSuccess(slowTw));
+}
+
 TEST(stage4a_core, ledge_tether_entry_multijumper_fly_and_sd)
 {
     LedgeCoreState st;

@@ -13,6 +13,7 @@
 #include "extra/drill_pplus_tech_engines.h"
 #include "host/test.h"
 #include "main/ui/hud_layout.h"
+#include "main/ui/ledgedash_hud_core.h"
 #include "main/ui/state_colors.h"
 #include "shared/drill_session.h"
 
@@ -151,6 +152,7 @@ TEST(drill_hud, ledgedash_outcomes_best_galint_and_retry_preserve_best)
 
     ledge.seq++;
     ledge.last.outcome = kLedgeOutcomeTourneyWinner;
+    ledge.last.galint = 0;
     CHECK(drillHudStep(hud, f));
     CHECK(strcmp(hud.lastFeedback, "TOURNEY WINNER") == 0);
     CHECK_EQ(0, static_cast<int>(hud.modalOpen));
@@ -185,6 +187,7 @@ TEST(drill_hud, ledgedash_outcomes_best_galint_and_retry_preserve_best)
 
     ledge.seq++;
     ledge.last.outcome = kLedgeOutcomeLandedNoDodge;
+    ledge.last.galint = 0;
     CHECK(drillHudStep(hud, f));
     CHECK(strcmp(hud.lastFeedback, "NO AIRDODGE") == 0);
 }
@@ -882,4 +885,100 @@ TEST(drill_hud, wavedash_short_hop_1f_grace_truthful_timing_and_separate_zone)
     feed.wdZoneOutcome = 2u;
     CHECK(drillHudStep(hud, feed));
     CHECK(strcmp(hud.lastFeedback, "TOO SHORT") == 0);
+}
+
+TEST(drill_hud, ledgedash_fast_tw_and_aerial_interrupt_grading_and_bar)
+{
+    DrillHudState hud;
+    drillHudInit(hud, drills::kDrillLedgedash, 0);
+    LedgeCoreState ledge;
+    ledgeCoreResetAll(ledge);
+    DrillEngineFeed f = emptyFeed();
+    f.ledge = &ledge;
+    drillHudSyncBaselines(hud, f);
+
+    // (a) <100% TW -> Wavedash with +10f GALINT: success, streak++, bestMetric=10, "TW +10f", no miss.
+    ledge.seq++;
+    memset(&ledge.last, 0, sizeof(ledge.last));
+    ledge.last.outcome = kLedgeOutcomeTourneyWinner;
+    ledge.last.tourneyWinnerSlow = 0;
+    ledge.last.noXlu = 0;
+    ledge.last.galint = 10;
+    ledge.last.dropFrame = 1;
+    CHECK(drillHudStep(hud, f));
+    CHECK(hud.lastGrade == kDrillGradePerfect || hud.lastGrade == kDrillGradeGood);
+    CHECK_EQ(1, static_cast<int>(hud.streak));
+    CHECK_EQ(1, static_cast<int>(hud.repsHit));
+    CHECK_EQ(10, static_cast<int>(hud.bestMetric));
+    CHECK(strcmp(hud.lastFeedback, "TW +10f") == 0);
+
+    // Fast TW bar view keeps GALINT cells visible and grades Good (no red Tourney W. override).
+    u8 rawTw[14] = {
+        game::kCellLedge, game::kCellJump, game::kCellJump, game::kCellAirdodge,
+        game::kCellLanding, game::kCellLanding, game::kCellLanding, game::kCellLanding,
+        game::kCellLanding, game::kCellLanding, game::kCellLanding, game::kCellLanding,
+        game::kCellLanding, game::kCellLanding
+    };
+    ui::LedgeHudInput lin;
+    memset(&lin, 0, sizeof(lin));
+    lin.rawCells = rawTw;
+    lin.rawCount = 14;
+    lin.galint = 10;
+    lin.ledgeFrames = 1;
+    lin.specialOutcome = ui::kLedgeSpecialNone;
+    ui::LedgeHudView vTwOk;
+    ui::buildLedgeHudView(lin, vTwOk);
+    CHECK_EQ(static_cast<int>(ui::kLedgeGradeGood), static_cast<int>(vTwOk.resultGrade));
+    CHECK_EQ(14, static_cast<int>(vTwOk.runMin[3]));
+    CHECK_EQ(23, static_cast<int>(vTwOk.runMax[3]));
+    CHECK_EQ(static_cast<int>(ui::kLedgeTokGalint), static_cast<int>(vTwOk.cells[14]));
+
+    // (c) Aerial Interrupt (LandedNoDodge +5f GALINT): success, streak++, no miss.
+    ledge.seq++;
+    memset(&ledge.last, 0, sizeof(ledge.last));
+    ledge.last.outcome = kLedgeOutcomeLandedNoDodge;
+    ledge.last.galint = 5;
+    ledge.last.noXlu = 0;
+    ledge.last.dropFrame = 1;
+    CHECK(drillHudStep(hud, f));
+    CHECK_EQ(static_cast<int>(kDrillGradeGood), static_cast<int>(hud.lastGrade));
+    CHECK_EQ(2, static_cast<int>(hud.streak));
+    CHECK_EQ(2, static_cast<int>(hud.repsHit));
+    CHECK(strcmp(hud.lastFeedback, "GALINT +5f INVULN") == 0);
+
+    // (b) Failed TW (0f GALINT) and slow (>=100%) TW -> red fail + miss event, streak resets.
+    ledge.seq++;
+    memset(&ledge.last, 0, sizeof(ledge.last));
+    ledge.last.outcome = kLedgeOutcomeTourneyWinner;
+    ledge.last.tourneyWinnerSlow = 0;
+    ledge.last.galint = 0;
+    CHECK(drillHudStep(hud, f));
+    CHECK_EQ(static_cast<int>(kDrillGradeMiss), static_cast<int>(hud.lastGrade));
+    CHECK_EQ(0, static_cast<int>(hud.streak));
+    CHECK(strcmp(hud.lastFeedback, "TOURNEY WINNER") == 0);
+
+    ledge.seq++;
+    memset(&ledge.last, 0, sizeof(ledge.last));
+    ledge.last.outcome = kLedgeOutcomeTourneyWinner;
+    ledge.last.tourneyWinnerSlow = 1;
+    ledge.last.galint = 4;
+    CHECK(drillHudStep(hud, f));
+    CHECK_EQ(static_cast<int>(kDrillGradeMiss), static_cast<int>(hud.lastGrade));
+    CHECK_EQ(0, static_cast<int>(hud.streak));
+    CHECK(strcmp(hud.lastFeedback, "TOURNEY WINNER") == 0);
+
+    lin.specialOutcome = ui::kLedgeSpecialTourneyWinner;
+    ui::LedgeHudView vTwBad;
+    ui::buildLedgeHudView(lin, vTwBad);
+    CHECK_EQ(static_cast<int>(ui::kLedgeGradeBad), static_cast<int>(vTwBad.resultGrade));
+    CHECK_EQ(-1, static_cast<int>(vTwBad.runMin[3]));
+
+    // (d) LandedNoDodge with 0f GALINT -> miss event.
+    ledge.seq++;
+    memset(&ledge.last, 0, sizeof(ledge.last));
+    ledge.last.outcome = kLedgeOutcomeLandedNoDodge;
+    ledge.last.galint = 0;
+    CHECK(drillHudStep(hud, f));
+    CHECK_EQ(static_cast<int>(kDrillGradeMiss), static_cast<int>(hud.lastGrade));
+    CHECK(strcmp(hud.lastFeedback, "NO AIRDODGE") == 0);
 }

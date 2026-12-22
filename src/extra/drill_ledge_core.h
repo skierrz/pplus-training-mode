@@ -314,6 +314,22 @@ namespace extra {
         return cell;
     }
 
+    // True when a finalized ledge attempt achieved genuine onstage GALINT.
+    // Fast (<100%) Tourney Winner -> Wavedash and Aerial Interrupt / NIL
+    // (LandedNoDodge) with positive GALINT both count alongside standard ledgedashes.
+    inline bool ledgeResultIsSuccess(const LedgeResult& r)
+    {
+        if (r.galint <= 0 || r.noXlu != 0)
+        {
+            return false;
+        }
+        if (r.outcome == kLedgeOutcomeLedgedash || r.outcome == kLedgeOutcomeLandedNoDodge)
+        {
+            return true;
+        }
+        return r.outcome == kLedgeOutcomeTourneyWinner && r.tourneyWinnerSlow == 0;
+    }
+
     inline void ledgeCoreFinalize(LedgeCoreState& st, s32 frame, u8 outcome, s16 galint)
     {
         LedgeResult& r = st.last;
@@ -347,7 +363,7 @@ namespace extra {
         {
             st.stats.attempts++;
         }
-        const bool okLedge = (outcome == kLedgeOutcomeLedgedash && galint > 0 && st.hangXlu);
+        const bool okLedge = ledgeResultIsSuccess(r);
         if (okLedge)
         {
             st.stats.successes++;
@@ -364,7 +380,8 @@ namespace extra {
         {
             drillRecordStreak(st.stats.streak, st.stats.bestStreak, okLedge);
         }
-        if (outcome == kLedgeOutcomeLedgedash && st.hangXlu && (!st.stats.hasBestGalint || galint > st.stats.bestGalint))
+        if ((okLedge || (outcome == kLedgeOutcomeLedgedash && st.hangXlu))
+            && (!st.stats.hasBestGalint || galint > st.stats.bestGalint))
         {
             st.stats.bestGalint = galint;
             st.stats.hasBestGalint = 1;

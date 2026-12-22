@@ -175,3 +175,90 @@ TEST(olimar_warp, manager_pointer_dedup_and_cap)
     CHECK_EQ(0u, static_cast<u32>(lists[0]));
     CHECK_EQ(2u, static_cast<u32>(lists[2]));
 }
+
+TEST(olimar_warp, ledge_lip_anchor_selection_and_inward_lineup)
+{
+    // 1. Cliff status detection & probe eligibility.
+    CHECK(olimarIsLedgeStatus(kStatusCliffCatchMove));
+    CHECK(olimarIsLedgeStatus(kStatusCliffCatch));
+    CHECK(olimarIsLedgeStatus(kStatusCliffWait));
+    CHECK(!olimarIsLedgeStatus(kStatusCliffAttack));
+    CHECK(!olimarIsLedgeStatus(kStatusWait));
+    CHECK(!olimarIsLedgeStatus(kStatusFall));
+
+    // Cliff hang always probes inward even when airborne flag was not set.
+    CHECK(olimarShouldProbeLedgeLip(kStatusCliffWait, false, false));
+    CHECK(olimarShouldProbeLedgeLip(kStatusCliffCatch, true, true));
+    // Airborne offstage warp probes inward; onstage airborne (direct ground below) or Rebirth does not.
+    CHECK(olimarShouldProbeLedgeLip(kStatusFall, true, false));
+    CHECK(!olimarShouldProbeLedgeLip(kStatusFall, true, true));
+    CHECK(!olimarShouldProbeLedgeLip(kStatusRebirth, true, false));
+    CHECK(!olimarShouldProbeLedgeLip(kStatusWait, false, false));
+
+    // 2. Left ledge CliffWait (x=-70, y=-12, lr=+1 facing stage): probes at -64,-58,-52,-46.
+    //    First hit at i=0 (-64), smooth continuation at i=1 (-58) -> anchors at (-58, 0)
+    //    with lineupLr=-1 so Pikmin slots step further inward (+X) onto the stage lip.
+    {
+        const bool hits[4] = {true, true, true, true};
+        const float hitYs[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+        OlimarLedgeAnchor a = olimarSelectLedgeAnchor(-70.0f, -12.0f, 1.0f, true, hits, hitYs, 4);
+        CHECK(a.grounded);
+        CHECK_EQ(-58.0f, a.anchorX);
+        CHECK_EQ(0.0f, a.anchorY);
+        CHECK_EQ(-1.0f, a.lineupLr);
+        // Slot 0 behind lineupLr (-1) steps inward to -54.0 (deeper on stage, never offstage).
+        CHECK_EQ(-54.0f, olimarDesiredSlotX(a.anchorX, a.lineupLr, 0, false));
+        CHECK_EQ(static_cast<int>(kPikminStatusWait), olimarWarpTargetStatus(!a.grounded, a.grounded));
+    }
+
+    // 3. Right ledge Ledgedash snap spawn (x=+78, y=-16, lr=-1): i=0 (+72) misses offstage,
+    //    i=1 (+66) hits lip, i=2 (+60) continues -> anchors at (+60, 0) with lineupLr=+1.
+    {
+        const bool hits[4] = {false, true, true, true};
+        const float hitYs[4] = {-16.0f, 0.0f, 0.0f, 0.0f};
+        OlimarLedgeAnchor a = olimarSelectLedgeAnchor(78.0f, -16.0f, -1.0f, true, hits, hitYs, 4);
+        CHECK(a.grounded);
+        CHECK_EQ(60.0f, a.anchorX);
+        CHECK_EQ(0.0f, a.anchorY);
+        CHECK_EQ(1.0f, a.lineupLr);
+        CHECK_EQ(56.0f, olimarDesiredSlotX(a.anchorX, a.lineupLr, 0, false));
+    }
+
+    // 4. Above-ledge drop spawn (x=-79, y=+12, lr=+1, floor at y=0): dy=-12 is accepted.
+    {
+        const bool hits[4] = {false, true, true, false};
+        const float hitYs[4] = {12.0f, 0.0f, 0.5f, 12.0f};
+        OlimarLedgeAnchor a = olimarSelectLedgeAnchor(-79.0f, 12.0f, 1.0f, true, hits, hitYs, 4);
+        CHECK(a.grounded);
+        CHECK_EQ(-61.0f, a.anchorX);
+        CHECK_EQ(0.5f, a.anchorY);
+        CHECK_EQ(-1.0f, a.lineupLr);
+    }
+
+    // 5. Narrow ledge where next probe drops > 8u stays on the first valid lip hit.
+    {
+        const bool hits[4] = {true, true, false, false};
+        const float hitYs[4] = {0.0f, -15.0f, 0.0f, 0.0f};
+        OlimarLedgeAnchor a = olimarSelectLedgeAnchor(-70.0f, -10.0f, 1.0f, true, hits, hitYs, 4);
+        CHECK(a.grounded);
+        CHECK_EQ(-64.0f, a.anchorX);
+        CHECK_EQ(0.0f, a.anchorY);
+    }
+
+    // 6. Far offstage (all probes miss) or floor way out of ledge vertical band stays airborne.
+    {
+        const bool missAll[4] = {false, false, false, false};
+        const float hitYs[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+        OlimarLedgeAnchor a = olimarSelectLedgeAnchor(-115.0f, -20.0f, 1.0f, true, missAll, hitYs, 4);
+        CHECK(!a.grounded);
+        CHECK_EQ(-115.0f, a.anchorX);
+        CHECK_EQ(-20.0f, a.anchorY);
+        CHECK_EQ(1.0f, a.lineupLr);
+    }
+    {
+        const bool hits[4] = {true, true, true, true};
+        const float tooLow[4] = {-40.0f, -40.0f, -40.0f, -40.0f};
+        OlimarLedgeAnchor a = olimarSelectLedgeAnchor(0.0f, 20.0f, 1.0f, true, hits, tooLow, 4);
+        CHECK(!a.grounded);
+    }
+}

@@ -1278,6 +1278,44 @@ TEST(wii_lab, stick_and_cstick_release_waits_survive_apply_hiding)
     CHECK_EQ(-90, static_cast<int>(pads[0].m_stickX));
     CHECK_EQ(90, static_cast<int>(pads[0].m_subStickX));
 
+    // 5. Held C-stick across rep reset expires after brief kCStickWaitMax (10f)
+    //    debounce rather than locking out C-stick tilts for 60f.
+    setPad(pads[0], 0, 0, 0);
+    pads[0].m_subStickX = 90;
+    stepBoth(pads);
+    lab_uut::latchResetActionGuard(0, true);
+    for (int f = 0; f < lab_uut::kCStickWaitMax; f++)
+    {
+        setPad(pads[0], 0, 0, 0);
+        pads[0].m_subStickX = 90;
+        lab_uut::onPads(iface::kPadsSystem, pads);
+        CHECK_EQ(0, static_cast<int>(pads[0].m_subStickX));
+        setPad(pads[0], 0, 0, 0);
+        pads[0].m_subStickX = 90;
+        lab_uut::onPads(iface::kPadsGame, pads);
+        CHECK_EQ(0, static_cast<int>(pads[0].m_subStickX));
+    }
+    setPad(pads[0], 0, 0, 0);
+    pads[0].m_subStickX = 90;
+    lab_uut::onPads(iface::kPadsSystem, pads);
+    CHECK_EQ(90, static_cast<int>(pads[0].m_subStickX));
+
+    // 6. Holding Main Stick across a grounded reset must NOT swallow a fresh
+    //    C-stick tilt (e.g. Techchase tilt-stick cover while positioning).
+    setPad(pads[0], 0, 80, 0);
+    pads[0].m_subStickX = 0;
+    pads[0].m_subStickY = 0;
+    stepBoth(pads);
+    lab_uut::latchResetActionGuard(0, true);
+    setPad(pads[0], 0, 80, 0);
+    pads[0].m_subStickX = -90;
+    lab_uut::onPads(iface::kPadsSystem, pads);
+    CHECK_EQ(0, static_cast<int>(pads[0].m_stickX));
+    CHECK_EQ(-90, static_cast<int>(pads[0].m_subStickX));
+    setPad(pads[0], 0, 0, 0);
+    pads[0].m_subStickX = 0;
+    stepBoth(pads);
+
     teardownLab();
 }
 

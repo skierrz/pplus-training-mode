@@ -662,14 +662,13 @@ namespace extra {
         cpu::setShieldHealth(f, static_cast<float>(cpu::kShieldFull));
         if (game::isRam(m->m_controllerModule))
         {
+            // Never call resetButton/resetMainStick/resetSubStick on a human
+            // fighter: zeroing held state in soControllerModule synthesizes
+            // fake rising button edges and fake stick flicks on frame 1
+            // (matches start_state.cpp and sora_melee.rel 0x80764BA4..4F98).
             if (isCpu)
             {
                 m->m_controllerModule->resetButton();
-            }
-            if (isCpu || !effFalling)
-            {
-                // Clear same-frame buffered stick/c-stick on grounded human warps
-                // so previous-rep inputs cannot fire a frame-1 dash/crouch/roll.
                 m->m_controllerModule->resetMainStick();
                 m->m_controllerModule->resetSubStick();
             }

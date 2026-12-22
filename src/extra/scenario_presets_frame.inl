@@ -1840,14 +1840,16 @@ namespace extra {
         ScenarioStepInput& in = net->scratchIn;
         gatherScenarioInputs(net, cfg, hmnRef, cpuRef, hm, cm, hmnFs, cpuFs, hmnFtKind, cpuFtKind,
                              hmnOnRevivalPlat, in);
-        // Release post-warp stick release-waits once P1 is genuinely grabbed or in
-        // hitlag/hitstun (>=2f post-warp) so carried-over Throw DI / SDI is never swallowed.
+        // Release post-warp stick release-waits once P1 is genuinely grabbed, in
+        // hitlag/hitstun, or once a Techchase tech window starts (>=2f post-warp)
+        // so carried-over Throw DI / SDI / techchase inputs are never swallowed.
         if (s_state.activePreset != kScenarioOff && s_state.sinceResetFrames >= 2u)
         {
             int hs = in.hmnStatus;
             if (in.hmnHitlag > 0 || in.hmnHitstun > 0
                 || (hs >= game::kStatusCapturePulled && hs <= game::kStatusCaptureThrown)
-                || (hs >= game::kStatusCapturePulledYoshi && hs <= game::kStatusCaptureDamageYoshi))
+                || (hs >= game::kStatusCapturePulledYoshi && hs <= game::kStatusCaptureDamageYoshi)
+                || (s_state.activePreset == kScenarioTechchase && s_state.tcPhase == kTcTechWindow))
             {
                 lab::clearResetStickGuard(hmnRef.port);
             }
