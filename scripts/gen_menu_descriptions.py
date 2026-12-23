@@ -273,8 +273,8 @@ TABLES = {
     "kControlsDesc": [
         "Button that steps one frame ahead in Frame Advance (hold to play).",
         "Step back 1 frame in Freeplay or Recording Playback Frame Advance.",
-        "Keep D-Pad Up as Taunt, bind Give Item (Lab), or set to None.",
-        "Place CPU (2P), toggle Frame Advance, Give Item (Lab), or None.",
+        "Bind D-Pad Up to Taunt, Give Item (Lab), Random CPU (2P), or None.",
+        "Place CPU (2P), Frame Adv, Give Item (Lab), Random CPU (2P), or None.",
         "Bind D-Pad Left to load the quick savestate or set to None.",
         "Hold D-Pad Right (0.2s) to save a quick savestate, or None.",
         "Switch live between Sidebar and Top Tabs layout.",
@@ -414,6 +414,7 @@ TABLES = {
         "Select a new character to load into the CPU mid-match.",
         "Select the costume color for the swapped CPU.",
         "Reload the chosen fighters in place without leaving the match.",
+        "Swap the CPU to a random eligible fighter immediately.",
     ],
     "kCpuCountersDesc": [
         "Choose Off, Single Action, Custom Mix, Per-Hit, or Adaptive.",

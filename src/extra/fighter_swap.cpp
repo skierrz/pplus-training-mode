@@ -1207,6 +1207,38 @@ namespace extra {
                            p1Slot, cpuSlot, true, entry->gmKind, closeMenu);
     }
 
+    bool fighterSwapRandomCpu(bool closeMenu)
+    {
+        if (s_net == NULL || drillPracticeCpuInStandby() || !canSwapNow())
+        {
+            return false;
+        }
+        FighterSwapNet& net = *s_net;
+        u8 targetKinds[game::kMaxFighters];
+        u8 targetCostumes[game::kMaxFighters];
+        u8 targetColorFiles[game::kMaxFighters];
+        u8 targetIcons[game::kMaxFighters];
+        bool active[game::kMaxFighters];
+        bool wantChange[game::kMaxFighters];
+        int p1Slot = -1;
+        int cpuSlot = -1;
+        u8* players = prepareSwapArrays(net, targetKinds, targetCostumes, targetColorFiles, targetIcons, active,
+                                        wantChange, p1Slot, cpuSlot);
+        if (players == NULL || cpuSlot < 0 || !active[cpuSlot])
+        {
+            return false;
+        }
+        static u32 s_randCpuRng = 0x52414E44u;
+        s_randCpuRng ^= game::frameCounter() * 2654435761u + 0x9E3779B9u;
+        int idx = fighterSwapPickRandomCpuIndex(s_castFilter, targetKinds[cpuSlot], s_randCpuRng);
+        const FighterSwapEntry* entry = fighterSwapAt(idx);
+        if (entry == NULL)
+        {
+            return false;
+        }
+        return fighterSwapRequestCpu(entry->gmKind, closeMenu);
+    }
+
     bool fighterSwapBusy()
     {
         return s_net != NULL && s_net->swapInProgress;
@@ -1288,6 +1320,11 @@ namespace extra {
         {
             forceCloseSwapGrid(st);
             return 0u;
+        }
+        if (op == main::kSwapGridRandomCpu)
+        {
+            forceCloseSwapGrid(st);
+            return fighterSwapRandomCpu(true) ? 1u : 0u;
         }
         if (s_net == NULL || !canSwapNow())
         {
@@ -1570,7 +1607,7 @@ namespace extra {
         const bool solo = drillPracticeCpuInStandby();
         const int sides = solo ? 1 : 2;
         float paneCenter = railMode ? 392.0f : 315.0f;
-        float topY = solo ? 214.0f : 264.0f;
+        float topY = solo ? 214.0f : 292.0f;
         float tileW = 54.0f;
         float tileH = 54.0f;
         float gap = 36.0f;

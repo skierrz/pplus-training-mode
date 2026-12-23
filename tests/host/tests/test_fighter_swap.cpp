@@ -153,7 +153,7 @@ TEST(fighter_swap, counter_ft_kind_matches_djc_and_float_fighters)
 TEST(fighter_swap, page_uses_disjoint_scratch_and_updates_dynamic_bounds)
 {
     const ui::Page& page = ui::pages::kFighterSwap;
-    CHECK_EQ(5, page.count);
+    CHECK_EQ(6, page.count);
     CHECK(strcmp(page.title, "Fighter Swap") == 0);
     CHECK(strcmp(page.options[0].name, "P1 Fighter") == 0);
     CHECK(strcmp(page.options[1].name, "P1 Costume") == 0);
@@ -161,6 +161,9 @@ TEST(fighter_swap, page_uses_disjoint_scratch_and_updates_dynamic_bounds)
     CHECK(strcmp(page.options[3].name, "CPU Costume") == 0);
     CHECK(strcmp(page.options[4].name, "Apply Swap") == 0);
     CHECK_EQ(ui::kKindFunc, page.options[4].kind);
+    CHECK(strcmp(page.options[5].name, "Random Opponent") == 0);
+    CHECK_EQ(ui::kKindFunc, page.options[5].kind);
+    CHECK((page.options[5].flags & ui::kFlagHideWhenDisabled) != 0);
 
     static const char* const kTestNames[3] = {"Alpha", "Beta", "Gamma"};
     main::setFighterSwapLabels(kTestNames, 2);
@@ -257,4 +260,53 @@ TEST(fighter_swap, mini_css_8x6_grid_bijection_navigation_and_layout)
     CHECK(extra::miniCssCostumeStep(game::kPadTypeNunchuk, game::kPadNunchukC, 5, cos));
     CHECK_EQ(0, static_cast<int>(cos));
     CHECK(!extra::miniCssCostumeStep(game::kPadTypeGcc, game::kPadY, 0, cos));
+}
+
+namespace {
+    static bool onlyFoxOrFalcoCpu(int slot, u8 gmKind)
+    {
+        return slot == 1 && (gmKind == 0x07u || gmKind == 0x15u);
+    }
+    static bool onlyFoxCpu(int slot, u8 gmKind)
+    {
+        return slot == 1 && gmKind == 0x07u;
+    }
+}
+
+TEST(fighter_swap, random_opponent_picker_excludes_current_and_variants_and_honors_filter)
+{
+    u32 rng = 0x12345678u;
+    bool seen[extra::kFighterSwapCount];
+    memset(seen, 0, sizeof(seen));
+    const u8 curFox = 0x07u;
+    for (int i = 0; i < 400; i++)
+    {
+        int idx = extra::fighterSwapPickRandomCpuIndex(NULL, curFox, rng);
+        REQUIRE(idx >= 0 && idx < extra::kFighterSwapCount);
+        const extra::FighterSwapEntry* e = extra::fighterSwapAt(idx);
+        REQUIRE(e != NULL);
+        CHECK(e->gmKind != curFox);
+        CHECK(e->gmKind != 0x2Cu); // excludes Giga Bowser
+        CHECK(e->gmKind != 0x2Du); // excludes Wario-Man
+        CHECK(e->gmKind != 0x11u); // excludes Sopo
+        seen[idx] = true;
+    }
+    int distinct = 0;
+    for (int i = 0; i < extra::kFighterSwapCount; i++)
+    {
+        if (seen[i]) distinct++;
+    }
+    CHECK(distinct >= 38); // uniform coverage across the 41 eligible fighters != Fox
+
+    // Filter honoring: when only Fox (0x07) and Falco (0x15) are allowed and CPU is Fox, must pick Falco.
+    int filtered = extra::fighterSwapPickRandomCpuIndex(onlyFoxOrFalcoCpu, 0x07u, rng);
+    REQUIRE(filtered >= 0);
+    CHECK_EQ(0x15u, static_cast<unsigned>(extra::fighterSwapAt(filtered)->gmKind));
+
+    // When filter allows only current CPU, returns -1 cleanly.
+    CHECK_EQ(-1, extra::fighterSwapPickRandomCpuIndex(onlyFoxCpu, 0x07u, rng));
+    // Opposite swap: current Falco -> picks Fox.
+    int backToFox = extra::fighterSwapPickRandomCpuIndex(onlyFoxOrFalcoCpu, 0x15u, rng);
+    REQUIRE(backToFox >= 0);
+    CHECK_EQ(0x07u, static_cast<unsigned>(extra::fighterSwapAt(backToFox)->gmKind));
 }

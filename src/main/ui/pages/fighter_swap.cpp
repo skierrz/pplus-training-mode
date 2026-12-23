@@ -20,6 +20,11 @@ namespace pages {
         return main::extraFighterSwapRow() && !main::extraCpuInStandby();
     }
 
+    static void fighterSwapRandomCpuPressed()
+    {
+        main::extraFighterSwapGrid(main::kSwapGridRandomCpu, NULL);
+    }
+
     // Non-const so extra/fighter_swap.cpp binds its roster labels on attach
     // and updates costume upper bounds per chosen fighter.
     static Option kRows[] = {
@@ -34,7 +39,9 @@ namespace pages {
                TM_SWAP_OFF(cpuCostume), 0, 0, 0, "CPU Costume", "%d",
                main::extraFighterSwapChanged, fighterSwapCpuRow),
         TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Apply Swap", NULL, main::extraFighterSwapApply,
-               main::extraFighterSwapRow)
+               main::extraFighterSwapRow),
+        TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Random Opponent", NULL,
+               fighterSwapRandomCpuPressed, fighterSwapCpuRow)
     };
 #undef TM_SWAP_OFF
 

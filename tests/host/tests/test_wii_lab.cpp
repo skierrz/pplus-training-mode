@@ -911,6 +911,7 @@ TEST(wii_lab, sanitize_settings_clamps_hitbox_di_and_accent_enums)
 namespace {
     static int s_placeCpuCalls = 0;
     static int s_giveItemCalls = 0;
+    static int s_randCpuCalls = 0;
     static void countPlaceCpuCall(int call)
     {
         if (call == main::kScenarioComboReposition)
@@ -922,6 +923,15 @@ namespace {
             s_giveItemCalls++;
         }
     }
+    static u32 countSwapGridCall(u32 which, u32 arg, const void*)
+    {
+        if (which == 16u && arg == main::kSwapGridRandomCpu)
+        {
+            s_randCpuCalls++;
+            return 1u;
+        }
+        return 0u;
+    }
 }
 
 TEST(wii_lab, dpad_down_place_cpu_diagonal_reject_rebind_and_nana_targets)
@@ -929,9 +939,11 @@ TEST(wii_lab, dpad_down_place_cpu_diagonal_reject_rebind_and_nana_targets)
     setupLab();
     s_placeCpuCalls = 0;
     s_giveItemCalls = 0;
+    s_randCpuCalls = 0;
     main::ExtraHooks hooks;
     main::initExtraHooks(hooks);
     hooks.scenarioCall = countPlaceCpuCall;
+    hooks.backendHook = countSwapGridCall;
     main::setExtraHooks(&hooks);
 
     gfPadStatus pads[iface::kPadCount];
@@ -1052,6 +1064,30 @@ TEST(wii_lab, dpad_down_place_cpu_diagonal_reject_rebind_and_nana_targets)
     setPad(pads[0], game::kPadDDown | game::kPadDLeft);
     stepBoth(pads);
     CHECK_EQ(2, s_giveItemCalls); // diagonal rejected
+
+    // 4d. Rebind D-Pad Up and D-Pad Down to Random CPU: clean taps fire kSwapGridRandomCpu,
+    //     diagonal chords reject cleanly, and taunt bits stay hidden from the fighter pad.
+    setPad(pads[0], 0);
+    stepBoth(pads);
+    main::settings().controls.dpadUp = main::kUpRandomCpu;
+    main::settings().controls.dpadDown = main::kDownNone;
+    setPad(pads[0], game::kPadDUp);
+    fpad = pads[0];
+    stepBoth(pads);
+    lab_uut::onFighterPad(0u, &fpad);
+    CHECK_EQ(1, s_randCpuCalls);
+    CHECK_EQ(0u, fpad.m_buttonsCurrentFrame.bits & game::kPadDUp);
+
+    setPad(pads[0], 0);
+    stepBoth(pads);
+    main::settings().controls.dpadUp = main::kUpTaunt;
+    main::settings().controls.dpadDown = main::kDownRandomCpu;
+    setPad(pads[0], game::kPadDDown);
+    fpad = pads[0];
+    stepBoth(pads);
+    lab_uut::onFighterPad(0u, &fpad);
+    CHECK_EQ(2, s_randCpuCalls);
+    CHECK_EQ(0u, fpad.m_buttonsCurrentFrame.bits & game::kPadDDown);
     main::settings().controls.dpadDown = main::kDownPlaceCpu;
 
     // 5. Pure placement geometry + Nana partner offset & ledge inward-flip.

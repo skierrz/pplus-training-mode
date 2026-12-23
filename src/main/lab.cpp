@@ -851,6 +851,12 @@ namespace lab {
                         {
                             call = main::kScenarioLabGiveItem;
                         }
+                        else if (cfg.controls.dpadDown == main::kDownRandomCpu
+                                 && !main::extraCpuInStandby() && !main::extraFighterSwapBusy()
+                                 && dpadAxisCleanTap(st.sys, m, kDpadDown))
+                        {
+                            main::extraFighterSwapGrid(main::kSwapGridRandomCpu, NULL);
+                        }
                         else if (placeCpuActive() && dpadAxisCleanTap(st.sys, m, kDpadDown))
                         {
                             call = main::kScenarioComboReposition;
@@ -866,6 +872,14 @@ namespace lab {
                                  && dpadAxisCleanTap(st.sys, m, kDpadUp))
                         {
                             call = main::kScenarioLabGiveItem;
+                        }
+                        else if (cfg.controls.dpadUp == main::kUpRandomCpu
+                                 && ui::pages::practiceMenuState()->activeDrill != drills::kDrillFootstool
+                                 && (main::extraDrill(0, NULL) & 64u) == 0u
+                                 && !main::extraCpuInStandby() && !main::extraFighterSwapBusy()
+                                 && dpadAxisCleanTap(st.sys, m, kDpadUp))
+                        {
+                            main::extraFighterSwapGrid(main::kSwapGridRandomCpu, NULL);
                         }
                     }
                     if (call < 0 && p != ui::pages::kPresetOff)

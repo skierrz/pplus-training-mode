@@ -168,8 +168,8 @@ namespace pages {
 #ifndef __MWERKS__
     TM_LABELS_BEGIN(kAdvanceButton) TM_L("L") TM_L("R") TM_L("Z") TM_L("X") TM_L("Y") TM_LABELS_END
     TM_LABELS_BEGIN(kRewindButton) TM_L("Off") TM_L("L") TM_L("R") TM_L("Z") TM_L("X") TM_L("Y") TM_LABELS_END
-    TM_LABELS_BEGIN(kDpadUp) TM_L("Taunt") TM_L("None") TM_L("Give Item") TM_LABELS_END
-    TM_LABELS_BEGIN(kDpadDown) TM_L("Place CPU") TM_L("Frame Advance") TM_L("None") TM_L("Give Item") TM_LABELS_END
+    TM_LABELS_BEGIN(kDpadUp) TM_L("Taunt") TM_L("None") TM_L("Give Item") TM_L("Random CPU") TM_LABELS_END
+    TM_LABELS_BEGIN(kDpadDown) TM_L("Place CPU") TM_L("Frame Advance") TM_L("None") TM_L("Give Item") TM_L("Random CPU") TM_LABELS_END
     TM_LABELS_BEGIN(kDpadLeft) TM_L("Load State") TM_L("None") TM_LABELS_END
     TM_LABELS_BEGIN(kDpadRight) TM_L("Save State") TM_L("None") TM_LABELS_END
     TM_LABELS_BEGIN(kMenuStyle) TM_L("Sidebar") TM_L("Top Tabs") TM_LABELS_END

@@ -1215,13 +1215,15 @@ namespace ui {
         if (isLabMenu(def) && g_menuCore.scope != NULL && o.kind == kKindChoice && (o.flags & kFlagScratch) == 0)
         {
             if (o.offset == static_cast<u16>(offsetof(main::Settings, controls.dpadUp))
-                && rawV == main::kUpGiveItem)
+                && (rawV == main::kUpGiveItem
+                    || (g_menuCore.scope->soloP1Values && rawV == main::kUpRandomCpu)))
             {
                 return main::kUpNone;
             }
             if (o.offset == static_cast<u16>(offsetof(main::Settings, controls.dpadDown))
                 && (rawV == main::kDownGiveItem
-                    || (g_menuCore.scope->soloP1Values && rawV == main::kDownPlaceCpu)))
+                    || (g_menuCore.scope->soloP1Values
+                        && (rawV == main::kDownPlaceCpu || rawV == main::kDownRandomCpu))))
             {
                 return main::kDownNone;
             }
@@ -1270,13 +1272,15 @@ namespace ui {
                 if (g_menuCore.scope != NULL)
                 {
                     if (o.offset == static_cast<u16>(offsetof(main::Settings, controls.dpadUp))
-                        && idx == main::kUpGiveItem)
+                        && (idx == main::kUpGiveItem
+                            || (g_menuCore.scope->soloP1Values && idx == main::kUpRandomCpu)))
                     {
                         return true;
                     }
                     if (o.offset == static_cast<u16>(offsetof(main::Settings, controls.dpadDown))
                         && (idx == main::kDownGiveItem
-                            || (g_menuCore.scope->soloP1Values && idx == main::kDownPlaceCpu)))
+                            || (g_menuCore.scope->soloP1Values
+                                && (idx == main::kDownPlaceCpu || idx == main::kDownRandomCpu))))
                     {
                         return true;
                     }

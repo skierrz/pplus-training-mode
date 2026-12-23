@@ -121,9 +121,16 @@ namespace main {
         kRewindY,
         kRewindButtonCount
     };
-    enum DpadUp { kUpTaunt = 0, kUpNone = 1, kUpGiveItem = 2, kUpCount = 3 };
+    enum DpadUp { kUpTaunt = 0, kUpNone = 1, kUpGiveItem = 2, kUpRandomCpu = 3, kUpCount = 4 };
     // Value 1 stays Frame Advance so existing SD saves keep their FA bind; 0 is Place CPU default.
-    enum DpadDown { kDownPlaceCpu = 0, kDownFrameAdvance = 1, kDownNone = 2, kDownGiveItem = 3, kDownCount = 4 };
+    enum DpadDown {
+        kDownPlaceCpu = 0,
+        kDownFrameAdvance = 1,
+        kDownNone = 2,
+        kDownGiveItem = 3,
+        kDownRandomCpu = 4,
+        kDownCount = 5
+    };
 
     // Controls > Frame Advance / Frame Rewind conflict check & UI-order mapping
     // (preserves Area 2 ControlSettings SD save ABI while showing L/R/Z/X/Y order).

@@ -493,7 +493,8 @@ namespace main {
         kSwapGridForceClose = 0,
         kSwapGridOpenP1 = 1,
         kSwapGridOpenCpu = 2,
-        kSwapGridStep = 3
+        kSwapGridStep = 3,
+        kSwapGridRandomCpu = 4
     };
     // Returns 1 while grid stays open, 2 when confirmed in Solo mode (snap to Apply Swap), 0 closed.
     u32 extraFighterSwapGrid(u32 op, const MenuPad* pad);
