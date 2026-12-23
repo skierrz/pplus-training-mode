@@ -424,7 +424,6 @@ namespace extra {
         static const char* const kBombPctLabels[5] = {"0%", "35%", "70%", "105%", "Random"};
         static const char* const kBombHoldLabels[2] = {"Bomb", "Empty Hand"};
         static const char* const kIcZoneLabels[3] = {"Edge Zone", "Zone Border", "Random"};
-        static const char* const kIcNanaLabels[5] = {"Natural", "Forward", "Back", "Up", "Down"};
         static const char* const kIcMashLabels[3] = {"Off", "Light", "Heavy"};
         static const char* const kIcPctLabels[4] = {"0%", "40%", "80%", "Random"};
         static const char* const kYoshiAtkLabels[5] = {"Jab", "Tilt", "Aerial", "Smash", "Varied"};
@@ -594,11 +593,10 @@ namespace extra {
         static const CharRowSpec kRowsIcHandoff[] = {
             {7, 1, 0, 1, "Drill", kIcDrillLabels, "Switch between Ice Climbers Handoff Loop and Belay Recovery"},
             {0, 2, kIcZoneEdge, 0, "Stage Zone", kIcZoneLabels, "Practice inside the edge throw zone or across its border"},
-            {1, 4, kIcNanaNatural, 0, "Nana Throw", kIcNanaLabels, "Let Nana throw naturally or lock one throw direction"},
-            {2, 2, kIcMashOff, 0, "CPU Mash & DI", kIcMashLabels, "CPU grab mash and throw DI resistance during handoffs"},
-            {3, 3, kIcPct0, 0, "CPU %", kIcPctLabels, "CPU starting percent at the start of each rep"},
-            {4, 2, kCharSideRandom, 0, "Side", kSideLabels, "Which ledge side the handoff rep starts near"},
-            {5, 1, 1, 0, "Auto-Reset", kAutoResetLabels, "Reset Popo, Nana, and CPU cleanly after drop or KO"}
+            {1, 2, kIcMashOff, 0, "CPU Mash & DI", kIcMashLabels, "CPU grab mash and throw DI resistance during handoffs"},
+            {2, 3, kIcPct0, 0, "CPU %", kIcPctLabels, "CPU starting percent at the start of each rep"},
+            {3, 2, kCharSideRandom, 0, "Side", kSideLabels, "Which ledge side the handoff rep starts near"},
+            {4, 1, 1, 0, "Auto-Reset", kAutoResetLabels, "Reset Popo, Nana, and CPU cleanly after drop or KO"}
         };
         static const CharRowSpec kRowsBomb[] = {
             {0, 3, kBombDepthDeep, 0, "Spawn Depth", kDepthLabels, "How far offstage Link or Toon Link starts each rep"},
@@ -817,7 +815,6 @@ namespace extra {
                 co.techChance[i] = 25;
                 co.getupChance[i] = 25;
             }
-            main::settings().fighterMechanics.nanaThrow = 0u;
             if (!isSoloDrill(drillId) && drillId != kCharDrillNone)
             {
                 co.control = cpu::kControlLab;
@@ -2126,14 +2123,12 @@ namespace extra {
             const u8* sc = charScratch();
             IcHandoffConfig cfg;
             cfg.stageZone = sc[0];
-            cfg.nanaThrow = sc[1];
-            cfg.cpuMashDi = sc[2];
-            cfg.startPct = sc[3];
-            cfg.side = sc[4];
-            cfg.autoReset = sc[5];
+            cfg.cpuMashDi = sc[1];
+            cfg.startPct = sc[2];
+            cfg.side = sc[3];
+            cfg.autoReset = sc[4];
 
-            // Sync Nana Throw override & CPU Mash/DI (Layer-2 isolated).
-            main::settings().fighterMechanics.nanaThrow = cfg.nanaThrow < kIcNanaThrowCount ? cfg.nanaThrow : 0u;
+            // Sync CPU Mash/DI (Layer-2 isolated).
             net.cpuIcMashMode = cfg.cpuMashDi;
             main::settings().cpu.options.tdi =
                 (cfg.cpuMashDi == kIcMashLight)
@@ -4242,7 +4237,7 @@ namespace extra {
             case kCharDrillWolfFlash:      outPhase = &net.u.wolf.st.phase;      outTimer = &net.u.wolf.st.phaseTimer;      outAutoResetOff = (sc[4] == 0u); break;
             case kCharDrillLucarioAsc:     outPhase = &net.u.lucario.st.phase;   outTimer = &net.u.lucario.st.phaseTimer;   outAutoResetOff = (sc[4] == 0u); break;
             case kCharDrillLuigiMisfire:   outPhase = &net.u.luigi.st.phase;     outTimer = &net.u.luigi.st.phaseTimer;     outAutoResetOff = (sc[5] == 0u); break;
-            case kCharDrillIcHandoff:      outPhase = &net.u.ic.st.phase;        outTimer = &net.u.ic.st.phaseTimer;        outAutoResetOff = (sc[5] == 0u); break;
+            case kCharDrillIcHandoff:      outPhase = &net.u.ic.st.phase;        outTimer = &net.u.ic.st.phaseTimer;        outAutoResetOff = (sc[4] == 0u); break;
             case kCharDrillBombRecovery:   outPhase = &net.u.bomb.st.phase;      outTimer = &net.u.bomb.st.phaseTimer;      outAutoResetOff = (sc[5] == 0u); break;
             case kCharDrillPkt2Recovery:   outPhase = &net.u.pkt.st.phase;       outTimer = &net.u.pkt.st.phaseTimer;       outAutoResetOff = (sc[4] == 0u); break;
             case kCharDrillYoshiArmor:     outPhase = &net.u.yoshi.st.phase;     outTimer = &net.u.yoshi.st.phaseTimer;     outAutoResetOff = (sc[5] == kYoshiResetManual); break;

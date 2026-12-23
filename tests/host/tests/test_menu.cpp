@@ -777,16 +777,16 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(scen.options[57].name, "Exit Drill") == 0);
 
     const ui::Page& sc = ui::pages::kStageCast;
-    REQUIRE(sc.count == 49);
+    REQUIRE(sc.count == 48);
     CHECK(strcmp(sc.options[0].name, "Fighter Swap") == 0);
     CHECK_EQ(ui::pages::P_FIGHTER_SWAP, sc.options[0].max);
     CHECK(strcmp(sc.options[1].name, "Hazards") == 0);
     CHECK(strcmp(sc.options[5].name, "Items") == 0);
     CHECK_EQ(ui::pages::P_LAB_ITEMS, sc.options[5].max);
-    CHECK(strcmp(sc.options[36].name, "Nana Throw") == 0);
-    CHECK(strcmp(sc.options[47].name, "Kirby Copy Hat") == 0);
-    CHECK(strcmp(sc.options[48].name, "Olimar") == 0);
-    CHECK_EQ(ui::pages::P_OLIMAR, sc.options[48].max);
+    CHECK(strcmp(sc.options[36].name, "Nana State") == 0);
+    CHECK(strcmp(sc.options[46].name, "Kirby Copy Hat") == 0);
+    CHECK(strcmp(sc.options[47].name, "Olimar") == 0);
+    CHECK_EQ(ui::pages::P_OLIMAR, sc.options[47].max);
 
     const ui::Page& li = ui::pages::kLabItems;
     REQUIRE(li.count == 5);
@@ -1732,9 +1732,9 @@ TEST(menu, compressed_option_descriptions_decode_all_pages_and_bounds)
                  "Encode or import compact Lab Setup Share Codes via SD or keypad.") == 0);
     CHECK(strcmp(extra::optionDesc(ui::pages::P_GENERAL, 12),
                  "Switch directly to Brawl's built-in Training pause menu.") == 0);
-    CHECK(strcmp(extra::optionDesc(ui::pages::P_STAGE_CAST, 47),
+    CHECK(strcmp(extra::optionDesc(ui::pages::P_STAGE_CAST, 46),
                  "Start Kirby with the opponent's copy hat and neutral special.") == 0);
-    CHECK(strcmp(extra::optionDesc(ui::pages::P_STAGE_CAST, 48),
+    CHECK(strcmp(extra::optionDesc(ui::pages::P_STAGE_CAST, 47),
                  "Configure Olimar Pull colors, maturity, lineup, shuffle, and presets.") == 0);
     CHECK(strcmp(extra::optionDesc(ui::pages::P_HUD_OVERLAYS, 8),
                  "Show fighter-specific visual guides for your active character.") == 0);
@@ -5467,9 +5467,8 @@ TEST(lab_menu, visibility_gates_solo_summaries_and_curated_dpad_scoping)
     main::settings().fighterMechanics.gnwBucket = main::kBucketEmpty;
     CHECK(!sc.options[14].enabled()); // G&W Bucket Power hidden when Empty
     main::settings().fighterKits.icNanaState = main::kIcNanaSoloPopo;
-    CHECK(!sc.options[36].enabled()); // Nana Throw hidden when Solo Popo
-    CHECK(!sc.options[38].enabled()); // Nana Start Offset hidden when Solo Popo
-    CHECK(!sc.options[39].enabled()); // Nana AI hidden when Solo Popo
+    CHECK(!sc.options[37].enabled()); // Nana Start Offset hidden when Solo Popo
+    CHECK(!sc.options[38].enabled()); // Nana AI hidden when Solo Popo
 
     const ui::Page& tech = *menu.pages[ui::pages::P_TECH];
     const ui::Page& tw = *menu.pages[ui::pages::P_TECH_WEIGHTS];

@@ -286,7 +286,6 @@ namespace {
         s.fighterMechanics.lucarioAura = main::kAura2;
         s.fighterMechanics.robBeam = main::kRobBeamSuper;
         s.fighterMechanics.dededeWaddle = main::kWaddleGordo;
-        s.fighterMechanics.nanaThrow = main::kNanaThrowUp;
 
         // Area 17: OSD Custom Presets
         s.osdPresets.customMask[0] = main::kOsdCustomSavedBit | 0x3Fu;

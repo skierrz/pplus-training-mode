@@ -883,7 +883,7 @@ AREA_DEFS = [
             ("snakeTranq", 19, "B", 1),
             ("snakeCypher", 20, "B", 1),
             ("ganonFloat", 21, "B", 1),
-            ("nanaThrow", 22, "B", 1),
+            ("reservedNanaThrow", 22, "B", 1),
             ("olimarPikmin", 23, "B", 1),
             ("olimarMaturity", 24, "B", 1),
             ("olimarPullAndWhistle", 25, "B", 1),

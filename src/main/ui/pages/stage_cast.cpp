@@ -92,7 +92,6 @@ namespace pages {
         TM_L("Default") TM_L("Unlimited") TM_L("Decay 1") TM_L("Decay 2")
         TM_L("Decay 3") TM_L("Decay 4") TM_L("Decay 5") TM_L("Decay 6")
     TM_LABELS_END
-    TM_LABELS_BEGIN(kNanaThrow) TM_L("Default") TM_L("F-Throw") TM_L("B-Throw") TM_L("U-Throw") TM_L("D-Throw") TM_LABELS_END
     TM_LABELS_BEGIN(kIcNanaState) TM_L("Default") TM_L("Auto-Revive") TM_L("Solo Popo") TM_LABELS_END
     TM_LABELS_BEGIN(kIcNanaOffset) TM_L("Default") TM_L("Close") TM_L("Mid") TM_L("Stage Edge") TM_LABELS_END
     TM_LABELS_BEGIN(kIcNanaAi) TM_L("Match AI") TM_L("Hold Spot") TM_LABELS_END
@@ -124,7 +123,6 @@ namespace pages {
     TM_LABELS_ASSERT(kSheikNeedles, main::kSheikNeedlesCount, tm_sheik_needles_labels_match_the_setting);
     TM_LABELS_ASSERT(kDededeWaddle, main::kDededeWaddleCount, tm_dedede_waddle_labels_match_the_setting);
     TM_LABELS_ASSERT(kSnakeCypher, main::kSnakeCypherCount, tm_snake_cypher_labels_match_the_setting);
-    TM_LABELS_ASSERT(kNanaThrow, main::kNanaThrowCount, tm_nana_throw_labels_match_the_setting);
     TM_LABELS_ASSERT(kIcNanaState, main::kIcNanaStateCount, tm_ic_nana_state_labels_match_the_setting);
     TM_LABELS_ASSERT(kIcNanaOffset, main::kIcOffsetCount, tm_ic_nana_offset_labels_match_the_setting);
     TM_LABELS_ASSERT(kIcNanaAi, main::kIcAiCount, tm_ic_nana_ai_labels_match_the_setting);
@@ -180,7 +178,6 @@ namespace pages {
         TM_FROW(fighterMechanics.snakeTranq, kUnlimited, main::kMechToggleCount, "Snake Tranq Ammo", main::extraSnakeRows),
         TM_FROW(fighterMechanics.snakeCypher, kSnakeCypher, main::kSnakeCypherCount, "Snake Cypher", main::extraSnakeRows),
         TM_FROW(fighterMechanics.ganonFloat, kUnlimited, main::kMechToggleCount, "Ganon Float", main::extraGanondorfRows),
-        TM_FROW(fighterMechanics.nanaThrow, kNanaThrow, main::kNanaThrowCount, "Nana Throw", icNanaActiveRows),
         TM_FROW(fighterKits.icNanaState, kIcNanaState, main::kIcNanaStateCount, "Nana State", main::extraIceClimbersRows),
         TM_FROW(fighterKits.icNanaOffset, kIcNanaOffset, main::kIcOffsetCount, "Nana Start Offset", icNanaActiveRows),
         TM_FROW(fighterKits.icNanaAi, kIcNanaAi, main::kIcAiCount, "Nana AI", icNanaActiveRows),

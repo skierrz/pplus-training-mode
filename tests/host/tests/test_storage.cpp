@@ -4623,7 +4623,7 @@ TEST(settings_file, legacy_v2_silent_enum_migration)
         u16 count = 0;
         u32 body = storage::writeAreas(raw + tableOff, sizeof(raw) - tableOff, tableOff,
                                        reinterpret_cast<const u8*>(&chosen), storage::kAllAreas, count);
-        REQUIRE(body > 0 && count == 20);
+        REQUIRE(body > 0 && count == 21);
         storage::AreaEntry* ent = reinterpret_cast<storage::AreaEntry*>(raw + tableOff);
         for (u16 i = 0; i < count; i++)
         {

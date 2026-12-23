@@ -667,7 +667,7 @@ namespace storage {
         fm.snakeTranq = shareClampU8(fm.snakeTranq, 0u, main::kMechToggleCount - 1u);
         fm.snakeCypher = shareClampU8(fm.snakeCypher, 0u, main::kSnakeCypherCount - 1u);
         fm.ganonFloat = shareClampU8(fm.ganonFloat, 0u, main::kMechToggleCount - 1u);
-        fm.nanaThrow = shareClampU8(fm.nanaThrow, 0u, main::kNanaThrowCount - 1u);
+        fm.reservedNanaThrow = 0u;
         fm.olimarPikmin = shareClampU8(fm.olimarPikmin, 0u, main::kOlimarPikminCount - 1u);
         fm.olimarMaturity = shareClampU8(fm.olimarMaturity, 0u, main::kOlimarGlobalMaturityCount - 1u);
 

@@ -715,14 +715,6 @@ namespace main {
         kSnakeCypherDecay6 = 7,
         kSnakeCypherCount = 8
     };
-    enum NanaThrow {
-        kNanaThrowDefault = 0,
-        kNanaThrowForward,
-        kNanaThrowBack,
-        kNanaThrowUp,
-        kNanaThrowDown,
-        kNanaThrowCount
-    };
     enum OlimarPikmin {
         kPikminDefault = 0,
         kPikminRed,
@@ -784,8 +776,8 @@ namespace main {
         u8 dededeWaddle;     // DededeWaddle (Default / Waddle Dee / Waddle Doo / Gordo)
         u8 snakeTranq;       // MechToggle (Default / Unlimited)
         u8 snakeCypher;      // SnakeCypher (Default / Unlimited / Decay 1..6)
-        u8 ganonFloat;       // MechToggle (Default / Unlimited)
-        u8 nanaThrow;        // NanaThrow (Default / F-Throw / B-Throw / U-Throw / D-Throw)
+        u8 ganonFloat;        // MechToggle (Default / Unlimited)
+        u8 reservedNanaThrow; // reserved (P+ 3.2.1b Nana has 0 throw RNG)
         u8 olimarPikmin;           // legacy single-color override (0..5)
         u8 olimarMaturity;         // OlimarMaturity (global Set All + old-save compat)
         u8 olimarPullAndWhistle;   // bits 0..4: Pull Pool R/Y/B/W/P (0 -> 0x1F); bits 5..7: Whistle/Lead 0..5
@@ -998,7 +990,7 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, stageOptions.kirbyCopyHat) == 408, tm_settings_kirby_copy_hat_at_408);
     TM_STATIC_ASSERT(offsetof(Settings, comboTrainer) == 416, tm_settings_combo_trainer_at_416);
     TM_STATIC_ASSERT(offsetof(Settings, fighterMechanics) == 432, tm_settings_fighter_mechanics_at_432);
-    TM_STATIC_ASSERT(offsetof(Settings, fighterMechanics.nanaThrow) == 454, tm_settings_nana_throw_at_454);
+    TM_STATIC_ASSERT(offsetof(Settings, fighterMechanics.reservedNanaThrow) == 454, tm_settings_nana_throw_at_454);
     TM_STATIC_ASSERT(offsetof(Settings, fighterMechanics.olimarPikmin) == 455, tm_settings_olimar_pikmin_at_455);
     TM_STATIC_ASSERT(offsetof(Settings, fighterMechanics.olimarMaturity) == 456, tm_settings_olimar_maturity_at_456);
     TM_STATIC_ASSERT(offsetof(Settings, fighterMechanics.olimarPullAndWhistle) == 457, tm_settings_olimar_pull_at_457);

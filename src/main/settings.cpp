@@ -281,6 +281,7 @@ namespace main {
             TM_CL0(characterRng.gnwHammer, kGnwHammerCount - 1),
             TM_CL0(characterRng.luigiMisfire, kLuigiMisfireCount - 1),
             TM_CL0(fighterMechanics.snakeCypher, kSnakeCypherCount - 1),
+            TM_CL0(fighterMechanics.reservedNanaThrow, 0),
             TM_CL0(fighterKits.bowserFireball, kBowserFireCount - 1),
             TM_CL0(fighterKits.warioManWaft, kWarioManWaftCount - 1),
             TM_CL0(fighterKits.zssFlipJump, kMechToggleCount - 1),

@@ -36,15 +36,6 @@ namespace extra {
         kIcZoneCount = 3
     };
 
-    enum IcNanaThrowMode {
-        kIcNanaNatural = 0,
-        kIcNanaForward = 1,
-        kIcNanaBack = 2,
-        kIcNanaUp = 3,
-        kIcNanaDown = 4,
-        kIcNanaThrowCount = 5
-    };
-
     enum IcCpuMashDi {
         kIcMashOff = 0,
         kIcMashLight = 1,
@@ -77,7 +68,6 @@ namespace extra {
 
     struct IcHandoffConfig {
         u8 stageZone;   // IcStageZone
-        u8 nanaThrow;   // IcNanaThrowMode
         u8 cpuMashDi;   // IcCpuMashDi
         u8 startPct;    // IcStartPctMode
         u8 side;        // CharDrillSideChoice
@@ -192,7 +182,6 @@ namespace extra {
     static inline void icHandoffDefaults(IcHandoffConfig& cfg)
     {
         cfg.stageZone = kIcZoneEdge;
-        cfg.nanaThrow = kIcNanaNatural;
         cfg.cpuMashDi = kIcMashOff;
         cfg.startPct = kIcPct0;
         cfg.side = kCharSideRandom;
@@ -202,7 +191,6 @@ namespace extra {
     static inline void icHandoffSanitize(const IcHandoffConfig& raw, IcHandoffConfig& out)
     {
         out.stageZone = raw.stageZone < kIcZoneCount ? raw.stageZone : static_cast<u8>(kIcZoneEdge);
-        out.nanaThrow = raw.nanaThrow < kIcNanaThrowCount ? raw.nanaThrow : static_cast<u8>(kIcNanaNatural);
         out.cpuMashDi = raw.cpuMashDi < kIcMashCount ? raw.cpuMashDi : static_cast<u8>(kIcMashOff);
         out.startPct = raw.startPct < kIcPctCount ? raw.startPct : static_cast<u8>(kIcPct0);
         out.side = raw.side < kCharSideCount ? raw.side : static_cast<u8>(kCharSideRandom);

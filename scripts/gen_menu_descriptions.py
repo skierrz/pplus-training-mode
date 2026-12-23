@@ -257,7 +257,6 @@ TABLES = {
         "Keep Snake Tranquilizer ammo stocked with unlimited shots.",
         "Keep Snake Cypher Unlimited or lock its mid-air decay level (1-6).",
         "Grant Ganondorf unlimited aerial float duration.",
-        "Force Ice Climbers Nana grab throws in a chosen direction.",
         "Auto-revive Nana after a KO, or keep Popo solo without Nana.",
         "Warp Nana to a desync offset behind Popo or near stage edge on reset.",
         "Let Nana follow normally or hold her current spot for desync setups.",

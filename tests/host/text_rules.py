@@ -900,7 +900,7 @@ FILE_RULES = {
                  if len(l.text) <= 18 and " " not in l.text or l.text in (
                      "Spawn Depth", "Double Jump", "Start %", "Pikmin Mix", "CPU %", "CPU Defense",
                      "Target Zone", "Target Mode", "Aura Sphere", "Prime Odds", "Misfire Damage",
-                     "Stage Zone", "Nana Throw", "CPU Mash & DI", "Start Holding", "Spawn Zone",
+                     "Stage Zone", "CPU Mash & DI", "Start Holding", "Spawn Zone",
                      "CPU Attack", "Attack Delay", "Yoshi %", "Target Length", "CPU Ledge Hog",
                      "Bowser %", "Fire Timing", "Launch Power", "Bucket Fill", "Next Roll",
                      "Start Position", "Nana Split", "CPU DI", "Auto-Reset", "Drill", "Side",

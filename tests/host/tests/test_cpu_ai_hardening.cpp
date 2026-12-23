@@ -12,7 +12,6 @@
 #include "main/cpu/cpu_settings.h"
 #include "main/cpu/di_logic.h"
 #include "main/cpu/fighter_input.h"
-#include "main/cpu/nana_throw_core.h"
 #include "main/cpu/shield_timing_logic.h"
 #include "main/cpu/tech_logic.h"
 #include "main/game/status_ids.h"
@@ -650,47 +649,6 @@ TEST(cpu_ai_hardening, infinite_shield_until_hit_persists_until_guard_release)
     // Always On always refills even after Guard_Damage.
     CHECK(stepCpuShield(kShieldsOn, game::kStatusGuardDamage, hit));
     CHECK(stepCpuShield(kShieldsOn, game::kStatusGuard, hit));
-}
-
-TEST(cpu_ai_hardening, nana_throw_override_works_under_kWithNana_lab_and_recording)
-{
-    Frame zero = {0u, 0.0f, 0.0f};
-    Frame aiUp = {0u, 0.0f, 1.0f};
-    Frame recBack = {0u, -1.0f, 0.0f};
-    Frame out = zero;
-    bool outStill = false;
-
-    // 1. CPU ICs under CPU AI: Lab (mirrorNana = true, mirrored = neutral, Nana AI throws Up):
-    //    nanaThrow = Forward overrides to +lr and clears holdStickStill.
-    CHECK(resolveNanaSubFrame(true, main::kNanaThrowForward, true, zero, true,
-                              game::kStatusCatchWait, 1.0f, aiUp, out, outStill));
-    CHECK_NEAR(1.0f, out.x, 1e-4f);
-    CHECK_NEAR(0.0f, out.y, 1e-4f);
-    CHECK_EQ(0u, out.buttons);
-    CHECK(!outStill);
-
-    // 2. CPU ICs under Recording (mirrorNana = true, mirrored frame has throw stick, AI neutral):
-    //    nanaThrow = Down overrides mirrored frame cleanly.
-    CHECK(resolveNanaSubFrame(true, main::kNanaThrowDown, true, recBack, true,
-                              game::kStatusCatchWait, -1.0f, zero, out, outStill));
-    CHECK_NEAR(0.0f, out.x, 1e-4f);
-    CHECK_NEAR(-1.0f, out.y, 1e-4f);
-    CHECK(!outStill);
-
-    // 3. Outside Catch_Wait, mirrored frame & still flag pass through untouched.
-    CHECK(resolveNanaSubFrame(true, main::kNanaThrowForward, true, recBack, true,
-                              game::kStatusWait, 1.0f, aiUp, out, outStill));
-    CHECK_NEAR(-1.0f, out.x, 1e-4f);
-    CHECK(outStill);
-
-    // 4. Non-mirrored (Vanilla / Human ICs) with no trigger returns false (do not overwrite input).
-    CHECK(!resolveNanaSubFrame(true, main::kNanaThrowBack, false, zero, false,
-                               game::kStatusCatchWait, 1.0f, zero, out, outStill));
-    // Non-mirrored with Nana AI trigger overrides cleanly.
-    CHECK(resolveNanaSubFrame(true, main::kNanaThrowBack, false, zero, false,
-                              game::kStatusCatchWait, 1.0f, aiUp, out, outStill));
-    CHECK_NEAR(-1.0f, out.x, 1e-4f);
-    CHECK_NEAR(0.0f, out.y, 1e-4f);
 }
 
 TEST(cpu_ai_hardening, proximity_preempt_yields_to_active_brain_and_multirev_playback_counter)

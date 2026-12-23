@@ -4,7 +4,6 @@
 #include "host/fakes.h"
 #include "host/mem.h"
 #include "host/test.h"
-#include "main/cpu/nana_throw_core.h"
 #include "main/game/ready_go_skip.h"
 #include "main/game/status_ids.h"
 #include "main/game/techniques.h"
@@ -679,87 +678,25 @@ TEST(stage5d, info_display_enum_and_labels)
     CHECK(strcmp(ui::infoValueLabel(ui::kInfoWallCling), "Wall Cling") == 0);
 }
 
-TEST(stage5d, nana_throw_override_directions_and_gating)
+TEST(stage5d, stage_cast_kirby_and_storage_compat)
 {
-    cpu::Frame uthrow = {cpu::button::kFlickJump, 0.0f, 1.0f};
-    cpu::Frame fthrow = {0, 1.0f, 0.0f};
-    cpu::Frame pummel = {cpu::button::kAttack, 0.0f, 0.0f};
-    cpu::Frame neutral = {cpu::button::kFlickJump, 0.1f, -0.2f};
-    cpu::Frame out;
-
-    // Default or out-of-range mode: no override.
-    out = uthrow;
-    CHECK(!cpu::applyNanaThrowOverride(main::kNanaThrowDefault, game::kStatusCatchWait, 1.0f, uthrow, out));
-    CHECK(!cpu::applyNanaThrowOverride(main::kNanaThrowCount, game::kStatusCatchWait, 1.0f, uthrow, out));
-
-    // Wrong status: no override.
-    CHECK(!cpu::applyNanaThrowOverride(main::kNanaThrowDown, 0x00, 1.0f, uthrow, out));
-    CHECK(!cpu::applyNanaThrowOverride(main::kNanaThrowDown, 0x34, 1.0f, uthrow, out));
-    CHECK(!cpu::applyNanaThrowOverride(main::kNanaThrowDown, 0x3A, 1.0f, uthrow, out));
-
-    // Neutral wait frame inside Catch_Wait: preserve natural 0x6100 wait timing.
-    CHECK(!cpu::applyNanaThrowOverride(main::kNanaThrowForward, game::kStatusCatchWait, 1.0f, neutral, out));
-
-    // Forward throw respects facing lr (+1 right, -1 left) and clears buttons.
-    out = uthrow;
-    CHECK(cpu::applyNanaThrowOverride(main::kNanaThrowForward, game::kStatusCatchWait, 1.0f, uthrow, out));
-    CHECK_EQ(0u, out.buttons);
-    CHECK_NEAR(1.0f, out.x, 0.001f);
-    CHECK_NEAR(0.0f, out.y, 0.001f);
-
-    out = uthrow;
-    CHECK(cpu::applyNanaThrowOverride(main::kNanaThrowForward, game::kStatusCatchWait, -1.0f, uthrow, out));
-    CHECK_EQ(0u, out.buttons);
-    CHECK_NEAR(-1.0f, out.x, 0.001f);
-    CHECK_NEAR(0.0f, out.y, 0.001f);
-
-    // Back throw flips facing lr and suppresses attack button (no stray pummel).
-    out = pummel;
-    CHECK(cpu::applyNanaThrowOverride(main::kNanaThrowBack, game::kStatusCatchWait, 1.0f, pummel, out));
-    CHECK_EQ(0u, out.buttons);
-    CHECK_NEAR(-1.0f, out.x, 0.001f);
-    CHECK_NEAR(0.0f, out.y, 0.001f);
-
-    out = fthrow;
-    CHECK(cpu::applyNanaThrowOverride(main::kNanaThrowBack, game::kStatusCatchWait, -1.0f, fthrow, out));
-    CHECK_EQ(0u, out.buttons);
-    CHECK_NEAR(1.0f, out.x, 0.001f);
-    CHECK_NEAR(0.0f, out.y, 0.001f);
-
-    // Up throw and Down throw are facing-independent.
-    out = fthrow;
-    CHECK(cpu::applyNanaThrowOverride(main::kNanaThrowUp, game::kStatusCatchWait, -1.0f, fthrow, out));
-    CHECK_EQ(0u, out.buttons);
-    CHECK_NEAR(0.0f, out.x, 0.001f);
-    CHECK_NEAR(1.0f, out.y, 0.001f);
-
-    out = uthrow;
-    CHECK(cpu::applyNanaThrowOverride(main::kNanaThrowDown, game::kStatusCatchWait, 1.0f, uthrow, out));
-    CHECK_EQ(0u, out.buttons);
-    CHECK_NEAR(0.0f, out.x, 0.001f);
-    CHECK_NEAR(-1.0f, out.y, 0.001f);
-}
-
-TEST(stage5d, nana_throw_menu_row_and_storage_compat)
-{
-    CHECK_EQ(454u, offsetof(main::Settings, fighterMechanics.nanaThrow));
+    CHECK_EQ(454u, offsetof(main::Settings, fighterMechanics.reservedNanaThrow));
     CHECK_EQ(32u, sizeof(main::FighterMechanicsSettings));
     CHECK_EQ(740u, sizeof(main::Settings));
 
-    // Nana Throw is at index 36 (after Ganon Float at 35); Kirby Copy Hat at 47, Olimar submenu at 48.
+    // Nana State is at index 36 (after Ganon Float at 35); Kirby Copy Hat at 46, Olimar submenu at 47.
     const ui::Page* page = ui::labMenu().pages[ui::pages::P_STAGE_CAST];
     REQUIRE(page != NULL);
-    CHECK_EQ(49, page->count);
+    CHECK_EQ(48, page->count);
     CHECK(strcmp(page->options[35].name, "Ganon Float") == 0);
-    CHECK(strcmp(page->options[36].name, "Nana Throw") == 0);
-    CHECK(strcmp(page->options[47].name, "Kirby Copy Hat") == 0);
-    CHECK(strcmp(page->options[48].name, "Olimar") == 0);
-    CHECK_EQ(main::kNanaThrowCount - 1, static_cast<int>(page->options[36].max));
-    CHECK_EQ(main::kKirbyCopyCount - 1, static_cast<int>(page->options[47].max));
-    CHECK_EQ(static_cast<int>(ui::kKindMenu), static_cast<int>(page->options[48].kind));
-    CHECK_EQ(static_cast<int>(ui::pages::P_OLIMAR), static_cast<int>(page->options[48].max));
+    CHECK(strcmp(page->options[36].name, "Nana State") == 0);
+    CHECK(strcmp(page->options[46].name, "Kirby Copy Hat") == 0);
+    CHECK(strcmp(page->options[47].name, "Olimar") == 0);
+    CHECK_EQ(main::kKirbyCopyCount - 1, static_cast<int>(page->options[46].max));
+    CHECK_EQ(static_cast<int>(ui::kKindMenu), static_cast<int>(page->options[47].kind));
+    CHECK_EQ(static_cast<int>(ui::pages::P_OLIMAR), static_cast<int>(page->options[47].max));
 
-    // Storage round-trip and backwards compatibility with pre-nanaThrow area length (22 bytes).
+    // Storage round-trip and backwards compatibility with legacy 22-byte kAreaFighterMechanics.
     storage::detach();
     host::card::reset();
     u8* block = host::fakes::block();
@@ -771,7 +708,6 @@ TEST(stage5d, nana_throw_menu_row_and_storage_compat)
     // Respawn Auto-Drop persists; truncated legacy 22-byte kAreaFighterMechanics still loads cleanly.
     main::settings().recording.respawnAutoDrop = 1;
     main::settings().fighterMechanics.ganonFloat = main::kMechAlways;
-    main::settings().fighterMechanics.nanaThrow = main::kNanaThrowDown;
     storage::settingsMenuClosed();
     for (int i = 0; i < 4; i++)
     {
@@ -784,14 +720,14 @@ TEST(stage5d, nana_throw_menu_row_and_storage_compat)
     storage::attach(block);
     CHECK_EQ(1, static_cast<int>(main::settings().recording.respawnAutoDrop));
     CHECK_EQ(main::kMechDefault, main::settings().fighterMechanics.ganonFloat);
-    CHECK_EQ(main::kNanaThrowDefault, main::settings().fighterMechanics.nanaThrow);
+    CHECK_EQ(0u, static_cast<unsigned>(main::settings().fighterMechanics.reservedNanaThrow));
     storage::detach();
 
-    // Truncate kAreaFighterMechanics to 22 bytes (before nanaThrow): loads cleanly at defaults.
+    // Truncate kAreaFighterMechanics to 22 bytes (before reserved byte 454): loads cleanly at defaults.
     storage::AreaEntry* area = areaEntry("settings-a.bin", storage::kAreaFighterMechanics);
     REQUIRE(area != NULL);
     CHECK_EQ(32u, area->used);
-    area->used = offsetof(main::FighterMechanicsSettings, nanaThrow);
+    area->used = offsetof(main::FighterMechanicsSettings, reservedNanaThrow);
     CHECK_EQ(22u, area->used);
     reseal("settings-a.bin");
 
@@ -799,7 +735,7 @@ TEST(stage5d, nana_throw_menu_row_and_storage_compat)
     main::loadSettings(block);
     storage::attach(block);
     CHECK_EQ(main::kMechDefault, main::settings().fighterMechanics.ganonFloat);
-    CHECK_EQ(main::kNanaThrowDefault, main::settings().fighterMechanics.nanaThrow);
+    CHECK_EQ(0u, static_cast<unsigned>(main::settings().fighterMechanics.reservedNanaThrow));
     storage::detach();
 
     // Ledgedash struct carries grabCount cleanly.

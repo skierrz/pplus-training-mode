@@ -180,7 +180,6 @@ def check_abi_sync(errors):
         ("S_LEDGE_GALINT", "general", 6),
         ("S_LEDGE_PANEL", "general", 7),
         ("S_OSD_LEDGEDASH", "osd", 12),
-        ("S_NANA_THROW", "fighterMechanics.nanaThrow", 0),
     ]
     for const_name, field, delta in pf_checks:
         m = re.search(rf"^{const_name}\s*=\s*(\d+)", pf_py, re.M)
