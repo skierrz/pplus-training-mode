@@ -6177,3 +6177,60 @@ TEST(scenario_presets, techchase_consecutive_chains_with_residual_hitstun_and_ja
     CHECK_EQ(0u, static_cast<unsigned>(st.techStreak));
     CHECK_EQ(2u, static_cast<unsigned>(st.techBest));
 }
+
+TEST(scenario_presets, edgeguard_offense_tdi_defaults_survival_and_preserves_user_edits)
+{
+    ScenarioState st;
+    scenarioStateInit(st);
+    main::Settings s;
+    memset(&s, 0, sizeof(s));
+    s.cpu.options.tdi = cpu::kTdiNone; // General Lab baseline before entering Edgeguard
+
+    // 1. Entering Edgeguard Offense initializes CPU DI to Survival.
+    ScenarioConfig eg = makeCfg(kScenarioEdgeguard);
+    eg.edgeguardRole = kEgRoleOffense;
+    CHECK(applyScenarioConfig(st, eg, s));
+    CHECK_EQ(static_cast<int>(cpu::kTdiSurvival), static_cast<int>(s.cpu.options.tdi));
+
+    // 2. Player picks a custom DI (e.g. Random / Outwards / Custom) and tweaks
+    //    Recovery Mixup, Auto-Reset, Launch Strength, Setup, Side, and Reset On:
+    //    their chosen CPU DI must NOT be clobbered back to Survival.
+    s.cpu.options.tdi = cpu::kTdiRandom;
+    eg.edgeguardMixup = main::kRecMixupLow;
+    CHECK(applyScenarioConfig(st, eg, s));
+    CHECK_EQ(static_cast<int>(cpu::kTdiRandom), static_cast<int>(s.cpu.options.tdi));
+
+    s.cpu.options.tdi = cpu::kTdiOutwards;
+    eg.autoReset = 0u;
+    CHECK(applyScenarioConfig(st, eg, s));
+    CHECK_EQ(static_cast<int>(cpu::kTdiOutwards), static_cast<int>(s.cpu.options.tdi));
+
+    s.cpu.options.tdi = cpu::kTdiCustom;
+    eg.edgeguardSetup = kEgSetupSpawn;
+    eg.edgeguardDist = kEgDistDeep;
+    eg.edgeguardReset = kEgResetLedgeGrab;
+    CHECK(applyScenarioConfig(st, eg, s));
+    CHECK_EQ(static_cast<int>(cpu::kTdiCustom), static_cast<int>(s.cpu.options.tdi));
+
+    // 3. Pause return (reapplyActiveScenarioOverrides) also preserves user-chosen Edgeguard DI.
+    tm::extra::reapplyActiveScenarioOverrides(st, eg, s);
+    CHECK_EQ(static_cast<int>(cpu::kTdiCustom), static_cast<int>(s.cpu.options.tdi));
+
+    // 4. Saved SD projection never leaks Edgeguard DI into General Lab settings.
+    main::Settings saved = s;
+    projectScenarioSavedView(st, saved);
+    CHECK_EQ(static_cast<int>(cpu::kTdiNone), static_cast<int>(saved.cpu.options.tdi));
+
+    // 5. Switching Role Offense -> Defense -> Offense resets Offense DI cleanly to Survival.
+    eg.edgeguardRole = kEgRoleDefense;
+    CHECK(applyScenarioConfig(st, eg, s));
+    CHECK_EQ(static_cast<int>(cpu::kTdiNone), static_cast<int>(s.cpu.options.tdi));
+    eg.edgeguardRole = kEgRoleOffense;
+    CHECK(applyScenarioConfig(st, eg, s));
+    CHECK_EQ(static_cast<int>(cpu::kTdiSurvival), static_cast<int>(s.cpu.options.tdi));
+
+    // 6. Leaving Edgeguard restores General Lab's original DI cleanly.
+    s.cpu.options.tdi = cpu::kTdiCombo;
+    CHECK(applyScenarioConfig(st, makeCfg(kScenarioOff), s));
+    CHECK_EQ(static_cast<int>(cpu::kTdiNone), static_cast<int>(s.cpu.options.tdi));
+}

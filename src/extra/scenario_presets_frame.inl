@@ -713,7 +713,7 @@ namespace extra {
             }
         }
         // Reset CPU Brain AFTER launch so havePrev == false suppresses launch-hitlag DI,
-        // while P1 follow-ups still get full Survival DI.
+        // while P1 follow-ups still get the selected CPU DI.
         if (ref.cpu)
         {
             cpu::optionsResetSlot(ref.playerNo);

@@ -5950,3 +5950,74 @@ TEST(lab_menu, olimar_curated_mode_exposure_and_zero_clutter_for_other_fighters)
     storage::detach();
 }
 
+TEST(curated_menu, edgeguard_cpu_di_and_pick_angle_visibility)
+{
+    bootLab();
+    main::ExtraHooks hooks = makeNoHooks();
+    main::setExtraHooks(&hooks);
+    ui::pages::ScenarioExtMenuState* ext = ui::pages::scenarioExtMenuState();
+    memset(static_cast<void*>(ext), 0, sizeof(*ext));
+    ext->edgeguardRole = extra::kEgRoleOffense;
+    main::settings().cpu.options.control = cpu::kControlLab;
+    main::settings().cpu.options.tdi = cpu::kTdiSurvival;
+
+    REQUIRE(extra::curatedMenuInstall(extra::kCurModeEdgeguard, NULL));
+    const ui::MenuDef& cm = ui::labMenu();
+    const ui::Page* pg = cm.pages[extra::kCurPageMain];
+    REQUIRE(pg != NULL);
+
+    int diRow = -1;
+    int pickRow = -1;
+    for (int r = 0; r < pg->count; r++)
+    {
+        if (strcmp(pg->options[r].name, "DI") == 0) diRow = r;
+        else if (strcmp(pg->options[r].name, "Pick DI Angle") == 0) pickRow = r;
+    }
+    REQUIRE(diRow >= 0);
+    REQUIRE(pickRow == diRow + 1);
+    REQUIRE(pg->options[diRow].enabled != NULL);
+    REQUIRE(pg->options[pickRow].enabled != NULL);
+
+    // Offense role with Survival DI: DI is visible, Pick DI Angle is hidden until Custom.
+    CHECK(pg->options[diRow].enabled());
+    CHECK(!pg->options[pickRow].enabled());
+    CHECK((pg->options[diRow].flags & ui::kFlagHideWhenDisabled) != 0);
+    CHECK((pg->options[pickRow].flags & ui::kFlagHideWhenDisabled) != 0);
+
+    // Selecting Custom DI reveals Pick DI Angle cleanly.
+    main::settings().cpu.options.tdi = cpu::kTdiCustom;
+    CHECK(pg->options[diRow].enabled());
+    CHECK(pg->options[pickRow].enabled());
+
+    // Footer descriptions resolve for both DI and Pick DI Angle.
+    const ui::MenuScope* sc = ui::menuScope();
+    REQUIRE(sc != NULL && sc->optionDesc != NULL);
+    const char* dDi = sc->optionDesc(extra::kCurPageMain, static_cast<u8>(diRow), &pg->options[diRow]);
+    const char* dPick = sc->optionDesc(extra::kCurPageMain, static_cast<u8>(pickRow), &pg->options[pickRow]);
+    CHECK(dDi != NULL && dDi[0] != '\0');
+    CHECK(dPick != NULL && dPick[0] != '\0');
+
+    // Editing DI via menuStep updates main::settings().cpu.options.tdi directly.
+    ui::MenuState st;
+    ui::menuReset(cm, st);
+    st.railFocus = false;
+    st.depth = 0;
+    st.stack[0] = extra::kCurPageMain;
+    st.cursor[extra::kCurPageMain] = static_cast<u8>(diRow);
+    main::settings().cpu.options.tdi = cpu::kTdiSurvival;
+    ui::MenuInput inRight = {0, 0, 0, 1, false, false, false, false};
+    CHECK(ui::menuStep(cm, st, inRight));
+    CHECK_EQ(static_cast<int>(cpu::kTdiNone), static_cast<int>(main::settings().cpu.options.tdi));
+    CHECK(ui::menuStep(cm, st, inRight));
+    CHECK_EQ(static_cast<int>(cpu::kTdiCombo), static_cast<int>(main::settings().cpu.options.tdi));
+
+    // Switching to Defense role hides BOTH DI and Pick DI Angle (even when tdi == Custom).
+    main::settings().cpu.options.tdi = cpu::kTdiCustom;
+    ext->edgeguardRole = extra::kEgRoleDefense;
+    CHECK(!pg->options[diRow].enabled());
+    CHECK(!pg->options[pickRow].enabled());
+
+    CHECK(extra::curatedMenuUninstall());
+    main::setExtraHooks(NULL);
+    storage::detach();
+}

@@ -503,7 +503,7 @@ TABLES = {
         # 19..21: Scenario Tab-0 category descs (Combo, Techchase, Edgeguard)
         "Combo escape, DI, tech, reset rules, CPU setup, and swap.",
         "Techchase setup, position, escape, DI, Tech Options, and swap.",
-        "Edgeguard launch, distance, recovery mixup, and Speed & Stage.",
+        "Edgeguard launch, distance, recovery mixup, DI, and Speed & Stage.",
         # 22..24: Reset descs (Drill, Scenario, Fighter Swap generic)
         "Reset drill options, stage, and visuals (keeps Lab & PBs).",
         "Reset scenario options, stage, and visuals (keeps Lab & PBs).",

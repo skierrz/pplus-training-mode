@@ -42,7 +42,7 @@ namespace extra {
         enum {
             kCurCatCount = 4,
             kCurUtilCount = 3,
-            kCurMaxMain = 16,
+            kCurMaxMain = 18,
             kCurMaxVis = 14,
             kCurMaxPref = 16,
             kCurMaxSub = 20,
@@ -375,7 +375,7 @@ namespace extra {
             {ui::pages::P_STAGE_CAST, 4},      // Right Platform
             {kSynthPage, kSynthLinkOlimar},    // Olimar > (hidden unless Olimar is in the match)
 
-            // [68..82] Edgeguard Main (15 rows; 10-12 visible depending on Role & Setup)
+            // [68..84] Edgeguard Main (17 rows; 11-13 visible depending on Role, Setup, & Custom DI)
             {kSynthPage, kSynthEgRole},     // Role (Offense / Defense)
             {ui::pages::P_SCENARIOS, 19},   // Setup
             {ui::pages::P_SCENARIOS, 20},   // Launch Strength (Launch only)
@@ -383,6 +383,8 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 22},   // CPU Double Jump (Offense + Spawn only)
             {kSynthPage, kSynthEgP1Dj},     // P1 Double Jump (Defense + Spawn only)
             {ui::pages::P_SCENARIOS, 23},   // Recovery Mixup (Offense only)
+            {ui::pages::P_CPU, 4},          // DI (Offense only)
+            {ui::pages::P_CPU, 5},          // Pick DI Angle (Offense + DI == Custom only)
             {kSynthPage, kSynthEgCpuGuard}, // CPU Edgeguard (Defense only)
             {ui::pages::P_SCENARIOS, 24},   // Reset On
             {ui::pages::P_SCENARIOS, 2},    // Side
@@ -392,7 +394,7 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 43},   // Reset Rep
             {ui::pages::P_STAGE_CAST, 0},   // Fighter Swap >
 
-            // [83..93] Edgeguard Subpage "Speed & Stage" (11 rows; Offense/Defense role-scoped)
+            // [85..95] Edgeguard Subpage "Speed & Stage" (11 rows; Offense/Defense role-scoped)
             {ui::pages::P_CPU, 0},             // CPU Damage (Offense only)
             {ui::pages::P_GENERAL, 0},         // P1 Damage (Defense only)
             {kSynthPage, kSynthRandomPercent}, // Random %
@@ -578,7 +580,7 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 43},       // Reset Rep
             {ui::pages::P_STAGE_CAST, 0}        // Fighter Swap >
         };
-        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 233, tm_curated_row_pool_count);
+        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 235, tm_curated_row_pool_count);
 
         // Track-1 clean Visuals templates (6-8 default visible rows -> 0 default scroll;
         // Overlays & Cues and Debug & Collision scope cleanly to P1 in Solo modes).
@@ -644,7 +646,7 @@ namespace extra {
              kHideLoSolo,
              kCmSoloDefault | kCmShowSuggested | kCmBlockSavestates
                  | kCmKeepDpadUp | kCmKeepDpadDown | kCmHasSub | kCmAllowLedgeHud,
-             210, 7,
+             212, 7,
              kCurModeLedgedash, kCurVisNoDi, 7, 3,
              60, 6, 25, 7, 9, 14, 22, 24, 9, 0},
 
@@ -653,7 +655,7 @@ namespace extra {
              kHideLoSolo,
              kCmSoloDefault | kCmShowSuggested | kCmBlockSavestates
                  | kCmKeepDpadUp | kCmKeepDpadDown | kCmHasSub,
-             167, 0,
+             169, 0,
              kCurModeWavedash, kCurVisNoDi, 5, 6,
              60, 11, 25, 7, 9, 15, 22, 24, 9, 0},
 
@@ -692,7 +694,7 @@ namespace extra {
              0u, kHideLoCombo,
              kCmShowOsdPresets | kCmKeepDpadUp | kCmKeepDpadDown | kCmKeepSavestateDp
                  | kCmHasSub | kCmSanitizeCpuInit | kCmAllowLedgeHud | kCmIsScenario,
-             217, 31,
+             219, 31,
              kCurModeComboLab, kCurVisSandbox, 16, 8,
              60, 18, 19, 20, 8, 19, 23, 24, 32, 0},
 
@@ -714,8 +716,8 @@ namespace extra {
              0u, kHideLo2p & ~(1u << ui::pages::P_OLIMAR),
              kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmAllowLedgeHud | kCmIsScenario,
-             68, 83,
-             kCurModeEdgeguard, kCurVisFocused, 15, 11,
+             68, 85,
+             kCurModeEdgeguard, kCurVisFocused, 17, 11,
              60, 24, 25, 26, 8, 21, 23, 24, 32, 0},
 
             // 10: SDI Training
@@ -724,7 +726,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             191, 94,
+             193, 96,
              kCurModeSdi, kCurVisFocused, 9, 5,
              60, 36, 25, 37, 8, 30, 23, 24, 32, 0},
 
@@ -734,7 +736,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             182, 99,
+             184, 101,
              kCurModeLedgetech, kCurVisFocused, 9, 7,
              60, 39, 25, 51, 8, 31, 23, 24, 32, 0},
 
@@ -744,7 +746,7 @@ namespace extra {
              0u, kHideLo2p & ~(1u << ui::pages::P_OLIMAR),
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             200, 106,
+             202, 108,
              kCurModeSlideOff, kCurVisFocused, 10, 9,
              60, 40, 25, 52, 8, 39, 23, 24, 32, 0},
 
@@ -754,7 +756,7 @@ namespace extra {
              0u, kHideLo2p & ~(1u << ui::pages::P_OLIMAR),
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             115, 124,
+             117, 126,
              kCurModeCc, kCurVisFocused, 9, 6,
              60, 42, 25, 53, 8, 40, 23, 24, 32, 0},
 
@@ -764,7 +766,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             172, 0,
+             174, 0,
              kCurModeShieldDrop, kCurVisNoDi, 10, 6,
              60, 43, 25, 54, 8, 41, 23, 24, 32, 0},
 
@@ -775,7 +777,7 @@ namespace extra {
              0u, kHideLo2p & ~(1u << ui::pages::P_OLIMAR),
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             130, 7,
+             132, 7,
              kCurModeShieldPressure, kCurVisNoDi, 11, 4,
              60, 45, 25, 55, 8, 42, 23, 24, 32, 0},
 
@@ -785,7 +787,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             141, 151,
+             143, 153,
              kCurModeGrabDefense, kCurVisFocused, 10, 4,
              60, 47, 25, 56, 8, 43, 23, 24, 32, 0},
 
@@ -795,7 +797,7 @@ namespace extra {
              kHideLo2p & ~(1u << ui::pages::P_OLIMAR),
              kCmShowSuggested | kCmBlockSavestates
                  | kCmKeepDpadDown | kCmHasSub | kCmSanitizeCpuInit,
-             155, 7,
+             157, 7,
              kCurModeFootstool, kCurVisNoDi, 4, 4,
              60, 50, 25, 7, 9, 50, 22, 24, 9, 0},
 
@@ -806,7 +808,7 @@ namespace extra {
              kHideLo2p,
              kCmDynamicSolo | kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit,
-             159, 0,
+             161, 0,
              kCurModeItemTraining, kCurVisSandbox, 8, 6,
              60, 57, 25, 59, 9, 54, 22, 24, 9, 0},
 
@@ -1013,6 +1015,16 @@ namespace extra {
         {
             return edgeguardOffenseEnabled() && ui::pages::cpuLabControl()
                    && ui::pages::scenarioMenuState()->edgeguardReset != kEgResetLedgeGrab;
+        }
+
+        bool edgeguardOffenseDiEnabled()
+        {
+            return edgeguardOffenseEnabled() && ui::pages::cpuLabControl();
+        }
+
+        bool edgeguardOffenseCustomDiEnabled()
+        {
+            return edgeguardOffenseDiEnabled() && main::settings().cpu.options.tdi == cpu::kTdiCustom;
         }
 
         bool shieldDefenseEnabled()
@@ -1771,17 +1783,30 @@ namespace extra {
                     }
 #endif
 #if TM_CM_HAS_SCEN
-                    if (s_activeMode == kCurModeEdgeguard && rr.page == ui::pages::P_SCENARIOS)
+                    if (s_activeMode == kCurModeEdgeguard)
                     {
-                        if (rr.row == 22)
+                        if (rr.page == ui::pages::P_SCENARIOS)
                         {
-                            o.flags |= ui::kFlagHideWhenDisabled;
-                            o.enabled = edgeguardOffenseSpawnEnabled;
+                            if (rr.row == 22)
+                            {
+                                o.flags |= ui::kFlagHideWhenDisabled;
+                                o.enabled = edgeguardOffenseSpawnEnabled;
+                            }
+                            else if (rr.row == 23)
+                            {
+                                o.flags |= ui::kFlagHideWhenDisabled;
+                                o.enabled = edgeguardOffenseEnabled;
+                            }
                         }
-                        else if (rr.row == 23)
+                        else if (rr.page == ui::pages::P_CPU && rr.row == 4)
                         {
                             o.flags |= ui::kFlagHideWhenDisabled;
-                            o.enabled = edgeguardOffenseEnabled;
+                            o.enabled = edgeguardOffenseDiEnabled;
+                        }
+                        else if (rr.page == ui::pages::P_CPU && rr.row == 5)
+                        {
+                            o.flags |= ui::kFlagHideWhenDisabled;
+                            o.enabled = edgeguardOffenseCustomDiEnabled;
                         }
                     }
                     else if (s_activeMode == kCurModeTechchase && rr.page == ui::pages::P_SCENARIOS
