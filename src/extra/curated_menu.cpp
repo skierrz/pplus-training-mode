@@ -582,49 +582,10 @@ namespace extra {
         };
         TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 235, tm_curated_row_pool_count);
 
-        // Track-1 clean Visuals templates (6-8 default visible rows -> 0 default scroll;
-        // Overlays & Cues and Debug & Collision scope cleanly to P1 in Solo modes).
-        static const RowRef kVisNoDiSrc[10] = {
-            {ui::pages::P_DISPLAY, 0},      // Hitboxes
-            {ui::pages::P_DISPLAY, 1},      // Hitbox Colors (conditional)
-            {ui::pages::P_DISPLAY, 3},      // Overlays & Cues > (P1-scoped in Solo)
-            {ui::pages::P_DISPLAY, 5},      // Input Viewer
-            {ui::pages::P_DISPLAY, 6},      // Remapped Buttons (conditional)
-            {ui::pages::P_DISPLAY, 7},      // Button Labels (conditional)
-            {ui::pages::P_DISPLAY, 8},      // Frame Meter
-            {ui::pages::P_DISPLAY, 9},      // Move Frame Data (conditional)
-            {ui::pages::P_DISPLAY, 10},     // Match HUD
-            {ui::pages::P_DISPLAY, 12}      // Debug & Collision > (single quiet Track-2 door)
-        };
-
-        static const RowRef kVisFocusedSrc[11] = {
-            {ui::pages::P_DISPLAY, 0},      // Hitboxes
-            {ui::pages::P_DISPLAY, 1},      // Hitbox Colors (conditional)
-            {ui::pages::P_DISPLAY, 2},      // DI Display
-            {ui::pages::P_DISPLAY, 3},      // Overlays & Cues >
-            {ui::pages::P_DISPLAY, 5},      // Input Viewer
-            {ui::pages::P_DISPLAY, 6},      // Remapped Buttons (conditional)
-            {ui::pages::P_DISPLAY, 7},      // Button Labels (conditional)
-            {ui::pages::P_DISPLAY, 8},      // Frame Meter
-            {ui::pages::P_DISPLAY, 9},      // Move Frame Data (conditional)
-            {ui::pages::P_DISPLAY, 10},     // Match HUD
-            {ui::pages::P_DISPLAY, 12}      // Debug & Collision >
-        };
-
-        static const RowRef kVisSandboxSrc[12] = {
-            {ui::pages::P_DISPLAY, 0},      // Hitboxes
-            {ui::pages::P_DISPLAY, 1},      // Hitbox Colors (conditional)
-            {ui::pages::P_DISPLAY, 2},      // DI Display
-            {ui::pages::P_DISPLAY, 3},      // Overlays & Cues >
-            {ui::pages::P_DISPLAY, 4},      // Combo Counter
-            {ui::pages::P_DISPLAY, 5},      // Input Viewer
-            {ui::pages::P_DISPLAY, 6},      // Remapped Buttons (conditional)
-            {ui::pages::P_DISPLAY, 7},      // Button Labels (conditional)
-            {ui::pages::P_DISPLAY, 8},      // Frame Meter
-            {ui::pages::P_DISPLAY, 9},      // Move Frame Data (conditional)
-            {ui::pages::P_DISPLAY, 10},     // Match HUD
-            {ui::pages::P_DISPLAY, 12}      // Debug & Collision >
-        };
+        // Track-1 clean Visuals template (one 14-row P_DISPLAY list filtered by bitmask
+        // per visualsKind: NoDi skips DI+Combo, Focused skips Combo, Sandbox keeps all 14).
+        static const u8 kVisAllRows[14] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14};
+        static const u16 kVisKindMask[3] = {0x3FEBu, 0x3FEFu, 0x3FFFu};
 
         static const u32 kDrillAllowBase = kCuratedAllowStageOptions | kCuratedResetLayer2;
 
@@ -854,21 +815,31 @@ namespace extra {
         };
 
         static CuratedMenuNet* s_net = NULL;
+#ifndef __MWERKS__
         static CuratedMenuNet s_netBuf;
+#endif
 
         CuratedMenuNet* ensureNet()
         {
             if (s_net == NULL)
             {
+#ifdef __MWERKS__
+                s_net = allocNetArray<CuratedMenuNet>(1);
+#else
                 memset(&s_netBuf, 0, sizeof(s_netBuf));
                 s_net = &s_netBuf;
+#endif
             }
             return s_net;
         }
 
         void releaseNet()
         {
+#ifdef __MWERKS__
+            freeNetPtr(s_net);
+#else
             s_net = NULL;
+#endif
         }
 
         // Mutable runtime storage (only 1 curated mode active at a time).
@@ -1889,27 +1860,20 @@ namespace extra {
             net.subPage.count = static_cast<u8>(sCnt);
 
             // 3. Tab 1 Visuals page (Track-1 clean + single quiet Debug & Collision door)
-            const RowRef* vSrc = kVisNoDiSrc;
-            int vCnt = 10;
-            switch (d.visualsKind)
+            const u16 vMask = kVisKindMask[d.visualsKind < 3u ? d.visualsKind : 0u];
+            int vCnt = 0;
+            for (int i = 0; i < 14; i++)
             {
-            case kCurVisFocused:
-                vSrc = kVisFocusedSrc;
-                vCnt = 11;
-                break;
-            case kCurVisSandbox:
-                vSrc = kVisSandboxSrc;
-                vCnt = 12;
-                break;
-            default:
-                break;
+                if ((vMask & (1u << i)) == 0u)
+                {
+                    continue;
+                }
+                RowRef ref = {ui::pages::P_DISPLAY, kVisAllRows[i]};
+                net.visSrcActive[vCnt] = ref;
+                net.visOpts[vCnt] = resolveRowRef(base, ref, d);
+                vCnt++;
             }
             net.visCount = static_cast<u8>(vCnt);
-            for (int i = 0; i < vCnt; i++)
-            {
-                net.visSrcActive[i] = vSrc[i];
-                net.visOpts[i] = resolveRowRef(base, vSrc[i], d);
-            }
             net.visualPage.title = curStr(27);
             net.visualPage.options = net.visOpts;
             net.visualPage.count = net.visCount;
@@ -1919,7 +1883,7 @@ namespace extra {
             const RowRef kFixedHead[5] = {
                 {ui::pages::P_CONTROLS, 6},  // Menu Style
                 {ui::pages::P_CONTROLS, 7},  // Menu Accent
-                {ui::pages::P_DISPLAY, 11},  // Colorblind Mode
+                {ui::pages::P_DISPLAY, 13},  // Colorblind Mode
                 {ui::pages::P_CONTROLS, 8},  // Drill Success Sound
                 {ui::pages::P_CONTROLS, 9}   // Drill Miss Sound
             };
@@ -2513,12 +2477,21 @@ namespace extra {
         {
             ui::setMenuScope(NULL);
         }
-        if (s_net != NULL && ui::labMenu().pages == s_net->pages)
+        if (s_net != NULL)
         {
-            ui::resetLabMenuLayout();
+            if (ui::labMenu().pages == s_net->pages)
+            {
+                ui::resetLabMenuLayout();
+            }
+            memset(s_net, 0, sizeof(*s_net));
         }
-        releaseNet();
         return was;
+    }
+
+    void curatedMenuDetach()
+    {
+        curatedMenuUninstall();
+        releaseNet();
     }
 
     void curatedMenuSyncDynamic()

@@ -37,7 +37,7 @@ namespace extra {
             kReplayPageVisuals = ui::pages::P_COUNT + 1,
             kReplayPageCount = ui::pages::P_COUNT + 2,
             kReplayMainRowCount = 13,
-            kReplayVisRowCount = 12,
+            kReplayVisRowCount = 14,
             kStickDeadZone = 45
         };
 
@@ -62,15 +62,17 @@ namespace extra {
             0,  // Hitboxes
             1,  // Hitbox Colors (conditional)
             2,  // DI Display
-            8,  // Frame Meter
-            9,  // Move Frame Data (conditional)
+            10, // Frame Meter
+            11, // Move Frame Data (conditional)
             5,  // Input Viewer
-            6,  // Remapped Buttons (conditional)
-            7,  // Button Labels (conditional)
+            6,  // Input History
+            7,  // Background (conditional)
+            8,  // Remapped Buttons (conditional)
+            9,  // Button Labels (conditional)
             3,  // Overlays & Cues >
-            10, // Match HUD
-            11, // Colorblind Mode
-            12  // Debug & Collision >
+            12, // Match HUD
+            13, // Colorblind Mode
+            14  // Debug & Collision >
         };
 
         static const u8 kReplayCatPages[kReplayCatCount] = {

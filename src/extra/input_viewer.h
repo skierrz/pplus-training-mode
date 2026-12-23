@@ -10,5 +10,8 @@ namespace extra {
     void inputViewerAttach();
     void inputViewerDetach();
     void inputViewerDraw(const game::MatchState& match, bool menuOpen);
+    void inputHistoryFrame();
+    void inputHistoryReset();
+    void inputHistoryDraw(const game::MatchState& match);
 }
 }

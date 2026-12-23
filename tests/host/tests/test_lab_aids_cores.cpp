@@ -1145,7 +1145,7 @@ TEST(lab_aids, menu_doors_curated_isolation_pb_slot_and_sanitization)
     tm::main::Settings s;
     tm::main::resetSettings();
     s = tm::main::settings();
-    CHECK_EQ(740u, sizeof(tm::main::Settings));
+    CHECK_EQ(744u, sizeof(tm::main::Settings));
     CHECK_EQ(0u, s.inputViewerOpts.threatRange);
     CHECK_EQ(0u, s.inputViewerOpts.autoFade);
     CHECK_EQ(0u, s.inputViewerOpts.threatTrigger);

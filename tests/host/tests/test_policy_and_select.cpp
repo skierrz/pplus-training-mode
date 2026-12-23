@@ -280,7 +280,7 @@ TEST(offline_vs, storage_migrates_legacy_general_area_and_roundtrips_offline_vs)
     resealFile(newest);
 
     bootStorage();
-    CHECK_LOG("21 areas, 1 with new fields, 0 at defaults, 0 unknown");
+    CHECK_LOG("22 areas, 1 with new fields, 0 at defaults, 0 unknown");
     CHECK_LOG("storage: notice: Lab settings from an older version: new ones at defaults");
     CHECK_EQ(0u, main::settings().general.offlineVersus);
     CHECK(!policy::offlineVersusOptIn(host::fakes::block()));

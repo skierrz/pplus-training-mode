@@ -2423,7 +2423,6 @@ namespace extra {
                 main::extraOlimarAction(main::kOlimarApplyStartLineup, 0u, 0u);
             }
             coreDrillEnginesRepReset();
-            floatPsResetTransient();
             pplusTechReset();
             if (!cpuLaunchedEdgeguard)
             {
@@ -2718,7 +2717,6 @@ namespace extra {
         }
         st.sinceResetFrames = 0;
         coreDrillEnginesRepReset();
-        floatPsResetTransient();
         pplusTechReset();
         resetComboCounterHud();
         ScenarioConfig cfg;

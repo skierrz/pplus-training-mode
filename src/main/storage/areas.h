@@ -33,14 +33,15 @@ namespace storage {
         kAreaInputViewer = 19,
         kAreaFighterKits = 20,
         kAreaReplayControls = 21,
-        kAreaLast = kAreaReplayControls
+        kAreaInputHistory = 22,
+        kAreaLast = kAreaInputHistory
     };
 
     inline u32 areaBit(int id)
     {
         return 1u << id;
     }
-    static const u32 kAllAreas = 0x3FFFFEu; // ids 1-21
+    static const u32 kAllAreas = 0x7FFFFEu; // ids 1-22
 
     // Byte range of area `id` in main::Settings (including its reserved tail).
     // Returns false for invalid or unknown ids.

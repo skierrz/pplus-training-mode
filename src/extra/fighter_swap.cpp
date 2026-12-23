@@ -14,6 +14,7 @@
 #include "extra/drill_practice_driver.h"
 #include "extra/extra2_bridge.h"
 #include "extra/fighter_swap_core.h"
+#include "extra/input_viewer.h"
 #include "extra/menu_descriptions.h"
 #include "extra/mini_css_core.h"
 #include "extra/net_alloc.h"
@@ -887,6 +888,7 @@ namespace extra {
             lab::prepareSwap();
             extraFrameSnapshotReset();
             frameMeterReset();
+            inputHistoryReset();
             diReset();
             comboLabReset();
             coreDrillEnginesSavestateReset();

@@ -26,7 +26,7 @@ namespace storage {
         kShareHeaderBytes = 6u,     // magic(1) + verFlags(1) + areaMask(4 BE)
         kShareTrailerBytes = 2u,    // CRC-16/CCITT-FALSE (2 BE)
         kShareAreaHeaderBytes = 3u, // id(1) + gen(1) + len(1)
-        kShareMaxRaw = 800u,        // 20 areas * 3 + 728 Settings <= 788
+        kShareMaxRaw = 800u,        // 22 areas * 3 + 680 used bytes <= 746
         kShareMaxWire = 832u,       // header + max payload + trailer
         kShareMaxCodeChars = 1700u  // worst-case Base32 + hyphens + NUL
     };
@@ -40,7 +40,7 @@ namespace storage {
     static const u32 kShareMaskVisuals = (1u << kAreaDisplay) | (1u << kAreaInfoHmn) | (1u << kAreaInfoCpu)
                                          | (1u << kAreaOsd) | (1u << kAreaOverlayHmn) | (1u << kAreaOverlayCpu)
                                          | (1u << kAreaTechInvis) | (1u << kAreaOsdPresets) | (1u << kAreaDrillOsds)
-                                         | (1u << kAreaInputViewer);
+                                         | (1u << kAreaInputViewer) | (1u << kAreaInputHistory);
     static const u32 kShareMaskAll = kAllAreas;
 
     enum ShareCodeResult {

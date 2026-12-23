@@ -311,6 +311,7 @@ namespace extra {
         main::OsdPresetsSettings osdPresets;
         main::DrillOsdSettings drillOsds;
         main::InputViewerSettings inputViewerOpts;
+        main::InputHistorySettings inputHistory;
         u8 cpuPoolReady;
         u8 cpuPoolBits[cpu::kListCount][8];
     };
@@ -360,6 +361,7 @@ namespace extra {
         dst.inputViewerOpts = src.inputViewerOpts;
         dst.inputViewerOpts.threatRange = homeThreatRange;
         dst.inputViewerOpts.threatTrigger = homeThreatTrigger;
+        dst.inputHistory = src.inputHistory;
         dst.cpuPoolReady = src.cpuTables.poolReady;
         memcpy(dst.cpuPoolBits, src.cpuTables.poolBits, sizeof(dst.cpuPoolBits));
     }
@@ -410,6 +412,7 @@ namespace extra {
         dst.inputViewerOpts = src.inputViewerOpts;
         dst.inputViewerOpts.threatRange = homeThreatRange;
         dst.inputViewerOpts.threatTrigger = homeThreatTrigger;
+        dst.inputHistory = src.inputHistory;
         if (src.cpuPoolReady != 0)
         {
             dst.cpuTables.poolReady = src.cpuPoolReady;

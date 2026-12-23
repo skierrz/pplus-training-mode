@@ -662,7 +662,7 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(resetData.options[2].name, "Reset All P+TMM Data") == 0);
 
     const ui::Page& disp = ui::pages::kDisplayOptions;
-    REQUIRE(disp.count == 13);
+    REQUIRE(disp.count == 15);
     CHECK(strcmp(disp.options[0].name, "Hitboxes") == 0);
     CHECK(strcmp(disp.options[1].name, "Hitbox Colors") == 0);
     CHECK((disp.options[1].flags & ui::kFlagHideWhenDisabled) != 0);
@@ -674,20 +674,26 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK_EQ(static_cast<int>(main::kComboCounterModeCount - 1), disp.options[4].max);
     CHECK_EQ(0, static_cast<int>(disp.options[4].def));
     CHECK(strcmp(disp.options[5].name, "Input Viewer") == 0);
-    CHECK(strcmp(disp.options[6].name, "Remapped Buttons") == 0);
-    CHECK((disp.options[6].flags & ui::kFlagHideWhenDisabled) != 0);
+    CHECK(strcmp(disp.options[6].name, "Input History") == 0);
     CHECK_EQ(0, static_cast<int>(disp.options[6].def));
-    CHECK(strcmp(disp.options[7].name, "Button Labels") == 0);
+    CHECK(strcmp(disp.options[7].name, "Background") == 0);
     CHECK((disp.options[7].flags & ui::kFlagHideWhenDisabled) != 0);
     CHECK_EQ(ui::kKindToggle, static_cast<int>(disp.options[7].kind));
-    CHECK_EQ(0, static_cast<int>(disp.options[7].def));
-    CHECK(strcmp(disp.options[8].name, "Frame Meter") == 0);
-    CHECK(strcmp(disp.options[9].name, "Move Frame Data") == 0);
+    CHECK_EQ(1, static_cast<int>(disp.options[7].def));
+    CHECK(strcmp(disp.options[8].name, "Remapped Buttons") == 0);
+    CHECK((disp.options[8].flags & ui::kFlagHideWhenDisabled) != 0);
+    CHECK_EQ(0, static_cast<int>(disp.options[8].def));
+    CHECK(strcmp(disp.options[9].name, "Button Labels") == 0);
     CHECK((disp.options[9].flags & ui::kFlagHideWhenDisabled) != 0);
-    CHECK(strcmp(disp.options[10].name, "Match HUD") == 0);
-    CHECK(strcmp(disp.options[11].name, "Colorblind Mode") == 0);
-    CHECK(strcmp(disp.options[12].name, "Debug & Collision") == 0);
-    CHECK_EQ(ui::pages::P_DEBUG, disp.options[12].max);
+    CHECK_EQ(ui::kKindToggle, static_cast<int>(disp.options[9].kind));
+    CHECK_EQ(1, static_cast<int>(disp.options[9].def));
+    CHECK(strcmp(disp.options[10].name, "Frame Meter") == 0);
+    CHECK(strcmp(disp.options[11].name, "Move Frame Data") == 0);
+    CHECK((disp.options[11].flags & ui::kFlagHideWhenDisabled) != 0);
+    CHECK(strcmp(disp.options[12].name, "Match HUD") == 0);
+    CHECK(strcmp(disp.options[13].name, "Colorblind Mode") == 0);
+    CHECK(strcmp(disp.options[14].name, "Debug & Collision") == 0);
+    CHECK_EQ(ui::pages::P_DEBUG, disp.options[14].max);
 
     const ui::Page& ovl = ui::pages::kHudOverlays;
     REQUIRE(ovl.count == 10);
@@ -1759,14 +1765,15 @@ TEST(lab_menu, progressive_disclosure_hides_child_rows_until_parent_enabled)
     REQUIRE(ui::menuJump(menu, st, dispPath, 1));
     main::settings().general.frameMeter = 0;
     main::settings().display.inputViewer = 0;
+    main::settings().inputHistory.mode = main::kInputHistOff;
     main::settings().display.hitboxes = 0;
     main::settings().display.heatmap = 0;
     main::settings().general.diDisplay = 0;
-    // 0 Hitboxes -> 2 DI Display -> 3 Overlays & Bars -> 4 Combo Counter -> 5 Input Viewer
-    // -> 8 Frame Meter -> 10 Match HUD -> 11 Colorblind Mode -> 12 Debug & Collision
-    static const int kDispCompact[] = {0, 2, 3, 4, 5, 8, 10, 11, 12};
+    // 0 Hitboxes -> 2 DI Display -> 3 Overlays & Cues -> 4 Combo Counter -> 5 Input Viewer
+    // -> 6 Input History -> 10 Frame Meter -> 12 Match HUD -> 13 Colorblind Mode -> 14 Debug & Collision
+    static const int kDispCompact[] = {0, 2, 3, 4, 5, 6, 10, 12, 13, 14};
     CHECK_EQ(0, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
-    for (int i = 1; i < 9; i++)
+    for (int i = 1; i < 10; i++)
     {
         ui::menuStep(menu, st, inDown);
         CHECK_EQ(kDispCompact[i], static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
@@ -1777,19 +1784,31 @@ TEST(lab_menu, progressive_disclosure_hides_child_rows_until_parent_enabled)
     ui::menuStep(menu, st, inDown);
     CHECK_EQ(1, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
     main::settings().display.hitboxes = 0;
-    // Enable Input Viewer -> rows 6 (Remapped Buttons) and 7 (Button Labels) become reachable!
+    // Enable Input Viewer -> row 6 (Input History), row 8 (Remapped Buttons), row 9 (Button Labels) become reachable!
     main::settings().display.inputViewer = 1;
     st.cursor[ui::pages::P_DISPLAY] = 5;
     ui::menuStep(menu, st, inDown);
     CHECK_EQ(6, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
     ui::menuStep(menu, st, inDown);
-    CHECK_EQ(7, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
-    main::settings().display.inputViewer = 0;
-    // Enable Frame Meter -> row 9 (Move Frame Data) becomes reachable!
-    main::settings().general.frameMeter = 1;
-    st.cursor[ui::pages::P_DISPLAY] = 8;
+    CHECK_EQ(8, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
     ui::menuStep(menu, st, inDown);
     CHECK_EQ(9, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
+    main::settings().display.inputViewer = 0;
+    // Enable Input History -> row 7 (Background), row 8 (Remapped Buttons), row 9 (Button Labels) become reachable!
+    main::settings().inputHistory.mode = main::kInputHistLeft;
+    st.cursor[ui::pages::P_DISPLAY] = 6;
+    ui::menuStep(menu, st, inDown);
+    CHECK_EQ(7, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
+    ui::menuStep(menu, st, inDown);
+    CHECK_EQ(8, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
+    ui::menuStep(menu, st, inDown);
+    CHECK_EQ(9, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
+    main::settings().inputHistory.mode = main::kInputHistOff;
+    // Enable Frame Meter -> row 11 (Move Frame Data) becomes reachable!
+    main::settings().general.frameMeter = 1;
+    st.cursor[ui::pages::P_DISPLAY] = 10;
+    ui::menuStep(menu, st, inDown);
+    CHECK_EQ(11, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
 
     const u8 dbgPath[] = {ui::pages::P_DISPLAY, ui::pages::P_DEBUG};
     REQUIRE(ui::menuJump(menu, st, dbgPath, 2));
@@ -2133,12 +2152,13 @@ TEST(lab_menu, stream1_cstick_live_di_aiming_and_display_lab_debug_structure)
     // Display default visible list is exact 9-row Track-1 progressive-disclosure order.
     main::settings().general.frameMeter = 0;
     main::settings().display.inputViewer = 0;
+    main::settings().inputHistory.mode = main::kInputHistOff;
     main::settings().display.hitboxes = 0;
     main::settings().display.heatmap = 0;
     main::settings().general.diDisplay = 0;
-    static const char* const kExpectedDisp[9] = {
+    static const char* const kExpectedDisp[10] = {
         "Hitboxes", "DI Display", "Overlays & Cues", "Combo Counter",
-        "Input Viewer", "Frame Meter", "Match HUD", "Colorblind Mode", "Debug & Collision"
+        "Input Viewer", "Input History", "Frame Meter", "Match HUD", "Colorblind Mode", "Debug & Collision"
     };
     const ui::Page& disp = ui::pages::kDisplayOptions;
     int vis = 0;
@@ -2148,12 +2168,12 @@ TEST(lab_menu, stream1_cstick_live_di_aiming_and_display_lab_debug_structure)
                       && disp.options[i].enabled != NULL && !disp.options[i].enabled();
         if (!hidden)
         {
-            REQUIRE(vis < 9);
+            REQUIRE(vis < 10);
             CHECK(strcmp(disp.options[i].name, kExpectedDisp[vis]) == 0);
             vis++;
         }
     }
-    CHECK_EQ(9, vis);
+    CHECK_EQ(10, vis);
 
     // Display > Overlays & Cues is a calm 7-row visible Track-1 menu (Movement FX / Ledgedash children stay hidden).
     static const char* const kExpectedOvl[7] = {
@@ -4759,7 +4779,7 @@ TEST(lab_menu, pass_c_directional_walltap_leftmost_defaults_and_curated_copy_con
     // 1. Directional Left/Right + Crisp Wall-Tap on Toggle and Choice; A wraps/toggles.
     const u8 dispPath[] = {ui::pages::P_DISPLAY};
     REQUIRE(ui::menuJump(menu, st, dispPath, 1));
-    st.cursor[ui::pages::P_DISPLAY] = 10; // Match HUD (leftmost default On = 0)
+    st.cursor[ui::pages::P_DISPLAY] = 12; // Match HUD (leftmost default On = 0)
     CHECK_EQ(static_cast<int>(main::kMatchHudOn), static_cast<int>(main::settings().display.hud));
     host::log::clear();
     CHECK(ui::menuStep(menu, st, inLeft)); // Left at leftmost (On = 0) -> wall-tap, no wrap
@@ -5424,9 +5444,9 @@ TEST(lab_menu, visibility_gates_solo_summaries_and_curated_dpad_scoping)
     CHECK_STR("Off", extra::menuSubmenuSummary(ui::pages::P_DEBUG, sumBuf, sizeof(sumBuf)));
 
     main::settings().general.frameMeter = main::kFrameMeterCpu;
-    CHECK(!menu.pages[ui::pages::P_DISPLAY]->options[9].enabled()); // Move Frame Data hidden in Solo when CPU-only
+    CHECK(!menu.pages[ui::pages::P_DISPLAY]->options[11].enabled()); // Move Frame Data hidden in Solo when CPU-only
     main::settings().general.frameMeter = main::kFrameMeterOn;
-    CHECK(menu.pages[ui::pages::P_DISPLAY]->options[9].enabled());
+    CHECK(menu.pages[ui::pages::P_DISPLAY]->options[11].enabled());
 
     // 3. Curated Preferences D-Pad Down / D-Pad Up choice filtering:
     //    Solo hides Place CPU and Give Item while keeping Home Lab's Place CPU stored untouched.

@@ -298,6 +298,8 @@ namespace main {
             TM_CL0(fighterKits.luigiCyclone, kMechToggleCount - 1),
             TM_CL0(fighterKits.gnwBucketPower, kGnwPowerCount - 1),
             TM_CL0(fighterKits.startHoldingItem, 1),
+            TM_CL0(inputHistory.mode, kInputHistCount - 1),
+            TM_CL0(inputHistory.bg, 1),
         };
 #undef TM_CL0
         u8* raw = reinterpret_cast<u8*>(&s);

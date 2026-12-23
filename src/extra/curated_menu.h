@@ -138,6 +138,10 @@ namespace extra {
     // if a curated mode currently owns it. Returns true if uninstalled.
     bool curatedMenuUninstall();
 
+    // Uninstalls any active curated menu and releases its Heaps::Network buffer
+    // at module detach (keeping the allocation reusable across in-match swaps).
+    void curatedMenuDetach();
+
     // Re-syncs dynamic solo/2P flags, OSD mask, and D-Pad Down FA guard for the active curated mode.
     void curatedMenuSyncDynamic();
     // Rebuilds SDI Routine choice labels for an explicit CPU ftKind (live helper & host tests).

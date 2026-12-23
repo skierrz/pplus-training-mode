@@ -365,9 +365,9 @@ TEST(osd_theme, display_theme_menu_navigation_and_descriptions)
     const ui::Page& osdPage = *menu.pages[ui::pages::P_OSD_MENU];
     const ui::Page& ctrlPage = *menu.pages[ui::pages::P_CONTROLS];
 
-    // Colorblind Mode lives on Display row 11, OSD Style & Fade Over Fighters live on OSDs rows 8 & 10,
+    // Colorblind Mode lives on Display row 13, OSD Style & Fade Over Fighters live on OSDs rows 8 & 10,
     // Menu Accent lives on Controls row 7.
-    CHECK_STR("Colorblind Mode", displayPage.options[11].name);
+    CHECK_STR("Colorblind Mode", displayPage.options[13].name);
     CHECK_STR("OSD Style", osdPage.options[8].name);
     CHECK_STR("Fade Over Fighters", osdPage.options[10].name);
     CHECK_STR("Menu Accent", ctrlPage.options[7].name);
@@ -405,7 +405,7 @@ TEST(osd_theme, display_theme_menu_navigation_and_descriptions)
     CHECK_EQ(static_cast<int>(main::kMenuAccentViolet), static_cast<int>(main::settings().osd.menuAccent));
 
     state.stack[0] = ui::pages::P_DISPLAY;
-    state.cursor[ui::pages::P_DISPLAY] = 11;
+    state.cursor[ui::pages::P_DISPLAY] = 13;
     CHECK(ui::menuStep(menu, state, makeInput(0, 0, 0, 1, false, false)));
     CHECK_EQ(static_cast<int>(main::kColorblindDeuteran), static_cast<int>(main::settings().osd.colorblindMode));
 
@@ -474,7 +474,7 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
 {
     CHECK_EQ(2, static_cast<int>(main::kSettingsVersion));
     CHECK_EQ(32u, sizeof(main::OsdSettings));
-    CHECK_EQ(740u, sizeof(Settings));
+    CHECK_EQ(744u, sizeof(Settings));
     CHECK_EQ(110u, offsetof(Settings, osd.bgColor));
     CHECK_EQ(111u, offsetof(Settings, osd.bgAlpha));
     CHECK_EQ(112u, offsetof(Settings, osd.menuAccent));
@@ -522,7 +522,7 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     CHECK_EQ(32u, osdArea->used);
 
     bootStorage();
-    CHECK_LOG("21 areas, 0 with new fields, 0 at defaults, 0 unknown");
+    CHECK_LOG("22 areas, 0 with new fields, 0 at defaults, 0 unknown");
     CHECK_EQ(1, static_cast<int>(main::settings().osd.wavedash));
     CHECK_EQ(2, static_cast<int>(main::settings().osd.maxMessages));
     CHECK_EQ(static_cast<int>(main::kOsdBgCrimson), static_cast<int>(main::settings().osd.bgColor));
@@ -567,7 +567,7 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     resealFile(kFileA);
 
     bootStorage();
-    CHECK_LOG("21 areas, 1 with new fields, 0 at defaults, 0 unknown");
+    CHECK_LOG("22 areas, 1 with new fields, 0 at defaults, 0 unknown");
     CHECK_EQ(static_cast<int>(main::kOsdBgCrimson), static_cast<int>(main::settings().osd.bgColor));
     CHECK_EQ(static_cast<int>(main::kOsdStyleSolid), static_cast<int>(main::settings().osd.bgAlpha));
     CHECK_EQ(static_cast<int>(main::kMenuAccentTeal), static_cast<int>(main::settings().osd.menuAccent));
@@ -585,7 +585,7 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     resealFile(kFileA);
 
     bootStorage();
-    CHECK_LOG("21 areas, 1 with new fields, 0 at defaults, 0 unknown");
+    CHECK_LOG("22 areas, 1 with new fields, 0 at defaults, 0 unknown");
     CHECK_LOG("storage: notice: Lab settings from an older version: new ones at defaults");
     CHECK_EQ(1, static_cast<int>(main::settings().osd.wavedash));
     CHECK_EQ(2, static_cast<int>(main::settings().osd.maxMessages));
@@ -745,14 +745,14 @@ TEST(drill_osds, block_layout_settings_abi_and_area18_bounds)
     CHECK_EQ(704u, static_cast<u32>(offsetof(Settings, inputViewerOpts)));
     CHECK_EQ(712u, static_cast<u32>(offsetof(Settings, fighterKits)));
     CHECK_EQ(728u, static_cast<u32>(offsetof(Settings, replayControls)));
-    CHECK_EQ(740u, static_cast<u32>(sizeof(Settings)));
+    CHECK_EQ(744u, static_cast<u32>(sizeof(Settings)));
 
     CHECK_EQ(18, static_cast<int>(storage::kAreaDrillOsds));
     CHECK_EQ(19, static_cast<int>(storage::kAreaInputViewer));
     CHECK_EQ(20, static_cast<int>(storage::kAreaFighterKits));
     CHECK_EQ(21, static_cast<int>(storage::kAreaReplayControls));
-    CHECK_EQ(21, static_cast<int>(storage::kAreaLast));
-    CHECK_EQ(0x3FFFFEu, storage::kAllAreas);
+    CHECK_EQ(22, static_cast<int>(storage::kAreaLast));
+    CHECK_EQ(0x7FFFFEu, storage::kAllAreas);
 
     u16 off = 0;
     u16 sz = 0;
@@ -1035,7 +1035,7 @@ TEST(drill_osds, storage_round_trip_sanitization_and_partial_reset)
     // Cold reboot reloads Area 18 cleanly without notice.
     bootStorage();
     CHECK(!storage::noticeActive());
-    CHECK_LOG("21 areas, 0 with new fields, 0 at defaults, 0 unknown");
+    CHECK_LOG("22 areas, 0 with new fields, 0 at defaults, 0 unknown");
     CHECK_EQ(1, static_cast<int>(main::settings().osd.lCancel));
     CHECK_EQ(ui::kSugSdi,
              ui::effectiveOsdMask(main::settings(), drills::kDrillWavedash, ui::pages::kPresetOff));
@@ -1080,7 +1080,7 @@ TEST(drill_osds, storage_round_trip_sanitization_and_partial_reset)
 
     bootStorage();
     CHECK(storage::noticeActive());
-    CHECK_LOG("20 areas, 0 with new fields, 1 at defaults, 0 unknown");
+    CHECK_LOG("21 areas, 0 with new fields, 1 at defaults, 0 unknown");
     for (int i = 0; i < main::kDrillOsdSlotCount; i++)
     {
         CHECK_EQ(0u, main::settings().drillOsds.slots[i].addedMask);

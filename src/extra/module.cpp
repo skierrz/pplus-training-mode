@@ -14,7 +14,6 @@
 #include "extra/di_picker_core.h"
 #include "extra/drill_core_engines.h"
 #include "extra/drill_frame_snapshot.h"
-#include "extra/drill_float_ps_engines.h"
 #include "extra/drill_pplus_tech_engines.h"
 #include "extra/extra2_bridge.h"
 #include "extra/extra_replay_bridge.h"
@@ -159,9 +158,9 @@ namespace extra {
         {
             extraFrameSnapshotReset();
             frameMeterReset();
+            inputHistoryReset();
             diReset();
             coreDrillEnginesSavestateReset();
-            floatPsResetTransient();
             pplusTechReset();
             fighterTechOverlayReset();
             heatmapReset();
@@ -355,10 +354,11 @@ namespace extra {
         bool drawExtra2 = inTraining && s_extra2 != NULL && s_extra2->wantsRender2d != NULL
                           && s_extra2->wantsRender2d(match, modalUp, liveTrain);
         bool drawLog = liveHud && main::settings().general.frameMeter != main::kFrameMeterOff;
+        bool drawHist = liveHud && main::settings().inputHistory.mode != main::kInputHistOff;
         bool drawTechOv = liveHud && fighterTechOverlayWants2d();
         bool drawReplay = inReplay && s_extraReplay != NULL && s_extraReplay->wantsRender2d != NULL
                           && s_extraReplay->wantsRender2d(match);
-        if (drawExtra2 || drawLog || drawTechOv || drawReplay)
+        if (drawExtra2 || drawLog || drawHist || drawTechOv || drawReplay)
         {
             gfx::begin();
             if (drawExtra2 && s_extra2->onRender2d != NULL)
@@ -376,6 +376,10 @@ namespace extra {
             if (drawLog)
             {
                 frameMeterDraw(match);
+            }
+            if (drawHist)
+            {
+                inputHistoryDraw(match);
             }
             if (drawExtra2 && s_extra2->onRender2d != NULL)
             {
@@ -405,10 +409,10 @@ namespace extra {
             extraFrameSnapshotCapture();
             frameDataFrame();
             coreDrillEnginesFrame();
-            floatPsFrame();
             pplusTechFrame();
             fighterTechOverlayFrame();
             frameMeterFrame();
+            inputHistoryFrame();
             if (s_mode == kModeReplayTakeover)
             {
                 storage::recordingUpdate();
@@ -418,7 +422,6 @@ namespace extra {
         frameDataFrame();
         extraFrameSnapshotCapture();
         coreDrillEnginesFrame();
-        floatPsFrame();
         pplusTechFrame();
         fighterTechOverlayFrame();
         if (s_extra2 != NULL && s_extra2->onFrame != NULL)
@@ -427,6 +430,7 @@ namespace extra {
         }
         heatmapTick();
         frameMeterFrame();
+        inputHistoryFrame();
     }
 
     static void onVsReadOnlyReset()
@@ -435,10 +439,10 @@ namespace extra {
         frameDataReset();
         coreDrillEnginesSavestateReset();
         ui::ledgedashHudReset();
-        floatPsResetTransient();
         pplusTechReset();
         fighterTechOverlayReset();
         frameMeterReset();
+        inputHistoryReset();
     }
 
     static void onReplayTakeoverReset()
@@ -459,7 +463,6 @@ namespace extra {
         pplusRecoveryReset(-1);
         coreDrillEnginesSavestateReset();
         ui::ledgedashHudReset();
-        floatPsResetTransient();
         pplusTechReset();
         fighterTechOverlayReset();
         if (s_extra2 != NULL && s_extra2->onComboReset != NULL)
@@ -467,6 +470,7 @@ namespace extra {
             s_extra2->onComboReset();
         }
         frameMeterReset();
+        inputHistoryReset();
     }
 
     static float osdTopStartYHook(bool isTopRight)
@@ -1022,7 +1026,6 @@ namespace extra {
             stageGeomAttach();
             coreDrillEnginesAttach();
             ui::ledgedashHudReset();
-            floatPsAttach();
             pplusTechAttach();
             fighterTechOverlayAttach();
             diAttach();
@@ -1059,9 +1062,9 @@ namespace extra {
         brepPlayerDiscardOrphan(main::services().settings());
         const bool isExtraLab = policy::trainingSlot2Kind(main::services().settings()) == iface::kKindExtraLab;
 #if TM_TEST_TELEMETRY
-        setArenaHint(isExtraLab ? (92u * 1024u) : (72u * 1024u));
+        setArenaHint(isExtraLab ? (92u * 1024u) : (76u * 1024u));
 #else
-        setArenaHint(isExtraLab ? (84u * 1024u) : (64u * 1024u));
+        setArenaHint(isExtraLab ? (84u * 1024u) : (68u * 1024u));
 #endif
         game::statusNamesAttach();
 #ifdef __MWERKS__
@@ -1075,7 +1078,6 @@ namespace extra {
         pplusRecoveryAttach();
         coreDrillEnginesAttach();
         ui::ledgedashHudReset();
-        floatPsAttach();
         pplusTechAttach();
         fighterTechOverlayAttach();
         diAttach();
@@ -1132,7 +1134,6 @@ namespace extra {
             diDetach();
             fighterTechOverlayDetach();
             pplusTechDetach();
-            floatPsDetach();
             coreDrillEnginesDetach();
             stageGeomDetach();
             extraFrameSnapshotDetach();
@@ -1172,7 +1173,6 @@ namespace extra {
         heatmapDetach();
         grabVizDetach();
         coreDrillEnginesDetach();
-        floatPsDetach();
         pplusRecoveryDetach();
         stageGeomDetach();
         menuDescDetach();

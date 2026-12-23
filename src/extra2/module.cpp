@@ -277,6 +277,7 @@ namespace extra2 {
 #endif
         comboLabFrame();
 #if TM_E2_HAS_DRILLS
+        floatPsFrame();
         itemTrainingStep();
         drillPracticeFrame();
         drillHudFrame();
@@ -303,6 +304,7 @@ namespace extra2 {
     {
         comboLabReset();
 #if TM_E2_HAS_DRILLS
+        floatPsResetTransient();
         drillHudSavestateReset();
         drillPracticeReset();
         itemTrainingOnSavestateLoad();
@@ -485,6 +487,7 @@ namespace extra2 {
             scenarioPresetsPrepareSwap();
 #endif
 #if TM_E2_HAS_DRILLS
+            floatPsResetTransient();
             itemTrainingPrepareSwap();
             drillHudPrepareSwap();
             breakTargetsPrepareSwap();
@@ -1056,6 +1059,7 @@ namespace extra2 {
         autoFadeAttach();
         fighterSwapAttach();
 #if TM_E2_HAS_DRILLS
+        floatPsAttach();
         itemTrainingAttach();
         drillPracticeAttach();
         drillHudAttach();
@@ -1099,6 +1103,7 @@ namespace extra2 {
         drillHudDetach();
         drillPracticeDetach();
         itemTrainingDetach();
+        floatPsDetach();
 #endif
 #if TM_E2_HAS_CHAR
         charTrainingDetach();
@@ -1120,7 +1125,7 @@ namespace extra2 {
         olimarLabDetach();
 #endif
 #if TM_E2_HAS_CURATED
-        curatedMenuUninstall();
+        curatedMenuDetach();
         curatedIsolationDetach();
 #endif
 #if TM_E2_HAS_CHAR_LAB

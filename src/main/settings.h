@@ -892,6 +892,20 @@ namespace main {
         u16 reserved;
     };
 
+    enum InputHistoryMode {
+        kInputHistOff = 0,
+        kInputHistLeft,
+        kInputHistRight,
+        kInputHistCount
+    };
+
+    // Fighting-game style Input History tape preferences (Area 22, zero offset shifts).
+    struct InputHistorySettings {
+        u8 mode;        // InputHistoryMode (0 Off, 1 Left, 2 Right)
+        u8 bg;          // 0 Off (Bare Floating), 1 On (Smoked 0x10101090u, default On)
+        u8 reserved[2];
+    };
+
     struct Settings {
         u32 magic;   // kSettingsMagic
         u16 version; // kSettingsVersion
@@ -915,6 +929,7 @@ namespace main {
         InputViewerSettings inputViewerOpts;
         FighterKitsSettings fighterKits;
         ReplayControlsSettings replayControls;
+        InputHistorySettings inputHistory;
     };
     TM_STATIC_ASSERT(sizeof(CharacterRngSettings) == 4, tm_character_rng_settings_size);
     TM_STATIC_ASSERT(sizeof(StageOptionsSettings) == 16, tm_stage_options_settings_size);
@@ -926,6 +941,7 @@ namespace main {
     TM_STATIC_ASSERT(sizeof(InputViewerSettings) == 8, tm_input_viewer_settings_size);
     TM_STATIC_ASSERT(sizeof(FighterKitsSettings) == 16, tm_fighter_kits_settings_size);
     TM_STATIC_ASSERT(sizeof(ReplayControlsSettings) == 12, tm_replay_controls_settings_size);
+    TM_STATIC_ASSERT(sizeof(InputHistorySettings) == 4, tm_input_history_settings_size);
 
     TM_STATIC_ASSERT(sizeof(GeneralSettings) == 16, tm_general_settings_size);
     TM_STATIC_ASSERT(sizeof(ControlSettings) == 16, tm_control_settings_size);
@@ -1019,7 +1035,8 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts.labels) == 705, tm_settings_input_viewer_labels_at_705);
     TM_STATIC_ASSERT(offsetof(Settings, fighterKits) == 712, tm_settings_fighter_kits_at_712);
     TM_STATIC_ASSERT(offsetof(Settings, replayControls) == 728, tm_settings_replay_controls_at_728);
-    TM_STATIC_ASSERT(sizeof(Settings) == 740, tm_settings_size_unchanged);
+    TM_STATIC_ASSERT(offsetof(Settings, inputHistory) == 740, tm_settings_input_history_at_740);
+    TM_STATIC_ASSERT(sizeof(Settings) == 744, tm_settings_size_unchanged);
 
     // Lab Menu Button's default: Start in the match opens the menu (0 keeps it
     // inside Training's pause, where Z opens it).

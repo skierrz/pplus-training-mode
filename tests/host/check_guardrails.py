@@ -85,6 +85,7 @@ def check_abi_sync(errors):
         19: "inputViewerOpts",
         20: "fighterKits",
         21: "replayControls",
+        22: "inputHistory",
     }
     for aid, field in area_field_by_id.items():
         if field in offset_map and aid in area_at and area_at[aid] != offset_map[field]:

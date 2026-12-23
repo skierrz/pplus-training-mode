@@ -225,7 +225,8 @@ EXTRA2_LAB_CORE_SRCS    := src/extra/adaptive_cpu.cpp src/extra/attack_editor.cp
                            src/extra/tms_streamer.cpp src/extra/lab_aids.cpp
 EXTRA2_SCEN_CORE_SRCS   := src/extra/scenario_presets.cpp src/extra/move_framedata.cpp \
                            src/extra/olimar_lab.cpp
-EXTRA2_DRILLS_CORE_SRCS := src/extra/break_targets.cpp src/extra/drill_hud.cpp \
+EXTRA2_DRILLS_CORE_SRCS := src/extra/break_targets.cpp src/extra/drill_float_ps_engines.cpp \
+                           src/extra/drill_hud.cpp \
                            src/extra/drill_practice_driver.cpp src/extra/item_spawn.cpp \
                            src/extra/item_training.cpp src/extra/olimar_lab.cpp
 EXTRA2_CHAR_CORE_SRCS   := src/extra/char_training.cpp src/extra/olimar_lab.cpp

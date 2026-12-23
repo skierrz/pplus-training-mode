@@ -682,7 +682,7 @@ TEST(stage5d, stage_cast_kirby_and_storage_compat)
 {
     CHECK_EQ(454u, offsetof(main::Settings, fighterMechanics.reservedNanaThrow));
     CHECK_EQ(32u, sizeof(main::FighterMechanicsSettings));
-    CHECK_EQ(740u, sizeof(main::Settings));
+    CHECK_EQ(744u, sizeof(main::Settings));
 
     // Nana State is at index 36 (after Ganon Float at 35); Kirby Copy Hat at 46, Olimar submenu at 47.
     const ui::Page* page = ui::labMenu().pages[ui::pages::P_STAGE_CAST];

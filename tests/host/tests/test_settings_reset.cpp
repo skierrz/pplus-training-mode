@@ -298,7 +298,7 @@ namespace {
 
         // Area 19: Input Viewer Options
         s.inputViewerOpts.mode = main::kViewerModeRawPad;
-        s.inputViewerOpts.labels = 1;
+        s.inputViewerOpts.labels = 0;
         s.inputViewerOpts.moveFrameData = main::kStudyFrameAdv;
         s.inputViewerOpts.hitboxArrows = main::kStudyFrameAdv;
         s.comboTrainer.meterNumbers = main::kStudyFrameAdv;
@@ -317,12 +317,16 @@ namespace {
         s.fighterKits.startHoldingItem = 1;
         s.replayControls.tag[0] = 'T';
         s.replayControls.tag[1] = 'M';
+
+        // Area 22: Input History
+        s.inputHistory.mode = main::kInputHistRight;
+        s.inputHistory.bg = 0;
     }
 }
 
-TEST(settings_reset, area_bounds_cover_all_21_areas_with_no_gaps_or_overlaps)
+TEST(settings_reset, area_bounds_cover_all_22_areas_with_no_gaps_or_overlaps)
 {
-    CHECK_EQ(740u, static_cast<u32>(sizeof(Settings)));
+    CHECK_EQ(744u, static_cast<u32>(sizeof(Settings)));
 
     u16 off = 0xBEEFu;
     u16 sz = 0xCAFEu;
@@ -448,7 +452,7 @@ TEST(settings_reset, invalid_area_ids_and_empty_mask_do_nothing)
     CHECK(!main::resetSettingsArea(33));
     CHECK_EQ(0u, main::resetSettingsAreas(0));
     CHECK_EQ(0u, main::resetSettingsAreas(1u << 0));
-    CHECK_EQ(0u, main::resetSettingsAreas(0xFFC00000u));
+    CHECK_EQ(0u, main::resetSettingsAreas(0xFF800000u));
 
     CHECK_BYTES("invalid area reset must not mutate", &before, &main::settings(), sizeof(Settings));
 }
@@ -612,7 +616,7 @@ TEST(settings_reset, reset_settings_option_resets_single_row_and_preserves_sibli
     CHECK_BYTES("single choice option", &expected, &main::settings(), sizeof(Settings));
 
     main::settings() = dirty;
-    CHECK(main::resetSettingsOption(ui::pages::P_DISPLAY, 10)); // Match HUD (choice in Display)
+    CHECK(main::resetSettingsOption(ui::pages::P_DISPLAY, 12)); // Match HUD (choice in Display)
     expected = dirty;
     expected.display.hud = defaults.display.hud;
     CHECK_BYTES("single display choice option", &expected, &main::settings(), sizeof(Settings));

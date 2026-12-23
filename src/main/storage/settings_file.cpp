@@ -332,7 +332,8 @@ namespace storage {
                                         + ((mask & areaBit(kAreaDrillOsds)) != 0u ? 0 : 1)
                                         + ((mask & areaBit(kAreaInputViewer)) != 0u ? 0 : 1)
                                         + ((mask & areaBit(kAreaFighterKits)) != 0u ? 0 : 1)
-                                        + ((mask & areaBit(kAreaReplayControls)) != 0u ? 0 : 1));
+                                        + ((mask & areaBit(kAreaReplayControls)) != 0u ? 0 : 1)
+                                        + ((mask & areaBit(kAreaInputHistory)) != 0u ? 0 : 1));
         return stats.reset == missingNew && (stats.reset > 0 || stats.grown > 0);
     }
 #ifdef __MWERKS__

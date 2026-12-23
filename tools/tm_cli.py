@@ -973,18 +973,30 @@ AREA_DEFS = [
             ("tag", 0, "H", 5),
         ],
     },
+    {
+        "id": 22,
+        "name": "input_history",
+        "gen": 1,
+        "offset": 740,
+        "used": 2,
+        "size": 4,
+        "fields": [
+            ("mode", 0, "B", 1),
+            ("bg", 1, "B", 1),
+        ],
+    },
 ]
 
 AREA_BY_ID = {a["id"]: a for a in AREA_DEFS}
 AREA_BY_NAME = {a["name"]: a for a in AREA_DEFS}
 
-ALL_AREAS_MASK = 0x3FFFFE
+ALL_AREAS_MASK = 0x7FFFFE
 SHARE_PRESET_MASKS = {
     "all": ALL_AREAS_MASK,
     "lab": (1 << 7) | (1 << 12) | (1 << 15) | (1 << 14) | (1 << 13) | (1 << 16) | (1 << 20),
     "visuals": (
         (1 << 3) | (1 << 4) | (1 << 5) | (1 << 6) | (1 << 9)
-        | (1 << 10) | (1 << 11) | (1 << 17) | (1 << 18) | (1 << 19)
+        | (1 << 10) | (1 << 11) | (1 << 17) | (1 << 18) | (1 << 19) | (1 << 22)
     ),
     "cpu_all": (1 << 7) | (1 << 12),
     "combo": (1 << 15),
