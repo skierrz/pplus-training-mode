@@ -139,7 +139,7 @@ TEST(char_drills, catalog_all_9_drills_and_11_eligible_fighters)
         CHECK(charDrillMatchesFighter(charDrillDefaultForFighter(kEligible[i]), kEligible[i]));
     }
 
-    static const int kIneligible[] = { -1, 0x01, 0x03, 0x05, 0x07, 0x09, 0x11, 0x26, 0x27, 0xFF };
+    static const int kIneligible[] = { -1, 0x01, 0x03, 0x05, 0x09, 0x11, 0x26, 0x27, 0xFF };
     for (unsigned i = 0; i < sizeof(kIneligible) / sizeof(kIneligible[0]); i++)
     {
         CHECK(!charDrillEligibleFtKind(kIneligible[i]));

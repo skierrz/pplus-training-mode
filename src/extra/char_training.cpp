@@ -42,6 +42,7 @@
 #include "extra/char_drill_ic_handoff_core.h"
 #include "extra/char_drill_lucas_magnet_core.h"
 #include "extra/char_drill_luigi_misfire_core.h"
+#include "extra/char_drill_pika_qac_core.h"
 #include "extra/char_drill_pkt2_core.h"
 #include "extra/char_drill_spacie_shorten_core.h"
 #include "extra/char_drill_tether_survival_core.h"
@@ -400,6 +401,11 @@ namespace extra {
                     LucasMagnetInput in;
                     LucasMagnetAction act;
                 } lucasMag;
+                struct {
+                    PikaQacState st;
+                    PikaQacInput in;
+                    PikaQacAction act;
+                } pika;
             } u;
 
             // Active CPU command snapshot consumed by charTrainingCpuStep().
@@ -690,6 +696,15 @@ namespace extra {
             {3, 2, kCharSideRandom, 0, "Side", kSideLabels, "Which side Lucas faces at the start of each rep"},
             {4, 1, 1, 0, "Auto-Reset", kAutoResetLabels, "Reset positions cleanly after each Magnet juggle"}
         };
+        static const char* const kPikaSetupLabels[4] = {"Platform QAC", "Stage Cross-Up", "2-Zip Ledge", "Random"};
+        static const char* const kPikaGoalLabels[3] = {"Any Cancel", "QAC -> Aerial", "QAC -> Wavedash"};
+        static const CharRowSpec kRowsPikaQac[] = {
+            {0, 3, kPikaSetupPlatform, 0, "Setup", kPikaSetupLabels, "Platform surface-kiss QAC, cross-up floor QAC, or offstage 2-zip ledge"},
+            {1, 2, kPikaGoalAny, 0, "Goal", kPikaGoalLabels, "Require any QAC follow-up, an aerial cancel, or a wavedash cancel"},
+            {2, 2, kCharSideRandom, 0, "Side", kSideLabels, "Which side of the stage Pikachu spawns on"},
+            {3, 2, kCharDjYes, 0, "Double Jump", kDjLabels, "Whether Pikachu keeps a double jump in 2-Zip Ledge"},
+            {4, 1, 1, 0, "Auto-Reset", kAutoResetLabels, "Warp Pikachu back to a fresh Quick Attack target after each rep"}
+        };
 
 #define TM_CD_SPEC(tab, title, sh, sum, cue, arr) \
     {tab, title, sh, sum, cue, arr, static_cast<u8>(sizeof(arr) / sizeof(arr[0]))}
@@ -713,7 +728,8 @@ namespace extra {
             TM_CD_SPEC("Wall Jump", "Up-B Wall Jump", "Wall Jump", "Time Mario Up-B wall jumps strictly inside frames 16-20", "Up-B beside wall -> Flick away on frames 16-20", kRowsMario),
             TM_CD_SPEC("Wall Climb", "Wall Climb", "Wall Climb", "Chain Glide into Wall Climb and manage wall stamina", "Side-B Glide into wall -> Climb -> Wall Jump", kRowsKnux),
             TM_CD_SPEC("Belay", "Belay Recovery", "Belay", "Drift close to Nana before frame 4 to link Belay", "Drift toward Nana -> Up-B in link range", kRowsIcBelay),
-            TM_CD_SPEC("Magnet", "Magnet Juggling", "Magnet", "Jump-Cancel PSI Magnet into DJC aerials and juggle chains", "Down-B hit -> Jump-Cancel -> DJC Aerial", kRowsLucasMagnet)
+            TM_CD_SPEC("Magnet", "Magnet Juggling", "Magnet", "Jump-Cancel PSI Magnet into DJC aerials and juggle chains", "Down-B hit -> Jump-Cancel -> DJC Aerial", kRowsLucasMagnet),
+            TM_CD_SPEC("Quick Attack", "Quick Attack Target", "QAC", "Land 1-zip surface-kiss QAC cancels and 2-zip ledge angles", "Up-B into surface -> Cancel on f1-7", kRowsPikaQac)
         };
 #undef TM_CD_SPEC
 
@@ -725,6 +741,7 @@ namespace extra {
             case kCdFtLink:       return "Link";
             case kCdFtYoshi:      return "Yoshi";
             case kCdFtFox:        return "Fox";
+            case kCdFtPikachu:    return "Pikachu";
             case kCdFtLuigi:      return "Luigi";
             case kCdFtNess:       return "Ness";
             case kCdFtBowser:     return "Bowser";
@@ -779,6 +796,7 @@ namespace extra {
             case 0x04: // Zero Suit Samus
             case 0x05: // Yoshi
             case 0x07: // Fox
+            case 0x08: // Pikachu
             case 0x09: // Luigi
             case 0x0B: // Ness
             case 0x0C: // Bowser
@@ -948,6 +966,9 @@ namespace extra {
                 break;
             case kCharDrillLucasMagnet:
                 lucasMagnetReset(net.u.lucasMag.st, seed ^ 0x4C55434Du);
+                break;
+            case kCharDrillPikaQac:
+                pikaQacReset(net.u.pika.st, seed ^ 0x50494B41u);
                 break;
             default:
                 break;
@@ -1367,6 +1388,7 @@ namespace extra {
             case kCharDrillKnucklesClimb:   return net.u.knux.st.attempts;
             case kCharDrillIcBelay:         return net.u.icBelay.st.attempts;
             case kCharDrillLucasMagnet:     return net.u.lucasMag.st.attempts;
+            case kCharDrillPikaQac:         return net.u.pika.st.attempts;
             default:                        return 0u;
             }
         }
@@ -4197,6 +4219,62 @@ namespace extra {
             playDrillAudio(net.u.lucasMag.act.sfxCue);
         }
 
+        // =========================================================================
+        // Drill 20: Pikachu Quick Attack Cancel & 2-Zip (Solo)
+        // =========================================================================
+        static void stepPikaQacDrill(CharTrainingNet& net, const game::FighterRef& hmnRef,
+                                     const soModuleEnumeration* hm, const game::Tracked* hmnTr, int ftKind,
+                                     s32 frame)
+        {
+            const u8* sc = charScratch();
+            PikaQacConfig cfg;
+            cfg.setup = sc[0];
+            cfg.goal = sc[1];
+            cfg.side = sc[2];
+            cfg.doubleJump = sc[3];
+            cfg.autoReset = sc[4];
+            cfg.pad = 0u;
+
+            PikaQacInput& in = net.u.pika.in;
+            memset(&in, 0, sizeof(in));
+            in.frame = frame;
+            in.ftKind = ftKind;
+            in.status = static_cast<s16>(net.hmnState.status);
+            in.motionKind = readMotionKind(hm);
+            in.hitstun = static_cast<s16>(net.hmnState.hitstun);
+            in.airborne = net.hmnAir;
+            in.outOfPlay = net.hmnOop;
+            in.manualReset = net.manualResetPending;
+            in.x = net.hmnState.x;
+            in.y = net.hmnState.y;
+            readSumSpeed(hm, in.vx, in.vy);
+            in.raBasic0 = workGetInt(hm, kPikaVarZipCount);
+            in.raBit28 = workIsFlag(hm, kPikaVarQacBit);
+            copyTrackerEvents(hmnTr, in.events, in.eventCount);
+
+            if (pikaQacStep(net.u.pika.st, cfg, net.geom, in, net.u.pika.act))
+            {
+                recordBestStreak(net.u.pika.st.bestStreak);
+            }
+            if (net.u.pika.act.requestWarp != 0u)
+            {
+                if (net.u.pika.act.warpAirborne != 0u)
+                {
+                    warpAirClean(hmnRef, net.u.pika.act.warpX, net.u.pika.act.warpY, 0.0f, net.u.pika.act.warpLr,
+                                 true, net.u.pika.act.spendDoubleJump != 0u);
+                    startReadyBeat(net, true, net.u.pika.act.warpX, net.u.pika.act.warpY,
+                                   net.u.pika.act.warpLr);
+                }
+                else
+                {
+                    warpGroundClean(hmnRef, net.u.pika.act.warpX, net.u.pika.act.warpY, 0.0f,
+                                    net.u.pika.act.warpLr);
+                }
+                finishDrillWarp(net, net.u.pika.act.requestSuppressMask);
+            }
+            playDrillAudio(net.u.pika.act.sfxCue);
+        }
+
         static CharDrillPanelB* activePanelB(CharTrainingNet& net)
         {
             switch (net.drillId)
@@ -4220,6 +4298,7 @@ namespace extra {
             case kCharDrillKnucklesClimb: return &net.u.knux.st.panelB;
             case kCharDrillIcBelay: return &net.u.icBelay.st.panelB;
             case kCharDrillLucasMagnet: return &net.u.lucasMag.st.panelB;
+            case kCharDrillPikaQac: return &net.u.pika.st.panelB;
             default: return NULL;
             }
         }
@@ -4251,6 +4330,7 @@ namespace extra {
             case kCharDrillKnucklesClimb:  outPhase = &net.u.knux.st.phase;      outTimer = &net.u.knux.st.phaseTimer;      outAutoResetOff = (sc[3] == 0u); break;
             case kCharDrillIcBelay:        outPhase = &net.u.icBelay.st.phase;   outTimer = &net.u.icBelay.st.phaseTimer;   outAutoResetOff = (sc[3] == 0u); break;
             case kCharDrillLucasMagnet:    outPhase = &net.u.lucasMag.st.phase;  outTimer = &net.u.lucasMag.st.phaseTimer;  outAutoResetOff = (sc[4] == 0u); break;
+            case kCharDrillPikaQac:        outPhase = &net.u.pika.st.phase;      outTimer = &net.u.pika.st.phaseTimer;      outAutoResetOff = (sc[4] == 0u); break;
             default: break;
             }
         }
@@ -4357,6 +4437,10 @@ namespace extra {
             case kCharDrillLucasMagnet:
                 d.repPhase = net.u.lucasMag.st.phase; d.lastOutcome = net.u.lucasMag.st.lastOutcome;
                 d.streak = net.u.lucasMag.st.streak; d.bestStreak = net.u.lucasMag.st.bestStreak; d.attempts = static_cast<u16>(net.u.lucasMag.st.attempts);
+                break;
+            case kCharDrillPikaQac:
+                d.repPhase = net.u.pika.st.phase; d.lastOutcome = net.u.pika.st.lastOutcome;
+                d.streak = net.u.pika.st.streak; d.bestStreak = net.u.pika.st.bestStreak; d.attempts = static_cast<u16>(net.u.pika.st.attempts);
                 break;
             default:
                 d.repPhase = kRepIdle;
@@ -4896,6 +4980,9 @@ namespace extra {
         case kCharDrillLucasMagnet:
             stepLucasMagnetDrill(net, hmnRef, cpuRef, haveCpu && !wantStandby, hm, hmnTr, ftKind, frame);
             break;
+        case kCharDrillPikaQac:
+            stepPikaQacDrill(net, hmnRef, hm, hmnTr, ftKind, frame);
+            break;
         default:
             break;
         }
@@ -4948,7 +5035,8 @@ namespace extra {
             {
                 bits |= 32u; // match main::extraCpuInStandby() (hide CPU rows/hitboxes/Place CPU)
             }
-            if (net.drillId == kCharDrillSpacieShorten || net.drillId == kCharDrillWolfFlash)
+            if (net.drillId == kCharDrillSpacieShorten || net.drillId == kCharDrillWolfFlash
+                || net.drillId == kCharDrillPikaQac)
             {
                 bits |= 8u; // 3D target reticle pass
             }
@@ -5546,6 +5634,12 @@ namespace extra {
         {
             tx = net.u.wolf.st.cpuAnchorX;
             ty = net.u.wolf.st.cpuAnchorY;
+            hasTarget = true;
+        }
+        else if (net.drillId == kCharDrillPikaQac && net.u.pika.st.phase == kRepActive)
+        {
+            tx = net.u.pika.st.targetX;
+            ty = net.u.pika.st.targetY;
             hasTarget = true;
         }
         if (!hasTarget || !math::inCoordRange(tx) || !math::inCoordRange(ty))

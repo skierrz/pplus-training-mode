@@ -17,6 +17,7 @@
 #include "extra/char_drill_ic_handoff_core.h"
 #include "extra/char_drill_lucario_asc_core.h"
 #include "extra/char_drill_lucas_magnet_core.h"
+#include "extra/char_drill_pika_qac_core.h"
 #include "extra/char_drill_luigi_misfire_core.h"
 #include "extra/char_drill_spacie_shorten_core.h"
 #include "extra/char_drill_tether_survival_core.h"
@@ -162,11 +163,12 @@ namespace {
 
 TEST(char_drills_roster, catalog_expanded_9_drills_dual_drill_helpers_and_titles)
 {
-    CHECK_EQ(20, kCharDrillCount);
+    CHECK_EQ(21, kCharDrillCount);
 
-    // Verify all 10 expanded-roster fighter IDs and primary drill assignments.
+    // Verify all 11 expanded-roster fighter IDs and primary drill assignments.
     CHECK_EQ(0x00, kCdFtMario);
     CHECK_EQ(0x06, kCdFtFox);
+    CHECK_EQ(0x07, kCdFtPikachu);
     CHECK_EQ(0x0B, kCdFtBowser);
     CHECK_EQ(0x12, kCdFtGnw);
     CHECK_EQ(0x13, kCdFtFalco);
@@ -188,6 +190,11 @@ TEST(char_drills_roster, catalog_expanded_9_drills_dual_drill_helpers_and_titles
     CHECK_EQ(kCharDrillKnucklesClimb, charDrillForFighter(kCdFtKnuckles));
     CHECK_EQ(kCharDrillIcHandoff, charDrillForFighter(kCdFtPopo));
     CHECK_EQ(kCharDrillIcHandoff, charDrillForFighter(kCdFtNana));
+    CHECK_EQ(kCharDrillPikaQac, charDrillForFighter(kCdFtPikachu));
+    CHECK_EQ(1u, charDrillCountForFighter(kCdFtPikachu));
+    CHECK(charDrillMatchesFighter(kCharDrillPikaQac, kCdFtPikachu));
+    CHECK_EQ(kCharArchE2, charDrillMeta(kCharDrillPikaQac).archetype);
+    CHECK_EQ(0u, charDrillMeta(kCharDrillPikaQac).requiresCpu);
 
     // Dual-drill fighters: G&W (Bucket Brake / Judge Parity), ICs (Handoff / Belay), Lucas (PKT2 / Magnet Juggling).
     CHECK_EQ(2u, charDrillCountForFighter(kCdFtGnw));
@@ -2722,5 +2729,201 @@ TEST(char_drills_roster, regression_guards_lucas_bowser_lucario_luigi_and_cpu_ko
         CHECK(!bowserArmorStep(bs, bc, bf, bi, ba));
         CHECK_EQ(kBowserCpuWait, bs.cpuSwingPhase);
         CHECK_EQ(0u, bs.cpuSwung);
+    }
+}
+
+TEST(char_drills_roster, pikachu_qac_setups_cancels_2zip_edge_ledge_and_nan_safety)
+{
+    StageGeometry bf = makeBattlefieldStageW2();
+    bf.platformCount = 3;
+    bf.platforms[0].leftX = -57.6f; bf.platforms[0].rightX = -20.0f; bf.platforms[0].y = 27.2f; bf.platforms[0].valid = true;
+    bf.platforms[1].leftX = 20.0f;  bf.platforms[1].rightX = 57.6f;  bf.platforms[1].y = 27.2f; bf.platforms[1].valid = true;
+    bf.platforms[2].leftX = -18.8f; bf.platforms[2].rightX = 18.8f;  bf.platforms[2].y = 54.4f; bf.platforms[2].valid = true;
+    StageGeometry fd = makePs2StageW2();
+
+    // 1. Platform QAC on Battlefield aims at a real platform surface; on FD falls back to floor cross-up.
+    {
+        PikaQacState st;
+        PikaQacConfig cfg;
+        PikaQacInput in;
+        PikaQacAction act;
+        pikaQacDefaults(cfg);
+        cfg.setup = kPikaSetupPlatform;
+        cfg.side = kCharSideRight;
+        pikaQacReset(st, 0x50494B01u);
+        memset(&in, 0, sizeof(in));
+        in.ftKind = kPikaFtKind;
+        in.frame = 1;
+        CHECK(!pikaQacStep(st, cfg, bf, in, act));
+        CHECK_EQ(1u, act.requestWarp);
+        CHECK_EQ(0u, act.warpAirborne);
+        CHECK(act.targetY > bf.floor.centerY + 10.0f); // platform surface target
+
+        pikaQacReset(st, 0x50494B02u);
+        CHECK(!pikaQacStep(st, cfg, fd, in, act));
+        CHECK_EQ(1u, act.requestWarp);
+        CHECK_EQ(1u, act.warpAirborne); // FD flat fallback -> cross-up air spawn
+        CHECK_NEAR(fd.floor.centerY, act.targetY, 0.01);
+    }
+
+    // 2. QAC f2 -> Aerial (Nair) passes with Emerald + "Cancel f2 / 7"; QAC -> Wavedash same-frame via events passes.
+    {
+        PikaQacState st;
+        PikaQacConfig cfg;
+        PikaQacInput in;
+        PikaQacAction act;
+        pikaQacDefaults(cfg);
+        cfg.setup = kPikaSetupCrossUp;
+        cfg.goal = kPikaGoalAny;
+        pikaQacReset(st, 0x50494B03u);
+        memset(&in, 0, sizeof(in));
+        in.ftKind = kPikaFtKind;
+        for (int f = 1; f <= 1 + kCharSetupSettleFrames; f++)
+        {
+            in.frame = f;
+            pikaQacStep(st, cfg, bf, in, act);
+        }
+        CHECK_EQ(kRepActive, st.phase);
+
+        // 0x114 -> 0x117 Zip 1 -> 0x118 (RA-Bit[28]=1 for 2f) -> 0x33 AttackAir
+        in.frame++; in.status = kPikaStSpecialHi; in.raBasic0 = 0; in.raBit28 = 0;
+        CHECK(!pikaQacStep(st, cfg, bf, in, act));
+        in.frame++; in.status = kPikaStWarp; in.raBasic0 = 0;
+        CHECK(!pikaQacStep(st, cfg, bf, in, act));
+        in.frame++; in.status = kPikaStEnd; in.raBasic0 = 1; in.raBit28 = 1;
+        CHECK(!pikaQacStep(st, cfg, bf, in, act));
+        in.frame++; in.status = kPikaStEnd; in.raBasic0 = 1; in.raBit28 = 1;
+        CHECK(!pikaQacStep(st, cfg, bf, in, act));
+        in.frame++; in.status = game::kStatusAttackAir; in.airborne = 1; in.raBit28 = 0;
+        CHECK(pikaQacStep(st, cfg, bf, in, act));
+        CHECK_EQ(kPikaOutQacAerial, st.lastOutcome);
+        CHECK_EQ(2u, st.lastCancelFrame);
+        CHECK_EQ(1u, st.streak);
+        CHECK_EQ(kCharSfxSuccess, act.sfxCue);
+        CHECK(strstr(st.panelB.value[0], "Aerial") != NULL);
+        CHECK(strstr(st.panelB.value[1], "f2 / 7") != NULL);
+
+        // Next rep: QAC -> Wavedash (1-frame EscapeAir -> LandingLight reported via events[]).
+        cfg.goal = kPikaGoalWavedash;
+        in.manualReset = 1;
+        in.frame++;
+        pikaQacStep(st, cfg, bf, in, act);
+        in.manualReset = 0;
+        for (int f = 0; f < kCharSetupSettleFrames; f++)
+        {
+            in.frame++;
+            pikaQacStep(st, cfg, bf, in, act);
+        }
+        in.frame++; in.status = kPikaStWarp; in.raBasic0 = 0; in.eventCount = 0;
+        pikaQacStep(st, cfg, bf, in, act);
+        in.frame++; in.status = kPikaStEnd; in.raBasic0 = 1; in.raBit28 = 1;
+        pikaQacStep(st, cfg, bf, in, act);
+        in.frame++; in.status = game::kStatusLandingLight; in.airborne = 0; in.raBit28 = 0;
+        in.eventCount = 1;
+        in.events[0].status = game::kStatusEscapeAir;
+        CHECK(pikaQacStep(st, cfg, bf, in, act));
+        CHECK_EQ(kPikaOutQacWavedash, st.lastOutcome);
+        CHECK_EQ(1u, st.lastCancelFrame);
+        CHECK_EQ(2u, st.streak);
+        CHECK_EQ(kCharSfxSuccess, act.sfxCue);
+    }
+
+    // 3. Missed QAC (0x118 -> 0x10 FallSpecial 24f lag) breaks streak; Goal mismatch grades Wrong Cancel;
+    //    QAC -> Jump -> Aerial within 8f grace satisfies QAC -> Aerial goal.
+    {
+        PikaQacState st;
+        PikaQacConfig cfg;
+        PikaQacInput in;
+        PikaQacAction act;
+        pikaQacDefaults(cfg);
+        cfg.goal = kPikaGoalAerial;
+        pikaQacReset(st, 0x50494B04u);
+        memset(&in, 0, sizeof(in));
+        in.ftKind = kPikaFtKind;
+        for (int f = 1; f <= 1 + kCharSetupSettleFrames; f++)
+        {
+            in.frame = f;
+            pikaQacStep(st, cfg, bf, in, act);
+        }
+        // QAC -> JumpAerial -> 3f later AttackAir -> passes Goal: Aerial!
+        in.frame++; in.status = kPikaStEnd; in.raBasic0 = 1; in.raBit28 = 1;
+        pikaQacStep(st, cfg, bf, in, act);
+        in.frame++; in.status = game::kStatusJumpAerial; in.airborne = 1; in.raBit28 = 0;
+        CHECK(!pikaQacStep(st, cfg, bf, in, act));
+        CHECK_EQ(1u, st.pendingJump);
+        in.frame++; in.status = game::kStatusJumpAerial;
+        CHECK(!pikaQacStep(st, cfg, bf, in, act));
+        in.frame++; in.status = game::kStatusAttackAir;
+        CHECK(pikaQacStep(st, cfg, bf, in, act));
+        CHECK_EQ(kPikaOutQacAerial, st.lastOutcome);
+        CHECK_EQ(1u, st.streak);
+
+        // Next rep: Missed QAC -> FallSpecial resets streak to 0.
+        in.manualReset = 1; in.frame++;
+        pikaQacStep(st, cfg, bf, in, act);
+        in.manualReset = 0;
+        for (int f = 0; f < kCharSetupSettleFrames; f++) { in.frame++; pikaQacStep(st, cfg, bf, in, act); }
+        in.frame++; in.status = kPikaStEnd; in.raBasic0 = 1; in.raBit28 = 1;
+        pikaQacStep(st, cfg, bf, in, act);
+        in.frame++; in.status = game::kStatusFallSpecial; in.airborne = 1; in.raBit28 = 0;
+        CHECK(pikaQacStep(st, cfg, bf, in, act));
+        CHECK_EQ(kPikaOutMissedQac, st.lastOutcome);
+        CHECK_EQ(0u, st.streak);
+        CHECK_EQ(kCharSfxMiss, act.sfxCue);
+        CHECK(strstr(st.panelB.value[1], "24f") != NULL);
+    }
+
+    // 4. 2-Zip Ledge & 2-Zip Edge-Cancel + NaN hostile input safety.
+    {
+        PikaQacState st;
+        PikaQacConfig cfg;
+        PikaQacInput in;
+        PikaQacAction act;
+        pikaQacDefaults(cfg);
+        cfg.setup = kPikaSetupTwoZipLedge;
+        cfg.side = kCharSideLeft;
+        pikaQacReset(st, 0x50494B05u);
+        memset(&in, 0, sizeof(in));
+        in.ftKind = kPikaFtKind;
+        in.frame = 1;
+        pikaQacStep(st, cfg, bf, in, act);
+        CHECK_EQ(1u, act.requestWarp);
+        CHECK_EQ(1u, act.warpAirborne);
+        CHECK(act.warpX < bf.leftLedge.x - 20.0f && act.warpX > bf.blast.left + 20.0f);
+        CHECK_NEAR(bf.leftLedge.x, act.targetX, 0.01);
+        for (int f = 0; f < kCharSetupSettleFrames; f++) { in.frame++; pikaQacStep(st, cfg, bf, in, act); }
+
+        // Zip 1 (raBasic0=0) -> Zip 2 (raBasic0=1) -> CliffCatch = 2-Zip Ledge!
+        in.frame++; in.status = kPikaStWarp; in.raBasic0 = 0;
+        pikaQacStep(st, cfg, bf, in, act);
+        in.frame++; in.status = kPikaStWarp; in.raBasic0 = 1;
+        pikaQacStep(st, cfg, bf, in, act);
+        in.frame++; in.status = game::kStatusCliffCatch;
+        CHECK(pikaQacStep(st, cfg, bf, in, act));
+        CHECK_EQ(kPikaOutTwoZipLedge, st.lastOutcome);
+        CHECK_EQ(1u, st.streak);
+
+        // Next rep: 2-Zip Edge Cancel (raBasic0=2, raBit28=0, 0x118 -> 0x0E Fall airborne).
+        in.manualReset = 1; in.frame++;
+        pikaQacStep(st, cfg, bf, in, act);
+        in.manualReset = 0;
+        for (int f = 0; f < kCharSetupSettleFrames; f++) { in.frame++; pikaQacStep(st, cfg, bf, in, act); }
+        in.frame++; in.status = kPikaStWarp; in.raBasic0 = 1;
+        pikaQacStep(st, cfg, bf, in, act);
+        in.frame++; in.status = kPikaStEnd; in.raBasic0 = 2; in.raBit28 = 0;
+        pikaQacStep(st, cfg, bf, in, act);
+        in.frame++; in.status = game::kStatusFall; in.airborne = 1;
+        CHECK(pikaQacStep(st, cfg, bf, in, act));
+        CHECK_EQ(kPikaOutTwoZipEdge, st.lastOutcome);
+        CHECK_EQ(2u, st.streak);
+
+        // NaN / Inf hostile float input never crashes or corrupts coordinates.
+        in.x = makeQuietNanW2();
+        in.y = makePosInfW2();
+        in.vx = makeQuietNanW2();
+        in.vy = makePosInfW2();
+        in.frame++;
+        pikaQacStep(st, cfg, bf, in, act);
+        CHECK(math::isFinitef(st.targetX) && math::isFinitef(st.targetY));
     }
 }

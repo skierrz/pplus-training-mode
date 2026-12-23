@@ -186,6 +186,8 @@ NUMBERS = {
     ("char_drill_lucas_magnet_core.h", "%u Hits"): ["99"],
     ("char_drill_lucas_magnet_core.h", "f%u (DJC)"): ["12"],
     ("char_drill_lucas_magnet_core.h", "JC f%u"): ["12"],
+    ("char_drill_pika_qac_core.h", "Cancel f%u / 7"): ["7"],
+    ("char_drill_pika_qac_core.h", "%s"): ["Stage Cross-Up"],
     ("char_training.cpp", "x%u (%u/6)"): ["9", "6"],
     ("char_training.cpp", "Decay %u/6"): ["6"],
     ("char_training.cpp", "%u Hit +%d%%"): ["20", "180"],
@@ -888,6 +890,11 @@ FILE_RULES = {
         _squeeze_rule(lambda l: l.name == "charDrillPanelSetRow", 8.5, 102.0, buf=20.0),
     ],
     "extra/char_drill_lucas_magnet_core.h": [
+        _squeeze_rule(lambda l: l.name == "snprintf" and l.arg == 2, 12.0, 102.0, buf=32.0, expand=2),
+        _squeeze_rule(lambda l: l.name == "charDrillPanelSetRow", 8.5, 102.0, buf=20.0),
+    ],
+    "extra/char_drill_pika_qac_core.h": [
+        _take_rule(lambda l: l.func == "pikaQacSetupName"),
         _squeeze_rule(lambda l: l.name == "snprintf" and l.arg == 2, 12.0, 102.0, buf=32.0, expand=2),
         _squeeze_rule(lambda l: l.name == "charDrillPanelSetRow", 8.5, 102.0, buf=20.0),
     ],

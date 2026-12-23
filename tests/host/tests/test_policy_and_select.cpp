@@ -611,7 +611,9 @@ TEST(select_rules, strictly_solo_and_2p_drill_classification_is_complete)
         REQUIRE(r != NULL);
         CHECK_EQ(static_cast<int>(drills::kDrillCharTraining), static_cast<int>(r->drill));
         CHECK_EQ(0, static_cast<int>(r->solo));
-        CHECK_EQ(20, countIcons(r->player));
+        CHECK_EQ(21, countIcons(r->player));
+        CHECK(drills::setHas(r->player, drills::kIconPikachu));
+        CHECK_EQ(8, drills::kindOfIcon(drills::kIconPikachu));
         CHECK(drills::anyIcon(r->cpu));
         CHECK(r == drills::selectRuleOf(drills::kDrillCharTraining));
     }

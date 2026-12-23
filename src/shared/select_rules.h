@@ -15,6 +15,7 @@ namespace drills {
         kIconZss = 0x04,
         kIconYoshi = 0x05,
         kIconFox = 0x07,
+        kIconPikachu = 0x08,
         kIconLuigi = 0x09,
         kIconNess = 0x0B,
         kIconBowser = 0x0C,
@@ -59,11 +60,11 @@ namespace drills {
              1,
              {kIconPeach, kIconMewtwo, kIconGanondorf, kIconYoshi, kIconNess, kIconLucas, kIconEnd},
              {kIconEnd}},
-            // Character Training: 2P CSS trimming P1 strictly to the 20 CSS icons
-            // (21 fighters including Hold-L Giga Bowser on Bowser's slot) with bespoke drills.
+            // Character Training: 2P CSS trimming P1 strictly to the 21 CSS icons
+            // (22 fighters including Hold-L Giga Bowser on Bowser's slot) with bespoke drills.
             {kDrillCharTraining,
              0,
-             {kIconMario, kIconLink, kIconZss, kIconYoshi, kIconFox, kIconLuigi,
+             {kIconMario, kIconLink, kIconZss, kIconYoshi, kIconFox, kIconPikachu, kIconLuigi,
               kIconNess, kIconBowser, kIconIceClimbers, kIconGnw, kIconFalco, kIconGanondorf,
               kIconOlimar, kIconLucas, kIconLucario, kIconToonLink, kIconWolf, kIconSnake,
               kIconIvysaur, kIconKnuckles, kIconEnd},
@@ -153,6 +154,8 @@ namespace drills {
             return 5;
         case kIconFox:
             return 7;
+        case kIconPikachu:
+            return 8;
         case kIconLuigi:
             return 9;
         case kIconNess:
