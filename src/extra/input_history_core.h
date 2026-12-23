@@ -20,7 +20,7 @@ namespace extra {
         // Verified P+ 3.2.1b stick deadzones (0.28f scaled to raw GCC 0..100 / C-Stick 0..85).
         kInputHistMainDeadzone = 27,
         kInputHistCStickDeadzone = 24,
-        kInputHistRowH = 19,
+        kInputHistRowH = 20,
         kInputHistPadY = 4
     };
 
@@ -252,65 +252,61 @@ namespace extra {
     }
 
     // Computes the exact horizontal width (in 4:3 units; multiply by xs for 16:9) of a single row's glyphs.
+    // Base 49.0 = 6px outer pad + 18px frames + 6px gap + 13px stick + 6px opposite pad.
+    // Each button's advance carries ~3px trailing gap, so non-empty button runs add btnW + 3px.
     inline float inputHistoryRowContentW43(const InputHistoryEntry& e, bool showLabels)
     {
-        float w = 48.0f; // [2-digit frame counter + main stick arrow/pip]
+        float btnW = 0.0f;
         if (e.cDir != kHistDirNeutral)
         {
-            w += showLabels ? 33.0f : 19.0f;
+            btnW += showLabels ? 34.0f : 19.0f;
         }
         const u8 ct = e.controllerType;
         if (ct == kViewerWiimote)
         {
-            if ((e.buttons & game::kPadWii2) != 0u) w += 15.0f;
-            if ((e.buttons & game::kPadWii1) != 0u) w += 15.0f;
-            if ((e.buttons & game::kPadWiiA) != 0u) w += 15.0f;
-            if ((e.buttons & game::kPadWiiB) != 0u) w += 18.0f;
+            if ((e.buttons & game::kPadWii2) != 0u) btnW += 17.5f;
+            if ((e.buttons & game::kPadWii1) != 0u) btnW += 17.5f;
+            if ((e.buttons & game::kPadWiiA) != 0u) btnW += 17.5f;
+            if ((e.buttons & game::kPadWiiB) != 0u) btnW += 22.5f;
         }
         else if (ct == kViewerNunchuk)
         {
-            if ((e.buttons & (game::kPadA | game::kPadWiiA)) != 0u) w += 16.0f;
-            if ((e.buttons & (game::kPadB | game::kPadWiiB)) != 0u) w += 18.0f;
-            if ((e.buttons & game::kPadNunchukC) != 0u) w += 18.0f;
-            if ((e.buttons & game::kPadZ) != 0u) w += 18.0f;
-            if ((e.buttons & game::kPadWii1) != 0u) w += 15.0f;
-            if ((e.buttons & game::kPadWii2) != 0u) w += 15.0f;
+            if ((e.buttons & (game::kPadA | game::kPadWiiA)) != 0u) btnW += 18.5f;
+            if ((e.buttons & (game::kPadB | game::kPadWiiB)) != 0u) btnW += 22.5f;
+            if ((e.buttons & game::kPadNunchukC) != 0u) btnW += 22.5f;
+            if ((e.buttons & game::kPadZ) != 0u) btnW += 22.5f;
+            if ((e.buttons & game::kPadWii1) != 0u) btnW += 17.0f;
+            if ((e.buttons & game::kPadWii2) != 0u) btnW += 17.0f;
         }
         else
         {
             // GameCube & Classic (and all Action-Normalized frames)
-            if ((e.buttons & game::kPadA) != 0u) w += 17.5f;
-            if ((e.buttons & game::kPadB) != 0u) w += 14.5f;
-            if ((e.buttons & game::kPadY) != 0u) w += 18.5f;
-            if ((e.buttons & game::kPadX) != 0u) w += 14.5f;
-            if (ct != kViewerClassic && (e.buttons & game::kPadZ) != 0u) w += 19.5f;
-            if (ct == kViewerClassic && (e.buttons & game::kPadClassicZL) != 0u) w += 20.0f;
-            if (ct == kViewerClassic && (e.buttons & game::kPadClassicZR) != 0u) w += 20.0f;
-            if ((e.trigState & (kHistTrigLHard | kHistTrigLLight)) != 0u) w += 21.0f;
-            if ((e.trigState & (kHistTrigRHard | kHistTrigRLight)) != 0u) w += 21.0f;
+            if ((e.buttons & game::kPadA) != 0u) btnW += 19.5f;
+            if ((e.buttons & game::kPadB) != 0u) btnW += 17.5f;
+            if ((e.buttons & game::kPadY) != 0u) btnW += 20.5f;
+            if ((e.buttons & game::kPadX) != 0u) btnW += 15.0f;
+            if (ct != kViewerClassic && (e.buttons & game::kPadZ) != 0u) btnW += 23.5f;
+            if (ct == kViewerClassic && (e.buttons & game::kPadClassicZL) != 0u) btnW += 25.0f;
+            if (ct == kViewerClassic && (e.buttons & game::kPadClassicZR) != 0u) btnW += 25.0f;
+            if ((e.trigState & (kHistTrigLHard | kHistTrigLLight)) != 0u) btnW += 25.0f;
+            if ((e.trigState & (kHistTrigRHard | kHistTrigRLight)) != 0u) btnW += 25.0f;
         }
-        return w + 12.0f; // symmetric left/right smoked padding
+        return btnW > 0.0f ? (49.0f + btnW + 3.0f) : 49.0f;
     }
 
-    // Computes the outer bounding box for Input History inside the 5% SMPTE/Wii CRT safe area.
+    // Computes the outer bounding box for Input History inside the 5% SMPTE/Wii CRT safe area,
+    // stepping below `avoidTop` (e.g. Brawl's Match Timer or top Timing/Ledgedash band) when
+    // horizontally intersecting it (such as Right-docked beside Brawl's Help sidebar).
     inline ui::layout::Box inputHistoryBounds(bool rightSide, bool wide, float topClearY,
                                               float rightSidebarLeft, float maxRowW43, int visibleRows,
-                                              float maxBottomY = 456.0f)
+                                              float maxBottomY = 456.0f,
+                                              const ui::layout::Box* avoidTop = NULL)
     {
         const float xs = ui::layout::xsOf(wide);
         const int rows = visibleRows < 1 ? 1 : (visibleRows > kInputHistVisible ? kInputHistVisible : visibleRows);
         const float w = maxRowW43 * xs;
         const float h = static_cast<float>(rows * kInputHistRowH + kInputHistPadY * 2);
         const float botLim = (maxBottomY >= 120.0f && maxBottomY <= 456.0f) ? maxBottomY : 456.0f;
-        float y0 = topClearY > 36.0f ? topClearY : 36.0f;
-        if (y0 + h > botLim)
-        {
-            y0 = botLim - h;
-            if (y0 < 24.0f)
-            {
-                y0 = 24.0f;
-            }
-        }
         float x0;
         if (rightSide)
         {
@@ -324,6 +320,24 @@ namespace extra {
         else
         {
             x0 = 36.0f;
+        }
+        if (avoidTop != NULL && !ui::layout::empty(*avoidTop)
+            && x0 < avoidTop->x1 + 6.0f * xs && x0 + w > avoidTop->x0 - 6.0f * xs)
+        {
+            const float avoidY = avoidTop->y1 + 6.0f;
+            if (topClearY < avoidY)
+            {
+                topClearY = avoidY;
+            }
+        }
+        float y0 = topClearY > 36.0f ? topClearY : 36.0f;
+        if (y0 + h > botLim)
+        {
+            y0 = botLim - h;
+            if (y0 < 24.0f)
+            {
+                y0 = 24.0f;
+            }
         }
         return ui::layout::box(x0, y0, w, h);
     }

@@ -1959,10 +1959,13 @@ TEST(input_history, ring_dedupe_frame_advance_wrap_and_controllers)
     memset(&e, 0, sizeof(e));
     e.controllerType = kViewerGcc;
     e.mainDir = kHistDirNE;
+    CHECK_NEAR(49.0f, inputHistoryRowContentW43(e, true), 0.001);
+    CHECK_NEAR(49.0f, inputHistoryRowContentW43(e, false), 0.001);
     e.cDir = kHistDirW;
     e.buttons = game::kPadA | game::kPadY;
     e.trigState = kHistTrigLLight;
     CHECK(inputHistoryRowContentW43(e, true) > inputHistoryRowContentW43(e, false));
+    CHECK_NEAR(49.0f + 34.0f + 19.5f + 20.5f + 25.0f + 3.0f, inputHistoryRowContentW43(e, true), 0.001);
 }
 
 TEST(input_history, bounds_defaults_shared_menu_gating_and_curated_isolation)
@@ -1977,8 +1980,10 @@ TEST(input_history, bounds_defaults_shared_menu_gating_and_curated_isolation)
         ui::layout::Box bR = inputHistoryBounds(true, wide, 154.0f, 0.0f, 120.0f, kInputHistVisible);
         CHECK(bR.x0 >= 32.0f && bR.x1 <= 608.0f && bR.y0 >= 154.0f && bR.y1 <= 456.0f);
         float sbLeft = wide ? 445.0f : 472.0f;
-        ui::layout::Box bSb = inputHistoryBounds(true, wide, 0.0f, sbLeft, 120.0f, kInputHistVisible, 390.0f);
+        ui::layout::Box timerBand = ui::layout::labBand(true, 0, wide, true);
+        ui::layout::Box bSb = inputHistoryBounds(true, wide, 0.0f, sbLeft, 120.0f, kInputHistVisible, 390.0f, &timerBand);
         CHECK(bSb.x1 <= sbLeft);
+        CHECK(bSb.y0 >= timerBand.y1 + 5.9f);
         CHECK(bSb.x0 >= 32.0f && bSb.y0 >= 24.0f && bSb.y1 <= 390.0f);
         ui::layout::Box bLow = inputHistoryBounds(false, wide, 260.0f, 0.0f, 120.0f, kInputHistVisible, 390.0f);
         CHECK(bLow.y0 >= 24.0f && bLow.y1 <= 390.0f);
