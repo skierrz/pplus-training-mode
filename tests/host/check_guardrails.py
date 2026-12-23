@@ -1300,6 +1300,22 @@ def check_get_sum_speed_mask(errors, src_root=None):
                 errors.append(f"speed-mask: {rel}:{lineno} passes empty mask to getSumSpeed()")
 
 
+def check_no_synthetic_counter_intangibility(errors):
+    """Fail if CPU post-hitstun counter/escape dispatch injects synthetic intangibility."""
+    path = os.path.join(ROOT, "src", "main", "cpu", "options_counters.hpp")
+    if not os.path.isfile(path):
+        return
+    with open(path, encoding="utf-8", errors="ignore") as f:
+        text = f.read()
+    stripped = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
+    stripped = re.sub(r"//[^\n]*", "", stripped)
+    for m in re.finditer(r"\b(?:setIntangibleBoth|setXluFrameGlobal)\s*\(", stripped):
+        lineno = stripped[:m.start()].count("\n") + 1
+        errors.append(
+            f"counter-intang: src/main/cpu/options_counters.hpp:{lineno} injects synthetic intangibility on CPU escape/counter"
+        )
+
+
 def main():
     args = sys.argv[1:]
     report_addrs = "--report-addrs" in args
@@ -1320,6 +1336,7 @@ def main():
     check_network_heap_guard(errors)
     check_slot2_ifdef_exhaustiveness(errors)
     check_get_sum_speed_mask(errors)
+    check_no_synthetic_counter_intangibility(errors)
     broadway_elfs = check_ppc_broadway_elf_hygiene(errors, build_dir=build_dir, require_elfs=require_elfs)
     check_wii_source_hygiene(errors)
     raw_addrs, dup_addrs = check_pplus_addrs_hygiene(errors)

@@ -516,7 +516,6 @@ namespace cpu {
         }
         int list = shieldKind ? kListShield : (counterAir && airNow ? kListAir : kListGround);
         int index = 0, delay = 0;
-        bool comboJumpInvuln = false;
         const main::Settings& st = main::settings();
         const CpuOptions& c = st.cpu.options;
         const main::ComboTrainerSettings& combo = st.comboTrainer;
@@ -543,15 +542,14 @@ namespace cpu {
             case main::kComboEscapeDodge:
                 index = (list == kListAir) ? kAirAirdodge : kGroundSpotdodge;
                 break;
-            case main::kComboEscapeJumpInvuln:
+            case main::kComboEscapeJump:
                 if (list == kListAir && !jumpLeft(f))
                 {
-                    index = kAirAirdodge; // No double jump left: fall back to Airdodge without phantom intangibility
+                    index = kAirAirdodge;
                 }
                 else
                 {
                     index = (list == kListAir) ? kAirJumpAway : kGroundShortHop;
-                    comboJumpInvuln = true;
                 }
                 break;
             case main::kComboEscapeCustomPool:
@@ -645,10 +643,6 @@ namespace cpu {
         if (adaptiveUsed)
         {
             main::extraAdaptiveBias(who.playerNo, list, true, oppDist, true);
-        }
-        if (comboJumpInvuln && a != NULL && ((a->flags & kNeedsJump) == 0 || jumpLeft(f)))
-        {
-            setIntangibleBoth(who, f, 10);
         }
         TM_LOG("cpu: P%d counter list %d action %d (%d) after %d actionable frames, hit %d, frame %u, "
                "air %d y %d vy %d\n",

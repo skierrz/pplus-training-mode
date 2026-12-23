@@ -2249,8 +2249,12 @@ TEST(lab_menu, stream1_combo_lab_inline_rows_on_scenarios)
     st.cursor[ui::pages::P_SCENARIOS] = 4; // Combo Escape
     main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeDodge;
     CHECK(ui::menuStep(menu, st, inRight));
-    CHECK_EQ(static_cast<int>(main::kComboEscapeJumpInvuln),
+    CHECK_EQ(static_cast<int>(main::kComboEscapeJump),
              static_cast<int>(main::settings().comboTrainer.postHitstunEscape));
+    CHECK_EQ(static_cast<int>(cpu::kGroundShortHop),
+             static_cast<int>(main::settings().cpu.options.counterGround));
+    CHECK_EQ(static_cast<int>(cpu::kAirJumpAway),
+             static_cast<int>(main::settings().cpu.options.counterAir));
 
     st.cursor[ui::pages::P_SCENARIOS] = 9; // Reset Target
     main::settings().comboTrainer.resetTarget = main::kComboResetBoth;
@@ -4581,7 +4585,7 @@ TEST(lab_menu, menu_consolidation_empty_slot_skip_and_overlay_reset)
     main::settings().cpu.options.counterGround = 0;
     main::settings().cpu.options.counterAir = 0;
     main::settings().cpu.options.counterShield = 0;
-    main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeJumpInvuln;
+    main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeJump;
     st.railFocus = false;
     st.depth = 0;
     st.stack[0] = ui::pages::P_SCENARIOS;
@@ -5649,7 +5653,7 @@ TEST(menu, combo_lab_escape_delay_and_random_delay_rows_and_gating)
     // Visible across Dodge, Jump Out, Custom Mix, and Counter; hidden when Combo Escape == None.
     REQUIRE(escDelay.enabled != NULL && randDelay.enabled != NULL);
     CHECK(escDelay.enabled() && randDelay.enabled());
-    main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeJumpInvuln;
+    main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeJump;
     CHECK(escDelay.enabled() && randDelay.enabled());
     main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeCustomPool;
     CHECK(escDelay.enabled() && randDelay.enabled());
@@ -5945,3 +5949,4 @@ TEST(lab_menu, olimar_curated_mode_exposure_and_zero_clutter_for_other_fighters)
     main::setExtraHooks(NULL);
     storage::detach();
 }
+

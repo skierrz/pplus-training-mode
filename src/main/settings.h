@@ -634,7 +634,7 @@ namespace main {
     // Combo Trainer CPU behavior during the post-hitstun escape window.
     enum ComboPostEscape {
         kComboEscapeDodge = 0,      // default: airdodge / spotdodge escape
-        kComboEscapeJumpInvuln = 1, // jump + brief escape intangibility cue
+        kComboEscapeJump = 1,       // authentic P+ jump away / short hop (airdodge if no DJ left)
         kComboEscapeCounter = 2,    // run normal CPU Ground/Air Counter settings
         kComboEscapeCustomPool = 3, // randomly pick from CPU Custom Counter Pool
         kComboEscapeNone = 4,       // passive

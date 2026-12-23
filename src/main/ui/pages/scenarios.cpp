@@ -84,7 +84,7 @@ namespace pages {
             c.counterGround = cpu::kGroundSpotdodge;
             c.counterAir = cpu::kAirAirdodge;
             break;
-        case main::kComboEscapeJumpInvuln:
+        case main::kComboEscapeJump:
             c.counterGround = cpu::kGroundShortHop;
             c.counterAir = cpu::kAirJumpAway;
             break;
