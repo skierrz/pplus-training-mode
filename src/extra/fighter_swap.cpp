@@ -172,6 +172,7 @@ namespace extra {
             bool swapInProgress;
             bool hadActiveScenario;
             bool p1Swapped;
+            bool pendingRandomCpu;
             s8 p1Slot;
         };
 
@@ -563,6 +564,11 @@ namespace extra {
             return;
         }
         FighterSwapNet& net = *s_net;
+        if (net.pendingRandomCpu)
+        {
+            net.pendingRandomCpu = false;
+            fighterSwapRandomCpu(true);
+        }
         if (!lab::menuOpen())
         {
             net.synced = false;
@@ -1188,7 +1194,18 @@ namespace extra {
         {
             return false;
         }
-        const FighterSwapEntry* entry = fighterSwapAt(fighterSwapIndexOfKind(gmKind));
+        int idx;
+        if (gmKind == 0xFEu)
+        {
+            static u32 s_randCpuRng = 0x52414E44u;
+            s_randCpuRng ^= game::frameCounter() * 2654435761u + 0x9E3779B9u;
+            idx = fighterSwapPickRandomCpuIndex(s_castFilter, targetKinds[cpuSlot], s_randCpuRng);
+        }
+        else
+        {
+            idx = fighterSwapIndexOfKind(gmKind);
+        }
+        const FighterSwapEntry* entry = fighterSwapAt(idx);
         if (entry == NULL)
         {
             return false;
@@ -1209,34 +1226,7 @@ namespace extra {
 
     bool fighterSwapRandomCpu(bool closeMenu)
     {
-        if (s_net == NULL || drillPracticeCpuInStandby() || !canSwapNow())
-        {
-            return false;
-        }
-        FighterSwapNet& net = *s_net;
-        u8 targetKinds[game::kMaxFighters];
-        u8 targetCostumes[game::kMaxFighters];
-        u8 targetColorFiles[game::kMaxFighters];
-        u8 targetIcons[game::kMaxFighters];
-        bool active[game::kMaxFighters];
-        bool wantChange[game::kMaxFighters];
-        int p1Slot = -1;
-        int cpuSlot = -1;
-        u8* players = prepareSwapArrays(net, targetKinds, targetCostumes, targetColorFiles, targetIcons, active,
-                                        wantChange, p1Slot, cpuSlot);
-        if (players == NULL || cpuSlot < 0 || !active[cpuSlot])
-        {
-            return false;
-        }
-        static u32 s_randCpuRng = 0x52414E44u;
-        s_randCpuRng ^= game::frameCounter() * 2654435761u + 0x9E3779B9u;
-        int idx = fighterSwapPickRandomCpuIndex(s_castFilter, targetKinds[cpuSlot], s_randCpuRng);
-        const FighterSwapEntry* entry = fighterSwapAt(idx);
-        if (entry == NULL)
-        {
-            return false;
-        }
-        return fighterSwapRequestCpu(entry->gmKind, closeMenu);
+        return canSwapNow() && fighterSwapRequestCpu(0xFEu, closeMenu);
     }
 
     bool fighterSwapBusy()
@@ -1324,7 +1314,12 @@ namespace extra {
         if (op == main::kSwapGridRandomCpu)
         {
             forceCloseSwapGrid(st);
-            return fighterSwapRandomCpu(true) ? 1u : 0u;
+            if (s_net == NULL || drillPracticeCpuInStandby() || !canSwapNow())
+            {
+                return 0u;
+            }
+            s_net->pendingRandomCpu = true;
+            return 1u;
         }
         if (s_net == NULL || !canSwapNow())
         {
