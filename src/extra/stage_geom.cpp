@@ -274,6 +274,16 @@ namespace extra {
     // grCollision (+0x2C & 0x80) -> active grCollisionJoint (+0x54 & 0x40) ->
     // floor + fighter-collidable grCollisionLine (+0x0F) with hangL (+0x10 &
     // 0x20, !leftLedgeDisabled) or hangR (+0x10 & 0x40, !rightLedgeDisabled).
+    // m_vtxPositions holds 16 bytes a vertex, this frame's position and then the
+    // last frame's (grCollision::getSegment, 0x801119BC: index << 4), although
+    // BrawlHeaders types it as a plain Vec2f array.
+    struct CollVertex
+    {
+        Vec2f pos;
+        Vec2f prevPos;
+    };
+    TM_STATIC_ASSERT(sizeof(CollVertex) == 16, tm_geom_coll_vertex_size);
+
     static bool scanCollisionCliffs(StageCliffCandidate* out, int maxOut, int& outCount)
     {
         enum {
@@ -304,7 +314,7 @@ namespace extra {
             {
                 visitedAny = true;
                 const int vtxLen = static_cast<int>(coll->m_vtxLen);
-                const Vec2f* verts = coll->m_vtxPositions;
+                const CollVertex* verts = reinterpret_cast<const CollVertex*>(coll->m_vtxPositions);
                 for (int j = 0; j < coll->m_jointLen; j++)
                 {
                     grCollisionJoint* joint = &coll->m_joints[j];
@@ -326,7 +336,9 @@ namespace extra {
                     for (int li = 0; li < lineCount; li++)
                     {
                         const grCollisionLine* line = joint->getLine(static_cast<u16>(li));
-                        if (!game::isRamWord(line, 0x10u))
+                        // Lines are 18 bytes apart (getLine, 0x80112EA0), so every other
+                        // one is not word aligned: isRamWord() would drop half the ledges.
+                        if (!game::isRamSpan(reinterpret_cast<u32>(line), 0x12u))
                         {
                             continue;
                         }
@@ -341,8 +353,8 @@ namespace extra {
                             int p0 = static_cast<int>(line->m_point0Index);
                             if (p0 >= 0 && p0 < vtxLen && outCount < maxOut)
                             {
-                                out[outCount].x = verts[p0].m_x;
-                                out[outCount].y = verts[p0].m_y;
+                                out[outCount].x = verts[p0].pos.m_x;
+                                out[outCount].y = verts[p0].pos.m_y;
                                 out[outCount].side = 0u;
                                 outCount++;
                             }
@@ -352,8 +364,8 @@ namespace extra {
                             int p1 = static_cast<int>(line->m_point1Index);
                             if (p1 >= 0 && p1 < vtxLen && outCount < maxOut)
                             {
-                                out[outCount].x = verts[p1].m_x;
-                                out[outCount].y = verts[p1].m_y;
+                                out[outCount].x = verts[p1].pos.m_x;
+                                out[outCount].y = verts[p1].pos.m_y;
                                 out[outCount].side = 1u;
                                 outCount++;
                             }
