@@ -37,6 +37,7 @@ namespace policy {
         bool pokeBallsEnabled;
         bool sdBrepArmed;
         u8 distinctSets; // distinct fighter heap sets (1..4), 0 = unknown
+        u8 activePorts;  // SD .brep active fighter ports bitmask (bit p = port p), 0 = unknown
         ReplayGateInput()
             : sceneIsMelee(false),
               isSqReplay(false),
@@ -47,7 +48,8 @@ namespace policy {
               assistTrophiesEnabled(false),
               pokeBallsEnabled(false),
               sdBrepArmed(false),
-              distinctSets(2u)
+              distinctSets(2u),
+              activePorts(0u)
         {
         }
     };
@@ -85,8 +87,27 @@ namespace policy {
         kExtraHeapNone = 0,
         kExtraHeapAssist = 1,       // Heaps::AssistFigureResource (MEM2, 410 KiB)
         kExtraHeapPokemon = 2,      // Heaps::PokemonResource (MEM2, 1,024 KiB)
-        kExtraHeapFighter4Res2 = 3  // Heaps::Fighter4Resource2 (MEM2, 583.5 KiB; free when <= 3 distinct sets)
+        kExtraHeapFighter4Res2 = 3, // Heaps::Fighter4Resource2 (MEM2, 583.5 KiB; free when <= 3 distinct sets)
+        kExtraHeapFighter = 4       // Heaps::Fighter<N>Resource of the lowest unused port (MEM2, 5.3 MiB)
     };
+
+    // Lowest fighter port (0..3) unused in an SD .brep replay, so Fighter4Resource
+    // stays free for savestates in 2P matches. Returns -1 when all 4 play or unknown.
+    static inline int freeFighterPort(u8 activePorts)
+    {
+        if ((activePorts & 0x0Fu) == 0u)
+        {
+            return -1;
+        }
+        for (int p = 0; p < 4; p++)
+        {
+            if ((activePorts & (1u << p)) == 0u)
+            {
+                return p;
+            }
+        }
+        return -1;
+    }
 
     // Canonical fighter-set group matching Brawl's stLoaderPlayer (0x8082C3C8)
     // and fighter_swap_core.h (Samus/ZSS, Bowser/Giga, Zelda/Sheik, ICs/Sopo/Nana, Wario/Wario-Man).
@@ -342,6 +363,13 @@ namespace policy {
         if (in.gameMode != kMeleeGameMode && in.gameMode != kSpecialMeleeGameMode)
         {
             return kPlanNone;
+        }
+        // An SD .brep with an unused port keeps both modules in that port's FighterResource:
+        // Fighter4Resource2 is then left to the savestates, which need it when port 3 plays.
+        if (in.sdBrepArmed && freeFighterPort(in.activePorts) >= 0)
+        {
+            outExtraHeap = kExtraHeapFighter;
+            return kPlanMatchExtraAndReplay;
         }
         if (in.gameMode == kMeleeGameMode && in.distinctSets >= 1u && in.distinctSets <= 3u)
         {

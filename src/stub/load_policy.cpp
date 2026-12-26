@@ -120,6 +120,20 @@ namespace policy {
                     return kPlanNone;
                 }
                 out[0].onlyIfEmpty = true;
+                // SD .brep with an unused port: extra + extra_replay in that port's own
+                // FighterResource (freeFighterPort). Fighters load by port, so with a player on
+                // port 3 the savestates have only Fighter4Resource and Fighter4Resource2, and extra
+                // in the latter left them 6.0 MiB: every save after the first was refused.
+                u32 activePorts = static_cast<u32>(br->activePlayers) & 0x0Fu;
+                if (sdBrepArmed && activePorts - 1u < 14u)
+                {
+                    u32 freePorts = ~activePorts & 0x0Fu;
+                    out[1].heap = static_cast<Heaps::HeapType>(Heaps::Fighter1Resource + 31
+                                                               - __cntlzw(freePorts & (0u - freePorts)));
+                    out[2] = out[1];
+                    out[2].kind = iface::kKindExtraReplay;
+                    return kPlanMatchExtraAndReplay;
+                }
                 u8 distinct = countReplayDistinctSets(mode);
                 if (gm == kMeleeGameMode && distinct >= 1u && distinct <= 3u)
                 {

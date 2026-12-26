@@ -84,6 +84,25 @@ TEST(replay_takeover, load_policy_opt_in_netplay_block_and_mode_gate)
     in.pokeBallsEnabled = true;
     CHECK_EQ(static_cast<int>(policy::kExtraHeapAssist), static_cast<int>(policy::decideReplayExtraHeap(in)));
 
+    // An SD .brep with an unused port uses its lowest unused FighterResource, in any mode and with any
+    // items (Fighter4Resource2 stays the savestates'); 4P or unknown falls back to the rules above.
+    in.gameMode = policy::kMeleeGameMode;
+    in.sdBrepArmed = true;
+    in.activePorts = 0x05u;
+    CHECK_EQ(static_cast<int>(policy::kPlanMatchExtraAndReplay), static_cast<int>(policy::decideReplayLoad(in)));
+    CHECK_EQ(static_cast<int>(policy::kExtraHeapFighter), static_cast<int>(policy::decideReplayExtraHeap(in)));
+    CHECK_EQ(1, policy::freeFighterPort(0x05u));
+    CHECK_EQ(2, policy::freeFighterPort(0x0Bu));
+    CHECK_EQ(2, policy::freeFighterPort(0x03u));
+    CHECK_EQ(0, policy::freeFighterPort(0x0Eu));
+    CHECK_EQ(3, policy::freeFighterPort(0x07u));
+    CHECK_EQ(-1, policy::freeFighterPort(0x0Fu));
+    CHECK_EQ(-1, policy::freeFighterPort(0x00u));
+    in.activePorts = 0x0Fu;
+    CHECK_EQ(static_cast<int>(policy::kExtraHeapFighter4Res2), static_cast<int>(policy::decideReplayExtraHeap(in)));
+    in.activePorts = 0u;
+    in.sdBrepArmed = false;
+
     // Verify countReplayDistinctSets handles active/absent ports and shared fighter-set aliases.
     u8 modeBuf[0x210];
     memset(modeBuf, 0, sizeof(modeBuf));
