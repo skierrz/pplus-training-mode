@@ -483,6 +483,26 @@ extern "C" int FAFstat(const char* filepath, FAStat* st)
     return 0;
 }
 
+extern "C" FAHandle* FAFopen(const char*, const char*)
+{
+    return NULL;
+}
+
+extern "C" int FAFread(void*, size_t, size_t, FAHandle*)
+{
+    return 0;
+}
+
+extern "C" int FAFwrite(const void*, size_t, size_t, FAHandle*)
+{
+    return 0;
+}
+
+extern "C" int FAFclose(FAHandle*)
+{
+    return 0;
+}
+
 static bool listed(const File& f)
 {
     u32 folder = static_cast<u32>(strlen(s_listFolder));

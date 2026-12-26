@@ -103,6 +103,7 @@ NOT_DRAWN_FILES = [
     (r"extra/fighter_tech_overlay\.cpp$", "telemetry log line only; 0 live HUD text drawn"),
     (r"extra/attack_editor(_core\.h|\.cpp)$", "headless [ATKDIFF] formatter and backend"),
     (r"extra/brep_player\.cpp$", "brep chunk tags, FA mode strings, and log lines"),
+    (r"menu/autoplay\.h$", "SD file names and FA mode strings"),
     (r"main/module\.cpp$", "logging format wrapper"),
     (r"main/extra\.cpp$", "log strings and fallback refusal reasons"),
 ]

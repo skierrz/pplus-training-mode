@@ -21,6 +21,7 @@
 #include "main/storage/file_io.h"
 #include "main/storage/format.h"
 #include "main/ui/style.h"
+#include "menu/autoplay.h"
 #include "menu/game/training.h"
 #include "menu/menu_ui.h"
 #include "menu/names.h"
@@ -29,6 +30,7 @@
 #include "shared/block_layout.h"
 #include "shared/brep_core.h"
 #include "shared/brep_inflate.h"
+#include "shared/drill_session.h"
 #include "shared/game/code_menu.h"
 #include "shared/game/code_probe.h"
 #include "shared/game/heap.h"
@@ -87,6 +89,7 @@ namespace replayVault {
         kCodeMenuRegionSize = 0x2520u,
         kControlsTakeoverField = offsetof(main::ControlSettings, replayTakeover),
         kControlsHideShortField = offsetof(main::ControlSettings, hideShortReplays),
+        kVaultExitBack = 1,
         kInfoMaxStored = 4096u,
         kInfoMaxRaw = 8192u,
         kSetpMaxStored = 16384u,
@@ -151,6 +154,12 @@ namespace replayVault {
         char notice[72];
         bool noticeError;
         u16 noticeTimer;
+        char autoplay[autoplay::kAutoplayPathCap]; // launcher-requested .brep path, or empty
+        u16 autoplayWait;
+        u16 autoplaySettled;
+        bool listMode;                             // launcher replay-list mode (brawlonline.txt)
+        bool leaving;
+        u16 leaveWait;
     };
 
     static VaultState* s_v = NULL;
@@ -489,8 +498,12 @@ namespace replayVault {
         {
             return;
         }
+        if (s_v->listMode)
+        {
+            scanRoot("/Project+/replays", kSrcBrawlOnline, lb);
+        }
         // Scan build-specific folder first (handles stock /Project+/ and custom modpacks).
-        if (game::isRam(MOD_PATCH_DIR) && MOD_PATCH_DIR[0] == '/' && terminatedWithin(MOD_PATCH_DIR, 0x18u))
+        else if (game::isRam(MOD_PATCH_DIR) && MOD_PATCH_DIR[0] == '/' && terminatedWithin(MOD_PATCH_DIR, 0x18u))
         {
             char base[40];
             copyShortStr(base, sizeof(base), MOD_PATCH_DIR);
@@ -509,10 +522,13 @@ namespace replayVault {
                 scanRoot(modPath, kSrcSd, lb);
             }
         }
-        scanRoot("/Project+/replays", kSrcBrawlback, lb);
-        scanRoot("/replays", kSrcBrawlback, lb);
-        scanRoot("/Project+/rp", kSrcSd, lb);
-        scanRoot("/private/wii/app/RSBE/rp", kSrcWiiSd, lb);
+        if (!s_v->listMode)
+        {
+            scanRoot("/Project+/replays", kSrcBrawlback, lb);
+            scanRoot("/replays", kSrcBrawlback, lb);
+            scanRoot("/Project+/rp", kSrcSd, lb);
+            scanRoot("/private/wii/app/RSBE/rp", kSrcWiiSd, lb);
+        }
 
         // Sort entries newest-first by folder (descending), then filename (descending),
         // reusing heap ListBuf::swapTmp to keep scanSdReplays's PPC stack frame shallow.
@@ -1522,7 +1538,12 @@ namespace replayVault {
 
     // ---- Drawing ----
 
-    static void formatMatchup(const ReplayEntry& e, char* out, u32 cap)
+    static bool isDefaultPortTag(const char* tag, int portIdx)
+    {
+        return tag[0] == 'P' && tag[1] == static_cast<char>('1' + portIdx) && tag[2] == '\0';
+    }
+
+    static void formatMatchup(const ReplayEntry& e, char* out, u32 cap, bool allowTags = true)
     {
         if (e.state != kStateReady || e.playerCount == 0u)
         {
@@ -1542,6 +1563,13 @@ namespace replayVault {
             }
             if (pA >= 0 && pB >= 0)
             {
+                // Launcher list mode shows real player names in the row and characters in the detail line.
+                if (allowTags && s_v->listMode && e.tag[pA][0] != '\0' && e.tag[pB][0] != '\0'
+                    && !isDefaultPortTag(e.tag[pA], pA) && !isDefaultPortTag(e.tag[pB], pB))
+                {
+                    snprintf(out, cap, "%s vs %s", e.tag[pA], e.tag[pB]);
+                    return;
+                }
                 snprintf(out, cap, "%s vs %s", characterName(e.charKind[pA]), characterName(e.charKind[pB]));
                 return;
             }
@@ -1591,7 +1619,8 @@ namespace replayVault {
         const float capOffset = (kRowBoxH - kRowCap) * 0.5f;
         const float boxRight = cx(kRowBoxRight + c.sxOff) - gw(4.0f);
         const float nameX = cx(c.hlLeft43 + 26.0f);
-        const float srcColW = gfx::textWidth("Stock Wii SD", c.scale) + 12.0f * gfx::xScale();
+        const float srcColW = gfx::textWidth(s_v->listMode ? "12/30/2026 12:59" : "Stock Wii SD", c.scale)
+                              + 12.0f * gfx::xScale();
         char titleBuf[56];
         char durBuf[16];
         for (int idx = drawStart; idx < drawEnd; idx++)
@@ -1722,16 +1751,11 @@ namespace replayVault {
         drawFooterBadges(midX - contentW * 0.5f, stripTop + stripH * 0.5f, 15.0f, items, 2);
     }
 
-    static bool isDefaultPortTag(const char* tag, int portIdx)
-    {
-        return tag[0] == 'P' && tag[1] == static_cast<char>('1' + portIdx) && tag[2] == '\0';
-    }
-
-    static void drawDrawerDetail(float descX, float dY0, float dY1, float descMaxW, float pScale)
+    static void drawDrawerDetail(float descX, float dY0, float dY1, float dYMid, float descMaxW, float pScale)
     {
         char line1[96];
         line1[0] = '\0';
-        if (s_v->visCount > 0)
+        if (s_v->visCount > 0 && !s_v->listMode)
         {
             const ReplayEntry& e = s_v->entries[s_v->visible[s_v->row]];
             if (e.folder[0] != '\0')
@@ -1743,10 +1767,12 @@ namespace replayVault {
                 copyShortStr(line1, sizeof(line1), baseNameOf(e.path));
             }
         }
+        bool singleLine = (line1[0] == '\0');
         if (s_v->notice[0] != '\0')
         {
-            drawFitText(descX, dY0, s_v->notice, s_v->noticeError ? kHudRed : kLabFocusGold, pScale, descMaxW);
-            if (line1[0] != '\0')
+            drawFitText(descX, singleLine ? dYMid : dY0, s_v->notice, s_v->noticeError ? kHudRed : kLabFocusGold,
+                        pScale, descMaxW);
+            if (!singleLine)
             {
                 drawFitText(descX, dY1, line1, kLabMutedText, pScale, descMaxW);
             }
@@ -1776,7 +1802,33 @@ namespace replayVault {
                     }
                 }
             }
-            if (tags[0] != '\0')
+            if (s_v->listMode)
+            {
+                char chars[64];
+                if (e.playerCount == 2u)
+                {
+                    formatMatchup(e, chars, sizeof(chars), false);
+                }
+                else
+                {
+                    chars[0] = '\0';
+                    u32 cp = 0u;
+                    for (int p = 0; p < 4; p++)
+                    {
+                        if ((e.activeMask & (1u << p)) != 0u)
+                        {
+                            int wn = snprintf(chars + cp, sizeof(chars) - cp, "%s%s", cp > 0u ? ", " : "",
+                                              characterName(e.charKind[p]));
+                            if (wn > 0 && cp + static_cast<u32>(wn) < sizeof(chars))
+                            {
+                                cp += static_cast<u32>(wn);
+                            }
+                        }
+                    }
+                }
+                snprintf(line0, sizeof(line0), "%s - %s", chars, stageName(e.stageKind));
+            }
+            else if (tags[0] != '\0')
             {
                 snprintf(line0, sizeof(line0), "%s - %s", stageName(e.stageKind), tags);
             }
@@ -1798,8 +1850,11 @@ namespace replayVault {
         {
             copyShortStr(line0, sizeof(line0), baseNameOf(e.path));
         }
-        drawFitText(descX, dY0, line0, line0Col, pScale, descMaxW);
-        drawFitText(descX, dY1, line1, kLabMutedText, pScale, descMaxW);
+        drawFitText(descX, singleLine ? dYMid : dY0, line0, line0Col, pScale, descMaxW);
+        if (!singleLine)
+        {
+            drawFitText(descX, dY1, line1, kLabMutedText, pScale, descMaxW);
+        }
     }
 
     static void drawDrawer()
@@ -1821,7 +1876,9 @@ namespace replayVault {
             kPanelLeft, kPanelRight, kPanelTop, kBot, kTitleBandBottom - kFibHair, kRowsBandBottom - kFibHair,
             kFootTop, 260.0f, 0x06080DC8u
         };
-        drawModalFrame(kFrame, "SD Replays", dy, alpha);
+        drawModalFrame(kFrame, s_v->listMode ? "Replays" : "SD Replays", dy, alpha);
+        const char* oneWord = s_v->listMode ? "replay" : "file";
+        const char* manyWord = s_v->listMode ? "replays" : "files";
 
         const float b = kLabBorder;
         const float inL43 = kPanelLeft + b;
@@ -1862,11 +1919,11 @@ namespace replayVault {
                 if (s_v->hiddenShortCount > 0)
                 {
                     snprintf(cntTag, sizeof(cntTag), "%d %s (%d short)", s_v->visCount,
-                             s_v->visCount == 1 ? "file" : "files", s_v->hiddenShortCount);
+                             s_v->visCount == 1 ? oneWord : manyWord, s_v->hiddenShortCount);
                 }
                 else
                 {
-                    snprintf(cntTag, sizeof(cntTag), "%d %s", s_v->visCount, s_v->visCount == 1 ? "file" : "files");
+                    snprintf(cntTag, sizeof(cntTag), "%d %s", s_v->visCount, s_v->visCount == 1 ? oneWord : manyWord);
                 }
                 float cw = gfx::textWidth(cntTag, pScale);
                 gfx::text(cx(inR43 - kFibPad) - cw, pTextY, cntTag, kLabDescText, pScale);
@@ -1877,11 +1934,11 @@ namespace replayVault {
             char emptyTag[32];
             if (s_v->hiddenShortCount > 0)
             {
-                snprintf(emptyTag, sizeof(emptyTag), "0 files (%d short)", s_v->hiddenShortCount);
+                snprintf(emptyTag, sizeof(emptyTag), "0 %s (%d short)", manyWord, s_v->hiddenShortCount);
             }
             else
             {
-                copyShortStr(emptyTag, sizeof(emptyTag), "0 files");
+                snprintf(emptyTag, sizeof(emptyTag), "0 %s", manyWord);
             }
             float ew = gfx::textWidth(emptyTag, pScale);
             gfx::text(cx(inR43 - kFibPad) - ew, pTextY, emptyTag, kLabMutedText, pScale);
@@ -1909,6 +1966,11 @@ namespace replayVault {
                 drawFitText(midX, textYForCap(listMidY + 8.0f, pScale),
                             "Turn off Hide Short Replays in Controls to show them.", kLabDescText, pScale, maxW, true);
             }
+            else if (s_v->listMode)
+            {
+                drawFitText(midX, textYForCap(listMidY - 16.0f, headScale), "No replays found.", kText, headScale,
+                            maxW, true);
+            }
             else
             {
                 drawFitText(midX, textYForCap(listMidY - 16.0f, headScale), "No SD replays found.", kText, headScale,
@@ -1924,7 +1986,8 @@ namespace replayVault {
         float descMaxW = w(inR43 - inL43 - 2.0f * kFibPad);
         float dY0 = textYForCap(kRowsBandBottom + dy + 8.0f, pScale);
         float dY1 = textYForCap(kRowsBandBottom + dy + 23.0f, pScale);
-        drawDrawerDetail(descX, dY0, dY1, descMaxW, pScale);
+        float dYMid = textYForCap((kRowsBandBottom + kFootTop - kTypeMeta) * 0.5f + dy, pScale);
+        drawDrawerDetail(descX, dY0, dY1, dYMid, descMaxW, pScale);
 
         // Minimal cohesive footer.
         float fy = kFootTop + dy + kFibHair + (inBot - (kFootTop + dy + kFibHair)) * 0.5f;
@@ -2060,7 +2123,19 @@ namespace replayVault {
         }
         s_v->controllerType = gfPadType::GCC;
         loadTakeoverSetting();
-        TM_LOG("vault: attached in scReplay (Takeover=%s)\n", s_v->takeoverOn ? "ON" : "OFF");
+        s_v->autoplay[0] = '\0';
+        s_v->autoplayWait = 0u;
+        s_v->autoplaySettled = 0u;
+        s_v->listMode = autoplay::listMode();
+        s_v->leaving = false;
+        s_v->leaveWait = 0u;
+        if (autoplay::read(s_v->autoplay))
+        {
+            autoplay::clear();
+            TM_LOG("vault: auto-play %s\n", s_v->autoplay);
+        }
+        TM_LOG("vault: attached in scReplay (Takeover=%s%s)\n", s_v->takeoverOn ? "ON" : "OFF",
+               s_v->listMode ? ", launcher list" : "");
     }
 
     void detach()
@@ -2107,7 +2182,7 @@ namespace replayVault {
             drawDrawer();
             gfx::end();
         }
-        else if (!stockUiBusy(work))
+        else if (!s_v->listMode && !stockUiBusy(work))
         {
             gfx::setWidescreen(training::widescreen());
             gfx::begin();
@@ -2127,6 +2202,124 @@ namespace replayVault {
         pad->m_stickY = 0;
     }
 
+    static bool stepAutoplay(u8* work, gfPadStatus* pads)
+    {
+        static const u16 kAutoplaySettle = 45u;
+        if (stockUiBusy(work))
+        {
+            s_v->autoplaySettled = 0u;
+            if (++s_v->autoplayWait > 600u)
+            {
+                TM_LOG("vault: auto-play gave up (Vault never settled)\n");
+                s_v->autoplay[0] = '\0';
+            }
+            return false;
+        }
+        if (++s_v->autoplaySettled < kAutoplaySettle)
+        {
+            return false;
+        }
+        char path[autoplay::kAutoplayPathCap];
+        memcpy(path, s_v->autoplay, sizeof(path));
+        s_v->autoplay[0] = '\0';
+        s_v->drawerOpen = true;
+        s_v->waitRelease = true;
+        s_v->slideTick = 0u;
+        setNotice(NULL, false);
+        modalAnimOpen(s_v->anim);
+        scanSdReplays();
+        for (int k = 0; k < 8; k++)
+        {
+            swallowPad(&pads[k]);
+        }
+        int entryIdx = -1;
+        for (int i = 0; i < s_v->count; i++)
+        {
+            if (autoplay::samePathCi(s_v->entries[i].path, path))
+            {
+                entryIdx = i;
+                break;
+            }
+        }
+        if (entryIdx < 0)
+        {
+            TM_LOG("vault: auto-play replay not in SD list: %s\n", path);
+            setNotice("The replay to practice was not found.", true);
+            sound(game::kSoundError);
+            return true;
+        }
+        for (int v = 0; v < s_v->visCount; v++)
+        {
+            if (static_cast<int>(s_v->visible[v]) == entryIdx)
+            {
+                s_v->row = v;
+                break;
+            }
+        }
+        ReplayEntry& e = s_v->entries[entryIdx];
+        if (e.state == kStateUnread)
+        {
+            if (e.kind == kEntryBrep) hydrateBrep(e);
+            else hydrateBin(e);
+        }
+        bool ok = e.state == kStateReady && (e.kind == kEntryBrep ? launchBrepReplay(e, work) : launchBinReplay(e, work));
+        TM_LOG("vault: auto-play %s %s\n", path, ok ? "launched" : "refused");
+        if (!ok)
+        {
+            rebuildVisibleList(entryIdx);
+        }
+        sound(ok ? game::kSoundConfirm : game::kSoundError);
+        return true;
+    }
+
+    static void leaveVault(u8* work)
+    {
+        drills::Session* sess = drills::sessionIn(services().settings());
+        if (sess != NULL)
+        {
+            sess->pendingSequence = drills::kPendingSeqTraining;
+        }
+        TM_LOG("vault: Back leaves for Training%s\n", sess != NULL ? "" : " (no session)");
+        *reinterpret_cast<s32*>(work + kWorkIsExitingOff) = 1;
+        *reinterpret_cast<s32*>(work + kWorkExitCodeOff) = kVaultExitBack;
+        *reinterpret_cast<s32*>(work + kWorkExitDelayOff) = 10;
+        s_v->leaving = true;
+        s_v->leaveWait = 0u;
+    }
+
+    static void stepListMode(u8* work, gfPadStatus* pads)
+    {
+        for (int k = 0; k < 8; k++)
+        {
+            swallowPad(&pads[k]);
+        }
+        if (s_v->leaving)
+        {
+            if (!stockUiBusy(work) && ++s_v->leaveWait > 90u)
+            {
+                TM_LOG("vault: Vault did not leave; reopening list\n");
+                s_v->leaving = false;
+                s_v->autoplaySettled = 0u;
+            }
+            return;
+        }
+        if (stockUiBusy(work))
+        {
+            s_v->autoplaySettled = 0u;
+            return;
+        }
+        if (++s_v->autoplaySettled < 45u)
+        {
+            return;
+        }
+        s_v->drawerOpen = true;
+        s_v->waitRelease = true;
+        s_v->slideTick = 0u;
+        setNotice(NULL, false);
+        modalAnimOpen(s_v->anim);
+        scanSdReplays();
+    }
+
     void onPads(u32 phase, gfPadStatus* pads)
     {
         if (s_v == NULL || phase != iface::kPadsSystem || pads == NULL || s_v->launching)
@@ -2134,6 +2327,15 @@ namespace replayVault {
             return;
         }
         u8* work = findReplayWork();
+        if (s_v->autoplay[0] != '\0' && !s_v->drawerOpen && stepAutoplay(work, pads))
+        {
+            return;
+        }
+        if (s_v->listMode && !s_v->drawerOpen && s_v->autoplay[0] == '\0')
+        {
+            stepListMode(work, pads);
+            return;
+        }
 
         if (!s_v->drawerOpen)
         {
@@ -2234,6 +2436,10 @@ namespace replayVault {
         {
             s_v->drawerOpen = false;
             sound(game::kSoundBack);
+            if (s_v->listMode && work != NULL)
+            {
+                leaveVault(work);
+            }
             return;
         }
         if (zEdge != 0u)

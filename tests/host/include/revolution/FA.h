@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stddef.h>
 #include <types.h>
 
 // Stand-in for the game's FAT library in the PC build: the three calls the
@@ -28,7 +29,13 @@ typedef struct FAEntryInfo {
     char unk[0x1e2];
 } FAEntryInfo;
 
+typedef void FAHandle;
+
 int FAFstat(const char* filepath, FAStat* st);
+FAHandle* FAFopen(const char* filepath, const char* mode);
+int FAFread(void* dest, size_t size, size_t num, FAHandle* handle);
+int FAFwrite(const void* src, size_t size, size_t num, FAHandle* handle);
+int FAFclose(FAHandle* handle);
 int FAFsfirst(const char* pattern, int filter, FAEntryInfo* ret);
 int FAFsnext(FAEntryInfo* ret);
 }
