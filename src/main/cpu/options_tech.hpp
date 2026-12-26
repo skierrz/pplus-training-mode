@@ -32,12 +32,13 @@ namespace cpu {
         return 0.0f;
     }
 
-    static const u8 kTechFromRandom[4] = {kTechInPlace, kTechAway, kTechTowards, kTechNone};
+    TM_STATIC_ASSERT(kTechInPlace == 1 && kTechAway == 2 && kTechTowards == 3 && kTechNone == 4,
+                     tm_tech_random_order);
 
     inline void Brain::chooseTech(const Owner& who)
     {
         const CpuOptions& c = opts();
-        tech = c.tech == kTechRandom ? kTechFromRandom[cpuWeighted(c.techChance)] : c.tech;
+        tech = c.tech == kTechRandom ? static_cast<u8>(cpuWeighted(c.techChance) + 1) : c.tech;
         preTechRoll = cpuRnd();
         TM_LOG("cpu: P%d tech choice %d, frame %u\n", who.playerNo + 1, tech, frameOf(slot));
         techChosen = true;
@@ -276,24 +277,10 @@ namespace cpu {
         if (downFrames == 0)
         {
             const CpuOptions& c = opts();
-            u8 wait = 0;
-            if (pickMultiRev(kRevOnGetup, who.entryId))
-            {
-                getup = revAction;
-                wait = revDelay;
-            }
-            else
-            {
-                static const u8 kFromRandom[4] = {kGetupStand, kGetupAway, kGetupTowards, kGetupAttack};
-                getup = c.getup == kGetupRandom ? kFromRandom[cpuWeighted(c.getupChance)] : c.getup;
-            }
+            TM_STATIC_ASSERT(kGetupStand == 1 && kGetupAway == 2 && kGetupTowards == 3 && kGetupAttack == 4,
+                             tm_getup_random_order);
+            getup = c.getup == kGetupRandom ? static_cast<u8>(cpuWeighted(c.getupChance) + 1) : c.getup;
             TM_LOG("cpu: P%d get up %d\n", who.playerNo + 1, getup);
-            if (wait > 0)
-            {
-                missWait = wait - 1;
-                downFrames = 2;
-                return;
-            }
         }
         // Pushed every other frame, so each push is a fresh input.
         if ((downFrames++ & 1) != 0)
@@ -312,10 +299,8 @@ namespace cpu {
             out.x = toward;
             break;
         case kGetupToCenter:
-            out.x = stageRelativeDir(v.x, cpuStageCenterX(), true, toward);
-            break;
         case kGetupToLedge:
-            out.x = stageRelativeDir(v.x, cpuStageCenterX(), false, toward);
+            out.x = stageRelativeDir(v.x, cpuStageCenterX(), getup == kGetupToCenter, toward);
             break;
         default:
             out.buttons = kAttack;
@@ -323,7 +308,7 @@ namespace cpu {
         }
     }
 
-    inline bool Brain::stepLedge(Frame& out, const Owner& who, const CpuOptions& c, bool busy)
+    inline bool Brain::stepLedge(Frame& out, const Owner&, const CpuOptions& c, bool busy)
     {
         u8 base = busy ? 0 : c.ledgeOption;
         bool hold = false;
@@ -345,41 +330,10 @@ namespace cpu {
             ledgeStateReset(ledgeState);
             return true;
         }
-        state = kIdle;
+        clearAction(kIdle);
         hits = 0;
-        shieldKind = false;
-        script = NULL;
-        pending = NULL;
-        playSlot = -1;
-        revPicked = false;
-        if (!isCliffWaitStatus(v.status))
-        {
-            revAction = base;
-            revDelay = c.counterDelay;
-        }
-        else if (!ledgeState.active)
-        {
-            if (!pickMultiRev(kRevOnLedge, who.entryId))
-            {
-                if (c.ledgeOption == kLedgeDefault)
-                {
-                    // Slot 0 (Default ledge behavior) won the weighted roll:
-                    // latch active/kLedgeDefault so we yield cleanly without re-rolling.
-                    ledgeState.active = true;
-                    ledgeState.chosen = kLedgeDefault;
-                    revAction = kLedgeDefault;
-                    return false;
-                }
-                revAction = c.ledgeOption;
-                revDelay = c.counterDelay;
-            }
-        }
-        else if (ledgeState.chosen == kLedgeDefault)
-        {
-            return false;
-        }
         LedgeInput li;
-        if (stepLedgeOption(revAction, revDelay, v.status, v.lr, cpuRnd(), ledgeState, li))
+        if (stepLedgeOption(base, c.counterDelay, v.status, v.lr, cpuRnd(), ledgeState, li))
         {
             out.buttons = li.buttons;
             out.x = li.x;

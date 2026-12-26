@@ -6,6 +6,7 @@
 
 #ifdef __MWERKS__
 #include <gf/gf_heap_manager.h>
+#include "main/display/debug_draw.h"
 #include "main/game/overlays.h"
 #include "main/game/training_controller.h"
 #endif
@@ -288,6 +289,7 @@ namespace main {
     bool extraMetaKnightRows() { return rngCall(kCharLabMetaKnight); }
     bool extraPitRows() { return rngCall(kCharLabPit); }
     bool extraCharizardRows() { return rngCall(kCharLabCharizard); }
+    bool extraKirbyRows() { return rngCall(kCharLabKirby); }
     bool extraStartItemRows() { return rngCall(kCharLabStartItem); }
     void extraOlimarAction(u32 action, u32 dpadHeld, u32 dpadPressed)
     {
@@ -447,13 +449,13 @@ namespace main {
         callMatchBool(offsetof(ExtraHooks, inputViewerDraw), match, menuOpen);
     }
 
-    bool extraDrawColoredHitboxes(Fighter* fighter)
+    u32 extraDebugDraw(u32 subOp, const void* ptr)
     {
-        if (s_hooks != NULL && s_hooks->drawColoredHitboxes != NULL)
+        if (s_hooks != NULL && s_hooks->debugDraw != NULL)
         {
-            return s_hooks->drawColoredHitboxes(fighter);
+            return s_hooks->debugDraw(subOp, ptr);
         }
-        return false;
+        return 0u;
     }
 
     void extraDiCompassDraw(const game::MatchState& match, bool menuOpen)
@@ -724,6 +726,17 @@ namespace game {
     void trainingControllerSuppress(u32 owner, bool on) { main::callBackend(on ? 17u : 18u, owner, NULL); }
     u32 trainingControllerOwners() { return main::callBackend(19u, 0u, NULL); }
     void trainingControllerRestore() { main::callBackend(20u, 0u, NULL); }
+}
+
+namespace display {
+    void debugDrawCheck() { main::extraDebugDraw(0u); }
+    void debugDrawBegin() { main::extraDebugDraw(1u); }
+    void debugDrawEnd() { main::extraDebugDraw(2u); }
+    void drawBoxes(Fighter* fighter) { main::extraDebugDraw(3u, fighter); }
+    void drawStageCollision() { main::extraDebugDraw(4u); }
+    bool boxesAvailable() { return main::extraDebugDraw(5u) != 0u; }
+    bool collisionAvailable() { return main::extraDebugDraw(6u) != 0u; }
+    void drawEcb(Fighter* fighter) { main::extraDebugDraw(7u, fighter); }
 }
 
 namespace record {

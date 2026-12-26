@@ -26,7 +26,7 @@ namespace storage {
         kShareHeaderBytes = 6u,     // magic(1) + verFlags(1) + areaMask(4 BE)
         kShareTrailerBytes = 2u,    // CRC-16/CCITT-FALSE (2 BE)
         kShareAreaHeaderBytes = 3u, // id(1) + gen(1) + len(1)
-        kShareMaxRaw = 800u,        // 20 areas * 3 + 728 Settings <= 788
+        kShareMaxRaw = 800u,        // 22 areas * 3 + 680 used bytes <= 746
         kShareMaxWire = 832u,       // header + max payload + trailer
         kShareMaxCodeChars = 1700u  // worst-case Base32 + hyphens + NUL
     };
@@ -40,7 +40,7 @@ namespace storage {
     static const u32 kShareMaskVisuals = (1u << kAreaDisplay) | (1u << kAreaInfoHmn) | (1u << kAreaInfoCpu)
                                          | (1u << kAreaOsd) | (1u << kAreaOverlayHmn) | (1u << kAreaOverlayCpu)
                                          | (1u << kAreaTechInvis) | (1u << kAreaOsdPresets) | (1u << kAreaDrillOsds)
-                                         | (1u << kAreaInputViewer);
+                                         | (1u << kAreaInputViewer) | (1u << kAreaInputHistory);
     static const u32 kShareMaskAll = kAllAreas;
 
     enum ShareCodeResult {
@@ -539,6 +539,7 @@ namespace storage {
         s.stageOptions.ledgeGrabBox = shareClampU8(s.stageOptions.ledgeGrabBox, 0u, 3u);
         s.stageOptions.labItemChoice = shareClampU8(s.stageOptions.labItemChoice, 0u, 8u);
         s.stageOptions.labItemFuse = shareClampU8(s.stageOptions.labItemFuse, 0u, 1u);
+        s.stageOptions.kirbyCopyHat = shareClampU8(s.stageOptions.kirbyCopyHat, 0u, main::kKirbyCopyCount - 1u);
 
         s.cpu.percent = shareClampU16(s.cpu.percent, 999u);
         s.cpu.lockPercent = shareClampU8(s.cpu.lockPercent, 0u, 1u);
@@ -653,7 +654,7 @@ namespace storage {
         fm.mewtwoHover = shareClampU8(fm.mewtwoHover, 0u, main::kMechToggleCount - 1u);
         fm.lucarioAura = shareClampU8(fm.lucarioAura, 0u, main::kLucarioAuraCount - 1u);
         fm.lucarioSphere = shareClampU8(fm.lucarioSphere, 0u, main::kCharge2Count - 1u);
-        fm.warioWaft = shareClampU8(fm.warioWaft, 0u, main::kCharge3Count - 1u);
+        fm.warioWaft = shareClampU8(fm.warioWaft, 0u, main::kWarioWaftCount - 1u);
         fm.dkPunch = shareClampU8(fm.dkPunch, 0u, main::kCharge2Count - 1u);
         fm.ivysaurSolarbeam = shareClampU8(fm.ivysaurSolarbeam, 0u, main::kCharge3Count - 1u);
         fm.robAirBoosts = shareClampU8(fm.robAirBoosts, 0u, main::kMechToggleCount - 1u);
@@ -666,9 +667,9 @@ namespace storage {
         fm.snakeTranq = shareClampU8(fm.snakeTranq, 0u, main::kMechToggleCount - 1u);
         fm.snakeCypher = shareClampU8(fm.snakeCypher, 0u, main::kSnakeCypherCount - 1u);
         fm.ganonFloat = shareClampU8(fm.ganonFloat, 0u, main::kMechToggleCount - 1u);
-        fm.nanaThrow = shareClampU8(fm.nanaThrow, 0u, main::kNanaThrowCount - 1u);
+        fm.reservedNanaThrow = 0u;
         fm.olimarPikmin = shareClampU8(fm.olimarPikmin, 0u, main::kOlimarPikminCount - 1u);
-        fm.olimarMaturity = shareClampU8(fm.olimarMaturity, 0u, main::kOlimarMaturityCount - 1u);
+        fm.olimarMaturity = shareClampU8(fm.olimarMaturity, 0u, main::kOlimarGlobalMaturityCount - 1u);
 
         main::FighterKitsSettings& fk = s.fighterKits;
         fk.bowserFireball = shareClampU8(fk.bowserFireball, 0u, main::kBowserFireCount - 1u);

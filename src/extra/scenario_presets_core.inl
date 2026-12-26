@@ -88,7 +88,7 @@ namespace extra {
         }
 
         void applyPresetOverrides(const ScenarioConfig& cfg, main::Settings& s, int liveCpuFtKind = -1,
-                                  bool skipSdiPct = false)
+                                  bool skipSdiPct = false, bool keepEdgeguardTdi = false)
         {
             if (cfg.preset == kScenarioOff || cfg.preset >= kScenarioCount)
             {
@@ -155,9 +155,10 @@ namespace extra {
                 }
                 cpuOpts.tdi = cpu::kTdiRandom;
                 cpuOpts.tech = cpu::kTechRandom;
-                cpuOpts.counterGround = 0;
-                cpuOpts.counterAir = 0;
+                cpuOpts.counterGround = kCounterGroundSpotdodge;
+                cpuOpts.counterAir = cpu::kAirAirdodge;
                 cpuOpts.counterShield = 0;
+                cpuOpts.counterDelay = 0;
                 break;
 
             case kScenarioTechchase:
@@ -172,20 +173,6 @@ namespace extra {
                 }
                 cpuOpts.tech = cpu::kTechRandom;
                 cpuOpts.getup = cpu::kGetupRandom;
-                int tSum = 0, gSum = 0;
-                for (int wi = 0; wi < 4; wi++)
-                {
-                    tSum += cpuOpts.techChance[wi];
-                    gSum += cpuOpts.getupChance[wi];
-                }
-                if (tSum != 100)
-                {
-                    for (int wi = 0; wi < 4; wi++) cpuOpts.techChance[wi] = 25;
-                }
-                if (gSum != 100)
-                {
-                    for (int wi = 0; wi < 4; wi++) cpuOpts.getupChance[wi] = 25;
-                }
                 cpuOpts.tdi = resolveTechTdi(cfg.techTdi);
                 cpuOpts.techSound = cfg.techSound != 0 ? 1 : 0;
                 cpuOpts.counterGround = resolveTechEscapeCounter(cfg.techEscape);
@@ -212,7 +199,10 @@ namespace extra {
                     comboCfg.fixPosition = 0;
                     comboCfg.recoveryMixup = cfg.edgeguardMixup;
                     s.cpu.lockPercent = 0;
-                    cpuOpts.tdi = cpu::kTdiSurvival;
+                    if (!keepEdgeguardTdi)
+                    {
+                        cpuOpts.tdi = cpu::kTdiSurvival;
+                    }
                 }
                 break;
 
@@ -1314,7 +1304,7 @@ namespace extra {
         ScenarioConfig cfg;
         sanitizeScenarioConfigInto(rawCfg, cfg);
         cfg.preset = st.activePreset;
-        applyPresetOverrides(cfg, s, st.liveCpuFtKind, st.sdiUserPctOverride);
+        applyPresetOverrides(cfg, s, st.liveCpuFtKind, st.sdiUserPctOverride, true);
     }
 
     bool applyScenarioConfig(ScenarioState& st, const ScenarioConfig& rawCfg, main::Settings& s)
@@ -1404,7 +1394,7 @@ namespace extra {
                 // Restore snapshot only on major role/preset transitions so toggling Random %,
                 // Auto-Reset, or sub-knobs never wipes user-edited percents, Ledge Option, or Mixup Weights.
                 if (roleOrPresetModeChanged && st.snapshotActive) copySnapshotTo(st, s);
-                applyPresetOverrides(cfg, s, st.liveCpuFtKind, st.sdiUserPctOverride);
+                applyPresetOverrides(cfg, s, st.liveCpuFtKind, st.sdiUserPctOverride, !roleOrPresetModeChanged);
                 if (cfg.preset == kScenarioMultiHitSdi && !st.sdiUserPctOverride)
                 {
                     st.sdiLastAutoPct = s.general.playerPercent;

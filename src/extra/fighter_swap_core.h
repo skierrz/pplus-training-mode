@@ -262,6 +262,40 @@ namespace extra {
         return startIdx;
     }
 
+    // Picks a uniform random tournament-playable CPU fighter index different from
+    // `currentGmKind` (excludes Hold-L boss/solo variants Giga Bowser 0x2C,
+    // Wario-Man 0x2D, and Sopo 0x11) while honoring `filter` for slot 1.
+    // Returns -1 if no eligible candidate exists.
+    inline int fighterSwapPickRandomCpuIndex(FighterSwapAllowFn filter, u8 currentGmKind, u32& rng)
+    {
+        const FighterSwapEntry* roster = fighterSwapRoster();
+        if (roster == NULL)
+        {
+            return -1;
+        }
+        u8 cands[kFighterSwapCount];
+        int n = 0;
+        for (int i = 0; i < kFighterSwapCount; i++)
+        {
+            u8 k = roster[i].gmKind;
+            if (k == currentGmKind || k == 0x2Cu || k == 0x2Du || k == 0x11u)
+            {
+                continue;
+            }
+            if (!fighterSwapTargetAllowed(filter, 1, k))
+            {
+                continue;
+            }
+            cands[n++] = static_cast<u8>(i);
+        }
+        if (n <= 0)
+        {
+            return -1;
+        }
+        rng = rng * 1664525u + 1013904223u;
+        return static_cast<int>(cands[(rng >> 16) % static_cast<u32>(n)]);
+    }
+
     // Maps a live (colorFileNo, colorNo) pair back to its 0-based costume index
     // in `fileNos[0..numColors-1]`. Checks colorNo first (exact match when the
     // table has duplicate file numbers), then scans fileNos, else returns 0.

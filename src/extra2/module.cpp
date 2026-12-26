@@ -64,6 +64,7 @@
 #include "extra/theme_ini.h"
 #include "extra/input_timing_bar.h"
 #if TM_E2_HAS_LAB
+#include "extra/adaptive_cpu.h"
 #include "extra/hud_draw.h"
 #include "extra/lab_tools.h"
 #include "extra/study_tools.h"
@@ -82,14 +83,16 @@
 #include "extra/curated_isolation.h"
 #include "extra/curated_menu.h"
 #endif
-#if TM_E2_HAS_SCEN
+#if TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS
 #include <so/so_module_accesser.h>
 
 #include "extra/fighter_mechanics_logic.h"
 #include "extra/olimar_lab.h"
-#include "extra/scenario_presets.h"
 #include "main/game/fighters.h"
 #include "shared/game/mem.h"
+#endif
+#if TM_E2_HAS_SCEN
+#include "extra/scenario_presets.h"
 #endif
 #if TM_E2_HAS_DRILLS
 #include "extra/break_targets.h"
@@ -179,7 +182,10 @@ namespace extra2 {
         bool drawTiming = liveTrain && main::settings().osd.timingBar != main::kTimingBarOff;
         bool drawCredits = creditsModalVisible();
 #if TM_E2_HAS_LAB
-        drawCredits = drawCredits || studyToolsVisible() || labAidsWants2dDraw(match) || (liveTrain && match.training);
+        bool drawAdap = liveTrain && !extra2CpuInStandby()
+                        && main::settings().cpu.options.control == cpu::kControlLab
+                        && main::settings().cpu.options.adaptiveMode != cpu::kAdaptiveOff;
+        drawCredits = drawCredits || drawAdap || studyToolsVisible() || labAidsWants2dDraw(match) || (liveTrain && match.training);
 #endif
 #if TM_E2_HAS_CHAR
         drawCredits = drawCredits || charTrainingPickerOpen();
@@ -214,6 +220,11 @@ namespace extra2 {
 #if TM_E2_HAS_LAB
             if (liveTrain && match.training)
             {
+                if (!extra2CpuInStandby() && main::settings().cpu.options.control == cpu::kControlLab
+                    && main::settings().cpu.options.adaptiveMode != cpu::kAdaptiveOff)
+                {
+                    adaptiveCpuDraw(match);
+                }
                 drawCpuStatusTag(match, lab::menuOpen());
                 labAidsDraw2d(match);
             }
@@ -266,6 +277,7 @@ namespace extra2 {
 #endif
         comboLabFrame();
 #if TM_E2_HAS_DRILLS
+        floatPsFrame();
         itemTrainingStep();
         drillPracticeFrame();
         drillHudFrame();
@@ -275,6 +287,7 @@ namespace extra2 {
         inputTimingBarFrame();
         autoFadeFrame();
 #if TM_E2_HAS_LAB
+        adaptiveCpuFrame();
         labItemFrame();
         studyToolsFrame();
         labAidsFrame();
@@ -291,6 +304,7 @@ namespace extra2 {
     {
         comboLabReset();
 #if TM_E2_HAS_DRILLS
+        floatPsResetTransient();
         drillHudSavestateReset();
         drillPracticeReset();
         itemTrainingOnSavestateLoad();
@@ -305,6 +319,7 @@ namespace extra2 {
         inputTimingBarReset();
         autoFadeResetRuntime();
 #if TM_E2_HAS_LAB
+        adaptiveCpuReset();
         labAidsResetTransient();
 #endif
 #if TM_E2_HAS_DRILLS
@@ -472,6 +487,7 @@ namespace extra2 {
             scenarioPresetsPrepareSwap();
 #endif
 #if TM_E2_HAS_DRILLS
+            floatPsResetTransient();
             itemTrainingPrepareSwap();
             drillHudPrepareSwap();
             breakTargetsPrepareSwap();
@@ -484,6 +500,7 @@ namespace extra2 {
             techTrackerReset();
             movementFxReset();
 #if TM_E2_HAS_LAB
+            adaptiveCpuReset();
             studyToolsPrepareSwap();
             labAidsResetTransient();
 #endif
@@ -491,7 +508,7 @@ namespace extra2 {
 #if TM_E2_HAS_CHAR_LAB
             characterLabPrepareSwap();
             labItemPrepareSwap();
-#elif TM_E2_HAS_SCEN
+#elif TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS
             olimarLabPrepareSwap();
 #endif
             inputTimingBarReset();
@@ -786,10 +803,10 @@ namespace extra2 {
         return creditsModalHook(op & 0xFFFFu, pad);
     }
 
-#if TM_E2_HAS_SCEN
-    static bool scenCharacterLab(int call)
+#if TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS
+    static bool curatedCharacterLab(int call)
     {
-        if (curatedMenuActiveMode() != kCurModeComboLab)
+        if (!curatedMenuAllowsOlimar(curatedMenuActiveMode()))
         {
             if (call == main::kCharLabApply)
             {
@@ -844,9 +861,9 @@ namespace extra2 {
         return call == main::kCharLabOlimar ? anyOlimar : p1Olimar;
     }
 
-    static void scenOlimarAction(u32 action, u32 dpadHeld, u32 dpadPressed)
+    static void curatedOlimarAction(u32 action, u32 dpadHeld, u32 dpadPressed)
     {
-        if (action == main::kOlimarSavestateLoaded || curatedMenuActiveMode() == kCurModeComboLab)
+        if (action == main::kOlimarSavestateLoaded || curatedMenuAllowsOlimar(curatedMenuActiveMode()))
         {
             olimarLabAction(action, dpadHeld, dpadPressed);
         }
@@ -887,8 +904,8 @@ namespace extra2 {
 #endif
 #if TM_E2_HAS_CHAR_LAB
         characterLab,
-#elif TM_E2_HAS_SCEN
-        scenCharacterLab,
+#elif TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS
+        curatedCharacterLab,
 #else
         NULL,
 #endif
@@ -902,8 +919,8 @@ namespace extra2 {
 #endif
 #if TM_E2_HAS_CHAR_LAB || TM_E2_HAS_CHAR
         olimarLabAction,
-#elif TM_E2_HAS_SCEN
-        scenOlimarAction,
+#elif TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS
+        curatedOlimarAction,
 #else
         NULL,
 #endif
@@ -938,7 +955,14 @@ namespace extra2 {
 #else
         NULL,
 #endif
-        game::warpOlimarPikminOp
+        game::warpOlimarPikminOp,
+#if TM_E2_HAS_LAB
+        adaptiveCpuBias,
+        adaptiveCpuReset
+#else
+        NULL,
+        NULL
+#endif
     };
 
     // Training-only backing buffer for MenuDescNet inside the loaded Slot-2
@@ -965,8 +989,8 @@ namespace extra2 {
             ui::pages::syncSlotOddsSide();
         }
     }
-#elif TM_E2_HAS_SCEN
-    static void onScenPageSync(u32 op)
+#elif TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS
+    static void onCuratedPageSync(u32 op)
     {
         if (op == 0u)
         {
@@ -1005,11 +1029,11 @@ namespace extra2 {
             (void)p;
             ui::pages::setLabPageSync(onLabPageSync);
         }
-#elif TM_E2_HAS_SCEN
+#elif TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS
         if (ui::Option* labBuf = ui::pages::extra2LabRowsBase())
         {
             ui::pages::initOlimarPage(labBuf);
-            ui::pages::setLabPageSync(onScenPageSync);
+            ui::pages::setLabPageSync(onCuratedPageSync);
         }
 #endif
         game::overlaysAttach();
@@ -1018,8 +1042,10 @@ namespace extra2 {
 #if TM_E2_HAS_CURATED
         curatedIsolationAttach();
 #endif
-#if TM_E2_HAS_SCEN
+#if TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS
         olimarLabAttach();
+#endif
+#if TM_E2_HAS_SCEN
         scenarioPresetsAttach();
 #endif
         stageOptionsAttach();
@@ -1033,6 +1059,7 @@ namespace extra2 {
         autoFadeAttach();
         fighterSwapAttach();
 #if TM_E2_HAS_DRILLS
+        floatPsAttach();
         itemTrainingAttach();
         drillPracticeAttach();
         drillHudAttach();
@@ -1044,6 +1071,7 @@ namespace extra2 {
 #endif
         creditsModalAttach();
 #if TM_E2_HAS_LAB
+        adaptiveCpuAttach();
         studyToolsAttach();
         labAidsAttach();
 #endif
@@ -1067,6 +1095,7 @@ namespace extra2 {
 #if TM_E2_HAS_LAB
         labAidsDetach();
         studyToolsDetach();
+        adaptiveCpuDetach();
 #endif
         creditsModalDetach();
 #if TM_E2_HAS_DRILLS
@@ -1074,6 +1103,7 @@ namespace extra2 {
         drillHudDetach();
         drillPracticeDetach();
         itemTrainingDetach();
+        floatPsDetach();
 #endif
 #if TM_E2_HAS_CHAR
         charTrainingDetach();
@@ -1090,10 +1120,12 @@ namespace extra2 {
         techTrackerDetach();
 #if TM_E2_HAS_SCEN
         scenarioPresetsDetach();
+#endif
+#if TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS
         olimarLabDetach();
 #endif
 #if TM_E2_HAS_CURATED
-        curatedMenuUninstall();
+        curatedMenuDetach();
         curatedIsolationDetach();
 #endif
 #if TM_E2_HAS_CHAR_LAB
@@ -1113,7 +1145,7 @@ namespace extra2 {
         clearPageRows(ui::pages::kRecordingSlots);
         clearPageRows(ui::pages::kSlotOdds);
         clearPageRows(ui::pages::kOlimar);
-#elif TM_E2_HAS_SCEN
+#elif TM_E2_HAS_SCEN || TM_E2_HAS_DRILLS
         ui::pages::setLabPageSync(NULL);
         clearPageRows(ui::pages::kOlimar);
 #endif

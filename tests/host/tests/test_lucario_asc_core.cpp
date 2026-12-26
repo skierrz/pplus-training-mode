@@ -224,37 +224,84 @@ TEST(lucario_asc, late_cancel_and_grounded_roll_cancel)
     CHECK((st.last.flags & kAscFlagRollCancel) != 0u);
 }
 
-TEST(lucario_asc, early_shield_during_0x112_exact_negative_delta)
+TEST(lucario_asc, buffered_shield_during_0x112_grades_perfect_and_early_release_overcharge_grades_early)
 {
     AscState st;
     ascReset(st);
     s32 f = 50;
+    char gbuf[32];
 
+    // 1. Optimal P+ 3.2.1b execution: press and hold L/R during 0x112 so 0x117 cancels on Frame 1.
     AscFrameInput in = makeAscIn(f++, game::kStatusAttackLw3, 0x055);
     in.hitDealt = 1u;
     ascStep(st, in);
     in = makeAscIn(f++, kAscStSpecialNStart, 0x1CE);
     ascStep(st, in);
-    // Press Shield 3 frames before 0x117 opens (frame 52 vs chargeStartFrame 55).
-    in = makeAscIn(f++, kAscStSpecialNStart, 0x1CE);
-    in.buttons = kAscBtnGuard;
-    ascStep(st, in);
-    in = makeAscIn(f++, kAscStSpecialNStart, 0x1CE);
-    in.buttons = kAscBtnGuard;
-    ascStep(st, in);
-    in = makeAscIn(f++, kAscStSpecialNStart, 0x1CE);
-    in.buttons = kAscBtnGuard;
-    ascStep(st, in);
-    // Charge opens on frame 55 while Guard is STILL held (no fresh press) -> cancels into 0x11E -> Early (-3f).
+    for (int k = 0; k < 3; k++)
+    {
+        in = makeAscIn(f++, kAscStSpecialNStart, 0x1CE);
+        in.buttons = kAscBtnGuard;
+        ascStep(st, in);
+    }
     in = makeAscIn(f++, kAscStSpecialNCancel, 0x1D4);
     in.buttons = kAscBtnGuard;
     addAscEv(in, kAscStSpecialNHold, kAscStSpecialNStart, 0x1D0, 0u);
     addAscEv(in, kAscStSpecialNCancel, kAscStSpecialNHold, 0x1D4, 0u);
     CHECK(ascStep(st, in));
+    CHECK_EQ(kAscGradePerfect, st.last.grade);
+    CHECK_EQ(1, st.last.holdFrames);
+    CHECK_EQ(0, st.last.timingDelta);
+    CHECK((st.last.flags & kAscFlagEarlyShield) == 0u);
+    CHECK_EQ(1, st.stats.streak);
+    ascFormatGrade(st.last, gbuf, sizeof(gbuf));
+    CHECK_STR("Perfect 1f", gbuf);
+
+    // 2. Buffered shield during 0x112 into grounded Roll Cancel (0x117 -> EscapeF f1) -> Perfect 1f + Roll.
+    ascResetTransient(st);
+    in = makeAscIn(f++, game::kStatusAttackS3, 0x050);
+    in.hitDealt = 1u;
+    ascStep(st, in);
+    in = makeAscIn(f++, kAscStSpecialNStart, 0x1CE);
+    in.buttons = kAscBtnGuard;
+    ascStep(st, in);
+    in = makeAscIn(f++, game::kStatusEscapeF, 0x01F);
+    in.buttons = kAscBtnGuard;
+    addAscEv(in, kAscStSpecialNHold, kAscStSpecialNStart, 0x1D0, 0u);
+    addAscEv(in, game::kStatusEscapeF, kAscStSpecialNHold, 0x01F, 0u);
+    CHECK(ascStep(st, in));
+    CHECK_EQ(kAscGradePerfect, st.last.grade);
+    CHECK((st.last.flags & kAscFlagRollCancel) != 0u);
+    CHECK((st.last.flags & kAscFlagEarlyShield) == 0u);
+
+    // 3. Pressing and releasing shield too early during 0x112 (so 0x117 overcharges >= 15f) -> Early (-3f).
+    ascResetTransient(st);
+    in = makeAscIn(f++, game::kStatusAttackLw3, 0x055);
+    in.hitDealt = 1u;
+    ascStep(st, in);
+    in = makeAscIn(f++, kAscStSpecialNStart, 0x1CE);
+    ascStep(st, in);
+    in = makeAscIn(f++, kAscStSpecialNStart, 0x1CE); // shield pressed 3f before 0x117 opens
+    in.buttons = kAscBtnGuard;
+    ascStep(st, in);
+    in = makeAscIn(f++, kAscStSpecialNStart, 0x1CE); // released before 0x117
+    ascStep(st, in);
+    in = makeAscIn(f++, kAscStSpecialNStart, 0x1CE);
+    ascStep(st, in);
+    bool emitted = false;
+    for (int k = 0; k < 15; k++)
+    {
+        in = makeAscIn(f++, kAscStSpecialNHold, 0x1D0);
+        if (ascStep(st, in))
+        {
+            emitted = true;
+            break;
+        }
+    }
+    CHECK(emitted);
     CHECK_EQ(kAscGradeEarly, st.last.grade);
     CHECK_EQ(-3, st.last.timingDelta);
-    CHECK((st.last.flags & kAscFlagEarlyShield) != 0u);
-    char gbuf[32];
+    CHECK((st.last.flags & (kAscFlagEarlyShield | kAscFlagOvercharged))
+          == (kAscFlagEarlyShield | kAscFlagOvercharged));
     ascFormatGrade(st.last, gbuf, sizeof(gbuf));
     CHECK_STR("Early (-3f)", gbuf);
 }

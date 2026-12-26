@@ -4,6 +4,8 @@
 #include "extra/grab_visualizer_core.h"
 #include "extra/hitbox_colors_core.h"
 #include "extra/hitbox_heatmap_core.h"
+#include "extra/curated_isolation_core.h"
+#include "extra/input_history_core.h"
 #include "extra/input_viewer_core.h"
 #include "extra/menu_descriptions.h"
 #include "extra/input_timing_bar_core.h"
@@ -12,6 +14,7 @@
 #include "host/log.h"
 #include "host/fixtures.h"
 #include "host/test.h"
+#include "main/extra.h"
 #include "main/game/status_ids.h"
 #include "main/game/techniques.h"
 #include "main/settings.h"
@@ -677,7 +680,7 @@ TEST(grab_visualizer, display_settings_defaults_and_sanitization)
 
     CHECK_EQ(0u, static_cast<unsigned>(main::settings().display.grabVisualizer));
     CHECK_EQ(16u, sizeof(main::DisplaySettings));
-    CHECK_EQ(728u, sizeof(main::Settings));
+    CHECK_EQ(744u, sizeof(main::Settings));
 
     main::settings().display.grabVisualizer = 99;
     main::sanitizeSettings(main::settings());
@@ -1825,5 +1828,221 @@ TEST(display_viz, collision_3d_huds_route_through_colorblind_mode)
         CHECK(gGrab != gSearch && gGrab != gItem && gSearch != gItem);
         CHECK_EQ(gItem & 0xFFFFFF00u, grabVizItemLineColor(m) & 0xFFFFFF00u);
     }
+}
+
+TEST(input_history, quantize_deadzone_octants_and_triggers)
+{
+    using namespace tm::extra;
+    // Deadzone (r < 27 -> Neutral; 18^2 + 18^2 = 648 < 729).
+    CHECK_EQ(static_cast<u32>(kHistDirNeutral), static_cast<u32>(inputHistoryQuantizeDir(0, 0, kInputHistMainDeadzone)));
+    CHECK_EQ(static_cast<u32>(kHistDirNeutral), static_cast<u32>(inputHistoryQuantizeDir(26, 0, kInputHistMainDeadzone)));
+    CHECK_EQ(static_cast<u32>(kHistDirNeutral), static_cast<u32>(inputHistoryQuantizeDir(0, -26, kInputHistMainDeadzone)));
+    CHECK_EQ(static_cast<u32>(kHistDirNeutral), static_cast<u32>(inputHistoryQuantizeDir(18, 18, kInputHistMainDeadzone)));
+
+    // All 8 octants + exact 22.5-degree boundary transitions (414 / 1000).
+    CHECK_EQ(static_cast<u32>(kHistDirE), static_cast<u32>(inputHistoryQuantizeDir(100, 0, kInputHistMainDeadzone)));
+    CHECK_EQ(static_cast<u32>(kHistDirE), static_cast<u32>(inputHistoryQuantizeDir(100, 41, kInputHistMainDeadzone)));
+    CHECK_EQ(static_cast<u32>(kHistDirNE), static_cast<u32>(inputHistoryQuantizeDir(100, 42, kInputHistMainDeadzone)));
+    CHECK_EQ(static_cast<u32>(kHistDirN), static_cast<u32>(inputHistoryQuantizeDir(0, 100, kInputHistMainDeadzone)));
+    CHECK_EQ(static_cast<u32>(kHistDirNW), static_cast<u32>(inputHistoryQuantizeDir(-70, 70, kInputHistMainDeadzone)));
+    CHECK_EQ(static_cast<u32>(kHistDirW), static_cast<u32>(inputHistoryQuantizeDir(-100, 0, kInputHistMainDeadzone)));
+    CHECK_EQ(static_cast<u32>(kHistDirSW), static_cast<u32>(inputHistoryQuantizeDir(-70, -70, kInputHistMainDeadzone)));
+    CHECK_EQ(static_cast<u32>(kHistDirS), static_cast<u32>(inputHistoryQuantizeDir(0, -100, kInputHistMainDeadzone)));
+    CHECK_EQ(static_cast<u32>(kHistDirSE), static_cast<u32>(inputHistoryQuantizeDir(70, -70, kInputHistMainDeadzone)));
+
+    // Sideways Wiimote D-Pad to 8-way direction (incl. opposing cancel).
+    CHECK_EQ(static_cast<u32>(kHistDirNeutral), static_cast<u32>(inputHistoryDpadToDir(0u)));
+    CHECK_EQ(static_cast<u32>(kHistDirNE), static_cast<u32>(inputHistoryDpadToDir(game::kPadDRight | game::kPadDUp)));
+    CHECK_EQ(static_cast<u32>(kHistDirSW), static_cast<u32>(inputHistoryDpadToDir(game::kPadDLeft | game::kPadDDown)));
+    CHECK_EQ(static_cast<u32>(kHistDirNeutral), static_cast<u32>(inputHistoryDpadToDir(game::kPadDLeft | game::kPadDRight)));
+
+    // Trigger bucketing: 0.30f Light Shield threshold (45 GCC / 57 Classic) vs Hard Shield digital click.
+    CHECK_EQ(0u, static_cast<u32>(inputHistoryTrigState(44u, 44u, 0u, kViewerGcc)));
+    CHECK_EQ(static_cast<u32>(kHistTrigLLight), static_cast<u32>(inputHistoryTrigState(45u, 0u, 0u, kViewerGcc)));
+    CHECK_EQ(static_cast<u32>(kHistTrigLHard | kHistTrigRLight),
+             static_cast<u32>(inputHistoryTrigState(150u, 80u, game::kPadL, kViewerGcc)));
+    CHECK_EQ(0u, static_cast<u32>(inputHistoryTrigState(56u, 56u, 0u, kViewerClassic)));
+    CHECK_EQ(static_cast<u32>(kHistTrigRLight), static_cast<u32>(inputHistoryTrigState(0u, 57u, 0u, kViewerClassic)));
+    CHECK_EQ(static_cast<u32>(kHistTrigRHard), static_cast<u32>(inputHistoryTrigState(0u, 0u, game::kPadR, kViewerClassic)));
+}
+
+TEST(input_history, ring_dedupe_frame_advance_wrap_and_controllers)
+{
+    using namespace tm::extra;
+    InputHistoryRing ring;
+    inputHistoryClear(ring);
+    CHECK_EQ(0u, static_cast<u32>(ring.count));
+    CHECK(inputHistoryAt(ring, 0) == NULL);
+
+    display::ViewerPad pad;
+    memset(&pad, 0, sizeof(pad));
+    pad.controllerType = kViewerGcc;
+    pad.sx = 80;
+    pad.sy = 0;
+    pad.buttons = game::kPadA | game::kPadStart | game::kPadDUp;
+
+    InputHistorySample s;
+    inputHistorySampleFromPad(pad, s);
+    CHECK_EQ(static_cast<u32>(kHistDirE), static_cast<u32>(s.mainDir));
+    CHECK_EQ(game::kPadA, s.buttons); // Start and D-Pad masked out
+
+    // Push frame 10 -> count=1, frames=1; duplicate frame 10 (Frame Advance pause) ignored.
+    CHECK(inputHistoryPush(ring, s, 10));
+    CHECK(!inputHistoryPush(ring, s, 10));
+    REQUIRE(inputHistoryAt(ring, 0) != NULL);
+    CHECK_EQ(1u, static_cast<u32>(inputHistoryAt(ring, 0)->frames));
+
+    // 110 consecutive identical frames saturate cleanly at kInputHistMaxFrames (99).
+    for (s32 f = 11; f < 121; f++)
+    {
+        CHECK(!inputHistoryPush(ring, s, f));
+    }
+    CHECK_EQ(1u, static_cast<u32>(ring.count));
+    CHECK_EQ(static_cast<u32>(kInputHistMaxFrames), static_cast<u32>(inputHistoryAt(ring, 0)->frames));
+
+    // Push 20 distinct states -> wraps 16-entry ring newest-first.
+    for (int i = 0; i < 20; i++)
+    {
+        InputHistorySample d;
+        memset(&d, 0, sizeof(d));
+        d.controllerType = kViewerGcc;
+        d.mainDir = static_cast<u8>((i % 8) + 1);
+        d.buttons = (i & 1) ? game::kPadB : game::kPadX;
+        CHECK(inputHistoryPush(ring, d, 200 + i));
+    }
+    CHECK_EQ(static_cast<u32>(kInputHistCap), static_cast<u32>(ring.count));
+    CHECK(inputHistoryAt(ring, kInputHistCap) == NULL);
+    CHECK_EQ(static_cast<u32>((19 % 8) + 1), static_cast<u32>(inputHistoryAt(ring, 0)->mainDir));
+    CHECK_EQ(static_cast<u32>((4 % 8) + 1), static_cast<u32>(inputHistoryAt(ring, 15)->mainDir));
+
+    // Classic, Nunchuk, and Sideways Wiimote sampling + non-zero row width calculation.
+    // Brawl sets kPadZ whenever Classic ZL/ZR is pressed; Classic sampling strips kPadZ so [Z] never double-draws.
+    display::ViewerPad classic;
+    memset(&classic, 0, sizeof(classic));
+    classic.controllerType = kViewerClassic;
+    classic.cx = 0;
+    classic.cy = -60;
+    classic.buttons = game::kPadClassicZL | game::kPadClassicZR | game::kPadZ;
+    inputHistorySampleFromPad(classic, s);
+    CHECK_EQ(static_cast<u32>(kHistDirS), static_cast<u32>(s.cDir));
+    CHECK_EQ(game::kPadClassicZL | game::kPadClassicZR, s.buttons);
+    InputHistoryEntry ce;
+    memset(&ce, 0, sizeof(ce));
+    ce.controllerType = kViewerClassic;
+    ce.buttons = game::kPadClassicZL | game::kPadZ;
+    InputHistoryEntry ceClean = ce;
+    ceClean.buttons = game::kPadClassicZL;
+    CHECK_NEAR(inputHistoryRowContentW43(ceClean, true), inputHistoryRowContentW43(ce, true), 0.001);
+
+    display::ViewerPad nun;
+    memset(&nun, 0, sizeof(nun));
+    nun.controllerType = kViewerNunchuk;
+    nun.sx = -50;
+    nun.sy = 50;
+    nun.cx = 80;
+    nun.lTrig = 150;
+    nun.buttons = game::kPadNunchukC | game::kPadZ;
+    inputHistorySampleFromPad(nun, s);
+    CHECK_EQ(static_cast<u32>(kHistDirNW), static_cast<u32>(s.mainDir));
+    CHECK_EQ(static_cast<u32>(kHistDirNeutral), static_cast<u32>(s.cDir));
+    CHECK_EQ(0u, static_cast<u32>(s.trigState));
+
+    display::ViewerPad wii;
+    memset(&wii, 0, sizeof(wii));
+    wii.controllerType = kViewerWiimote;
+    wii.buttons = game::kPadDRight | game::kPadWii2 | game::kPadWii1;
+    inputHistorySampleFromPad(wii, s);
+    CHECK_EQ(static_cast<u32>(kHistDirE), static_cast<u32>(s.mainDir));
+    CHECK_EQ(game::kPadWii2 | game::kPadWii1, s.buttons);
+
+    InputHistoryEntry e;
+    memset(&e, 0, sizeof(e));
+    e.controllerType = kViewerGcc;
+    e.mainDir = kHistDirNE;
+    CHECK_NEAR(49.0f, inputHistoryRowContentW43(e, true), 0.001);
+    CHECK_NEAR(49.0f, inputHistoryRowContentW43(e, false), 0.001);
+    e.cDir = kHistDirW;
+    e.buttons = game::kPadA | game::kPadY;
+    e.trigState = kHistTrigLLight;
+    CHECK(inputHistoryRowContentW43(e, true) > inputHistoryRowContentW43(e, false));
+    CHECK_NEAR(49.0f + 34.0f + 19.5f + 20.5f + 25.0f + 3.0f, inputHistoryRowContentW43(e, true), 0.001);
+}
+
+TEST(input_history, bounds_defaults_shared_menu_gating_and_curated_isolation)
+{
+    using namespace tm::extra;
+    // Bounds stay inside 5% CRT safe area in both 16:9 and 4:3, clear Input Viewer, and dodge Help sidebar.
+    for (int w = 0; w < 2; w++)
+    {
+        bool wide = (w != 0);
+        ui::layout::Box bL = inputHistoryBounds(false, wide, 0.0f, 0.0f, 120.0f, kInputHistVisible);
+        CHECK(bL.x0 >= 32.0f && bL.x1 <= 608.0f && bL.y0 >= 24.0f && bL.y1 <= 456.0f);
+        ui::layout::Box bR = inputHistoryBounds(true, wide, 154.0f, 0.0f, 120.0f, kInputHistVisible);
+        CHECK(bR.x0 >= 32.0f && bR.x1 <= 608.0f && bR.y0 >= 154.0f && bR.y1 <= 456.0f);
+        float sbLeft = wide ? 445.0f : 472.0f;
+        ui::layout::Box timerBand = ui::layout::labBand(true, 0, wide, true);
+        ui::layout::Box bSb = inputHistoryBounds(true, wide, 0.0f, sbLeft, 120.0f, kInputHistVisible, 390.0f, &timerBand);
+        CHECK(bSb.x1 <= sbLeft);
+        CHECK(bSb.y0 >= timerBand.y1 + 5.9f);
+        CHECK(bSb.x0 >= 32.0f && bSb.y0 >= 24.0f && bSb.y1 <= 390.0f);
+        ui::layout::Box bLow = inputHistoryBounds(false, wide, 260.0f, 0.0f, 120.0f, kInputHistVisible, 390.0f);
+        CHECK(bLow.y0 >= 24.0f && bLow.y1 <= 390.0f);
+    }
+
+    // Defaults: Button Labels On (1), Show Action (0), Input History Off (0), Background On (1).
+    u8* block = host::fakes::block();
+    memset(block, 0, iface::kSettingsBlockSize);
+    main::loadSettings(block);
+    main::ExtraHooks loaded;
+    memset(&loaded, 0, sizeof(loaded));
+    loaded.abiMagic = main::kExtraHooksMagic;
+    loaded.abiVersion = main::kExtraHooksVersion;
+    loaded.abiSize = static_cast<u16>(sizeof(main::ExtraHooks));
+    REQUIRE(main::setExtraHooks(&loaded));
+
+    CHECK_EQ(static_cast<u32>(main::kViewerModeActions), static_cast<u32>(main::settings().inputViewerOpts.mode));
+    CHECK_EQ(1u, static_cast<u32>(main::settings().inputViewerOpts.labels));
+    CHECK_EQ(static_cast<u32>(main::kInputHistOff), static_cast<u32>(main::settings().inputHistory.mode));
+    CHECK_EQ(1u, static_cast<u32>(main::settings().inputHistory.bg));
+
+    // Shared conditional rows on Display: Background (7) gates on Input History;
+    // Remapped Buttons (8) and Button Labels (9) gate on Input Viewer OR Input History.
+    const ui::Page& disp = ui::pages::kDisplayOptions;
+    CHECK(!disp.options[7].enabled());
+    CHECK(!disp.options[8].enabled());
+    CHECK(!disp.options[9].enabled());
+
+    main::settings().inputHistory.mode = main::kInputHistLeft;
+    CHECK(disp.options[7].enabled());
+    CHECK(disp.options[8].enabled());
+    CHECK(disp.options[9].enabled());
+
+    main::settings().inputHistory.mode = main::kInputHistOff;
+    main::settings().display.inputViewer = display::kWhoHuman;
+    CHECK(!disp.options[7].enabled());
+    CHECK(disp.options[8].enabled());
+    CHECK(disp.options[9].enabled());
+
+    // Sanitization clamps out-of-range Input History fields cleanly.
+    main::settings().inputHistory.mode = 99;
+    main::settings().inputHistory.bg = 99;
+    main::sanitizeSettings(main::settings());
+    CHECK_EQ(static_cast<u32>(main::kInputHistCount - 1), static_cast<u32>(main::settings().inputHistory.mode));
+    CHECK_EQ(1u, static_cast<u32>(main::settings().inputHistory.bg));
+
+    // Curated Isolation preserves Input History as a Layer-1 Personal Rig pref.
+    CuratedIsolationState iso;
+    curatedIsolationReset(iso);
+    main::settings().inputHistory.mode = main::kInputHistRight;
+    main::settings().inputHistory.bg = 0;
+    curatedIsolationEnter(iso, main::settings(), kCuratedResetLayer2);
+    CHECK_EQ(static_cast<u32>(main::kInputHistRight), static_cast<u32>(main::settings().inputHistory.mode));
+    CHECK_EQ(0u, static_cast<u32>(main::settings().inputHistory.bg));
+    main::settings().inputHistory.mode = main::kInputHistLeft;
+    main::settings().inputHistory.bg = 1;
+    curatedIsolationExit(iso, main::settings());
+    CHECK_EQ(static_cast<u32>(main::kInputHistLeft), static_cast<u32>(main::settings().inputHistory.mode));
+    CHECK_EQ(1u, static_cast<u32>(main::settings().inputHistory.bg));
+    main::setExtraHooks(NULL);
 }
 } // namespace tmeter_unit

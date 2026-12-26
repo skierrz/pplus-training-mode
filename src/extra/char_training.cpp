@@ -42,6 +42,7 @@
 #include "extra/char_drill_ic_handoff_core.h"
 #include "extra/char_drill_lucas_magnet_core.h"
 #include "extra/char_drill_luigi_misfire_core.h"
+#include "extra/char_drill_pika_qac_core.h"
 #include "extra/char_drill_pkt2_core.h"
 #include "extra/char_drill_spacie_shorten_core.h"
 #include "extra/char_drill_tether_survival_core.h"
@@ -400,6 +401,11 @@ namespace extra {
                     LucasMagnetInput in;
                     LucasMagnetAction act;
                 } lucasMag;
+                struct {
+                    PikaQacState st;
+                    PikaQacInput in;
+                    PikaQacAction act;
+                } pika;
             } u;
 
             // Active CPU command snapshot consumed by charTrainingCpuStep().
@@ -424,7 +430,6 @@ namespace extra {
         static const char* const kBombPctLabels[5] = {"0%", "35%", "70%", "105%", "Random"};
         static const char* const kBombHoldLabels[2] = {"Bomb", "Empty Hand"};
         static const char* const kIcZoneLabels[3] = {"Edge Zone", "Zone Border", "Random"};
-        static const char* const kIcNanaLabels[5] = {"Natural", "Forward", "Back", "Up", "Down"};
         static const char* const kIcMashLabels[3] = {"Off", "Light", "Heavy"};
         static const char* const kIcPctLabels[4] = {"0%", "40%", "80%", "Random"};
         static const char* const kYoshiAtkLabels[5] = {"Jab", "Tilt", "Aerial", "Smash", "Varied"};
@@ -440,9 +445,10 @@ namespace extra {
         static const char* const kOliMatLabels[5] = {"Default", "Leaf", "Bud", "Flower", "Random"};
         static const char* const kOliDefLabels[4] = {"Stand", "Survival DI", "Random DI", "Shield"};
         static const char* const kOliResetLabels[3] = {"After Combo", "On KO", "Manual"};
-        static const char* const kWolfZoneLabels[4] = {"Grounded", "Airborne", "Offstage", "Random"};
+        static const char* const kWolfZoneLabels[5] = {"Grounded", "Airborne", "Offstage", "Random", "F-Throw Confirm"};
         static const char* const kWolfDistLabels[3] = {"Shorten", "Full Flash", "Mixed"};
         static const char* const kWolfPctLabels[3] = {"40%", "75%", "110%"};
+        static const char* const kWolfDiLabels[3] = {"Random", "Away", "Survival"};
         static const char* const kLucTargetLabels[3] = {"On Hit", "On Shield", "Random"};
         static const char* const kLucSphereLabels[3] = {"Empty", "Mid Charge", "Near Full"};
         static const char* const kGnwDrillLabels[2] = {"Bucket Brake", "Judge Parity"};
@@ -557,7 +563,7 @@ namespace extra {
             {0, 3, kBombDepthDeep, 0, "Spawn Depth", kDepthLabels, "How far offstage Snake starts each recovery rep"},
             {1, 2, kCharSideRandom, 0, "Side", kSideLabels, "Which side of the stage Snake spawns on"},
             {2, 2, kCharDjNo, 0, "Double Jump", kDjLabels, "Whether Snake keeps a double jump at rep start"},
-            {3, 2, 0, 0, "Start %", kSnakePctLabels, "Starting percent for self-hit knockback spacing"},
+            {3, 3, 0, 0, "Start %", kIcPctLabels, "Starting percent for self-hit knockback spacing"},
             {4, 1, 1, 0, "Auto-Reset", kAutoResetLabels, "Warp to a fresh offstage spot after recovering or SD"}
         };
         static const CharRowSpec kRowsOlimar[] = {
@@ -568,10 +574,11 @@ namespace extra {
             {4, 2, kOliResetCombo, 0, "Auto-Reset", kOliResetLabels, "When to shuffle a new Pikmin lineup and reset positions"}
         };
         static const CharRowSpec kRowsWolf[] = {
-            {0, 3, 3, 0, "Target Zone", kWolfZoneLabels, "Place the CPU target grounded, airborne, or offstage"},
+            {0, 4, 3, 0, "Target Zone", kWolfZoneLabels, "Spawn target grounded, airborne, offstage, or in grab range"},
             {1, 2, 2, 0, "Distance", kWolfDistLabels, "Choose shorten targets, full-length targets, or both"},
             {2, 2, kCharSideRandom, 0, "Side", kSideLabels, "Which side Wolf attacks toward on each rep"},
             {3, 2, 1, 0, "CPU %", kWolfPctLabels, "CPU starting percent for sweetspot KO practice"},
+            {5, 2, 0, 0, "CPU DI", kWolfDiLabels, "CPU throw DI direction during F-Throw Confirm reps"},
             {4, 1, 1, 0, "Auto-Reset", kAutoResetLabels, "Roll a fresh target spot after each Wolf Flash"}
         };
         static const CharRowSpec kRowsLucario[] = {
@@ -592,11 +599,10 @@ namespace extra {
         static const CharRowSpec kRowsIcHandoff[] = {
             {7, 1, 0, 1, "Drill", kIcDrillLabels, "Switch between Ice Climbers Handoff Loop and Belay Recovery"},
             {0, 2, kIcZoneEdge, 0, "Stage Zone", kIcZoneLabels, "Practice inside the edge throw zone or across its border"},
-            {1, 4, kIcNanaNatural, 0, "Nana Throw", kIcNanaLabels, "Let Nana throw naturally or lock one throw direction"},
-            {2, 2, kIcMashOff, 0, "CPU Mash & DI", kIcMashLabels, "CPU grab mash and throw DI resistance during handoffs"},
-            {3, 3, kIcPct0, 0, "CPU %", kIcPctLabels, "CPU starting percent at the start of each rep"},
-            {4, 2, kCharSideRandom, 0, "Side", kSideLabels, "Which ledge side the handoff rep starts near"},
-            {5, 1, 1, 0, "Auto-Reset", kAutoResetLabels, "Reset Popo, Nana, and CPU cleanly after drop or KO"}
+            {1, 2, kIcMashOff, 0, "CPU Mash & DI", kIcMashLabels, "CPU grab mash and throw DI resistance during handoffs"},
+            {2, 3, kIcPct0, 0, "CPU %", kIcPctLabels, "CPU starting percent at the start of each rep"},
+            {3, 2, kCharSideRandom, 0, "Side", kSideLabels, "Which ledge side the handoff rep starts near"},
+            {4, 1, 1, 0, "Auto-Reset", kAutoResetLabels, "Reset Popo, Nana, and CPU cleanly after drop or KO"}
         };
         static const CharRowSpec kRowsBomb[] = {
             {0, 3, kBombDepthDeep, 0, "Spawn Depth", kDepthLabels, "How far offstage Link or Toon Link starts each rep"},
@@ -690,6 +696,15 @@ namespace extra {
             {3, 2, kCharSideRandom, 0, "Side", kSideLabels, "Which side Lucas faces at the start of each rep"},
             {4, 1, 1, 0, "Auto-Reset", kAutoResetLabels, "Reset positions cleanly after each Magnet juggle"}
         };
+        static const char* const kPikaSetupLabels[4] = {"Platform QAC", "Stage Cross-Up", "2-Zip Ledge", "Random"};
+        static const char* const kPikaGoalLabels[3] = {"Any Cancel", "QAC -> Aerial", "QAC -> Wavedash"};
+        static const CharRowSpec kRowsPikaQac[] = {
+            {0, 3, kPikaSetupPlatform, 0, "Setup", kPikaSetupLabels, "Platform surface-kiss QAC, cross-up floor QAC, or offstage 2-zip ledge"},
+            {1, 2, kPikaGoalAny, 0, "Goal", kPikaGoalLabels, "Require any QAC follow-up, an aerial cancel, or a wavedash cancel"},
+            {2, 2, kCharSideRandom, 0, "Side", kSideLabels, "Which side of the stage Pikachu spawns on"},
+            {3, 2, kCharDjYes, 0, "Double Jump", kDjLabels, "Whether Pikachu keeps a double jump in 2-Zip Ledge"},
+            {4, 1, 1, 0, "Auto-Reset", kAutoResetLabels, "Warp Pikachu back to a fresh Quick Attack target after each rep"}
+        };
 
 #define TM_CD_SPEC(tab, title, sh, sum, cue, arr) \
     {tab, title, sh, sum, cue, arr, static_cast<u8>(sizeof(arr) / sizeof(arr[0]))}
@@ -698,7 +713,7 @@ namespace extra {
             TM_CD_SPEC("Snake C4", "Snake C4 Recovery", "Snake C4", "Offstage C4 and grenade self-hit Cypher refreshes", "Drop C4 / Detonate -> Up-B", kRowsSnakeC4),
             TM_CD_SPEC("Pikmin", "Pikmin Lab", "Pikmin", "Adapt combos on a freshly shuffled Pikmin lineup each rep", "Read lineup -> Extend combo", kRowsOlimar),
             TM_CD_SPEC("Wolf Flash", "Wolf Flash", "Wolf Flash", "Angle and shorten Wolf Flash onto randomized targets", "Side-B + Stick Up/Down -> B Shorten", kRowsWolf),
-            TM_CD_SPEC("Lucario ASC", "Aura Sphere Lab", "Lucario ASC", "Grade 1-frame Aura Sphere Cancel timing on hit or shield", "Hit -> Tap B -> Tap Shield (1f Hold)", kRowsLucario),
+            TM_CD_SPEC("Lucario ASC", "Aura Sphere Lab", "Lucario ASC", "Grade 1-frame Aura Sphere Cancel timing on hit or shield", "Hit -> Tap B -> Hold Shield (1f Cancel)", kRowsLucario),
             TM_CD_SPEC("Misfire", "Misfire Store", "Misfire", "React to Luigi's green prime flash and shield-store misfire", "Hold Side-B -> Shield on green flash", kRowsLuigi),
             TM_CD_SPEC("Handoffs", "Handoff Loop", "Handoffs", "Loop Popo and Nana handoffs across the stage edge zone", "Grab -> Throw -> Regrab with partner", kRowsIcHandoff),
             TM_CD_SPEC("Bomb", "Bomb Recovery", "Bomb Jump", "Self-hit bomb Up-B refreshes and AGT chains from offstage", "Z-Drop / AGT Bomb -> Self-Hit -> Up-B", kRowsBomb),
@@ -713,7 +728,8 @@ namespace extra {
             TM_CD_SPEC("Wall Jump", "Up-B Wall Jump", "Wall Jump", "Time Mario Up-B wall jumps strictly inside frames 16-20", "Up-B beside wall -> Flick away on frames 16-20", kRowsMario),
             TM_CD_SPEC("Wall Climb", "Wall Climb", "Wall Climb", "Chain Glide into Wall Climb and manage wall stamina", "Side-B Glide into wall -> Climb -> Wall Jump", kRowsKnux),
             TM_CD_SPEC("Belay", "Belay Recovery", "Belay", "Drift close to Nana before frame 4 to link Belay", "Drift toward Nana -> Up-B in link range", kRowsIcBelay),
-            TM_CD_SPEC("Magnet", "Magnet Juggling", "Magnet", "Jump-Cancel PSI Magnet into DJC aerials and juggle chains", "Down-B hit -> Jump-Cancel -> DJC Aerial", kRowsLucasMagnet)
+            TM_CD_SPEC("Magnet", "Magnet Juggling", "Magnet", "Jump-Cancel PSI Magnet into DJC aerials and juggle chains", "Down-B hit -> Jump-Cancel -> DJC Aerial", kRowsLucasMagnet),
+            TM_CD_SPEC("Quick Attack", "Quick Attack Target", "QAC", "Land 1-zip surface-kiss QAC cancels and 2-zip ledge angles", "Up-B into surface -> Cancel on f1-7", kRowsPikaQac)
         };
 #undef TM_CD_SPEC
 
@@ -725,6 +741,7 @@ namespace extra {
             case kCdFtLink:       return "Link";
             case kCdFtYoshi:      return "Yoshi";
             case kCdFtFox:        return "Fox";
+            case kCdFtPikachu:    return "Pikachu";
             case kCdFtLuigi:      return "Luigi";
             case kCdFtNess:       return "Ness";
             case kCdFtBowser:     return "Bowser";
@@ -779,6 +796,7 @@ namespace extra {
             case 0x04: // Zero Suit Samus
             case 0x05: // Yoshi
             case 0x07: // Fox
+            case 0x08: // Pikachu
             case 0x09: // Luigi
             case 0x0B: // Ness
             case 0x0C: // Bowser
@@ -815,7 +833,6 @@ namespace extra {
                 co.techChance[i] = 25;
                 co.getupChance[i] = 25;
             }
-            main::settings().fighterMechanics.nanaThrow = 0u;
             if (!isSoloDrill(drillId) && drillId != kCharDrillNone)
             {
                 co.control = cpu::kControlLab;
@@ -949,6 +966,9 @@ namespace extra {
                 break;
             case kCharDrillLucasMagnet:
                 lucasMagnetReset(net.u.lucasMag.st, seed ^ 0x4C55434Du);
+                break;
+            case kCharDrillPikaQac:
+                pikaQacReset(net.u.pika.st, seed ^ 0x50494B41u);
                 break;
             default:
                 break;
@@ -1368,6 +1388,7 @@ namespace extra {
             case kCharDrillKnucklesClimb:   return net.u.knux.st.attempts;
             case kCharDrillIcBelay:         return net.u.icBelay.st.attempts;
             case kCharDrillLucasMagnet:     return net.u.lucasMag.st.attempts;
+            case kCharDrillPikaQac:         return net.u.pika.st.attempts;
             default:                        return 0u;
             }
         }
@@ -2124,14 +2145,12 @@ namespace extra {
             const u8* sc = charScratch();
             IcHandoffConfig cfg;
             cfg.stageZone = sc[0];
-            cfg.nanaThrow = sc[1];
-            cfg.cpuMashDi = sc[2];
-            cfg.startPct = sc[3];
-            cfg.side = sc[4];
-            cfg.autoReset = sc[5];
+            cfg.cpuMashDi = sc[1];
+            cfg.startPct = sc[2];
+            cfg.side = sc[3];
+            cfg.autoReset = sc[4];
 
-            // Sync Nana Throw override & CPU Mash/DI (Layer-2 isolated).
-            main::settings().fighterMechanics.nanaThrow = cfg.nanaThrow < kIcNanaThrowCount ? cfg.nanaThrow : 0u;
+            // Sync CPU Mash/DI (Layer-2 isolated).
             net.cpuIcMashMode = cfg.cpuMashDi;
             main::settings().cpu.options.tdi =
                 (cfg.cpuMashDi == kIcMashLight)
@@ -2460,7 +2479,9 @@ namespace extra {
             float hiY = math::minf(b.blastT - 28.0f, ledgeY + kBoxes[depth][3]);
             if (hiY <= loY) hiY = loY + 4.0f;
             float sy = math::clampf(charDrillRandRange(st.rng, loY, hiY), b.blastB + 26.0f, b.blastT - 28.0f);
-            float pct = (sc[3] == 1u) ? 40.0f : ((sc[3] == 2u) ? 80.0f : 0.0f);
+            float pct = (sc[3] == 3u)
+                            ? static_cast<float>(charDrillRandU32(st.rng, 19u) * 5u)
+                            : ((sc[3] == 1u) ? 40.0f : ((sc[3] == 2u) ? 80.0f : 0.0f));
             bool spendDj = !charDrillResolveDj(sc[2], st.rng);
 
             snakeRecoveryResetTransient(st.core);
@@ -2925,8 +2946,9 @@ namespace extra {
             charDrillStageBounds(net.geom, b);
 
             st.activeSide = charDrillResolveSide(sc[2], st.rng);
-            st.targetZone = (sc[0] == 3u) ? static_cast<u8>(charDrillRandU32(st.rng, 3u)) : sc[0];
-            if (st.targetZone > 2u) st.targetZone = 1u;
+            const bool fthrowMode = (sc[0] == 4u);
+            st.targetZone = fthrowMode ? 4u : ((sc[0] == 3u) ? static_cast<u8>(charDrillRandU32(st.rng, 3u)) : sc[0]);
+            if (!fthrowMode && st.targetZone > 2u) st.targetZone = 1u;
             u8 shortenPick = (sc[1] == 2u) ? static_cast<u8>(charDrillRandU32(st.rng, 3u))
                                            : (sc[1] == 0u ? static_cast<u8>(charDrillRandU32(st.rng, 2u)) : 2u);
             if (st.targetZone == 0u && sc[1] != 1u && shortenPick > 1u)
@@ -2948,7 +2970,13 @@ namespace extra {
 
             float wolfX = 0.5f * (b.leftX + b.rightX) - dir * 18.0f;
             float cpuX = 0.0f;
-            if (st.targetZone == 2u)
+            float cpuY = b.floorY;
+            if (fthrowMode)
+            {
+                wolfX = math::clampf(0.5f * (b.leftX + b.rightX) - dir * 16.0f, b.leftX + 14.0f, b.rightX - 14.0f);
+                cpuX = math::clampf(wolfX + dir * 11.0f, b.leftX + 8.0f, b.rightX - 8.0f);
+            }
+            else if (st.targetZone == 2u)
             {
                 const float ledgeX = (dir > 0.0f) ? b.rightX : b.leftX;
                 const float avail = (dir > 0.0f ? b.blastR - ledgeX : ledgeX - b.blastL) - 24.0f;
@@ -2962,15 +2990,16 @@ namespace extra {
                 wolfX = math::clampf(wolfX, b.leftX + 10.0f, b.rightX - 10.0f);
                 cpuX = math::clampf(wolfX + dir * (rawDx * frac + 2.0f), b.leftX + 8.0f, b.rightX - 8.0f);
             }
-            float cpuY = (st.targetZone == 0u)
-                             ? b.floorY
-                             : math::clampf(wolfY + rawDy * frac - 2.0f, b.blastB + 28.0f, b.blastT - 30.0f);
+            if (!fthrowMode && st.targetZone != 0u)
+            {
+                cpuY = math::clampf(wolfY + rawDy * frac - 2.0f, b.blastB + 28.0f, b.blastT - 30.0f);
+            }
 
             float cpuPct = (sc[3] == 0u) ? 40.0f : ((sc[3] == 2u) ? 110.0f : 75.0f);
             warpGroundClean(hmnRef, wolfX, wolfY, 0.0f, dir);
             if (haveCpu)
             {
-                if (st.targetZone == 0u)
+                if (fthrowMode || st.targetZone == 0u)
                 {
                     warpGroundClean(cpuRef, cpuX, cpuY, cpuPct, -dir);
                     st.holdCpuAir = 0u;
@@ -2994,6 +3023,20 @@ namespace extra {
             st.phaseTimer = static_cast<u8>(kCharSetupSettleFrames);
         }
 
+        static void pinWolfCpuAnchor(const game::FighterRef& cpuRef, float x, float y)
+        {
+            const soModuleEnumeration* cm = game::fighterModules(cpuRef.fighter);
+            if (cm != NULL && game::isRam(cm->m_postureModule))
+            {
+                Vec3f pos(x, y, 0.0f);
+                cm->m_postureModule->setPos(&pos);
+            }
+            if (cm != NULL && game::isRam(cm->m_kineticModule))
+            {
+                cm->m_kineticModule->clearSpeedAll();
+            }
+        }
+
         static void stepWolfDrill(CharTrainingNet& net, const game::FighterRef& hmnRef, const game::FighterRef& cpuRef,
                                   bool haveCpu, const soModuleEnumeration* hm)
         {
@@ -3001,6 +3044,13 @@ namespace extra {
             WolfDrillState& st = net.u.wolf.st;
             charDrillPanelTick(st.panelB);
             if (game::fighterKind(hmnRef.entryId, false) != kCdFtWolf) return;
+
+            cpu::CpuOptions& co = main::settings().cpu.options;
+            co.control = cpu::kControlLab;
+            co.tdi = (sc[0] == 4u)
+                         ? ((sc[5] == 1u) ? cpu::kTdiOutwards
+                                          : ((sc[5] == 2u) ? cpu::kTdiSurvival : cpu::kTdiRandom))
+                         : cpu::kTdiNone;
 
             if (net.manualResetPending != 0u || st.phase == kRepIdle)
             {
@@ -3012,16 +3062,7 @@ namespace extra {
                 // Keep airborne/offstage CPU pinned during settle so it never dips for 3 frames.
                 if (haveCpu && st.holdCpuAir != 0u)
                 {
-                    const soModuleEnumeration* cm = game::fighterModules(cpuRef.fighter);
-                    if (cm != NULL && game::isRam(cm->m_postureModule))
-                    {
-                        Vec3f pos(st.cpuAnchorX, st.cpuAnchorY, 0.0f);
-                        cm->m_postureModule->setPos(&pos);
-                    }
-                    if (cm != NULL && game::isRam(cm->m_kineticModule))
-                    {
-                        cm->m_kineticModule->clearSpeedAll();
-                    }
+                    pinWolfCpuAnchor(cpuRef, st.cpuAnchorX, st.cpuAnchorY);
                 }
                 if (st.phaseTimer > 0u) st.phaseTimer--;
                 if (st.phaseTimer == 0u) st.phase = kRepActive;
@@ -3065,16 +3106,7 @@ namespace extra {
                 }
                 else
                 {
-                    const soModuleEnumeration* cm = game::fighterModules(cpuRef.fighter);
-                    if (cm != NULL && game::isRam(cm->m_postureModule))
-                    {
-                        Vec3f pos(st.cpuAnchorX, st.cpuAnchorY, 0.0f);
-                        cm->m_postureModule->setPos(&pos);
-                    }
-                    if (cm != NULL && game::isRam(cm->m_kineticModule))
-                    {
-                        cm->m_kineticModule->clearSpeedAll();
-                    }
+                    pinWolfCpuAnchor(cpuRef, st.cpuAnchorX, st.cpuAnchorY);
                 }
             }
 
@@ -3181,7 +3213,10 @@ namespace extra {
                                     : 100u;
                 bool sweet = sweetNow;
                 bool sour = !sweet && (st.sawSourspot != 0u || cpuDamaged || totalFlashDmg > 0.1f);
-                bool lenOk = (sc[1] == 0u) ? (st.lastLenPct < 88u) : ((sc[1] == 1u) ? (st.lastLenPct >= 85u) : true);
+                bool lenOk = (st.targetZone == 4u)
+                                 ? true
+                                 : ((sc[1] == 0u) ? (st.lastLenPct < 88u)
+                                                  : ((sc[1] == 1u) ? (st.lastLenPct >= 85u) : true));
                 st.attempts++;
                 if (sweet && lenOk)
                 {
@@ -3220,27 +3255,52 @@ namespace extra {
         // =========================================================================
         static void formatLucarioPanelB(LucarioDrillState& st)
         {
+            const AscResult& r = st.core.last;
+            const bool hasSaved = (r.flags & kAscFlagHasSaved) != 0u;
+            const bool okGrade = (r.grade == kAscGradePerfect || r.grade == kAscGradeLate);
+            const u8 savedGrade = r.framesSaved > 0
+                                      ? static_cast<u8>(kCharGradeEmerald)
+                                      : (r.framesSaved == 0 ? static_cast<u8>(kCharGradeGold) : static_cast<u8>(kCharGradeRed));
             char v0[kCharPanelValueBuf];
             char v1[kCharPanelValueBuf];
             char v2[kCharPanelValueBuf];
-            ascFormatGrade(st.core.last, v0, static_cast<int>(sizeof(v0)));
-            if (v0[0] == '\0') snprintf(v0, sizeof(v0), "Ready");
-
             u8 g0 = kCharGradeNeutral;
-            if (st.core.last.grade == kAscGradePerfect) g0 = kCharGradeEmerald;
-            else if (st.core.last.grade == kAscGradeLate) g0 = kCharGradeGold;
-            else if (st.core.last.grade != kAscGradeNone) g0 = kCharGradeRed;
+
+            if (r.grade == kAscGradePerfect && hasSaved)
+            {
+                snprintf(v0, sizeof(v0), "Saved %+df", static_cast<int>(r.framesSaved));
+                g0 = savedGrade;
+            }
+            else
+            {
+                ascFormatGrade(r, v0, static_cast<int>(sizeof(v0)));
+                if (v0[0] == '\0') snprintf(v0, sizeof(v0), "Ready");
+                if (r.grade == kAscGradePerfect) g0 = kCharGradeEmerald;
+                else if (r.grade == kAscGradeLate) g0 = kCharGradeGold;
+                else if (r.grade != kAscGradeNone) g0 = kCharGradeRed;
+            }
 
             u8 g1 = kCharGradeNeutral;
-            if ((st.core.last.flags & kAscFlagHasAdvantage) != 0u)
+            if (r.grade == kAscGradeLate && hasSaved)
             {
-                snprintf(v1, sizeof(v1), "%+df Adv", static_cast<int>(st.core.last.frameAdvantage));
-                g1 = st.core.last.frameAdvantage >= 0 ? static_cast<u8>(kCharGradeEmerald) : static_cast<u8>(kCharGradeGold);
+                snprintf(v1, sizeof(v1), "Saved %+df", static_cast<int>(r.framesSaved));
+                g1 = savedGrade;
             }
-            else if (st.core.last.holdFrames > 0)
+            else if (okGrade && r.bCancelDelay > 0)
             {
-                snprintf(v1, sizeof(v1), "Hold %df", static_cast<int>(st.core.last.holdFrames));
-                g1 = st.core.last.holdFrames == 1 ? static_cast<u8>(kCharGradeEmerald) : static_cast<u8>(kCharGradeGold);
+                snprintf(v1, sizeof(v1), "Cancel +%df", static_cast<int>(r.bCancelDelay));
+                g1 = r.bCancelDelay <= 2 ? static_cast<u8>(kCharGradeEmerald)
+                                         : (r.bCancelDelay <= 5 ? static_cast<u8>(kCharGradeGold) : static_cast<u8>(kCharGradeRed));
+            }
+            else if ((r.flags & kAscFlagHasAdvantage) != 0u)
+            {
+                snprintf(v1, sizeof(v1), "%+df Adv", static_cast<int>(r.frameAdvantage));
+                g1 = r.frameAdvantage >= 0 ? static_cast<u8>(kCharGradeEmerald) : static_cast<u8>(kCharGradeGold);
+            }
+            else if (r.holdFrames > 0)
+            {
+                snprintf(v1, sizeof(v1), "Hold %df", static_cast<int>(r.holdFrames));
+                g1 = r.holdFrames == 1 ? static_cast<u8>(kCharGradeEmerald) : static_cast<u8>(kCharGradeGold);
             }
             else
             {
@@ -3248,7 +3308,7 @@ namespace extra {
             }
             charDrillFormatStreak(st.streak, st.bestStreak, v2, static_cast<int>(sizeof(v2)));
             charDrillPanelSetRow(st.panelB, 0, "ASC", v0, g0);
-            charDrillPanelSetRow(st.panelB, 1, "Window", v1, g1);
+            charDrillPanelSetRow(st.panelB, 1, "Timing", v1, g1);
             charDrillPanelSetRow(st.panelB, 2, "Streak", v2,
                                  st.streak > 0u ? static_cast<u8>(kCharGradeEmerald) : static_cast<u8>(kCharGradeNeutral));
             charDrillPanelCommit(st.panelB);
@@ -3411,7 +3471,13 @@ namespace extra {
                 in.defenders[0].shieldStun = cpuTr->cur.shieldStun;
             }
 
-            if (ascStep(st.core, in))
+            const u16 prevFlags = st.core.last.flags;
+            const u8 prevPhase = st.core.phase;
+            const bool stepped = ascStep(st.core, in);
+            const bool savedNow = ((st.core.last.flags & kAscFlagHasSaved) != 0u && (prevFlags & kAscFlagHasSaved) == 0u);
+            const bool cancelFinished = (prevPhase == kAscCancelAnim && st.core.phase != kAscCancelAnim);
+            bool startResult = false;
+            if (stepped || savedNow)
             {
                 if (st.core.completedThisFrame != 0u)
                 {
@@ -3427,13 +3493,22 @@ namespace extra {
                         st.streak = 0u;
                         playDrillAudio(kCharSfxMiss);
                     }
-                    if (sc[4] != 0u)
-                    {
-                        st.phase = kRepResult;
-                        st.phaseTimer = static_cast<u8>(kCharResultBeatFrames);
-                    }
+                    startResult = (st.core.phase != kAscCancelAnim);
+                }
+                else
+                {
+                    startResult = (savedNow || cancelFinished);
                 }
                 formatLucarioPanelB(st);
+            }
+            else
+            {
+                startResult = cancelFinished;
+            }
+            if (sc[4] != 0u && startResult)
+            {
+                st.phase = kRepResult;
+                st.phaseTimer = static_cast<u8>(kCharResultBeatFrames);
             }
         }
 
@@ -4144,6 +4219,62 @@ namespace extra {
             playDrillAudio(net.u.lucasMag.act.sfxCue);
         }
 
+        // =========================================================================
+        // Drill 20: Pikachu Quick Attack Cancel & 2-Zip (Solo)
+        // =========================================================================
+        static void stepPikaQacDrill(CharTrainingNet& net, const game::FighterRef& hmnRef,
+                                     const soModuleEnumeration* hm, const game::Tracked* hmnTr, int ftKind,
+                                     s32 frame)
+        {
+            const u8* sc = charScratch();
+            PikaQacConfig cfg;
+            cfg.setup = sc[0];
+            cfg.goal = sc[1];
+            cfg.side = sc[2];
+            cfg.doubleJump = sc[3];
+            cfg.autoReset = sc[4];
+            cfg.pad = 0u;
+
+            PikaQacInput& in = net.u.pika.in;
+            memset(&in, 0, sizeof(in));
+            in.frame = frame;
+            in.ftKind = ftKind;
+            in.status = static_cast<s16>(net.hmnState.status);
+            in.motionKind = readMotionKind(hm);
+            in.hitstun = static_cast<s16>(net.hmnState.hitstun);
+            in.airborne = net.hmnAir;
+            in.outOfPlay = net.hmnOop;
+            in.manualReset = net.manualResetPending;
+            in.x = net.hmnState.x;
+            in.y = net.hmnState.y;
+            readSumSpeed(hm, in.vx, in.vy);
+            in.raBasic0 = workGetInt(hm, kPikaVarZipCount);
+            in.raBit28 = workIsFlag(hm, kPikaVarQacBit);
+            copyTrackerEvents(hmnTr, in.events, in.eventCount);
+
+            if (pikaQacStep(net.u.pika.st, cfg, net.geom, in, net.u.pika.act))
+            {
+                recordBestStreak(net.u.pika.st.bestStreak);
+            }
+            if (net.u.pika.act.requestWarp != 0u)
+            {
+                if (net.u.pika.act.warpAirborne != 0u)
+                {
+                    warpAirClean(hmnRef, net.u.pika.act.warpX, net.u.pika.act.warpY, 0.0f, net.u.pika.act.warpLr,
+                                 true, net.u.pika.act.spendDoubleJump != 0u);
+                    startReadyBeat(net, true, net.u.pika.act.warpX, net.u.pika.act.warpY,
+                                   net.u.pika.act.warpLr);
+                }
+                else
+                {
+                    warpGroundClean(hmnRef, net.u.pika.act.warpX, net.u.pika.act.warpY, 0.0f,
+                                    net.u.pika.act.warpLr);
+                }
+                finishDrillWarp(net, net.u.pika.act.requestSuppressMask);
+            }
+            playDrillAudio(net.u.pika.act.sfxCue);
+        }
+
         static CharDrillPanelB* activePanelB(CharTrainingNet& net)
         {
             switch (net.drillId)
@@ -4167,6 +4298,7 @@ namespace extra {
             case kCharDrillKnucklesClimb: return &net.u.knux.st.panelB;
             case kCharDrillIcBelay: return &net.u.icBelay.st.panelB;
             case kCharDrillLucasMagnet: return &net.u.lucasMag.st.panelB;
+            case kCharDrillPikaQac: return &net.u.pika.st.panelB;
             default: return NULL;
             }
         }
@@ -4184,7 +4316,7 @@ namespace extra {
             case kCharDrillWolfFlash:      outPhase = &net.u.wolf.st.phase;      outTimer = &net.u.wolf.st.phaseTimer;      outAutoResetOff = (sc[4] == 0u); break;
             case kCharDrillLucarioAsc:     outPhase = &net.u.lucario.st.phase;   outTimer = &net.u.lucario.st.phaseTimer;   outAutoResetOff = (sc[4] == 0u); break;
             case kCharDrillLuigiMisfire:   outPhase = &net.u.luigi.st.phase;     outTimer = &net.u.luigi.st.phaseTimer;     outAutoResetOff = (sc[5] == 0u); break;
-            case kCharDrillIcHandoff:      outPhase = &net.u.ic.st.phase;        outTimer = &net.u.ic.st.phaseTimer;        outAutoResetOff = (sc[5] == 0u); break;
+            case kCharDrillIcHandoff:      outPhase = &net.u.ic.st.phase;        outTimer = &net.u.ic.st.phaseTimer;        outAutoResetOff = (sc[4] == 0u); break;
             case kCharDrillBombRecovery:   outPhase = &net.u.bomb.st.phase;      outTimer = &net.u.bomb.st.phaseTimer;      outAutoResetOff = (sc[5] == 0u); break;
             case kCharDrillPkt2Recovery:   outPhase = &net.u.pkt.st.phase;       outTimer = &net.u.pkt.st.phaseTimer;       outAutoResetOff = (sc[4] == 0u); break;
             case kCharDrillYoshiArmor:     outPhase = &net.u.yoshi.st.phase;     outTimer = &net.u.yoshi.st.phaseTimer;     outAutoResetOff = (sc[5] == kYoshiResetManual); break;
@@ -4198,6 +4330,7 @@ namespace extra {
             case kCharDrillKnucklesClimb:  outPhase = &net.u.knux.st.phase;      outTimer = &net.u.knux.st.phaseTimer;      outAutoResetOff = (sc[3] == 0u); break;
             case kCharDrillIcBelay:        outPhase = &net.u.icBelay.st.phase;   outTimer = &net.u.icBelay.st.phaseTimer;   outAutoResetOff = (sc[3] == 0u); break;
             case kCharDrillLucasMagnet:    outPhase = &net.u.lucasMag.st.phase;  outTimer = &net.u.lucasMag.st.phaseTimer;  outAutoResetOff = (sc[4] == 0u); break;
+            case kCharDrillPikaQac:        outPhase = &net.u.pika.st.phase;      outTimer = &net.u.pika.st.phaseTimer;      outAutoResetOff = (sc[4] == 0u); break;
             default: break;
             }
         }
@@ -4304,6 +4437,10 @@ namespace extra {
             case kCharDrillLucasMagnet:
                 d.repPhase = net.u.lucasMag.st.phase; d.lastOutcome = net.u.lucasMag.st.lastOutcome;
                 d.streak = net.u.lucasMag.st.streak; d.bestStreak = net.u.lucasMag.st.bestStreak; d.attempts = static_cast<u16>(net.u.lucasMag.st.attempts);
+                break;
+            case kCharDrillPikaQac:
+                d.repPhase = net.u.pika.st.phase; d.lastOutcome = net.u.pika.st.lastOutcome;
+                d.streak = net.u.pika.st.streak; d.bestStreak = net.u.pika.st.bestStreak; d.attempts = static_cast<u16>(net.u.pika.st.attempts);
                 break;
             default:
                 d.repPhase = kRepIdle;
@@ -4843,6 +4980,9 @@ namespace extra {
         case kCharDrillLucasMagnet:
             stepLucasMagnetDrill(net, hmnRef, cpuRef, haveCpu && !wantStandby, hm, hmnTr, ftKind, frame);
             break;
+        case kCharDrillPikaQac:
+            stepPikaQacDrill(net, hmnRef, hm, hmnTr, ftKind, frame);
+            break;
         default:
             break;
         }
@@ -4895,7 +5035,8 @@ namespace extra {
             {
                 bits |= 32u; // match main::extraCpuInStandby() (hide CPU rows/hitboxes/Place CPU)
             }
-            if (net.drillId == kCharDrillSpacieShorten || net.drillId == kCharDrillWolfFlash)
+            if (net.drillId == kCharDrillSpacieShorten || net.drillId == kCharDrillWolfFlash
+                || net.drillId == kCharDrillPikaQac)
             {
                 bits |= 8u; // 3D target reticle pass
             }
@@ -5493,6 +5634,12 @@ namespace extra {
         {
             tx = net.u.wolf.st.cpuAnchorX;
             ty = net.u.wolf.st.cpuAnchorY;
+            hasTarget = true;
+        }
+        else if (net.drillId == kCharDrillPikaQac && net.u.pika.st.phase == kRepActive)
+        {
+            tx = net.u.pika.st.targetX;
+            ty = net.u.pika.st.targetY;
             hasTarget = true;
         }
         if (!hasTarget || !math::inCoordRange(tx) || !math::inCoordRange(ty))

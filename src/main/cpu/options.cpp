@@ -30,6 +30,7 @@
 #include "main/game/training_controller.h"
 #include "main/record/record.h"
 #include "main/savestate/snapshot.h"
+#include "main/ui/pages/scenarios.h"
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
@@ -66,21 +67,7 @@ namespace cpu {
     // Index 0..3 picked with the given weights (all 0: uniform).
     static int cpuWeighted(const u8* w)
     {
-        int total = w[0] + w[1] + w[2] + w[3];
-        if (total == 0)
-        {
-            return cpuRndBelow(4);
-        }
-        int r = cpuRndBelow(total);
-        for (int i = 0; i < 4; i++)
-        {
-            if (r < w[i])
-            {
-                return i;
-            }
-            r -= w[i];
-        }
-        return 3;
+        return cpuWeightedPick(w, cpuRnd());
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -202,6 +189,24 @@ namespace cpu {
             }
         }
         return false;
+    }
+
+    static void driveControlledPort(int i, int ctrlPort, void* input)
+    {
+        setControllerOf(i, ctrlPort);
+        setCpuType(input, kCpuTypeControl);
+        // Enable P+ ButtonPresses.asm (0x80575C04) analog C-Stick & L/R
+        // capture into LA-Float[34..37] and pass hardware pad through untouched.
+        setHumanPadFlag(input, 1);
+    }
+
+    static void applyControlledPort(int i, s8 savedPort, u8 savedType, u8 savedHuman, int ctrlPort, void* input)
+    {
+        s_savedPort[i] = savedPort;
+        s_savedType[i] = savedType;
+        s_savedHumanFlag[i] = savedHuman;
+        s_portChanged[i] = true;
+        driveControlledPort(i, ctrlPort, input);
     }
 
     static void restorePort(int playerNo, bool updatePatch)
@@ -351,6 +356,7 @@ namespace cpu {
         playSlot = -1;
         randomSide = 1.0f;
         frozenStatus = -1;
+        comboEscDelayPicked = -1;
         ledgeStateReset(ledgeState);
         if (player >= 0)
         {
@@ -419,7 +425,7 @@ namespace cpu {
     void Brain::enterCounter(Frame& out, const Owner& who)
     {
         actionable = 0;
-        revPicked = false;
+        comboEscDelayPicked = -1;
         state = kCounter;
         counter(out, who);
     }
@@ -468,15 +474,8 @@ namespace cpu {
         resetActionState(state, shieldKind, powershield, playSlot, nextState);
         script = NULL;
         pending = NULL;
-        revPicked = false;
+        comboEscDelayPicked = -1;
         actionable = 0;
-    }
-
-    bool Brain::pickMultiRev(int, int)
-    {
-        revAction = 0;
-        revDelay = 0;
-        return false;
     }
 
     bool Brain::held(Frame& out, const Owner& who)
@@ -543,11 +542,7 @@ namespace cpu {
                 TM_LOG("cpu: P%d controlled by port %d\n", who.playerNo + 1, c.controlledBy);
             }
             game::trainingControllerSuppress(game::kControllerOwnerControlledBy, true);
-            setControllerOf(who.playerNo, c.controlledBy);
-            setCpuType(who.input, kCpuTypeControl);
-            // Enable P+ ButtonPresses.asm (0x80575C04) analog C-Stick & L/R
-            // capture into LA-Float[34..37] and pass hardware pad through untouched.
-            setHumanPadFlag(who.input, 1);
+            driveControlledPort(who.playerNo, c.controlledBy, who.input);
             passThrough(who.slot);
             out = produced;
             reset();
@@ -762,6 +757,14 @@ namespace cpu {
         }
     }
 
+    static void updateCpuShield(const CpuOptions& c, Fighter* fighter, int status, bool& hit, bool reentry)
+    {
+        if (stepCpuShield(c.infiniteShields, status, hit, reentry))
+        {
+            setShieldHealth(fighter, c.shieldHealth);
+        }
+    }
+
 #ifdef __MWERKS__
 #pragma dont_inline reset
 #endif
@@ -920,6 +923,7 @@ namespace cpu {
             const bool isAirTumble = v.air && isTumble;
             const bool isSlip = slipTechStatus(v.status);
             const bool isClatter = isClatterStatus(v.status);
+            const bool isFootstool = isFootstoolVictimStatus(v.status);
             const u32 prevBtns = lastButtons(slot);
 
             // A hit the recording handed over: the options have the CPU again.
@@ -977,7 +981,7 @@ namespace cpu {
             if (newHit)
             {
                 actionable = 0;
-                revPicked = false;
+                comboEscDelayPicked = -1;
                 script = NULL;
                 pending = NULL;
                 playSlot = -1;
@@ -1031,12 +1035,21 @@ namespace cpu {
             {
                 clearAction(kClatter);
             }
-            // Entering a techable slip (Slip 0x89 / Slip_Down 0x8A) without a
-            // damage hit (e.g. stepping onto a grounded banana): handle via
-            // kTechFall so Tech and Slip_Wait Get Up options both run.
-            if (isSlip && !slipTechStatus(prevStatus) && !newHit && state != kHit)
+            // Entering a techable slip (Slip 0x89 / Slip_Down 0x8A) or footstool
+            // victim animation (0x6E..0x71) without a damage hit: slip goes to
+            // kTechFall so Tech and Slip_Wait Get Up both run; footstool goes to
+            // kCounter so Combo Escape / Ground & Air Counters fire on the first
+            // actionable frame while Tread_Fall (0x71) still runs techInput on
+            // landing via isAirTumble.
+            bool slipEnter = isSlip && !slipTechStatus(prevStatus) && !newHit && state != kHit;
+            bool footstoolEnter = cpuFootstoolEntered(v.status, prevStatus, newHit);
+            if (slipEnter || footstoolEnter)
             {
-                clearAction(kTechFall);
+                clearAction(footstoolEnter ? kCounter : kTechFall);
+                if (footstoolEnter)
+                {
+                    hits++;
+                }
                 techChosen = false;
                 techPressed = false;
                 counterIfNoTumble = false;
@@ -1058,19 +1071,13 @@ namespace cpu {
                 }
             }
 
-            if (stepCpuShield(c.infiniteShields, v.status, shieldHit, guardReentry))
-            {
-                setShieldHealth(f, c.shieldHealth);
-            }
+            updateCpuShield(c, f, v.status, shieldHit, guardReentry);
             Fighter* nana = (c.infiniteShields != kShieldsOff) ? fighterOf(who.entryId, true) : NULL;
             if (nana != NULL && nana != f)
             {
                 View nv;
                 int nanaStatus = readView(nana, nv) ? nv.status : v.status;
-                if (stepCpuShield(c.infiniteShields, nanaStatus, nanaShieldHit, false))
-                {
-                    setShieldHealth(nana, c.shieldHealth);
-                }
+                updateCpuShield(c, nana, nanaStatus, nanaShieldHit, false);
             }
             else if (c.infiniteShields == kShieldsOff)
             {
@@ -1127,7 +1134,7 @@ namespace cpu {
             bool wallTechSoon = state == kTechFall && c.tech != kTechNone && isAirTumble
                                 && framesToWall(wallLead, ecbLift()) >= 0;
             bool activeCounterWork = cpuCounterActiveWork(state == kCounter, v.air, v.hitlag, v.hitstun,
-                                                          script != NULL, pending != NULL, playSlot);
+                                                          script != NULL, pending != NULL, playSlot, isFootstool);
             bool busyWithLab = state == kHit || state == kGrabbed || state == kClatter || state == kShieldStun
                                || state == kDown || v.hitlag > 0 || v.hitstun > 0 || activeCounterWork || wallTechSoon
                                || v.status == game::kStatusCaptureThrown || isDown
@@ -1351,7 +1358,7 @@ namespace cpu {
                     {
                         // Missed tech while waiting out Counter Delay: run Get Up.
                         actionable = 0;
-                        revPicked = false;
+                        comboEscDelayPicked = -1;
                         enterDown(out, who);
                     }
                     else
@@ -1397,6 +1404,10 @@ namespace cpu {
                                 startScript(pending->steps, true);
                                 runScript(out);
                             }
+                            else if (shieldKind && guardStatus(v.status))
+                            {
+                                holdShield(out);
+                            }
                             break;
                         }
                     }
@@ -1422,7 +1433,7 @@ namespace cpu {
                         // Successful ground, wall, or ceiling tech after an air counter runs the counter.
                         state = kCounter;
                         actionable = 0;
-                        revPicked = false;
+                        comboEscDelayPicked = -1;
                     }
                     break;
                 default:
@@ -1495,13 +1506,28 @@ namespace cpu {
         return nextTrackerStep(game::trackerFrame(), game::trackerFrameOwed(), game::trackerFramePending());
     }
 
+    static Saved* savedSlot(int which)
+    {
+        return (s_brains != NULL && s_saved != NULL && which >= 0 && which < savestate::kSlotCount) ? &s_saved[which]
+                                                                                                    : NULL;
+    }
+
+    static void initBrainSlot(Brain& b, int i)
+    {
+        b.slot = i;
+        b.player = -1;
+        b.noReaction = false;
+        b.reset();
+    }
+
     void optionsSaved(int which)
     {
-        if (s_brains == NULL || s_saved == NULL || which < 0 || which >= savestate::kSlotCount)
+        Saved* cp = savedSlot(which);
+        if (cp == NULL)
         {
             return;
         }
-        Saved& c = s_saved[which];
+        Saved& c = *cp;
         for (int i = 0; i < kMaxSlots; i++)
         {
             copyBrainState(c.brains[i], s_brains[i]);
@@ -1523,19 +1549,15 @@ namespace cpu {
 
     void optionsResetSaved(int which)
     {
-        if (s_brains == NULL || s_saved == NULL || which < 0 || which >= savestate::kSlotCount)
+        Saved* cp = savedSlot(which);
+        if (cp == NULL)
         {
             return;
         }
-        Saved& c = s_saved[which];
+        Saved& c = *cp;
         for (int i = 0; i < kMaxSlots; i++)
         {
-            c.brains[i].slot = i;
-            c.brains[i].player = -1;
-            c.brains[i].noReaction = false;
-            c.brains[i].revAction = 0;
-            c.brains[i].revDelay = 0;
-            c.brains[i].reset();
+            initBrainSlot(c.brains[i], i);
             c.portChanged[i] = false;
             c.savedPort[i] = s_origPort[i];
             c.savedType[i] = 0;
@@ -1552,24 +1574,14 @@ namespace cpu {
         memset(c.cues, 0, sizeof(c.cues));
     }
 
-    static inline void applyControlledPort(int i, s8 savedPort, u8 savedType, u8 savedHuman, int ctrlPort, void* input)
-    {
-        s_savedPort[i] = savedPort;
-        s_savedType[i] = savedType;
-        s_savedHumanFlag[i] = savedHuman;
-        s_portChanged[i] = true;
-        setControllerOf(i, ctrlPort);
-        setCpuType(input, kCpuTypeControl);
-        setHumanPadFlag(input, 1);
-    }
-
     void optionsLoaded(int which)
     {
-        if (s_brains == NULL || s_saved == NULL || which < 0 || which >= savestate::kSlotCount)
+        const Saved* cp = savedSlot(which);
+        if (cp == NULL)
         {
             return;
         }
-        const Saved& c = s_saved[which];
+        const Saved& c = *cp;
         const s32 delta = nextStepFrame() - c.savedFrame;
         // Keep Lab CPU mixup RNG varied across savestate reloads while Brawl's
         // 4 native RNG states in snapshot.cpp stay deterministic.
@@ -1753,12 +1765,7 @@ namespace cpu {
         }
         for (int i = 0; i < kMaxSlots; i++)
         {
-            s_brains[i].slot = i;
-            s_brains[i].player = -1;
-            s_brains[i].noReaction = false;
-            s_brains[i].revAction = 0;
-            s_brains[i].revDelay = 0;
-            s_brains[i].reset();
+            initBrainSlot(s_brains[i], i);
             clearAuxSlot(i);
         }
         memset(s_aux->cues, 0, sizeof(s_aux->cues));
@@ -1810,9 +1817,7 @@ namespace cpu {
             }
             if (s_brains != NULL)
             {
-                s_brains[i].reset();
-                s_brains[i].player = -1;
-                s_brains[i].noReaction = false;
+                initBrainSlot(s_brains[i], i);
             }
             if (s_aux != NULL)
             {
@@ -1857,8 +1862,6 @@ namespace cpu {
                 if (s_brains[i].player == playerNo)
                 {
                     s_brains[i].reset();
-                    s_brains[i].revAction = 0;
-                    s_brains[i].revDelay = 0;
                 }
             }
         }

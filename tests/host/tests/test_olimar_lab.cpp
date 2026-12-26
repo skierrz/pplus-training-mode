@@ -103,7 +103,7 @@ namespace {
 
 TEST(olimar_lab, settings_abi_and_bitpack_roundtrip)
 {
-    CHECK_EQ(728u, static_cast<u32>(sizeof(main::Settings)));
+    CHECK_EQ(744u, static_cast<u32>(sizeof(main::Settings)));
     CHECK_EQ(32u, static_cast<u32>(sizeof(main::FighterMechanicsSettings)));
     CHECK_EQ(455u, offsetof(main::Settings, fighterMechanics.olimarPikmin));
     CHECK_EQ(456u, offsetof(main::Settings, fighterMechanics.olimarMaturity));
@@ -866,5 +866,126 @@ TEST(olimar_lab, shuffle_maturity_color_matching_and_clear_policy)
     s_fakeOlimarInMatch = true;
     CHECK(cmain->options[oliRow].enabled());
     extra::curatedMenuUninstall();
+    main::setExtraHooks(NULL);
+}
+
+TEST(olimar_lab, random_maturity_sanitize_resolution_and_menu_shuffle)
+{
+    // 1. kPikminRandom (4) survives olimarSanitizeSettings, while >= 5 clamps to 0.
+    //    olimarResolvedMaturityTarget returns -1 (never invalid stage 3) and
+    //    olimarEffectiveColorMaturityChoice returns kPikminRandom (4) for menu sync.
+    main::FighterMechanicsSettings fm;
+    memset(&fm, 0, sizeof(fm));
+    fm.olimarPullAndWhistle = main::kOlimarPullPoolAll;
+    fm.olimarMaturity = main::kPikminRandom;
+    extra::olimarSanitizeSettings(fm);
+    CHECK_EQ(static_cast<int>(main::kPikminRandom), static_cast<int>(fm.olimarMaturity));
+    CHECK(extra::olimarHasRandomMaturity(fm));
+    CHECK(!extra::olimarHasAnyMaturityLock(fm));
+    for (int c = 0; c < extra::kOliColorCount; c++)
+    {
+        CHECK_EQ(-1, extra::olimarResolvedMaturityTarget(fm, c));
+        CHECK_EQ(static_cast<int>(main::kPikminRandom),
+                 static_cast<int>(extra::olimarEffectiveColorMaturityChoice(fm, c)));
+    }
+    fm.olimarMaturity = main::kOlimarGlobalMaturityCount;
+    extra::olimarSanitizeSettings(fm);
+    CHECK_EQ(0, static_cast<int>(fm.olimarMaturity));
+
+    // 2. olimarResolveLineupMaturities respects explicit Slot 1..4 Stage, skips Empty slots,
+    //    and independently rolls Leaf/Bud/Flower (0..2) for Default slots under kPikminRandom.
+    memset(&fm, 0, sizeof(fm));
+    fm.olimarPullAndWhistle = main::kOlimarPullPoolAll;
+    fm.olimarMaturity = main::kPikminRandom;
+    extra::olimarSetStartSlot(fm, 0, main::kStartSlotPurple);
+    extra::olimarSetSlotMaturityRaw(fm, 0, main::kPikminFlower); // Explicit Flower on Slot 1
+    extra::olimarSetStartSlot(fm, 1, main::kStartSlotEmpty);     // Empty skipped
+    extra::olimarSetStartSlot(fm, 2, main::kStartSlotPurple);    // Default stage -> random
+    extra::olimarSetStartSlot(fm, 3, main::kStartSlotYellow);    // Default stage -> random
+    extra::OlimarLineupSpec spec;
+    extra::olimarResolveStartLineup(fm, spec);
+    CHECK_EQ(3u, static_cast<unsigned>(spec.count));
+    u8 seenStages = 0u;
+    bool sawDistinct = false;
+    for (u32 s = 1u; s <= 40u; s++)
+    {
+        s8 mats[4], mats2[4];
+        extra::olimarResolveLineupMaturities(fm, spec.count, s * 2654435761u, mats);
+        extra::olimarResolveLineupMaturities(fm, spec.count, s * 2654435761u, mats2);
+        CHECK_EQ(2, static_cast<int>(mats[0]));  // Slot 1 locked Flower
+        CHECK_EQ(-1, static_cast<int>(mats[3])); // Unused 4th slot stays -1
+        for (int i = 0; i < 4; i++) CHECK_EQ(mats[i], mats2[i]);
+        CHECK(mats[1] >= 0 && mats[1] <= 2);
+        CHECK(mats[2] >= 0 && mats[2] <= 2);
+        seenStages |= static_cast<u8>((1u << mats[1]) | (1u << mats[2]));
+        if (mats[1] != mats[2]) sawDistinct = true;
+    }
+    CHECK_EQ(0x07u, seenStages);
+    CHECK(sawDistinct);
+
+    // 3. P_OLIMAR menu: Row 0 steps 0..4 (Default..Random), entering & leaving Random fires
+    //    kOlimarApplyStartLineup, Slot 1..4 Stage stays capped at 0..3, Shuffle on Reset is
+    //    unconditionally enabled, and toggling Shuffle on Reset fires kOlimarApplyStartLineup.
+    bootClean();
+    u8* block = host::fakes::block();
+    storage::attach(block);
+    s_fakeOlimarInMatch = true;
+    s_fakeActionCalls = 0;
+    s_fakeLastAction = 0;
+    main::setExtraHooks(&kOlimarTestHooks);
+
+    const ui::MenuDef& menu = ui::labMenu();
+    ui::MenuState st;
+    ui::menuReset(menu, st);
+    const u8 oliPath[] = {ui::pages::P_STAGE_CAST, ui::pages::P_OLIMAR};
+    REQUIRE(ui::menuJump(menu, st, oliPath, 2));
+    const ui::Page& oli = *menu.pages[ui::pages::P_OLIMAR];
+    CHECK_EQ(4, static_cast<int>(oli.options[0].max));  // Default/Leaf/Bud/Flower/Random (0..4)
+    CHECK_EQ(3, static_cast<int>(oli.options[2].max));  // Slot 1 Stage stays 2-bit (0..3)
+    CHECK_EQ(0, static_cast<int>(oli.options[9].flags & ui::kFlagHideWhenDisabled));
+    CHECK(oli.options[9].enabled == NULL);              // Shuffle on Reset visible everywhere
+
+    ui::MenuInput inRight = {0, 0, 0, 1, false, false, false, false};
+    ui::MenuInput inLeft = {0, 0, 1, 0, false, false, false, false};
+    ui::MenuInput inA = {0, 0, 0, 0, true, false, false, false};
+
+    st.cursor[ui::pages::P_OLIMAR] = 0;
+    for (int k = 0; k < 3; k++) ui::menuStep(menu, st, inRight); // Default -> Flower (3)
+    CHECK_EQ(0, s_fakeActionCalls); // Fixed Leaf/Bud/Flower does not respawn Pikmin
+    ui::menuStep(menu, st, inRight); // Flower -> Random (4)
+    CHECK_EQ(static_cast<int>(main::kPikminRandom),
+             static_cast<int>(main::settings().fighterMechanics.olimarMaturity));
+    CHECK_EQ(1, s_fakeActionCalls);
+    CHECK_EQ(static_cast<u32>(main::kOlimarApplyStartLineup), s_fakeLastAction);
+
+    // Re-entering P_OLIMAR syncs Random (4) back into scratch allMaturity.
+    memset(ui::menuScratch(), 0, ui::kScratchBytes);
+    REQUIRE(ui::menuJump(menu, st, oliPath, 2));
+    CHECK_EQ(static_cast<int>(main::kPikminRandom), static_cast<int>(ui::pages::olimarMenuState()->allMaturity));
+
+    // Leaving Random -> Flower also triggers kOlimarApplyStartLineup to drop per-rep random locks.
+    st.cursor[ui::pages::P_OLIMAR] = 0;
+    ui::menuStep(menu, st, inLeft);
+    CHECK_EQ(static_cast<int>(main::kPikminFlower),
+             static_cast<int>(main::settings().fighterMechanics.olimarMaturity));
+    CHECK_EQ(2, s_fakeActionCalls);
+
+    // Toggling Shuffle on Reset -> On fires kOlimarApplyStartLineup.
+    st.cursor[ui::pages::P_OLIMAR] = 9;
+    ui::menuStep(menu, st, inA);
+    CHECK_EQ(1, static_cast<int>(main::settings().fighterKits.olimarShuffleOnReset));
+    CHECK_EQ(3, s_fakeActionCalls);
+    CHECK_EQ(static_cast<u32>(main::kOlimarApplyStartLineup), s_fakeLastAction);
+
+    // Runtime olimarLabAction(kOlimarApplyStartLineup) handles local shuffle when Shuffle on Reset is On.
+    g_ftCommonDataAccesser.reset();
+    extra::olimarLabAttach();
+    main::settings().fighterMechanics.olimarMaturity = main::kPikminRandom;
+    extra::olimarLabAction(main::kOlimarApplyStartLineup, 0u, 0u);
+    main::settings().fighterKits.olimarShuffleOnReset = 0u;
+    extra::olimarLabAction(main::kOlimarApplyStartLineup, 0u, 0u);
+    extra::olimarLabDetach();
+
+    storage::detach();
     main::setExtraHooks(NULL);
 }

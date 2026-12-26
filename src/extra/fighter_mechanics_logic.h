@@ -19,6 +19,7 @@ namespace extra {
         kFtDonkeyKong = 0x01,
         kFtLink = 0x02,
         kFtSamus = 0x03,
+        kFtKirby = 0x05,
         kFtLuigi = 0x08,
         kFtBowser = 0x0B,
         kFtPeach = 0x0C,
@@ -221,7 +222,7 @@ namespace extra {
     // True if `ftKind` has any row on the Character RNG / Fighter Mechanics / Kits page.
     static inline bool fighterHasMechanicsRow(int ftKind)
     {
-        static const u32 kLo = (1u << kFtDonkeyKong) | (1u << kFtSamus) | (1u << kFtLuigi)
+        static const u32 kLo = (1u << kFtDonkeyKong) | (1u << kFtSamus) | (1u << kFtKirby) | (1u << kFtLuigi)
                                | (1u << kFtBowser) | (1u << kFtPeach) | (1u << kFtSheik) | (1u << kFtGameWatch)
                                | (1u << kFtGanondorf) | (1u << kFtWario) | (1u << kFtMetaKnight) | (1u << kFtPit)
                                | (1u << kFtZss) | (1u << kFtOlimar) | (1u << kFtLucas)
@@ -322,9 +323,9 @@ namespace extra {
             MR(kFtLucario, lucarioSphere, main::kCharge2Count, kOpInt, kVarLucarioSphereStored, -1, 4, 0, 0),
             MR(kFtLucario, lucarioSphere, main::kCharge2Count, kOpFlag, kVarLucarioSphereHas, 0, 1, 0, 0),
             MR(kFtLucario, lucarioSphere, main::kCharge2Count, kOpFlag, kVarLucarioSphereFull, 0, 1, 0, 0),
-            MR(kFtWario, warioWaft, main::kCharge3Count, kOpInt | kScale30, kVarWarioWaftFrames, 0, 60, 120, 0),
-            MR(kFtWario, warioWaft, main::kCharge3Count, kOpInt, kVarWarioWaftStage, 0, 2, 3, 0),
-            MR(kFtWario, warioWaft, main::kCharge3Count, kOpFlag, kVarWarioWaftFull, 0, 0, 1, 0),
+            MR(kFtWario, warioWaft, main::kWarioWaftCount, kOpInt | kScale30, kVarWarioWaftFrames, 0, 30, 60, 120),
+            MR(kFtWario, warioWaft, main::kWarioWaftCount, kOpInt, kVarWarioWaftStage, 0, 1, 2, 3),
+            MR(kFtWario, warioWaft, main::kWarioWaftCount, kOpFlag, kVarWarioWaftFull, 0, 0, 0, 1),
             MR(kFtDonkeyKong, dkPunch, main::kCharge2Count, kOpInt, kVarDkPunch, 0, 10, 0, 0),
             MR(kFtIvysaur, ivysaurSolarbeam, main::kCharge3Count, kOpFloat, kVarIvysaurSolarbeam, 0, 13, 26, 0),
             MR(kFtRob, robAirBoosts, main::kMechToggleCount, kOpInt, kVarRobAirBoosts, 3, 0, 0, 0),
@@ -456,7 +457,7 @@ namespace extra {
             CV(kFtSamus, samusCharge, main::kCharge3Count, main::kCharge3Full, kCommonChargeGlow),
             CV(kFtMewtwo, mewtwoShadowBall, main::kCharge3Count, main::kCharge3Full, kCommonChargeGlow),
             CV(kFtLucario, lucarioSphere, main::kCharge2Count, main::kCharge2Full, kCommonChargeGlow),
-            CV(kFtWario, warioWaft, main::kCharge3Count, main::kCharge3Full, kCommonWarioWaft),
+            CV(kFtWario, warioWaft, main::kWarioWaftCount, main::kWarioWaftFull, kCommonWarioWaft),
             CV(kFtDonkeyKong, dkPunch, main::kCharge2Count, main::kCharge2Full, kCommonChargeGlow),
             CV(kFtRob, robGyro, main::kCharge2Count, main::kCharge2Full, kCommonChargeGlow),
             CV(kFtSquirtle, squirtleWaterGun, main::kCharge2Count, main::kCharge2Full, kCommonChargeGlow),

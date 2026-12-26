@@ -59,9 +59,6 @@ namespace display {
 
     // Once per game step, before its tasks run (staling, speed, camera).
     void step(const game::MatchState& m, bool menuOpen);
-    // Empties every fighter's stale-move queue, as at the start of a match
-    // (Combo Lab's reset: each combo starts with fresh moves).
-    void resetStaling();
 
     // From the render hook in a match, before the 2D pass: scene layers, then
     // hitboxes, collision and the DI Display in the main camera.
@@ -90,6 +87,9 @@ namespace display {
     bool hudShown();
     // Bit p set: player p's model is hidden (Character Models).
     u8 hiddenModels();
+
+    // Clears every active fighter's move-staling queue (ftLogPatternModule).
+    void clearStaling();
 
     // After a savestate load: the scene's layer bits are the state's, so
     // what this module hid is read back from them.

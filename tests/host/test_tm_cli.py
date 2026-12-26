@@ -476,11 +476,11 @@ class TestCrossParityWithCppHeaders(unittest.TestCase):
         self.assertEqual(0xE40C292C, tm_cli.fnv1a_32(b"a"))
         self.assertEqual(0xBF9CF968, tm_cli.fnv1a_32(b"foobar"))
 
-    def test_all_20_areas_match_areas_cpp_and_settings_h(self):
+    def test_all_22_areas_match_areas_cpp_and_settings_h(self):
         settings_h = read_text(os.path.join(ROOT, "src", "main", "settings.h"))
         areas_cpp = read_text(os.path.join(ROOT, "src", "main", "storage", "areas.cpp"))
-        self.assertIn("kAreaCount == 20", areas_cpp)
-        self.assertEqual(20, len(tm_cli.AREA_DEFS))
+        self.assertIn("kAreaCount == 22", areas_cpp)
+        self.assertEqual(22, len(tm_cli.AREA_DEFS))
 
         expected_offsets = {
             1: ("general", 8, 16, 16, 1),
@@ -496,17 +496,21 @@ class TestCrossParityWithCppHeaders(unittest.TestCase):
             11: ("tech_invis", 288, 3, 4, 1),
             12: ("cpu_tables", 296, 98, 104, 2),
             13: ("character_rng", 292, 4, 4, 1),
-            14: ("stage_options", 400, 8, 16, 1),
+            14: ("stage_options", 400, 9, 16, 1),
             15: ("combo_trainer", 416, 16, 16, 3),
             16: ("fighter_mechanics", 432, 32, 32, 1),
             17: ("osd_presets", 464, 16, 16, 1),
             18: ("drill_osds", 480, 224, 224, 1),
             19: ("input_viewer", 704, 8, 8, 1),
             20: ("fighter_kits", 712, 16, 16, 1),
+            21: ("replay_controls", 728, 10, 12, 1),
+            22: ("input_history", 740, 2, 4, 1),
         }
         self.assertIn("offsetof(Settings, inputViewerOpts) == 704", settings_h)
         self.assertIn("offsetof(Settings, fighterKits) == 712", settings_h)
-        self.assertIn("sizeof(Settings) == 728", settings_h)
+        self.assertIn("offsetof(Settings, replayControls) == 728", settings_h)
+        self.assertIn("offsetof(Settings, inputHistory) == 740", settings_h)
+        self.assertIn("sizeof(Settings) == 744", settings_h)
 
         for aid, (name, off, used, sz, gen) in expected_offsets.items():
             d = tm_cli.AREA_BY_ID[aid]
@@ -1081,7 +1085,7 @@ class TestSdSubcommand(unittest.TestCase):
             sdoc = json.loads(out)
             self.assertEqual("fat_image", sdoc["mode"])
             self.assertEqual("settings-a.bin", sdoc["selected"])
-            self.assertEqual(20, sdoc["data"]["areaCount"])
+            self.assertEqual(22, sdoc["data"]["areaCount"])
             self.assertEqual(9, sdoc["data"]["header"]["sequence"])
 
 

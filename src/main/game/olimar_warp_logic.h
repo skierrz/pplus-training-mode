@@ -2,6 +2,7 @@
 
 #include <types.h>
 
+#include "shared/game/status_ids.h"
 #include "shared/pplus_addrs.h"
 
 // Pure Olimar Pikmin warp math, status filtering, and layout constants
@@ -236,6 +237,101 @@ namespace game {
         }
         outX = lastSafeX;
         outY = lastSafeY;
+    }
+
+    // Detect cliff-hang / ledge-catch statuses where Olimar sits offstage on
+    // the cliff edge facing inward along `lr` (Cliff_Catch_Move..Cliff_Wait).
+    inline bool olimarIsLedgeStatus(int status)
+    {
+        return status == kStatusCliffCatchMove || status == kStatusCliffCatch
+               || status == kStatusCliffWait;
+    }
+
+    // Determines whether warpOlimarPikminOp should probe inward along facing
+    // for a solid stage lip rather than dropping Pikmin airborne offstage.
+    inline bool olimarShouldProbeLedgeLip(int olimarStatus, bool airborne, bool hasDirectGround)
+    {
+        if (olimarIsLedgeStatus(olimarStatus))
+        {
+            return true;
+        }
+        if (!airborne || olimarStatus == kStatusRebirth)
+        {
+            return false;
+        }
+        return !hasDirectGround;
+    }
+
+    enum {
+        kOlimarLedgeProbeCount = 4
+    };
+
+    struct OlimarLedgeAnchor {
+        bool grounded;  // true -> stage lip found; place Pikmin grounded in Wait
+        float anchorX;  // stage-lip anchor X (used for follow history + slot origin)
+        float anchorY;  // stage-lip anchor Y
+        float lineupLr; // facing passed to olimarResolveGroundSlot (-dir steps inward)
+    };
+
+    inline float olimarLedgeProbeDist(int idx)
+    {
+        int clamped = idx < 0 ? 0 : (idx >= kOlimarLedgeProbeCount ? (kOlimarLedgeProbeCount - 1) : idx);
+        return 6.0f * static_cast<float>(clamped + 1);
+    }
+
+    inline bool olimarLedgeHitInRange(float olimarY, float hitY)
+    {
+        float dy = hitY - olimarY;
+        return dy >= -24.0f && dy <= 28.0f;
+    }
+
+    inline bool olimarLedgeStepSmooth(float y0, float y1)
+    {
+        float dy = y1 - y0;
+        return dy >= -8.0f && dy <= 8.0f;
+    }
+
+    // Selects a safe grounded stage-lip anchor from solid inward rayCheckGround
+    // probes at `olimarX + dir * olimarLedgeProbeDist(i)`. When a solid floor
+    // hit sits within ledge height range [-24u, +28u] of olimarY, prefers one
+    // extra step inward if floor continues smoothly so history and slot 0 sit
+    // safely inside the stage lip with `lineupLr = -dir` stepping further inward.
+    inline OlimarLedgeAnchor olimarSelectLedgeAnchor(float olimarX, float olimarY, float lr,
+                                                     bool wantProbe, const bool* hits,
+                                                     const float* hitYs, int count)
+    {
+        OlimarLedgeAnchor out;
+        const float dir = lr < 0.0f ? -1.0f : 1.0f;
+        out.grounded = false;
+        out.anchorX = olimarX;
+        out.anchorY = olimarY;
+        out.lineupLr = dir;
+        if (!wantProbe || hits == NULL || hitYs == NULL || count <= 0)
+        {
+            return out;
+        }
+        int n = count > kOlimarLedgeProbeCount ? kOlimarLedgeProbeCount : count;
+        for (int i = 0; i < n; i++)
+        {
+            if (!hits[i])
+            {
+                continue;
+            }
+            if (olimarLedgeHitInRange(olimarY, hitYs[i]))
+            {
+                int pick = i;
+                if (i + 1 < n && hits[i + 1] && olimarLedgeStepSmooth(hitYs[i], hitYs[i + 1]))
+                {
+                    pick = i + 1;
+                }
+                out.grounded = true;
+                out.anchorX = olimarX + dir * olimarLedgeProbeDist(pick);
+                out.anchorY = hitYs[pick];
+                out.lineupLr = -dir;
+                return out;
+            }
+        }
+        return out;
     }
 
     // Detects unexpected ground-attach snap displacement away from target.

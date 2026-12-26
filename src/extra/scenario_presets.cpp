@@ -48,6 +48,7 @@
 #include "main/cpu/driver.h"
 #include "main/cpu/options.h"
 #include "main/cpu/view.h"
+#include "main/display/display.h"
 #include "main/display/input_display.h"
 #include "main/extra.h"
 #include "main/game/body.h"
@@ -190,7 +191,9 @@ namespace extra {
             0u,            // sdiRoutine (first routine for loaded CPU)
             0xFFu,         // sdiMatchupPreset (current CPU / none)
             1u,            // slideTimingCue (On)
-            {0u, 0u, 0u, 0u}
+            0u,            // comboEscapeDelay (0f = Frame 1)
+            0u,            // comboEscapeRandomDelay (Off)
+            {0u, 0u}
         };
         memcpy(ui::pages::scenarioMenuState(), &kDef, sizeof(kDef));
         memcpy(ui::pages::scenarioExtMenuState(), &kExtDef, sizeof(kExtDef));
@@ -536,6 +539,16 @@ namespace extra {
         {
             net->savedAux = *ui::pages::scenarioAuxMenuState();
             net->hasSavedAux = true;
+            if (m->preset == kScenarioEdgeguard
+                && ui::pages::scenarioExtMenuState()->edgeguardRole == kEgRoleOffense)
+            {
+                net->savedEdgeguardTdi = main::settings().cpu.options.tdi;
+                net->hasSavedEdgeguardTdi = true;
+            }
+            else
+            {
+                net->hasSavedEdgeguardTdi = false;
+            }
         }
         ScenarioConfig offCfg;
         memset(&offCfg, 0, sizeof(offCfg));
@@ -598,6 +611,15 @@ namespace extra {
             }
         }
         applyConfigAndPercents(net->state, NULL);
+        if (net->hasSavedEdgeguardTdi)
+        {
+            if (saved.preset == kScenarioEdgeguard && savedExt.edgeguardRole == kEgRoleOffense
+                && net->savedEdgeguardTdi < cpu::kTdiCount)
+            {
+                main::settings().cpu.options.tdi = net->savedEdgeguardTdi;
+            }
+            net->hasSavedEdgeguardTdi = false;
+        }
         syncScenarioGuards(net, net->state.activePreset);
         net->tcdActive = 0u;
         net->tcdLaunchApplied = 0u;
@@ -1106,6 +1128,10 @@ namespace extra {
                     s.comboTrainer.postHitstunEscape = main::kComboEscapeDodge;
                     s.comboTrainer.resetDelay = main::kComboDelay30;
                     s.comboTrainer.resetTarget = main::kComboResetBoth;
+                }
+                else if (cur == kScenarioEdgeguard)
+                {
+                    main::settings().cpu.options.tdi = cpu::kTdiSurvival;
                 }
                 applyConfigAndPercents(s_state, &cfg);
                 applyBothPercents(true, true);

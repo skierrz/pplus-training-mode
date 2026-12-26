@@ -5,6 +5,7 @@
 #include <gf/gf_pad_status.h>
 
 #include "main/cpu/options.h"
+#include "main/cpu/tech_logic.h"
 #include "main/extra.h"
 #ifdef TM_MODULE_EXTRA
 #include "extra/menu_descriptions.h"
@@ -22,6 +23,7 @@
 #include "main/ui/pages/pages.h"
 #include "main/ui/style.h"
 #include "main/ui/suggested_osds.h"
+#include "shared/game/name_tags.h"
 
 namespace tm {
 namespace ui {
@@ -80,6 +82,34 @@ namespace ui {
         return val;
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    // Independent 4-way mixup weights (techChance[0..3], getupChance[0..3]):
+    // returns true and writes live normalized share percentage (0..100).
+    static bool techWeightPct(const Option& o, int& outPct)
+    {
+        TM_STATIC_ASSERT(offsetof(main::Settings, cpu.options.getupChance)
+                             == offsetof(main::Settings, cpu.options.techChance) + 4u,
+                         tm_tech_getup_chance_adjacent);
+        if ((o.flags & kFlagScratch) != 0 || o.kind != kKindInt)
+        {
+            return false;
+        }
+        const u16 base = static_cast<u16>(offsetof(main::Settings, cpu.options.techChance));
+        if (o.offset < base || o.offset >= base + 8u)
+        {
+            return false;
+        }
+        int rel = static_cast<int>(o.offset - base);
+        const u8* arr = (rel < 4) ? main::settings().cpu.options.techChance : main::settings().cpu.options.getupChance;
+        outPct = cpu::cpuWeightPercent(arr, rel & 3);
+        return true;
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
     // The value column's text, or NULL for none (then no box either).
     static const char* valueText(const MenuDef& def, const Option& o, char* buf, u32 size, bool& greyValue)
     {
@@ -105,13 +135,25 @@ namespace ui {
         switch (o.kind)
         {
         case kKindInt:
+        {
+            int pct = 0;
+            if (techWeightPct(o, pct))
+            {
+                snprintf(buf, size, "%d (%d%%)", v, pct);
+                return buf;
+            }
             snprintf(buf, size, o.data != NULL ? static_cast<const char*>(o.data) : "%d", v);
             return buf;
+        }
         case kKindToggle:
             return v ? "On" : "Off";
         case kKindChoice:
         {
             int idx = clampTo(o, scopedChoiceValue(def, o, v));
+            if ((o.flags & kFlagScratch) != 0 && o.offset == kReplayControlsScratchOffset)
+            {
+                return game::tags::formatChoiceLabel(game::tags::liveRecords(), idx, buf, static_cast<int>(size));
+            }
             if (def.pages == labMenu().pages)
             {
                 if ((o.flags & kFlagScratch) != 0
@@ -517,7 +559,12 @@ namespace ui {
                      && oo.kind == kKindInt && oo.data != NULL && strcmp(static_cast<const char*>(oo.data), "%d%%") == 0)
             {
                 char oddsBuf[24];
-                formatPlainOdds(optionValue(def, oo), oddsBuf, sizeof(oddsBuf));
+                int pct = optionValue(def, oo);
+                if (pageId == pages::P_TECH_WEIGHTS)
+                {
+                    techWeightPct(oo, pct);
+                }
+                formatPlainOdds(pct, oddsBuf, sizeof(oddsBuf));
                 snprintf(dynDesc, sizeof(dynDesc), "%s (%s)", desc, oddsBuf);
                 desc = dynDesc;
             }

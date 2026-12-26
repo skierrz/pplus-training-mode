@@ -287,7 +287,7 @@ TEST(settings_file, written_then_read_gives_the_same_settings)
     storage::detach();
 
     boot();
-    CHECK_LOG("storage: settings loaded from settings-a.bin (save 1, layout 2): 20 areas, 0 with new fields, "
+    CHECK_LOG("storage: settings loaded from settings-a.bin (save 1, layout 2): 22 areas, 0 with new fields, "
               "0 at defaults, 0 unknown");
     CHECK(!storage::noticeActive());
     CHECK_SETTINGS(afterReboot(chosen, defaults), main::settings());
@@ -705,7 +705,7 @@ TEST(settings_file, v1_to_v2_upgrade_modal_three_choices_and_input_flow)
     storage::SettingsHead* savedHead =
         reinterpret_cast<storage::SettingsHead*>(host::card::data(kFileB) + sizeof(storage::FileHeader));
     CHECK_EQ(2, static_cast<int>(savedHead->layout));
-    CHECK_EQ(20, static_cast<int>(savedHead->areaCount));
+    CHECK_EQ(22, static_cast<int>(savedHead->areaCount));
     CHECK(areaEntry(kFileB, 60) == NULL);
     storage::detach();
 
@@ -729,7 +729,7 @@ TEST(settings_file, v1_to_v2_upgrade_modal_three_choices_and_input_flow)
     REQUIRE(host::card::has(kFileB));
     savedHead = reinterpret_cast<storage::SettingsHead*>(host::card::data(kFileB) + sizeof(storage::FileHeader));
     CHECK_EQ(2, static_cast<int>(savedHead->layout));
-    CHECK_EQ(20, static_cast<int>(savedHead->areaCount));
+    CHECK_EQ(22, static_cast<int>(savedHead->areaCount));
     CHECK(areaEntry(kFileB, 60) == NULL);
     storage::detach();
 
@@ -770,7 +770,7 @@ TEST(settings_file, an_area_from_an_older_version_keeps_new_fields_at_their_defa
     reseal(kFileA);
 
     boot();
-    CHECK_LOG("20 areas, 2 with new fields, 0 at defaults, 0 unknown");
+    CHECK_LOG("22 areas, 2 with new fields, 0 at defaults, 0 unknown");
     CHECK_LOG("storage: notice: Lab settings from an older version: new ones at defaults");
     Settings expected = afterReboot(chosen, defaults);
     expected.general.diDisplay = defaults.general.diDisplay;
@@ -812,7 +812,7 @@ TEST(settings_file, a_controls_area_without_allow_code_menu_reads_blocked_defaul
     reseal(newest);
 
     boot();
-    CHECK_LOG("20 areas, 1 with new fields, 0 at defaults, 0 unknown");
+    CHECK_LOG("22 areas, 1 with new fields, 0 at defaults, 0 unknown");
     CHECK_EQ(0, static_cast<int>(main::settings().controls.allowCodeMenu));
     CHECK_EQ(static_cast<int>(chosen.controls.advanceButton),
              static_cast<int>(main::settings().controls.advanceButton));
@@ -825,7 +825,7 @@ TEST(settings_file, a_controls_area_without_menu_style_defaults_to_rail_c)
 {
     CHECK_EQ(2, static_cast<int>(main::kSettingsVersion));
     CHECK_EQ(16u, sizeof(main::ControlSettings));
-    CHECK_EQ(728u, sizeof(main::Settings));
+    CHECK_EQ(744u, sizeof(main::Settings));
     CHECK_EQ(33u, offsetof(main::Settings, controls.menuStyle));
 
     Settings defaults, chosen;
@@ -857,7 +857,7 @@ TEST(settings_file, a_controls_area_without_menu_style_defaults_to_rail_c)
     reseal(newest);
 
     boot();
-    CHECK_LOG("20 areas, 1 with new fields, 0 at defaults, 0 unknown");
+    CHECK_LOG("22 areas, 1 with new fields, 0 at defaults, 0 unknown");
     CHECK_EQ(static_cast<int>(main::kMenuStyleRail), static_cast<int>(main::settings().controls.menuStyle));
     CHECK_EQ(1, static_cast<int>(main::settings().controls.allowCodeMenu));
     CHECK_EQ(static_cast<int>(chosen.controls.advanceButton),
@@ -962,7 +962,7 @@ TEST(settings_file, general_area_without_player_infinite_shields_defaults_to_unt
     reseal(newest);
 
     boot();
-    CHECK_LOG("20 areas, 1 with new fields, 0 at defaults, 0 unknown");
+    CHECK_LOG("22 areas, 1 with new fields, 0 at defaults, 0 unknown");
     CHECK_EQ(static_cast<int>(cpu::kShieldsUntilHit),
              static_cast<int>(main::settings().general.playerInfiniteShields));
     storage::detach();
@@ -975,7 +975,7 @@ TEST(settings_file, general_area_15_bytes_upgrades_silently_with_combo_counter_d
 {
     CHECK_EQ(2, static_cast<int>(main::kSettingsVersion));
     CHECK_EQ(16u, sizeof(main::GeneralSettings));
-    CHECK_EQ(728u, sizeof(main::Settings));
+    CHECK_EQ(744u, sizeof(main::Settings));
     CHECK_EQ(23u, offsetof(main::Settings, general.comboCounter));
 
     Settings defaults, chosen;
@@ -1011,7 +1011,7 @@ TEST(settings_file, general_area_15_bytes_upgrades_silently_with_combo_counter_d
     u8* blk = boot();
     CHECK(!storage::noticeActive());
     CHECK_EQ(1, static_cast<int>(storage::blockState(blk)->force));
-    CHECK_LOG("20 areas, 1 with new fields, 0 at defaults, 0 unknown");
+    CHECK_LOG("22 areas, 1 with new fields, 0 at defaults, 0 unknown");
     CHECK_EQ(0, static_cast<int>(main::settings().general.comboCounter));
     CHECK_EQ(static_cast<int>(chosen.general.ledgeMaxFrames),
              static_cast<int>(main::settings().general.ledgeMaxFrames));
@@ -1030,7 +1030,7 @@ TEST(settings_file, general_area_15_bytes_upgrades_silently_with_combo_counter_d
     blk = boot();
     CHECK(!storage::noticeActive());
     CHECK_EQ(1, static_cast<int>(storage::blockState(blk)->force));
-    CHECK_LOG("20 areas, 2 with new fields, 0 at defaults, 0 unknown");
+    CHECK_LOG("22 areas, 2 with new fields, 0 at defaults, 0 unknown");
     CHECK_EQ(0, static_cast<int>(main::settings().general.comboCounter));
     CHECK_EQ(static_cast<int>(main::kColorblindOff), static_cast<int>(main::settings().osd.colorblindMode));
     CHECK_EQ(1, static_cast<int>(main::settings().osd.suggestedOsds));
@@ -1099,7 +1099,7 @@ TEST(settings_file, areas_of_another_generation_or_unknown_or_longer)
     reseal(kFileA);
 
     boot();
-    CHECK_LOG("18 areas, 0 with new fields, 2 at defaults, 1 unknown");
+    CHECK_LOG("20 areas, 0 with new fields, 2 at defaults, 1 unknown");
     CHECK_LOG("storage: notice: Lab settings from an older version: new ones at defaults");
     Settings expected = afterReboot(chosen, defaults);
     expected.techInvis = defaults.techInvis;
@@ -1121,7 +1121,7 @@ TEST(settings_file, character_rng_of_another_generation_reads_as_default)
     reseal(kFileA);
 
     boot();
-    CHECK_LOG("19 areas, 0 with new fields, 1 at defaults, 0 unknown");
+    CHECK_LOG("21 areas, 0 with new fields, 1 at defaults, 0 unknown");
     Settings expected = afterReboot(chosen, defaults);
     expected.characterRng = defaults.characterRng;
     CHECK(chosen.characterRng.peachTurnip != defaults.characterRng.peachTurnip);
@@ -1293,7 +1293,7 @@ TEST(settings_file, combo_trainer_gen1_legacy_save_resets_to_safe_defaults)
         reseal(kFileA);
 
         boot();
-        CHECK_LOG("19 areas, 0 with new fields, 1 at defaults, 0 unknown");
+        CHECK_LOG("21 areas, 0 with new fields, 1 at defaults, 0 unknown");
         CHECK_LOG("storage: notice: Lab settings from an older version: new ones at defaults");
         CHECK_EQ(0, static_cast<int>(main::settings().comboTrainer.enabledMeters));
         CHECK_EQ(static_cast<int>(main::kComboResetBoth), static_cast<int>(main::settings().comboTrainer.resetTarget));
@@ -1331,7 +1331,7 @@ TEST(settings_file, cpu_and_cpu_tables_gen1_legacy_save_resets_stale_counters_an
     reseal(kFileA);
 
     boot();
-    CHECK_LOG("18 areas, 0 with new fields, 2 at defaults, 0 unknown");
+    CHECK_LOG("20 areas, 0 with new fields, 2 at defaults, 0 unknown");
     CHECK_LOG("storage: notice: Lab settings from an older version: new ones at defaults");
     CHECK_EQ(static_cast<int>(defaults.cpu.options.counterGround),
              static_cast<int>(main::settings().cpu.options.counterGround));
@@ -1382,12 +1382,13 @@ TEST(settings_file, v2_16_area_save_backwards_compatible_with_area17)
     CHECK(!storage::settingsUpgradePending());
     CHECK(!storage::noticeActive());
     CHECK_EQ(1, static_cast<int>(storage::blockState(block)->force));
-    CHECK_LOG("16 areas, 0 with new fields, 4 at defaults, 0 unknown");
+    CHECK_LOG("16 areas, 0 with new fields, 6 at defaults, 0 unknown");
     Settings expected = afterReboot(chosen, defaults);
     expected.osdPresets = defaults.osdPresets;
     expected.drillOsds = defaults.drillOsds;
     expected.inputViewerOpts = defaults.inputViewerOpts;
     expected.fighterKits = defaults.fighterKits;
+    expected.inputHistory = defaults.inputHistory;
     CHECK_SETTINGS(expected, main::settings());
     CHECK_EQ(0u, main::settings().osdPresets.customMask[0]);
     CHECK_EQ(0u, main::settings().osdPresets.customMask[1]);
@@ -1397,13 +1398,13 @@ TEST(settings_file, v2_16_area_save_backwards_compatible_with_area17)
         CHECK_EQ(0u, main::settings().drillOsds.slots[i].addedMask);
         CHECK_EQ(0u, main::settings().drillOsds.slots[i].mutedMask);
     }
-    // Resaving writes clean 20-area v2 blob.
+    // Resaving writes clean 22-area v2 blob.
     main::settings().osdPresets.customMask[0] = main::kOsdCustomSavedBit | 0x3Fu;
     closeMenu();
     REQUIRE(host::card::has(kFileB));
     const storage::SettingsHead* saved =
         reinterpret_cast<const storage::SettingsHead*>(host::card::data(kFileB) + sizeof(storage::FileHeader));
-    CHECK_EQ(20, static_cast<int>(saved->areaCount));
+    CHECK_EQ(22, static_cast<int>(saved->areaCount));
     storage::detach();
 
     // Existing 17-area v2 save (ids 1..17, missing Areas 18..20) also upgrades silently.
@@ -1429,7 +1430,7 @@ TEST(settings_file, v2_16_area_save_backwards_compatible_with_area17)
     CHECK(!storage::settingsUpgradePending());
     CHECK(!storage::noticeActive());
     CHECK_EQ(1, static_cast<int>(storage::blockState(block)->force));
-    CHECK_LOG("17 areas, 0 with new fields, 3 at defaults, 0 unknown");
+    CHECK_LOG("17 areas, 0 with new fields, 5 at defaults, 0 unknown");
     CHECK_EQ(main::kOsdCustomSavedBit | 0x83B47u, main::settings().osdPresets.customMask[0]);
     for (int i = 0; i < main::kDrillOsdSlotCount; i++)
     {
@@ -1439,7 +1440,7 @@ TEST(settings_file, v2_16_area_save_backwards_compatible_with_area17)
     closeMenu();
     REQUIRE(host::card::has(kFileB));
     saved = reinterpret_cast<const storage::SettingsHead*>(host::card::data(kFileB) + sizeof(storage::FileHeader));
-    CHECK_EQ(20, static_cast<int>(saved->areaCount));
+    CHECK_EQ(22, static_cast<int>(saved->areaCount));
     storage::detach();
 
     // Existing 18-area v2 save (ids 1..18, missing Areas 19..20) also upgrades silently.
@@ -1464,13 +1465,44 @@ TEST(settings_file, v2_16_area_save_backwards_compatible_with_area17)
     CHECK(!storage::settingsUpgradePending());
     CHECK(!storage::noticeActive());
     CHECK_EQ(1, static_cast<int>(storage::blockState(block)->force));
-    CHECK_LOG("18 areas, 0 with new fields, 2 at defaults, 0 unknown");
+    CHECK_LOG("18 areas, 0 with new fields, 4 at defaults, 0 unknown");
     CHECK_EQ(0u, static_cast<u32>(main::settings().inputViewerOpts.mode));
-    CHECK_EQ(0u, static_cast<u32>(main::settings().inputViewerOpts.labels));
+    CHECK_EQ(1u, static_cast<u32>(main::settings().inputViewerOpts.labels));
     closeMenu();
     REQUIRE(host::card::has(kFileB));
     saved = reinterpret_cast<const storage::SettingsHead*>(host::card::data(kFileB) + sizeof(storage::FileHeader));
-    CHECK_EQ(20, static_cast<int>(saved->areaCount));
+    CHECK_EQ(22, static_cast<int>(saved->areaCount));
+    storage::detach();
+
+    // Existing 21-area v2 save (ids 1..21, missing Area 22 Input History) upgrades silently.
+    memset(raw, 0, sizeof(raw));
+    count = 0;
+    const u32 kPre22Mask = 0x3FFFFEu; // ids 1..21 only
+    body = storage::writeAreas(raw + tableOff, sizeof(raw) - tableOff, tableOff,
+                               reinterpret_cast<const u8*>(&chosen), kPre22Mask, count);
+    REQUIRE(body > 0 && count == 21);
+    sh->areaCount = count;
+    sh->layout = main::kSettingsVersion;
+    fh->magic = storage::kSettingsMagic;
+    fh->format = storage::kSettingsFormat;
+    fh->headerSize = sizeof(storage::FileHeader);
+    fh->size = tableOff + body;
+    fh->sequence = 18;
+    fh->checksum = storage::checksum(raw + storage::kChecksumFrom, fh->size - storage::kChecksumFrom);
+
+    host::card::reset();
+    host::card::put(kFileA, raw, fh->size);
+    block = boot();
+    CHECK(!storage::settingsUpgradePending());
+    CHECK(!storage::noticeActive());
+    CHECK_EQ(1, static_cast<int>(storage::blockState(block)->force));
+    CHECK_LOG("21 areas, 0 with new fields, 1 at defaults, 0 unknown");
+    CHECK_EQ(static_cast<u32>(main::kInputHistOff), static_cast<u32>(main::settings().inputHistory.mode));
+    CHECK_EQ(1u, static_cast<u32>(main::settings().inputHistory.bg));
+    closeMenu();
+    REQUIRE(host::card::has(kFileB));
+    saved = reinterpret_cast<const storage::SettingsHead*>(host::card::data(kFileB) + sizeof(storage::FileHeader));
+    CHECK_EQ(22, static_cast<int>(saved->areaCount));
     storage::detach();
 }
 
@@ -1733,11 +1765,11 @@ TEST(areas, the_table_and_the_bounds)
     u8 out[1024];
     u16 count = 0;
     u32 n = storage::writeAreas(out, sizeof(out), 40, settings, storage::kAllAreas, count);
-    CHECK_EQ(20, count);
-    CHECK(n > 20 * sizeof(storage::AreaEntry));
+    CHECK_EQ(22, count);
+    CHECK(n > 22 * sizeof(storage::AreaEntry));
     // Every area lies inside what was written, 4-byte aligned, in order.
     const storage::AreaEntry* table = reinterpret_cast<const storage::AreaEntry*>(out);
-    u32 next = 40 + 20 * sizeof(storage::AreaEntry);
+    u32 next = 40 + 22 * sizeof(storage::AreaEntry);
     for (int i = 0; i < count; i++)
     {
         CHECK_EQ(next, table[i].offset);
@@ -1767,36 +1799,36 @@ TEST(areas, the_table_and_the_bounds)
     storage::AreaStats stats;
     CHECK_EQ(31, storage::kMaxAreas);
     CHECK_EQ(48, ui::kMaxPages);
-    CHECK(!storage::readAreas(file, 40 + n, 40 + n, 20, reinterpret_cast<u8*>(&into), storage::kAllAreas, stats));
+    CHECK(!storage::readAreas(file, 40 + n, 40 + n, 22, reinterpret_cast<u8*>(&into), storage::kAllAreas, stats));
     CHECK(!storage::readAreas(file, 40 + n, 40, storage::kMaxAreas + 1, reinterpret_cast<u8*>(&into),
                               storage::kAllAreas, stats));
     // One byte short of the last area's fields (the padding after them is
     // not part of the area).
-    const storage::AreaEntry& last = reinterpret_cast<const storage::AreaEntry*>(file + 40)[19];
-    CHECK(!storage::readAreas(file, last.offset + last.used - 1, 40, 20, reinterpret_cast<u8*>(&into),
+    const storage::AreaEntry& last = reinterpret_cast<const storage::AreaEntry*>(file + 40)[21];
+    CHECK(!storage::readAreas(file, last.offset + last.used - 1, 40, 22, reinterpret_cast<u8*>(&into),
                               storage::kAllAreas, stats));
     CHECK_SETTINGS(untouched, into);
-    CHECK(storage::readAreas(file, 40 + n, 40, 20, reinterpret_cast<u8*>(&into), storage::kAllAreas, stats));
-    CHECK_EQ(20, stats.copied);
+    CHECK(storage::readAreas(file, 40 + n, 40, 22, reinterpret_cast<u8*>(&into), storage::kAllAreas, stats));
+    CHECK_EQ(22, stats.copied);
     CHECK_EQ(0, stats.grown + stats.reset + stats.skipped);
     CHECK(memcmp(&into.osd, &main::settings().osd, sizeof(main::OsdSettings)) == 0);
 
-    // 31-area future table (all 20 real areas + 11 future unknown areas) loads
-    // all 20 real areas identically and safely skips the 11 unknown entries, while
+    // 31-area future table (all 22 real areas + 9 future unknown areas) loads
+    // all 22 real areas identically and safely skips the 9 unknown entries, while
     // preserving MenuState cursor/scroll ceilings at ui::kMaxPages == 48.
     u8 wide[1536];
     memset(wide, 0, sizeof(wide));
     storage::AreaEntry* wideTbl = reinterpret_cast<storage::AreaEntry*>(wide + 40);
-    memcpy(wideTbl, file + 40, 20 * sizeof(storage::AreaEntry));
+    memcpy(wideTbl, file + 40, 22 * sizeof(storage::AreaEntry));
     u32 wideData = 40 + 31 * sizeof(storage::AreaEntry);
-    for (u16 i = 0; i < 20; i++)
+    for (u16 i = 0; i < 22; i++)
     {
         wideTbl[i].offset = wideData;
         u32 room = (wideTbl[i].used + 3u) & ~3u;
         memcpy(wide + wideData, file + reinterpret_cast<const storage::AreaEntry*>(file + 40)[i].offset, room);
         wideData += room;
     }
-    for (u16 i = 20; i < 31; i++)
+    for (u16 i = 22; i < 31; i++)
     {
         wideTbl[i].id = static_cast<u8>(i + 1);
         wideTbl[i].generation = 1;
@@ -1807,8 +1839,8 @@ TEST(areas, the_table_and_the_bounds)
     Settings wideInto;
     memset(&wideInto, 0x55, sizeof(wideInto));
     CHECK(storage::readAreas(wide, wideData, 40, 31, reinterpret_cast<u8*>(&wideInto), storage::kAllAreas, stats));
-    CHECK_EQ(20, stats.copied);
-    CHECK_EQ(11, stats.skipped);
+    CHECK_EQ(22, stats.copied);
+    CHECK_EQ(9, stats.skipped);
     CHECK_EQ(0, stats.reset);
     CHECK(memcmp(&wideInto.osd, &main::settings().osd, sizeof(main::OsdSettings)) == 0);
 
@@ -1834,7 +1866,7 @@ TEST(areas, the_table_and_the_bounds)
     CHECK(storage::readAreas(later, sizeof(later), 0, 1, reinterpret_cast<u8*>(&into), storage::kAllAreas, stats));
     CHECK_EQ(1, stats.copied);
     CHECK_EQ(0, stats.grown);
-    CHECK_EQ(19, stats.reset);
+    CHECK_EQ(21, stats.reset);
     u32 known = offsetof(main::InfoSettings, reserved);
     const u8* info = reinterpret_cast<const u8*>(&into.info[0]);
     for (u32 i = 0; i < sizeof(main::InfoSettings) * 2; i++)
@@ -3211,7 +3243,9 @@ TEST(settings_file, quick_setup_partial_file_boots_silently_without_notice)
         u16 ac16 = 0;
         u32 mask16 = storage::kAllAreas
                      & ~(storage::areaBit(storage::kAreaOsdPresets) | storage::areaBit(storage::kAreaDrillOsds)
-                         | storage::areaBit(storage::kAreaInputViewer) | storage::areaBit(storage::kAreaFighterKits));
+                         | storage::areaBit(storage::kAreaInputViewer) | storage::areaBit(storage::kAreaFighterKits)
+                         | storage::areaBit(storage::kAreaReplayControls)
+                         | storage::areaBit(storage::kAreaInputHistory));
         u32 b16 = storage::writeAreas(file + at16, sizeof(file) - at16, at16, reinterpret_cast<const u8*>(&full16),
                                       mask16, ac16);
         REQUIRE(b16 > 0 && ac16 == 16);
@@ -3239,7 +3273,7 @@ TEST(settings_file, quick_setup_partial_file_boots_silently_without_notice)
     CHECK_EQ(1, static_cast<int>(storage::blockState(blk16)->force));
     closeMenu();
     REQUIRE(host::card::has(kFileB));
-    CHECK_EQ(20, static_cast<int>(reinterpret_cast<const storage::SettingsHead*>(
+    CHECK_EQ(22, static_cast<int>(reinterpret_cast<const storage::SettingsHead*>(
                                       host::card::data(kFileB) + sizeof(storage::FileHeader))
                                       ->areaCount));
     storage::detach();
@@ -3254,7 +3288,9 @@ TEST(settings_file, quick_setup_partial_file_boots_silently_without_notice)
         u16 ac17 = 0;
         u32 mask17 = storage::kAllAreas
                      & ~(storage::areaBit(storage::kAreaDrillOsds) | storage::areaBit(storage::kAreaInputViewer)
-                         | storage::areaBit(storage::kAreaFighterKits));
+                         | storage::areaBit(storage::kAreaFighterKits)
+                         | storage::areaBit(storage::kAreaReplayControls)
+                         | storage::areaBit(storage::kAreaInputHistory));
         u32 b17 = storage::writeAreas(file + at17, sizeof(file) - at17, at17, reinterpret_cast<const u8*>(&full16),
                                       mask17, ac17);
         REQUIRE(b17 > 0 && ac17 == 17);
@@ -3292,7 +3328,10 @@ TEST(settings_file, quick_setup_partial_file_boots_silently_without_notice)
         storage::SettingsHead* hd19 = reinterpret_cast<storage::SettingsHead*>(file + sizeof(storage::FileHeader));
         u32 at19 = sizeof(storage::FileHeader) + sizeof(storage::SettingsHead);
         u16 ac19 = 0;
-        u32 mask19 = storage::kAllAreas & ~storage::areaBit(storage::kAreaFighterKits);
+        u32 mask19 = storage::kAllAreas
+                     & ~(storage::areaBit(storage::kAreaFighterKits)
+                         | storage::areaBit(storage::kAreaReplayControls)
+                         | storage::areaBit(storage::kAreaInputHistory));
         u32 b19 = storage::writeAreas(file + at19, sizeof(file) - at19, at19, reinterpret_cast<const u8*>(&full16),
                                       mask19, ac19);
         REQUIRE(b19 > 0 && ac19 == 19);
@@ -3320,7 +3359,7 @@ TEST(settings_file, quick_setup_partial_file_boots_silently_without_notice)
     main::settings().recording.savestateRng = main::kSavestateRngFresh;
     closeMenu();
     REQUIRE(host::card::has(kFileB));
-    CHECK_EQ(20, static_cast<int>(reinterpret_cast<const storage::SettingsHead*>(
+    CHECK_EQ(22, static_cast<int>(reinterpret_cast<const storage::SettingsHead*>(
                                       host::card::data(kFileB) + sizeof(storage::FileHeader))
                                       ->areaCount));
     storage::detach();
@@ -4475,7 +4514,7 @@ TEST(settings_file, legacy_v2_silent_enum_migration)
         u16 count = 0;
         u32 body = storage::writeAreas(raw + tableOff, sizeof(raw) - tableOff, tableOff,
                                        reinterpret_cast<const u8*>(&chosen), storage::kAllAreas, count);
-        REQUIRE(body > 0 && count == 20);
+        REQUIRE(body > 0 && count == 22);
         // Shrink kAreaComboTrainer (used 16 -> 15) and kAreaInputViewer (used 4 -> 2) to match legacy pre-pre4 saves.
         storage::AreaEntry* ent = reinterpret_cast<storage::AreaEntry*>(raw + tableOff);
         for (u16 i = 0; i < count; i++)
@@ -4569,7 +4608,7 @@ TEST(settings_file, legacy_v2_silent_enum_migration)
         u16 count = 0;
         u32 body = storage::writeAreas(raw + tableOff, sizeof(raw) - tableOff, tableOff,
                                        reinterpret_cast<const u8*>(&chosen), storage::kAllAreas, count);
-        REQUIRE(body > 0 && count == 20);
+        REQUIRE(body > 0 && count == 22);
         storage::AreaEntry* ent = reinterpret_cast<storage::AreaEntry*>(raw + tableOff);
         for (u16 i = 0; i < count; i++)
         {
@@ -4602,6 +4641,51 @@ TEST(settings_file, legacy_v2_silent_enum_migration)
         CHECK_EQ(static_cast<int>(main::kStudyFrameAdv), static_cast<int>(main::settings().inputViewerOpts.hitboxArrows));
         CHECK_EQ(static_cast<int>(main::kLabItemAuto), static_cast<int>(main::settings().stageOptions.labItemChoice));
         CHECK_EQ(static_cast<int>(main::kLabItemFuseNormal), static_cast<int>(main::settings().stageOptions.labItemFuse));
+        CHECK_EQ(static_cast<int>(main::kKirbyCopyDefault), static_cast<int>(main::settings().stageOptions.kirbyCopyHat));
+        storage::detach();
+    }
+
+    // Post-migration v2 save with 8-byte StageOptions (prior to kirbyCopyHat) must also upgrade
+    // silently and keep kirbyCopyHat session-only (boots Default 0).
+    {
+        Settings defaults, chosen;
+        saveChosen(defaults, chosen);
+        storage::detach();
+        chosen.stageOptions.kirbyCopyHat = main::kKirbyCopyOpponent;
+        u8 raw[storage::kSettingsFileCap];
+        memset(raw, 0, sizeof(raw));
+        u32 tableOff = sizeof(storage::FileHeader) + sizeof(storage::SettingsHead);
+        u16 count = 0;
+        u32 body = storage::writeAreas(raw + tableOff, sizeof(raw) - tableOff, tableOff,
+                                       reinterpret_cast<const u8*>(&chosen), storage::kAllAreas, count);
+        REQUIRE(body > 0 && count == 22);
+        storage::AreaEntry* ent = reinterpret_cast<storage::AreaEntry*>(raw + tableOff);
+        for (u16 i = 0; i < count; i++)
+        {
+            if (ent[i].id == storage::kAreaStageOptions)
+            {
+                ent[i].used = offsetof(main::StageOptionsSettings, kirbyCopyHat);
+            }
+        }
+        storage::FileHeader* fh = reinterpret_cast<storage::FileHeader*>(raw);
+        storage::SettingsHead* sh = reinterpret_cast<storage::SettingsHead*>(raw + sizeof(storage::FileHeader));
+        sh->areaCount = count;
+        sh->layout = main::kSettingsVersion;
+        fh->magic = storage::kSettingsMagic;
+        fh->format = storage::kSettingsFormat;
+        fh->headerSize = sizeof(storage::FileHeader);
+        fh->size = tableOff + body;
+        fh->sequence = 15;
+        fh->checksum = storage::checksum(raw + storage::kChecksumFrom, fh->size - storage::kChecksumFrom);
+
+        host::card::reset();
+        host::card::put(kFileA, raw, fh->size);
+        storage::noticeClear();
+        u8* blk8 = boot();
+        CHECK(!storage::settingsUpgradePending());
+        CHECK(!storage::noticeActive());
+        CHECK_EQ(1, static_cast<int>(storage::blockState(blk8)->force));
+        CHECK_EQ(static_cast<int>(main::kKirbyCopyDefault), static_cast<int>(main::settings().stageOptions.kirbyCopyHat));
         storage::detach();
     }
 
@@ -4618,7 +4702,7 @@ TEST(settings_file, legacy_v2_silent_enum_migration)
         u16 count = 0;
         u32 body = storage::writeAreas(raw + tableOff, sizeof(raw) - tableOff, tableOff,
                                        reinterpret_cast<const u8*>(&chosen), storage::kAllAreas, count);
-        REQUIRE(body > 0 && count == 20);
+        REQUIRE(body > 0 && count == 22);
         storage::AreaEntry* ent = reinterpret_cast<storage::AreaEntry*>(raw + tableOff);
         for (u16 i = 0; i < count; i++)
         {
@@ -4668,7 +4752,7 @@ TEST(settings_file, legacy_v2_silent_enum_migration)
         u16 count = 0;
         u32 body = storage::writeAreas(raw + tableOff, sizeof(raw) - tableOff, tableOff,
                                        reinterpret_cast<const u8*>(&chosen), storage::kAllAreas, count);
-        REQUIRE(body > 0 && count == 20);
+        REQUIRE(body > 0 && count == 22);
         storage::AreaEntry* ent = reinterpret_cast<storage::AreaEntry*>(raw + tableOff);
         for (u16 i = 0; i < count; i++)
         {
@@ -4707,7 +4791,7 @@ TEST(settings_file, legacy_v2_silent_enum_migration)
         count = 0;
         body = storage::writeAreas(raw + tableOff, sizeof(raw) - tableOff, tableOff,
                                    reinterpret_cast<const u8*>(&chosen), storage::kAllAreas, count);
-        REQUIRE(body > 0 && count == 20);
+        REQUIRE(body > 0 && count == 22);
         for (u16 i = 0; i < count; i++)
         {
             if (ent[i].id == storage::kAreaInputViewer)
@@ -4741,7 +4825,7 @@ TEST(settings_file, legacy_v2_silent_enum_migration)
         count = 0;
         body = storage::writeAreas(raw + tableOff, sizeof(raw) - tableOff, tableOff,
                                    reinterpret_cast<const u8*>(&chosen), storage::kAllAreas, count);
-        REQUIRE(body > 0 && count == 20);
+        REQUIRE(body > 0 && count == 22);
         for (u16 i = 0; i < count; i++)
         {
             if (ent[i].id == storage::kAreaControls)

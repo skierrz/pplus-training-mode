@@ -224,41 +224,65 @@ namespace pages {
         return false;
     }
 
+    static bool allCountersPool(const cpu::CpuOptions& c)
+    {
+        const u8* ctr = &c.counterGround;
+        for (int list = 0; list < 3; list++)
+        {
+            if (cpu::actionKind(list, ctr[list]) != cpu::kActionCustomPool)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
     static u8 deriveCounterMode()
     {
-        const cpu::CpuOptions& c = main::settings().cpu.options;
-        const cpu::CpuTables& t = main::settings().cpuTables;
+        const main::Settings& s = main::settings();
+        if (s.comboTrainer.enabled != 0 && s.comboTrainer.recoveryTrainer == 0)
+        {
+            u8 esc = s.comboTrainer.postHitstunEscape;
+            if (esc == main::kComboEscapeNone)
+            {
+                return kCtrModeOff;
+            }
+            if (esc == main::kComboEscapeCustomPool)
+            {
+                return kCtrModePool;
+            }
+            if (esc != main::kComboEscapeCounter)
+            {
+                return kCtrModeSingle;
+            }
+        }
+        const cpu::CpuOptions& c = s.cpu.options;
         if (c.adaptiveMode != cpu::kAdaptiveOff)
         {
             return kCtrModeAdaptive;
         }
         // multiReversal byte acts as perHitPaused (0 = active, 1 = bypassed without wiping hits[]).
-        if (c.multiReversal == 0 && hasAnyPerHitRule(t))
+        if (c.multiReversal == 0 && hasAnyPerHitRule(s.cpuTables))
         {
             return kCtrModePerHit;
         }
-        if (cpu::actionKind(cpu::kListGround, c.counterGround) == cpu::kActionCustomPool
-            && cpu::actionKind(cpu::kListAir, c.counterAir) == cpu::kActionCustomPool
-            && cpu::actionKind(cpu::kListShield, c.counterShield) == cpu::kActionCustomPool)
+        if (allCountersPool(c))
         {
             return kCtrModePool;
         }
-        if (c.counterGround == 0 && c.counterAir == 0 && c.counterShield == 0)
-        {
-            return kCtrModeOff;
-        }
-        return kCtrModeSingle;
+        return (c.counterGround | c.counterAir | c.counterShield) == 0 ? kCtrModeOff : kCtrModeSingle;
     }
 
     static u8 activeCounterMode()
     {
         u8 derived = deriveCounterMode();
         u8& slot = menuScratch()[kCounterModeScratchOffset];
+        const main::Settings& s = main::settings();
         // The only legitimate transient scratch divergence from derived is when the user
         // selects Per-Hit before adding their first hit rule (multiReversal == 0).
         bool pendingEmptyPerHit =
-            slot == kCtrModePerHit && main::settings().cpu.options.multiReversal == 0
-            && !hasAnyPerHitRule(main::settings().cpuTables) && derived != kCtrModeAdaptive;
+            slot == kCtrModePerHit && s.cpu.options.multiReversal == 0
+            && !hasAnyPerHitRule(s.cpuTables) && derived != kCtrModeAdaptive;
         if (!pendingEmptyPerHit && (s_lastDerivedCtrMode != derived || slot != derived))
         {
             slot = derived;
@@ -272,11 +296,7 @@ namespace pages {
 
     static void restoreDefaultSingleCounters(cpu::CpuOptions& c)
     {
-        bool allOff = c.counterGround == 0 && c.counterAir == 0 && c.counterShield == 0;
-        bool allPool = cpu::actionKind(cpu::kListGround, c.counterGround) == cpu::kActionCustomPool
-                       && cpu::actionKind(cpu::kListAir, c.counterAir) == cpu::kActionCustomPool
-                       && cpu::actionKind(cpu::kListShield, c.counterShield) == cpu::kActionCustomPool;
-        if (allOff || allPool)
+        if ((c.counterGround | c.counterAir | c.counterShield) == 0 || allCountersPool(c))
         {
             c.counterGround = cpu::kGroundSpotdodge;
             c.counterAir = cpu::kAirJumpNeutral;
@@ -287,7 +307,8 @@ namespace pages {
     static void counterModeChanged()
     {
         u8 mode = menuScratch()[kCounterModeScratchOffset];
-        cpu::CpuOptions& c = main::settings().cpu.options;
+        main::Settings& s = main::settings();
+        cpu::CpuOptions& c = s.cpu.options;
         // Never wipe Per-Hit rules when switching away; pause them via multiReversal instead.
         c.multiReversal = (mode == kCtrModePerHit) ? 0 : 1;
         if (mode != kCtrModeAdaptive)
@@ -312,7 +333,27 @@ namespace pages {
         {
             restoreDefaultSingleCounters(c);
         }
+        if (s.comboTrainer.enabled != 0 && s.comboTrainer.recoveryTrainer == 0)
+        {
+            s.comboTrainer.postHitstunEscape =
+                (mode == kCtrModeOff)
+                    ? main::kComboEscapeNone
+                    : (mode == kCtrModePool ? main::kComboEscapeCustomPool : main::kComboEscapeCounter);
+        }
         s_lastDerivedCtrMode = deriveCounterMode();
+    }
+
+    static void singleCounterChanged()
+    {
+        main::Settings& s = main::settings();
+        if (s.comboTrainer.enabled != 0 && s.comboTrainer.recoveryTrainer == 0)
+        {
+            const cpu::CpuOptions& c = s.cpu.options;
+            s.comboTrainer.postHitstunEscape =
+                (c.counterGround | c.counterAir | c.counterShield) == 0
+                    ? main::kComboEscapeNone
+                    : main::kComboEscapeCounter;
+        }
     }
 
 #pragma dont_inline on
@@ -359,8 +400,9 @@ namespace pages {
 
     static bool cpuRecoveryScratchGate()
     {
-        menuScratch()[kCpuRecoveryScratchOffset] = cpuRecoveryMap(main::settings().cpu.options.recovery);
-        return cpuLabControl();
+        const cpu::CpuOptions& c = main::settings().cpu.options;
+        menuScratch()[kCpuRecoveryScratchOffset] = cpuRecoveryMap(c.recovery);
+        return c.control == cpu::kControlLab;
     }
 
     static void cpuRecoveryScratchChanged()
@@ -389,10 +431,14 @@ namespace pages {
 
     static bool counterOosTimingRow()
     {
-        menuScratch()[kCpuShieldTimingScratchOffset] =
-            main::settings().cpu.options.shieldTiming == cpu::kShieldTimingFullMove ? 0u : 1u;
-        return counterNonOff()
-               && (activeCounterMode() != kCtrModeSingle || main::settings().cpu.options.counterShield != 0);
+        const cpu::CpuOptions& c = main::settings().cpu.options;
+        menuScratch()[kCpuShieldTimingScratchOffset] = c.shieldTiming == cpu::kShieldTimingFullMove ? 0u : 1u;
+        if (c.control != cpu::kControlLab)
+        {
+            return false;
+        }
+        u8 mode = activeCounterMode();
+        return mode != kCtrModeOff && (mode != kCtrModeSingle || c.counterShield != 0);
     }
 
     static bool counterPoolRow()
@@ -411,16 +457,18 @@ namespace pages {
         {
             return false;
         }
-        if (main::settings().cpu.options.adaptiveMode == cpu::kAdaptiveOff)
+        u8& am = main::settings().cpu.options.adaptiveMode;
+        if (am == cpu::kAdaptiveOff)
         {
-            main::settings().cpu.options.adaptiveMode = cpu::kAdaptiveActive;
+            am = cpu::kAdaptiveActive;
         }
         return true;
     }
 
     static bool cpuSdiActive()
     {
-        return cpuLabControl() && main::settings().cpu.options.sdiAmount > 0;
+        const cpu::CpuOptions& c = main::settings().cpu.options;
+        return c.control == cpu::kControlLab && c.sdiAmount > 0;
     }
 
     static bool cpuShieldHealthActive()
@@ -428,14 +476,22 @@ namespace pages {
         const cpu::CpuOptions& c = main::settings().cpu.options;
         u8 sz = c.shieldHealth >= 53 ? 0 : (c.shieldHealth >= 38 ? 1 : (c.shieldHealth >= 23 ? 2 : 3));
         menuScratch()[kShieldSizeScratchOffset] = sz;
-        return cpuLabControl() && c.infiniteShields != cpu::kShieldsOff;
+        return c.control == cpu::kControlLab && c.infiniteShields != cpu::kShieldsOff;
     }
 
     static void shieldSizeChanged()
     {
-        static const u8 kHealth[4] = {60, 45, 30, 15};
         u8 sz = menuScratch()[kShieldSizeScratchOffset];
-        main::settings().cpu.options.shieldHealth = kHealth[sz < 4 ? sz : 0];
+        main::settings().cpu.options.shieldHealth = static_cast<u8>(60 - 15 * (sz < 4 ? sz : 0));
+    }
+
+    static void cpuBehaviorChanged()
+    {
+        cpu::CpuOptions& c = main::settings().cpu.options;
+        if (c.behavior == cpu::kBehaviorShield && c.infiniteShields == cpu::kShieldsUntilHit)
+        {
+            c.infiniteShields = cpu::kShieldsOn;
+        }
     }
 
     static void mashOutChanged()
@@ -447,9 +503,10 @@ namespace pages {
     static bool ctrlByGate()
     {
         static const u8 kPortToIdx[5] = {0, 4, 1, 2, 3};
-        u8 cb = main::settings().cpu.options.controlledBy;
+        const cpu::CpuOptions& c = main::settings().cpu.options;
+        u8 cb = c.controlledBy;
         menuScratch()[kCtrlByScratchOffset] = cb < 5 ? kPortToIdx[cb] : 0;
-        return cpuLabControl();
+        return c.control == cpu::kControlLab;
     }
 
     static void ctrlByScratchChanged()
@@ -487,13 +544,18 @@ namespace pages {
 
     static bool cpuShfflActive()
     {
-        if (!cpuLabControl())
+        const main::Settings& s = main::settings();
+        const cpu::CpuOptions& c = s.cpu.options;
+        if (c.control != cpu::kControlLab)
         {
             return false;
         }
-        const cpu::CpuOptions& c = main::settings().cpu.options;
-        const cpu::CpuTables& t = main::settings().cpuTables;
-        const u8 ctr[3] = {c.counterGround, c.counterAir, c.counterShield};
+        const cpu::CpuTables& t = s.cpuTables;
+        TM_STATIC_ASSERT(offsetof(cpu::CpuOptions, counterAir) == offsetof(cpu::CpuOptions, counterGround) + 1u
+                             && offsetof(cpu::CpuOptions, counterShield)
+                                    == offsetof(cpu::CpuOptions, counterGround) + 2u,
+                         tm_counter_fields_contiguous);
+        const u8* ctr = &c.counterGround;
         for (int list = 0; list < 3; list++)
         {
             if (isShfflAction(list, ctr[list])
@@ -523,7 +585,8 @@ namespace pages {
 
     static bool cpuCustomDiActive()
     {
-        return cpuLabControl() && main::settings().cpu.options.tdi == cpu::kTdiCustom;
+        const cpu::CpuOptions& c = main::settings().cpu.options;
+        return c.control == cpu::kControlLab && c.tdi == cpu::kTdiCustom;
     }
 
     static bool cpuProximityTriggerGate()
@@ -544,7 +607,8 @@ namespace pages {
         TM_INT("CPU Damage", cpu.percent, 0, 999, 0, "%d%%", cpuPercent),
         TM_TOGGLE("Lock CPU Damage", cpu.lockPercent, 0, cpuPercent),
         TM_INT("Random % on State Load", recording.randomPercent[1], 0, savestate::kMaxRandomPercent, 0, "%d%%", NULL),
-        TM_CPU_CHOICE_P("CPU Behavior", cpu.options.behavior, kBehavior, 5, 0),
+        TM_ROW_CHOICE_P(0, TM_FIELD(cpu.options.behavior), 5, 0, "CPU Behavior", kBehavior, cpuBehaviorChanged,
+                        cpuLabControl),
         TM_CPU_CHOICE_P("DI", cpu.options.tdi, kTdiLabels, cpu::kTdiCount, 0),
         TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Pick DI Angle",
                lab::g_diPickLabel, lab::toggleDiStickPicker, cpuCustomDiActive),
@@ -584,12 +648,12 @@ namespace pages {
                         "Counter Mode", kCounterModes, counterModeChanged, counterModeGate),
         TM_ROW(::tm::ui::kKindChoice, TM_HALF(cpu.options.counterGround) | ::tm::ui::kFlagHideWhenDisabled,
                TM_FIELD(cpu.options.counterGround), TM_CHOICE_LO, kCounterGroundSize - 1, 1,
-               "Ground Counter", kCounterGround, NULL, counterSingleRows),
+               "Ground Counter", kCounterGround, singleCounterChanged, counterSingleRows),
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.counterAir), kCounterAirSize, 4,
-                        "Air Counter", kCounterAir, NULL, counterSingleRows),
+                        "Air Counter", kCounterAir, singleCounterChanged, counterSingleRows),
         TM_ROW(::tm::ui::kKindChoice, TM_HALF(cpu.options.counterShield) | ::tm::ui::kFlagHideWhenDisabled,
                TM_FIELD(cpu.options.counterShield), TM_CHOICE_LO, kCounterShieldSize - 1, 1,
-               "Shield Counter", kCounterShield, NULL, counterSingleRows),
+               "Shield Counter", kCounterShield, singleCounterChanged, counterSingleRows),
         TM_ROW_CHOICE_P(::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled, kCpuShieldTimingScratchOffset, 2, 0,
                         "OoS Counter Timing", kShieldTiming, cpuShieldTimingScratchChanged, counterOosTimingRow),
         TM_ROW(::tm::ui::kKindInt, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.counterDelay), 0, 99, 0,
@@ -628,7 +692,7 @@ namespace pages {
     TM_STATIC_ASSERT(kPoolCatScratchOffset > kCtrlByScratchOffset && kPoolCatScratchOffset < kScratchBytes,
                      tm_pool_cat_scratch_fits);
 
-    static char s_poolCatBuf[3][20] = {"Ground (12 On)", "Air (8 On)", "Shield (10 On)"};
+    static char s_poolCatBuf[3][16] = {"Ground (12 On)", "Air (8 On)", "Shield (10 On)"};
     static const char* const s_poolCatPtrs[3] = {s_poolCatBuf[0], s_poolCatBuf[1], s_poolCatBuf[2]};
     static u8 s_pendingPoolCat = 0xFFu;
 
@@ -662,11 +726,9 @@ namespace pages {
         return c < cpu::kListCount ? static_cast<int>(c) : 0;
     }
 
-    static int countPoolBits(int cat)
+    static int countPoolBits(const cpu::CpuTables& t, int cat, int checkKind)
     {
-        const u8* bits = main::settings().cpuTables.poolBits[cat];
-        int kind = activeCpuKind();
-        int checkKind = kind >= 0 ? kind : cpu::kKindAny;
+        const u8* bits = t.poolBits[cat];
         int total = (bits[0] & 1u) != 0 ? 1 : 0;
         int count = cpu::actionCount(cat);
         if (count > 64)
@@ -685,7 +747,8 @@ namespace pages {
 
     static bool poolPageActive()
     {
-        if (!cpuLabControl())
+        const main::Settings& s = main::settings();
+        if (s.cpu.options.control != cpu::kControlLab)
         {
             return false;
         }
@@ -694,10 +757,13 @@ namespace pages {
             menuScratch()[kPoolCatScratchOffset] = s_pendingPoolCat;
             s_pendingPoolCat = 0xFFu;
         }
-        static const char* const kPoolNames[3] = {"Ground", "Air", "Shield"};
+        int kind = activeCpuKind();
+        int checkKind = kind >= 0 ? kind : cpu::kKindAny;
+        static const char kPoolNames[3][8] = {"Ground", "Air", "Shield"};
         for (int c = 0; c < 3; c++)
         {
-            snprintf(s_poolCatBuf[c], sizeof(s_poolCatBuf[c]), "%s (%d On)", kPoolNames[c], countPoolBits(c));
+            snprintf(s_poolCatBuf[c], sizeof(s_poolCatBuf[c]), "%s (%d On)", kPoolNames[c],
+                     countPoolBits(s.cpuTables, c, checkKind));
         }
         return true;
     }
@@ -725,26 +791,33 @@ namespace pages {
         return true;
     }
 
-    static void resetActivePool()
+    static void mutateActivePool(int idx)
     {
-        if (!armOrFirePoolConfirm(0))
+        if (!armOrFirePoolConfirm(idx))
         {
             return;
         }
         int cat = activePoolCat();
-        cpu::poolDefaults(cat, main::settings().cpuTables.poolBits[cat]);
-        main::settings().cpuTables.poolReady = 1;
+        cpu::CpuTables& t = main::settings().cpuTables;
+        if (idx == 0)
+        {
+            cpu::poolDefaults(cat, t.poolBits[cat]);
+        }
+        else
+        {
+            memset(t.poolBits[cat], 0, 8);
+        }
+        t.poolReady = 1;
+    }
+
+    static void resetActivePool()
+    {
+        mutateActivePool(0);
     }
 
     static void clearActivePool()
     {
-        if (!armOrFirePoolConfirm(1))
-        {
-            return;
-        }
-        int cat = activePoolCat();
-        memset(main::settings().cpuTables.poolBits[cat], 0, 8);
-        main::settings().cpuTables.poolReady = 1;
+        mutateActivePool(1);
     }
 
 #pragma dont_inline on

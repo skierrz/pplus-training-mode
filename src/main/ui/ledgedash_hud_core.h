@@ -19,7 +19,7 @@ namespace ui {
     enum LedgeHudResultGrade {
         kLedgeGradeGood = 0,    // > 0f GALINT (Ice-Aqua matching GALINT cells in active CVD mode)
         kLedgeGradeWarn = 1,    // reserved warning grade
-        kLedgeGradeBad = 2,     // <= 0f Vuln, No XLU, SD, Tourney Winner (CVD-safe Bad)
+        kLedgeGradeBad = 2,     // <= 0f Vuln, No XLU, SD, failed Tourney Winner (CVD-safe Bad)
         kLedgeGradeNeutral = 3  // Idle / Frame Advance live Step NN / 31
     };
 
@@ -27,7 +27,7 @@ namespace ui {
         kLedgeSpecialNone = 0,
         kLedgeSpecialSd = 1,
         kLedgeSpecialSdFastfall = 2,
-        kLedgeSpecialTourneyWinner = 3,
+        kLedgeSpecialTourneyWinner = 3, // failed TW only (<= 0f GALINT, No XLU, or >= 100% slow)
         kLedgeSpecialLandedNoDodge = 4
     };
 

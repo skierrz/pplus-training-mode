@@ -3,6 +3,9 @@
 
 #include <ft/fighter.h>
 #include <ft/ft_entry.h>
+#include <gr/collision/gr_collision.h>
+#include <gr/collision/gr_collision_joint.h>
+#include <gr/collision/gr_collision_line.h>
 #include <so/camera/so_camera_module_impl.h>
 #include <so/collision/so_collision_hit_module_impl.h>
 #include <so/controller/so_controller_module_impl.h>
@@ -195,7 +198,8 @@ namespace extra {
         return true;
     }
 
-    static void findEdge(bool isPlat, float inX, float inY, float stepSign, float limitX, float& edgeX, float& edgeY)
+    static void findEdge(bool isPlat, float inX, float inY, float stepSign, float limitX, float& edgeX, float& edgeY,
+                         bool* outBlocked = NULL)
     {
         float coarse = isPlat ? 4.0f : 8.0f;
         int maxSteps = isPlat ? 32 : 40;
@@ -204,15 +208,18 @@ namespace extra {
         float lastY = inY;
         float curX = inX + stepSign * coarse;
         bool left = false;
+        bool blocked = false;
         for (int i = 0; i < maxSteps; i++)
         {
             if ((stepSign < 0.0f && curX < limitX) || (stepSign > 0.0f && curX > limitX))
             {
+                blocked = true;
                 break;
             }
             if (!isPlat && rayCheckWall(lastX, lastY + 12.0f, stepSign, coarse))
             {
                 left = true;
+                blocked = true;
                 break;
             }
             if (probeEdge(isPlat, curX, lastY, lastY))
@@ -234,9 +241,13 @@ namespace extra {
             {
                 float mid = 0.5f * (lo + hi);
                 float span = (mid - lo) * stepSign;
-                if ((!isPlat && span > 0.25f && rayCheckWall(lo, lastY + 12.0f, stepSign, span))
-                    || !probeEdge(isPlat, mid, lastY, lastY))
+                bool hitWall = !isPlat && span > 0.25f && rayCheckWall(lo, lastY + 12.0f, stepSign, span);
+                if (hitWall || !probeEdge(isPlat, mid, lastY, lastY))
                 {
+                    if (hitWall)
+                    {
+                        blocked = true;
+                    }
                     hi = mid;
                 }
                 else
@@ -246,15 +257,113 @@ namespace extra {
             }
             lastX = lo;
         }
+        if (!left)
+        {
+            blocked = true;
+        }
+        if (outBlocked != NULL)
+        {
+            *outBlocked = blocked;
+        }
         edgeX = lastX;
         edgeY = lastY;
     }
 
-    // A floor end that runs into a wall is no ledge: there is nothing to hang from, and a
-    // cliff spawn past it lands inside the wall, out of bounds (the Training Room's sides).
-    static bool floorEndsAtWall(float edgeX, float edgeY, float outward)
+    // Walks Brawl's live g_grCollisionList (0x8049E57C) to collect active
+    // grabbable cliff vertices (Stage Collisions.asm:205-445): active
+    // grCollision (+0x2C & 0x80) -> active grCollisionJoint (+0x54 & 0x40) ->
+    // floor + fighter-collidable grCollisionLine (+0x0F) with hangL (+0x10 &
+    // 0x20, !leftLedgeDisabled) or hangR (+0x10 & 0x40, !rightLedgeDisabled).
+    static bool scanCollisionCliffs(StageCliffCandidate* out, int maxOut, int& outCount)
     {
-        return rayCheckWall(edgeX - outward * 2.0f, edgeY + 12.0f, outward, 8.0f);
+        enum {
+            kGrCollisionListAddr = addrs::dol::kGrCollisionList,
+            kGrCollisionNodeOffset = 0x30,
+            kMaxCollWalk = 128,
+            kMaxJoints = 128,
+            kMaxLinesPerJoint = 512,
+            kMaxVerts = 2048
+        };
+        outCount = 0;
+        u32 sentinel = kGrCollisionListAddr + 4u;
+        if (!game::isRamWord(reinterpret_cast<const void*>(sentinel), 0u))
+        {
+            return false;
+        }
+        u32 node = game::wordAt(reinterpret_cast<const void*>(sentinel), 0u);
+        bool visitedAny = false;
+        for (int step = 0; step < kMaxCollWalk && node != sentinel && game::isRam(reinterpret_cast<const void*>(node));
+             step++)
+        {
+            const grCollision* coll = reinterpret_cast<const grCollision*>(node - kGrCollisionNodeOffset);
+            if (game::isRamWord(coll, kGrCollisionNodeOffset)
+                && (game::byteAt(coll, 0x2Cu) & 0x80u) != 0u
+                && coll->m_vtxLen > 0 && coll->m_vtxLen <= kMaxVerts
+                && coll->m_jointLen > 0 && coll->m_jointLen <= kMaxJoints
+                && game::isRam(coll->m_vtxPositions) && game::isRam(coll->m_joints))
+            {
+                visitedAny = true;
+                const int vtxLen = static_cast<int>(coll->m_vtxLen);
+                const Vec2f* verts = coll->m_vtxPositions;
+                for (int j = 0; j < coll->m_jointLen; j++)
+                {
+                    grCollisionJoint* joint = &coll->m_joints[j];
+                    if ((game::byteAt(joint, 0x54u) & 0x40u) == 0u)
+                    {
+                        continue;
+                    }
+                    int lineCount = static_cast<int>(reinterpret_cast<const u16*>(joint)[1]);
+                    if (lineCount <= 0)
+                    {
+                        continue;
+                    }
+                    if (lineCount > kMaxLinesPerJoint)
+                    {
+                        lineCount = kMaxLinesPerJoint;
+                    }
+                    const bool leftEnabled = (joint->m_0x52 & 0x2000u) == 0u;
+                    const bool rightEnabled = (joint->m_0x52 & 0x4000u) == 0u;
+                    for (int li = 0; li < lineCount; li++)
+                    {
+                        const grCollisionLine* line = joint->getLine(static_cast<u16>(li));
+                        if (!game::isRamWord(line, 0x10u))
+                        {
+                            continue;
+                        }
+                        u8 type = game::byteAt(line, 0x0Fu);
+                        if ((type & 0x01u) == 0u || ((type & 0x70u) != 0u && (type & 0x10u) == 0u))
+                        {
+                            continue;
+                        }
+                        u8 flags = game::byteAt(line, 0x10u);
+                        if (leftEnabled && (flags & 0x20u) != 0u)
+                        {
+                            int p0 = static_cast<int>(line->m_point0Index);
+                            if (p0 >= 0 && p0 < vtxLen && outCount < maxOut)
+                            {
+                                out[outCount].x = verts[p0].m_x;
+                                out[outCount].y = verts[p0].m_y;
+                                out[outCount].side = 0u;
+                                outCount++;
+                            }
+                        }
+                        if (rightEnabled && (flags & 0x40u) != 0u)
+                        {
+                            int p1 = static_cast<int>(line->m_point1Index);
+                            if (p1 >= 0 && p1 < vtxLen && outCount < maxOut)
+                            {
+                                out[outCount].x = verts[p1].m_x;
+                                out[outCount].y = verts[p1].m_y;
+                                out[outCount].side = 1u;
+                                outCount++;
+                            }
+                        }
+                    }
+                }
+            }
+            node = game::wordAt(reinterpret_cast<const void*>(node), 0u);
+        }
+        return visitedAny;
     }
 #pragma dont_inline reset
 
@@ -361,6 +470,8 @@ namespace extra {
         static const float kProbes[] = {0.0f, -20.0f, 20.0f, -40.0f, 40.0f};
         float bestLx = 0.0f, bestLy = 0.0f, bestRx = 0.0f, bestRy = 0.0f, bestCy = 0.0f;
         float bestWidth = -1.0f;
+        bool bestLBlocked = false;
+        bool bestRBlocked = false;
         float probeTop = g.blast.valid ? minf(g.blast.top - 10.0f, 120.0f) : 120.0f;
         float probeBottom = g.blast.valid ? g.blast.bottom : -140.0f;
         for (int i = 0; i < 5; i++)
@@ -377,8 +488,10 @@ namespace extra {
                 foundAnyAtX = true;
                 float lx = kProbes[i], ly = hy;
                 float rx = kProbes[i], ry = hy;
-                findEdge(false, kProbes[i], hy, -1.0f, g.blast.left + 5.0f, lx, ly);
-                findEdge(false, kProbes[i], hy, 1.0f, g.blast.right - 5.0f, rx, ry);
+                bool lBlocked = false;
+                bool rBlocked = false;
+                findEdge(false, kProbes[i], hy, -1.0f, g.blast.left + 5.0f, lx, ly, &lBlocked);
+                findEdge(false, kProbes[i], hy, 1.0f, g.blast.right - 5.0f, rx, ry, &rBlocked);
                 float width = rx - lx;
                 if (width > 4.0f
                     && (bestWidth < 0.0f || width > bestWidth + 8.0f
@@ -390,6 +503,8 @@ namespace extra {
                     bestRx = rx;
                     bestRy = ry;
                     bestCy = hy;
+                    bestLBlocked = lBlocked;
+                    bestRBlocked = rBlocked;
                 }
                 curTop = hy - 4.0f;
             }
@@ -406,23 +521,24 @@ namespace extra {
             g.floor.rightY = bestRy;
             g.floor.centerY = bestCy;
             g.floor.valid = true;
-            g.leftLedge.x = bestLx;
-            g.leftLedge.y = bestLy;
-            g.leftLedge.dir = 1.0f;
-            g.rightLedge.x = bestRx;
-            g.rightLedge.y = bestRy;
-            g.rightLedge.dir = -1.0f;
-            g.hasLedges = !floorEndsAtWall(bestLx, bestLy, -1.0f) && !floorEndsAtWall(bestRx, bestRy, 1.0f);
+            StageCliffCandidate cliffs[32];
+            int cliffCount = 0;
+            bool collOk = scanCollisionCliffs(cliffs, 32, cliffCount);
+            resolveStageLedgesFromCliffs(cliffs, cliffCount, collOk, g.blast, g.floor, !bestLBlocked, !bestRBlocked, g);
             if (g.floor.valid)
             {
                 for (int s = 0; s < 2; s++)
                 {
                     const LedgeInfo& l = (s == 0) ? g.leftLedge : g.rightLedge;
-                    float outward = (s == 0) ? -1.0f : 1.0f;
-                    float startX = l.x + outward * 4.0f;
                     g.hasWall[s] = false;
                     g.wallBottomY[s] = l.y;
                     g.wallXAtMid[s] = l.x;
+                    if (!g.hasLedge[s])
+                    {
+                        continue;
+                    }
+                    float outward = (s == 0) ? -1.0f : 1.0f;
+                    float startX = l.x + outward * 4.0f;
                     bool gotMid = false;
                     static const float kWallDepths[4] = {8.0f, 16.0f, 24.0f, 36.0f};
                     for (int di = 0; di < 4; di++)
@@ -669,14 +785,13 @@ namespace extra {
         cpu::setShieldHealth(f, static_cast<float>(cpu::kShieldFull));
         if (game::isRam(m->m_controllerModule))
         {
+            // Never call resetButton/resetMainStick/resetSubStick on a human
+            // fighter: zeroing held state in soControllerModule synthesizes
+            // fake rising button edges and fake stick flicks on frame 1
+            // (matches start_state.cpp and sora_melee.rel 0x80764BA4..4F98).
             if (isCpu)
             {
                 m->m_controllerModule->resetButton();
-            }
-            if (isCpu || !effFalling)
-            {
-                // Clear same-frame buffered stick/c-stick on grounded human warps
-                // so previous-rep inputs cannot fire a frame-1 dash/crouch/roll.
                 m->m_controllerModule->resetMainStick();
                 m->m_controllerModule->resetSubStick();
             }

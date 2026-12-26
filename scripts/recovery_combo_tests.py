@@ -371,12 +371,17 @@ def scenario_combo_reset_noclip(r, cb):
 
     hit_ok = move_p1_to_cpu_and_hit(r, CT.FSMASH)
     res.check("P1 landed hit on CPU", hit_ok)
+    p1_owner_data = r.emu.ptr(r.g.entry(CT.P1)["owner"])
+    stale_before = r.emu.read(p1_owner_data + 0xCC8 + 8, 2)
+    res.row("stale queue populated before combo reset", "count!=0",
+            f"bytes={stale_before.hex()}", stale_before[1] != 0)
 
     # Step frame-by-frame to capture exact reset frame and next frame!
     en = r.g.entry(CT.CPU)
     reset_frame_slot = None
     next_frame_slot = None
     post_cpu = None
+    stale_after = b""
     base_resets = before["resetCount"]
     for _ in range(180):
         r.emu.advance(1)
@@ -384,6 +389,7 @@ def scenario_combo_reset_noclip(r, cb):
         if reset_frame_slot is None and s["resetCount"] > base_resets:
             reset_frame_slot = s
             post_cpu = r.g.fighter(en)
+            stale_after = r.emu.read(p1_owner_data + 0xCC8 + 8, 2)
             r.emu.advance(1)
             next_frame_slot = cb.slot(CT.CPU)
             next_cpu = r.g.fighter(en)
@@ -392,6 +398,8 @@ def scenario_combo_reset_noclip(r, cb):
     res.row("auto-reset fired after hitstun drop", "resetCount+1",
             f"fired={reset_frame_slot is not None}", reset_frame_slot is not None)
     if reset_frame_slot is not None and next_frame_slot is not None:
+        res.row("move staling cleared on combo reset", "bytes=0000",
+                f"bytes={stale_after.hex()}", stale_after == b"\x00\x00")
         valid_ground_obs = (CORRECT_GROUND_CLIFF_STOP, CORRECT_GROUND_CLIFF_STOP_FRONT)
         res.row("reset frame unified warp (no Correct_None)", "last=2 obs in {2,8} pend=0",
                 f"last={reset_frame_slot['lastCorrectWritten']} obs={reset_frame_slot['observedCorrect']} "

@@ -6,7 +6,6 @@
 #endif
 #include <string.h>
 
-#include "main/cpu/nana_throw_core.h"
 #include "main/cpu/view.h"
 #include "main/extra.h"
 #include "main/game/fighters.h"
@@ -366,52 +365,17 @@ namespace cpu {
             return;
         }
         const bool mirrorNana = (s.source != NULL && s.nanaReady && s.who.entryId == who.entryId);
-        Frame mirrored;
-        mirrored.buttons = 0u;
-        mirrored.x = 0.0f;
-        mirrored.y = 0.0f;
-        bool mirroredStill = false;
-        if (mirrorNana)
-        {
-            mirrored = s.nana;
-            mirroredStill = s.nanaStill;
-            s.nanaReady = false;
-        }
-        else if (!liveTrain)
+        if (!mirrorNana)
         {
             return;
         }
-
-        const u8 mode = liveTrain ? st.fighterMechanics.nanaThrow : static_cast<u8>(main::kNanaThrowDefault);
-        if (mode != main::kNanaThrowDefault)
+        const Frame mirrored = s.nana;
+        const bool mirroredStill = s.nanaStill;
+        s.nanaReady = false;
+        writeFrame(input, mirrored);
+        if (mirroredStill)
         {
-            Fighter* nana = fighterOf(who.entryId, true);
-            View v;
-            if (nana != NULL && readView(nana, v) && v.status == game::kStatusCatchWait)
-            {
-                Frame aiProduced;
-                readFrame(input, aiProduced);
-                Frame out;
-                bool outStill = false;
-                if (resolveNanaSubFrame(liveTrain, mode, mirrorNana, mirrored, mirroredStill, v.status, v.lr,
-                                        aiProduced, out, outStill))
-                {
-                    writeFrame(input, out);
-                    if (outStill)
-                    {
-                        holdStickStill(who.entryId, true, out);
-                    }
-                }
-                return;
-            }
-        }
-        if (mirrorNana)
-        {
-            writeFrame(input, mirrored);
-            if (mirroredStill)
-            {
-                holdStickStill(who.entryId, true, mirrored);
-            }
+            holdStickStill(who.entryId, true, mirrored);
         }
     }
 

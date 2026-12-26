@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stddef.h>
 #include <string.h>
 #include <types.h>
 
@@ -37,7 +38,8 @@ namespace extra {
         kCuratedAllowRecording    = 1u << 4, // Mode intentionally uses Recording
         kCuratedAllowCameraMode   = 1u << 5, // Mode intentionally uses Lab camera choice
         kCuratedAllowFighterMech  = 1u << 6, // Mode intentionally allows Fighter Mechanics/RNG
-        kCuratedResetLayer2       = 1u << 7  // Reset Layer-2 inspection goggles clean on initial entry
+        kCuratedResetLayer2       = 1u << 7, // Reset Layer-2 inspection goggles clean on initial entry
+        kCuratedAllowOlimar       = 1u << 8  // Preserve Olimar Pikmin lineup/maturity/shuffle overrides
     };
 
     struct CuratedIsolationState {
@@ -124,6 +126,7 @@ namespace extra {
         memset(&live.fighterMechanics, 0, sizeof(live.fighterMechanics));
         live.fighterMechanics.olimarPullAndWhistle = main::kOlimarPullPoolAll;
         memset(&live.fighterKits, 0, sizeof(live.fighterKits));
+        live.stageOptions.kirbyCopyHat = 0;
     }
 
     // Lightweight snapshot isolator for General Lab's Warm-Up Playlist so
@@ -133,7 +136,8 @@ namespace extra {
         main::FighterMechanicsSettings savedMech;
         main::FighterKitsSettings savedKits;
         u8 active;
-        u8 pad[3];
+        u8 savedKirbyCopyHat;
+        u8 pad[2];
     };
 
     inline void warmupMechIsolateEnter(WarmupMechIsolator& iso, main::Settings& live)
@@ -143,6 +147,7 @@ namespace extra {
             iso.savedRng = live.characterRng;
             iso.savedMech = live.fighterMechanics;
             iso.savedKits = live.fighterKits;
+            iso.savedKirbyCopyHat = live.stageOptions.kirbyCopyHat;
             iso.active = 1u;
         }
         curatedClearFighterMechOverrides(live);
@@ -155,6 +160,7 @@ namespace extra {
             live.characterRng = iso.savedRng;
             live.fighterMechanics = iso.savedMech;
             live.fighterKits = iso.savedKits;
+            live.stageOptions.kirbyCopyHat = iso.savedKirbyCopyHat;
             iso.active = 0u;
         }
     }
@@ -204,15 +210,32 @@ namespace extra {
         }
         if ((allowFlags & kCuratedAllowFighterMech) == 0u)
         {
-            curatedClearFighterMechOverrides(live);
+            if ((allowFlags & kCuratedAllowOlimar) != 0u)
+            {
+                u8 savedOli[9];
+                TM_STATIC_ASSERT(offsetof(main::FighterMechanicsSettings, olimarDpadPresets) + sizeof(u16)
+                                     - offsetof(main::FighterMechanicsSettings, olimarPikmin) == sizeof(savedOli),
+                                 tm_olimar_mech_block_is_9_bytes);
+                memcpy(savedOli, &live.fighterMechanics.olimarPikmin, sizeof(savedOli));
+                u8 savedOliShuffle = live.fighterKits.olimarShuffleOnReset;
+                curatedClearFighterMechOverrides(live);
+                memcpy(&live.fighterMechanics.olimarPikmin, savedOli, sizeof(savedOli));
+                live.fighterKits.olimarShuffleOnReset = savedOliShuffle;
+            }
+            else
+            {
+                curatedClearFighterMechOverrides(live);
+            }
         }
         if ((allowFlags & kCuratedAllowStageOptions) == 0u)
         {
             u8 savedWolfGuide = live.stageOptions.wolfFlashGuide;
             u8 savedLedgeBox = live.stageOptions.ledgeGrabBox;
+            u8 savedKirbyCopy = (allowFlags & kCuratedAllowFighterMech) != 0u ? live.stageOptions.kirbyCopyHat : 0u;
             memset(&live.stageOptions, 0, sizeof(live.stageOptions));
             live.stageOptions.wolfFlashGuide = savedWolfGuide;
             live.stageOptions.ledgeGrabBox = savedLedgeBox;
+            live.stageOptions.kirbyCopyHat = savedKirbyCopy;
         }
     }
 
@@ -288,6 +311,7 @@ namespace extra {
         main::OsdPresetsSettings osdPresets;
         main::DrillOsdSettings drillOsds;
         main::InputViewerSettings inputViewerOpts;
+        main::InputHistorySettings inputHistory;
         u8 cpuPoolReady;
         u8 cpuPoolBits[cpu::kListCount][8];
     };
@@ -337,6 +361,7 @@ namespace extra {
         dst.inputViewerOpts = src.inputViewerOpts;
         dst.inputViewerOpts.threatRange = homeThreatRange;
         dst.inputViewerOpts.threatTrigger = homeThreatTrigger;
+        dst.inputHistory = src.inputHistory;
         dst.cpuPoolReady = src.cpuTables.poolReady;
         memcpy(dst.cpuPoolBits, src.cpuTables.poolBits, sizeof(dst.cpuPoolBits));
     }
@@ -387,6 +412,7 @@ namespace extra {
         dst.inputViewerOpts = src.inputViewerOpts;
         dst.inputViewerOpts.threatRange = homeThreatRange;
         dst.inputViewerOpts.threatTrigger = homeThreatTrigger;
+        dst.inputHistory = src.inputHistory;
         if (src.cpuPoolReady != 0)
         {
             dst.cpuTables.poolReady = src.cpuPoolReady;

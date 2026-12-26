@@ -125,8 +125,10 @@ namespace main {
         void (*infoApplyPreset)(int side);
         // Multi-controller Input Viewer (extra/input_viewer.h).
         void (*inputViewerDraw)(const game::MatchState& match, bool menuOpen);
-        // P+-native Hitbox Color Modes (extra/hitbox_colors.h).
-        bool (*drawColoredHitboxes)(Fighter* fighter);
+        // Debug hitbox/ECB/stage-collision drawing (main/display/debug_draw.cpp, linked in extra).
+        // subOp: 0=check, 1=begin, 2=end, 3=drawBoxes(Fighter*), 4=drawStageCollision,
+        //        5=boxesAvailable, 6=collisionAvailable, 7=drawEcb(Fighter*).
+        u32 (*debugDraw)(u32 subOp, const void* ptr);
         // Live DI Vector Picker 2D unit-circle compass (extra/di_display.cpp).
         void (*diCompassDraw)(const game::MatchState& match, bool menuOpen);
         // Live read-only PSA AnimCmd 11-Thread & FSM Inspector (extra/psa_inspector.h).
@@ -278,6 +280,7 @@ namespace main {
         kCharLabMetaKnight,
         kCharLabPit,
         kCharLabCharizard,
+        kCharLabKirby,
         kCharLabOlimarP1,
         kCharLabFloatDjcP1,
         kCharLabStartItem
@@ -343,6 +346,7 @@ namespace main {
     bool extraMetaKnightRows();
     bool extraPitRows();
     bool extraCharizardRows();
+    bool extraKirbyRows();
     bool extraStartItemRows();
     void extraOlimarAction(u32 action, u32 dpadHeld, u32 dpadPressed);
     const char* extraSubmenuSummary(u8 targetPageId, char* buf, u32 cap);
@@ -428,7 +432,7 @@ namespace main {
     // Multi-controller Input Viewer (extra/input_viewer.h).
     void extraInputViewerDraw(const game::MatchState& match, bool menuOpen);
     // P+-native Hitbox Color Modes (extra/hitbox_colors.h).
-    bool extraDrawColoredHitboxes(Fighter* fighter);
+    u32 extraDebugDraw(u32 subOp, const void* ptr = NULL);
     // Live DI Vector Picker 2D unit-circle compass (extra/di_display.cpp).
     void extraDiCompassDraw(const game::MatchState& match, bool menuOpen);
     // Live read-only PSA AnimCmd 11-Thread & FSM Inspector (extra/psa_inspector.h).
@@ -489,7 +493,8 @@ namespace main {
         kSwapGridForceClose = 0,
         kSwapGridOpenP1 = 1,
         kSwapGridOpenCpu = 2,
-        kSwapGridStep = 3
+        kSwapGridStep = 3,
+        kSwapGridRandomCpu = 4
     };
     // Returns 1 while grid stays open, 2 when confirmed in Solo mode (snap to Apply Swap), 0 closed.
     u32 extraFighterSwapGrid(u32 op, const MenuPad* pad);

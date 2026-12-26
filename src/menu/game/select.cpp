@@ -1021,6 +1021,7 @@ namespace select {
         kAreaCharColorNo = 0x1BC,
         kAreaNameId = 0x1C8,
         kAreaControllerNo = 0x1DC,
+        kAreaControllerKind = 0x1E0,
         kHandCoin = 0xA0,
         kHandMode = 0xA4,
         kHandBButtonCnt = 0xC8,
@@ -1277,7 +1278,7 @@ namespace select {
         {addrs::rel::kSqTrainingNextState4, 0x932F0008, false}                   // stw r25,0x8(r15)     next state 4
     };
 
-    int humanControllerPort()
+    int humanControllerPort(int setPort, u32 setType)
     {
         gfSceneManager* m = gfSceneManager::getInstance();
         u8* task = (isRam(m) && isRam(m->m_currentScene))
@@ -1293,7 +1294,22 @@ namespace select {
             return -1;
         }
         s32 ctrl = static_cast<s32>(game::wordAt(area, kAreaControllerNo));
-        return (ctrl >= 0 && ctrl < iface::kPadCount) ? static_cast<int>(ctrl) : -1;
+        if (setPort < 0)
+        {
+            return (ctrl >= 0 && ctrl < iface::kPadCount) ? static_cast<int>(ctrl) : -1;
+        }
+        if (setPort >= iface::kPadCount)
+        {
+            return -1;
+        }
+        training::setControllingPort(setPort);
+        if (ctrl == setPort)
+        {
+            return -1;
+        }
+        *reinterpret_cast<s32*>(area + kAreaControllerNo) = static_cast<s32>(setPort);
+        *reinterpret_cast<u32*>(area + kAreaControllerKind) = setType;
+        return setPort;
     }
 
     const char* reopen()

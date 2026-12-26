@@ -10,8 +10,9 @@
 // Verified Project+ 3.2.1b FitPopo.pac & CustomAI.asm (ai_nana 0x6100) facts:
 //  - ftKind = 0x0F (Popo) & 0x10 (Nana).
 //  - ai_nana 0x6100 enforces a hard 30.0-unit ledge boundary: within < 30.0u
-//    of the nearest ledge Nana deterministically throws toward the ledge;
-//    at >= 30.0u center stage Nana throws randomly.
+//    of the nearest ledge Nana deterministically throws toward the ledge
+//    (F-Throw or B-Throw); at >= 30.0u center stage Nana deterministically
+//    Up-Throws (Stick 0, +1; zero RNG in P+ 3.2.1b).
 //  - Fighter::Status::Kind grab statuses are 0x34..0x3C (CatchPull 0x35,
 //    CatchDashPull 0x37, CatchWait 0x39, CatchAttack 0x3A, Throw 0x3C) and
 //    victim capture statuses are 0x3D..0x42.
@@ -33,15 +34,6 @@ namespace extra {
         kIcZoneBorderCross = 1, // Spawns across the 30u boundary (24..38u from ledge)
         kIcZoneRandom = 2,      // Full safe stage floor
         kIcZoneCount = 3
-    };
-
-    enum IcNanaThrowMode {
-        kIcNanaNatural = 0,
-        kIcNanaForward = 1,
-        kIcNanaBack = 2,
-        kIcNanaUp = 3,
-        kIcNanaDown = 4,
-        kIcNanaThrowCount = 5
     };
 
     enum IcCpuMashDi {
@@ -76,7 +68,6 @@ namespace extra {
 
     struct IcHandoffConfig {
         u8 stageZone;   // IcStageZone
-        u8 nanaThrow;   // IcNanaThrowMode
         u8 cpuMashDi;   // IcCpuMashDi
         u8 startPct;    // IcStartPctMode
         u8 side;        // CharDrillSideChoice
@@ -191,7 +182,6 @@ namespace extra {
     static inline void icHandoffDefaults(IcHandoffConfig& cfg)
     {
         cfg.stageZone = kIcZoneEdge;
-        cfg.nanaThrow = kIcNanaNatural;
         cfg.cpuMashDi = kIcMashOff;
         cfg.startPct = kIcPct0;
         cfg.side = kCharSideRandom;
@@ -201,7 +191,6 @@ namespace extra {
     static inline void icHandoffSanitize(const IcHandoffConfig& raw, IcHandoffConfig& out)
     {
         out.stageZone = raw.stageZone < kIcZoneCount ? raw.stageZone : static_cast<u8>(kIcZoneEdge);
-        out.nanaThrow = raw.nanaThrow < kIcNanaThrowCount ? raw.nanaThrow : static_cast<u8>(kIcNanaNatural);
         out.cpuMashDi = raw.cpuMashDi < kIcMashCount ? raw.cpuMashDi : static_cast<u8>(kIcMashOff);
         out.startPct = raw.startPct < kIcPctCount ? raw.startPct : static_cast<u8>(kIcPct0);
         out.side = raw.side < kCharSideCount ? raw.side : static_cast<u8>(kCharSideRandom);

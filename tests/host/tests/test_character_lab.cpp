@@ -433,3 +433,29 @@ TEST(character_lab, prepare_swap_restores_itm_common_turnip_draw_weights)
 
     extra::characterLabDetach();
 }
+
+TEST(character_lab, kirby_row_visibility_for_p1_and_cpu)
+{
+    setupRngWorld();
+    addEntry(0, 0, 0x10000, Fighter_Mario, 0);
+    addEntry(1, 1, 0x20001, Fighter_Fox, 0);
+    s_lastFake->isCpu = true;
+    CHECK(!extra::characterLab(main::kCharLabKirby));
+
+    // P1 Kirby exposes Kirby Copy Hat row and kCharLabAny.
+    g_ftEntryManager->setSlot(0, NULL);
+    addEntry(0, 0, 0x30000, extra::kFtKirby, 0);
+    CHECK(extra::characterLab(main::kCharLabKirby));
+    CHECK(extra::characterLab(main::kCharLabAny));
+
+    // CPU Kirby also exposes Kirby Copy Hat row.
+    g_ftEntryManager->setSlot(0, NULL);
+    g_ftEntryManager->setSlot(1, NULL);
+    addEntry(0, 0, 0x40000, Fighter_Fox, 0);
+    addEntry(1, 1, 0x50001, extra::kFtKirby, 0);
+    s_lastFake->isCpu = true;
+    CHECK(extra::characterLab(main::kCharLabKirby));
+    CHECK(extra::characterLab(main::kCharLabAny));
+
+    extra::characterLabDetach();
+}

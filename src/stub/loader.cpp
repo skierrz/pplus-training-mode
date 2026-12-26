@@ -428,7 +428,8 @@ namespace loader {
         game::HeapUsage before;
         bool onlyIfEmpty = place.onlyIfEmpty;
         bool heapOk = heapFits(heap, onlyIfEmpty, bytes, before);
-        if (!heapOk && place.hasFallback && place.fallbackHeap != heap
+        if (!heapOk && place.hasFallback
+            && (place.fallbackHeap != heap || (onlyIfEmpty && !place.fallbackOnlyIfEmpty))
             && heapFits(place.fallbackHeap, place.fallbackOnlyIfEmpty, bytes, before))
         {
             heap = place.fallbackHeap;
@@ -468,18 +469,23 @@ namespace loader {
             bool haveTemp = game::heapUsage(tempHeap, tempUsage);
             if (!haveTemp || tempUsage.largest < tailAlloc)
             {
+                static const Heaps::HeapType kFallbackHeaps[2] = {
+                    Heaps::PokemonResource,
+                    Heaps::AssistFigureResource
+                };
                 game::HeapUsage fb;
                 bool picked = false;
                 for (int fi = 0; fi < 2; fi++)
                 {
-                    Heaps::HeapType cand = (fi == 0) ? Heaps::PokemonResource : Heaps::AssistFigureResource;
+                    Heaps::HeapType cand = kFallbackHeaps[fi];
                     u32 need = tailAlloc + (heap == cand ? bytes + 0x1000u : 0u);
                     if (heapFits(cand, false, need, fb))
                     {
                         tempHeap = cand;
                         if (fi == 0)
                         {
-                            TM_STUB_LOG("module " TM_KIND ": temp fallback PokemonResource\n", TM_KIND_ARG(kind));
+                            TM_STUB_LOG("module " TM_KIND ": temp fallback PokemonResource (%x/%x)\n", TM_KIND_ARG(kind),
+                                        need, fb.largest);
                         }
                         picked = true;
                         break;
@@ -654,12 +660,10 @@ namespace loader {
     void onSequenceChange()
     {
         drills::Session* sess = dispatch::session();
-        u8 req = (sess != NULL) ? sess->pendingSequence : 0u;
-        if (req == 0u || req > drills::kPendingSeqTraining)
+        if (sess == NULL || sess->pendingSequence != drills::kPendingSeqReplay)
         {
             return;
         }
-        const char* want = req == drills::kPendingSeqReplay ? "sqReplay" : "sqTraining";
         sess->pendingSequence = drills::kPendingSeqNone;
         gfSceneManager* m = game::sceneMgr();
         if (m == NULL)
@@ -670,7 +674,7 @@ namespace loader {
         {
             gfSequence* seq = m->m_sequences[i];
             if (game::isRam(seq) && game::isRam(seq->m_sequenceName)
-                && strcmp(seq->m_sequenceName, want) == 0)
+                && strcmp(seq->m_sequenceName, "sqReplay") == 0)
             {
                 m->m_nextSequence = seq;
                 *reinterpret_cast<s32*>(reinterpret_cast<u8*>(m) + 0x31C) = 0;

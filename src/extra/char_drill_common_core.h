@@ -20,6 +20,7 @@ namespace extra {
         kCdFtLink = 0x02,
         kCdFtYoshi = 0x04,
         kCdFtFox = 0x06,
+        kCdFtPikachu = 0x07,
         kCdFtLuigi = 0x08,
         kCdFtNess = 0x0A,
         kCdFtBowser = 0x0B,
@@ -50,7 +51,7 @@ namespace extra {
         kCharArchE4 = 4  // Stateful Resource, Hidden-RNG & Companion
     };
 
-    // All 19 Character Training drills across 21 eligible fighters.
+    // All 20 Character Training drills across 22 eligible fighters.
     enum CharDrillId {
         kCharDrillNone = 0,
         kCharDrillSnakeC4 = 1,          // Snake (0x2E), E1
@@ -72,7 +73,8 @@ namespace extra {
         kCharDrillKnucklesClimb = 17,   // Knuckles (0x2D), E1
         kCharDrillIcBelay = 18,         // Ice Climbers (0x0F / 0x10), E1
         kCharDrillLucasMagnet = 19,     // Lucas (0x1A), E4
-        kCharDrillCount = 20
+        kCharDrillPikaQac = 20,         // Pikachu (0x07), E2
+        kCharDrillCount = 21
     };
 
     // Explicit finite rep state machine shared by all Character Training cores.
@@ -203,6 +205,8 @@ namespace extra {
             return kCharDrillGnwBucketBrake;
         case kCdFtKnuckles:
             return kCharDrillKnucklesClimb;
+        case kCdFtPikachu:
+            return kCharDrillPikaQac;
         default:
             return kCharDrillNone;
         }
@@ -292,7 +296,8 @@ namespace extra {
             {kCharDrillMarioWallJump,  kCharArchE1,   0u, 1u, kCdFtMario,     kCdFtNone,       {0u, 0u}, "Up-B Wall Jump"},
             {kCharDrillKnucklesClimb,  kCharArchE1,   0u, 1u, kCdFtKnuckles,  kCdFtNone,       {0u, 0u}, "Wall Climb"},
             {kCharDrillIcBelay,        kCharArchE1,   0u, 1u, kCdFtPopo,      kCdFtNana,       {0u, 0u}, "Belay Recovery"},
-            {kCharDrillLucasMagnet,    kCharArchE4,   1u, 1u, kCdFtLucas,     kCdFtNone,       {0u, 0u}, "Magnet Juggling"}
+            {kCharDrillLucasMagnet,    kCharArchE4,   1u, 1u, kCdFtLucas,     kCdFtNone,       {0u, 0u}, "Magnet Juggling"},
+            {kCharDrillPikaQac,        kCharArchE2,   0u, 1u, kCdFtPikachu,   kCdFtNone,       {0u, 0u}, "Quick Attack Target"}
         };
         int idx = static_cast<int>(id);
         if (idx < 0 || idx >= kCharDrillCount)

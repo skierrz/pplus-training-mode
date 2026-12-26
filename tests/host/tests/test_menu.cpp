@@ -642,17 +642,19 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK_EQ(0, static_cast<int>(ctrls.options[10].def));
     CHECK(strcmp(ctrls.options[11].name, "Replay Takeover") == 0);
     CHECK_EQ(1, static_cast<int>(ctrls.options[11].def));
-    CHECK(strcmp(ctrls.options[12].name, "Hide Short Replays") == 0);
-    CHECK_EQ(1, static_cast<int>(ctrls.options[12].def));
-    CHECK(strcmp(ctrls.options[13].name, "Snapback Filter") == 0);
-    CHECK_EQ(0, static_cast<int>(ctrls.options[13].def));
-    CHECK(strcmp(ctrls.options[14].name, "Offline VS Displays") == 0);
+    CHECK(strcmp(ctrls.options[12].name, "Takeover Controls") == 0);
+    CHECK_EQ(0, static_cast<int>(ctrls.options[12].def));
+    CHECK(strcmp(ctrls.options[13].name, "Hide Short Replays") == 0);
+    CHECK_EQ(1, static_cast<int>(ctrls.options[13].def));
+    CHECK(strcmp(ctrls.options[14].name, "Snapback Filter") == 0);
     CHECK_EQ(0, static_cast<int>(ctrls.options[14].def));
-    CHECK(strcmp(ctrls.options[15].name, "Allow P+ Code Menu") == 0);
+    CHECK(strcmp(ctrls.options[15].name, "Offline VS Displays") == 0);
     CHECK_EQ(0, static_cast<int>(ctrls.options[15].def));
-    CHECK_EQ(17, static_cast<int>(ctrls.count));
-    CHECK(strcmp(ctrls.options[16].name, "Reset Data") == 0);
-    CHECK_EQ(ui::pages::P_RESET_DATA, ctrls.options[16].max);
+    CHECK(strcmp(ctrls.options[16].name, "Allow P+ Code Menu") == 0);
+    CHECK_EQ(0, static_cast<int>(ctrls.options[16].def));
+    CHECK_EQ(18, static_cast<int>(ctrls.count));
+    CHECK(strcmp(ctrls.options[17].name, "Reset Data") == 0);
+    CHECK_EQ(ui::pages::P_RESET_DATA, ctrls.options[17].max);
     const ui::Page& resetData = ui::pages::kResetData;
     CHECK_EQ(3, static_cast<int>(resetData.count));
     CHECK(strcmp(resetData.options[0].name, "Reset Settings") == 0);
@@ -660,7 +662,7 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(resetData.options[2].name, "Reset All P+TMM Data") == 0);
 
     const ui::Page& disp = ui::pages::kDisplayOptions;
-    REQUIRE(disp.count == 13);
+    REQUIRE(disp.count == 15);
     CHECK(strcmp(disp.options[0].name, "Hitboxes") == 0);
     CHECK(strcmp(disp.options[1].name, "Hitbox Colors") == 0);
     CHECK((disp.options[1].flags & ui::kFlagHideWhenDisabled) != 0);
@@ -672,20 +674,26 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK_EQ(static_cast<int>(main::kComboCounterModeCount - 1), disp.options[4].max);
     CHECK_EQ(0, static_cast<int>(disp.options[4].def));
     CHECK(strcmp(disp.options[5].name, "Input Viewer") == 0);
-    CHECK(strcmp(disp.options[6].name, "Remapped Buttons") == 0);
-    CHECK((disp.options[6].flags & ui::kFlagHideWhenDisabled) != 0);
+    CHECK(strcmp(disp.options[6].name, "Input History") == 0);
     CHECK_EQ(0, static_cast<int>(disp.options[6].def));
-    CHECK(strcmp(disp.options[7].name, "Button Labels") == 0);
+    CHECK(strcmp(disp.options[7].name, "Background") == 0);
     CHECK((disp.options[7].flags & ui::kFlagHideWhenDisabled) != 0);
     CHECK_EQ(ui::kKindToggle, static_cast<int>(disp.options[7].kind));
-    CHECK_EQ(0, static_cast<int>(disp.options[7].def));
-    CHECK(strcmp(disp.options[8].name, "Frame Meter") == 0);
-    CHECK(strcmp(disp.options[9].name, "Move Frame Data") == 0);
+    CHECK_EQ(1, static_cast<int>(disp.options[7].def));
+    CHECK(strcmp(disp.options[8].name, "Remapped Buttons") == 0);
+    CHECK((disp.options[8].flags & ui::kFlagHideWhenDisabled) != 0);
+    CHECK_EQ(0, static_cast<int>(disp.options[8].def));
+    CHECK(strcmp(disp.options[9].name, "Button Labels") == 0);
     CHECK((disp.options[9].flags & ui::kFlagHideWhenDisabled) != 0);
-    CHECK(strcmp(disp.options[10].name, "Match HUD") == 0);
-    CHECK(strcmp(disp.options[11].name, "Colorblind Mode") == 0);
-    CHECK(strcmp(disp.options[12].name, "Debug & Collision") == 0);
-    CHECK_EQ(ui::pages::P_DEBUG, disp.options[12].max);
+    CHECK_EQ(ui::kKindToggle, static_cast<int>(disp.options[9].kind));
+    CHECK_EQ(1, static_cast<int>(disp.options[9].def));
+    CHECK(strcmp(disp.options[10].name, "Frame Meter") == 0);
+    CHECK(strcmp(disp.options[11].name, "Move Frame Data") == 0);
+    CHECK((disp.options[11].flags & ui::kFlagHideWhenDisabled) != 0);
+    CHECK(strcmp(disp.options[12].name, "Match HUD") == 0);
+    CHECK(strcmp(disp.options[13].name, "Colorblind Mode") == 0);
+    CHECK(strcmp(disp.options[14].name, "Debug & Collision") == 0);
+    CHECK_EQ(ui::pages::P_DEBUG, disp.options[14].max);
 
     const ui::Page& ovl = ui::pages::kHudOverlays;
     REQUIRE(ovl.count == 10);
@@ -781,7 +789,8 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(sc.options[1].name, "Hazards") == 0);
     CHECK(strcmp(sc.options[5].name, "Items") == 0);
     CHECK_EQ(ui::pages::P_LAB_ITEMS, sc.options[5].max);
-    CHECK(strcmp(sc.options[36].name, "Nana Throw") == 0);
+    CHECK(strcmp(sc.options[36].name, "Nana State") == 0);
+    CHECK(strcmp(sc.options[46].name, "Kirby Copy Hat") == 0);
     CHECK(strcmp(sc.options[47].name, "Olimar") == 0);
     CHECK_EQ(ui::pages::P_OLIMAR, sc.options[47].max);
 
@@ -1710,14 +1719,14 @@ TEST(menu, compressed_option_descriptions_decode_all_pages_and_bounds)
         CHECK(strlen(d) > 10);
     }
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT), 11u) == NULL);
-    // Curated descriptions table lives at pageId == P_COUNT + 1 (82 entries); P_COUNT + 2 is out of bounds.
-    for (int cd = 0; cd < 82; cd++)
+    // Curated descriptions table lives at pageId == P_COUNT + 1 (84 entries); P_COUNT + 2 is out of bounds.
+    for (int cd = 0; cd < 84; cd++)
     {
         const char* d = extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), static_cast<u8>(cd));
         REQUIRE(d != NULL);
         CHECK(strlen(d) > 10);
     }
-    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 82) == NULL);
+    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 84) == NULL);
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 2), 0) == NULL);
 
     // Exact verbatim spot checks across shared and unique strings.
@@ -1729,6 +1738,8 @@ TEST(menu, compressed_option_descriptions_decode_all_pages_and_bounds)
                  "Encode or import compact Lab Setup Share Codes via SD or keypad.") == 0);
     CHECK(strcmp(extra::optionDesc(ui::pages::P_GENERAL, 12),
                  "Switch directly to Brawl's built-in Training pause menu.") == 0);
+    CHECK(strcmp(extra::optionDesc(ui::pages::P_STAGE_CAST, 46),
+                 "Start Kirby with the opponent's copy hat and neutral special.") == 0);
     CHECK(strcmp(extra::optionDesc(ui::pages::P_STAGE_CAST, 47),
                  "Configure Olimar Pull colors, maturity, lineup, shuffle, and presets.") == 0);
     CHECK(strcmp(extra::optionDesc(ui::pages::P_HUD_OVERLAYS, 8),
@@ -1754,14 +1765,15 @@ TEST(lab_menu, progressive_disclosure_hides_child_rows_until_parent_enabled)
     REQUIRE(ui::menuJump(menu, st, dispPath, 1));
     main::settings().general.frameMeter = 0;
     main::settings().display.inputViewer = 0;
+    main::settings().inputHistory.mode = main::kInputHistOff;
     main::settings().display.hitboxes = 0;
     main::settings().display.heatmap = 0;
     main::settings().general.diDisplay = 0;
-    // 0 Hitboxes -> 2 DI Display -> 3 Overlays & Bars -> 4 Combo Counter -> 5 Input Viewer
-    // -> 8 Frame Meter -> 10 Match HUD -> 11 Colorblind Mode -> 12 Debug & Collision
-    static const int kDispCompact[] = {0, 2, 3, 4, 5, 8, 10, 11, 12};
+    // 0 Hitboxes -> 2 DI Display -> 3 Overlays & Cues -> 4 Combo Counter -> 5 Input Viewer
+    // -> 6 Input History -> 10 Frame Meter -> 12 Match HUD -> 13 Colorblind Mode -> 14 Debug & Collision
+    static const int kDispCompact[] = {0, 2, 3, 4, 5, 6, 10, 12, 13, 14};
     CHECK_EQ(0, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
-    for (int i = 1; i < 9; i++)
+    for (int i = 1; i < 10; i++)
     {
         ui::menuStep(menu, st, inDown);
         CHECK_EQ(kDispCompact[i], static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
@@ -1772,19 +1784,31 @@ TEST(lab_menu, progressive_disclosure_hides_child_rows_until_parent_enabled)
     ui::menuStep(menu, st, inDown);
     CHECK_EQ(1, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
     main::settings().display.hitboxes = 0;
-    // Enable Input Viewer -> rows 6 (Remapped Buttons) and 7 (Button Labels) become reachable!
+    // Enable Input Viewer -> row 6 (Input History), row 8 (Remapped Buttons), row 9 (Button Labels) become reachable!
     main::settings().display.inputViewer = 1;
     st.cursor[ui::pages::P_DISPLAY] = 5;
     ui::menuStep(menu, st, inDown);
     CHECK_EQ(6, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
     ui::menuStep(menu, st, inDown);
-    CHECK_EQ(7, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
-    main::settings().display.inputViewer = 0;
-    // Enable Frame Meter -> row 9 (Move Frame Data) becomes reachable!
-    main::settings().general.frameMeter = 1;
-    st.cursor[ui::pages::P_DISPLAY] = 8;
+    CHECK_EQ(8, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
     ui::menuStep(menu, st, inDown);
     CHECK_EQ(9, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
+    main::settings().display.inputViewer = 0;
+    // Enable Input History -> row 7 (Background), row 8 (Remapped Buttons), row 9 (Button Labels) become reachable!
+    main::settings().inputHistory.mode = main::kInputHistLeft;
+    st.cursor[ui::pages::P_DISPLAY] = 6;
+    ui::menuStep(menu, st, inDown);
+    CHECK_EQ(7, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
+    ui::menuStep(menu, st, inDown);
+    CHECK_EQ(8, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
+    ui::menuStep(menu, st, inDown);
+    CHECK_EQ(9, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
+    main::settings().inputHistory.mode = main::kInputHistOff;
+    // Enable Frame Meter -> row 11 (Move Frame Data) becomes reachable!
+    main::settings().general.frameMeter = 1;
+    st.cursor[ui::pages::P_DISPLAY] = 10;
+    ui::menuStep(menu, st, inDown);
+    CHECK_EQ(11, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
 
     const u8 dbgPath[] = {ui::pages::P_DISPLAY, ui::pages::P_DEBUG};
     REQUIRE(ui::menuJump(menu, st, dbgPath, 2));
@@ -2128,12 +2152,13 @@ TEST(lab_menu, stream1_cstick_live_di_aiming_and_display_lab_debug_structure)
     // Display default visible list is exact 9-row Track-1 progressive-disclosure order.
     main::settings().general.frameMeter = 0;
     main::settings().display.inputViewer = 0;
+    main::settings().inputHistory.mode = main::kInputHistOff;
     main::settings().display.hitboxes = 0;
     main::settings().display.heatmap = 0;
     main::settings().general.diDisplay = 0;
-    static const char* const kExpectedDisp[9] = {
+    static const char* const kExpectedDisp[10] = {
         "Hitboxes", "DI Display", "Overlays & Cues", "Combo Counter",
-        "Input Viewer", "Frame Meter", "Match HUD", "Colorblind Mode", "Debug & Collision"
+        "Input Viewer", "Input History", "Frame Meter", "Match HUD", "Colorblind Mode", "Debug & Collision"
     };
     const ui::Page& disp = ui::pages::kDisplayOptions;
     int vis = 0;
@@ -2143,12 +2168,12 @@ TEST(lab_menu, stream1_cstick_live_di_aiming_and_display_lab_debug_structure)
                       && disp.options[i].enabled != NULL && !disp.options[i].enabled();
         if (!hidden)
         {
-            REQUIRE(vis < 9);
+            REQUIRE(vis < 10);
             CHECK(strcmp(disp.options[i].name, kExpectedDisp[vis]) == 0);
             vis++;
         }
     }
-    CHECK_EQ(9, vis);
+    CHECK_EQ(10, vis);
 
     // Display > Overlays & Cues is a calm 7-row visible Track-1 menu (Movement FX / Ledgedash children stay hidden).
     static const char* const kExpectedOvl[7] = {
@@ -2247,8 +2272,12 @@ TEST(lab_menu, stream1_combo_lab_inline_rows_on_scenarios)
     st.cursor[ui::pages::P_SCENARIOS] = 4; // Combo Escape
     main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeDodge;
     CHECK(ui::menuStep(menu, st, inRight));
-    CHECK_EQ(static_cast<int>(main::kComboEscapeJumpInvuln),
+    CHECK_EQ(static_cast<int>(main::kComboEscapeJump),
              static_cast<int>(main::settings().comboTrainer.postHitstunEscape));
+    CHECK_EQ(static_cast<int>(cpu::kGroundShortHop),
+             static_cast<int>(main::settings().cpu.options.counterGround));
+    CHECK_EQ(static_cast<int>(cpu::kAirJumpAway),
+             static_cast<int>(main::settings().cpu.options.counterAir));
 
     st.cursor[ui::pages::P_SCENARIOS] = 9; // Reset Target
     main::settings().comboTrainer.resetTarget = main::kComboResetBoth;
@@ -3032,7 +3061,7 @@ TEST(lab_menu, commit5_ux_flow_slide_recording_preview_and_drill_rail)
     // Enter Controls > Reset Data -> depth 1, 7f slide; exit via B -> depth 0, 5f slide -> settles at rest.
     const u8 ctrlTopPath[] = {ui::pages::P_CONTROLS};
     REQUIRE(ui::menuJump(menu, st, ctrlTopPath, 1));
-    st.cursor[ui::pages::P_CONTROLS] = 16; // Reset Data
+    st.cursor[ui::pages::P_CONTROLS] = 17; // Reset Data
     ui::menuStep(menu, st, inA);
     CHECK_EQ(1, static_cast<int>(st.depth));
     CHECK_EQ(ui::pages::P_RESET_DATA, ui::currentPage(st));
@@ -4166,7 +4195,7 @@ TEST(lab_menu, master_detail_focus_preview_revert_commit_and_reopen)
     ui::menuReset(menu, st);
     const u8 ctrlSubPath[] = {ui::pages::P_CONTROLS};
     REQUIRE(ui::menuJump(menu, st, ctrlSubPath, 1));
-    st.cursor[ui::pages::P_CONTROLS] = 16; // Reset Data
+    st.cursor[ui::pages::P_CONTROLS] = 17; // Reset Data
     CHECK(ui::menuStep(menu, st, inA));
     CHECK_EQ(1, static_cast<int>(st.depth));
     CHECK_EQ(ui::pages::P_RESET_DATA, ui::currentPage(st));
@@ -4579,7 +4608,7 @@ TEST(lab_menu, menu_consolidation_empty_slot_skip_and_overlay_reset)
     main::settings().cpu.options.counterGround = 0;
     main::settings().cpu.options.counterAir = 0;
     main::settings().cpu.options.counterShield = 0;
-    main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeJumpInvuln;
+    main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeJump;
     st.railFocus = false;
     st.depth = 0;
     st.stack[0] = ui::pages::P_SCENARIOS;
@@ -4726,7 +4755,7 @@ TEST(menu, fast_step_page_jump_and_curated_z_reset_parity)
         if (mode == extra::kCurModeTechchase)
         {
             const ui::Page* sub = ui::labMenu().pages[extra::kCurPageSub];
-            REQUIRE(sub != NULL && sub->count == 16);
+            REQUIRE(sub != NULL && sub->count == 17);
             CHECK(strcmp(sub->options[1].name, "Move CPU") == 0);
             CHECK(strcmp(sub->options[2].name, "Move Player") == 0);
         }
@@ -4750,7 +4779,7 @@ TEST(lab_menu, pass_c_directional_walltap_leftmost_defaults_and_curated_copy_con
     // 1. Directional Left/Right + Crisp Wall-Tap on Toggle and Choice; A wraps/toggles.
     const u8 dispPath[] = {ui::pages::P_DISPLAY};
     REQUIRE(ui::menuJump(menu, st, dispPath, 1));
-    st.cursor[ui::pages::P_DISPLAY] = 10; // Match HUD (leftmost default On = 0)
+    st.cursor[ui::pages::P_DISPLAY] = 12; // Match HUD (leftmost default On = 0)
     CHECK_EQ(static_cast<int>(main::kMatchHudOn), static_cast<int>(main::settings().display.hud));
     host::log::clear();
     CHECK(ui::menuStep(menu, st, inLeft)); // Left at leftmost (On = 0) -> wall-tap, no wrap
@@ -5302,7 +5331,7 @@ TEST(lab_menu, signed_min_fast_step_and_confirm_and_highlights)
     CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_CONTROLS, ctrlPg.options[8]));
     CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_CONTROLS, ctrlPg.options[9]));
     CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_CONTROLS, ctrlPg.options[11]));
-    CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_CONTROLS, ctrlPg.options[12]));
+    CHECK(!ui::menu_detail::optionHighlighted(menu, ui::pages::P_CONTROLS, ctrlPg.options[13]));
     main::settings().controls.drillSuccessSound = 1;
     main::settings().controls.drillMissSound = 1;
     main::settings().controls.replayTakeover = 1;
@@ -5310,7 +5339,7 @@ TEST(lab_menu, signed_min_fast_step_and_confirm_and_highlights)
     CHECK(ui::menu_detail::optionHighlighted(menu, ui::pages::P_CONTROLS, ctrlPg.options[8]));
     CHECK(ui::menu_detail::optionHighlighted(menu, ui::pages::P_CONTROLS, ctrlPg.options[9]));
     CHECK(ui::menu_detail::optionHighlighted(menu, ui::pages::P_CONTROLS, ctrlPg.options[11]));
-    CHECK(ui::menu_detail::optionHighlighted(menu, ui::pages::P_CONTROLS, ctrlPg.options[12]));
+    CHECK(ui::menu_detail::optionHighlighted(menu, ui::pages::P_CONTROLS, ctrlPg.options[13]));
     main::settings().recording.startOnFirstInput = 0;
     main::settings().recording.cpuCounter = 0;
     ui::menuScratch()[ui::kRecTakeoverScratchOffset] = 0;
@@ -5415,9 +5444,9 @@ TEST(lab_menu, visibility_gates_solo_summaries_and_curated_dpad_scoping)
     CHECK_STR("Off", extra::menuSubmenuSummary(ui::pages::P_DEBUG, sumBuf, sizeof(sumBuf)));
 
     main::settings().general.frameMeter = main::kFrameMeterCpu;
-    CHECK(!menu.pages[ui::pages::P_DISPLAY]->options[9].enabled()); // Move Frame Data hidden in Solo when CPU-only
+    CHECK(!menu.pages[ui::pages::P_DISPLAY]->options[11].enabled()); // Move Frame Data hidden in Solo when CPU-only
     main::settings().general.frameMeter = main::kFrameMeterOn;
-    CHECK(menu.pages[ui::pages::P_DISPLAY]->options[9].enabled());
+    CHECK(menu.pages[ui::pages::P_DISPLAY]->options[11].enabled());
 
     // 3. Curated Preferences D-Pad Down / D-Pad Up choice filtering:
     //    Solo hides Place CPU and Give Item while keeping Home Lab's Place CPU stored untouched.
@@ -5458,9 +5487,8 @@ TEST(lab_menu, visibility_gates_solo_summaries_and_curated_dpad_scoping)
     main::settings().fighterMechanics.gnwBucket = main::kBucketEmpty;
     CHECK(!sc.options[14].enabled()); // G&W Bucket Power hidden when Empty
     main::settings().fighterKits.icNanaState = main::kIcNanaSoloPopo;
-    CHECK(!sc.options[36].enabled()); // Nana Throw hidden when Solo Popo
-    CHECK(!sc.options[38].enabled()); // Nana Start Offset hidden when Solo Popo
-    CHECK(!sc.options[39].enabled()); // Nana AI hidden when Solo Popo
+    CHECK(!sc.options[37].enabled()); // Nana Start Offset hidden when Solo Popo
+    CHECK(!sc.options[38].enabled()); // Nana AI hidden when Solo Popo
 
     const ui::Page& tech = *menu.pages[ui::pages::P_TECH];
     const ui::Page& tw = *menu.pages[ui::pages::P_TECH_WEIGHTS];
@@ -5607,6 +5635,409 @@ TEST(lab_menu, shield_drop_edit_attack_mix_subpage_and_summary)
     CHECK(strcmp(extra::menuSubmenuSummary(extra::kCurPageAux, buf, sizeof(buf)), "3 Moves") == 0);
     aux->shieldDropMixMask = extra::kSdMixAllMask;
     CHECK(strcmp(extra::menuSubmenuSummary(extra::kCurPageAux, buf, sizeof(buf)), "6 Moves") == 0);
+
+    CHECK(extra::curatedMenuUninstall());
+    main::setExtraHooks(NULL);
+    storage::detach();
+}
+
+TEST(menu, combo_lab_escape_delay_and_random_delay_rows_and_gating)
+{
+    host::fakes::reset();
+    main::loadSettings(host::fakes::block());
+    main::resetSettings();
+    ui::pages::ScenarioAuxMenuState* aux = ui::pages::scenarioAuxMenuState();
+    memset(aux, 0, sizeof(*aux));
+    main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeDodge;
+
+    REQUIRE(extra::curatedMenuInstall(extra::kCurModeComboLab, NULL));
+    const ui::MenuDef& cur = ui::labMenu();
+    const ui::Page* mainPg = cur.pages[extra::kCurPageMain];
+    REQUIRE(mainPg != NULL);
+    REQUIRE(mainPg->count == 16);
+
+    // Row 3 = Escape Delay (0f..15f, default 0f), Row 4 = Random Delay (Off / +-1f..+-5f, default Off).
+    const ui::Option& escDelay = mainPg->options[3];
+    const ui::Option& randDelay = mainPg->options[4];
+    CHECK(strcmp(escDelay.name, "Escape Delay") == 0);
+    CHECK_EQ(static_cast<int>(ui::kKindInt), static_cast<int>(escDelay.kind));
+    CHECK_EQ(0, static_cast<int>(escDelay.min));
+    CHECK_EQ(15, static_cast<int>(escDelay.max));
+    CHECK_EQ(0, static_cast<int>(escDelay.def));
+    CHECK((escDelay.flags & ui::kFlagHideWhenDisabled) != 0);
+
+    CHECK(strcmp(randDelay.name, "Random Delay") == 0);
+    CHECK_EQ(static_cast<int>(ui::kKindChoice), static_cast<int>(randDelay.kind));
+    CHECK_EQ(4, static_cast<int>(randDelay.max));
+    CHECK_EQ(0, static_cast<int>(randDelay.def));
+    CHECK((randDelay.flags & ui::kFlagHideWhenDisabled) != 0);
+
+    // Visible across Dodge, Jump Out, Custom Mix, and Counter; hidden when Combo Escape == None.
+    REQUIRE(escDelay.enabled != NULL && randDelay.enabled != NULL);
+    CHECK(escDelay.enabled() && randDelay.enabled());
+    main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeJump;
+    CHECK(escDelay.enabled() && randDelay.enabled());
+    main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeCustomPool;
+    CHECK(escDelay.enabled() && randDelay.enabled());
+    main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeCounter;
+    CHECK(escDelay.enabled() && randDelay.enabled());
+    main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeNone;
+    CHECK(!escDelay.enabled() && !randDelay.enabled());
+
+    // Footer descriptions exist and are non-empty.
+    REQUIRE(ui::menuScope() != NULL && ui::menuScope()->optionDesc != NULL);
+    const char* dEsc = ui::menuScope()->optionDesc(extra::kCurPageMain, 3, &escDelay);
+    const char* dRnd = ui::menuScope()->optionDesc(extra::kCurPageMain, 4, &randDelay);
+    CHECK(dEsc != NULL && dEsc[0] != '\0');
+    CHECK(dRnd != NULL && dRnd[0] != '\0');
+
+    CHECK(extra::curatedMenuUninstall());
+    storage::detach();
+}
+
+TEST(menu, combo_lab_counter_sync_shield_behavior_upgrade_and_independent_tech_weights)
+{
+    bootLab();
+    main::setExtraHooks(&kNoHooks);
+    const ui::MenuDef& menu = ui::labMenu();
+    ui::MenuState st;
+    ui::menuReset(menu, st);
+    ui::MenuInput inLeft = {0, 0, 1, 0, false, false, false, false};
+    ui::MenuInput inRight = {0, 0, 0, 1, false, false, false, false};
+
+    // 1. Combo Lab: Counter Mode <-> postHitstunEscape stay honestly synced.
+    main::settings().comboTrainer.enabled = 1;
+    main::settings().comboTrainer.recoveryTrainer = 0;
+    main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeDodge;
+    main::settings().cpu.options.counterGround = cpu::kGroundSpotdodge;
+    main::settings().cpu.options.counterAir = cpu::kAirAirdodge;
+    main::settings().cpu.options.counterShield = 0;
+
+    const u8 ctrPath[] = {ui::pages::P_CPU, ui::pages::P_CPU_COUNTERS};
+    REQUIRE(ui::menuJump(menu, st, ctrPath, 2));
+    CHECK_EQ(1, ui::optionValue(menu, ui::pages::kCpuCounters.options[0])); // Single Action (not Off)
+
+    // Turning Counter Mode -> Off clears counters AND sets postHitstunEscape = None.
+    CHECK(ui::menuStep(menu, st, inLeft));
+    CHECK_EQ(0, ui::optionValue(menu, ui::pages::kCpuCounters.options[0]));
+    CHECK_EQ(0, static_cast<int>(main::settings().cpu.options.counterGround));
+    CHECK_EQ(0, static_cast<int>(main::settings().cpu.options.counterAir));
+    CHECK_EQ(0, static_cast<int>(main::settings().cpu.options.counterShield));
+    CHECK_EQ(static_cast<int>(main::kComboEscapeNone),
+             static_cast<int>(main::settings().comboTrainer.postHitstunEscape));
+
+    // Stepping Counter Mode -> Single Action switches Combo Escape to Counter; -> Custom Mix to CustomPool.
+    CHECK(ui::menuStep(menu, st, inRight));
+    CHECK_EQ(static_cast<int>(main::kComboEscapeCounter),
+             static_cast<int>(main::settings().comboTrainer.postHitstunEscape));
+    CHECK(ui::menuStep(menu, st, inRight));
+    CHECK_EQ(static_cast<int>(main::kComboEscapeCustomPool),
+             static_cast<int>(main::settings().comboTrainer.postHitstunEscape));
+    CHECK(ui::menuStep(menu, st, inLeft)); // Back to Single Action
+
+    // Zeroing all single counters manually in Combo Lab clears postHitstunEscape to None.
+    main::settings().cpu.options.counterGround = cpu::kGroundSpotdodge;
+    main::settings().cpu.options.counterAir = 0;
+    main::settings().cpu.options.counterShield = 0;
+    st.cursor[ui::pages::P_CPU_COUNTERS] = 1; // Ground Counter
+    CHECK(ui::menuStep(menu, st, inLeft));    // Spotdodge -> None
+    CHECK_EQ(0, static_cast<int>(main::settings().cpu.options.counterGround));
+    CHECK_EQ(static_cast<int>(main::kComboEscapeNone),
+             static_cast<int>(main::settings().comboTrainer.postHitstunEscape));
+    CHECK_EQ(0, ui::optionValue(menu, ui::pages::kCpuCounters.options[0]));
+
+    // Setting postHitstunEscape = None directly causes Counter Mode to derive Off.
+    main::settings().cpu.options.counterGround = cpu::kGroundSpotdodge;
+    main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeNone;
+    CHECK(ui::pages::kCpuCounters.options[0].enabled());
+    CHECK_EQ(0, ui::optionValue(menu, ui::pages::kCpuCounters.options[0]));
+
+    // Round-trip: Counter Mode = Off zeroes counters, then switching Combo Lab's Combo Escape
+    // back to Custom Mix / Jump Out / Dodge repopulates counters and re-derives active Counter Mode.
+    main::settings().cpu.options.counterGround = 0;
+    main::settings().cpu.options.counterAir = 0;
+    main::settings().cpu.options.counterShield = 0;
+    main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeNone;
+    ui::pages::ScenarioMenuState* sm = ui::pages::scenarioMenuState();
+    memset(static_cast<void*>(sm), 0, sizeof(*sm));
+    sm->preset = ui::pages::kPresetComboLab;
+    st.railFocus = false;
+    st.depth = 0;
+    st.stack[0] = ui::pages::P_SCENARIOS;
+    st.cursor[ui::pages::P_SCENARIOS] = 4; // Combo Escape (starts at None = 4)
+
+    CHECK(ui::menuStep(menu, st, inLeft)); // None -> Custom Mix (3)
+    CHECK_EQ(static_cast<int>(main::kComboEscapeCustomPool),
+             static_cast<int>(main::settings().comboTrainer.postHitstunEscape));
+    CHECK_EQ(static_cast<int>(cpu::kGroundCustomPool), static_cast<int>(main::settings().cpu.options.counterGround));
+    CHECK_EQ(static_cast<int>(cpu::kAirCustomPool), static_cast<int>(main::settings().cpu.options.counterAir));
+    CHECK(ui::pages::kCpuCounters.options[0].enabled());
+    CHECK_EQ(2, ui::optionValue(menu, ui::pages::kCpuCounters.options[0])); // Custom Mix (2)
+    CHECK(ui::pages::kCpuCounters.options[5].enabled()); // Counter Delay visible
+    CHECK(ui::pages::kCpuCounters.options[6].enabled()); // Edit Counter Mix visible
+
+    CHECK(ui::menuStep(menu, st, inLeft)); // Custom Mix -> Counter (2)
+    CHECK(ui::menuStep(menu, st, inLeft)); // Counter -> Jump Out (1)
+    CHECK_EQ(static_cast<int>(cpu::kGroundShortHop), static_cast<int>(main::settings().cpu.options.counterGround));
+    CHECK_EQ(static_cast<int>(cpu::kAirJumpAway), static_cast<int>(main::settings().cpu.options.counterAir));
+    CHECK(ui::pages::kCpuCounters.options[0].enabled());
+    CHECK_EQ(1, ui::optionValue(menu, ui::pages::kCpuCounters.options[0])); // Single Action (1)
+    CHECK(ui::pages::kCpuCounters.options[5].enabled()); // Counter Delay visible
+
+    CHECK(ui::menuStep(menu, st, inLeft)); // Jump Out -> Dodge (0)
+    CHECK_EQ(static_cast<int>(cpu::kGroundSpotdodge), static_cast<int>(main::settings().cpu.options.counterGround));
+    CHECK_EQ(static_cast<int>(cpu::kAirAirdodge), static_cast<int>(main::settings().cpu.options.counterAir));
+    CHECK(ui::pages::kCpuCounters.options[0].enabled());
+    CHECK_EQ(1, ui::optionValue(menu, ui::pages::kCpuCounters.options[0])); // Single Action (1)
+
+    // Even if counters were still zeroed directly, deriveCounterMode still maps Dodge/Jump/CustomMix cleanly.
+    main::settings().cpu.options.counterGround = 0;
+    main::settings().cpu.options.counterAir = 0;
+    main::settings().cpu.options.counterShield = 0;
+    CHECK(ui::pages::kCpuCounters.options[0].enabled());
+    CHECK_EQ(1, ui::optionValue(menu, ui::pages::kCpuCounters.options[0]));
+    main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeCustomPool;
+    CHECK(ui::pages::kCpuCounters.options[0].enabled());
+    CHECK_EQ(2, ui::optionValue(menu, ui::pages::kCpuCounters.options[0]));
+    sm->preset = ui::pages::kPresetOff;
+    REQUIRE(ui::menuJump(menu, st, ctrPath, 2));
+
+    // Outside Combo Lab, changing Counter Mode leaves postHitstunEscape untouched.
+    main::settings().comboTrainer.enabled = 0;
+    main::settings().cpu.options.counterGround = 0;
+    main::settings().cpu.options.counterAir = 0;
+    main::settings().cpu.options.counterShield = 0;
+    main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeDodge;
+    st.cursor[ui::pages::P_CPU_COUNTERS] = 0;
+    CHECK(ui::menuStep(menu, st, inRight)); // Off -> Single
+    CHECK(ui::menuStep(menu, st, inLeft));  // Single -> Off
+    CHECK_EQ(static_cast<int>(main::kComboEscapeDodge),
+             static_cast<int>(main::settings().comboTrainer.postHitstunEscape));
+
+    // 2. CPU Behavior -> Shield auto-upgrades Infinite Shield from Until Hit to On,
+    //    while preserving an explicit Infinite Shield: Off.
+    const u8 cpuPath[] = {ui::pages::P_CPU};
+    REQUIRE(ui::menuJump(menu, st, cpuPath, 1));
+    st.cursor[ui::pages::P_CPU] = 3; // CPU Behavior
+    main::settings().cpu.options.behavior = cpu::kBehaviorStand;
+    main::settings().cpu.options.infiniteShields = cpu::kShieldsUntilHit;
+    CHECK(ui::menuStep(menu, st, inRight)); // Stand -> Shield
+    CHECK_EQ(static_cast<int>(cpu::kBehaviorShield), static_cast<int>(main::settings().cpu.options.behavior));
+    CHECK_EQ(static_cast<int>(cpu::kShieldsOn), static_cast<int>(main::settings().cpu.options.infiniteShields));
+
+    main::settings().cpu.options.behavior = cpu::kBehaviorStand;
+    main::settings().cpu.options.infiniteShields = cpu::kShieldsOff;
+    CHECK(ui::menuStep(menu, st, inRight)); // Stand -> Shield with explicit Off
+    CHECK_EQ(static_cast<int>(cpu::kBehaviorShield), static_cast<int>(main::settings().cpu.options.behavior));
+    CHECK_EQ(static_cast<int>(cpu::kShieldsOff), static_cast<int>(main::settings().cpu.options.infiniteShields));
+
+    // 3. Mixup Weights (P_TECH_WEIGHTS): independent weights never mutate siblings,
+    //    and menuDraw renders live normalized percentages and odds.
+    const u8 twPath[] = {ui::pages::P_CPU, ui::pages::P_TECH, ui::pages::P_TECH_WEIGHTS};
+    REQUIRE(ui::menuJump(menu, st, twPath, 3));
+    main::settings().cpu.options.tech = cpu::kTechRandom;
+    main::settings().cpu.options.getup = cpu::kGetupRandom;
+    for (int i = 0; i < 4; i++)
+    {
+        main::settings().cpu.options.techChance[i] = 25;
+        main::settings().cpu.options.getupChance[i] = 25;
+    }
+    st.cursor[ui::pages::P_TECH_WEIGHTS] = 0; // Tech In Place %
+    CHECK(ui::menuStep(menu, st, inRight));
+    CHECK_EQ(26, static_cast<int>(main::settings().cpu.options.techChance[0]));
+    CHECK_EQ(25, static_cast<int>(main::settings().cpu.options.techChance[1]));
+    CHECK_EQ(25, static_cast<int>(main::settings().cpu.options.techChance[2]));
+    CHECK_EQ(25, static_cast<int>(main::settings().cpu.options.techChance[3]));
+
+    st.cursor[ui::pages::P_TECH_WEIGHTS] = 4; // Stand %
+    CHECK(ui::menuStep(menu, st, inLeft));
+    CHECK_EQ(24, static_cast<int>(main::settings().cpu.options.getupChance[0]));
+    CHECK_EQ(25, static_cast<int>(main::settings().cpu.options.getupChance[1]));
+    CHECK_EQ(25, static_cast<int>(main::settings().cpu.options.getupChance[2]));
+    CHECK_EQ(25, static_cast<int>(main::settings().cpu.options.getupChance[3]));
+
+    // Non-100 sum {25, 25, 25, 0} draws "25 (33%)", "0 (0%)", and normalized footer odds "(~1 in 3)".
+    main::settings().cpu.options.techChance[0] = 25;
+    main::settings().cpu.options.techChance[1] = 25;
+    main::settings().cpu.options.techChance[2] = 25;
+    main::settings().cpu.options.techChance[3] = 0;
+    st.cursor[ui::pages::P_TECH_WEIGHTS] = 0;
+    host::canvas::clear();
+    ui::menuDraw(menu, st);
+    CHECK(menuCanvasDrew("25 (33%)"));
+    CHECK(menuCanvasDrew("0 (0%)"));
+    bool sawNormalizedOdds = false;
+    for (int r = 0; r < host::canvas::runs(); r++)
+    {
+        if (strstr(host::canvas::run(r).text, "(~1 in 3)") != NULL)
+        {
+            sawNormalizedOdds = true;
+            break;
+        }
+    }
+    CHECK(sawNormalizedOdds);
+
+    // All-zero weights fall back to uniform 25% each and keep Knockdown Wait % enabled.
+    for (int i = 0; i < 4; i++) main::settings().cpu.options.techChance[i] = 0;
+    CHECK(ui::pages::kTechWeights.options[8].enabled());
+    host::canvas::clear();
+    ui::menuDraw(menu, st);
+    CHECK(menuCanvasDrew("0 (25%)"));
+
+    main::setExtraHooks(NULL);
+    storage::detach();
+}
+
+namespace {
+    bool s_curatedTestOlimarPresent = false;
+    bool curatedTestOlimarRng(int call)
+    {
+        return (call == main::kCharLabOlimar || call == main::kCharLabOlimarP1) ? s_curatedTestOlimarPresent : false;
+    }
+}
+
+TEST(lab_menu, olimar_curated_mode_exposure_and_zero_clutter_for_other_fighters)
+{
+    bootLab();
+
+    main::ExtraHooks hooks = makeNoHooks();
+    hooks.characterLab = curatedTestOlimarRng;
+    main::setExtraHooks(&hooks);
+
+    static const u8 kOlimarModes[8] = {
+        extra::kCurModeBtt, extra::kCurModeComboLab, extra::kCurModeTechchase, extra::kCurModeEdgeguard,
+        extra::kCurModeSlideOff, extra::kCurModeCc, extra::kCurModeShieldPressure, extra::kCurModeFootstool
+    };
+    static const u8 kNonOlimarModes[11] = {
+        extra::kCurModeLedgedash, extra::kCurModeWavedash, extra::kCurModeLCancel, extra::kCurModeFloatDjc,
+        extra::kCurModePowershield, extra::kCurModeSdi, extra::kCurModeLedgetech, extra::kCurModeShieldDrop,
+        extra::kCurModeGrabDefense, extra::kCurModeItemTraining, extra::kCurModeCharTraining
+    };
+
+    for (int i = 0; i < 8; i++)
+    {
+        u8 m = kOlimarModes[i];
+        CHECK(extra::curatedMenuAllowsOlimar(m));
+        REQUIRE(extra::curatedMenuInstall(m, NULL));
+        const ui::MenuDef& cm = ui::labMenu();
+        const ui::MenuScope* sc = ui::menuScope();
+        REQUIRE(sc != NULL);
+        CHECK_EQ(0u, sc->hiddenPagesLo & (1u << ui::pages::P_OLIMAR));
+
+        // Combo Lab exposes Olimar > on Tab 0 (Main); the other 7 expose it in Speed & Stage (Sub).
+        u8 expectedPage = (m == extra::kCurModeComboLab) ? extra::kCurPageMain : extra::kCurPageSub;
+        const ui::Page* pg = cm.pages[expectedPage];
+        REQUIRE(pg != NULL);
+        int oliRow = -1;
+        for (int r = 0; r < pg->count; r++)
+        {
+            if (pg->options[r].kind == ui::kKindMenu && pg->options[r].max == ui::pages::P_OLIMAR)
+            {
+                oliRow = r;
+                break;
+            }
+        }
+        REQUIRE(oliRow >= 0);
+        CHECK_STR("Olimar", pg->options[oliRow].name);
+        CHECK((pg->options[oliRow].flags & ui::kFlagHideWhenDisabled) != 0);
+        REQUIRE(pg->options[oliRow].enabled != NULL);
+        // Zero clutter for the other 44 fighters; visible when Olimar is in the match.
+        s_curatedTestOlimarPresent = false;
+        CHECK(!pg->options[oliRow].enabled());
+        s_curatedTestOlimarPresent = true;
+        CHECK(pg->options[oliRow].enabled());
+        const char* desc = sc->optionDesc(expectedPage, static_cast<u8>(oliRow), &pg->options[oliRow]);
+        CHECK(desc != NULL && desc[0] != '\0');
+    }
+
+    for (int i = 0; i < 11; i++)
+    {
+        u8 m = kNonOlimarModes[i];
+        CHECK(!extra::curatedMenuAllowsOlimar(m));
+        REQUIRE(extra::curatedMenuInstall(m, NULL));
+        const ui::MenuDef& cm = ui::labMenu();
+        for (int p = 0; p < 2; p++)
+        {
+            const ui::Page* pg = cm.pages[p == 0 ? extra::kCurPageMain : extra::kCurPageSub];
+            if (pg == NULL) continue;
+            for (int r = 0; r < pg->count; r++)
+            {
+                CHECK(!(pg->options[r].kind == ui::kKindMenu && pg->options[r].max == ui::pages::P_OLIMAR));
+            }
+        }
+    }
+
+    CHECK(extra::curatedMenuUninstall());
+    main::setExtraHooks(NULL);
+    storage::detach();
+}
+
+TEST(curated_menu, edgeguard_cpu_di_and_pick_angle_visibility)
+{
+    bootLab();
+    main::ExtraHooks hooks = makeNoHooks();
+    main::setExtraHooks(&hooks);
+    ui::pages::ScenarioExtMenuState* ext = ui::pages::scenarioExtMenuState();
+    memset(static_cast<void*>(ext), 0, sizeof(*ext));
+    ext->edgeguardRole = extra::kEgRoleOffense;
+    main::settings().cpu.options.control = cpu::kControlLab;
+    main::settings().cpu.options.tdi = cpu::kTdiSurvival;
+
+    REQUIRE(extra::curatedMenuInstall(extra::kCurModeEdgeguard, NULL));
+    const ui::MenuDef& cm = ui::labMenu();
+    const ui::Page* pg = cm.pages[extra::kCurPageMain];
+    REQUIRE(pg != NULL);
+
+    int diRow = -1;
+    int pickRow = -1;
+    for (int r = 0; r < pg->count; r++)
+    {
+        if (strcmp(pg->options[r].name, "DI") == 0) diRow = r;
+        else if (strcmp(pg->options[r].name, "Pick DI Angle") == 0) pickRow = r;
+    }
+    REQUIRE(diRow >= 0);
+    REQUIRE(pickRow == diRow + 1);
+    REQUIRE(pg->options[diRow].enabled != NULL);
+    REQUIRE(pg->options[pickRow].enabled != NULL);
+
+    // Offense role with Survival DI: DI is visible, Pick DI Angle is hidden until Custom.
+    CHECK(pg->options[diRow].enabled());
+    CHECK(!pg->options[pickRow].enabled());
+    CHECK((pg->options[diRow].flags & ui::kFlagHideWhenDisabled) != 0);
+    CHECK((pg->options[pickRow].flags & ui::kFlagHideWhenDisabled) != 0);
+
+    // Selecting Custom DI reveals Pick DI Angle cleanly.
+    main::settings().cpu.options.tdi = cpu::kTdiCustom;
+    CHECK(pg->options[diRow].enabled());
+    CHECK(pg->options[pickRow].enabled());
+
+    // Footer descriptions resolve for both DI and Pick DI Angle.
+    const ui::MenuScope* sc = ui::menuScope();
+    REQUIRE(sc != NULL && sc->optionDesc != NULL);
+    const char* dDi = sc->optionDesc(extra::kCurPageMain, static_cast<u8>(diRow), &pg->options[diRow]);
+    const char* dPick = sc->optionDesc(extra::kCurPageMain, static_cast<u8>(pickRow), &pg->options[pickRow]);
+    CHECK(dDi != NULL && dDi[0] != '\0');
+    CHECK(dPick != NULL && dPick[0] != '\0');
+
+    // Editing DI via menuStep updates main::settings().cpu.options.tdi directly.
+    ui::MenuState st;
+    ui::menuReset(cm, st);
+    st.railFocus = false;
+    st.depth = 0;
+    st.stack[0] = extra::kCurPageMain;
+    st.cursor[extra::kCurPageMain] = static_cast<u8>(diRow);
+    main::settings().cpu.options.tdi = cpu::kTdiSurvival;
+    ui::MenuInput inRight = {0, 0, 0, 1, false, false, false, false};
+    CHECK(ui::menuStep(cm, st, inRight));
+    CHECK_EQ(static_cast<int>(cpu::kTdiNone), static_cast<int>(main::settings().cpu.options.tdi));
+    CHECK(ui::menuStep(cm, st, inRight));
+    CHECK_EQ(static_cast<int>(cpu::kTdiCombo), static_cast<int>(main::settings().cpu.options.tdi));
+
+    // Switching to Defense role hides BOTH DI and Pick DI Angle (even when tdi == Custom).
+    main::settings().cpu.options.tdi = cpu::kTdiCustom;
+    ext->edgeguardRole = extra::kEgRoleDefense;
+    CHECK(!pg->options[diRow].enabled());
+    CHECK(!pg->options[pickRow].enabled());
 
     CHECK(extra::curatedMenuUninstall());
     main::setExtraHooks(NULL);

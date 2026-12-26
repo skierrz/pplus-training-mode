@@ -320,6 +320,7 @@ namespace extra {
                     { kFtEvalYoshi,     1u, 33u  },
                     { kFtEvalYoshi,     5u, 17u  },
                     { kFtEvalNess,      1u, 33u  },
+                    { kFtEvalNess,      3u, 60u  },
                     { kFtEvalNess,      6u, 55u  },
                     { kFtEvalLucas,     1u, 33u  },
                     { kFtEvalLucas,     6u, 55u  },
@@ -338,22 +339,34 @@ namespace extra {
                     { kFtEvalGameWatch, 2u, 68u  },
                     { kFtEvalIvysaur,   3u, 27u  }
                 };
+                static const u32 kWorkBase[8] = {
+                    0x12000000u, 0x22000000u, 0x10000000u, 0x11000000u,
+                    0x12000000u, 0x22000000u, 0x10000000u, 0x20000000u
+                };
                 for (u32 w = 0; w < sizeof(kWorkSpec) / sizeof(kWorkSpec[0]); w++)
                 {
                     if (ftKind != static_cast<int>(kWorkSpec[w].kind))
                     {
                         continue;
                     }
-                    const u32 idx = kWorkSpec[w].idx;
                     const u8 md = kWorkSpec[w].mode;
-                    if (md == 0u) in.workBit = ss.work->isFlag(0x12000000u | idx) ? 1 : 0;
-                    else if (md == 1u) in.workBit = ss.work->isFlag(0x22000000u | idx) ? 1 : 0;
-                    else if (md == 2u) in.workInt = ss.work->getInt(0x10000000u | idx);
-                    else if (md == 3u) in.workFloat = ss.work->getFloat(0x11000000u | idx);
-                    else if (md == 4u) in.workBit2 = ss.work->isFlag(0x12000000u | idx) ? 1 : 0;
-                    else if (md == 5u) in.workBit2 = ss.work->isFlag(0x22000000u | idx) ? 1 : 0;
-                    else if (md == 6u) in.workInt2 = ss.work->getInt(0x10000000u | idx);
-                    else in.workInt2 = ss.work->getInt(0x20000000u | idx);
+                    const u32 id = kWorkBase[md] | static_cast<u32>(kWorkSpec[w].idx);
+                    if (md <= 1u || md == 4u || md == 5u)
+                    {
+                        const u8 b = ss.work->isFlag(id) ? 1u : 0u;
+                        if (md <= 1u) in.workBit = b;
+                        else in.workBit2 = b;
+                    }
+                    else if (md == 3u)
+                    {
+                        in.workFloat = ss.work->getFloat(id);
+                    }
+                    else
+                    {
+                        const s32 iv = ss.work->getInt(id);
+                        if (md == 2u) in.workInt = iv;
+                        else in.workInt2 = iv;
+                    }
                 }
             }
             if (ftKind == kFtEvalSamus && ss.hasBody)

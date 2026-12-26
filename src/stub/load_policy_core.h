@@ -36,7 +36,7 @@ namespace policy {
         bool assistTrophiesEnabled;
         bool pokeBallsEnabled;
         bool sdBrepArmed;
-        u8 activePorts; // SD .brep active fighter ports bitmask (bit p = port p), 0 = unknown
+        u8 distinctSets; // distinct fighter heap sets (1..4), 0 = unknown
         ReplayGateInput()
             : sceneIsMelee(false),
               isSqReplay(false),
@@ -47,7 +47,7 @@ namespace policy {
               assistTrophiesEnabled(false),
               pokeBallsEnabled(false),
               sdBrepArmed(false),
-              activePorts(0u)
+              distinctSets(2u)
         {
         }
     };
@@ -83,27 +83,51 @@ namespace policy {
 
     enum ExtraHeapChoice {
         kExtraHeapNone = 0,
-        kExtraHeapAssist = 1,   // Heaps::AssistFigureResource (MEM2, 410 KiB)
-        kExtraHeapPokemon = 2,  // Heaps::PokemonResource (MEM2, 1,024 KiB)
-        kExtraHeapFighter = 3   // Heaps::Fighter<N>Resource of lowest unused port (MEM2, 5.3 MiB)
+        kExtraHeapAssist = 1,       // Heaps::AssistFigureResource (MEM2, 410 KiB)
+        kExtraHeapPokemon = 2,      // Heaps::PokemonResource (MEM2, 1,024 KiB)
+        kExtraHeapFighter4Res2 = 3  // Heaps::Fighter4Resource2 (MEM2, 583.5 KiB; free when <= 3 distinct sets)
     };
 
-    // Lowest fighter port (0..3) unused in an SD .brep replay, so Fighter4Resource
-    // stays free for savestates in 2P matches. Returns -1 when all 4 play or unknown.
-    static inline int freeFighterPort(u8 activePorts)
+    // Canonical fighter-set group matching Brawl's stLoaderPlayer (0x8082C3C8)
+    // and fighter_swap_core.h (Samus/ZSS, Bowser/Giga, Zelda/Sheik, ICs/Sopo/Nana, Wario/Wario-Man).
+    static inline u8 replaySetGroup(u8 gmKind)
     {
-        if ((activePorts & 0x0Fu) == 0u)
+        if (gmKind == 0x04u) return 0x03u;
+        if (gmKind == 0x0Fu) return 0x0Eu;
+        if (gmKind == 0x11u || gmKind == 0x12u) return 0x10u;
+        if (gmKind == 0x2Cu) return 0x0Cu;
+        if (gmKind == 0x2Du) return 0x17u;
+        return gmKind;
+    }
+
+    // Counts distinct fighter heap sets across gmGlobalModeMelee::m_playersInitData[0..3]
+    // (at mode + 0x98, stride 0x5C, state byte +1 != 3 = active, charKind at +0).
+    static inline u8 countReplayDistinctSets(const u8* mode)
+    {
+        if (mode == NULL)
         {
-            return -1;
+            return 0u;
         }
-        for (int p = 0; p < 4; p++)
+        u8 seen[4];
+        u8 distinct = 0u;
+        const u8* pl = mode + 0x98u;
+        for (u32 i = 0u; i < 4u; i++, pl += 0x5Cu)
         {
-            if ((activePorts & (1u << p)) == 0u)
+            if (pl[1] == 3u)
             {
-                return p;
+                continue;
+            }
+            u8 grp = replaySetGroup(pl[0]);
+            u8 j = 0u;
+            for (; j < distinct && seen[j] != grp; j++)
+            {
+            }
+            if (j == distinct)
+            {
+                seen[distinct++] = grp;
             }
         }
-        return -1;
+        return distinct;
     }
 
     // True when the stub's resident settings block holds a valid, version- and
@@ -297,10 +321,16 @@ namespace policy {
         return iface::kKindExtraLab;
     }
 
-    // Pure sqReplay -> scMelee load + extra-heap decision. For SD .brep replays with
-    // at least one unused port, place extra + extra_replay in that port's FighterResource
-    // so both item heaps stay untouched for match preloads (Pokemon Stadium / Assist
-    // Trophy RNG). Otherwise prefer AssistFigureResource when Assist Trophies are off.
+    // Pure sqReplay -> scMelee load + extra-heap decision. In standard VS with
+    // <= 3 distinct fighter sets (all 1v1, all 3P, and 4P with any ditto),
+    // Fighter4Resource2 (583.5 KiB) stays empty for the entire match and
+    // extra_replay lives in empty ItemExtraResource (204.8 KiB) - leaving both
+    // item heaps (PokemonResource, AssistFigureResource) and both savestate
+    // heaps (Fighter3Resource, Fighter4Resource) 100% untouched. In 4P with 4
+    // distinct sets or Special VS (All-Star swaps), extra targets empty
+    // PokemonResource (1,024 KiB) when Poke Balls are off, else
+    // AssistFigureResource (409.6 KiB) when Assist Trophies are off, else
+    // PokemonResource.
     static inline MatchPlan decideReplayPlacement(const ReplayGateInput& in, ExtraHeapChoice& outExtraHeap)
     {
         outExtraHeap = kExtraHeapNone;
@@ -313,9 +343,14 @@ namespace policy {
         {
             return kPlanNone;
         }
-        if (in.sdBrepArmed && freeFighterPort(in.activePorts) >= 0)
+        if (in.gameMode == kMeleeGameMode && in.distinctSets >= 1u && in.distinctSets <= 3u)
         {
-            outExtraHeap = kExtraHeapFighter;
+            outExtraHeap = kExtraHeapFighter4Res2;
+            return kPlanMatchExtraAndReplay;
+        }
+        if (!in.pokeBallsEnabled)
+        {
+            outExtraHeap = kExtraHeapPokemon;
             return kPlanMatchExtraAndReplay;
         }
         outExtraHeap = !in.assistTrophiesEnabled ? kExtraHeapAssist : kExtraHeapPokemon;

@@ -225,6 +225,7 @@ namespace main {
             TM_CL0(stageOptions.ledgeGrabBox, 3),
             TM_CL0(stageOptions.labItemChoice, 8),
             TM_CL0(stageOptions.labItemFuse, 1),
+            TM_CL0(stageOptions.kirbyCopyHat, kKirbyCopyCount - 1),
             TM_CL0(osd.position, osd::kPositionCount - 1),
             TM_CL0(osd.comboCounter, 1),
             TM_CL0(osd.advantageTolerance, 5),
@@ -280,6 +281,7 @@ namespace main {
             TM_CL0(characterRng.gnwHammer, kGnwHammerCount - 1),
             TM_CL0(characterRng.luigiMisfire, kLuigiMisfireCount - 1),
             TM_CL0(fighterMechanics.snakeCypher, kSnakeCypherCount - 1),
+            TM_CL0(fighterMechanics.reservedNanaThrow, 0),
             TM_CL0(fighterKits.bowserFireball, kBowserFireCount - 1),
             TM_CL0(fighterKits.warioManWaft, kWarioManWaftCount - 1),
             TM_CL0(fighterKits.zssFlipJump, kMechToggleCount - 1),
@@ -296,6 +298,8 @@ namespace main {
             TM_CL0(fighterKits.luigiCyclone, kMechToggleCount - 1),
             TM_CL0(fighterKits.gnwBucketPower, kGnwPowerCount - 1),
             TM_CL0(fighterKits.startHoldingItem, 1),
+            TM_CL0(inputHistory.mode, kInputHistCount - 1),
+            TM_CL0(inputHistory.bg, 1),
         };
 #undef TM_CL0
         u8* raw = reinterpret_cast<u8*>(&s);

@@ -39,11 +39,11 @@
 #include "shared/game/code_menu.h"
 #include "shared/game/code_probe.h"
 #include "shared/game/heap.h"
+#include "shared/game/home_menu.h"
 #include "shared/game/mem.h"
 #include "shared/game/scene.h"
 #include "shared/log.h"
 #include "shared/perf.h"
-#include "shared/pplus_addrs.h"
 #include "shared/replay_bridge.h"
 #include "shared/version.h"
 
@@ -356,25 +356,15 @@ namespace main {
         game::trackerStepRuns(live);
     }
 
-    // Prevent Brawl from preloading /system/homebutton/home_eng.pac (~0xED260 B into
-    // Heaps::Network) on pause or match end during a replay, which starves the Vault's
-    // costume reserve for the next replay on fast-disc hosts. Bit 6 is the collection
-    // viewer's ban bit (unused during matches), cleared cleanly on replay detach.
+    // Prevent Brawl from preloading /system/homebutton/home_eng.pac (~1,090 KiB into
+    // Heaps::Network) on pause or match end during a replay. Bit 6 is unused across
+    // main.dol/sora_scene/sora_melee and cleared cleanly on replay detach.
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
     static void banHomeMenu(bool ban)
     {
-#ifdef __MWERKS__
-        typedef int (*SetBanFn)(void*, u32, u32);
-        void* menu = *reinterpret_cast<void* const*>(addrs::dol::kHomeMenuPtr);
-        if (game::isRam(menu))
-        {
-            reinterpret_cast<SetBanFn>(addrs::dol::kHomeMenuSetBan)(menu, ban ? 1u : 0u, 6u);
-        }
-#else
-        (void)ban;
-#endif
+        game::banHomeMenu(ban);
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -470,6 +460,14 @@ namespace main {
         if (s_sessionMode != kSessionTraining)
         {
             releaseTrainingItemPreload();
+        }
+        if (s_sessionMode == kSessionReplay)
+        {
+            // Evict any idle preloaded home_eng.pac (~1,090 KiB in Heaps::Network)
+            // left by prior Training/VS pauses BEFORE replay/storage/extra allocs
+            // so stock .bin and external replays never hit kCostumeReserve OOM.
+            banHomeMenu(true);
+            game::evictIdleHomeMenu();
         }
 #ifdef __MWERKS__
         {
@@ -585,24 +583,13 @@ namespace main {
     static void detach()
     {
         game::endFighterCache();
-        if (s_sessionMode == kSessionVsReadOnly)
+        if (s_sessionMode == kSessionReplay)
         {
-            lab::detach();
-        }
-        else
-        {
-            if (s_sessionMode == kSessionReplay)
-            {
-                game::brepRemoveAllHooks();
-                game::replayDetach();
-                banHomeMenu(false);
-            }
+            banHomeMenu(false);
+            game::brepRemoveAllHooks();
+            game::replayDetach();
             storage::detach();
             savestate::detach();
-            if (s_sessionMode == kSessionTraining)
-            {
-                record::detach();
-            }
             cpu::moduleDetach();
             lab::detach();
             ui::labMenuDetach();
@@ -610,11 +597,24 @@ namespace main {
             cpu::actionsDetach();
             ui::pages::pagesDetach();
 #endif
-            if (s_sessionMode == kSessionTraining)
-            {
-                game::trainingControllerRestore();
-                s_recordPads = NULL;
-            }
+        }
+        else if (s_sessionMode == kSessionVsReadOnly)
+        {
+            lab::detach();
+        }
+        else
+        {
+            storage::detach();
+            savestate::detach();
+            record::detach();
+            cpu::moduleDetach();
+            lab::detach();
+            ui::labMenuDetach();
+#ifdef __MWERKS__
+            cpu::actionsDetach();
+            ui::pages::pagesDetach();
+#endif
+            game::trainingControllerRestore();
         }
         TM_LOG("main: detaching\n");
 #ifdef TM_PERF
@@ -623,6 +623,7 @@ namespace main {
         s_sessionMode = kSessionTraining;
         s_vsPrevRan = false;
         s_cpuInput = NULL;
+        s_recordPads = NULL;
         s_iface = NULL;
     }
 

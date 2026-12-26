@@ -1,7 +1,16 @@
 #include "main/display/debug_draw.h"
 
 #include <gf/gf_camera.h>
+#include <gf/gf_task.h>
+#include <so/so_kind.h>
+#include <so/so_module_accesser.h>
+#include <string.h>
 
+#include "extra/extra2_bridge.h"
+#include "extra/hitbox_colors.h"
+#include "extra/hitbox_colors_core.h"
+#include "extra/pplus_collision.h"
+#include "main/display/display.h"
 #include "main/extra.h"
 #include "main/game/fighters.h"
 #include "main/game/freeze.h"
@@ -19,6 +28,9 @@
 // "Hitbox and collision drawing". Each entry is checked against its expected
 // code first; a mismatch turns the option off.
 namespace tm {
+namespace extra {
+    bool drawColoredHitboxesModules(const soModuleEnumeration* m, bool isFighter);
+}
 namespace display {
     enum {
         kAttackDraw = addrs::pplus::kAttackRenderDebug,
@@ -167,14 +179,12 @@ namespace display {
         }
     }
 
-    void drawBoxes(Fighter* fighter)
+    static void drawObjectBoxes(const void* accesser, const soModuleEnumeration* modules, bool isFighter)
     {
-        const soModuleEnumeration* modules = game::fighterModules(fighter);
         if (!boxesAvailable() || modules == NULL)
         {
             return;
         }
-        const void* accesser = reinterpret_cast<const void*>(game::wordAt(fighter, 0x60));
         void* hit = moduleAt(modules, kModHit);
         void* attack = moduleAt(modules, kModAttack);
         u32 hitDraw = kHitDraw + s_meleeDelta;
@@ -202,16 +212,89 @@ namespace display {
                  && (set.general.frameAdvance != 0u || game::heldByOthers() || game::otherStopBits() != 0u))
                 || (game::replaySession() && game::replayWatchPaused());
             bool wantArrows = main::studyDisplayActive(set.inputViewerOpts.hitboxArrows, inFrameAdv);
-            bool colored = wantColored && main::extraDrawColoredHitboxes(fighter);
+            bool colored = wantColored && extra::drawColoredHitboxesModules(modules, isFighter);
             if (!colored)
             {
                 callWithR31(attack, accesser, attackDraw);
                 if (wantArrows)
                 {
-                    main::extraDrawColoredHitboxes(fighter);
+                    extra::drawColoredHitboxesModules(modules, isFighter);
                 }
             }
         }
+    }
+
+    void drawBoxes(Fighter* fighter)
+    {
+        const soModuleEnumeration* modules = game::fighterModules(fighter);
+        if (modules == NULL)
+        {
+            return;
+        }
+        const void* accesser = reinterpret_cast<const void*>(game::wordAt(fighter, 0x60));
+        drawObjectBoxes(accesser, modules, true);
+    }
+
+    struct NonFighterBoxCtx {
+        u8 who;
+        bool slotWanted[game::kMaxFighters];
+    };
+
+    static void visitNonFighterBoxes(const soModuleEnumeration* m, int ownerSlot, void* user)
+    {
+        const NonFighterBoxCtx* ctx = static_cast<const NonFighterBoxCtx*>(user);
+        if (m == NULL || !extra::hitboxObjectWanted(ownerSlot, game::kMaxFighters, ctx->slotWanted, ctx->who))
+        {
+            return;
+        }
+        // Recover enclosing soModuleAccesser (+0x0C -> m_moduleEnumeration, +0xD8 -> m_enumerationStart).
+        const soModuleAccesser* acc =
+            reinterpret_cast<const soModuleAccesser*>(reinterpret_cast<u32>(m) - 0x0Cu);
+        const void* accesser = (game::isRamWord(acc, 0xD8u) && acc->m_enumerationStart == m)
+                                   ? static_cast<const void*>(acc)
+                                   : static_cast<const void*>(m);
+        drawObjectBoxes(accesser, m, false);
+    }
+
+    void drawHitboxPass()
+    {
+        const u8 who = main::settings().display.hitboxes;
+        if (who == kWhoNone || !boxesAvailable())
+        {
+            return;
+        }
+        game::FighterRef refs[game::kMaxFighters];
+        extra::CollFighterSlot slots[game::kMaxFighters];
+        NonFighterBoxCtx ctx;
+        memset(slots, 0, sizeof(slots));
+        memset(&ctx, 0, sizeof(ctx));
+        ctx.who = who;
+
+        int n = game::listFighters(refs, game::kMaxFighters);
+        bool cpuStandby = extra::extra2CpuInStandby();
+        for (int i = 0; i < n; i++)
+        {
+            bool isCpu = cpuPlayer(refs[i]);
+            bool wanted = !(cpuStandby && isCpu) && ((who & (isCpu ? kWhoCpu : kWhoHuman)) != 0);
+            int p = refs[i].playerNo;
+            if (p >= 0 && p < game::kMaxFighters)
+            {
+                extra::collFillFighterSlot(slots[p], refs[i], wanted);
+                ctx.slotWanted[p] = wanted;
+            }
+            if (wanted)
+            {
+                drawBoxes(refs[i].fighter);
+                if (refs[i].partner != NULL && refs[i].partner != refs[i].fighter)
+                {
+                    drawBoxes(refs[i].partner);
+                }
+            }
+        }
+        extra::collWalkCategoryTasks(gfTask::Category_Weapon, StageObject_Weapon, false, true, slots,
+                                     game::kMaxFighters, visitNonFighterBoxes, &ctx);
+        extra::collWalkCategoryTasks(gfTask::Category_Item, StageObject_Item, false, true, slots,
+                                     game::kMaxFighters, visitNonFighterBoxes, &ctx);
     }
 
     void drawEcb(Fighter* fighter)

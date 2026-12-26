@@ -814,7 +814,7 @@ AREA_DEFS = [
         "name": "stage_options",
         "gen": 1,
         "offset": 400,
-        "used": 8,
+        "used": 9,
         "size": 16,
         "fields": [
             ("hazards", 0, "B", 1),
@@ -825,6 +825,7 @@ AREA_DEFS = [
             ("ledgeGrabBox", 5, "B", 1),
             ("labItemChoice", 6, "B", 1),
             ("labItemFuse", 7, "B", 1),
+            ("kirbyCopyHat", 8, "B", 1),
         ],
     },
     {
@@ -882,7 +883,7 @@ AREA_DEFS = [
             ("snakeTranq", 19, "B", 1),
             ("snakeCypher", 20, "B", 1),
             ("ganonFloat", 21, "B", 1),
-            ("nanaThrow", 22, "B", 1),
+            ("reservedNanaThrow", 22, "B", 1),
             ("olimarPikmin", 23, "B", 1),
             ("olimarMaturity", 24, "B", 1),
             ("olimarPullAndWhistle", 25, "B", 1),
@@ -961,18 +962,41 @@ AREA_DEFS = [
             ("startHoldingItem", 15, "B", 1),
         ],
     },
+    {
+        "id": 21,
+        "name": "replay_controls",
+        "gen": 1,
+        "offset": 728,
+        "used": 10,
+        "size": 12,
+        "fields": [
+            ("tag", 0, "H", 5),
+        ],
+    },
+    {
+        "id": 22,
+        "name": "input_history",
+        "gen": 1,
+        "offset": 740,
+        "used": 2,
+        "size": 4,
+        "fields": [
+            ("mode", 0, "B", 1),
+            ("bg", 1, "B", 1),
+        ],
+    },
 ]
 
 AREA_BY_ID = {a["id"]: a for a in AREA_DEFS}
 AREA_BY_NAME = {a["name"]: a for a in AREA_DEFS}
 
-ALL_AREAS_MASK = 0x1FFFFE
+ALL_AREAS_MASK = 0x7FFFFE
 SHARE_PRESET_MASKS = {
     "all": ALL_AREAS_MASK,
     "lab": (1 << 7) | (1 << 12) | (1 << 15) | (1 << 14) | (1 << 13) | (1 << 16) | (1 << 20),
     "visuals": (
         (1 << 3) | (1 << 4) | (1 << 5) | (1 << 6) | (1 << 9)
-        | (1 << 10) | (1 << 11) | (1 << 17) | (1 << 18) | (1 << 19)
+        | (1 << 10) | (1 << 11) | (1 << 17) | (1 << 18) | (1 << 19) | (1 << 22)
     ),
     "cpu_all": (1 << 7) | (1 << 12),
     "combo": (1 << 15),

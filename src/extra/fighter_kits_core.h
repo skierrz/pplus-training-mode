@@ -11,11 +11,11 @@
 // mutable globals; compiles cleanly on both PowerPC (MWCC 4.2) and PC host.
 //
 // Covers:
-//   - 8 single-knob fighter overrides:
-//       Bowser (0x0B) Fireball, Wario-Man (0x31) Waft, Zero Suit Samus (0x18)
-//       Flip Jump, Ike (0x22) Quick Draw Charge (with 0x11A auto-launch guard),
-//       Knuckles (0x2D) Glide, Meta Knight (0x16) Glide, Pit (0x17) Glide,
-//       Charizard (0x1D) Glide.
+//   - 9 single-knob fighter overrides:
+//       Kirby (0x05) Copy Hat, Bowser (0x0B) Fireball, Wario-Man (0x31) Waft,
+//       Zero Suit Samus (0x18) Flip Jump, Ike (0x22) Quick Draw Charge (with
+//       0x11A auto-launch guard), Knuckles (0x2D) Glide, Meta Knight (0x16)
+//       Glide, Pit (0x17) Glide, Charizard (0x1D) Glide.
 //   - 5 flagship multi-knob fighter kits:
 //       Olimar (0x19) deterministic 4-Pikmin shuffle, Ice Climbers (0x0F/0x10)
 //       Nana state/offset/Hold Spot AI, Luigi (0x08) expanded Misfire & Cyclone,
@@ -25,6 +25,7 @@ namespace tm {
 namespace extra {
     // Active fighter kinds (ftKind in ft/ft_entry.h and P+ 3.2.1b CloneEngine.asm).
     enum KitFighterKind {
+        kKitFtKirby = 0x05,
         kKitFtLuigi = 0x08,
         kKitFtBowser = 0x0B,
         kKitFtPopo = 0x0F,
@@ -133,7 +134,8 @@ namespace extra {
         kKitOliMatLeaf = 1,
         kKitOliMatBud = 2,
         kKitOliMatFlower = 3,
-        kKitOliMatCount = 4
+        kKitOliMatRandom = 4,
+        kKitOliMatCount = 5
     };
 
     enum KitIcNanaState {
@@ -251,7 +253,7 @@ namespace extra {
         // Flagship 1: Olimar (0x19)
         u8 olimarRandomizeOnReset; // 0 = Off, 1 = Shuffle 4-Pikmin lineup on resetEdge
         u8 olimarPullPoolMask;     // 5-bit R/Y/B/W/P mask (0 falls back to all-5 0x1F)
-        u8 olimarGlobalMaturity;   // KitOlimarMaturity (0 Default, 1 Leaf, 2 Bud, 3 Flower)
+        u8 olimarGlobalMaturity;   // KitOlimarMaturity (0 Default, 1 Leaf, 2 Bud, 3 Flower, 4 Random)
         u16 olimarColorMaturity;   // bits 0..9: 5x 2-bit per-color maturity (0 inherit global)
 
         // Flagship 2: Ice Climbers (0x0F / 0x10)
@@ -380,6 +382,7 @@ namespace extra {
     {
         switch (ftKind)
         {
+            case kKitFtKirby:
             case kKitFtLuigi:
             case kKitFtBowser:
             case kKitFtPopo:
@@ -447,7 +450,7 @@ namespace extra {
         fighterKitAddWrite(plan, kVarRaBit, target, id, 0, 0.0f, v);
     }
 
-    // Resolves per-color maturity (0 Leaf, 1 Bud, 2 Flower, or -1 Default)
+    // Resolves fixed per-color maturity (0 Leaf, 1 Bud, 2 Flower, or -1 Default/Random)
     // using 5x 2-bit per-color overrides with fallback to globalMaturity.
     static inline s8 kitOlimarResolveMaturity(u8 globalMaturity, u16 colorMaturityBits, u8 color)
     {
@@ -461,12 +464,14 @@ namespace extra {
             return static_cast<s8>(per - 1u);
         }
         const u8 glob = kitClampChoice(globalMaturity, kKitOliMatCount);
-        return glob == kKitOliMatDefault ? static_cast<s8>(-1) : static_cast<s8>(glob - 1u);
+        return (glob == kKitOliMatDefault || glob == kKitOliMatRandom) ? static_cast<s8>(-1)
+                                                                       : static_cast<s8>(glob - 1u);
     }
 
     // Deterministic PRNG 4-Pikmin lineup shuffler honoring 5-bit pullPoolMask
     // (bit 0..4 = Red/Yellow/Blue/White/Purple; 0 falls back to all-5 0x1F)
-    // and resolving global + per-color maturity for each drawn slot.
+    // and resolving global + per-color maturity (rolling independent Leaf/Bud/Flower
+    // per slot when globalMaturity == kKitOliMatRandom).
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
@@ -487,13 +492,19 @@ namespace extra {
                 pool[poolCount++] = static_cast<u8>(c);
             }
         }
+        const u8 glob = kitClampChoice(globalMaturity, kKitOliMatCount);
         u32 prng = seed;
         for (int i = 0; i < 4; i++)
         {
             const u32 r = kitPrngNext(prng);
             const u8 color = pool[static_cast<int>(r % static_cast<u32>(poolCount))];
             outLineup[i] = color;
-            outMaturity[i] = kitOlimarResolveMaturity(globalMaturity, colorMaturityBits, color);
+            s8 mat = kitOlimarResolveMaturity(glob, colorMaturityBits, color);
+            if (mat < 0 && glob == kKitOliMatRandom)
+            {
+                mat = static_cast<s8>(kitPrngNext(prng) % 3u);
+            }
+            outMaturity[i] = mat;
         }
     }
 #ifdef __MWERKS__
@@ -965,6 +976,254 @@ namespace extra {
             default:
                 break;
         }
+    }
+
+    // Verified P+ 3.2.1b FT_KIRBY.REL work variables, ability-module offset, and
+    // special status range for Kirby Copy Hat (Stage & Cast > Kirby Copy Hat).
+    enum KirbyCopyConst {
+        kKirbyVarCopyKind = 0x10000048,    // LA-Basic[72]: active copied ftKind (-1 none)
+        kKirbyVarCopyOppSlot = 0x10000049, // LA-Basic[73]: opponent ftEntry::m_slotIndex (-1 none)
+        kKirbyVarHasCopy = 0x12000042,     // LA-Bit[66]: 1 when a copy ability is active
+        kKirbyAbilityKindOff = 0x1C28C,    // ftKirby + 0x1B72C (ftKirbyCopyAbilityModule) + 0xB60
+        kKirbyStatusSpecFirst = 0x117,     // Inhale/Swallow/Spit/Stone/Copy-Specials start
+        kKirbyStatusSpecLast = 0x1BF,      // Copy-Specials end
+        kKirbyFtKindCount = 0x37           // Fighter_Count
+    };
+
+    enum KitKirbyCopyHat {
+        kKitKirbyCopyDefault = 0,
+        kKitKirbyCopyOpponent = 1,
+        kKitKirbyCopyCount = 2
+    };
+
+    enum KirbyCopyActionKind {
+        kKirbyActNone = 0,
+        kKirbyActSetup = 1,
+        kKirbyActCancel = 2,
+        kKirbyActCancelAndSetup = 3
+    };
+
+    struct KirbyCopyCandidate {
+        s16 playerNo;
+        s16 ftKind;
+        s16 slotNo; // ftEntry::m_slotIndex passed as oppSlotNo to ftKirby::setupCopy
+        u8 cpu;
+        u8 outOfPlay;
+    };
+
+    struct KirbyCopyFrameIn {
+        s16 status;
+        s16 wantCopyKind;    // -1 when no copyable opponent exists
+        s16 wantOppSlotNo;   // -1 when none
+        s16 liveCopyKind;    // LA-Basic[72] (-1 none)
+        s16 liveOppSlotNo;   // LA-Basic[73] (-1 none)
+        s16 liveAbilityKind; // *(s32*)(kirby + 0x1C28C) (-1 none)
+        u8 mode;             // KitKirbyCopyHat (0 Default, 1 Opponent)
+        u8 liveHasCopy;      // LA-Bit[66] (0 or 1)
+        u8 resourceReady;    // ftManager::isReadyKirbyCopyResource(...) == 1
+        u8 outOfPlay;
+        u8 hurtOrGrabbed;
+        u8 pad[3];
+    };
+
+    struct KirbyCopyState {
+        u8 lastMode;
+        u8 pendingCancel;
+        u8 primed;
+        u8 pad;
+    };
+
+    struct KirbyCopyAction {
+        u8 kind;      // KirbyCopyActionKind
+        u8 pad;
+        s16 copyKind; // valid on kKirbyActSetup / kKirbyActCancelAndSetup
+        s16 oppSlotNo;
+        s16 pad2;
+    };
+
+    static inline void kirbyCopyStateReset(KirbyCopyState& st)
+    {
+        memset(&st, 0, sizeof(st));
+    }
+
+    // Verified against P+ 3.2.1b FT_KIRBY.REL sec[4]+0xD0 copy ability table
+    // (0x330 sentinel entries and self-copy Kirby/Alloys/unused slots rejected).
+    static inline bool kirbyCopyKindAllowed(int ftKind)
+    {
+        if (ftKind < 0 || ftKind >= kKirbyFtKindCount)
+        {
+            return false;
+        }
+        switch (ftKind)
+        {
+            case kKitFtKirby:
+            case 0x1C: // Pokemon Trainer (background)
+            case 0x28: // DrMario (unused)
+            case 0x2A: // ToonZelda (unused)
+            case 0x2B: // ToonSheik (unused)
+            case 0x32: // Alloy Red
+            case 0x33: // Alloy Blue
+            case 0x34: // Alloy Yellow
+            case 0x35: // Alloy Green
+                return false;
+            default:
+                return true;
+        }
+    }
+
+    // The 6 fighters whose FT_KIRBY.REL copy ability replaces Kirby's full-body ScnMdl
+    // and swaps soMotionModule's AnimObjCacheModule (sec[4]+0xD0 column 3 == 1).
+    static inline bool kirbyCopyUsesFullBodySwap(int ftKind)
+    {
+        return ftKind == 0x01 || ftKind == 0x12 || ftKind == 0x13
+               || ftKind == 0x19 || ftKind == 0x25 || ftKind == 0x2E;
+    }
+
+    // Statuses where mutating Kirby's copy hat or full-body model is unsafe:
+    // out-of-play/entry, taunts, capture/damage knockback, and all special/copy statuses.
+    static inline bool kirbyStatusBlocksCopyChange(s16 status)
+    {
+        if (status < 0)
+        {
+            return true;
+        }
+        if (status >= game::kStatusCapturePulled && status <= game::kStatusDamageFall)
+        {
+            return true;
+        }
+        if (status >= game::kStatusCapturePulledYoshi && status <= game::kStatusCaptureCutYoshi)
+        {
+            return true;
+        }
+        if (status == game::kStatusDead || status == game::kStatusRebirth || status == game::kStatusStandby
+            || status == game::kStatusEntry || status == game::kStatusAppeal || status == game::kStatusSmashAppeal)
+        {
+            return true;
+        }
+        if (status >= game::kStatusSpecialN && status <= kKirbyStatusSpecLast)
+        {
+            return true;
+        }
+        return false;
+    }
+
+    // Picks the copyable opponent for a Kirby slot across 2P-4P matches.
+    // Prefers the lowest-playerNo copyable fighter on the opposite human/CPU side
+    // (falling back to any other copyable fighter in mixed 4P matches).
+    static inline bool kirbyCopyPickOpponent(int selfPlayerNo, u8 selfCpu, const KirbyCopyCandidate* cands,
+                                             int candCount, s16& outKind, s16& outSlotNo)
+    {
+        outKind = -1;
+        outSlotNo = -1;
+        if (cands == NULL || candCount <= 0)
+        {
+            return false;
+        }
+        for (int pass = 0; pass < 2; pass++)
+        {
+            int bestIdx = -1;
+            for (int i = 0; i < candCount; i++)
+            {
+                const KirbyCopyCandidate& c = cands[i];
+                if (c.playerNo == selfPlayerNo || c.slotNo < 0 || !kirbyCopyKindAllowed(c.ftKind))
+                {
+                    continue;
+                }
+                if (pass == 0 && c.cpu == selfCpu)
+                {
+                    continue;
+                }
+                if (bestIdx < 0 || c.playerNo < cands[bestIdx].playerNo)
+                {
+                    bestIdx = i;
+                }
+            }
+            if (bestIdx >= 0)
+            {
+                outKind = cands[bestIdx].ftKind;
+                outSlotNo = cands[bestIdx].slotNo;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Pure per-frame Kirby Copy Hat action planner.
+    // Guarantees:
+    //  - Default leaves vanilla/manually-inhaled hats untouched.
+    //  - Switching Opponent -> Default silently cancels once outside blocked statuses.
+    //  - Opponent never calls setupCopy over an existing hat without cancelCopy first.
+    //  - Unready copy resources (e.g. mid-transform or Fighter Swap) defer cleanly
+    //    without tearing down an existing hat prematurely.
+    static inline void kirbyCopyPlanStep(const KirbyCopyFrameIn& in, KirbyCopyState& st, KirbyCopyAction& act)
+    {
+        memset(&act, 0, sizeof(act));
+        act.copyKind = -1;
+        act.oppSlotNo = -1;
+
+        const u8 mode = kitClampChoice(in.mode, kKitKirbyCopyCount);
+        const bool hasLiveCopy = (in.liveHasCopy != 0) || (in.liveAbilityKind >= 0);
+
+        if (st.primed == 0)
+        {
+            st.primed = 1;
+            st.lastMode = mode;
+            st.pendingCancel = 0;
+        }
+        else if (mode == kKitKirbyCopyDefault && st.lastMode == kKitKirbyCopyOpponent)
+        {
+            st.pendingCancel = 1;
+            st.lastMode = kKitKirbyCopyDefault;
+        }
+        else
+        {
+            st.lastMode = mode;
+            if (mode == kKitKirbyCopyOpponent)
+            {
+                st.pendingCancel = 0;
+            }
+        }
+
+        if (mode == kKitKirbyCopyDefault)
+        {
+            if (st.pendingCancel == 0)
+            {
+                return;
+            }
+            if (!hasLiveCopy)
+            {
+                st.pendingCancel = 0;
+                return;
+            }
+            if (in.outOfPlay != 0 || in.hurtOrGrabbed != 0 || kirbyStatusBlocksCopyChange(in.status))
+            {
+                return;
+            }
+            st.pendingCancel = 0;
+            act.kind = kKirbyActCancel;
+            return;
+        }
+
+        if (!kirbyCopyKindAllowed(in.wantCopyKind) || in.wantOppSlotNo < 0)
+        {
+            return;
+        }
+        if (in.liveHasCopy != 0 && in.liveCopyKind == in.wantCopyKind && in.liveAbilityKind == in.wantCopyKind
+            && in.liveOppSlotNo == in.wantOppSlotNo)
+        {
+            return;
+        }
+        if (in.outOfPlay != 0 || in.hurtOrGrabbed != 0 || kirbyStatusBlocksCopyChange(in.status))
+        {
+            return;
+        }
+        if (in.resourceReady == 0)
+        {
+            return;
+        }
+        act.kind = hasLiveCopy ? static_cast<u8>(kKirbyActCancelAndSetup) : static_cast<u8>(kKirbyActSetup);
+        act.copyKind = in.wantCopyKind;
+        act.oppSlotNo = in.wantOppSlotNo;
     }
 }
 }

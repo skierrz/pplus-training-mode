@@ -920,7 +920,6 @@ S_LEDGE_HUD = 12
 S_LEDGE_GALINT = 14
 S_LEDGE_PANEL = 15
 S_OSD_LEDGEDASH = 100
-S_NANA_THROW = 454
 
 IV_STATE = 2
 IV_WALLJUMPS = 23
@@ -1409,64 +1408,31 @@ def sc_nana_throw(emu, notes, shots, has_d3d):
     grab_sav = TC.state_path("nana-grab", prefix="ledge-wall-ics")
     emu.h.call("save_state", path=grab_sav)
 
-    mode_specs = [
-        (0, "Default", MOT_THROW_HI),
-        (1, "F-Throw", MOT_THROW_F),
-        (2, "B-Throw", MOT_THROW_B),
-        (3, "U-Throw", MOT_THROW_HI),
-        (4, "D-Throw", MOT_THROW_LW),
-    ]
-    for mode, label, want_mot in mode_specs:
-        emu.h.call("load_state", path=grab_sav)
-        emu.h.call("pause")
-        TC.write_u8(emu, settings + S_NANA_THROW, mode)
+    # P+ 3.2.1b Nana has 0 throw RNG: center stage (>= 30u from ledge) always Up-Throws.
+    emu.h.call("load_state", path=grab_sav)
+    emu.h.call("pause")
+    TC.step(emu, 1)
+    emu.hold(0, ["Z"])
+    TC.step(emu, 3)
+    emu.neutral(0)
+    saw_catch_wait = False
+    throw_mot = None
+    for _i in range(95):
         TC.step(emu, 1)
-        emu.hold(0, ["Z"])
-        TC.step(emu, 3)
-        emu.neutral(0)
+        ns = TC.read_fighter_full(emu, nana_ptr)
+        if ns["status"] == TC.ST_CATCH_WAIT:
+            saw_catch_wait = True
+        elif ns["status"] == TC.ST_THROW and throw_mot is None:
+            throw_mot = ns["mkind"]
+            break
+    notes.append(f"nana natural center throw: catchWait={saw_catch_wait} throw_mot={hex(throw_mot) if throw_mot is not None else None}")
+    if not saw_catch_wait:
+        fails.append("nana natural throw: Nana never entered Catch_Wait (0x39)")
+    elif throw_mot != MOT_THROW_HI:
+        fails.append(f"nana natural center throw: got {hex(throw_mot) if throw_mot else None}, expected MOT_THROW_HI")
 
-        saw_catch_wait = False
-        saw_pummel = False
-        throw_mot = None
-        nana_lr = None
-        nana_sts = []
-        popo_sts = []
-        fox_before = TC.read_fighter_full(emu, cpu_ptr)
-        for _i in range(95):
-            TC.step(emu, 1)
-            ns = TC.read_fighter_full(emu, nana_ptr)
-            ps_cur = TC.read_fighter_full(emu, popo_ptr)
-            if not nana_sts or nana_sts[-1] != ns["status"]:
-                nana_sts.append(ns["status"])
-            if not popo_sts or popo_sts[-1] != ps_cur["status"]:
-                popo_sts.append(ps_cur["status"])
-            if ns["status"] == TC.ST_CATCH_WAIT:
-                saw_catch_wait = True
-                nana_lr = ns["lr"]
-            elif ns["status"] == TC.ST_CATCH_ATTACK:
-                saw_pummel = True
-            elif ns["status"] == TC.ST_THROW and throw_mot is None:
-                throw_mot = ns["mkind"]
-                break
-        TC.step(emu, 15)
-        fox_after = TC.read_fighter_full(emu, cpu_ptr)
-        notes.append(
-            f"nana throw {label} (mode={mode}): catchWait={saw_catch_wait} lr={nana_lr} "
-            f"pummel={saw_pummel} throw_mot={hex(throw_mot) if throw_mot is not None else None} "
-            f"want={hex(want_mot)} fox_dx={fox_after['x'] - fox_before['x']:+.1f} "
-            f"fox_dy={fox_after['y'] - fox_before['y']:+.1f} "
-            f"nana_sts={[hex(s) for s in nana_sts[:8]]} popo_sts={[hex(s) for s in popo_sts[:6]]}"
-        )
-        if not saw_catch_wait:
-            fails.append(f"nana throw {label}: Nana never entered Catch_Wait (0x39)")
-        elif throw_mot != want_mot:
-            fails.append(f"nana throw {label}: got throw motion {hex(throw_mot) if throw_mot else None}, expected {hex(want_mot)}")
-        if mode != 0 and saw_pummel:
-            fails.append(f"nana throw {label}: stray pummel (Catch_Attack 0x3A) observed")
-
-    # Menu rows in Stage & Cast: Nana Throw (raw row 36) and Nana State (raw row 37)
-    # stay visible whenever Ice Climbers have a partner instance, including Sopo
-    # (Nana dead/standby) so Nana State: Auto-Revive remains reachable.
+    # Stage & Cast: Nana State (raw row 36) stays visible whenever Ice Climbers have
+    # a partner instance, including Sopo (Nana dead/standby) for Auto-Revive.
     emu.h.call("load_state", path=grab_sav)
     emu.h.call("resume")
     emu.advance(4)
@@ -1480,7 +1446,7 @@ def sc_nana_throw(emu, notes, shots, has_d3d):
     m_ic = re.search(LT.MENU_OPENED, open_log)
     notes.append(f"menu with Popo+Nana: {m_ic.groupdict() if m_ic else open_log[-120:]}")
     if not m_ic or m_ic.group("title") != "Stage & Cast" or int(m_ic.group("row")) != 36:
-        fails.append(f"Nana Throw row 36 not reached on Stage & Cast with Popo+Nana: {m_ic.groupdict() if m_ic else open_log}")
+        fails.append(f"Nana State row 36 not reached on Stage & Cast with Popo+Nana: {m_ic.groupdict() if m_ic else open_log}")
     lab.close_menu()
 
     emu.h.call("pause")
@@ -1506,8 +1472,8 @@ def sc_nana_throw(emu, notes, shots, has_d3d):
         sopo_log = emu.synced_log_text()[pos_sopo:]
         m_sopo = re.search(LT.MENU_OPENED, sopo_log)
         notes.append(f"menu with Sopo (Nana dead): {m_sopo.groupdict() if m_sopo else sopo_log[-120:]}")
-        if not m_sopo or m_sopo.group("title") != "Stage & Cast" or int(m_sopo.group("row")) != 37:
-            fails.append(f"Nana State row 37 not reachable for Sopo: {m_sopo.groupdict() if m_sopo else sopo_log}")
+        if not m_sopo or m_sopo.group("title") != "Stage & Cast" or int(m_sopo.group("row")) != 36:
+            fails.append(f"Nana State row 36 not reachable for Sopo: {m_sopo.groupdict() if m_sopo else sopo_log}")
         lab.close_menu()
 
     return fails

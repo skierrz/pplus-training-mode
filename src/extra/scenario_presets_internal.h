@@ -151,6 +151,8 @@ namespace extra {
         bool swapSuspended;
         ui::pages::ScenarioAuxMenuState savedAux;
         bool hasSavedAux;
+        u8 savedEdgeguardTdi;
+        bool hasSavedEdgeguardTdi;
         s16 lastSyncedSdiFtKind;
         bool sdiPresetSwapPending;
         // Live SDI survival-border % cache (Lucas / Squirtle single-hit U-Smashes).

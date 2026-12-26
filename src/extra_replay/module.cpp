@@ -99,6 +99,10 @@ namespace extra_replay {
             u32 cap = arg >> 8;
             return replayMenuSubmenuSummary(pageId, static_cast<char*>(const_cast<void*>(ptr)), cap) ? 1u : 0u;
         }
+        else if (op == 27u)
+        {
+            game::replayApplyTakeoverControlsLive();
+        }
         return 0u;
     }
 

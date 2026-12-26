@@ -11,6 +11,7 @@
 
 #include "extra/drill_practice_driver.h"
 #include "extra/hud_draw.h"
+#include "extra/input_history_core.h"
 #include "extra/input_viewer_core.h"
 #include "extra/net_alloc.h"
 #include "main/cpu/driver.h"
@@ -26,6 +27,7 @@
 #include "main/ui/osd.h"
 #include "main/ui/style.h"
 #include "shared/game/mem.h"
+#include "shared/game/scene.h"
 #include "shared/log.h"
 #include "shared/telemetry.h"
 
@@ -61,6 +63,7 @@ namespace extra {
         static const gfx::Rgba kColPurpleZ = 0xA86CF0FFu;
         static const gfx::Rgba kColYellowC = 0xFFE01AFFu;
         static const gfx::Rgba kColTrigAnalog = 0xE6F2FCE0u;
+        static const gfx::Rgba kColTrigLightHist = 0x4E6074E0u;
         static const gfx::Rgba kColTrigTick = 0xDCE8F4B0u;
         static const gfx::Rgba kColStemWhite = 0xF4F8FC88u;
         static const gfx::Rgba kColStemYellow = 0xFFE01A88u;
@@ -68,15 +71,23 @@ namespace extra {
         static const gfx::Rgba kColTagCpu = 0x7CE6FFFFu;
 
         bool s_cardDim = false;
+        u8 s_rowAlpha = 255u;
 
         gfx::Rgba cardCol(gfx::Rgba c)
         {
-            if (!s_cardDim)
+            u32 a = c & 0xFFu;
+            if (s_rowAlpha < 255u)
             {
-                return c;
+                a = (a * static_cast<u32>(s_rowAlpha)) >> 8;
             }
-            return (c & 0xFFFFFF00u) | (((c & 0xFFu) * 82u) >> 8);
+            if (s_cardDim)
+            {
+                a = (a * 82u) >> 8;
+            }
+            return (c & 0xFFFFFF00u) | a;
         }
+
+        InputHistoryRing* s_hist = NULL;
 
 #if TM_TEST_TELEMETRY
         struct InputViewerDebugBlock {
@@ -102,7 +113,7 @@ namespace extra {
             const char* text;
             float cap;
             gfx::Rgba col;
-            bool shadow;
+            u8 shadow; // 0 = none, 1 = 1px drop shadow, 2 = 4-way dark outline
         };
 
         struct LabelBatch {
@@ -111,7 +122,7 @@ namespace extra {
 
             void clear() { count = 0; }
 
-            void push(float cx, float cy, const char* text, float cap, gfx::Rgba col, bool shadow)
+            void push(float cx, float cy, const char* text, float cap, gfx::Rgba col, u8 shadow)
             {
                 if (count < kMaxQueuedLabels && text != NULL && text[0] != '\0')
                 {
@@ -127,7 +138,6 @@ namespace extra {
 
             void flush(float xs) const
             {
-                (void)xs;
                 for (int i = 0; i < count; i++)
                 {
                     const QueuedLabel& q = items[i];
@@ -135,6 +145,18 @@ namespace extra {
                     float tw = gfx::textWidth(q.text, sc);
                     float dx = q.cx - tw * 0.5f;
                     float dy = ui::style::textYForCap(q.cy - q.cap * 0.5f, sc);
+                    if (q.shadow == 2u)
+                    {
+                        const gfx::Rgba halo = cardCol(kColHalo);
+                        gfx::text(dx - xs, dy, q.text, halo, sc, sc);
+                        gfx::text(dx + xs, dy, q.text, halo, sc, sc);
+                        gfx::text(dx, dy - 1.0f, q.text, halo, sc, sc);
+                        gfx::text(dx, dy + 1.0f, q.text, halo, sc, sc);
+                    }
+                    else if (q.shadow != 0u)
+                    {
+                        gfx::text(dx + xs, dy + 1.0f, q.text, cardCol(kColHalo), sc, sc);
+                    }
                     gfx::text(dx, dy, q.text, cardCol(q.col), sc, sc);
                 }
             }
@@ -427,13 +449,13 @@ namespace extra {
             if (pressed)
             {
                 fillPolyAA(cx, cy, rx, r, 24, xs, col);
-                labels.push(cx, cy, label, capSize, kColCutout, false);
+                labels.push(cx, cy, label, capSize, kColCutout, 0u);
             }
             else
             {
                 fillPoly(cx, cy, rx - (rim - 0.2f) * xs, r - (rim - 0.2f), 24, kColInterior);
                 drawPolyRingAA(cx, cy, rx, r, rx - rim * xs, r - rim, 24, xs, col, true);
-                labels.push(cx, cy, label, capSize, col, true);
+                labels.push(cx, cy, label, capSize, col, 1u);
             }
         }
 
@@ -595,7 +617,7 @@ namespace extra {
         void drawBeanBtn(float acx, float acy, float arcR, float halfT, float xs, int idx0, int idx1, gfx::Rgba col,
                          bool pressed, const char* label, float capSize, LabelBatch& labels)
         {
-            const float rim = 1.15f;
+            const float rim = 1.05f;
             const float halo = 0.85f;
             drawBeanRingAA(acx, acy, arcR, halfT + halo, halfT - 0.3f, xs, idx0, idx1, kColHalo, false);
             if (pressed)
@@ -617,8 +639,8 @@ namespace extra {
                 unitPoint72(m1, c1, s1);
                 float mc = 0.5f * (c0 + c1);
                 float ms = 0.5f * (s0 + s1);
-                labels.push(acx + arcR * mc * xs, acy - arcR * ms, label, capSize, pressed ? kColCutout : col,
-                            !pressed);
+                labels.push(acx + arcR * mc * xs, acy - arcR * ms - 0.35f, label, capSize,
+                            pressed ? kColCutout : col, pressed ? 0u : 1u);
             }
         }
 
@@ -635,7 +657,7 @@ namespace extra {
             if (pressed)
             {
                 fillStadiumAA(x, y, w, h, xs, col);
-                labels.push(cx, cy, label, capSize, kColCutout, false);
+                labels.push(cx, cy - 0.4f, label, capSize, kColCutout, 0u);
             }
             else
             {
@@ -643,7 +665,7 @@ namespace extra {
                 float iy = rim - 0.2f;
                 fillStadium(x + ix, y + iy, w - 2.0f * ix, h - 2.0f * iy, xs, kColInterior);
                 drawStadiumRingAA(x, y, w, h, xs, rim, col, true);
-                labels.push(cx, cy, label, capSize, col, true);
+                labels.push(cx, cy - 0.4f, label, capSize, col, 1u);
             }
         }
 
@@ -709,7 +731,8 @@ namespace extra {
         // Two-stage mirrored analog + digital trigger bar (L fills L->R with click cap
         // on right; R mirrors R->L with click cap on left).
         void drawTriggerBar(float x, float y, float w, float h, float xs, u8 analog, bool digital,
-                            bool fillRightToLeft, u8 controllerType = kViewerGcc)
+                            bool fillRightToLeft, u8 controllerType = kViewerGcc,
+                            gfx::Rgba analogCol = kColTrigAnalog)
         {
             const float rim = 1.25f;
             const float halo = 0.85f;
@@ -736,7 +759,7 @@ namespace extra {
             float aFrac = viewerTriggerFill(analog, false, controllerType);
             if (aFrac > 0.01f)
             {
-                fillHalfRoundedBar(ix, iy, iw, ih, analogW * aFrac, xs, fillRightToLeft, kColTrigAnalog);
+                fillHalfRoundedBar(ix, iy, iw, ih, analogW * aFrac, xs, fillRightToLeft, analogCol);
             }
 
             // Outer white stadium ring drawn on top so ends stay mathematically crisp.
@@ -777,62 +800,62 @@ namespace extra {
         {
             int dx, dy;
             viewerDpadDir(buttons, dx, dy);
-            float hA = arm;
-            float hAx = arm * xs;
-            float hT = thick * 0.5f;
-            float hTx = hT * xs;
-            float stub = hA - hT;
-            float stubX = stub * xs;
-            float b = 1.15f;
-            float bx = b * xs;
+            const float hA = arm, hAx = arm * xs, hT = thick * 0.5f, hTx = hT * xs;
+            const float stub = hA - hT, stubX = stub * xs, b = 1.15f, bx = b * xs;
+            const float oh = 1.0f, ohx = oh * xs;
+            const float hw = 2.0f * hTx, hh = 2.0f * hT;
+            const float parts[5][4] = {
+                {cx - hTx, cy - hT, hw, hh},
+                {cx - hTx, cy - hA, hw, stub},
+                {cx - hTx, cy + hT, hw, stub},
+                {cx - hAx, cy - hT, stubX, hh},
+                {cx + hTx, cy - hT, stubX, hh}
+            };
+            const gfx::Rgba haloCol = cardCol(kColHalo);
+            for (int i = 0; i < 5; i++)
+            {
+                float px = parts[i][0] - (i < 4 ? ohx : 0.0f);
+                float py = parts[i][1] - ((i == 0 || i == 1 || i >= 3) ? oh : 0.0f);
+                float pw = parts[i][2] + (i < 3 ? 2.0f * ohx : ohx);
+                float ph = parts[i][3] + ((i == 0 || i >= 3) ? 2.0f * oh : oh);
+                if (i == 2) py = cy + hT + oh;
+                if (i == 4) px = cx + hTx + ohx;
+                gfx::fillRect(px, py, pw, ph, haloCol);
+            }
 
-            // Pass 1: dark outer silhouette (2 disjoint bars + halo margin -> no alpha seam because opaque-ish halo
-            // is drawn via 5 disjoint rects!).
-            float oh = 1.0f;
-            float ohx = oh * xs;
-            // Center + 4 outer-halo rects (strictly non-overlapping!)
-            gfx::Rgba haloCol = cardCol(kColHalo);
-            gfx::fillRect(cx - hTx - ohx, cy - hT - oh, 2.0f * (hTx + ohx), 2.0f * (hT + oh), haloCol);
-            gfx::fillRect(cx - hTx - ohx, cy - hA - oh, 2.0f * (hTx + ohx), stub, haloCol);
-            gfx::fillRect(cx - hTx - ohx, cy + hT + oh, 2.0f * (hTx + ohx), stub, haloCol);
-            gfx::fillRect(cx - hAx - ohx, cy - hT - oh, stubX, 2.0f * (hT + oh), haloCol);
-            gfx::fillRect(cx + hTx + ohx, cy - hT - oh, stubX, 2.0f * (hT + oh), haloCol);
+            const gfx::Rgba intCol = cardCol(kColInterior);
+            const gfx::Rgba actCol = cardCol(kColWhite);
+            const gfx::Rgba cols[5] = {
+                intCol,
+                dy > 0 ? actCol : intCol,
+                dy < 0 ? actCol : intCol,
+                dx < 0 ? actCol : intCol,
+                dx > 0 ? actCol : intCol
+            };
+            for (int i = 0; i < 5; i++)
+            {
+                gfx::fillRect(parts[i][0], parts[i][1], parts[i][2], parts[i][3], cols[i]);
+            }
 
-            // Pass 2: 5 strictly disjoint interior regions (center + U/D/L/R arms).
-            // Keep center dark so only the active directional arm(s) pop crisp white.
-            bool any = (dx != 0 || dy != 0);
-            gfx::Rgba intCol = cardCol(kColInterior);
-            gfx::Rgba actCol = cardCol(kColWhite);
-            gfx::Rgba cCol = intCol;
-            gfx::Rgba uCol = (dy > 0) ? actCol : intCol;
-            gfx::Rgba dCol = (dy < 0) ? actCol : intCol;
-            gfx::Rgba lCol = (dx < 0) ? actCol : intCol;
-            gfx::Rgba rCol = (dx > 0) ? actCol : intCol;
-
-            gfx::fillRect(cx - hTx, cy - hT, 2.0f * hTx, 2.0f * hT, cCol);
-            gfx::fillRect(cx - hTx, cy - hA, 2.0f * hTx, stub, uCol);
-            gfx::fillRect(cx - hTx, cy + hT, 2.0f * hTx, stub, dCol);
-            gfx::fillRect(cx - hAx, cy - hT, stubX, 2.0f * hT, lCol);
-            gfx::fillRect(cx + hTx, cy - hT, stubX, 2.0f * hT, rCol);
-
-            // Pass 3: crisp outer perimeter rim around the 12-edge cross silhouette (zero internal cross lines!).
-            gfx::Rgba rim = cardCol(any ? kColWhite : kColDpadIdle);
-            // Top cap + left/right sides of top arm
-            gfx::fillRect(cx - hTx, cy - hA, 2.0f * hTx, b, rim);
-            gfx::fillRect(cx - hTx, cy - hA + b, bx, stub - b, rim);
-            gfx::fillRect(cx + hTx - bx, cy - hA + b, bx, stub - b, rim);
-            // Bottom cap + left/right sides of bottom arm
-            gfx::fillRect(cx - hTx, cy + hA - b, 2.0f * hTx, b, rim);
-            gfx::fillRect(cx - hTx, cy + hT, bx, stub - b, rim);
-            gfx::fillRect(cx + hTx - bx, cy + hT, bx, stub - b, rim);
-            // Left cap + top/bottom sides of left arm
-            gfx::fillRect(cx - hAx, cy - hT, bx, 2.0f * hT, rim);
-            gfx::fillRect(cx - hAx + bx, cy - hT, stubX, b, rim);
-            gfx::fillRect(cx - hAx + bx, cy + hT - b, stubX, b, rim);
-            // Right cap + top/bottom sides of right arm
-            gfx::fillRect(cx + hAx - bx, cy - hT, bx, 2.0f * hT, rim);
-            gfx::fillRect(cx + hTx - bx, cy - hT, stubX, b, rim);
-            gfx::fillRect(cx + hTx - bx, cy + hT - b, stubX, b, rim);
+            const gfx::Rgba rim = cardCol((dx != 0 || dy != 0) ? kColWhite : kColDpadIdle);
+            const float rims[12][4] = {
+                {cx - hTx, cy - hA, hw, b},
+                {cx - hTx, cy - hA + b, bx, stub - b},
+                {cx + hTx - bx, cy - hA + b, bx, stub - b},
+                {cx - hTx, cy + hA - b, hw, b},
+                {cx - hTx, cy + hT, bx, stub - b},
+                {cx + hTx - bx, cy + hT, bx, stub - b},
+                {cx - hAx, cy - hT, bx, hh},
+                {cx - hAx + bx, cy - hT, stubX, b},
+                {cx - hAx + bx, cy + hT - b, stubX, b},
+                {cx + hAx - bx, cy - hT, bx, hh},
+                {cx + hTx - bx, cy - hT, stubX, b},
+                {cx + hTx - bx, cy + hT - b, stubX, b}
+            };
+            for (int i = 0; i < 12; i++)
+            {
+                gfx::fillRect(rims[i][0], rims[i][1], rims[i][2], rims[i][3], rim);
+            }
         }
 
         void drawDualTag(float cx, float y, int playerNo, bool cpu)
@@ -842,55 +865,77 @@ namespace extra {
             drawShadowCapCenter(cx, y, tag, cardCol(cpu ? kColTagCpu : kColTagP1), 7.2f);
         }
 
+        struct ViewerBtnDef {
+            u32 mask;
+            gfx::Rgba col;
+            const char* lbl;
+            u8 kind;  // 0 = circle (p1 = r*10), 1 = stadium (p1 = w*10, p2 = h*10)
+            u8 p1;
+            u8 p2;
+            u8 cap10;
+            s16 cx10;
+            s16 cy10;
+        };
+
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
+        void drawViewerBtnList(float x, float y, float xs, u32 buttons, bool showLabels,
+                               const ViewerBtnDef* defs, int count, LabelBatch& labels)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                const ViewerBtnDef& d = defs[i];
+                const float cx = x + static_cast<float>(d.cx10) * 0.1f * xs;
+                const float cy = y + static_cast<float>(d.cy10) * 0.1f;
+                const bool on = (buttons & d.mask) != 0u;
+                const char* lb = showLabels ? d.lbl : NULL;
+                const float cap = static_cast<float>(d.cap10) * 0.1f;
+                if (d.kind == 0u)
+                {
+                    drawCircleBtn(cx, cy, static_cast<float>(d.p1) * 0.1f, xs, d.col, on, lb, cap, labels);
+                }
+                else
+                {
+                    drawStadiumBtn(cx, cy, static_cast<float>(d.p1) * 0.1f * xs, static_cast<float>(d.p2) * 0.1f,
+                                   xs, d.col, on, lb, cap, labels);
+                }
+            }
+        }
+
         // ---- 1. GameCube Controller (118u x 55v bare wireframe) ------------------
         void drawGccViewer(const ui::layout::Box& b, int playerNo, bool cpu, bool showTag, bool showLabels,
                            const display::ViewerPad& pad)
         {
             float xs = gfx::xScale();
-            float x = b.x0;
-            float y = b.y0;
+            float x = b.x0, y = b.y0;
             LabelBatch labels;
             labels.clear();
 
-            // Shoulder rail: L centered cleanly over Control Stick, P1/CPU dual tag in
-            // the center bridge, R + straight purple Z pill paired over the right shoulder.
             drawTriggerBar(x + 2.5f * xs, y + 1.8f, 29.5f * xs, 7.6f, xs, pad.lTrig,
                            (pad.buttons & game::kPadL) != 0, false);
             drawTriggerBar(x + 58.0f * xs, y + 1.8f, 29.5f * xs, 7.6f, xs, pad.rTrig,
                            (pad.buttons & game::kPadR) != 0, true);
-            drawStadiumBtn(x + 103.5f * xs, y + 5.6f, 21.0f * xs, 7.8f, xs, kColPurpleZ,
-                           (pad.buttons & game::kPadZ) != 0, showLabels ? "Z" : NULL, 3.8f, labels);
-
-            // Real OEM GCC vertical tiers: Control Stick + A on upper tier, D-Pad + C-Stick
-            // symmetrically on lower tier. Start omitted so the layout breathes.
             drawStickGate(x + 17.2f * xs, y + 31.5f, 14.2f, xs, 8, pad.sx, pad.sy, kColWhite, kColWhite,
                           kColStemWhite, 3.55f);
             drawStickGate(x + 56.5f * xs, y + 42.5f, 10.2f, xs, 8, pad.cx, pad.cy, kColYellowC, kColYellowC,
                           kColStemYellow, 2.85f);
             drawDpadCross(x + 35.5f * xs, y + 44.5f, 5.2f, 3.1f, xs, pad.buttons);
 
-            // Real OEM GCC center-to-center face cluster ratios anchored at A (rA=8.4):
-            // 30-deg concentric kidney beans Y (90..120 deg, mid 105) & X (-5..25 deg, mid 10)
-            // at arcR = 1.95*rA (16.4), B at 2.18*rA (18.35) @ 206.9 deg with rB = 0.63*rA (5.3).
-            float ax = x + 95.0f * xs;
-            float ay = y + 35.0f;
-            drawBeanBtn(ax, ay, 16.4f, 3.8f, xs, 18, 24, kColWhite, (pad.buttons & game::kPadY) != 0,
-                        showLabels ? "Y" : NULL, 4.2f, labels);
-            drawBeanBtn(ax, ay, 16.4f, 3.8f, xs, -1, 5, kColWhite, (pad.buttons & game::kPadX) != 0,
-                        showLabels ? "X" : NULL, 4.2f, labels);
-            drawCircleBtn(ax, ay, 8.4f, xs, kColGreenA, (pad.buttons & game::kPadA) != 0,
-                          showLabels ? "A" : NULL, 6.8f, labels);
-            drawCircleBtn(x + 78.6f * xs, y + 43.3f, 5.3f, xs, kColRedB, (pad.buttons & game::kPadB) != 0,
-                          showLabels ? "B" : NULL, 4.5f, labels);
+            float ax = x + 95.0f * xs, ay = y + 35.0f;
+            drawBeanBtn(ax, ay, 16.8f, 4.85f, xs, 18, 24, kColWhite, (pad.buttons & game::kPadY) != 0,
+                        showLabels ? "Y" : NULL, 4.9f, labels);
+            drawBeanBtn(ax, ay, 16.8f, 4.85f, xs, -1, 5, kColWhite, (pad.buttons & game::kPadX) != 0,
+                        showLabels ? "X" : NULL, 4.9f, labels);
 
+            static const ViewerBtnDef kGccBtns[3] = {
+                {game::kPadZ, kColPurpleZ, "Z", 1, 210, 78, 38, 1035, 56},
+                {game::kPadA, kColGreenA,  "A", 0, 84,  0,  68, 950,  350},
+                {game::kPadB, kColRedB,    "B", 0, 53,  0,  45, 786,  433}
+            };
+            drawViewerBtnList(x, y, xs, pad.buttons, showLabels, kGccBtns, 3, labels);
             labels.flush(xs);
-            if (showTag)
-            {
-                drawDualTag(x + 45.0f * xs, y + 1.6f, playerNo, cpu);
-            }
+            if (showTag) drawDualTag(x + 45.0f * xs, y + 1.6f, playerNo, cpu);
         }
 
         // ---- 2. Classic Controller (118u x 55v bare wireframe) -------------------
@@ -898,46 +943,31 @@ namespace extra {
                                const display::ViewerPad& pad)
         {
             float xs = gfx::xScale();
-            float x = b.x0;
-            float y = b.y0;
+            float x = b.x0, y = b.y0;
             LabelBatch labels;
             labels.clear();
 
-            // OEM Classic shoulder rail: mirrored L/R analog triggers + ZL/ZR pills (- / + omitted to breathe).
             drawTriggerBar(x + 2.0f * xs, y + 1.8f, 26.0f * xs, 7.6f, xs, pad.lTrig,
                            (pad.buttons & game::kPadL) != 0, false, kViewerClassic);
             drawTriggerBar(x + 90.0f * xs, y + 1.8f, 26.0f * xs, 7.6f, xs, pad.rTrig,
                            (pad.buttons & game::kPadR) != 0, true, kViewerClassic);
-            drawStadiumBtn(x + 39.5f * xs, y + 5.6f, 17.5f * xs, 7.8f, xs, kColPurpleZ,
-                           (pad.buttons & game::kPadClassicZL) != 0, showLabels ? "ZL" : NULL, 3.6f, labels);
-            drawStadiumBtn(x + 78.5f * xs, y + 5.6f, 17.5f * xs, 7.8f, xs, kColPurpleZ,
-                           (pad.buttons & game::kPadClassicZR) != 0, showLabels ? "ZR" : NULL, 3.6f, labels);
-
-            // Real OEM Classic tiering: upper-mid D-Pad & symmetric 45-deg ABXY diamond;
-            // lower symmetric circular dual sticks tucked cleanly between them.
             drawDpadCross(x + 14.0f * xs, y + 27.5f, 9.0f, 5.4f, xs, pad.buttons);
             drawStickGate(x + 39.0f * xs, y + 40.0f, 11.6f, xs, 24, pad.sx, pad.sy, kColWhite, kColWhite,
                           kColStemWhite, 3.2f);
             drawStickGate(x + 67.0f * xs, y + 40.0f, 11.6f, xs, 24, pad.cx, pad.cy, kColYellowC, kColYellowC,
                           kColStemYellow, 3.0f);
 
-            const float dcx = x + 99.5f * xs;
-            const float dcy = y + 29.0f;
-            const float dArm = 11.4f;
-            drawCircleBtn(dcx, dcy - dArm, 5.4f, xs, kColWhite, (pad.buttons & game::kPadX) != 0,
-                          showLabels ? "X" : NULL, 4.6f, labels);
-            drawCircleBtn(dcx - dArm * xs, dcy, 5.4f, xs, kColWhite, (pad.buttons & game::kPadY) != 0,
-                          showLabels ? "Y" : NULL, 4.6f, labels);
-            drawCircleBtn(dcx + dArm * xs, dcy, 5.4f, xs, kColGreenA, (pad.buttons & game::kPadA) != 0,
-                          showLabels ? "A" : NULL, 4.6f, labels);
-            drawCircleBtn(dcx, dcy + dArm, 5.4f, xs, kColRedB, (pad.buttons & game::kPadB) != 0,
-                          showLabels ? "B" : NULL, 4.6f, labels);
-
+            static const ViewerBtnDef kClassicBtns[6] = {
+                {game::kPadClassicZL, kColPurpleZ, "ZL", 1, 175, 78, 36, 395,  56},
+                {game::kPadClassicZR, kColPurpleZ, "ZR", 1, 175, 78, 36, 785,  56},
+                {game::kPadX,         kColWhite,   "X",  0, 54,  0,  46, 995,  176},
+                {game::kPadY,         kColWhite,   "Y",  0, 54,  0,  46, 881,  290},
+                {game::kPadA,         kColGreenA,  "A",  0, 54,  0,  46, 1109, 290},
+                {game::kPadB,         kColRedB,    "B",  0, 54,  0,  46, 995,  404}
+            };
+            drawViewerBtnList(x, y, xs, pad.buttons, showLabels, kClassicBtns, 6, labels);
             labels.flush(xs);
-            if (showTag)
-            {
-                drawDualTag(x + 59.0f * xs, y + 1.6f, playerNo, cpu);
-            }
+            if (showTag) drawDualTag(x + 59.0f * xs, y + 1.6f, playerNo, cpu);
         }
 
         // ---- 3. Sideways Wii Remote (118u x 55v bare wireframe) ------------------
@@ -945,29 +975,20 @@ namespace extra {
                                 const display::ViewerPad& pad)
         {
             float xs = gfx::xScale();
-            float x = b.x0;
-            float y = b.y0;
+            float x = b.x0, y = b.y0;
             LabelBatch labels;
             labels.clear();
 
-            // OEM horizontal Wii Remote: left D-Pad, mid-left A face + horizontal rear B trigger pill,
-            // right twin 1 / 2 buttons centered on the main axis (- / + omitted to breathe).
             drawDpadCross(x + 17.5f * xs, y + 31.5f, 11.0f, 6.4f, xs, pad.buttons);
-            drawCircleBtn(x + 49.5f * xs, y + 22.0f, 7.0f, xs, kColGreenA, (pad.buttons & game::kPadWiiA) != 0,
-                          showLabels ? "A" : NULL, 5.8f, labels);
-            drawStadiumBtn(x + 49.5f * xs, y + 42.5f, 17.0f * xs, 9.4f, xs, kColRedB,
-                           (pad.buttons & game::kPadWiiB) != 0, showLabels ? "B" : NULL, 5.4f, labels);
-
-            drawCircleBtn(x + 81.5f * xs, y + 31.5f, 7.8f, xs, kColWhite, (pad.buttons & game::kPadWii1) != 0,
-                          showLabels ? "1" : NULL, 6.4f, labels);
-            drawCircleBtn(x + 104.5f * xs, y + 31.5f, 7.8f, xs, kColWhite, (pad.buttons & game::kPadWii2) != 0,
-                          showLabels ? "2" : NULL, 6.4f, labels);
-
+            static const ViewerBtnDef kSideBtns[4] = {
+                {game::kPadWiiA, kColGreenA, "A", 0, 70,  0,  58, 495,  220},
+                {game::kPadWiiB, kColRedB,   "B", 1, 170, 94, 54, 495,  425},
+                {game::kPadWii1, kColWhite,  "1", 0, 78,  0,  64, 815,  315},
+                {game::kPadWii2, kColWhite,  "2", 0, 78,  0,  64, 1045, 315}
+            };
+            drawViewerBtnList(x, y, xs, pad.buttons, showLabels, kSideBtns, 4, labels);
             labels.flush(xs);
-            if (showTag)
-            {
-                drawDualTag(x + 59.0f * xs, y + 1.8f, playerNo, cpu);
-            }
+            if (showTag) drawDualTag(x + 59.0f * xs, y + 1.8f, playerNo, cpu);
         }
 
         // ---- 4. Wii Remote + Nunchuk (118u x 55v bare wireframe) -----------------
@@ -975,35 +996,24 @@ namespace extra {
                                const display::ViewerPad& pad)
         {
             float xs = gfx::xScale();
-            float x = b.x0;
-            float y = b.y0;
+            float x = b.x0, y = b.y0;
             LabelBatch labels;
             labels.clear();
 
-            // Left hand (Nunchuk): C, Z pill, octagonal Control Stick matching GCC proportions.
-            drawCircleBtn(x + 12.5f * xs, y + 8.2f, 5.0f, xs, kColWhite, (pad.buttons & game::kPadNunchukC) != 0,
-                          showLabels ? "C" : NULL, 4.2f, labels);
-            drawStadiumBtn(x + 30.5f * xs, y + 8.2f, 17.5f * xs, 7.8f, xs, kColPurpleZ,
-                           (pad.buttons & game::kPadZ) != 0, showLabels ? "Z" : NULL, 3.8f, labels);
             drawStickGate(x + 21.5f * xs, y + 35.5f, 14.2f, xs, 8, pad.sx, pad.sy, kColWhite, kColWhite,
                           kColStemWhite, 3.55f);
-
-            // Right hand (vertical Wiimote): D-Pad, A + vertical rear B trigger, stacked 1 / 2.
             drawDpadCross(x + 55.0f * xs, y + 32.5f, 8.5f, 5.0f, xs, pad.buttons);
-            drawCircleBtn(x + 79.5f * xs, y + 22.0f, 6.8f, xs, kColGreenA,
-                          (pad.buttons & (game::kPadWiiA | game::kPadA)) != 0, showLabels ? "A" : NULL, 5.6f, labels);
-            drawStadiumBtn(x + 79.5f * xs, y + 42.0f, 11.2f * xs, 14.4f, xs, kColRedB,
-                           (pad.buttons & (game::kPadWiiB | game::kPadB)) != 0, showLabels ? "B" : NULL, 5.4f, labels);
-            drawCircleBtn(x + 103.5f * xs, y + 22.0f, 6.5f, xs, kColWhite, (pad.buttons & game::kPadWii1) != 0,
-                          showLabels ? "1" : NULL, 5.4f, labels);
-            drawCircleBtn(x + 103.5f * xs, y + 42.0f, 6.5f, xs, kColWhite, (pad.buttons & game::kPadWii2) != 0,
-                          showLabels ? "2" : NULL, 5.4f, labels);
-
+            static const ViewerBtnDef kNunBtns[6] = {
+                {game::kPadNunchukC,             kColWhite,   "C", 0, 50,  0,   42, 125,  82},
+                {game::kPadZ,                    kColPurpleZ, "Z", 1, 175, 78,  38, 305,  82},
+                {game::kPadWiiA | game::kPadA,   kColGreenA,  "A", 0, 68,  0,   56, 795,  220},
+                {game::kPadWiiB | game::kPadB,   kColRedB,    "B", 1, 112, 144, 54, 795,  420},
+                {game::kPadWii1,                 kColWhite,   "1", 0, 65,  0,   54, 1035, 220},
+                {game::kPadWii2,                 kColWhite,   "2", 0, 65,  0,   54, 1035, 420}
+            };
+            drawViewerBtnList(x, y, xs, pad.buttons, showLabels, kNunBtns, 6, labels);
             labels.flush(xs);
-            if (showTag)
-            {
-                drawDualTag(x + 55.0f * xs, y + 1.8f, playerNo, cpu);
-            }
+            if (showTag) drawDualTag(x + 55.0f * xs, y + 1.8f, playerNo, cpu);
         }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -1035,6 +1045,12 @@ namespace extra {
 
     void inputViewerAttach()
     {
+        freeNetPtr(s_hist);
+        s_hist = allocNetArray<InputHistoryRing>(1);
+        if (s_hist != NULL)
+        {
+            inputHistoryClear(*s_hist);
+        }
 #if TM_TEST_TELEMETRY
         freeNetPtr(s_debug);
         s_debug = allocNetArray<InputViewerDebugBlock>(1);
@@ -1050,10 +1066,371 @@ namespace extra {
 
     void inputViewerDetach()
     {
+        freeNetPtr(s_hist);
 #if TM_TEST_TELEMETRY
         freeNetPtr(s_debug);
 #endif
     }
+
+    void inputHistoryReset()
+    {
+        if (s_hist != NULL)
+        {
+            inputHistoryClear(*s_hist);
+        }
+    }
+
+    void inputHistoryFrame()
+    {
+        if (s_hist == NULL)
+        {
+            return;
+        }
+        if (main::settings().inputHistory.mode == main::kInputHistOff)
+        {
+            if (s_hist->count != 0u || s_hist->hasLastFrame != 0u)
+            {
+                inputHistoryClear(*s_hist);
+            }
+            return;
+        }
+        game::FighterRef refs[game::kMaxFighters];
+        int n = game::listFighters(refs, game::kMaxFighters);
+        if (n <= 0)
+        {
+            return;
+        }
+        int pick = 0;
+        int bestP = 99;
+        for (int i = 0; i < n; i++)
+        {
+            if (!display::cpuPlayer(refs[i]) && refs[i].playerNo < bestP)
+            {
+                bestP = refs[i].playerNo;
+                pick = i;
+            }
+        }
+        const s8 pno = static_cast<s8>(refs[pick].playerNo);
+        if (s_hist->lastPlayer != pno)
+        {
+            inputHistoryClear(*s_hist);
+            s_hist->lastPlayer = pno;
+        }
+        display::ViewerPad pad;
+        readFighterViewerPad(refs[pick], main::settings().inputViewerOpts.mode == main::kViewerModeRawPad, pad);
+        InputHistorySample sample;
+        inputHistorySampleFromPad(pad, sample);
+        inputHistoryPush(*s_hist, sample, game::trackerFrame());
+    }
+
+    namespace {
+        // Bold 8-way fighting-game directional arrow (shaft + sharp head) with
+        // dark halo casing so diagonals stay uniform and crisp at 1x IR 480i CRT.
+        void drawHistoryArrowPoly(float cx, float cy, u8 dir, float xs, float scale, float expand, gfx::Rgba col)
+        {
+            if (dir < kHistDirE || dir > kHistDirSE)
+            {
+                return;
+            }
+            const float sc = ((dir & 1u) == 0u) ? (scale * 1.07f) : scale;
+            float ux, uy;
+            unitPoint72((dir - 1) * 9, ux, uy);
+            const float px = -uy, py = ux;
+            const float sx0 = (-5.8f - expand) * sc;
+            const float sh = (2.2f + expand) * sc;
+            const float hx1 = (6.6f + expand * 1.25f) * sc;
+            const float hh = (5.4f + expand * 1.15f) * sc;
+            // Shaft ends flush at x=0 and arrowhead starts flush at x=0 (zero halo overlap).
+            const float pts[7][2] = {
+                {sx0, sh}, {0.0f, sh}, {0.0f, -sh}, {sx0, -sh},
+                {0.0f, hh}, {hx1, 0.0f}, {0.0f, -hh}
+            };
+            col = cardCol(col);
+            gfx::prepare();
+            for (int pass = 0; pass < 2; pass++)
+            {
+                int i0 = pass == 0 ? 0 : 4;
+                int cnt = pass == 0 ? 4 : 3;
+                GXBegin(pass == 0 ? GX_QUADS : GX_TRIANGLES, GX_VTXFMT1, static_cast<u16>(cnt));
+                for (int k = 0; k < cnt; k++)
+                {
+                    float a = pts[i0 + k][0], b = pts[i0 + k][1];
+                    gfx::vertex(cx + (ux * a + px * b) * xs, cy - (uy * a + py * b), col);
+                }
+            }
+        }
+
+        void drawHistoryDir(float cx, float cy, u8 dir, float xs, float scale, gfx::Rgba col)
+        {
+            if (dir == kHistDirNeutral)
+            {
+                fillPolyAA(cx, cy, 4.1f * xs, 4.1f, 12, xs, kColHalo);
+                fillPolyAA(cx, cy, 2.4f * xs, 2.4f, 12, xs, kColWhiteDim);
+                return;
+            }
+            drawHistoryArrowPoly(cx, cy, dir, xs, scale, 1.35f, kColHalo);
+            drawHistoryArrowPoly(cx, cy, dir, xs, scale, 0.0f, col);
+        }
+
+        struct HistBtnDef {
+            u32 mask;
+            gfx::Rgba col;
+            const char* lbl;
+            u8 kind;    // 0 = circle, 1 = stadium, 2 = Y bean, 3 = X bean
+            u8 offX10;  // center offset from bx (*0.1)
+            u8 p1;      // radius*10 (circle) or w*10 (stadium)
+            u8 p2;      // h*10 (stadium)
+            u8 adv10;   // bx advance (*0.1)
+            u8 cap10;   // label cap (*0.1)
+            u8 classicOnly;
+        };
+
+        // Draws one history row's combat buttons using input_viewer.cpp's native OEM GX emblems.
+        void drawHistoryButtons(float startX, float ry, float xs, const InputHistoryEntry& e, bool showLabels,
+                                LabelBatch& labels)
+        {
+            float bx = startX;
+            if (e.cDir != kHistDirNeutral)
+            {
+                if (showLabels)
+                {
+                    drawCircleBtn(bx + 7.2f * xs, ry, 6.2f, xs, kColYellowC, true, "C", 6.0f, labels);
+                    drawHistoryDir(bx + 23.0f * xs, ry, e.cDir, xs, 0.96f, kColYellowC);
+                    bx += 34.0f * xs;
+                }
+                else
+                {
+                    drawHistoryDir(bx + 8.0f * xs, ry, e.cDir, xs, 0.96f, kColYellowC);
+                    bx += 19.0f * xs;
+                }
+            }
+
+            static const HistBtnDef kWiiDefs[4] = {
+                {game::kPadWii2, kColWhite, "2", 0, 74,  64,  0,   175, 60, 0},
+                {game::kPadWii1, kColWhite, "1", 0, 74,  64,  0,   175, 60, 0},
+                {game::kPadWiiA, kColWhite, "A", 0, 74,  64,  0,   175, 60, 0},
+                {game::kPadWiiB, kColWhite, "B", 1, 100, 180, 102, 225, 60, 0}
+            };
+            static const HistBtnDef kNunDefs[6] = {
+                {game::kPadA | game::kPadWiiA, kColGreenA,  "A", 0, 80,  70,  0,   185, 66, 0},
+                {game::kPadB | game::kPadWiiB, kColRedB,    "B", 1, 100, 180, 102, 225, 60, 0},
+                {game::kPadNunchukC,           kColWhite,   "C", 1, 100, 180, 102, 225, 60, 0},
+                {game::kPadZ,                  kColPurpleZ, "Z", 1, 100, 180, 102, 225, 60, 0},
+                {game::kPadWii1,               kColWhite,   "1", 0, 72,  62,  0,   170, 58, 0},
+                {game::kPadWii2,               kColWhite,   "2", 0, 72,  62,  0,   170, 58, 0}
+            };
+            static const HistBtnDef kGccDefs[7] = {
+                {game::kPadA,         kColGreenA,  "A",  0, 84,  74,  0,   195, 72, 0},
+                {game::kPadB,         kColRedB,    "B",  0, 74,  64,  0,   175, 62, 0},
+                {game::kPadY,         kColWhite,   "Y",  2, 122, 0,   0,   205, 56, 0},
+                {game::kPadX,         kColWhite,   "X",  3, 0,   0,   0,   150, 56, 0},
+                {game::kPadZ,         kColPurpleZ, "Z",  1, 104, 190, 102, 235, 60, 2},
+                {game::kPadClassicZL, kColPurpleZ, "ZL", 1, 112, 206, 102, 250, 56, 1},
+                {game::kPadClassicZR, kColPurpleZ, "ZR", 1, 112, 206, 102, 250, 56, 1}
+            };
+
+            const u8 ct = e.controllerType;
+            const HistBtnDef* defs = (ct == kViewerWiimote) ? kWiiDefs
+                                     : ((ct == kViewerNunchuk) ? kNunDefs : kGccDefs);
+            const int cnt = (ct == kViewerWiimote) ? 4 : ((ct == kViewerNunchuk) ? 6 : 7);
+
+            for (int i = 0; i < cnt; i++)
+            {
+                const HistBtnDef& d = defs[i];
+                if ((d.classicOnly == 1u && ct != kViewerClassic)
+                    || (d.classicOnly == 2u && ct == kViewerClassic)
+                    || (e.buttons & d.mask) == 0u)
+                {
+                    continue;
+                }
+                const char* lb = showLabels ? d.lbl : NULL;
+                const float cap = static_cast<float>(d.cap10) * 0.1f;
+                const float cx = bx + static_cast<float>(d.offX10) * 0.1f * xs;
+                if (d.kind == 0u)
+                {
+                    drawCircleBtn(cx, ry, static_cast<float>(d.p1) * 0.1f, xs, d.col, true, lb, cap, labels);
+                }
+                else if (d.kind == 1u)
+                {
+                    drawStadiumBtn(cx, ry, static_cast<float>(d.p1) * 0.1f * xs, static_cast<float>(d.p2) * 0.1f,
+                                   xs, d.col, true, lb, cap, labels);
+                }
+                else if (d.kind == 2u)
+                {
+                    drawBeanBtn(cx, ry + 12.5f, 13.4f, 4.4f, xs, 18, 24, d.col, true, lb, cap, labels);
+                }
+                else
+                {
+                    drawBeanBtn(bx - 6.7f * xs, ry + 2.25f, 13.4f, 4.4f, xs, -1, 5, d.col, true, lb, cap, labels);
+                }
+                bx += static_cast<float>(d.adv10) * 0.1f * xs;
+            }
+
+            if (ct != kViewerWiimote && ct != kViewerNunchuk)
+            {
+                for (int t = 0; t < 2; t++)
+                {
+                    const u8 hardBit = t == 0 ? kHistTrigLHard : kHistTrigRHard;
+                    const u8 lightBit = t == 0 ? kHistTrigLLight : kHistTrigRLight;
+                    if ((e.trigState & (hardBit | lightBit)) == 0u)
+                    {
+                        continue;
+                    }
+                    const bool hard = (e.trigState & hardBit) != 0u;
+                    const u8 analogFill = hard ? 150u : (ct == kViewerClassic ? 108u : 85u);
+                    drawTriggerBar(bx + 0.9f * xs, ry - 5.2f, 20.4f * xs, 10.4f, xs, analogFill, hard,
+                                   t != 0, ct, kColTrigLightHist);
+                    if (showLabels)
+                    {
+                        labels.push(bx + 11.1f * xs, ry - 0.4f, t == 0 ? "L" : "R", 6.0f,
+                                    hard ? kColCutout : kColWhite, hard ? 0u : 2u);
+                    }
+                    bx += 25.0f * xs;
+                }
+            }
+        }
+    }
+
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    void inputHistoryDraw(const game::MatchState& match)
+    {
+        if (s_hist == NULL || !match.running || match.paused || gfx::lineHeight(0.5f) <= 0.0f)
+        {
+            return;
+        }
+        const main::Settings& cfg = main::settings();
+        if (cfg.inputHistory.mode == main::kInputHistOff || s_hist->count == 0u)
+        {
+            return;
+        }
+        const bool rightSide = (cfg.inputHistory.mode == main::kInputHistRight);
+        const bool showBg = (cfg.inputHistory.bg != 0u);
+        const bool showLabels = (cfg.inputViewerOpts.labels != 0u);
+        const bool wide = gfx::widescreen();
+        const float xs = gfx::xScale();
+        const int vis = static_cast<int>(s_hist->count) < kInputHistVisible
+                            ? static_cast<int>(s_hist->count)
+                            : static_cast<int>(kInputHistVisible);
+
+        float rowWidths[kInputHistVisible];
+        float maxW43 = 49.0f;
+        for (int i = 0; i < vis; i++)
+        {
+            const InputHistoryEntry* e = inputHistoryAt(*s_hist, i);
+            float w43 = e != NULL ? inputHistoryRowContentW43(*e, showLabels) : 49.0f;
+            rowWidths[i] = w43;
+            if (w43 > maxW43)
+            {
+                maxW43 = w43;
+            }
+        }
+        const bool sidebar = hudTrainingSidebarShown();
+        const bool viewerRuns = game::trainingGameMode() || game::replaySession();
+        float topClearY = 0.0f;
+        if (rightSide)
+        {
+            if (!sidebar && viewerRuns)
+            {
+                float viewerBot = hudViewerColumnBottom(wide);
+                if (viewerBot > 0.0f)
+                {
+                    topClearY = viewerBot + 6.0f;
+                }
+            }
+        }
+        else
+        {
+            float infoBot = hudInfoStackBottom(wide);
+            if (infoBot > 0.0f)
+            {
+                topClearY = infoBot + 6.0f;
+            }
+        }
+        const float sidebarLeft = sidebar ? ui::layout::trainingSidebarRoom(wide).x0 : 0.0f;
+        const float maxBottomY = (cfg.display.hud == main::kMatchHudOn) ? 390.0f : 456.0f;
+        const ui::layout::Box tb = ui::layout::topBand();
+        const ui::layout::Box bounds =
+            inputHistoryBounds(rightSide, wide, topClearY, sidebarLeft, maxW43, vis, maxBottomY, &tb);
+
+        s_cardDim = osd::fighterOcclusionAlpha(bounds.x0, bounds.y0, bounds.x1, bounds.y1) < 0.99f;
+        s_rowAlpha = 255u;
+
+        // Pass 1: Borderless single-pass per-row monochrome smoked backing (exact 0x10101090u = 56%).
+        const float rx1 = ui::style::snapPx(bounds.x1);
+        if (showBg)
+        {
+            const gfx::Rgba bgCol = cardCol(0x10101090u);
+            for (int i = 0; i < vis; i++)
+            {
+                const float rw = rowWidths[i] * xs;
+                const float rx0 = ui::style::snapPx(rightSide ? (bounds.x1 - rw) : bounds.x0);
+                const float ry0 = ui::style::snapPx(bounds.y0 + static_cast<float>(kInputHistPadY + i * kInputHistRowH));
+                const float rDrawW = rightSide ? (rx1 - rx0) : ui::style::snapPx(rw);
+                gfx::fillRect(rx0, ry0, rDrawW, static_cast<float>(kInputHistRowH), bgCol);
+            }
+        }
+
+        // Pass 2 & 3: Per-row glyphs + tabular frame counts + native Button Labels.
+        // Left-docked order:  [frames] [stick] [...buttons (L->R)]
+        // Right-docked order: [...buttons (L->R)] [stick] [frames] (fixed right columns).
+        const float numScale = ui::style::scaleForCap(9.2f);
+        LabelBatch labels;
+        for (int i = 0; i < vis; i++)
+        {
+            const InputHistoryEntry* e = inputHistoryAt(*s_hist, i);
+            if (e == NULL)
+            {
+                continue;
+            }
+            // High-floor monotonic tail fade: Row 0 = 100%, Row 1..9 = 96% -> 80%.
+            s_rowAlpha = (i == 0) ? 255u : static_cast<u8>(245 - (i - 1) * 5);
+            const float rw = rowWidths[i] * xs;
+            const float x0 = ui::style::snapPx(rightSide ? (bounds.x1 - rw) : bounds.x0);
+            const float ry = bounds.y0 + static_cast<float>(kInputHistPadY + i * kInputHistRowH)
+                             + static_cast<float>(kInputHistRowH) * 0.5f;
+
+            // Right-aligned 2-digit tabular frame count (Solo-Gold on Row 0, pure white on older rows).
+            char numBuf[4];
+            unsigned f = e->frames;
+            if (f > kInputHistMaxFrames) f = kInputHistMaxFrames;
+            if (f >= 10u)
+            {
+                numBuf[0] = static_cast<char>('0' + (f / 10u));
+                numBuf[1] = static_cast<char>('0' + (f % 10u));
+                numBuf[2] = '\0';
+            }
+            else
+            {
+                numBuf[0] = static_cast<char>('0' + f);
+                numBuf[1] = '\0';
+            }
+            const float numRight = rightSide ? (rx1 - 6.0f * xs) : (x0 + 24.0f * xs);
+            const float numW = gfx::textTabularWidth(numBuf, numScale);
+            const float numX = numRight - numW;
+            const float numY = ui::style::textYForCap(ry - 4.6f, numScale);
+            const gfx::Rgba numCol = (i == 0) ? 0xFFD400FFu : kColWhite;
+            gfx::textTabular(numX + xs, numY + 1.0f, numBuf, cardCol(kColHalo), numScale, numScale);
+            gfx::textTabular(numX, numY, numBuf, cardCol(numCol), numScale, numScale);
+
+            // 8-way Main Stick arrow or bold neutral center pip.
+            const float stickX = rightSide ? (rx1 - 36.5f * xs) : (x0 + 36.5f * xs);
+            drawHistoryDir(stickX, ry, e->mainDir, xs, 1.0f, kColWhite);
+
+            // Native input_viewer.cpp button & trigger emblems.
+            const float btnsX = rightSide ? (x0 + 6.0f * xs) : (x0 + 49.0f * xs);
+            labels.clear();
+            drawHistoryButtons(btnsX, ry, xs, *e, showLabels, labels);
+            labels.flush(xs);
+        }
+
+        s_rowAlpha = 255u;
+        s_cardDim = false;
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     void inputViewerDraw(const game::MatchState& match, bool menuOpen)
     {

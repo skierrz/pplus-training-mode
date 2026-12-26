@@ -1403,4 +1403,163 @@ TEST(slideoff_grab_eval, pivot_grab_f1_4_precision_jc_grab_and_dash_grab)
     CHECK(!pg.step(in));
 }
 
+TEST(fighter_tech_eval, ness_ex_pk_fire_and_sonic_rascal)
+{
+    FighterTechEvalState st;
+
+    // 1. Ness EX PK Fire: exact landing-frame spawn (LA-Float[60] updates on landing frame -> 0x19) -> Emerald 0f Land.
+    fighterTechEvalReset(st);
+    for (s32 f = 1; f <= 14; f++)
+    {
+        FighterTechEvalInput in = makeFtIn(f, kFtEvalNess, kStatusSpecialS, 0x1D7, 1);
+        in.workFloat = -240.0f;
+        CHECK(!fighterTechEvalStep(st, in).fired);
+    }
+    FighterTechEvalInput exLand = makeFtIn(15, kFtEvalNess, kStatusLandingFallSpecial, 0x33, 0);
+    exLand.workFloat = 15.0f; // FitNess.pac Subr @0x253C4 wrote match frame right before Generate Article 1
+    FighterTechEvent exEv = fighterTechEvalStep(st, exLand);
+    CHECK(exEv.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(exEv.grade));
+    CHECK_STR("EX PK Fire", exEv.title);
+    CHECK_STR("0f Land", exEv.detail);
+
+    // 2. Ness EX PK Fire: landed 2f after projectile spawn -> Gold f2 Late; 4f -> Red f4 Late; 8f -> silent.
+    fighterTechEvalReset(st);
+    for (s32 f = 1; f <= 15; f++)
+    {
+        FighterTechEvalInput in = makeFtIn(f, kFtEvalNess, kStatusSpecialS, 0x1D7, 1);
+        in.workFloat = (f < 15) ? 15.0f : 100.0f;
+        CHECK(!fighterTechEvalStep(st, in).fired);
+    }
+    FighterTechEvalInput late2 = makeFtIn(17, kFtEvalNess, kStatusLandingFallSpecial, 0x33, 0);
+    late2.workFloat = 100.0f;
+    FighterTechEvent late2Ev = fighterTechEvalStep(st, late2);
+    CHECK(late2Ev.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeGold), static_cast<int>(late2Ev.grade));
+    CHECK_STR("EX PK Fire", late2Ev.title);
+    CHECK_STR("f2 Late", late2Ev.detail);
+
+    fighterTechEvalReset(st);
+    for (s32 f = 1; f <= 15; f++)
+    {
+        FighterTechEvalInput in = makeFtIn(f, kFtEvalNess, kStatusSpecialS, 0x1D7, 1);
+        in.workFloat = (f < 15) ? 100.0f : 200.0f;
+        fighterTechEvalStep(st, in);
+    }
+    FighterTechEvalInput late4 = makeFtIn(19, kFtEvalNess, kStatusLandingFallSpecial, 0x33, 0);
+    late4.workFloat = 200.0f;
+    FighterTechEvent late4Ev = fighterTechEvalStep(st, late4);
+    CHECK(late4Ev.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeRed), static_cast<int>(late4Ev.grade));
+    CHECK_STR("f4 Late", late4Ev.detail);
+
+    fighterTechEvalReset(st);
+    for (s32 f = 1; f <= 15; f++)
+    {
+        FighterTechEvalInput in = makeFtIn(f, kFtEvalNess, kStatusSpecialS, 0x1D7, 1);
+        in.workFloat = (f < 15) ? 200.0f : 300.0f;
+        fighterTechEvalStep(st, in);
+    }
+    FighterTechEvalInput late8 = makeFtIn(23, kFtEvalNess, kStatusLandingFallSpecial, 0x33, 0);
+    late8.workFloat = 300.0f;
+    CHECK(!fighterTechEvalStep(st, late8).fired);
+
+    // 3. Ness EX PK Fire: landed 1f too early (frame 14, no spawn) -> Red Too Early; very low accidental Side-B (f4) -> silent.
+    fighterTechEvalReset(st);
+    for (s32 f = 1; f <= 13; f++)
+    {
+        FighterTechEvalInput in = makeFtIn(f, kFtEvalNess, kStatusSpecialS, 0x1D7, 1);
+        in.workFloat = 300.0f;
+        fighterTechEvalStep(st, in);
+    }
+    FighterTechEvalInput earlyLand = makeFtIn(14, kFtEvalNess, kStatusLandingFallSpecial, 0x33, 0);
+    earlyLand.workFloat = 300.0f;
+    FighterTechEvent earlyEv = fighterTechEvalStep(st, earlyLand);
+    CHECK(earlyEv.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeRed), static_cast<int>(earlyEv.grade));
+    CHECK_STR("EX PK Fire", earlyEv.title);
+    CHECK_STR("Too Early", earlyEv.detail);
+
+    fighterTechEvalReset(st);
+    for (s32 f = 1; f <= 4; f++)
+    {
+        FighterTechEvalInput in = makeFtIn(f, kFtEvalNess, kStatusSpecialS, 0x1D7, 1);
+        in.workFloat = 300.0f;
+        fighterTechEvalStep(st, in);
+    }
+    FighterTechEvalInput veryEarly = makeFtIn(5, kFtEvalNess, kStatusLandingFallSpecial, 0x33, 0);
+    veryEarly.workFloat = 300.0f;
+    CHECK(!fighterTechEvalStep(st, veryEarly).fired);
+
+    // 4. Ness hostile NaN workFloat never false-fires 0f Land.
+    fighterTechEvalReset(st);
+    const u32 nanBits = 0x7FC00000u;
+    float nanF = 0.0f;
+    memcpy(&nanF, &nanBits, sizeof(nanF));
+    FighterTechEvalInput nanAir = makeFtIn(1, kFtEvalNess, kStatusSpecialS, 0x1D7, 1);
+    nanAir.workFloat = -240.0f;
+    fighterTechEvalStep(st, nanAir);
+    FighterTechEvalInput nanLand = makeFtIn(2, kFtEvalNess, kStatusLandingFallSpecial, 0x33, 0);
+    nanLand.workFloat = nanF;
+    CHECK(!fighterTechEvalStep(st, nanLand).fired);
+
+    // 5. Sonic RASCAL: aerial Spin Charge (0x124) -> aerial release (0x11E Sub 0x1D9) -> hit + hitlag JC (0x0C) -> Emerald f1 Perfect.
+    fighterTechEvalReset(st);
+    CHECK(!fighterTechEvalStep(st, makeFtIn(1, kFtEvalSonic, kFteStSonicSpinHold, 0x1EA, 1)).fired);
+    FighterTechEvalInput relHit = makeFtIn(5, kFtEvalSonic, kFteStSonicSpinRoll, 0x1D9, 1);
+    relHit.hitDealt = 1;
+    relHit.hitlag = 7;
+    CHECK(!fighterTechEvalStep(st, relHit).fired);
+    FighterTechEvalInput rascalJc = makeFtIn(6, kFtEvalSonic, kStatusJumpAerial, 0x0C, 1);
+    rascalJc.hitlag = 6;
+    FighterTechEvent rEv = fighterTechEvalStep(st, rascalJc);
+    CHECK(rEv.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(rEv.grade));
+    CHECK_STR("RASCAL", rEv.title);
+    CHECK_STR("f1 Perfect", rEv.detail);
+
+    // 6. Sonic RASCAL: 3f post-hit -> Gold f3 Good; 6f post-hit -> Red f6 Late.
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(10, kFtEvalSonic, kFteStSonicSpinHold, 0x1EA, 1));
+    FighterTechEvalInput relHit2 = makeFtIn(11, kFtEvalSonic, kFteStSonicSpinRoll, 0x1D9, 1);
+    relHit2.hitDealt = 1;
+    fighterTechEvalStep(st, relHit2);
+    FighterTechEvent rGold = fighterTechEvalStep(st, makeFtIn(14, kFtEvalSonic, kStatusJumpAerial, 0x0C, 1));
+    CHECK(rGold.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeGold), static_cast<int>(rGold.grade));
+    CHECK_STR("RASCAL", rGold.title);
+    CHECK_STR("f3 Good", rGold.detail);
+
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(20, kFtEvalSonic, kFteStSonicSpinHold, 0x1EA, 1));
+    FighterTechEvalInput relHit3 = makeFtIn(21, kFtEvalSonic, kFteStSonicSpinRoll, 0x1D9, 1);
+    relHit3.hitDealt = 1;
+    fighterTechEvalStep(st, relHit3);
+    FighterTechEvent rRed = fighterTechEvalStep(st, makeFtIn(27, kFtEvalSonic, kStatusJumpAerial, 0x0C, 1));
+    CHECK(rRed.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeRed), static_cast<int>(rRed.grade));
+    CHECK_STR("f6 Late", rRed.detail);
+
+    // 7. Sonic RASCAL: whiff aerial release JC on f1 -> Emerald f1 JC; late f10 whiff -> silent; Side-B Sub 0x1E4 -> never RASCAL.
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(30, kFtEvalSonic, kFteStSonicSpinHold, 0x1EA, 1));
+    fighterTechEvalStep(st, makeFtIn(31, kFtEvalSonic, kFteStSonicSpinRoll, 0x1D9, 1));
+    FighterTechEvent rWhiff = fighterTechEvalStep(st, makeFtIn(32, kFtEvalSonic, kStatusJumpAerial, 0x0C, 1));
+    CHECK(rWhiff.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(rWhiff.grade));
+    CHECK_STR("RASCAL", rWhiff.title);
+    CHECK_STR("f1 JC", rWhiff.detail);
+
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(40, kFtEvalSonic, kFteStSonicSpinHold, 0x1EA, 1));
+    fighterTechEvalStep(st, makeFtIn(41, kFtEvalSonic, kFteStSonicSpinRoll, 0x1D9, 1));
+    CHECK(!fighterTechEvalStep(st, makeFtIn(51, kFtEvalSonic, kStatusJumpAerial, 0x0C, 1)).fired);
+
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(60, kFtEvalSonic, kFteStSonicSpinS, 0x1D7, 1));
+    fighterTechEvalStep(st, makeFtIn(61, kFtEvalSonic, kFteStSonicSpinRoll, 0x1E4, 1));
+    FighterTechEvent sideB = fighterTechEvalStep(st, makeFtIn(62, kFtEvalSonic, kStatusJumpAerial, 0x0C, 1));
+    CHECK(!sideB.fired || strcmp(sideB.title, "RASCAL") != 0);
+}
+
 } // namespace

@@ -33,7 +33,9 @@ namespace select {
     bool needsRebuild(int drill);
 
     // Live controller port (0-7) bound to CSS player area 0, or -1 if unreadable.
-    int humanControllerPort();
+    // When `setPort` is in 0..7, rebinds area 0 (+0x1DC/+0x1E0) and gmSetRule+0x24
+    // to `setPort` / `setType` and returns `setPort` if changed, else -1.
+    int humanControllerPort(int setPort = -1, u32 setType = 0);
 
     // Leaves the select and builds it again (sqTraining's state 3, which
     // opened it). NULL on success, else why not (nothing was changed).

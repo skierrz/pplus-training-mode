@@ -254,7 +254,8 @@ namespace {
 
 TEST(scenario_presets, all_nine_presets_map_settings_and_snapshot_restores_cleanly)
 {
-    const cpu::CpuOptions origCpu = makeCustomCpuOpts();
+    cpu::CpuOptions origCpu = makeCustomCpuOpts();
+    origCpu.counterDelay = 12;
     main::ComboTrainerSettings origCombo = makeCustomComboCfg();
     origCombo.enabledMeters = 0;
     cpu::CpuOptions cpuOpts = origCpu;
@@ -273,7 +274,7 @@ TEST(scenario_presets, all_nine_presets_map_settings_and_snapshot_restores_clean
     ScenarioState st;
     scenarioStateInit(st);
 
-    // 1. Combo Lab (resets stale comboTrainer fields cleanly and sets Hitstun | DI Ring starter meters)
+    // 1. Combo Lab (resets stale comboTrainer/counterDelay fields cleanly and sets Hitstun | DI Ring starter meters)
     applyScenarioConfig(st, makeCfg(kScenarioComboLab), cpuOpts, comboCfg, &gen, &cpuSet);
     CHECK(st.snapshotActive);
     CHECK_EQ(1, comboCfg.enabled);
@@ -287,6 +288,10 @@ TEST(scenario_presets, all_nine_presets_map_settings_and_snapshot_restores_clean
     CHECK_EQ(cpu::kTdiRandom, cpuOpts.tdi);
     CHECK_EQ(cpu::kRecoveryPPlusAi, cpuOpts.recovery);
     CHECK_EQ(cpu::kTechRandom, cpuOpts.tech);
+    CHECK_EQ(static_cast<int>(cpu::kGroundSpotdodge), static_cast<int>(cpuOpts.counterGround));
+    CHECK_EQ(static_cast<int>(cpu::kAirAirdodge), static_cast<int>(cpuOpts.counterAir));
+    CHECK_EQ(0, static_cast<int>(cpuOpts.counterShield));
+    CHECK_EQ(0, static_cast<int>(cpuOpts.counterDelay));
 
     // 2. Techchase (transition A -> B must restore snapshot first: comboTrainer.enabled back to 0!)
     applyScenarioConfig(st, makeCfg(kScenarioTechchase), cpuOpts, comboCfg, &gen, &cpuSet);
@@ -720,18 +725,20 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     REQUIRE(gen.count == 15);
     CHECK(strcmp(gen.options[6].name, "Move Staling") == 0);
     const ui::Page& disp = ui::pages::kDisplayOptions;
-    REQUIRE(disp.count == 13);
+    REQUIRE(disp.count == 15);
     CHECK(strcmp(disp.options[0].name, "Hitboxes") == 0);
     CHECK(strcmp(disp.options[1].name, "Hitbox Colors") == 0);
     CHECK(strcmp(disp.options[3].name, "Overlays & Cues") == 0);
     CHECK_EQ(ui::pages::P_HUD_OVERLAYS, disp.options[3].max);
     CHECK(strcmp(disp.options[4].name, "Combo Counter") == 0);
-    CHECK(strcmp(disp.options[8].name, "Frame Meter") == 0);
-    CHECK(strcmp(disp.options[9].name, "Move Frame Data") == 0);
-    CHECK(strcmp(disp.options[10].name, "Match HUD") == 0);
-    CHECK(strcmp(disp.options[11].name, "Colorblind Mode") == 0);
-    CHECK(strcmp(disp.options[12].name, "Debug & Collision") == 0);
-    CHECK_EQ(ui::pages::P_DEBUG, disp.options[12].max);
+    CHECK(strcmp(disp.options[6].name, "Input History") == 0);
+    CHECK(strcmp(disp.options[7].name, "Background") == 0);
+    CHECK(strcmp(disp.options[10].name, "Frame Meter") == 0);
+    CHECK(strcmp(disp.options[11].name, "Move Frame Data") == 0);
+    CHECK(strcmp(disp.options[12].name, "Match HUD") == 0);
+    CHECK(strcmp(disp.options[13].name, "Colorblind Mode") == 0);
+    CHECK(strcmp(disp.options[14].name, "Debug & Collision") == 0);
+    CHECK_EQ(ui::pages::P_DEBUG, disp.options[14].max);
     const ui::Page& hudOvl = ui::pages::kHudOverlays;
     REQUIRE(hudOvl.count == 10);
     CHECK(strcmp(hudOvl.options[2].name, "Input Timing Bar") == 0);
@@ -5379,13 +5386,21 @@ TEST(scenario_presets, regression_combo_lab_grab_defense_and_techchase_fixes)
         ScenarioConfig tcCfg = makeCfg(kScenarioTechchase);
         applyScenarioConfig(tcSt, tcCfg, s);
         s.cpu.options.techChance[0] = 70;
-        s.cpu.options.techChance[1] = 10;
-        s.cpu.options.techChance[2] = 10;
-        s.cpu.options.techChance[3] = 10;
+        s.cpu.options.techChance[1] = 25;
+        s.cpu.options.techChance[2] = 25;
+        s.cpu.options.techChance[3] = 0;
+        s.cpu.options.getupChance[0] = 50;
+        s.cpu.options.getupChance[1] = 50;
+        s.cpu.options.getupChance[2] = 0;
+        s.cpu.options.getupChance[3] = 50;
         tcCfg.randomPercent = kScenarioVarLow;
         tcCfg.techSound = 1;
         applyScenarioConfig(tcSt, tcCfg, s);
         CHECK_EQ(70u, static_cast<u32>(s.cpu.options.techChance[0]));
+        CHECK_EQ(25u, static_cast<u32>(s.cpu.options.techChance[1]));
+        CHECK_EQ(0u, static_cast<u32>(s.cpu.options.techChance[3]));
+        CHECK_EQ(50u, static_cast<u32>(s.cpu.options.getupChance[0]));
+        CHECK_EQ(50u, static_cast<u32>(s.cpu.options.getupChance[3]));
     }
 
     // 6. Ledgetech Offstage D-Air / Leniency & Multi-Hit SDI Leniency re-apply required P1 percent/lock overrides.
@@ -6020,4 +6035,204 @@ TEST(scenario_presets, sdi_hardening_ballistic_solver_liveness_overflow_and_hone
         stepScenario(st, cfg, in, s2, act);
         CHECK_EQ(35u, static_cast<u32>(s2.general.playerPercent));
     }
+}
+
+TEST(scenario_presets, techchase_consecutive_chains_with_residual_hitstun_and_jab_reset_guard)
+{
+    StageGeometry bf = makeBattlefieldGeometry();
+    main::Settings s;
+    memset(&s, 0, sizeof(s));
+    ScenarioState st;
+    ScenarioStepAction act;
+
+    // 1. Drop setup: 3 consecutive chained techchases WITHOUT resetting (Passive -> Capture ->
+    //    CaptureThrown -> DamageFly -> PassiveFb with residual Brawl LA-Int[0x38] hitstun > 0 ->
+    //    DamageFly -> Down with residual hitstun > 0 -> Capture) must tick techStreak & techBest
+    //    1 -> 2 -> 3 live and flag PB improvement on each cover.
+    scenarioStateInit(st);
+    ScenarioConfig tc = makeCfg(kScenarioTechchase);
+    tc.autoReset = 1;
+    ScenarioStepInput in = makeIdleInput(bf);
+    in.cpuTechDist = 4;
+    stepScenario(st, tc, in, s, act); // initial warp (resetCount == 1)
+    CHECK_EQ(1u, st.resetCount);
+
+    // Tech #1: drop lands in Passive (0x60), grabbed on frame 15.
+    in.cpuAir = false;
+    in.cpuStatus = game::kStatusPassive;
+    in.cpuHitstun = 0;
+    for (int f = 0; f < 15; f++) stepScenario(st, tc, in, s, act);
+    CHECK_EQ(static_cast<int>(kTcTechWindow), static_cast<int>(st.tcPhase));
+
+    u16 prevBest = st.techBest;
+    in.cpuStatus = game::kStatusCapturePulled;
+    stepScenario(st, tc, in, s, act);
+    CHECK_EQ(static_cast<int>(kTcCovered), static_cast<int>(st.tcPhase));
+    CHECK_EQ(1u, static_cast<unsigned>(st.techStreak));
+    CHECK_EQ(1u, static_cast<unsigned>(st.techBest));
+    CHECK(scenarioSyncStreakAfterStep(st, kScenarioTechchase, st.completionCount, st.resetCount, prevBest,
+                                      st.scenarioBest));
+
+    // Chain into Tech #2 WITHOUT resetting: CaptureWait -> CaptureThrown -> DamageFly -> PassiveFb
+    // with Brawl's un-cleared LA-Int[0x38] residual hitstun (25) still set!
+    in.cpuStatus = game::kStatusCaptureWait;
+    for (int f = 0; f < 8; f++) stepScenario(st, tc, in, s, act);
+    in.cpuStatus = game::kStatusCaptureThrown;
+    for (int f = 0; f < 4; f++) stepScenario(st, tc, in, s, act);
+    in.cpuStatus = game::kStatusDamageFly;
+    in.cpuAir = true;
+    in.cpuHitstun = 32;
+    for (int f = 0; f < 7; f++) stepScenario(st, tc, in, s, act);
+
+    in.cpuAir = false;
+    in.cpuStatus = game::kStatusPassiveFb;
+    in.cpuHitstun = 25; // residual LA-Int[0x38] left by Brawl!
+    for (int f = 0; f < 18; f++) stepScenario(st, tc, in, s, act);
+    CHECK_EQ(static_cast<int>(kTcTechWindow), static_cast<int>(st.tcPhase));
+    CHECK_EQ(1u, st.resetCount); // still zero resets!
+
+    prevBest = st.techBest;
+    in.cpuStatus = game::kStatusDamageFly;
+    in.cpuAir = true;
+    in.cpuHitlag = 5;
+    in.cpuHitstun = 28;
+    stepScenario(st, tc, in, s, act);
+    CHECK_EQ(static_cast<int>(kTcCovered), static_cast<int>(st.tcPhase));
+    CHECK_EQ(2u, static_cast<unsigned>(st.techStreak));
+    CHECK_EQ(2u, static_cast<unsigned>(st.techBest));
+    CHECK_EQ(14, static_cast<int>(st.techReactionFrames)); // 18 - 4
+    CHECK(scenarioSyncStreakAfterStep(st, kScenarioTechchase, st.completionCount, st.resetCount, prevBest,
+                                      st.scenarioBest));
+
+    // Chain into Tech #3 WITHOUT resetting: DamageFly -> missed tech Down (0x4A -> 0x4D) with
+    // residual hitstun (18) -> CapturePulled -> streak/best ticks to 3!
+    in.cpuHitlag = 0;
+    for (int f = 0; f < 6; f++) stepScenario(st, tc, in, s, act);
+    in.cpuAir = false;
+    in.cpuStatus = game::kStatusDown;
+    in.cpuHitstun = 18; // residual LA-Int[0x38]!
+    for (int f = 0; f < 6; f++) stepScenario(st, tc, in, s, act);
+    in.cpuStatus = game::kStatusDownWait;
+    for (int f = 0; f < 8; f++) stepScenario(st, tc, in, s, act);
+    CHECK_EQ(static_cast<int>(kTcTechWindow), static_cast<int>(st.tcPhase));
+
+    prevBest = st.techBest;
+    in.cpuStatus = game::kStatusCapturePulled;
+    in.cpuHitstun = 0;
+    stepScenario(st, tc, in, s, act);
+    CHECK_EQ(static_cast<int>(kTcCovered), static_cast<int>(st.tcPhase));
+    CHECK_EQ(3u, static_cast<unsigned>(st.techStreak));
+    CHECK_EQ(3u, static_cast<unsigned>(st.techBest));
+    CHECK_EQ(1u, st.resetCount); // all 3 consecutive covers counted with zero resets!
+    CHECK(scenarioSyncStreakAfterStep(st, kScenarioTechchase, st.completionCount, st.resetCount, prevBest,
+                                      st.scenarioBest));
+
+    // 2. Jab-reset guard: DownWait -> DownDamage (0x54, counts cover #1) -> forced DownStand (0x51)
+    //    must NOT re-enter kTcTechWindow and double-count on follow-up punish!
+    scenarioStateInit(st);
+    in = makeIdleInput(bf);
+    stepScenario(st, tc, in, s, act);
+    in.cpuStatus = game::kStatusDownWait;
+    for (int f = 0; f < 10; f++) stepScenario(st, tc, in, s, act);
+    in.cpuStatus = game::kStatusDownDamage; // jab reset
+    in.cpuHitstun = 12;
+    stepScenario(st, tc, in, s, act);
+    CHECK_EQ(1u, static_cast<unsigned>(st.techStreak));
+    CHECK_EQ(static_cast<int>(kTcCovered), static_cast<int>(st.tcPhase));
+
+    in.cpuStatus = game::kStatusDownStand; // forced standup after jab reset
+    in.cpuHitstun = 8; // residual hitstun
+    for (int f = 0; f < 10; f++) stepScenario(st, tc, in, s, act);
+    CHECK_EQ(static_cast<int>(kTcCovered), static_cast<int>(st.tcPhase));
+    in.cpuStatus = game::kStatusDamageFly; // follow-up F-Smash out of jab-reset standup
+    in.cpuAir = true;
+    in.cpuHitstun = 30;
+    stepScenario(st, tc, in, s, act);
+    CHECK_EQ(1u, static_cast<unsigned>(st.techStreak)); // still 1 (not double-counted!)
+
+    // After the F-Smash knockdown lands into Passive (0x60), Tech #2 DOES count cleanly.
+    in.cpuAir = false;
+    in.cpuStatus = game::kStatusPassive;
+    in.cpuHitstun = 20;
+    for (int f = 0; f < 12; f++) stepScenario(st, tc, in, s, act);
+    CHECK_EQ(static_cast<int>(kTcTechWindow), static_cast<int>(st.tcPhase));
+    in.cpuStatus = game::kStatusCapturePulled;
+    stepScenario(st, tc, in, s, act);
+    CHECK_EQ(2u, static_cast<unsigned>(st.techStreak));
+
+    // 3. Escape with residual LA-Int[0x38] hitstun still grades grounded settlement and resets streak.
+    in.cpuStatus = game::kStatusDamageFly;
+    in.cpuAir = true;
+    in.cpuHitstun = 25;
+    for (int f = 0; f < 5; f++) stepScenario(st, tc, in, s, act);
+    in.cpuAir = false;
+    in.cpuStatus = game::kStatusPassiveFb;
+    in.cpuHitstun = 15;
+    for (int f = 0; f < 12; f++) stepScenario(st, tc, in, s, act);
+    in.cpuStatus = game::kStatusWait; // actionable with residual hitstun still in LA-Int[0x38]
+    in.cpuActionable = true;
+    in.cpuHitstun = 15;
+    stepScenario(st, tc, in, s, act);
+    CHECK(act.techFlashCpu);
+    for (int f = 0; f < 45 && !act.warpCpu; f++) stepScenario(st, tc, in, s, act);
+    CHECK(act.warpCpu);
+    CHECK_EQ(0u, static_cast<unsigned>(st.techStreak));
+    CHECK_EQ(2u, static_cast<unsigned>(st.techBest));
+}
+
+TEST(scenario_presets, edgeguard_offense_tdi_defaults_survival_and_preserves_user_edits)
+{
+    ScenarioState st;
+    scenarioStateInit(st);
+    main::Settings s;
+    memset(&s, 0, sizeof(s));
+    s.cpu.options.tdi = cpu::kTdiNone; // General Lab baseline before entering Edgeguard
+
+    // 1. Entering Edgeguard Offense initializes CPU DI to Survival.
+    ScenarioConfig eg = makeCfg(kScenarioEdgeguard);
+    eg.edgeguardRole = kEgRoleOffense;
+    CHECK(applyScenarioConfig(st, eg, s));
+    CHECK_EQ(static_cast<int>(cpu::kTdiSurvival), static_cast<int>(s.cpu.options.tdi));
+
+    // 2. Player picks a custom DI (e.g. Random / Outwards / Custom) and tweaks
+    //    Recovery Mixup, Auto-Reset, Launch Strength, Setup, Side, and Reset On:
+    //    their chosen CPU DI must NOT be clobbered back to Survival.
+    s.cpu.options.tdi = cpu::kTdiRandom;
+    eg.edgeguardMixup = main::kRecMixupLow;
+    CHECK(applyScenarioConfig(st, eg, s));
+    CHECK_EQ(static_cast<int>(cpu::kTdiRandom), static_cast<int>(s.cpu.options.tdi));
+
+    s.cpu.options.tdi = cpu::kTdiOutwards;
+    eg.autoReset = 0u;
+    CHECK(applyScenarioConfig(st, eg, s));
+    CHECK_EQ(static_cast<int>(cpu::kTdiOutwards), static_cast<int>(s.cpu.options.tdi));
+
+    s.cpu.options.tdi = cpu::kTdiCustom;
+    eg.edgeguardSetup = kEgSetupSpawn;
+    eg.edgeguardDist = kEgDistDeep;
+    eg.edgeguardReset = kEgResetLedgeGrab;
+    CHECK(applyScenarioConfig(st, eg, s));
+    CHECK_EQ(static_cast<int>(cpu::kTdiCustom), static_cast<int>(s.cpu.options.tdi));
+
+    // 3. Pause return (reapplyActiveScenarioOverrides) also preserves user-chosen Edgeguard DI.
+    tm::extra::reapplyActiveScenarioOverrides(st, eg, s);
+    CHECK_EQ(static_cast<int>(cpu::kTdiCustom), static_cast<int>(s.cpu.options.tdi));
+
+    // 4. Saved SD projection never leaks Edgeguard DI into General Lab settings.
+    main::Settings saved = s;
+    projectScenarioSavedView(st, saved);
+    CHECK_EQ(static_cast<int>(cpu::kTdiNone), static_cast<int>(saved.cpu.options.tdi));
+
+    // 5. Switching Role Offense -> Defense -> Offense resets Offense DI cleanly to Survival.
+    eg.edgeguardRole = kEgRoleDefense;
+    CHECK(applyScenarioConfig(st, eg, s));
+    CHECK_EQ(static_cast<int>(cpu::kTdiNone), static_cast<int>(s.cpu.options.tdi));
+    eg.edgeguardRole = kEgRoleOffense;
+    CHECK(applyScenarioConfig(st, eg, s));
+    CHECK_EQ(static_cast<int>(cpu::kTdiSurvival), static_cast<int>(s.cpu.options.tdi));
+
+    // 6. Leaving Edgeguard restores General Lab's original DI cleanly.
+    s.cpu.options.tdi = cpu::kTdiCombo;
+    CHECK(applyScenarioConfig(st, makeCfg(kScenarioOff), s));
+    CHECK_EQ(static_cast<int>(cpu::kTdiNone), static_cast<int>(s.cpu.options.tdi));
 }

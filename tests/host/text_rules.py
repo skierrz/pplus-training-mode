@@ -103,7 +103,6 @@ NOT_DRAWN_FILES = [
     (r"extra/fighter_tech_overlay\.cpp$", "telemetry log line only; 0 live HUD text drawn"),
     (r"extra/attack_editor(_core\.h|\.cpp)$", "headless [ATKDIFF] formatter and backend"),
     (r"extra/brep_player\.cpp$", "brep chunk tags, FA mode strings, and log lines"),
-    (r"menu/autoplay\.h$", "SD file names and FA mode strings"),
     (r"main/module\.cpp$", "logging format wrapper"),
     (r"main/extra\.cpp$", "log strings and fallback refusal reasons"),
 ]
@@ -187,6 +186,8 @@ NUMBERS = {
     ("char_drill_lucas_magnet_core.h", "%u Hits"): ["99"],
     ("char_drill_lucas_magnet_core.h", "f%u (DJC)"): ["12"],
     ("char_drill_lucas_magnet_core.h", "JC f%u"): ["12"],
+    ("char_drill_pika_qac_core.h", "Cancel f%u / 7"): ["7"],
+    ("char_drill_pika_qac_core.h", "%s"): ["Stage Cross-Up"],
     ("char_training.cpp", "x%u (%u/6)"): ["9", "6"],
     ("char_training.cpp", "Decay %u/6"): ["6"],
     ("char_training.cpp", "%u Hit +%d%%"): ["20", "180"],
@@ -302,7 +303,6 @@ NUMBERS = {
     ("lab_aids.cpp", "%u/%u Cleared - %u %s (%u%% Pass)"): ["4", "4", "99", "Reps", "100"],
     ("lab_aids.cpp", "%u/%u"): ["20", "20"],
     ("lab_aids.cpp", "%u/%u %s"): ["4", "4", None],
-    ("replay_vault.cpp", "%u/%u/%d %u:%02u"): ["12", "30", "2026", "12", "59"],
     ("lab_aids.cpp", "%u:%02u"): ["9", "59"],
 }
 
@@ -893,6 +893,11 @@ FILE_RULES = {
         _squeeze_rule(lambda l: l.name == "snprintf" and l.arg == 2, 12.0, 102.0, buf=32.0, expand=2),
         _squeeze_rule(lambda l: l.name == "charDrillPanelSetRow", 8.5, 102.0, buf=20.0),
     ],
+    "extra/char_drill_pika_qac_core.h": [
+        _take_rule(lambda l: l.func == "pikaQacSetupName"),
+        _squeeze_rule(lambda l: l.name == "snprintf" and l.arg == 2, 12.0, 102.0, buf=32.0, expand=2),
+        _squeeze_rule(lambda l: l.name == "charDrillPanelSetRow", 8.5, 102.0, buf=20.0),
+    ],
     "extra/char_training.cpp": [
         Rule(lambda l: l.func == "customCharDesc",
              emit=lambda c, l: c.item("squeeze", l, l.text, scale_for_cap(8.5), 0, 536.0, 0.0)),
@@ -902,7 +907,7 @@ FILE_RULES = {
                  if len(l.text) <= 18 and " " not in l.text or l.text in (
                      "Spawn Depth", "Double Jump", "Start %", "Pikmin Mix", "CPU %", "CPU Defense",
                      "Target Zone", "Target Mode", "Aura Sphere", "Prime Odds", "Misfire Damage",
-                     "Stage Zone", "Nana Throw", "CPU Mash & DI", "Start Holding", "Spawn Zone",
+                     "Stage Zone", "CPU Mash & DI", "Start Holding", "Spawn Zone",
                      "CPU Attack", "Attack Delay", "Yoshi %", "Target Length", "CPU Ledge Hog",
                      "Bowser %", "Fire Timing", "Launch Power", "Bucket Fill", "Next Roll",
                      "Start Position", "Nana Split", "CPU DI", "Auto-Reset", "Drill", "Side",
@@ -1003,18 +1008,15 @@ FILE_RULES = {
         _take_rule(lambda l: l.var in ("kNames", "kSpec")),
     ],
     "menu/replay_vault.cpp": [
-        _take_rule(lambda l: l.var in ("kSettingsSpec", "kRoots") or "kCtrlTagFile" in l.stmt or l.func in (
+        _take_rule(lambda l: l.var in ("kSettingsSpec", "kRoots") or l.func in (
             "scanDirFiles", "scanRoot", "scanSdReplays", "hydrateBrep", "hydrateBin", "loadTakeoverSetting",
-            "toggleTakeover", "launchBinReplay", "launchBrepReplay", "findReplayWork", "endsWithCi",
-            "loadCtrlTag", "saveCtrlTag")
+            "toggleTakeover", "launchBinReplay", "launchBrepReplay", "findReplayWork", "endsWithCi")
             and l.name != "setNotice"),
         _squeeze_rule(lambda l: l.name == "setNotice" and l.arg == 0, 8.5, 504.0, buf=96.0),
         _squeeze_rule(lambda l: l.func == "formatMatchup", 12.0, 340.0, buf=56.0),
         _fit_rule(lambda l: l.func == "sourceLabel", 12.0, 140.0),
-        _fit_rule(lambda l: l.func == "drawVaultRows", 12.0, 180.0),
-        _fit_rule(lambda l: l.func == "drawPickRows", 12.0, 180.0),
-        _fit_rule(lambda l: l.func == "ctrlLabel", 12.0, 120.0),
         _fit_rule(lambda l: l.func == "formatRecorded", 12.0, 180.0),
+        _fit_rule(lambda l: l.func == "drawVaultRows", 12.0, 180.0),
         _fit_rule(lambda l: l.func == "drawStockStrip", 8.5, 160.0),
         _squeeze_rule(lambda l: l.func in ("drawDrawer", "drawDrawerDetail") and l.name == "snprintf" and l.arg == 2,
                       8.5, 504.0, buf=96.0),
@@ -1188,6 +1190,8 @@ def drill_hud_cpp(c, src):
                 for t in c.expand(lit, 2):
                     c.item("squeeze", lit, t, scale_for_cap(cap), 0, room, 0.0)
                     c.buffer(lit, t, buf)
+            elif lit.name == "drawOutlinedCapCenter":
+                c.item("squeeze", lit, lit.text, scale_for_cap(10.5), 0, 440.0, 0.0)
             else:
                 c.item("squeeze", lit, lit.text, scale_for_cap(13.0), 0, 108.0, 0.0)
         else:

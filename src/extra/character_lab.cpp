@@ -167,7 +167,7 @@ namespace extra {
         static const u8 kKinds[] = {
             kFtPeach, kFtGameWatch, kFtLuigi, kFtSamus, kFtMewtwo, kFtLucario, kFtWario, kFtDonkeyKong,
             kFtIvysaur, kFtRob, kFtLucas, kFtSquirtle, kFtSheik, kFtDedede, kFtSnake, kFtGanondorf, 0xFF, kFtOlimar,
-            kFtBowser, kFtWarioMan, kFtZss, kFtIke, kFtKnuckles, kFtMetaKnight, kFtPit, kFtCharizard
+            kFtBowser, kFtWarioMan, kFtZss, kFtIke, kFtKnuckles, kFtMetaKnight, kFtPit, kFtCharizard, kFtKirby
         };
         int idx = call - main::kCharLabPeach;
         return idx >= 0 && idx < static_cast<int>(sizeof(kKinds)) && kind == static_cast<int>(kKinds[idx]);

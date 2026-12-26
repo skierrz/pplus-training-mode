@@ -93,8 +93,8 @@ INFO_PRESET, INFO_SIZE = 0, 1
 CONTROLS_MENU_STYLE = 6
 OSD_POWERSHIELD = 10  # visible row in OSDs > Individual OSDs
 OSD_ROWS = 21         # Individual OSDs rows (Wavedash .. Glide Toss / Items)
-DISPLAY_DEBUG = 8     # visible Display row at default (Debug & Collision is last visible row)
-DISPLAY_ROWS = 9      # visible Display rows at default (Hitboxes .. Debug & Collision)
+DISPLAY_DEBUG = 9     # visible Display row at default (Debug & Collision is last visible row)
+DISPLAY_ROWS = 10     # visible Display rows at default (Hitboxes .. Debug & Collision)
 PRESETS = {"none": 0, "state": 1, "ledge": 2, "damage": 3, "debug": 4}
 SIZES = {"small": 0, "medium": 1, "large": 2}
 # main::Settings offsets (src/main/settings.h; the module checks them at build time).

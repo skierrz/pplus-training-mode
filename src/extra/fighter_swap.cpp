@@ -14,6 +14,7 @@
 #include "extra/drill_practice_driver.h"
 #include "extra/extra2_bridge.h"
 #include "extra/fighter_swap_core.h"
+#include "extra/input_viewer.h"
 #include "extra/menu_descriptions.h"
 #include "extra/mini_css_core.h"
 #include "extra/net_alloc.h"
@@ -172,6 +173,7 @@ namespace extra {
             bool swapInProgress;
             bool hadActiveScenario;
             bool p1Swapped;
+            bool pendingRandomCpu;
             s8 p1Slot;
         };
 
@@ -563,6 +565,11 @@ namespace extra {
             return;
         }
         FighterSwapNet& net = *s_net;
+        if (net.pendingRandomCpu)
+        {
+            net.pendingRandomCpu = false;
+            fighterSwapRandomCpu(true);
+        }
         if (!lab::menuOpen())
         {
             net.synced = false;
@@ -881,6 +888,7 @@ namespace extra {
             lab::prepareSwap();
             extraFrameSnapshotReset();
             frameMeterReset();
+            inputHistoryReset();
             diReset();
             comboLabReset();
             coreDrillEnginesSavestateReset();
@@ -1188,7 +1196,18 @@ namespace extra {
         {
             return false;
         }
-        const FighterSwapEntry* entry = fighterSwapAt(fighterSwapIndexOfKind(gmKind));
+        int idx;
+        if (gmKind == 0xFEu)
+        {
+            static u32 s_randCpuRng = 0x52414E44u;
+            s_randCpuRng ^= game::frameCounter() * 2654435761u + 0x9E3779B9u;
+            idx = fighterSwapPickRandomCpuIndex(s_castFilter, targetKinds[cpuSlot], s_randCpuRng);
+        }
+        else
+        {
+            idx = fighterSwapIndexOfKind(gmKind);
+        }
+        const FighterSwapEntry* entry = fighterSwapAt(idx);
         if (entry == NULL)
         {
             return false;
@@ -1205,6 +1224,11 @@ namespace extra {
         wantChange[cpuSlot] = true;
         return executeSwap(net, players, targetKinds, targetCostumes, targetColorFiles, targetIcons, active, wantChange,
                            p1Slot, cpuSlot, true, entry->gmKind, closeMenu);
+    }
+
+    bool fighterSwapRandomCpu(bool closeMenu)
+    {
+        return canSwapNow() && fighterSwapRequestCpu(0xFEu, closeMenu);
     }
 
     bool fighterSwapBusy()
@@ -1288,6 +1312,16 @@ namespace extra {
         {
             forceCloseSwapGrid(st);
             return 0u;
+        }
+        if (op == main::kSwapGridRandomCpu)
+        {
+            forceCloseSwapGrid(st);
+            if (s_net == NULL || drillPracticeCpuInStandby() || !canSwapNow())
+            {
+                return 0u;
+            }
+            s_net->pendingRandomCpu = true;
+            return 1u;
         }
         if (s_net == NULL || !canSwapNow())
         {
@@ -1570,7 +1604,7 @@ namespace extra {
         const bool solo = drillPracticeCpuInStandby();
         const int sides = solo ? 1 : 2;
         float paneCenter = railMode ? 392.0f : 315.0f;
-        float topY = solo ? 214.0f : 264.0f;
+        float topY = solo ? 214.0f : 292.0f;
         float tileW = 54.0f;
         float tileH = 54.0f;
         float gap = 36.0f;

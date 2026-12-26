@@ -42,6 +42,14 @@ namespace game {
         kReplayOppModeCount = 4
     };
 
+    enum ReplayTeammateMode {
+        kReplayMateReplaySlice = 0, // .brep multi-port Original Inputs (falls back to Match AI in .bin)
+        kReplayMateGameAi = 1,      // Native Brawl Team Match AI
+        kReplayMateStand = 2,
+        kReplayMateLabCpu = 3,
+        kReplayMateModeCount = 4
+    };
+
     enum ReplayRole {
         kReplayRoleNone = 0,
         kReplayRoleHuman = 1,
@@ -78,7 +86,9 @@ namespace game {
         kReplayNoticeRetry = 7,
         kReplayNoticeJumped = 8,
         kReplayNoticePaused = 9,
-        kReplayNoticePlaying = 10
+        kReplayNoticePlaying = 10,
+        kReplayNoticeLiteReset = 11,
+        kReplayNoticeCoopJoined = 12
     };
 
     enum ReplayModalRow {
@@ -273,6 +283,15 @@ namespace game {
         u16 tryCount;
         u32 tryElapsedFrames;
         u32 pendingSeekFrame;
+        // 2v2 Co-Op multi-human & team-aware state:
+        u8 targetMask;                        // bit p = fighter p is human-controlled
+        u8 humanPort[kReplayMaxPlayers];      // physical controller port (0..7) for human fighter p, else 0xFF
+        u8 isTeams;                           // 1 when match is a Teams match
+        u8 teamOf[kReplayMaxPlayers];         // Brawl team index (0..3) per fighter, else 0xFF
+        u8 teammateMode;                      // ReplayTeammateMode for non-human teammate in Teams
+        u8 coopPartnerPort;                   // Pre-armed / active co-op partner controller port (0..7), else 0xFF
+        u8 multiSliceMask;                    // bit p = fighter p streaming 4-port .brep Original Inputs
+        u8 liteResetReady;                    // 1 when 4P local Lite Position Reset snapshot is saved
         ReplayKeyframeRing keyframes;
         ReplaySliceState slice;
         ReplayMarkerRing markers;
@@ -292,7 +311,8 @@ namespace game {
         kReplayActTogglePlayPause = 9,
         kReplayActToggleHud = 10,
         kReplayActRetry = 11,
-        kReplayActStepOneFrame = 12
+        kReplayActStepOneFrame = 12,
+        kReplayActCoopJoin = 13
     };
 
     // Menu ordering puts default Original Inputs leftmost (index 0):
@@ -360,6 +380,14 @@ namespace game {
         core.slice.maxFrames = static_cast<u16>(kReplayDefaultSliceFrames);
         core.slice.handoffOnHit = 1u;
         core.tryCount = 1u;
+        core.targetMask = 0u;
+        for (int p = 0; p < kReplayMaxPlayers; p++)
+        {
+            core.humanPort[p] = 0xFFu;
+            core.teamOf[p] = 0xFFu;
+        }
+        core.teammateMode = static_cast<u8>(kReplayMateReplaySlice);
+        core.coopPartnerPort = 0xFFu;
     }
 
     static inline void replayTickVisualTimers(ReplayTakeoverCore& core)
@@ -566,11 +594,17 @@ namespace game {
         return kReplayActNone;
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static inline void replaySetNotice(ReplayTakeoverCore& core, ReplayNoticeKind kind)
     {
         core.modal.noticeKind = static_cast<u8>(kind);
         core.modal.noticeTimer = (kind != kReplayNoticeNone) ? static_cast<u8>(kReplayNoticeDuration) : 0u;
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     static inline void replayTickNotice(ReplayTakeoverCore& core)
     {
@@ -762,24 +796,184 @@ namespace game {
         return true;
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     // Computes ipPadConfig +0xB5..+0xB8 (player->port) and +0x18C..+0x1A8
-    // (reverse port->player) so a single physical controller on `livePort`
-    // controls `targetPlayer` cleanly with zero bleed onto other fighters.
-    static inline void replayComputePadMap(int targetPlayer, int livePort, u8 outPlayerToPort[kReplayMaxPlayers],
-                                           s32 outPortToPlayer[kReplayMaxPorts])
+    // (reverse port->player) for 1..4 simultaneous human fighters with zero bleed.
+    static inline void replayComputePadMapMulti(u8 targetMask, const u8 humanPort[kReplayMaxPlayers],
+                                                u8 outPlayerToPort[kReplayMaxPlayers],
+                                                s32 outPortToPlayer[kReplayMaxPorts])
     {
         for (int p = 0; p < kReplayMaxPlayers; p++)
         {
-            outPlayerToPort[p] = (p == targetPlayer && livePort >= 0 && livePort < kReplayMaxPorts)
-                                     ? static_cast<u8>(livePort)
-                                     : static_cast<u8>(0xFFu);
+            outPlayerToPort[p] = static_cast<u8>(0xFFu);
         }
         for (int port = 0; port < kReplayMaxPorts; port++)
         {
-            outPortToPlayer[port] = (port == livePort && targetPlayer >= 0 && targetPlayer < kReplayMaxPlayers)
-                                        ? static_cast<s32>(targetPlayer)
-                                        : -1;
+            outPortToPlayer[port] = -1;
         }
+        for (int p = 0; p < kReplayMaxPlayers; p++)
+        {
+            if ((targetMask & (1u << p)) != 0u && humanPort[p] < kReplayMaxPorts
+                && outPortToPlayer[humanPort[p]] < 0)
+            {
+                outPlayerToPort[p] = humanPort[p];
+                outPortToPlayer[humanPort[p]] = static_cast<s32>(p);
+            }
+        }
+    }
+
+    // Single-human wrapper preserved for compatibility.
+    static inline void replayComputePadMap(int targetPlayer, int livePort, u8 outPlayerToPort[kReplayMaxPlayers],
+                                           s32 outPortToPlayer[kReplayMaxPorts])
+    {
+        u8 mask = (targetPlayer >= 0 && targetPlayer < kReplayMaxPlayers) ? static_cast<u8>(1u << targetPlayer) : 0u;
+        u8 hPort[kReplayMaxPlayers] = {0xFFu, 0xFFu, 0xFFu, 0xFFu};
+        if (mask != 0u && livePort >= 0 && livePort < kReplayMaxPorts)
+        {
+            hPort[targetPlayer] = static_cast<u8>(livePort);
+        }
+        replayComputePadMapMulti(mask, hPort, outPlayerToPort, outPortToPlayer);
+    }
+
+    static inline int replayHumanCount(const ReplayTakeoverCore& core)
+    {
+        int n = 0;
+        for (int p = 0; p < kReplayMaxPlayers; p++)
+        {
+            if ((core.targetMask & (1u << p)) != 0u)
+            {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    static inline bool replayIsHumanFighter(const ReplayTakeoverCore& core, int playerNo)
+    {
+        if (playerNo < 0 || playerNo >= kReplayMaxPlayers)
+        {
+            return false;
+        }
+        if (core.targetMask != 0u)
+        {
+            return (core.targetMask & (1u << playerNo)) != 0u;
+        }
+        return core.phase == kReplayActive && playerNo == static_cast<int>(core.targetPlayer);
+    }
+
+    static inline int replayPlayerForPort(const ReplayTakeoverCore& core, int port)
+    {
+        if (core.phase != kReplayActive || port < 0 || port >= kReplayMaxPorts)
+        {
+            return -1;
+        }
+        if (core.targetMask != 0u)
+        {
+            for (int p = 0; p < kReplayMaxPlayers; p++)
+            {
+                if ((core.targetMask & (1u << p)) != 0u && static_cast<int>(core.humanPort[p]) == port)
+                {
+                    return p;
+                }
+            }
+            return -1;
+        }
+        return (port == static_cast<int>(core.livePort)) ? static_cast<int>(core.targetPlayer) : -1;
+    }
+
+    static inline bool replayPortHasHuman(const ReplayTakeoverCore& core, int port)
+    {
+        return replayPlayerForPort(core, port) >= 0;
+    }
+
+    static inline bool replayIsSameTeam(const ReplayTakeoverCore& core, int pA, int pB)
+    {
+        if (core.isTeams == 0u || pA < 0 || pA >= kReplayMaxPlayers || pB < 0 || pB >= kReplayMaxPlayers)
+        {
+            return false;
+        }
+        return core.teamOf[pA] != 0xFFu && core.teamOf[pA] == core.teamOf[pB];
+    }
+
+    static inline int replayFindTeammate(const ReplayTakeoverCore& core, int playerNo, u8 occupiedMask)
+    {
+        if (core.isTeams == 0u || playerNo < 0 || playerNo >= kReplayMaxPlayers || core.teamOf[playerNo] == 0xFFu)
+        {
+            return -1;
+        }
+        for (int p = 0; p < kReplayMaxPlayers; p++)
+        {
+            if (p != playerNo && (occupiedMask & (1u << p)) != 0u && core.teamOf[p] == core.teamOf[playerNo])
+            {
+                return p;
+            }
+        }
+        return -1;
+    }
+
+    // Finds the primary opposing fighter (strictly different team when isTeams != 0,
+    // never selecting your own teammate in 2v2).
+    static inline int replayFindPrimaryOpponent(const ReplayTakeoverCore& core, int targetPlayer, u8 occupiedMask)
+    {
+        int fallback = -1;
+        for (int p = 0; p < kReplayMaxPlayers; p++)
+        {
+            if (p == targetPlayer || (occupiedMask & (1u << p)) == 0u)
+            {
+                continue;
+            }
+            if (!replayIsSameTeam(core, targetPlayer, p))
+            {
+                return p;
+            }
+            if (fallback < 0)
+            {
+                fallback = p;
+            }
+        }
+        return fallback;
+    }
+
+    static inline bool replayCoopJoin(ReplayTakeoverCore& core, int playerNo, int port)
+    {
+        if (core.phase != kReplayActive || playerNo < 0 || playerNo >= kReplayMaxPlayers || port < 0
+            || port >= kReplayMaxPorts)
+        {
+            return false;
+        }
+        if ((core.targetMask & (1u << playerNo)) != 0u || replayPortHasHuman(core, port))
+        {
+            return false;
+        }
+        core.targetMask |= static_cast<u8>(1u << playerNo);
+        core.humanPort[playerNo] = static_cast<u8>(port);
+        core.multiSliceMask &= static_cast<u8>(~(1u << playerNo));
+        if (core.slice.capturedFrames > 0u && static_cast<int>(core.slice.opponentPlayer) == playerNo)
+        {
+            core.slice.active = 0u;
+            core.slice.capturing = 0u;
+            core.slice.capturedFrames = 0u;
+            core.slice.playCursor = 0u;
+        }
+        core.lockRingTimer = static_cast<u8>(kReplayLockRingFrames);
+        core.bodyFlashTimer = static_cast<u8>(kReplayBodyFlashFrames);
+        core.youTagTimer = static_cast<u8>(kReplayYouBeaconFrames);
+        replaySetNotice(core, kReplayNoticeCoopJoined);
+        return true;
+    }
+
+    static inline bool replayCoopLeave(ReplayTakeoverCore& core, int playerNo)
+    {
+        if (core.phase != kReplayActive || playerNo < 0 || playerNo >= kReplayMaxPlayers
+            || playerNo == static_cast<int>(core.targetPlayer) || (core.targetMask & (1u << playerNo)) == 0u)
+        {
+            return false;
+        }
+        core.targetMask &= static_cast<u8>(~(1u << playerNo));
+        core.humanPort[playerNo] = 0xFFu;
+        return true;
     }
 
     static inline bool replayCoreActivate(ReplayTakeoverCore& core, int targetPlayer, int livePort,
@@ -795,6 +989,12 @@ namespace game {
         core.targetPlayer = static_cast<u8>(targetPlayer);
         core.armedPlayer = static_cast<u8>(targetPlayer);
         core.livePort = static_cast<u8>(livePort);
+        core.targetMask = static_cast<u8>(1u << targetPlayer);
+        for (int p = 0; p < kReplayMaxPlayers; p++)
+        {
+            core.humanPort[p] = 0xFFu;
+        }
+        core.humanPort[targetPlayer] = static_cast<u8>(livePort);
         if (core.slice.capturedFrames > 0u && static_cast<int>(core.slice.opponentPlayer) == targetPlayer)
         {
             // Never let a stale opponent slice hijack the newly selected Human fighter.
@@ -802,7 +1002,7 @@ namespace game {
             core.slice.active = 0u;
             core.slice.capturedFrames = 0u;
             core.slice.playCursor = 0u;
-            if (oppMode == kReplayOppReplaySlice)
+            if (oppMode == kReplayOppReplaySlice && core.multiSliceMask == 0u)
             {
                 oppMode = kReplayOppLabCpu;
             }
@@ -838,6 +1038,13 @@ namespace game {
         }
         core.phase = static_cast<u8>(kReplayWatching);
         core.watchFrame = restoredWatchFrame;
+        core.targetMask = 0u;
+        for (int p = 0; p < kReplayMaxPlayers; p++)
+        {
+            core.humanPort[p] = 0xFFu;
+        }
+        core.multiSliceMask = 0u;
+        core.liteResetReady = 0u;
         core.pendingSave = 0u;
         core.fastForwardMult = 1u;
         core.ffHoldActive = 0u;
@@ -859,6 +1066,10 @@ namespace game {
 
     static inline bool replaySliceValidForTarget(const ReplayTakeoverCore& core, int targetPlayer)
     {
+        if (core.sourceKind == kReplaySrcSdBrep)
+        {
+            return (core.multiSliceMask & static_cast<u8>(~(1u << targetPlayer))) != 0u;
+        }
         return core.slice.capturedFrames > 0u && core.slice.opponentPlayer < kReplayMaxPlayers
                && static_cast<int>(core.slice.opponentPlayer) != targetPlayer;
     }
@@ -881,7 +1092,10 @@ namespace game {
             break;
         }
         core.opponentMode = static_cast<u8>(cur);
-        core.slice.active = (cur == static_cast<int>(kReplayOppReplaySlice) && sliceUsable) ? 1u : 0u;
+        core.slice.active = (core.sourceKind != kReplaySrcSdBrep
+                             && cur == static_cast<int>(kReplayOppReplaySlice) && sliceUsable)
+                                ? 1u
+                                : 0u;
         if (core.slice.active != 0u)
         {
             core.slice.playCursor = 0u;
@@ -895,12 +1109,29 @@ namespace game {
         {
             return kReplayRoleNone;
         }
-        if (playerNo == static_cast<int>(core.targetPlayer))
+        if (replayIsHumanFighter(core, playerNo))
         {
             return kReplayRoleHuman;
         }
-        if (core.opponentMode == kReplayOppReplaySlice && core.slice.active != 0u
-            && playerNo == static_cast<int>(core.slice.opponentPlayer))
+        bool hasMulti = (core.multiSliceMask & (1u << playerNo)) != 0u;
+        if (replayIsSameTeam(core, static_cast<int>(core.targetPlayer), playerNo))
+        {
+            if (core.teammateMode == kReplayMateReplaySlice)
+            {
+                return hasMulti ? kReplayRoleReplaySlice : kReplayRoleGameAi;
+            }
+            if (core.teammateMode == kReplayMateStand)
+            {
+                return kReplayRoleStand;
+            }
+            if (core.teammateMode == kReplayMateLabCpu)
+            {
+                return kReplayRoleLabCpu;
+            }
+            return kReplayRoleGameAi;
+        }
+        if (core.opponentMode == kReplayOppReplaySlice
+            && (hasMulti || (core.slice.active != 0u && playerNo == static_cast<int>(core.slice.opponentPlayer))))
         {
             return kReplayRoleReplaySlice;
         }
@@ -914,6 +1145,9 @@ namespace game {
         }
         return kReplayRoleStand;
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     // True while the opponent is still locked in hitstun, damage, grab/throw,
     // knockdown, bury/ice/sleep, footstool, or shield break (for Combo Drops Auto-Retry).
@@ -1355,6 +1589,9 @@ namespace game {
     // (ports 4..7): Watch 1-button ergonomics (A takeover armed port, D-Up/Dn cycle port,
     // X/Y marker jump, Z play/pause, B hide HUD, D-Right bookmark, hold R 4x FF) plus
     // all L+R+... power chords for P1..P4 takeover, speed, opponent cycle, and Return-to-Watch.
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static inline ReplayAction replayPollChords(ReplayTakeoverCore& core, const u32 portButtons[kReplayMaxPorts],
                                                 const bool portConnected[kReplayMaxPorts], int fighterCount,
                                                 int& outTargetPlayer, int& outLivePort,
@@ -1421,30 +1658,48 @@ namespace game {
                         action = kReplayActCycleSpeed;
                     }
                 }
-                else if (core.phase == kReplayActive && port == static_cast<int>(core.livePort))
+                else if (core.phase == kReplayActive)
                 {
-                    const bool isWiimote = (portControllerTypes != NULL && portControllerTypes[port] == 2u);
-                    if (isWiimote && (pressed & 0x0001u) != 0u)
+                    if (replayPortHasHuman(core, port))
                     {
-                        // Sideways Wiimote uses bare D-Pad Left to walk: require `- + D-Left` for Retry.
-                        outLivePort = port;
-                        action = kReplayActRetry;
+                        const bool isWiimote = (portControllerTypes != NULL && portControllerTypes[port] == 2u);
+                        if (isWiimote && (pressed & 0x0001u) != 0u)
+                        {
+                            // Sideways Wiimote uses bare D-Pad Left to walk: require `- + D-Left` for Retry.
+                            outLivePort = port;
+                            action = kReplayActRetry;
+                        }
+                        else if ((pressed & kReplayChordDUp) != 0u)
+                        {
+                            action = kReplayActCycleOppMode;
+                        }
+                        else if ((pressed & kReplayChordZ) != 0u)
+                        {
+                            action = kReplayActReturnToWatch;
+                        }
                     }
-                    else if ((pressed & kReplayChordDUp) != 0u)
+                    else
                     {
-                        action = kReplayActCycleOppMode;
-                    }
-                    else if ((pressed & kReplayChordZ) != 0u)
-                    {
-                        action = kReplayActReturnToWatch;
+                        // Secondary controller Co-Op drop-in onto any unclaimed occupied fighter.
+                        int joinP = -1;
+                        if ((pressed & kReplayChordP1) != 0u) joinP = 0;
+                        else if ((pressed & kReplayChordP2) != 0u) joinP = 1;
+                        else if ((pressed & kReplayChordP3) != 0u) joinP = 2;
+                        else if ((pressed & kReplayChordP4) != 0u) joinP = 3;
+                        if (joinP >= 0 && (effMask & (1u << joinP)) != 0u && !replayIsHumanFighter(core, joinP))
+                        {
+                            outTargetPlayer = joinP;
+                            outLivePort = port;
+                            action = kReplayActCoopJoin;
+                        }
                     }
                 }
                 continue;
             }
-            if (core.phase == kReplayActive && (cur & chordHold) == 0u && port == static_cast<int>(core.livePort))
+            if (core.phase == kReplayActive && (cur & chordHold) == 0u && replayPortHasHuman(core, port))
             {
                 const bool isWiimote = (portControllerTypes != NULL && portControllerTypes[port] == 2u);
-                // Live Takeover: bare D-Pad Left -> Instant Retry (non-Wiimote only).
+                // Live Takeover: bare D-Pad Left -> Instant Retry / 4P Reset Pos (non-Wiimote only).
                 if (!isWiimote && (pressed & 0x0001u) != 0u)
                 {
                     outLivePort = port;
@@ -1512,6 +1767,9 @@ namespace game {
         core.ffHoldActive = (core.phase == kReplayWatching && anyRHeld) ? 1u : 0u;
         return action;
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     // Native Brawl-style mid-replay desync dialog state machine (zero permanent
     // HUD widgets; pops only on unexpected same-build checksum divergence).

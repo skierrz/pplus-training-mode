@@ -23,6 +23,7 @@
 #include "main/ui/style.h"
 #include "main/ui/suggested_osds.h"
 #include "shared/game/menu_sound.h"
+#include "shared/game/name_tags.h"
 #include "shared/interface.h"
 #include "shared/log.h"
 
@@ -35,8 +36,8 @@ namespace extra {
             kReplayPageMain = ui::pages::P_COUNT,
             kReplayPageVisuals = ui::pages::P_COUNT + 1,
             kReplayPageCount = ui::pages::P_COUNT + 2,
-            kReplayMainRowCount = 11,
-            kReplayVisRowCount = 12,
+            kReplayMainRowCount = 13,
+            kReplayVisRowCount = 14,
             kStickDeadZone = 45
         };
 
@@ -44,14 +45,16 @@ namespace extra {
             kRmReturnWatch = 0,
             kRmTakeOver = 1,
             kRmToggleTakeover = 2,
-            kRmOpponent = 3,
-            kRmLeadIn = 4,
-            kRmAutoRetry = 5,
-            kRmSpeed = 6,
-            kRmBookmark = 7,
-            kRmExportMoment = 8,
-            kRmBrawlPause = 9,
-            kRmReturnVault = 10
+            kRmTakeoverControls = 3,
+            kRmTeammate = 4,
+            kRmOpponent = 5,
+            kRmLeadIn = 6,
+            kRmAutoRetry = 7,
+            kRmSpeed = 8,
+            kRmBookmark = 9,
+            kRmExportMoment = 10,
+            kRmBrawlPause = 11,
+            kRmReturnVault = 12
         };
 
         // Visuals tab rows mirrored directly from P_DISPLAY (zero duplicate callbacks/labels).
@@ -59,15 +62,17 @@ namespace extra {
             0,  // Hitboxes
             1,  // Hitbox Colors (conditional)
             2,  // DI Display
-            8,  // Frame Meter
-            9,  // Move Frame Data (conditional)
+            10, // Frame Meter
+            11, // Move Frame Data (conditional)
             5,  // Input Viewer
-            6,  // Remapped Buttons (conditional)
-            7,  // Button Labels (conditional)
+            6,  // Input History
+            7,  // Background (conditional)
+            8,  // Remapped Buttons (conditional)
+            9,  // Button Labels (conditional)
             3,  // Overlays & Cues >
-            10, // Match HUD
-            11, // Colorblind Mode
-            12  // Debug & Collision >
+            12, // Match HUD
+            13, // Colorblind Mode
+            14  // Debug & Collision >
         };
 
         static const u8 kReplayCatPages[kReplayCatCount] = {
@@ -94,18 +99,23 @@ namespace extra {
         TM_LABELS_BEGIN(kSpeedLabels)
             TM_L("1x") TM_L("2x") TM_L("4x") TM_L("8x")
         TM_LABELS_END
+        TM_LABELS_BEGIN(kTakeoverCtrlFallback)
+            TM_L("From Replay")
+        TM_LABELS_END
 
         // Plain Smash English descriptions for Replay tab rows and Left Rail items (packed NUL-separated).
         static const char kReplayDescs[] =
             "Leave live Takeover and resume watching the replay.\0"
             "Pick a player with Left/Right, then press A to take live control.\0"
             "Enable or disable Takeover controls and HUD (saved to SD).\0"
+            "Use the replay's controls or a saved Brawl tag's layout and rumble.\0"
+            "Control your 2v2 teammate via Original Inputs, AI, or a second controller.\0"
             "Original Inputs replays the opponent's moves, then hands off to Training CPU.\0"
             "Rewind and play a brief visual lead-in before handing you control.\0"
             "Choose whether a live try resets manually or auto-retries.\0"
             "Adjust passive replay playback speed while watching.\0"
             "Drop a gold bookmark on the timeline at the current frame.\0"
-            "Save this moment (positions and opponent inputs) as a .tmr recording.\0"
+            "Save this moment (positions and opponent inputs) as a recording.\0"
             "Open Brawl's native pause screen to move the camera.\0"
             "Exit this replay and return to Vault Replays.\0"
             "Takeover controls, opponent behavior, lead-in, speed, and bookmarks.\0"
@@ -140,6 +150,10 @@ namespace extra {
             const char* takeOverLabels[game::kReplayMaxPlayers];
             u8 occupiedPlayerNo[game::kReplayMaxPlayers];
             u8 occupiedCount;
+            char mateBuf[8][16];
+            const char* mateLabels[12];
+            u8 mateCodes[12]; // 0..3 = ReplayTeammateMode, 0x80|port = Co-Op partner port
+            u8 mateCount;
             char bookmarkLabel[16];
             u8 ownerPort;
             u8 closingTicks;
@@ -200,6 +214,87 @@ namespace extra {
             return isTakeoverEnabled() && hasOccupiedFighters();
         }
 
+        static bool isReplaySavestateSupported()
+        {
+            if (s_rm == NULL) return false;
+            const game::ReplayTakeoverCore& core = game::replayCoreState();
+            return core.sourceKind == game::kReplaySrcExternalBridge
+                   || game::replaySavestateAllowed(core, static_cast<int>(s_rm->occupiedCount));
+        }
+
+        static bool canSavestateOption()
+        {
+            return isTakeoverEnabled() && isReplaySavestateSupported();
+        }
+
+        static bool canTeammateRow()
+        {
+            if (s_rm == NULL || !isTakeoverEnabled()) return false;
+            const game::ReplayTakeoverCore& core = game::replayCoreState();
+            if (core.isTeams == 0u || s_rm->mateCount == 0u) return false;
+            u8 occ = 0u;
+            for (u8 i = 0u; i < s_rm->occupiedCount; i++)
+            {
+                occ |= static_cast<u8>(1u << s_rm->occupiedPlayerNo[i]);
+            }
+            int activeP = (core.phase == game::kReplayActive) ? static_cast<int>(core.targetPlayer)
+                                                              : static_cast<int>(core.armedPlayer);
+            return game::replayFindTeammate(core, activeP, occ) >= 0;
+        }
+
+        static void syncTeammateChoices()
+        {
+            if (s_rm == NULL) return;
+            const game::ReplayTakeoverCore& core = game::replayCoreState();
+            u8 count = 0u;
+            u8 dynIdx = 0u;
+            u8 selIdx = 0u;
+            if (core.sourceKind == game::kReplaySrcSdBrep)
+            {
+                s_rm->mateLabels[count] = "Original Inputs";
+                s_rm->mateCodes[count++] = static_cast<u8>(game::kReplayMateReplaySlice);
+            }
+            static const char* const kBaseLabels[3] = {"Match AI", "Stand", "Training CPU"};
+            for (u8 i = 0u; i < 3u; i++)
+            {
+                s_rm->mateLabels[count] = kBaseLabels[i];
+                s_rm->mateCodes[count++] = static_cast<u8>(i + 1u);
+            }
+            u8 conn = game::replayConnectedPortsMask();
+            int ownerP = (core.phase == game::kReplayActive) ? static_cast<int>(core.livePort)
+                                                             : static_cast<int>(s_rm->ownerPort);
+            for (int port = 0; port < game::kReplayMaxPorts && count < 12u && dynIdx < 8u; port++)
+            {
+                if (port == ownerP) continue;
+                bool isAssigned = (core.coopPartnerPort == static_cast<u8>(port));
+                if ((conn & (1u << port)) == 0u && !isAssigned) continue;
+                if (game::replayPortHasHuman(core, port) && !isAssigned) continue;
+                snprintf(s_rm->mateBuf[dynIdx], sizeof(s_rm->mateBuf[dynIdx]),
+                         port < 4 ? "Co-Op Port %d" : "Co-Op Wii %d", port < 4 ? (port + 1) : (port - 3));
+                s_rm->mateLabels[count] = s_rm->mateBuf[dynIdx++];
+                s_rm->mateCodes[count++] = static_cast<u8>(0x80u | static_cast<u8>(port));
+            }
+            u8 wantCode = (core.coopPartnerPort < game::kReplayMaxPorts)
+                              ? static_cast<u8>(0x80u | core.coopPartnerPort)
+                              : core.teammateMode;
+            if (wantCode == static_cast<u8>(game::kReplayMateReplaySlice)
+                && core.sourceKind != game::kReplaySrcSdBrep)
+            {
+                wantCode = static_cast<u8>(game::kReplayMateGameAi);
+            }
+            for (u8 i = 0u; i < count; i++)
+            {
+                if (s_rm->mateCodes[i] == wantCode)
+                {
+                    selIdx = i;
+                    break;
+                }
+            }
+            s_rm->mateCount = count;
+            s_rm->mainRows[kRmTeammate].max = static_cast<s16>(count > 0u ? (count - 1u) : 0u);
+            ui::menuScratch()[ui::kReplayMateScratchOffset] = selIdx;
+        }
+
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
@@ -257,6 +352,7 @@ namespace extra {
             const game::ReplayTakeoverCore& core = game::replayCoreState();
             u8* sc = ui::menuScratch();
             syncTakeOverTargets();
+            syncTeammateChoices();
             sc[ui::kReplayOppScratchOffset] = game::replayOppModeToMenuIdx(core.opponentMode);
             u8 leadIdx = 0u;
             if (core.keyframes.prerollFrames >= 60u) leadIdx = 3u;
@@ -271,6 +367,8 @@ namespace extra {
             else if (core.fastForwardMult >= 2u) spdIdx = 1u;
             sc[ui::kReplaySpeedScratchOffset] = spdIdx;
             sc[ui::kReplayToggleScratchOffset] = main::settings().controls.replayTakeover != 0 ? 1u : 0u;
+            sc[ui::kReplayControlsScratchOffset] = static_cast<u8>(
+                game::tags::findIndex(game::tags::liveRecords(), main::settings().replayControls.tag));
             if (core.markers.bookmarkCount > 0u)
             {
                 snprintf(s_rm->bookmarkLabel, sizeof(s_rm->bookmarkLabel), "%u saved",
@@ -280,10 +378,11 @@ namespace extra {
             {
                 s_rm->bookmarkLabel[0] = '\0';
             }
-            bool canRetry = (core.phase == game::kReplayActive)
-                            && (core.sourceKind == game::kReplaySrcExternalBridge
-                                || game::replaySavestateAllowed(core, static_cast<int>(s_rm->occupiedCount)));
-            s_scope.zActionLabel = canRetry ? "Retry" : NULL;
+            bool canSavestateRetry = (core.phase == game::kReplayActive)
+                                     && (core.sourceKind == game::kReplaySrcExternalBridge
+                                         || game::replaySavestateAllowed(core, static_cast<int>(s_rm->occupiedCount)));
+            bool canLiteReset = (core.phase == game::kReplayActive) && !canSavestateRetry && core.liteResetReady != 0u;
+            s_scope.zActionLabel = canSavestateRetry ? "Retry" : (canLiteReset ? "Reset" : NULL);
         }
 
         static bool pushScratchToCore()
@@ -316,6 +415,39 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline reset
 #endif
+
+        static void onTakeoverControlsChanged()
+        {
+            u8 idx = ui::menuScratch()[ui::kReplayControlsScratchOffset];
+            u16* dst = main::settings().replayControls.tag;
+            const u8* rec = game::tags::recordAtIndex(game::tags::liveRecords(), static_cast<int>(idx));
+            if (rec != NULL)
+            {
+                game::tags::nameOf(rec, dst);
+            }
+            else
+            {
+                memset(dst, 0, sizeof(main::settings().replayControls.tag));
+            }
+            game::replayApplyTakeoverControlsLive();
+        }
+
+        static void onTeammateChanged()
+        {
+            if (s_rm == NULL) return;
+            u8 idx = ui::menuScratch()[ui::kReplayMateScratchOffset];
+            if (idx >= s_rm->mateCount) return;
+            u8 code = s_rm->mateCodes[idx];
+            if ((code & 0x80u) != 0u)
+            {
+                game::replayMenuSyncTeammate(game::replayCoreState().teammateMode, static_cast<u8>(code & 0x07u));
+            }
+            else
+            {
+                game::replayMenuSyncTeammate(code, 0xFFu);
+            }
+            syncScratchFromCore();
+        }
 
         static void onTargetMoved()
         {
@@ -445,26 +577,31 @@ namespace extra {
 
             static const ui::Option kMainRowTemplates[kReplayMainRowCount] = {
                 TM_ROW(ui::kKindFunc, ui::kFlagHideWhenDisabled, 0, 0, 0, 0,
-                       "Return to Watch", NULL, onReturnToWatch, isTakeoverActive),
+                       "Return to Watch", NULL, onReturnToWatch, game::replayCanReturnToWatch),
                 TM_ROW(ui::kKindChoice, ui::kFlagScratch, ui::kReplayTargetScratchOffset, 0, 0, 0,
                        "Take Over", NULL, onTargetMoved, canTakeOverRow),
                 TM_ROW(ui::kKindToggle, ui::kFlagScratch, ui::kReplayToggleScratchOffset, 0, 1, 1,
                        "Replay Takeover", NULL, onSettingsChanged, NULL),
+                TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kReplayControlsScratchOffset, 1, 0, "Takeover Controls",
+                                kTakeoverCtrlFallback, onTakeoverControlsChanged, isTakeoverEnabled),
+                TM_ROW(ui::kKindChoice, ui::kFlagScratch | ui::kFlagHideWhenDisabled, ui::kReplayMateScratchOffset, 0,
+                       0, 0, "Teammate", NULL, onTeammateChanged, canTeammateRow),
                 TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kReplayOppScratchOffset, 4, 0, "Opponent",
                                 kOppLabels, onSettingsChanged, isTakeoverEnabled),
-                TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kReplayLeadInScratchOffset, 4, 2, "Lead-In",
-                                kLeadInLabels, onSettingsChanged, isTakeoverEnabled),
-                TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kReplayAutoRetryScratchOffset, 4, 0, "Auto-Retry",
-                                kAutoRetryLabels, onSettingsChanged, isTakeoverEnabled),
+                TM_ROW_CHOICE_P(ui::kFlagScratch | ui::kFlagHideWhenDisabled, ui::kReplayLeadInScratchOffset, 4, 2,
+                                "Lead-In", kLeadInLabels, onSettingsChanged, canSavestateOption),
+                TM_ROW_CHOICE_P(ui::kFlagScratch | ui::kFlagHideWhenDisabled, ui::kReplayAutoRetryScratchOffset, 4, 0,
+                                "Auto-Retry", kAutoRetryLabels, onSettingsChanged, canSavestateOption),
                 TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kReplaySpeedScratchOffset, 4, 0, "Playback Speed",
                                 kSpeedLabels, onSettingsChanged, isWatchPhase),
                 TM_FUNC("Bookmark Frame", onBookmark),
-                TM_ROW(ui::kKindFunc, 0, 0, 0, 0, 0, "Export Moment (.tmr)", NULL, onExportMoment, isTakeoverActive),
+                TM_ROW(ui::kKindFunc, 0, 0, 0, 0, 0, "Export Moment", NULL, onExportMoment, isTakeoverActive),
                 TM_ROW(ui::kKindFunc, ui::kFlagTabsOnly, 0, 0, 0, 0, "Brawl Pause", NULL, onBrawlPause, NULL),
                 TM_ROW(ui::kKindFunc, ui::kFlagTabsOnly, 0, 0, 0, 0, "Return to Vault", NULL, onReturnVault, NULL)
             };
             memcpy(net.mainRows, kMainRowTemplates, sizeof(net.mainRows));
             net.mainRows[kRmTakeOver].data = net.takeOverLabels;
+            net.mainRows[kRmTeammate].data = net.mateLabels;
             net.mainRows[kRmBookmark].data = net.bookmarkLabel;
 
             net.mainPage.title = "Replay";
@@ -597,8 +734,8 @@ namespace extra {
                 game::replayMenuSetArmedPlayer(core.targetPlayer);
             }
         }
-        syncScratchFromCore();
         s_rm->ownerPort = static_cast<u8>(ownerPort >= 0 && ownerPort < iface::kPadCount ? ownerPort : 0);
+        syncScratchFromCore();
         s_rm->open = true;
         s_rm->closePending = false;
         s_rm->nextCatHold = 0u;

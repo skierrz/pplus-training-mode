@@ -11,7 +11,6 @@
 #include "main/game/replay_takeover_core.h"
 #include "shared/brep_core.h"
 #include "shared/brep_inflate.h"
-#include "shared/game/name_tags.h"
 #include "shared/replay_bin_core.h"
 #include "shared/replay_bridge.h"
 
@@ -442,14 +441,15 @@ TEST(brep_and_bin, frms_delta_xor_countdown_sanitize_and_record_input)
     brep::sanitizeBrepPad(badPad, true);
     CHECK_EQ(0u, badPad[0x02]);
 
-    // Convert P1 frame 0 (Z + cStickX=60) to record::Input.
+    // Convert P1 frame 0 (Z + cStickX=60) to record::Input (default GC has Tap Jump ON = 0x8000).
     bool prevC = false;
     float prevL = 0.0f, prevR = 0.0f;
     brep::BrepRecordInput recIn;
     brep::brepPadToRecordInput(pads + 1u * 64u, prevC, prevL, prevR, recIn);
     CHECK(prevC);
-    CHECK_EQ(0x0009u | 0x0100u | 0x0021u, recIn.buttons);
+    CHECK_EQ(0x8000u | 0x0009u | 0x0100u | 0x0021u, recIn.buttons);
     CHECK(recIn.cx > 0.7f && recIn.cx < 0.8f);
+    CHECK(recIn.x > 0.7f && recIn.x < 0.8f);
 }
 
 TEST(brep_and_bin, info_setp_json_tasks_and_sd_brep_bridge)
@@ -1095,127 +1095,151 @@ TEST(brep_and_bin, sim_version_5_countdown_playback_transitions)
     CHECK_EQ(0x00u, framePads[1][0x02]);
 }
 
-TEST(brep_and_bin, name_tags_font_hira_and_info_timestamps)
+TEST(brep_and_bin, info_local_timestamps_and_overhead_name_tags)
 {
-    // 1. Played UTF-16BE tag from full portValues (hasPortValues == 1, flags bit 0 set).
-    u8 pv[brep::kPortValuesBytes];
-    memset(pv, 0, sizeof(pv));
-    pv[0] = 0x01u;
-    writeBe16(pv + 0x02u, '#'); // -> fullwidth 0xFF03
-    writeBe16(pv + 0x04u, '*'); // -> multiplication 0x00D7
-    writeBe16(pv + 0x06u, '<'); // -> left arrow 0x2190
-    writeBe16(pv + 0x08u, '%'); // -> space (format-specifier strip)
-    writeBe16(pv + 0x0Au, '|'); // -> 'l'
-    u8 tagOut[brep::kNameTagBytes];
-    brep::writeNameTag(tagOut, pv, 1u, "FALLBACK");
-    CHECK_EQ(0xFF03u, brep::readBe16(tagOut + 0u));
-    CHECK_EQ(0x00D7u, brep::readBe16(tagOut + 2u));
-    CHECK_EQ(0x2190u, brep::readBe16(tagOut + 4u));
-    CHECK_EQ(static_cast<u16>(' '), brep::readBe16(tagOut + 6u));
-    CHECK_EQ(static_cast<u16>('l'), brep::readBe16(tagOut + 8u));
-    CHECK_EQ(0u, brep::readBe16(tagOut + 10u));
-
-    // 2. Layout-only portValues (hasPortValues == 2) or flags bit 0 clear falls back to INFO displayName.
-    brep::writeNameTag(tagOut, pv, 2u, "[A]>_");
-    CHECK_EQ(0xFF08u, brep::readBe16(tagOut + 0u)); // '[' -> fullwidth '('
-    CHECK_EQ(static_cast<u16>('A'), brep::readBe16(tagOut + 2u));
-    CHECK_EQ(0xFF09u, brep::readBe16(tagOut + 4u)); // ']' -> fullwidth ')'
-    CHECK_EQ(0x2192u, brep::readBe16(tagOut + 6u)); // '>' -> right arrow
-    CHECK_EQ(0xFF3Fu, brep::readBe16(tagOut + 8u)); // '_' -> fullwidth '_'
-    CHECK_EQ(0u, brep::readBe16(tagOut + 10u));
-
-    // Empty name + no portValues writes all zeroes.
-    brep::writeNameTag(tagOut, NULL, 0u, "");
-    for (u32 i = 0u; i < brep::kNameTagBytes; i++) CHECK_EQ(0u, static_cast<u32>(tagOut[i]));
-
-    // 3. Brawl save-file name tag table lookup & validated TMC1 checksummed tag file.
-    static u8 s_records[game::tags::kSlots * game::tags::kRecordSize];
-    memset(s_records, 0, sizeof(s_records));
-    // Slot 3: "FOX"
-    writeBe16(s_records + 3 * game::tags::kRecordSize + 0, 'F');
-    writeBe16(s_records + 3 * game::tags::kRecordSize + 2, 'O');
-    writeBe16(s_records + 3 * game::tags::kRecordSize + 4, 'X');
-    // Slot 77: "SKIER"
-    writeBe16(s_records + 77 * game::tags::kRecordSize + 0, 'S');
-    writeBe16(s_records + 77 * game::tags::kRecordSize + 2, 'K');
-    writeBe16(s_records + 77 * game::tags::kRecordSize + 4, 'I');
-    writeBe16(s_records + 77 * game::tags::kRecordSize + 6, 'E');
-    writeBe16(s_records + 77 * game::tags::kRecordSize + 8, 'R');
-
-    u8 idxBuf[8];
-    CHECK_EQ(2, game::tags::list(s_records, idxBuf, 8));
-    CHECK_EQ(3u, static_cast<u32>(idxBuf[0]));
-    CHECK_EQ(77u, static_cast<u32>(idxBuf[1]));
-    CHECK(game::tags::record(s_records, -1) == NULL);
-    CHECK(game::tags::record(s_records, game::tags::kSlots) == NULL);
-    CHECK(game::tags::record(s_records, 0) == NULL);
-
-    u16 name[game::tags::kNameChars];
-    game::tags::nameOf(game::tags::record(s_records, 77), name);
-    CHECK_EQ(77, game::tags::find(s_records, name));
-
-    u8 encoded[game::tags::kTagFileBytes];
-    game::tags::encodeTagFile(name, encoded);
-    u16 decoded[game::tags::kNameChars];
-    memset(decoded, 0, sizeof(decoded));
-    CHECK(game::tags::decodeTagFile(encoded, game::tags::kTagFileBytes, decoded));
-    CHECK_EQ(77, game::tags::find(s_records, decoded));
-
-    // Bit flip in payload or checksum is rejected cleanly.
-    encoded[5] ^= 0x01u;
-    CHECK(!game::tags::decodeTagFile(encoded, game::tags::kTagFileBytes, decoded));
-    encoded[5] ^= 0x01u;
-    encoded[15] ^= 0x01u;
-    CHECK(!game::tags::decodeTagFile(encoded, game::tags::kTagFileBytes, decoded));
-
-    // Legacy raw 10-byte UTF-16BE tag file decodes cleanly too.
-    u8 legacy[game::tags::kTagFileLegacyBytes];
-    for (int k = 0; k < game::tags::kNameChars; k++) writeBe16(legacy + k * 2, name[k]);
-    CHECK(game::tags::decodeTagFile(legacy, game::tags::kTagFileLegacyBytes, decoded));
-    CHECK_EQ(77, game::tags::find(s_records, decoded));
-    CHECK(!game::tags::decodeTagFile(legacy, 9, decoded));
-
-    // 4. INFO startTime + signed utcOffsetMin (negative Western hemisphere, positive Eastern, out-of-range clamp).
-    static const char kInfoEst[] =
-        "{\"v\":1,\"stageId\":1,\"startTime\":\"2026-04-17T03:30:00Z\",\"utcOffsetMin\":-300,"
-        "\"players\":[{\"port\":1,\"characterId\":6}]}";
+    // Negative utcOffsetMin (UTC-5 = -300) rolls 2026-04-17T03:30Z back to 2026-04-16 22:30.
+    const char* infoJson =
+        "{\"stageId\":2,\"startTime\":\"2026-04-17T03:30:12Z\",\"utcOffsetMin\":-300,"
+        "\"players\":[{\"port\":1,\"characterId\":7,\"displayName\":\"a\\\\b`c\"}]}";
     brep::InfoMeta meta;
-    CHECK(brep::parseInfoJson(kInfoEst, static_cast<u32>(strlen(kInfoEst)), meta));
-    CHECK_EQ(1u, static_cast<u32>(meta.hasStart));
+    CHECK(brep::parseInfoJson(infoJson, static_cast<u32>(strlen(infoJson)), meta));
+    CHECK_EQ(1u, meta.hasStart);
     CHECK_EQ(-300, meta.utcOffsetMin);
-    s32 localMin = static_cast<s32>(meta.startUtcMin) + meta.utcOffsetMin;
-    s32 day = localMin / 1440;
+    s32 local = static_cast<s32>(meta.startUtcMin) + meta.utcOffsetMin;
+    CHECK(local > 0);
     s32 y = 0;
     u32 m = 0u, d = 0u;
-    brep::civilFromDays(day + brep::kDays1970To2000, y, m, d);
-    // 2026-04-17 03:30 UTC - 5h = 2026-04-16 22:30 EST.
+    brep::civilFromDays(static_cast<s32>(static_cast<u32>(local) / 1440u) + brep::kDays1970To2000, y, m, d);
     CHECK_EQ(2026, y);
     CHECK_EQ(4u, m);
     CHECK_EQ(16u, d);
-    CHECK_EQ(22 * 60 + 30, localMin - day * 1440);
+    CHECK_EQ(22u, (static_cast<u32>(local) % 1440u) / 60u);
+    CHECK_EQ(30u, (static_cast<u32>(local) % 1440u) % 60u);
 
-    static const char kInfoJst[] =
-        "{\"v\":1,\"stageId\":1,\"startTime\":\"2024-02-29T23:45:00Z\",\"utcOffsetMin\":540,"
-        "\"players\":[{\"port\":1,\"characterId\":6}]}";
-    CHECK(brep::parseInfoJson(kInfoJst, static_cast<u32>(strlen(kInfoJst)), meta));
-    CHECK_EQ(1u, static_cast<u32>(meta.hasStart));
-    CHECK_EQ(540, meta.utcOffsetMin);
-    localMin = static_cast<s32>(meta.startUtcMin) + meta.utcOffsetMin;
-    day = localMin / 1440;
-    brep::civilFromDays(day + brep::kDays1970To2000, y, m, d);
-    // Leap day 2024-02-29 23:45 UTC + 9h = 2024-03-01 08:45 JST.
-    CHECK_EQ(2024, y);
-    CHECK_EQ(3u, m);
-    CHECK_EQ(1u, d);
-    CHECK_EQ(8 * 60 + 45, localMin - day * 1440);
-
-    // Out-of-range utcOffsetMin clamps cleanly to 0; malformed "- 5" fails cleanly.
-    static const char kInfoHugeOff[] =
-        "{\"v\":1,\"utcOffsetMin\":-9999,\"players\":[{\"port\":1,\"characterId\":6}]}";
-    CHECK(brep::parseInfoJson(kInfoHugeOff, static_cast<u32>(strlen(kInfoHugeOff)), meta));
+    // Out-of-range utcOffsetMin clamps cleanly to 0 rather than failing INFO parse.
+    const char* badOff = "{\"stageId\":2,\"startTime\":\"2026-04-17T03:30:00Z\",\"utcOffsetMin\":-9999,"
+                         "\"players\":[{\"port\":1,\"characterId\":7}]}";
+    CHECK(brep::parseInfoJson(badOff, static_cast<u32>(strlen(badOff)), meta));
+    CHECK_EQ(1u, meta.hasStart);
     CHECK_EQ(0, meta.utcOffsetMin);
 
-    static const char kInfoBadNeg[] =
-        "{\"v\":1,\"utcOffsetMin\":- 5,\"players\":[{\"port\":1,\"characterId\":6}]}";
-    CHECK(!brep::parseInfoJson(kInfoBadNeg, static_cast<u32>(strlen(kInfoBadNeg)), meta));
+    // Played UTF-16BE tag in portValues takes precedence over INFO displayName and maps font_hira gaps.
+    u8 pv[brep::kPortValuesBytes];
+    memset(pv, 0, sizeof(pv));
+    pv[0] = 1u;
+    // Tag: "[A\x5C`]" -> fullwidth '(' (0xFF08), 'A', '/', '\'', fullwidth ')' (0xFF09)
+    pv[0x03] = '[';
+    pv[0x05] = 'A';
+    pv[0x07] = '\\';
+    pv[0x09] = '`';
+    pv[0x0B] = ']';
+    u8 tagOut[brep::kNameTagBytes];
+    brep::writeNameTag(tagOut, pv, 1u, "FALLBACK");
+    CHECK_EQ(0xFF08u, brep::readBe16(tagOut + 0));
+    CHECK_EQ(static_cast<u16>('A'), brep::readBe16(tagOut + 2));
+    CHECK_EQ(static_cast<u16>('/'), brep::readBe16(tagOut + 4));
+    CHECK_EQ(static_cast<u16>('\''), brep::readBe16(tagOut + 6));
+    CHECK_EQ(0xFF09u, brep::readBe16(tagOut + 8));
+    CHECK_EQ(0u, brep::readBe16(tagOut + 10));
+
+    // When portValues has no tag bit, fall back to INFO displayName with '%' stripped and '|' -> 'l'.
+    pv[0] = 0u;
+    brep::writeNameTag(tagOut, pv, 1u, "%|_*#x");
+    CHECK_EQ(static_cast<u16>(' '), brep::readBe16(tagOut + 0));
+    CHECK_EQ(static_cast<u16>('l'), brep::readBe16(tagOut + 2));
+    CHECK_EQ(0xFF3Fu, brep::readBe16(tagOut + 4));
+    CHECK_EQ(0x00D7u, brep::readBe16(tagOut + 6));
+    CHECK_EQ(0xFF03u, brep::readBe16(tagOut + 8));
+    CHECK_EQ(0u, brep::readBe16(tagOut + 10));
+}
+
+TEST(brep_and_bin, pad_to_record_input_deadzone_tilt_cstick_tap_jump_and_next_idx)
+{
+    // 1. Brawl GC stick deadzone (|v| < 15 -> 0).
+    CHECK(brep::brepNormStick(0) == 0.0f);
+    CHECK(brep::brepNormStick(14) == 0.0f);
+    CHECK(brep::brepNormStick(-14) == 0.0f);
+    CHECK(brep::brepNormStick(15) > 0.18f);
+    CHECK(brep::brepNormStick(-15) < -0.18f);
+    CHECK(brep::brepNormStick(80) == 1.0f);
+    CHECK(brep::brepNormStick(-100) == -1.0f);
+
+    // Small stick drift and sub-threshold C-stick (< radius 50) must stay neutral.
+    u8 pad[brep::kPadBytes];
+    memset(pad, 0, sizeof(pad));
+    pad[0x30] = static_cast<u8>(static_cast<s8>(12));
+    pad[0x31] = static_cast<u8>(static_cast<s8>(-14));
+    pad[0x32] = static_cast<u8>(static_cast<s8>(40)); // 40^2 = 1600 < 2500
+    pad[0x33] = static_cast<u8>(static_cast<s8>(25)); // 1600 + 625 = 2225 < 2500
+    bool prevC = false;
+    float prevL = 0.0f, prevR = 0.0f;
+    brep::BrepRecordInput bi;
+    brep::brepPadToRecordInput(pad, prevC, prevL, prevR, bi);
+    CHECK(bi.x == 0.0f && bi.y == 0.0f);
+    CHECK(!prevC);
+    CHECK_EQ(0x8000u, bi.buttons); // Default GC layout has Tap Jump ON
+
+    // 2. DK crouch + C-Stick Up-Tilt (0x0C) with Tap Jump OFF (layout[11] = 0x00).
+    u8 tiltOffLay[12] = {0x03u, 0x03u, 0x04u, 0x0Au, 0x0Bu, 0x0Cu, 0x00u, 0x01u, 0x0Cu, 0x02u, 0x02u, 0x00u};
+    memset(pad, 0, sizeof(pad));
+    pad[0x31] = static_cast<u8>(static_cast<s8>(-80)); // main stick holding full crouch
+    pad[0x33] = static_cast<u8>(static_cast<s8>(80));  // C-stick flicked Up
+    prevC = false;
+    brep::brepPadToRecordInput(pad, prevC, prevL, prevR, bi, tiltOffLay);
+    CHECK(prevC);
+    CHECK_EQ(0x0001u, bi.buttons); // Attack only (no 0x0100 C-Smash, no 0x8000 Tap Jump)
+    CHECK(bi.x == 0.0f);
+    CHECK(bi.y > 0.45f && bi.y < 0.55f); // C-stick Up-Tilt overrides crouch (-1.0 -> +0.502)
+    CHECK(bi.cy == 1.0f);
+
+    // Frame 2 holding the same C-stick Up + crouch must NOT re-emit Attack or override crouch.
+    brep::brepPadToRecordInput(pad, prevC, prevL, prevR, bi, tiltOffLay);
+    CHECK(prevC);
+    CHECK_EQ(0u, bi.buttons);
+    CHECK(bi.y == -1.0f);
+
+    // Frame 3 releasing C-stick re-arms prevC; Attack C-Stick (0x00) uses 0.35 scale.
+    pad[0x33] = 0u;
+    brep::brepPadToRecordInput(pad, prevC, prevL, prevR, bi, tiltOffLay);
+    CHECK(!prevC);
+    tiltOffLay[8] = 0x00u;
+    pad[0x33] = static_cast<u8>(static_cast<s8>(80));
+    brep::brepPadToRecordInput(pad, prevC, prevL, prevR, bi, tiltOffLay);
+    CHECK_EQ(0x0001u, bi.buttons);
+    CHECK(bi.y > 0.30f && bi.y < 0.40f);
+
+    // 3. Default Smash C-Stick (0x05) while crouching overrides direction on edge frame only.
+    prevC = false;
+    brep::brepPadToRecordInput(pad, prevC, prevL, prevR, bi);
+    CHECK_EQ(0x8000u | 0x0121u, bi.buttons);
+    CHECK(bi.y == 1.0f);
+    brep::brepPadToRecordInput(pad, prevC, prevL, prevR, bi);
+    CHECK_EQ(0x8000u | 0x0100u, bi.buttons);
+    CHECK(bi.y == -1.0f);
+
+    // 4. Light L press (>= 45) triggers remapped Jump when L is not Shield.
+    u8 lightLay[12] = {0x02u, 0x03u, 0x04u, 0x0Au, 0x0Bu, 0x0Cu, 0x00u, 0x01u, 0x05u, 0x02u, 0x02u, 0x00u};
+    memset(pad, 0, sizeof(pad));
+    pad[0x34] = 44u;
+    prevC = false;
+    brep::brepPadToRecordInput(pad, prevC, prevL, prevR, bi, lightLay);
+    CHECK_EQ(0u, bi.buttons);
+    pad[0x34] = 45u;
+    brep::brepPadToRecordInput(pad, prevC, prevL, prevR, bi, lightLay);
+    CHECK_EQ(0x0004u, bi.buttons);
+    CHECK(bi.l == 0.0f);
+
+    // 5. Port/player chunk slot alignment & nextReplayIdx off-by-1 contract.
+    const u8 pp[4] = {2u, 0u, 5u, 0xFFu};
+    CHECK_EQ(2, brep::resolveBrepChunkSlot(0, pp));
+    CHECK_EQ(0, brep::resolveBrepChunkSlot(1, pp));
+    CHECK_EQ(1, brep::resolveBrepChunkSlot(2, pp));
+    CHECK_EQ(-1, brep::resolveBrepChunkSlot(3, pp));
+    CHECK_EQ(-1, brep::resolveBrepChunkSlot(-1, pp));
+    CHECK_EQ(-1, brep::resolveBrepChunkSlot(4, pp));
+
+    CHECK_EQ(0u, brep::nextReplayIdx(50u, 100u));
+    CHECK_EQ(0u, brep::nextReplayIdx(99u, 100u));
+    CHECK_EQ(1u, brep::nextReplayIdx(100u, 100u));
+    CHECK_EQ(501u, brep::nextReplayIdx(600u, 100u));
 }

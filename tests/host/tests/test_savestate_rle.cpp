@@ -1,7 +1,9 @@
 // Host unit & adversarial fuzz tests for src/main/savestate/rle_codec.h
 #include <string.h>
 
+#include "host/fakes.h"
 #include "host/test.h"
+#include "main/savestate/cache_ops.h"
 #include "main/savestate/rle_codec.h"
 #include "main/savestate/snd_reconcile.h"
 
@@ -429,4 +431,32 @@ TEST(savestate_rle, inter_slot_xor_rle_delta_roundtrip_ratio_and_hostile_streams
             CHECK_EQ(kCanary, smallOut[64u + j]);
         }
     }
+}
+
+TEST(savestate_rle, store_cache_range_uses_os_dcstorerange_and_splits_screen_picture_size)
+{
+    static u8 buf[64];
+    host::fakes::clearCacheOps();
+
+    // Zero length and NULL pointer are clean no-ops.
+    storeCacheRange(NULL, 64u);
+    storeCacheRange(buf, 0u);
+    CHECK_EQ(0, host::fakes::cacheOpCount());
+
+    // Normal tile issues one DCStoreRange call with exact length.
+    storeCacheRange(buf, 16384u);
+    REQUIRE(host::fakes::cacheOpCount() == 1);
+    CHECK(!host::fakes::cacheOps()[0].icache);
+    CHECK_EQ(16384u, host::fakes::cacheOps()[0].bytes);
+
+    // Exact 640x480 RGBA8 span splits into two halves so a restored tile never
+    // collides with Brawl's screen-picture readback size check.
+    host::fakes::clearCacheOps();
+    storeCacheRange(buf, kScreenPictureBytes);
+    REQUIRE(host::fakes::cacheOpCount() == 2);
+    CHECK(!host::fakes::cacheOps()[0].icache);
+    CHECK(!host::fakes::cacheOps()[1].icache);
+    CHECK_EQ(kScreenPictureBytes / 2u, host::fakes::cacheOps()[0].bytes);
+    CHECK_EQ(kScreenPictureBytes / 2u, host::fakes::cacheOps()[1].bytes);
+    CHECK_EQ(host::fakes::cacheOps()[0].addr + (kScreenPictureBytes / 2u), host::fakes::cacheOps()[1].addr);
 }

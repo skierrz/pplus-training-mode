@@ -212,10 +212,23 @@ namespace extra {
         return glob == 0u ? -1 : static_cast<int>(glob) - 1;
     }
 
+    inline bool olimarHasRandomMaturity(const main::FighterMechanicsSettings& s)
+    {
+        return s.olimarMaturity == main::kPikminRandom;
+    }
+
     inline u8 olimarEffectiveColorMaturityChoice(const main::FighterMechanicsSettings& s, int color)
     {
-        int t = olimarResolvedMaturityTarget(s, color);
-        return t < 0 ? 0u : static_cast<u8>(t + 1);
+        if (static_cast<u32>(color) >= kOliColorCount)
+        {
+            return 0u;
+        }
+        u8 per = olimarColorMaturityRaw(s, color);
+        if (per != 0u)
+        {
+            return per;
+        }
+        return s.olimarMaturity < main::kOlimarGlobalMaturityCount ? s.olimarMaturity : 0u;
     }
 
     inline bool olimarHasAnyMaturityLock(const main::FighterMechanicsSettings& s)
@@ -338,7 +351,7 @@ namespace extra {
             olimarSetRawPullMask(s, static_cast<u8>(1u << (s.olimarPikmin - 1u)));
             s.olimarPikmin = main::kPikminDefault;
         }
-        if (s.olimarMaturity >= main::kOlimarMaturityCount)
+        if (s.olimarMaturity >= main::kOlimarGlobalMaturityCount)
         {
             s.olimarMaturity = 0u;
         }
@@ -398,6 +411,38 @@ namespace extra {
             u8 raw = olimarSlotMaturityRaw(s, i);
             outMat[dst++] = (raw == 0u) ? static_cast<s8>(-1) : static_cast<s8>(raw - 1u);
         }
+    }
+
+    // Rolls independent Leaf/Bud/Flower (0..2) stages for the first `count` slots
+    // whenever `outMat[i] < 0` and global olimarMaturity == kPikminRandom.
+    inline void olimarFillRandomMaturities(const main::FighterMechanicsSettings& s, u8 count, u32 seed, s8 outMat[4])
+    {
+        if (!olimarHasRandomMaturity(s))
+        {
+            return;
+        }
+        u32 prng = seed != 0u ? seed : 0x6D2B79F5u;
+        if (count > 4u)
+        {
+            count = 4u;
+        }
+        for (u8 i = 0; i < count; i++)
+        {
+            if (outMat[i] < 0)
+            {
+                prng = prng * 1664525u + 1013904223u;
+                outMat[i] = static_cast<s8>((prng >> 16) % 3u);
+            }
+        }
+    }
+
+    // Resolves Start Lineup per-slot flower stages (respecting explicit Slot 1..4
+    // Stage overrides) and fills any Default slots with independent random
+    // Leaf/Bud/Flower stages when global Pikmin Maturity is set to Random.
+    inline void olimarResolveLineupMaturities(const main::FighterMechanicsSettings& s, u8 count, u32 seed, s8 outMat[4])
+    {
+        olimarResolveStartLineupMaturity(s, outMat);
+        olimarFillRandomMaturities(s, count, seed, outMat);
     }
 
     // Resolves preset ID 0..15 into an ordered Pikmin lineup (index 0 = lead).

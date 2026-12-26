@@ -14,6 +14,7 @@
 #endif
 
 #include "extra/drill_practice_driver.h"
+#include "extra/fighter_kits_core.h"
 #include "extra/fighter_mechanics_logic.h"
 #include "extra/fighter_swap.h"
 #include "extra/net_alloc.h"
@@ -24,6 +25,7 @@
 #include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
+#include "shared/pplus_addrs.h"
 
 namespace tm {
 namespace extra {
@@ -67,10 +69,57 @@ namespace extra {
         struct OlimarNet {
             OlimarWeightCache cache;
             OlimarPlayerState players[game::kMaxFighters];
+            u32 prngStep;
         };
 
         OlimarNet s_netBuf;
         OlimarNet* s_net = &s_netBuf;
+
+#if !defined(TM_MODULE_EXTRA_CHAR)
+        u32 nextOlimarSeed(OlimarNet& net, int playerNo)
+        {
+            net.prngStep++;
+            u32 seed = (net.prngStep * 0x9E3779B9u) ^ (static_cast<u32>(playerNo + 1) * 0x85EBCA6Bu);
+#ifdef __MWERKS__
+            const u32* rngPtr = reinterpret_cast<const u32*>(addrs::dol::kRngSeed);
+            if (game::isRam(rngPtr))
+            {
+                seed ^= *rngPtr;
+            }
+#endif
+            return kitMix32(seed);
+        }
+#endif
+
+#if !defined(TM_MODULE_EXTRA_LAB) && !defined(TM_MODULE_EXTRA_CHAR)
+        void requestLocalShuffle(OlimarNet& net, int playerNo, const main::FighterMechanicsSettings& s)
+        {
+            u8 lineup[4];
+            s8 mat[4];
+            olimarShuffleLineup(olimarEffectivePullMask(s), s.olimarMaturity,
+                                static_cast<u16>(s.olimarColorMatAndMode & 0x03FFu),
+                                nextOlimarSeed(net, playerNo), lineup, mat);
+            olimarLabRequestShuffledLineup(playerNo, lineup, mat);
+        }
+#endif
+
+#ifdef __MWERKS__
+#pragma dont_inline on
+        void stampPikminMaturity(soWorkManageModule* aWork, soVisibilityModule* aVis, s32 target)
+        {
+            if (aWork->getInt(kVarPikminGrowTimer) != 0)
+            {
+                aWork->setInt(0, kVarPikminGrowTimer);
+            }
+            if (aWork->getInt(kVarPikminMaturity) != target || aVis->get(0) != target)
+            {
+                aWork->setInt(target, kVarPikminMaturity);
+                aVis->setStatusDefault(0, static_cast<u8>(target), true);
+                aVis->setDefaultAll();
+            }
+        }
+#pragma dont_inline reset
+#endif
 
         void clearCache(OlimarWeightCache& c)
         {
@@ -330,6 +379,7 @@ namespace extra {
             }
         }
 
+#if !defined(TM_MODULE_EXTRA_CHAR)
         void listUnshift(void* list, void* elem)
         {
             if (!game::isRam(list))
@@ -435,6 +485,7 @@ namespace extra {
                 }
             }
         }
+#endif
 
         bool genArtIsExist(void* genArt, s32 articleId)
         {
@@ -598,16 +649,7 @@ namespace extra {
                         continue;
                     }
                 }
-                if (aWork->getInt(kVarPikminGrowTimer) != 0)
-                {
-                    aWork->setInt(0, kVarPikminGrowTimer);
-                }
-                if (aWork->getInt(kVarPikminMaturity) != target || aVis->get(0) != target)
-                {
-                    aWork->setInt(target, kVarPikminMaturity);
-                    aVis->setStatusDefault(0, static_cast<u8>(target), true);
-                    aVis->setDefaultAll();
-                }
+                stampPikminMaturity(aWork, aVis, target);
             }
             if (trackSlots)
             {
@@ -666,19 +708,7 @@ namespace extra {
                 {
                     continue;
                 }
-                soWorkManageModule* aWork = mods[i]->m_workManageModule;
-                soVisibilityModule* aVis = mods[i]->m_visibilityModule;
-                if (aWork->getInt(kVarPikminGrowTimer) != 0)
-                {
-                    aWork->setInt(0, kVarPikminGrowTimer);
-                }
-                if (aWork->getInt(kVarPikminMaturity) != static_cast<s32>(target)
-                    || aVis->get(0) != static_cast<s32>(target))
-                {
-                    aWork->setInt(static_cast<s32>(target), kVarPikminMaturity);
-                    aVis->setStatusDefault(0, static_cast<u8>(target), true);
-                    aVis->setDefaultAll();
-                }
+                stampPikminMaturity(mods[i]->m_workManageModule, mods[i]->m_visibilityModule, static_cast<s32>(target));
             }
             return allMatched;
         }
@@ -712,6 +742,7 @@ namespace extra {
             return olimarCanSwapLineup(status, hitlag, exist1, exist2, static_cast<int>(list1Sz), fighterSwapBusy());
         }
 
+#if !defined(TM_MODULE_EXTRA_CHAR)
         bool lineupMatchesList0(u8* mgr, const OlimarLineupSpec& spec)
         {
             if (mgr == NULL)
@@ -732,6 +763,7 @@ namespace extra {
             }
             return true;
         }
+#endif
 
         // Native despawn + ordered respawn (0..4 Pikmin), restoring base pull
         // pool weights and immediately applying per-slot and per-color maturity locks.
@@ -801,6 +833,47 @@ namespace extra {
             {
                 *reinterpret_cast<s32*>(mgr + kOliMgrWhistleColorOffset) = olimarWhistleSeedForColor(whistle - 1);
             }
+        }
+
+#if !defined(TM_MODULE_EXTRA_CHAR)
+        void applySpecWithMaturities(OlimarNet& net, Fighter* fighter, const soModuleEnumeration* m,
+                                     const main::FighterMechanicsSettings& s, OlimarPlayerState& ps, int playerNo,
+                                     const OlimarLineupSpec& spec, bool useStartSlotStages)
+        {
+            s8 slotMats[4] = {-1, -1, -1, -1};
+            const s8* useMats = NULL;
+            const bool wantRand = olimarHasRandomMaturity(s);
+            if ((useStartSlotStages && olimarHasAnySlotMaturity(s)) || wantRand)
+            {
+                if (useStartSlotStages)
+                {
+                    olimarResolveStartLineupMaturity(s, slotMats);
+                }
+                if (wantRand)
+                {
+                    olimarFillRandomMaturities(s, spec.count, nextOlimarSeed(net, playerNo), slotMats);
+                }
+                useMats = slotMats;
+            }
+            applyOlimarLineup(net, fighter, m, s, spec, &ps, useMats);
+        }
+
+        void armSwapOrShuffle(OlimarNet& net, OlimarPlayerState& ps, int playerNo,
+                              const main::FighterMechanicsSettings& s, bool alwaysArmSwap)
+        {
+#if !defined(TM_MODULE_EXTRA_LAB)
+            if (main::settings().fighterKits.olimarShuffleOnReset != 0u)
+            {
+                requestLocalShuffle(net, playerNo, s);
+                return;
+            }
+#else
+            (void)net;
+            (void)playerNo;
+#endif
+            const bool wantRand = olimarHasRandomMaturity(s);
+            ps.startSwapPending = alwaysArmSwap || olimarStartLineupHasConfig(s) || wantRand;
+            ps.forceStartSwap = olimarHasAnySlotMaturity(s) || wantRand;
         }
 
         void moveLeadNowOnFighter(Fighter* fighter, const soModuleEnumeration* m,
@@ -875,6 +948,7 @@ namespace extra {
             return (active >= 0 && active < 4) ? static_cast<int>(entry->m_instances[active].m_kind) : -1;
         }
 #endif
+#endif
     }
 
     void olimarLabAttach()
@@ -929,6 +1003,9 @@ namespace extra {
         (void)playerNo;
         (void)isCpu;
 #else
+#ifdef TM_MODULE_EXTRA_CHAR
+        (void)isCpu;
+#endif
         u8* mgr = pikminManager(fighter, m);
         // Feature 5: Down-B Whistle lead color seed (+0x1FE88).
         u8 whistle = olimarWhistleColor(s);
@@ -944,18 +1021,19 @@ namespace extra {
             {
                 resetPlayerState(ps);
                 ps.fighter = fighter;
+#if !defined(TM_MODULE_EXTRA_CHAR)
                 // Training Mode spawns Olimar straight into Wait (skipping Entry),
-                // so arm Starting Lineup on every newly-seen Olimar instance too.
-                ps.startSwapPending = olimarStartLineupHasConfig(s);
-                ps.forceStartSwap = olimarHasAnySlotMaturity(s);
+                // so arm Starting Lineup (or Shuffle on Reset) on every newly-seen Olimar.
+                armSwapOrShuffle(*net, ps, playerNo, s, false);
+#endif
             }
             if (status == game::kStatusEntry)
             {
-                ps.startSwapPending = true;
-                ps.forceStartSwap = olimarHasAnySlotMaturity(s);
                 ps.rebirthPending = false;
                 ps.rebirthFrames = 0;
                 ps.initFrames = 0;
+#if !defined(TM_MODULE_EXTRA_CHAR)
+                armSwapOrShuffle(*net, ps, playerNo, s, true);
                 // Feature 3 Option A: zero-flicker Entry interception.
                 if (olimarStartLineupEnabled(s) && mgr != NULL && ensureWeights(*net))
                 {
@@ -971,6 +1049,7 @@ namespace extra {
                         m->m_workManageModule->setInt(-1, kOliVarPrevPull);
                     }
                 }
+#endif
             }
             else if (status == game::kStatusRebirth)
             {
@@ -980,26 +1059,22 @@ namespace extra {
             else if (!game::outOfPlay(status, true))
             {
                 bool safeNow = checkSafeToSwap(*net, m, status, mgr);
+#if !defined(TM_MODULE_EXTRA_CHAR)
                 // Feature 6: Instant D-Pad Lineup Presets (P1 / human Olimar).
                 int pendingId = !isCpu ? ps.pendingPreset.step(safeNow) : -1;
                 if (pendingId >= 0)
                 {
                     OlimarLineupSpec spec;
                     olimarResolvePreset(static_cast<u8>(pendingId), s, spec);
-                    s8 slotMats[4];
-                    const s8* useMats = NULL;
-                    if (pendingId == 0 && olimarHasAnySlotMaturity(s))
-                    {
-                        olimarResolveStartLineupMaturity(s, slotMats);
-                        useMats = slotMats;
-                    }
-                    applyOlimarLineup(*net, fighter, m, s, spec, &ps, useMats);
+                    applySpecWithMaturities(*net, fighter, m, s, ps, playerNo, spec, pendingId == 0);
                     ps.startSwapPending = false;
                     ps.forceStartSwap = false;
                     ps.rebirthPending = false;
                     ps.shufflePending = false;
                 }
-                else if (ps.shufflePending)
+                else
+#endif
+                if (ps.shufflePending)
                 {
                     s32 curN = mgr != NULL ? listSize(mgr) : 0;
                     if (curN <= 0 && ps.initFrames < 6)
@@ -1008,7 +1083,10 @@ namespace extra {
                     }
                     else if (safeNow)
                     {
-                        applyOlimarLineup(*net, fighter, m, s, ps.shuffleSpec, &ps, NULL);
+                        const s8* lockMats = (ps.hasShuffleMaturity && olimarHasRandomMaturity(s))
+                                                 ? ps.shuffleMaturity
+                                                 : NULL;
+                        applyOlimarLineup(*net, fighter, m, s, ps.shuffleSpec, &ps, lockMats);
                         if (ps.hasShuffleMaturity)
                         {
                             applyShuffleMaturity(fighter, m, ps.shuffleSpec, ps.shuffleMaturity);
@@ -1019,9 +1097,11 @@ namespace extra {
                         ps.rebirthPending = false;
                     }
                 }
+#if !defined(TM_MODULE_EXTRA_CHAR)
                 else if (ps.startSwapPending)
                 {
-                    if (!olimarStartLineupHasConfig(s))
+                    const bool wantRandom = olimarHasRandomMaturity(s);
+                    if (!olimarStartLineupHasConfig(s) && !wantRandom)
                     {
                         ps.startSwapPending = false;
                         ps.forceStartSwap = false;
@@ -1038,16 +1118,9 @@ namespace extra {
                         {
                             OlimarLineupSpec spec;
                             olimarResolveStartLineup(s, spec);
-                            if (ps.forceStartSwap || !lineupMatchesList0(mgr, spec))
+                            if (ps.forceStartSwap || wantRandom || !lineupMatchesList0(mgr, spec))
                             {
-                                s8 slotMats[4];
-                                const s8* useMats = NULL;
-                                if (olimarHasAnySlotMaturity(s))
-                                {
-                                    olimarResolveStartLineupMaturity(s, slotMats);
-                                    useMats = slotMats;
-                                }
-                                applyOlimarLineup(*net, fighter, m, s, spec, &ps, useMats);
+                                applySpecWithMaturities(*net, fighter, m, s, ps, playerNo, spec, true);
                             }
                             ps.startSwapPending = false;
                             ps.forceStartSwap = false;
@@ -1056,7 +1129,13 @@ namespace extra {
                 }
                 else if (ps.rebirthPending)
                 {
-                    if (!olimarStartLineupHasConfig(s))
+                    const bool wantRandom = olimarHasRandomMaturity(s);
+#if !defined(TM_MODULE_EXTRA_LAB)
+                    const bool wantShuffle = main::settings().fighterKits.olimarShuffleOnReset != 0u;
+#else
+                    const bool wantShuffle = false;
+#endif
+                    if (!olimarStartLineupHasConfig(s) && !wantRandom && !wantShuffle)
                     {
                         ps.rebirthPending = false;
                     }
@@ -1071,24 +1150,26 @@ namespace extra {
                         }
                         else if (safeNow)
                         {
-                            OlimarLineupSpec spec;
-                            olimarResolveStartLineup(s, spec);
-                            bool hasSlot = olimarHasAnySlotMaturity(s);
-                            if (hasSlot || !lineupMatchesList0(mgr, spec))
+#if !defined(TM_MODULE_EXTRA_LAB)
+                            if (wantShuffle)
                             {
-                                s8 slotMats[4];
-                                const s8* useMats = NULL;
-                                if (hasSlot)
+                                requestLocalShuffle(*net, playerNo, s);
+                            }
+                            else
+#endif
+                            {
+                                OlimarLineupSpec spec;
+                                olimarResolveStartLineup(s, spec);
+                                if (olimarHasAnySlotMaturity(s) || wantRandom || !lineupMatchesList0(mgr, spec))
                                 {
-                                    olimarResolveStartLineupMaturity(s, slotMats);
-                                    useMats = slotMats;
+                                    applySpecWithMaturities(*net, fighter, m, s, ps, playerNo, spec, true);
                                 }
-                                applyOlimarLineup(*net, fighter, m, s, spec, &ps, useMats);
                             }
                             ps.rebirthPending = false;
                         }
                     }
                 }
+#endif
             }
             ps.prevStatus = status;
         }
@@ -1187,10 +1268,24 @@ namespace extra {
             }
             return;
         }
+#if defined(TM_MODULE_EXTRA_CHAR)
+        (void)dpadHeld;
+        (void)dpadPressed;
+#else
         if (action == main::kOlimarApplyStartLineup)
         {
             const main::FighterMechanicsSettings& s = main::settings().fighterMechanics;
-            bool hasCfg = olimarStartLineupHasConfig(s);
+            if (main::settings().fighterKits.olimarShuffleOnReset != 0u)
+            {
+#if !defined(TM_MODULE_EXTRA_LAB)
+                for (int i = 0; i < game::kMaxFighters; i++)
+                {
+                    requestLocalShuffle(*net, i, s);
+                }
+#endif
+                return;
+            }
+            bool hasCfg = olimarStartLineupHasConfig(s) || olimarHasRandomMaturity(s);
             for (int i = 0; i < game::kMaxFighters; i++)
             {
                 OlimarPlayerState& ps = net->players[i];
@@ -1278,6 +1373,7 @@ namespace extra {
             }
             break;
         }
+#endif
 #endif
     }
 

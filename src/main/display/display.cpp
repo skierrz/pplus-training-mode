@@ -161,8 +161,12 @@ namespace display {
 
     // ---- staling --------------------------------------------------------------
 
-    static void clearStaling()
+    void clearStaling()
     {
+        if (!s_rt.staleOk)
+        {
+            return;
+        }
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
         for (int i = 0; i < n; i++)
@@ -178,14 +182,6 @@ namespace display {
                 u32 fn = game::code_probe::relAddr(addrs::rel::kModSoraMelee, addrs::rel::kSoraMeleeText, kClearPattern);
                 reinterpret_cast<ClearPatternFn>(fn)(pattern);
             }
-        }
-    }
-
-    void resetStaling()
-    {
-        if (s_rt.staleOk)
-        {
-            clearStaling();
         }
     }
 
@@ -382,9 +378,9 @@ namespace display {
         {
             applyLayers(m);
         }
-        if (m.training && live && !settings().general.moveStaling)
+        if (m.training && live && !settings().general.moveStaling && s_rt.staleOk)
         {
-            resetStaling();
+            clearStaling();
         }
         if (m.training)
         {
@@ -429,12 +425,12 @@ namespace display {
         {
             return;
         }
-        game::FighterRef refs[game::kMaxFighters];
-        int n = game::listFighters(refs, game::kMaxFighters);
         debugDrawBegin();
-        bool cpuStandby = main::extraCpuInStandby();
         if (d.envCollision)
         {
+            game::FighterRef refs[game::kMaxFighters];
+            int n = game::listFighters(refs, game::kMaxFighters);
+            bool cpuStandby = main::extraCpuInStandby();
             drawStageCollision();
             for (int i = 0; i < n; i++)
             {
@@ -451,22 +447,7 @@ namespace display {
         }
         if (d.hitboxes != kWhoNone)
         {
-            for (int i = 0; i < n; i++)
-            {
-                bool cpu = cpuPlayer(refs[i]);
-                if (cpuStandby && cpu)
-                {
-                    continue;
-                }
-                if (shows(d.hitboxes, cpu))
-                {
-                    drawBoxes(refs[i].fighter);
-                    if (refs[i].partner != NULL)
-                    {
-                        drawBoxes(refs[i].partner);
-                    }
-                }
-            }
+            main::extraDebugDraw(8u);
         }
         if (heatmap)
         {

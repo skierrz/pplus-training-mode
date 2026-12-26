@@ -35,7 +35,9 @@ namespace pages {
             int fk = game::findFighter(false, hRef) ? game::fighterKind(hRef.entryId, false) : -1;
             return fk == 0x02 || fk == 0x29 || fk == 0x2E;
         }
-        return ic == main::kLabItemLinkBomb || ic == main::kLabItemSnakeGrenade || ic == main::kLabItemBobOmb;
+        TM_STATIC_ASSERT(main::kLabItemLinkBomb == 3 && main::kLabItemSnakeGrenade == 4 && main::kLabItemBobOmb == 5,
+                         tm_lab_item_fuse_contiguous);
+        return ic >= main::kLabItemLinkBomb && ic <= main::kLabItemBobOmb;
     }
 
 #ifndef __MWERKS__
@@ -75,6 +77,7 @@ namespace pages {
     TM_LABELS_BEGIN(kUnlimited) TM_L("Default") TM_L("Unlimited") TM_LABELS_END
     TM_LABELS_BEGIN(kCharge2) TM_L("Default") TM_L("Empty") TM_L("Full") TM_LABELS_END
     TM_LABELS_BEGIN(kCharge3) TM_L("Default") TM_L("Empty") TM_L("Half") TM_L("Full") TM_LABELS_END
+    TM_LABELS_BEGIN(kWarioWaft) TM_L("Default") TM_L("Empty") TM_L("Small") TM_L("Half") TM_L("Full") TM_LABELS_END
     TM_LABELS_BEGIN(kGnwBucket) TM_L("Default") TM_L("Empty") TM_L("1") TM_L("2") TM_L("Full") TM_LABELS_END
     TM_LABELS_BEGIN(kGnwBucketPower)
         TM_L("Default") TM_L("Low (12%)") TM_L("Mid (24%)") TM_L("Heavy (36%)") TM_L("Max (60%)")
@@ -89,12 +92,12 @@ namespace pages {
         TM_L("Default") TM_L("Unlimited") TM_L("Decay 1") TM_L("Decay 2")
         TM_L("Decay 3") TM_L("Decay 4") TM_L("Decay 5") TM_L("Decay 6")
     TM_LABELS_END
-    TM_LABELS_BEGIN(kNanaThrow) TM_L("Default") TM_L("F-Throw") TM_L("B-Throw") TM_L("U-Throw") TM_L("D-Throw") TM_LABELS_END
     TM_LABELS_BEGIN(kIcNanaState) TM_L("Default") TM_L("Auto-Revive") TM_L("Solo Popo") TM_LABELS_END
     TM_LABELS_BEGIN(kIcNanaOffset) TM_L("Default") TM_L("Close") TM_L("Mid") TM_L("Stage Edge") TM_LABELS_END
     TM_LABELS_BEGIN(kIcNanaAi) TM_L("Match AI") TM_L("Hold Spot") TM_LABELS_END
     TM_LABELS_BEGIN(kBowserFire) TM_L("Default") TM_L("Empty") TM_L("Always Ready") TM_LABELS_END
     TM_LABELS_BEGIN(kIkeQd) TM_L("Default") TM_L("Holdable Full") TM_L("Instant Full") TM_LABELS_END
+    TM_LABELS_BEGIN(kKirbyCopyHat) TM_L("Default") TM_L("Opponent") TM_LABELS_END
     TM_LABELS_BEGIN(kLabItemsChoice)
         TM_L("Auto") TM_L("Banana Peel") TM_L("Peach Turnip") TM_L("Link Bomb") TM_L("Snake Grenade")
         TM_L("Bob-omb") TM_L("Mr. Saturn") TM_L("Capsule") TM_L("Home-Run Bat")
@@ -110,6 +113,7 @@ namespace pages {
     TM_LABELS_ASSERT(kUnlimited, main::kMechToggleCount, tm_unlimited_labels_match_the_setting);
     TM_LABELS_ASSERT(kCharge2, main::kCharge2Count, tm_charge2_labels_match_the_setting);
     TM_LABELS_ASSERT(kCharge3, main::kCharge3Count, tm_charge3_labels_match_the_setting);
+    TM_LABELS_ASSERT(kWarioWaft, main::kWarioWaftCount, tm_wario_waft_labels_match_the_setting);
     TM_LABELS_ASSERT(kGnwBucket, main::kGnwBucketCount, tm_bucket_labels_match_the_setting);
     TM_LABELS_ASSERT(kGnwBucketPower, main::kGnwPowerCount, tm_bucket_power_labels_match_the_setting);
     TM_LABELS_ASSERT(kSamusBeam, main::kSamusBeamCount, tm_samus_beam_labels_match_the_setting);
@@ -119,12 +123,12 @@ namespace pages {
     TM_LABELS_ASSERT(kSheikNeedles, main::kSheikNeedlesCount, tm_sheik_needles_labels_match_the_setting);
     TM_LABELS_ASSERT(kDededeWaddle, main::kDededeWaddleCount, tm_dedede_waddle_labels_match_the_setting);
     TM_LABELS_ASSERT(kSnakeCypher, main::kSnakeCypherCount, tm_snake_cypher_labels_match_the_setting);
-    TM_LABELS_ASSERT(kNanaThrow, main::kNanaThrowCount, tm_nana_throw_labels_match_the_setting);
     TM_LABELS_ASSERT(kIcNanaState, main::kIcNanaStateCount, tm_ic_nana_state_labels_match_the_setting);
     TM_LABELS_ASSERT(kIcNanaOffset, main::kIcOffsetCount, tm_ic_nana_offset_labels_match_the_setting);
     TM_LABELS_ASSERT(kIcNanaAi, main::kIcAiCount, tm_ic_nana_ai_labels_match_the_setting);
     TM_LABELS_ASSERT(kBowserFire, main::kBowserFireCount, tm_bowser_fire_labels_match_the_setting);
     TM_LABELS_ASSERT(kIkeQd, main::kIkeQdCount, tm_ike_qd_labels_match_the_setting);
+    TM_LABELS_ASSERT(kKirbyCopyHat, main::kKirbyCopyCount, tm_kirby_copy_hat_labels_match_the_setting);
     TM_LABELS_ASSERT(kLabItemsChoice, main::kLabItemChoiceCount, tm_lab_items_choice_labels_match);
     TM_LABELS_ASSERT(kLabItemFuse, main::kLabItemFuseCount, tm_lab_item_fuse_labels_match);
 
@@ -160,7 +164,7 @@ namespace pages {
         TM_FROW(fighterMechanics.mewtwoHover, kUnlimited, main::kMechToggleCount, "Mewtwo Hover", main::extraMewtwoRows),
         TM_FROW(fighterMechanics.lucarioAura, kLucarioAura, main::kLucarioAuraCount, "Lucario Aura", main::extraLucarioRows),
         TM_FROW(fighterMechanics.lucarioSphere, kCharge2, main::kCharge2Count, "Lucario Sphere", main::extraLucarioRows),
-        TM_FROW(fighterMechanics.warioWaft, kCharge3, main::kCharge3Count, "Wario Waft", main::extraWarioRows),
+        TM_FROW(fighterMechanics.warioWaft, kWarioWaft, main::kWarioWaftCount, "Wario Waft", main::extraWarioRows),
         TM_FROW(fighterKits.warioManWaft, kCharge3, main::kWarioManWaftCount, "Wario-Man Waft", main::extraWarioManRows),
         TM_FROW(fighterMechanics.dkPunch, kCharge2, main::kCharge2Count, "DK Giant Punch", main::extraDonkeyKongRows),
         TM_FROW(fighterMechanics.ivysaurSolarbeam, kCharge3, main::kCharge3Count, "Ivysaur Solarbeam", main::extraIvysaurRows),
@@ -174,7 +178,6 @@ namespace pages {
         TM_FROW(fighterMechanics.snakeTranq, kUnlimited, main::kMechToggleCount, "Snake Tranq Ammo", main::extraSnakeRows),
         TM_FROW(fighterMechanics.snakeCypher, kSnakeCypher, main::kSnakeCypherCount, "Snake Cypher", main::extraSnakeRows),
         TM_FROW(fighterMechanics.ganonFloat, kUnlimited, main::kMechToggleCount, "Ganon Float", main::extraGanondorfRows),
-        TM_FROW(fighterMechanics.nanaThrow, kNanaThrow, main::kNanaThrowCount, "Nana Throw", icNanaActiveRows),
         TM_FROW(fighterKits.icNanaState, kIcNanaState, main::kIcNanaStateCount, "Nana State", main::extraIceClimbersRows),
         TM_FROW(fighterKits.icNanaOffset, kIcNanaOffset, main::kIcOffsetCount, "Nana Start Offset", icNanaActiveRows),
         TM_FROW(fighterKits.icNanaAi, kIcNanaAi, main::kIcAiCount, "Nana AI", icNanaActiveRows),
@@ -185,6 +188,7 @@ namespace pages {
         TM_FROW(fighterKits.mkGlide, kUnlimited, main::kMechToggleCount, "Meta Knight Glide", main::extraMetaKnightRows),
         TM_FROW(fighterKits.pitGlide, kUnlimited, main::kMechToggleCount, "Pit Glide", main::extraPitRows),
         TM_FROW(fighterKits.charizardGlide, kUnlimited, main::kMechToggleCount, "Charizard Glide", main::extraCharizardRows),
+        TM_FROW(stageOptions.kirbyCopyHat, kKirbyCopyHat, main::kKirbyCopyCount, "Kirby Copy Hat", main::extraKirbyRows),
         TM_ROW(::tm::ui::kKindMenu, ::tm::ui::kFlagHideWhenDisabled, 0, 0, P_OLIMAR, 0,
                "Olimar", NULL, NULL, main::extraOlimarRows)
     };
@@ -258,7 +262,7 @@ namespace main {
                          && extra::kPresetGenericMoving == 9 && extra::kPresetYoshisIsland == 10
                          && extra::kPresetCount == 11,
                          tm_stage_preset_idx_table_matches_enum);
-        int idx = (preset >= 0 && preset < extra::kPresetCount) ? static_cast<int>(kPresetIdx[preset]) : 0;
+        int idx = (static_cast<u32>(preset) < static_cast<u32>(extra::kPresetCount)) ? static_cast<int>(kPresetIdx[preset]) : 0;
 #ifdef __MWERKS__
         row.data = pageStr(kOffs[idx]);
 #else

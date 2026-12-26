@@ -167,7 +167,7 @@ TEST(frame_meter, aerial_subactions_and_settings_layout_round_trip)
     CHECK(strcmp(out, "Dair") == 0);
 
     // Settings layout invariant + sanitize clamp.
-    CHECK_EQ(728u, static_cast<u32>(sizeof(tm::main::Settings)));
+    CHECK_EQ(744u, static_cast<u32>(sizeof(tm::main::Settings)));
     CHECK_EQ(22u, static_cast<u32>(offsetof(tm::main::Settings, general.frameMeter)));
 
     tm::main::Settings s;

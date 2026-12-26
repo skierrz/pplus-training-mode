@@ -8,6 +8,7 @@
 #include "main/ui/pages/page_strings.h"
 #include "main/ui/pages/pages.h"
 #include "shared/game/menu_sound.h"
+#include "shared/game/name_tags.h"
 
 namespace tm {
 namespace ui {
@@ -127,6 +128,28 @@ namespace pages {
         }
     }
 
+    static bool takeoverControlsGate()
+    {
+        menuScratch()[kReplayControlsScratchOffset] = static_cast<u8>(
+            game::tags::findIndex(game::tags::liveRecords(), main::settings().replayControls.tag));
+        return true;
+    }
+
+    static void takeoverControlsChanged()
+    {
+        u8 idx = menuScratch()[kReplayControlsScratchOffset];
+        u16* dst = main::settings().replayControls.tag;
+        const u8* rec = game::tags::recordAtIndex(game::tags::liveRecords(), static_cast<int>(idx));
+        if (rec != NULL)
+        {
+            game::tags::nameOf(rec, dst);
+        }
+        else
+        {
+            memset(dst, 0, sizeof(main::settings().replayControls.tag));
+        }
+    }
+
     static void resetSettingsOnlyPressed()
     {
         runResetDataAction(0);
@@ -145,8 +168,8 @@ namespace pages {
 #ifndef __MWERKS__
     TM_LABELS_BEGIN(kAdvanceButton) TM_L("L") TM_L("R") TM_L("Z") TM_L("X") TM_L("Y") TM_LABELS_END
     TM_LABELS_BEGIN(kRewindButton) TM_L("Off") TM_L("L") TM_L("R") TM_L("Z") TM_L("X") TM_L("Y") TM_LABELS_END
-    TM_LABELS_BEGIN(kDpadUp) TM_L("Taunt") TM_L("None") TM_L("Give Item") TM_LABELS_END
-    TM_LABELS_BEGIN(kDpadDown) TM_L("Place CPU") TM_L("Frame Advance") TM_L("None") TM_L("Give Item") TM_LABELS_END
+    TM_LABELS_BEGIN(kDpadUp) TM_L("Taunt") TM_L("None") TM_L("Give Item") TM_L("Random CPU") TM_LABELS_END
+    TM_LABELS_BEGIN(kDpadDown) TM_L("Place CPU") TM_L("Frame Advance") TM_L("None") TM_L("Give Item") TM_L("Random CPU") TM_LABELS_END
     TM_LABELS_BEGIN(kDpadLeft) TM_L("Load State") TM_L("None") TM_LABELS_END
     TM_LABELS_BEGIN(kDpadRight) TM_L("Save State") TM_L("None") TM_LABELS_END
     TM_LABELS_BEGIN(kMenuStyle) TM_L("Sidebar") TM_L("Top Tabs") TM_LABELS_END
@@ -158,6 +181,9 @@ namespace pages {
     TM_LABELS_END
     TM_LABELS_BEGIN(kDrillMissSfx)
         TM_L("Off") TM_L("Beep") TM_L("Tick") TM_L("Buzz")
+    TM_LABELS_END
+    TM_LABELS_BEGIN(kTakeoverCtrlFallback)
+        TM_L("From Replay")
     TM_LABELS_END
     TM_LABELS_ASSERT(kAdvanceButton, main::kAdvanceButtonCount, tm_adv_btn_labels_match);
     TM_LABELS_ASSERT(kRewindButton, main::kRewindButtonCount, tm_dec_btn_labels_match);
@@ -183,6 +209,8 @@ namespace pages {
         TM_CHOICE_P("Drill Miss Sound", controls.drillMissSound, kDrillMissSfx, game::kDrillSfxMissCount, game::kDrillSfxMissBeep, drillMissSoundChanged),
         TM_TOGGLE("Skip Ready... Go!", controls.skipReadyGo, 0, NULL),
         TM_TOGGLE("Replay Takeover", controls.replayTakeover, 1, NULL),
+        TM_ROW_CHOICE_P(::tm::ui::kFlagScratch, kReplayControlsScratchOffset, 1, 0,
+                        "Takeover Controls", kTakeoverCtrlFallback, takeoverControlsChanged, takeoverControlsGate),
         TM_TOGGLE("Hide Short Replays", controls.hideShortReplays, 1, NULL),
         TM_TOGGLE("Snapback Filter", controls.snapbackFilter, 0, NULL),
         TM_TOGGLE("Offline VS Displays", general.offlineVersus, 0, NULL),

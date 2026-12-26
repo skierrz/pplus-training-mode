@@ -84,6 +84,8 @@ def check_abi_sync(errors):
         18: "drillOsds",
         19: "inputViewerOpts",
         20: "fighterKits",
+        21: "replayControls",
+        22: "inputHistory",
     }
     for aid, field in area_field_by_id.items():
         if field in offset_map and aid in area_at and area_at[aid] != offset_map[field]:
@@ -179,7 +181,6 @@ def check_abi_sync(errors):
         ("S_LEDGE_GALINT", "general", 6),
         ("S_LEDGE_PANEL", "general", 7),
         ("S_OSD_LEDGEDASH", "osd", 12),
-        ("S_NANA_THROW", "fighterMechanics.nanaThrow", 0),
     ]
     for const_name, field, delta in pf_checks:
         m = re.search(rf"^{const_name}\s*=\s*(\d+)", pf_py, re.M)
@@ -705,11 +706,11 @@ def check_fighter_table_parity(errors):
     m_rc = re.search(r"enum CharacterLabCall\s*\{(.*?)\};", extra_h, re.S)
     ck_items = [s.strip() for s in m_ck.group(1).split(",") if s.strip()] if m_ck else []
     rc_names = re.findall(r"\b(kCharLab[A-Za-z0-9_]+)\b", m_rc.group(1)) if m_rc else []
-    if "kCharLabPeach" in rc_names and "kCharLabCharizard" in rc_names:
-        rc_tail = rc_names[rc_names.index("kCharLabPeach"):rc_names.index("kCharLabCharizard") + 1]
+    if "kCharLabPeach" in rc_names and "kCharLabKirby" in rc_names:
+        rc_tail = rc_names[rc_names.index("kCharLabPeach"):rc_names.index("kCharLabKirby") + 1]
     else:
         rc_tail = []
-    if len(ck_items) != len(rc_tail) or len(ck_items) != 26:
+    if len(ck_items) != len(rc_tail) or len(ck_items) != 27:
         errors.append(f"fighter-parity: character_lab kKinds ({len(ck_items)}) vs CharacterLabCall tail ({len(rc_tail)})")
     else:
         ft_vals = {n: int(v, 16) for n, v in re.findall(r"\b(kFt[A-Za-z0-9_]+)\s*=\s*(0x[0-9A-Fa-f]+)", mech_h)}
@@ -717,7 +718,7 @@ def check_fighter_table_parity(errors):
         m_hi = re.search(r"kHi\s*=\s*(.*?);", mech_h, re.S)
         mech_fts = set(re.findall(r"\b(kFt[A-Za-z0-9_]+)\b", (m_lo.group(1) if m_lo else "") + " " + (m_hi.group(1) if m_hi else "")))
         rng_fts = {x for x in ck_items if x != "0xFF"}
-        if mech_fts != rng_fts or len(rng_fts) != 25:
+        if mech_fts != rng_fts or len(rng_fts) != 26:
             errors.append(
                 f"fighter-parity: fighterHasMechanicsRow set ({sorted(mech_fts)}) "
                 f"!= character_lab kKinds set ({sorted(rng_fts)})"
@@ -772,7 +773,7 @@ def check_vs_readonly_hooks(errors):
         "advantageMeasured", "shieldHoldFullMove", "comboReset",
         "heatmapDraw", "heatmapReset", "grabVizDraw",
         "infoWanted", "infoStep", "infoDraw", "infoReset", "infoApplyPreset",
-        "inputViewerDraw", "drawColoredHitboxes", "diCompassDraw", "psaInspectorDraw",
+        "inputViewerDraw", "debugDraw", "diCompassDraw", "psaInspectorDraw",
         "timingBarDraw",
         "osdTopStartY", "debugOverlay", "recordHudDraw",
         "backendHook", "replayStepPads",
@@ -986,10 +987,8 @@ def check_ppc_broadway_elf_hygiene(errors, build_dir="build", require_elfs=False
                     if imm < 0 and ((-imm) & 7) != 0:
                         reason = f"unaligned-8 stwu r1,{imm}(r1)"
                 elif op == 31 and xo in (54, 86, 982):
-                    who = sym_at(idx, pc)
-                    if not (xo == 54 and "storeCacheRangeNoSync" in who):
-                        op_lbl = {54: "dcbst", 86: "dcbf", 982: "icbi"}[xo]
-                        reason = f"raw {op_lbl}"
+                    op_lbl = {54: "dcbst", 86: "dcbf", 982: "icbi"}[xo]
+                    reason = f"raw {op_lbl}"
                 if reason is not None:
                     bad_ops.append(f"{reason} @ {sym_at(idx, pc)}+0x{pc:x} (0x{w:08x})")
                     if len(bad_ops) >= 5:
@@ -1011,7 +1010,7 @@ def check_wii_source_hygiene(errors):
     """
     src_root = os.path.join(ROOT, "src")
     re_ic = re.compile(r"\bICInvalidateRange\s*\(")
-    re_dc = re.compile(r"\b(?:DCFlushRange|storeCacheRangeNoSync)\s*\(")
+    re_dc = re.compile(r"\b(?:DCFlushRange|DCStoreRange|storeCacheRangeNoSync)\s*\(")
     re_tick_signed = re.compile(r"\b(?:int|s32|long)\s+[A-Za-z_][A-Za-z0-9_]*\s*=\s*OSGetTick\s*\(")
     re_tick_cmp_rhs = re.compile(r"\bOSGetTick\s*\(\s*\)\s*(?:<=|>=|<|>)\s*(?!0[uUlL]*\b)")
     re_tick_cmp_lhs = re.compile(r"(?:<=|>=|<|>)\s*OSGetTick\s*\(\s*\)")
@@ -1299,6 +1298,22 @@ def check_get_sum_speed_mask(errors, src_root=None):
                 errors.append(f"speed-mask: {rel}:{lineno} passes empty mask to getSumSpeed()")
 
 
+def check_no_synthetic_counter_intangibility(errors):
+    """Fail if CPU post-hitstun counter/escape dispatch injects synthetic intangibility."""
+    path = os.path.join(ROOT, "src", "main", "cpu", "options_counters.hpp")
+    if not os.path.isfile(path):
+        return
+    with open(path, encoding="utf-8", errors="ignore") as f:
+        text = f.read()
+    stripped = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
+    stripped = re.sub(r"//[^\n]*", "", stripped)
+    for m in re.finditer(r"\b(?:setIntangibleBoth|setXluFrameGlobal)\s*\(", stripped):
+        lineno = stripped[:m.start()].count("\n") + 1
+        errors.append(
+            f"counter-intang: src/main/cpu/options_counters.hpp:{lineno} injects synthetic intangibility on CPU escape/counter"
+        )
+
+
 def main():
     args = sys.argv[1:]
     report_addrs = "--report-addrs" in args
@@ -1319,6 +1334,7 @@ def main():
     check_network_heap_guard(errors)
     check_slot2_ifdef_exhaustiveness(errors)
     check_get_sum_speed_mask(errors)
+    check_no_synthetic_counter_intangibility(errors)
     broadway_elfs = check_ppc_broadway_elf_hygiene(errors, build_dir=build_dir, require_elfs=require_elfs)
     check_wii_source_hygiene(errors)
     raw_addrs, dup_addrs = check_pplus_addrs_hygiene(errors)

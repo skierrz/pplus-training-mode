@@ -87,6 +87,21 @@ namespace record {
         bool air;
     };
 
+    static u8 s_humanMaskOverride = 0u;
+
+    static bool canPlace(Fighter* f)
+    {
+        const soModuleEnumeration* m = game::fighterModules(f);
+        if (m == NULL || !game::isRam(m->m_postureModule) || !game::isRam(m->m_statusModule)
+            || !game::isRam(m->m_kineticModule) || !game::isRam(m->m_stopModule) || !game::isRam(m->m_workManageModule)
+            || !game::isRam(m->m_groundModule))
+        {
+            return false;
+        }
+        int curStatus = m->m_statusModule->getStatusKind();
+        return curStatus != game::kStatusDead && curStatus != game::kStatusStandby;
+    }
+
     static bool capture(int player, Saved& out)
     {
         game::FighterRef ref;
@@ -98,6 +113,14 @@ namespace record {
         if (m == NULL || !game::isRam(m->m_postureModule))
         {
             return false;
+        }
+        if (game::isRam(m->m_statusModule))
+        {
+            int curStatus = m->m_statusModule->getStatusKind();
+            if (curStatus == game::kStatusDead || curStatus == game::kStatusStandby)
+            {
+                return false;
+            }
         }
         out.player = static_cast<s8>(player);
         out.entryId = ref.entryId;
@@ -118,18 +141,12 @@ namespace record {
     // and restore shield health.
     static bool place(Fighter* f, int ftKind, const Saved& s, bool mirror, bool isCpu)
     {
+        if (!canPlace(f))
+        {
+            return false;
+        }
         soModuleEnumeration* m = const_cast<soModuleEnumeration*>(game::fighterModules(f));
-        if (m == NULL || !game::isRam(m->m_postureModule) || !game::isRam(m->m_statusModule)
-            || !game::isRam(m->m_kineticModule) || !game::isRam(m->m_stopModule) || !game::isRam(m->m_workManageModule)
-            || !game::isRam(m->m_groundModule))
-        {
-            return false;
-        }
         int curStatus = m->m_statusModule->getStatusKind();
-        if (curStatus == game::kStatusDead || curStatus == game::kStatusStandby)
-        {
-            return false;
-        }
         if (curStatus == game::kStatusRebirth && game::isRam(m->m_effectModule))
         {
             enum { kRaRebirthEffect = 0x20000003 };
@@ -202,7 +219,11 @@ namespace record {
 
     static bool restoreOne(const game::FighterRef& ref, const Saved& s, bool mirror, const int* extra, int sideIdx)
     {
-        if (!place(ref.fighter, game::fighterKind(ref.entryId, false), s, mirror, ref.cpu))
+        bool isCpu = (s_humanMaskOverride != 0u)
+                         ? ((ref.playerNo < 0 || ref.playerNo >= 4)
+                            || (s_humanMaskOverride & (1u << ref.playerNo)) == 0u)
+                         : ref.cpu;
+        if (!place(ref.fighter, game::fighterKind(ref.entryId, false), s, mirror, isCpu))
         {
             return false;
         }
@@ -210,7 +231,7 @@ namespace record {
         {
             place(ref.partner, game::fighterKind(ref.entryId, true), s, mirror, true);
         }
-        if (!ref.cpu)
+        if (!isCpu && s_humanMaskOverride == 0u)
         {
             lab::latchResetActionGuard(ref.port);
         }
@@ -274,6 +295,11 @@ namespace record {
                     why = "a saved fighter left the match";
                     return false;
                 }
+                if (!canPlace(refs[i].fighter))
+                {
+                    why = "a fighter is not readable";
+                    return false;
+                }
             }
             for (int i = 0; i < 2; i++)
             {
@@ -321,6 +347,17 @@ namespace record {
     {
         return s_lite;
     }
+
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
+    void liteSetHumanMaskOverride(u8 humanMask)
+    {
+        s_humanMaskOverride = humanMask;
+    }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
 #ifdef __MWERKS__
 #pragma force_active on

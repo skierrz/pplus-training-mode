@@ -287,6 +287,7 @@ namespace extra {
         }
         if (comboActive)
         {
+            display::clearStaling();
             storage::notice(storage::kNoticeOk, "CPU anchor updated");
         }
         return true;
@@ -672,16 +673,16 @@ namespace extra {
                             warpGroundClean(refs[h], anc.x, anc.y, hmnDmg, hlr, true, -1, hmnOnPlat);
                         }
                     }
-                    // A new combo starts with fresh moves: the last one's hits
-                    // would otherwise stay in the attacker's stale-move queue.
-                    display::resetStaling();
+                    display::clearStaling();
 #if !defined(TM_MODULE_EXTRA2) || defined(TM_MODULE_EXTRA_LAB)
                     fighterKitsNotifyAllReset();
-#endif
                     if (main::settings().fighterKits.olimarShuffleOnReset == 0u)
                     {
                         main::extraOlimarAction(main::kOlimarApplyStartLineup, 0u, 0u);
                     }
+#else
+                    main::extraOlimarAction(main::kOlimarApplyStartLineup, 0u, 0u);
+#endif
                 }
             }
 

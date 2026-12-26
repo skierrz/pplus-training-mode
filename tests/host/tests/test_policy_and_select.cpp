@@ -14,6 +14,7 @@
 #include "main/storage/settings_file.h"
 #include "main/storage/storage.h"
 #include "main/ui/pages/pages.h"
+#include "menu/game/css_port_takeover.h"
 #include "menu/names.h"
 #include "shared/block_layout.h"
 #include "shared/drill_session.h"
@@ -240,14 +241,14 @@ TEST(stage6b_vs, hud_overlays_page_appends_offline_vs_row_and_description)
     CHECK(strcmp(gen.options[14].name, "Return to Mode Select") == 0);
 
     const ui::Page& ctrls = ui::pages::kControls;
-    REQUIRE(ctrls.count == 17);
-    CHECK(strcmp(ctrls.options[14].name, "Offline VS Displays") == 0);
-    CHECK_EQ(static_cast<int>(ui::kKindToggle), static_cast<int>(ctrls.options[14].kind));
-    CHECK_EQ(0, static_cast<int>(ctrls.options[14].def));
-    CHECK_EQ(static_cast<u16>(offsetof(Settings, general.offlineVersus)), ctrls.options[14].offset);
-    CHECK((ctrls.options[14].flags & ui::kFlagTabsOnly) == 0);
+    REQUIRE(ctrls.count == 18);
+    CHECK(strcmp(ctrls.options[15].name, "Offline VS Displays") == 0);
+    CHECK_EQ(static_cast<int>(ui::kKindToggle), static_cast<int>(ctrls.options[15].kind));
+    CHECK_EQ(0, static_cast<int>(ctrls.options[15].def));
+    CHECK_EQ(static_cast<u16>(offsetof(Settings, general.offlineVersus)), ctrls.options[15].offset);
+    CHECK((ctrls.options[15].flags & ui::kFlagTabsOnly) == 0);
 
-    const char* desc = extra::optionDesc(ui::pages::P_CONTROLS, 14);
+    const char* desc = extra::optionDesc(ui::pages::P_CONTROLS, 15);
     REQUIRE(desc != NULL);
     CHECK(desc[0] != '\0');
 }
@@ -279,7 +280,7 @@ TEST(offline_vs, storage_migrates_legacy_general_area_and_roundtrips_offline_vs)
     resealFile(newest);
 
     bootStorage();
-    CHECK_LOG("20 areas, 1 with new fields, 0 at defaults, 0 unknown");
+    CHECK_LOG("22 areas, 1 with new fields, 0 at defaults, 0 unknown");
     CHECK_LOG("storage: notice: Lab settings from an older version: new ones at defaults");
     CHECK_EQ(0u, main::settings().general.offlineVersus);
     CHECK(!policy::offlineVersusOptIn(host::fakes::block()));
@@ -610,7 +611,9 @@ TEST(select_rules, strictly_solo_and_2p_drill_classification_is_complete)
         REQUIRE(r != NULL);
         CHECK_EQ(static_cast<int>(drills::kDrillCharTraining), static_cast<int>(r->drill));
         CHECK_EQ(0, static_cast<int>(r->solo));
-        CHECK_EQ(20, countIcons(r->player));
+        CHECK_EQ(21, countIcons(r->player));
+        CHECK(drills::setHas(r->player, drills::kIconPikachu));
+        CHECK_EQ(8, drills::kindOfIcon(drills::kIconPikachu));
         CHECK(drills::anyIcon(r->cpu));
         CHECK(r == drills::selectRuleOf(drills::kDrillCharTraining));
     }
@@ -659,5 +662,57 @@ TEST(select_rules, css_network_alloc_survives_post_vs_result_buffer_and_menu_des
     REQUIRE(desc != NULL);
     CHECK(desc[0] != '\0');
     extra::menuDescUnbindBacking();
+}
+
+TEST(select_rules, css_any_port_takeover_rules_gc_and_wii)
+{
+    tm::menu::CssPortInput pads[8];
+    memset(pads, 0, sizeof(pads));
+
+    // Guard invalid inputs.
+    CHECK_EQ(-1, tm::menu::pickCssTakeoverPort(0, NULL, 8, 48));
+    CHECK_EQ(-1, tm::menu::pickCssTakeoverPort(0, pads, 0, 48));
+
+    // Port 1 connected and idle, Port 4 connected and idle -> no takeover.
+    pads[0].connected = true;
+    pads[3].connected = true;
+    CHECK_EQ(-1, tm::menu::pickCssTakeoverPort(0, pads, 8, 48));
+
+    // Port 1 idle, Port 4 presses A -> Port 4 takes over immediately.
+    pads[3].held = 0x100u;
+    pads[3].pressed = 0x100u;
+    CHECK_EQ(3, tm::menu::pickCssTakeoverPort(0, pads, 8, 48));
+
+    // Port 1 actively holding a button or deflecting stick -> refuses takeover.
+    pads[0].held = 0x100u;
+    CHECK_EQ(-1, tm::menu::pickCssTakeoverPort(0, pads, 8, 48));
+    pads[0].held = 0u;
+    pads[0].stickY = 60;
+    CHECK_EQ(-1, tm::menu::pickCssTakeoverPort(0, pads, 8, 48));
+    pads[0].stickY = 0;
+
+    // Port 2 drifting off-center while still waiting for neutral (waitRelease=true)
+    // and no fresh press -> ignored; Port 4 stick deflection after neutral wins.
+    pads[3].held = 0u;
+    pads[3].pressed = 0u;
+    pads[1].connected = true;
+    pads[1].stickX = 80;
+    pads[1].waitRelease = true;
+    CHECK_EQ(-1, tm::menu::pickCssTakeoverPort(0, pads, 8, 48));
+    pads[3].stickY = 90;
+    pads[3].waitRelease = false;
+    CHECK_EQ(3, tm::menu::pickCssTakeoverPort(0, pads, 8, 48));
+
+    // Wii port 5 (index 4) takes over when current GC owner is disconnected or idle.
+    pads[3].stickY = 0;
+    pads[0].connected = false;
+    pads[4].connected = true;
+    pads[4].held = 0x100u;
+    pads[4].pressed = 0x100u;
+    CHECK_EQ(4, tm::menu::pickCssTakeoverPort(0, pads, 8, 48));
+
+    // Already owned by port 4 -> does not re-trigger on same port.
+    pads[4].pressed = 0u;
+    CHECK_EQ(-1, tm::menu::pickCssTakeoverPort(4, pads, 8, 48));
 }
 } // namespace sel_unit

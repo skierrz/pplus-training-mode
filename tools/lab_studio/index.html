@@ -448,10 +448,10 @@ const PPLUS_CODECS = (function () {
     { id: 13, name: "character_rng", gen: 1, used: 4, fields: [
       ["peachTurnip", 0, "B", 1], ["peachSmash", 1, "B", 1], ["gnwHammer", 2, "B", 1], ["luigiMisfire", 3, "B", 1],
     ]},
-    { id: 14, name: "stage_options", gen: 1, used: 8, fields: [
+    { id: 14, name: "stage_options", gen: 1, used: 9, fields: [
       ["hazards", 0, "B", 1], ["platformMode", 1, "B", 1], ["fodLeft", 2, "B", 1],
       ["fodRight", 3, "B", 1], ["wolfFlashGuide", 4, "B", 1], ["ledgeGrabBox", 5, "B", 1],
-      ["labItemChoice", 6, "B", 1], ["labItemFuse", 7, "B", 1],
+      ["labItemChoice", 6, "B", 1], ["labItemFuse", 7, "B", 1], ["kirbyCopyHat", 8, "B", 1],
     ]},
     { id: 15, name: "combo_trainer", gen: 3, used: 16, fields: [
       ["enabled", 0, "B", 1], ["resetTarget", 1, "B", 1], ["fixPosition", 2, "B", 1],
@@ -467,7 +467,7 @@ const PPLUS_CODECS = (function () {
       ["ivysaurSolarbeam", 11, "B", 1], ["robAirBoosts", 12, "B", 1], ["robGyro", 13, "B", 1], ["robBeam", 14, "B", 1],
       ["lucasOffenseUp", 15, "B", 1], ["squirtleWaterGun", 16, "B", 1], ["sheikNeedles", 17, "B", 1],
       ["dededeWaddle", 18, "B", 1], ["snakeTranq", 19, "B", 1], ["snakeCypher", 20, "B", 1],
-      ["ganonFloat", 21, "B", 1], ["nanaThrow", 22, "B", 1], ["olimarPikmin", 23, "B", 1],
+      ["ganonFloat", 21, "B", 1], ["reservedNanaThrow", 22, "B", 1], ["olimarPikmin", 23, "B", 1],
       ["olimarMaturity", 24, "B", 1], ["olimarPullAndWhistle", 25, "B", 1], ["olimarColorMatAndMode", 26, "H", 1],
       ["olimarStartLineup", 28, "H", 1], ["olimarDpadPresets", 30, "H", 1],
     ]},
@@ -483,6 +483,8 @@ const PPLUS_CODECS = (function () {
       ["olimarShuffleOnReset", 8, "B", 1], ["icNanaState", 9, "B", 1], ["icNanaOffset", 10, "B", 1], ["icNanaAi", 11, "B", 1],
       ["luigiMisfirePower", 12, "B", 1], ["luigiCyclone", 13, "B", 1], ["gnwBucketPower", 14, "B", 1], ["startHoldingItem", 15, "B", 1],
     ]},
+    { id: 21, name: "replay_controls", gen: 1, used: 10, fields: [["tag", 0, "H", 5]] },
+    { id: 22, name: "input_history", gen: 1, used: 2, fields: [["mode", 0, "B", 1], ["bg", 1, "B", 1]] },
   ];
   const AREA_BY_ID = Object.fromEntries(AREA_DEFS.map(a => [a.id, a]));
 

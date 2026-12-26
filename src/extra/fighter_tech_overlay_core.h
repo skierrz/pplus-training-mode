@@ -180,7 +180,7 @@ namespace extra {
         "Peach: Overhead 150f Float duration bar.\0"
         "Zelda: Farore teleport ray, edge lip, and Din's Mine rings.\0"
         "Sheik: Vanish teleport ray and platform edge-slide lip.\0"
-        "Ice Climbers: Nana sync range rails and offstage Belay link.\0"
+        "Ice Climbers: 30u ledge throw ticks, sync rails, and Belay link.\0"
         "Marth: Tipper contact ring on sword hits.\0"
         "G&W: Up-B f30 window and Bucket Brake timing ring.\0"
         "Falco: Phantasm path and shorten length ticks.\0"
@@ -704,6 +704,19 @@ namespace extra {
         {
             float dx = in.partnerX - in.x, dy = in.partnerY - in.y;
             float dist = wolfSqrtf(dx * dx + dy * dy);
+            // ai_nana 0x6100 30.0u ledge-boundary floor ticks (deterministic ledge throw < 30u vs Up-Throw >= 30u).
+            if (!in.airborne && in.hasFloor && in.x >= in.floorLeftX && in.x <= in.floorRightX
+                && (in.floorRightX - in.floorLeftX) > (2.0f * kFtoIcSyncRange + 1.0f))
+            {
+                const float leftBound = in.floorLeftX + kFtoIcSyncRange;
+                const float rightBound = in.floorRightX - kFtoIcSyncRange;
+                const bool inEdgeZone = (in.x < leftBound || in.x > rightBound);
+                ftoSetRay(out.ray, leftBound, in.y + 0.5f, rightBound, in.y + 0.5f, 0.0f,
+                          inEdgeZone ? kFtoColGood : kFtoColBeam);
+                out.ray.tickCount = 2u;
+                out.ray.tickFrac[0] = 0.0f;
+                out.ray.tickFrac[1] = 1.0f;
+            }
             if (!in.airborne && dist >= 12.0f)
             {
                 float leftX = in.x - kFtoIcSyncRange;

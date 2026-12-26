@@ -26,29 +26,35 @@ namespace pages {
 
     static bool techInvisDelayActive()
     {
-        return cpuLabControl() && main::settings().techInvis.mode == main::kTechInvisCpu;
+        const main::Settings& s = main::settings();
+        return s.cpu.options.control == cpu::kControlLab && s.techInvis.mode == main::kTechInvisCpu;
     }
 
     static bool techCanMiss()
     {
         const cpu::CpuOptions& c = main::settings().cpu.options;
-        return cpuLabControl()
-               && (c.tech == cpu::kTechNone || (c.tech == cpu::kTechRandom && c.techChance[3] > 0));
+        return c.control == cpu::kControlLab
+               && (c.tech == cpu::kTechNone
+                   || (c.tech == cpu::kTechRandom
+                       && (c.techChance[3] > 0 || (c.techChance[0] | c.techChance[1] | c.techChance[2]) == 0)));
     }
 
     static bool techNotMiss()
     {
-        return cpuLabControl() && main::settings().cpu.options.tech != cpu::kTechNone;
+        const cpu::CpuOptions& c = main::settings().cpu.options;
+        return c.control == cpu::kControlLab && c.tech != cpu::kTechNone;
     }
 
     static bool techRandom()
     {
-        return cpuLabControl() && main::settings().cpu.options.tech == cpu::kTechRandom;
+        const cpu::CpuOptions& c = main::settings().cpu.options;
+        return c.control == cpu::kControlLab && c.tech == cpu::kTechRandom;
     }
 
     static bool getupRandom()
     {
-        return cpuLabControl() && main::settings().cpu.options.getup == cpu::kGetupRandom;
+        const cpu::CpuOptions& c = main::settings().cpu.options;
+        return c.control == cpu::kControlLab && c.getup == cpu::kGetupRandom;
     }
 
     static void techSoundChanged()
@@ -59,22 +65,9 @@ namespace pages {
         }
     }
 
-    static void rebalanceRow()
-    {
-        int r = ui::activeRow();
-        if (r >= 0 && r < 4)
-        {
-            main::rebalanceWeights(main::settings().cpu.options.techChance, 4, 0xFu, r);
-        }
-        else if (r >= 4 && r < 8)
-        {
-            main::rebalanceWeights(main::settings().cpu.options.getupChance, 4, 0xFu, r - 4);
-        }
-    }
-
 #ifndef __MWERKS__
-#define TM_CHANCE(name, f, onChange, enabled) \
-    TM_ROW(::tm::ui::kKindInt, 0, TM_FIELD(f), 0, 100, 25, name, "%d%%", onChange, enabled)
+#define TM_CHANCE(name, f, enabled) \
+    TM_ROW(::tm::ui::kKindInt, 0, TM_FIELD(f), 0, 100, 25, name, "%d%%", NULL, enabled)
 
     static const Option kRows[] = {
         TM_CPU_CHOICE_P("Tech", cpu.options.tech, kTech, cpu::kTechCount, 0),
@@ -91,14 +84,14 @@ namespace pages {
     };
 
     static const Option kWeightRows[] = {
-        TM_CHANCE("Tech In Place %", cpu.options.techChance[0], rebalanceRow, techRandom),
-        TM_CHANCE("Tech Away %", cpu.options.techChance[1], rebalanceRow, techRandom),
-        TM_CHANCE("Tech Toward %", cpu.options.techChance[2], rebalanceRow, techRandom),
-        TM_CHANCE("Miss Tech %", cpu.options.techChance[3], rebalanceRow, techRandom),
-        TM_CHANCE("Stand %", cpu.options.getupChance[0], rebalanceRow, getupRandom),
-        TM_CHANCE("Roll Away %", cpu.options.getupChance[1], rebalanceRow, getupRandom),
-        TM_CHANCE("Roll Toward %", cpu.options.getupChance[2], rebalanceRow, getupRandom),
-        TM_CHANCE("Getup Attack %", cpu.options.getupChance[3], rebalanceRow, getupRandom),
+        TM_CHANCE("Tech In Place %", cpu.options.techChance[0], techRandom),
+        TM_CHANCE("Tech Away %", cpu.options.techChance[1], techRandom),
+        TM_CHANCE("Tech Toward %", cpu.options.techChance[2], techRandom),
+        TM_CHANCE("Miss Tech %", cpu.options.techChance[3], techRandom),
+        TM_CHANCE("Stand %", cpu.options.getupChance[0], getupRandom),
+        TM_CHANCE("Roll Away %", cpu.options.getupChance[1], getupRandom),
+        TM_CHANCE("Roll Toward %", cpu.options.getupChance[2], getupRandom),
+        TM_CHANCE("Getup Attack %", cpu.options.getupChance[3], getupRandom),
         TM_ROW(::tm::ui::kKindInt, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.missTechWait), 0, 100, 0,
                "Knockdown Wait %", "%d%%", NULL, techCanMiss)
     };

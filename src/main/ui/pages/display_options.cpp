@@ -14,6 +14,7 @@ namespace pages {
     TM_LABELS_BEGIN(kComboCounterModes) TM_L("Off") TM_L("True") TM_L("String (45f)") TM_LABELS_END
     TM_LABELS_BEGIN(kMatchHudModes) TM_L("On") TM_L("Timer Only") TM_L("Off") TM_LABELS_END
     TM_LABELS_BEGIN(kViewerModes) TM_L("Show Action") TM_L("Show Button") TM_LABELS_END
+    TM_LABELS_BEGIN(kInputHistoryModes) TM_L("Off") TM_L("Left") TM_L("Right") TM_LABELS_END
     TM_LABELS_BEGIN(kHitboxColors)
         TM_L("Classic") TM_L("Sweetspots") TM_L("Priority")
     TM_LABELS_END
@@ -41,6 +42,7 @@ namespace pages {
     TM_LABELS_ASSERT(kComboCounterModes, main::kComboCounterModeCount, tm_disp_combo_match);
     TM_LABELS_ASSERT(kMatchHudModes, main::kMatchHudModeCount, tm_disp_hud_match);
     TM_LABELS_ASSERT(kViewerModes, 2, tm_disp_ivmode_match);
+    TM_LABELS_ASSERT(kInputHistoryModes, main::kInputHistCount, tm_disp_ih_match);
     TM_LABELS_ASSERT(kHitboxColors, main::kHitboxColorModeCount, tm_disp_hbcol_match);
     TM_LABELS_ASSERT(kDiDisplayChoices, main::kDiGuideModeCount + 1, tm_disp_di_match);
     TM_LABELS_ASSERT(kStudyModes, main::kStudyModeCount, tm_disp_study_match);
@@ -82,9 +84,15 @@ namespace pages {
         return isSoloDisplayScope() ? (val == main::kFrameMeterOn) : (val != 0);
     }
 
+    static bool inputHistoryChildEnabled()
+    {
+        return dispChildGate(TM_FIELD(inputHistory.mode), false);
+    }
+
     static bool inputViewerChildEnabled()
     {
-        return dispChildGate(TM_FIELD(display.inputViewer), true);
+        return dispChildGate(TM_FIELD(display.inputViewer), true)
+               || dispChildGate(TM_FIELD(inputHistory.mode), false);
     }
 
     static bool hitboxColorsEnabled()
@@ -187,9 +195,13 @@ namespace pages {
         TM_MENU("Overlays & Cues", P_HUD_OVERLAYS),
         TM_CHOICE_P("Combo Counter", general.comboCounter, kComboCounterModes, main::kComboCounterModeCount, 0, NULL),
         TM_ROW_CHOICE_P(0, TM_FIELD(display.inputViewer), 4, 0, "Input Viewer", kWho, NULL, main::extraLoaded),
+        TM_ROW_CHOICE_P(0, TM_FIELD(inputHistory.mode), main::kInputHistCount, main::kInputHistOff,
+                        "Input History", kInputHistoryModes, NULL, main::extraLoaded),
+        TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(inputHistory.bg), 0, 1, 1,
+               "Background", NULL, NULL, inputHistoryChildEnabled),
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(inputViewerOpts.mode), 2, 0,
                         "Remapped Buttons", kViewerModes, NULL, inputViewerChildEnabled),
-        TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(inputViewerOpts.labels), 0, 1, 0,
+        TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(inputViewerOpts.labels), 0, 1, 1,
                "Button Labels", NULL, NULL, inputViewerChildEnabled),
         TM_ROW_CHOICE_P(0, TM_FIELD(general.frameMeter), 2, 0, "Frame Meter", kFrameMeterModes, NULL, main::extraLoaded),
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(inputViewerOpts.moveFrameData),

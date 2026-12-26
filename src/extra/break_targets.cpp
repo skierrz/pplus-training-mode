@@ -717,6 +717,7 @@ namespace extra {
             }
             float sx = 0.0f, sy = 0.0f;
             warpP1ToRegularSpawn(net, sx, sy);
+            main::extraOlimarAction(main::kOlimarApplyStartLineup, 0u, 0u);
             for (int i = 0; i < kBttActiveSlots; i++)
             {
                 bttSpawnOne(net.st, i, net.geom, sx, sy);
@@ -765,6 +766,7 @@ namespace extra {
             net->cameraMode = 0u;
             ui::resetDrillOsdSlot(main::settings(), drills::kDrillBreakTargets, 0u);
             curatedIsolationResetLayer2(main::settings());
+            curatedClearFighterMechOverrides(main::settings());
             main::settings().general.gameSpeed = 0;
             main::settings().general.frameAdvance = 0;
             bttRestartRun(*net, static_cast<u8>(kBttDefaultMode), false);
@@ -782,7 +784,7 @@ namespace extra {
 
         u32 bttIsolationAllowFlags(u8 mode)
         {
-            u32 flags = kCuratedAllowStageOptions | kCuratedResetLayer2;
+            u32 flags = kCuratedAllowStageOptions | kCuratedAllowOlimar | kCuratedResetLayer2;
             if (mode == kBttFree)
             {
                 flags |= kCuratedAllowGameSpeed;

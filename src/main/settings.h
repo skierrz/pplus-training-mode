@@ -121,9 +121,16 @@ namespace main {
         kRewindY,
         kRewindButtonCount
     };
-    enum DpadUp { kUpTaunt = 0, kUpNone = 1, kUpGiveItem = 2, kUpCount = 3 };
+    enum DpadUp { kUpTaunt = 0, kUpNone = 1, kUpGiveItem = 2, kUpRandomCpu = 3, kUpCount = 4 };
     // Value 1 stays Frame Advance so existing SD saves keep their FA bind; 0 is Place CPU default.
-    enum DpadDown { kDownPlaceCpu = 0, kDownFrameAdvance = 1, kDownNone = 2, kDownGiveItem = 3, kDownCount = 4 };
+    enum DpadDown {
+        kDownPlaceCpu = 0,
+        kDownFrameAdvance = 1,
+        kDownNone = 2,
+        kDownGiveItem = 3,
+        kDownRandomCpu = 4,
+        kDownCount = 5
+    };
 
     // Controls > Frame Advance / Frame Rewind conflict check & UI-order mapping
     // (preserves Area 2 ControlSettings SD save ABI while showing L/R/Z/X/Y order).
@@ -590,6 +597,12 @@ namespace main {
         kLabItemFuseCount = 2
     };
 
+    enum KirbyCopyHat {
+        kKirbyCopyDefault = 0,
+        kKirbyCopyOpponent = 1,
+        kKirbyCopyCount = 2
+    };
+
     struct StageOptionsSettings {
         u8 hazards;        // StageHazardMode (0 Default, 1 On, 2 Off)
         u8 platformMode;   // 0 Cycle, 1 Freeze, 2..4 per-stage preset
@@ -599,7 +612,8 @@ namespace main {
         u8 ledgeGrabBox;   // display::Who (0 Off, 1 P1, 2 CPU, 3 Both)
         u8 labItemChoice;  // ItemChoice (0 Auto, 1..8 universal items; session-only)
         u8 labItemFuse;    // ItemFuseMode (0 Normal, 1 Infinite; session-only)
-        u8 reserved[8];
+        u8 kirbyCopyHat;   // KirbyCopyHat (0 Default, 1 Opponent; session-only)
+        u8 reserved[7];
     };
 
     // Combo Trainer floating meter bitmask (7 bits).
@@ -634,7 +648,7 @@ namespace main {
     // Combo Trainer CPU behavior during the post-hitstun escape window.
     enum ComboPostEscape {
         kComboEscapeDodge = 0,      // default: airdodge / spotdodge escape
-        kComboEscapeJumpInvuln = 1, // jump + brief escape intangibility cue
+        kComboEscapeJump = 1,       // authentic P+ jump away / short hop (airdodge if no DJ left)
         kComboEscapeCounter = 2,    // run normal CPU Ground/Air Counter settings
         kComboEscapeCustomPool = 3, // randomly pick from CPU Custom Counter Pool
         kComboEscapeNone = 4,       // passive
@@ -682,6 +696,14 @@ namespace main {
     enum MechToggle { kMechDefault = 0, kMechAlways, kMechToggleCount };
     enum Charge2 { kCharge2Default = 0, kCharge2Empty, kCharge2Full, kCharge2Count };
     enum Charge3 { kCharge3Default = 0, kCharge3Empty, kCharge3Half, kCharge3Full, kCharge3Count };
+    enum WarioWaft {
+        kWarioWaftDefault = 0,
+        kWarioWaftEmpty,
+        kWarioWaftSmall,
+        kWarioWaftHalf,
+        kWarioWaftFull,
+        kWarioWaftCount
+    };
     enum GnwBucket { kBucketDefault = 0, kBucketEmpty, kBucket1, kBucket2, kBucketFull, kGnwBucketCount };
     enum SamusBeam { kBeamDefault = 0, kBeamPlasma, kBeamIce, kSamusBeamCount };
     enum LucarioAura { kAuraDefault = 0, kAura0, kAura1, kAura2, kLucarioAuraCount };
@@ -700,14 +722,6 @@ namespace main {
         kSnakeCypherDecay6 = 7,
         kSnakeCypherCount = 8
     };
-    enum NanaThrow {
-        kNanaThrowDefault = 0,
-        kNanaThrowForward,
-        kNanaThrowBack,
-        kNanaThrowUp,
-        kNanaThrowDown,
-        kNanaThrowCount
-    };
     enum OlimarPikmin {
         kPikminDefault = 0,
         kPikminRed,
@@ -722,7 +736,9 @@ namespace main {
         kPikminLeaf,
         kPikminBud,
         kPikminFlower,
-        kOlimarMaturityCount
+        kOlimarMaturityCount,       // 4: 2-bit per-color / per-slot choices (Default / Leaf / Bud / Flower)
+        kPikminRandom = 4,          // Global olimarMaturity only: random Leaf/Bud/Flower per Pikmin per rep
+        kOlimarGlobalMaturityCount = 5
     };
     enum OlimarDpadMode {
         kOlimarDpadOff = 0,
@@ -755,7 +771,7 @@ namespace main {
         u8 mewtwoHover;      // MechToggle (Default / Unlimited)
         u8 lucarioAura;      // LucarioAura (Default / 0 / 1 / 2)
         u8 lucarioSphere;    // Charge2 (Default / Empty / Full)
-        u8 warioWaft;        // Charge3 (Default / Empty / Half / Full)
+        u8 warioWaft;        // WarioWaft (Default / Empty / Small / Half / Full)
         u8 dkPunch;          // Charge2 (Default / Empty / Full)
         u8 ivysaurSolarbeam; // Charge3 (Default / Empty / Half / Full)
         u8 robAirBoosts;     // MechToggle (Default / Unlimited)
@@ -767,8 +783,8 @@ namespace main {
         u8 dededeWaddle;     // DededeWaddle (Default / Waddle Dee / Waddle Doo / Gordo)
         u8 snakeTranq;       // MechToggle (Default / Unlimited)
         u8 snakeCypher;      // SnakeCypher (Default / Unlimited / Decay 1..6)
-        u8 ganonFloat;       // MechToggle (Default / Unlimited)
-        u8 nanaThrow;        // NanaThrow (Default / F-Throw / B-Throw / U-Throw / D-Throw)
+        u8 ganonFloat;        // MechToggle (Default / Unlimited)
+        u8 reservedNanaThrow; // reserved (P+ 3.2.1b Nana has 0 throw RNG)
         u8 olimarPikmin;           // legacy single-color override (0..5)
         u8 olimarMaturity;         // OlimarMaturity (global Set All + old-save compat)
         u8 olimarPullAndWhistle;   // bits 0..4: Pull Pool R/Y/B/W/P (0 -> 0x1F); bits 5..7: Whistle/Lead 0..5
@@ -869,6 +885,27 @@ namespace main {
         u8 startHoldingItem;     // 0 Off, 1 On
     };
 
+    // Persisted Brawl save-file name tag whose control layout + rumble applies
+    // during Replay Takeover (all zeros = "Replay", use the replay's own controls).
+    struct ReplayControlsSettings {
+        u16 tag[5];  // 5 UTF-16BE chars (NUL-padded, tag[0] == 0 -> Replay)
+        u16 reserved;
+    };
+
+    enum InputHistoryMode {
+        kInputHistOff = 0,
+        kInputHistLeft,
+        kInputHistRight,
+        kInputHistCount
+    };
+
+    // Fighting-game style Input History tape preferences (Area 22, zero offset shifts).
+    struct InputHistorySettings {
+        u8 mode;        // InputHistoryMode (0 Off, 1 Left, 2 Right)
+        u8 bg;          // 0 Off (Bare Floating), 1 On (Smoked 0x10101090u, default On)
+        u8 reserved[2];
+    };
+
     struct Settings {
         u32 magic;   // kSettingsMagic
         u16 version; // kSettingsVersion
@@ -891,6 +928,8 @@ namespace main {
         DrillOsdSettings drillOsds;
         InputViewerSettings inputViewerOpts;
         FighterKitsSettings fighterKits;
+        ReplayControlsSettings replayControls;
+        InputHistorySettings inputHistory;
     };
     TM_STATIC_ASSERT(sizeof(CharacterRngSettings) == 4, tm_character_rng_settings_size);
     TM_STATIC_ASSERT(sizeof(StageOptionsSettings) == 16, tm_stage_options_settings_size);
@@ -901,6 +940,8 @@ namespace main {
     TM_STATIC_ASSERT(sizeof(DrillOsdSettings) == 224, tm_drill_osd_settings_size);
     TM_STATIC_ASSERT(sizeof(InputViewerSettings) == 8, tm_input_viewer_settings_size);
     TM_STATIC_ASSERT(sizeof(FighterKitsSettings) == 16, tm_fighter_kits_settings_size);
+    TM_STATIC_ASSERT(sizeof(ReplayControlsSettings) == 12, tm_replay_controls_settings_size);
+    TM_STATIC_ASSERT(sizeof(InputHistorySettings) == 4, tm_input_history_settings_size);
 
     TM_STATIC_ASSERT(sizeof(GeneralSettings) == 16, tm_general_settings_size);
     TM_STATIC_ASSERT(sizeof(ControlSettings) == 16, tm_control_settings_size);
@@ -969,9 +1010,10 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, stageOptions) == 400, tm_settings_stage_options_at_400);
     TM_STATIC_ASSERT(offsetof(Settings, stageOptions.wolfFlashGuide) == 404, tm_settings_wolf_flash_at_404);
     TM_STATIC_ASSERT(offsetof(Settings, stageOptions.ledgeGrabBox) == 405, tm_settings_ledge_grab_box_at_405);
+    TM_STATIC_ASSERT(offsetof(Settings, stageOptions.kirbyCopyHat) == 408, tm_settings_kirby_copy_hat_at_408);
     TM_STATIC_ASSERT(offsetof(Settings, comboTrainer) == 416, tm_settings_combo_trainer_at_416);
     TM_STATIC_ASSERT(offsetof(Settings, fighterMechanics) == 432, tm_settings_fighter_mechanics_at_432);
-    TM_STATIC_ASSERT(offsetof(Settings, fighterMechanics.nanaThrow) == 454, tm_settings_nana_throw_at_454);
+    TM_STATIC_ASSERT(offsetof(Settings, fighterMechanics.reservedNanaThrow) == 454, tm_settings_nana_throw_at_454);
     TM_STATIC_ASSERT(offsetof(Settings, fighterMechanics.olimarPikmin) == 455, tm_settings_olimar_pikmin_at_455);
     TM_STATIC_ASSERT(offsetof(Settings, fighterMechanics.olimarMaturity) == 456, tm_settings_olimar_maturity_at_456);
     TM_STATIC_ASSERT(offsetof(Settings, fighterMechanics.olimarPullAndWhistle) == 457, tm_settings_olimar_pull_at_457);
@@ -992,7 +1034,9 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts.mode) == 704, tm_settings_input_viewer_mode_at_704);
     TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts.labels) == 705, tm_settings_input_viewer_labels_at_705);
     TM_STATIC_ASSERT(offsetof(Settings, fighterKits) == 712, tm_settings_fighter_kits_at_712);
-    TM_STATIC_ASSERT(sizeof(Settings) == 728, tm_settings_size_unchanged);
+    TM_STATIC_ASSERT(offsetof(Settings, replayControls) == 728, tm_settings_replay_controls_at_728);
+    TM_STATIC_ASSERT(offsetof(Settings, inputHistory) == 740, tm_settings_input_history_at_740);
+    TM_STATIC_ASSERT(sizeof(Settings) == 744, tm_settings_size_unchanged);
 
     // Lab Menu Button's default: Start in the match opens the menu (0 keeps it
     // inside Training's pause, where Z opens it).

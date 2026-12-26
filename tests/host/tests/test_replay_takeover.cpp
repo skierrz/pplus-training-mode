@@ -12,7 +12,9 @@
 #include "main/game/replay_takeover_core.h"
 #include "main/settings.h"
 #include "shared/block_layout.h"
+#include "shared/brep_core.h"
 #include "shared/drill_session.h"
+#include "shared/game/name_tags.h"
 #include "shared/replay_bridge.h"
 #include "stub/load_policy_core.h"
 
@@ -49,23 +51,55 @@ TEST(replay_takeover, load_policy_opt_in_netplay_block_and_mode_gate)
     in.assistTrophiesEnabled = false;
     in.pokeBallsEnabled = false;
     in.sdBrepArmed = false;
+    in.distinctSets = 2u;
 
-    // Standard VS & Special VS replays load match (OverlayMenu) + extra + extra_replay; with Assist
-    // Trophies off they use AssistFigureResource (stages like Pokemon Stadium preload PokemonResource).
+    // Standard VS replays with <= 3 distinct fighter sets (1v1, 3P, 4P with any ditto)
+    // route extra into Fighter4Resource2 (leaving PokemonResource, AssistFigureResource,
+    // Fighter3Resource, and Fighter4Resource untouched), regardless of item switches.
     CHECK_EQ(static_cast<int>(policy::kPlanMatchExtraAndReplay), static_cast<int>(policy::decideReplayLoad(in)));
-    CHECK_EQ(static_cast<int>(policy::kExtraHeapAssist), static_cast<int>(policy::decideReplayExtraHeap(in)));
-    // Poke Balls ON + Assist Trophies OFF routes sqReplay extra + extra_replay to AssistFigureResource.
+    CHECK_EQ(static_cast<int>(policy::kExtraHeapFighter4Res2), static_cast<int>(policy::decideReplayExtraHeap(in)));
+    in.distinctSets = 3u;
     in.pokeBallsEnabled = true;
-    CHECK_EQ(static_cast<int>(policy::kPlanMatchExtraAndReplay), static_cast<int>(policy::decideReplayLoad(in)));
+    in.assistTrophiesEnabled = true;
+    CHECK_EQ(static_cast<int>(policy::kExtraHeapFighter4Res2), static_cast<int>(policy::decideReplayExtraHeap(in)));
+    // 4P with 4 distinct fighter sets prefers empty PokemonResource (1,024 KiB) when Poke Balls
+    // are off, AssistFigureResource when Poke Balls are on and Assist Trophies are off,
+    // and shared PokemonResource when both are on.
+    in.distinctSets = 4u;
+    in.pokeBallsEnabled = false;
+    in.assistTrophiesEnabled = false;
+    CHECK_EQ(static_cast<int>(policy::kExtraHeapPokemon), static_cast<int>(policy::decideReplayExtraHeap(in)));
+    in.pokeBallsEnabled = true;
+    in.assistTrophiesEnabled = false;
     CHECK_EQ(static_cast<int>(policy::kExtraHeapAssist), static_cast<int>(policy::decideReplayExtraHeap(in)));
-    // Both ON falls back to PokemonResource (leaving >= 639 KiB alongside extra + extra_replay).
     in.assistTrophiesEnabled = true;
     CHECK_EQ(static_cast<int>(policy::kExtraHeapPokemon), static_cast<int>(policy::decideReplayExtraHeap(in)));
+    // Special VS (All-Star swaps) also falls back off Fighter4Resource2.
+    in.distinctSets = 2u;
     in.assistTrophiesEnabled = false;
     in.pokeBallsEnabled = false;
     in.gameMode = policy::kSpecialMeleeGameMode;
     CHECK_EQ(static_cast<int>(policy::kPlanMatchExtraAndReplay), static_cast<int>(policy::decideReplayLoad(in)));
+    CHECK_EQ(static_cast<int>(policy::kExtraHeapPokemon), static_cast<int>(policy::decideReplayExtraHeap(in)));
+    in.pokeBallsEnabled = true;
     CHECK_EQ(static_cast<int>(policy::kExtraHeapAssist), static_cast<int>(policy::decideReplayExtraHeap(in)));
+
+    // Verify countReplayDistinctSets handles active/absent ports and shared fighter-set aliases.
+    u8 modeBuf[0x210];
+    memset(modeBuf, 0, sizeof(modeBuf));
+    for (int i = 0; i < 4; i++) modeBuf[0x98 + i * 0x5C + 1] = 3u; // all absent
+    CHECK_EQ(0u, policy::countReplayDistinctSets(modeBuf));
+    // 2P: Fox (7) + Marth (17) -> 2 sets.
+    modeBuf[0x98 + 0 * 0x5C + 0] = 7u;  modeBuf[0x98 + 0 * 0x5C + 1] = 0u;
+    modeBuf[0x98 + 1 * 0x5C + 0] = 17u; modeBuf[0x98 + 1 * 0x5C + 1] = 0u;
+    CHECK_EQ(2u, policy::countReplayDistinctSets(modeBuf));
+    // 4P with Zelda (0x0E) + Sheik (0x0F) shared set -> 3 distinct sets!
+    modeBuf[0x98 + 2 * 0x5C + 0] = 0x0Eu; modeBuf[0x98 + 2 * 0x5C + 1] = 0u;
+    modeBuf[0x98 + 3 * 0x5C + 0] = 0x0Fu; modeBuf[0x98 + 3 * 0x5C + 1] = 0u;
+    CHECK_EQ(3u, policy::countReplayDistinctSets(modeBuf));
+    // 4P with 4 distinct sets (Fox, Marth, Zelda, Falcon 0x09) -> 4 distinct sets.
+    modeBuf[0x98 + 3 * 0x5C + 0] = 0x09u;
+    CHECK_EQ(4u, policy::countReplayDistinctSets(modeBuf));
 
     // Opt-in OFF -> kPlanNone for stock replays, but armed SD .brep still loads playback engine.
     in.gameMode = policy::kMeleeGameMode;
@@ -73,21 +107,6 @@ TEST(replay_takeover, load_policy_opt_in_netplay_block_and_mode_gate)
     CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideReplayLoad(in)));
     in.sdBrepArmed = true;
     CHECK_EQ(static_cast<int>(policy::kPlanMatchExtraAndReplay), static_cast<int>(policy::decideReplayLoad(in)));
-    // SD .brep with an unused port uses its lowest unused FighterResource; 4P or unknown falls back.
-    CHECK_EQ(static_cast<int>(policy::kExtraHeapAssist), static_cast<int>(policy::decideReplayExtraHeap(in)));
-    in.activePorts = 0x05u;
-    CHECK_EQ(static_cast<int>(policy::kPlanMatchExtraAndReplay), static_cast<int>(policy::decideReplayLoad(in)));
-    CHECK_EQ(static_cast<int>(policy::kExtraHeapFighter), static_cast<int>(policy::decideReplayExtraHeap(in)));
-    CHECK_EQ(1, policy::freeFighterPort(0x05u));
-    CHECK_EQ(2, policy::freeFighterPort(0x0Bu));
-    CHECK_EQ(2, policy::freeFighterPort(0x03u));
-    CHECK_EQ(0, policy::freeFighterPort(0x0Eu));
-    CHECK_EQ(3, policy::freeFighterPort(0x07u));
-    CHECK_EQ(-1, policy::freeFighterPort(0x0Fu));
-    CHECK_EQ(-1, policy::freeFighterPort(0x00u));
-    in.activePorts = 0x0Fu;
-    CHECK_EQ(static_cast<int>(policy::kExtraHeapAssist), static_cast<int>(policy::decideReplayExtraHeap(in)));
-    in.activePorts = 0u;
     // Netplay ALWAYS blocked even when SD .brep is armed.
     in.isNetplayGct = true;
     CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideReplayLoad(in)));
@@ -1010,4 +1029,347 @@ TEST(replay_takeover, heavy_hits_never_evict_stocks_or_bookmarks_and_bookmark_co
     CHECK_EQ(static_cast<u8>(game::kReplayMaxMarkers), ring.bookmarkCount);
     CHECK(game::replayRecordMarker(ring, 6000u, game::kReplayMarkStock, 1u));
     CHECK_EQ(static_cast<u8>(game::kReplayMaxMarkers - 1u), ring.bookmarkCount);
+}
+
+TEST(replay_takeover, brawl_name_tags_picker_rumble_and_atomic_settings_persistence)
+{
+    static u8 recs[game::tags::kSlots * game::tags::kRecordSize];
+    memset(recs, 0, sizeof(recs));
+
+    // Populate slot 2 ("SKIER", rumble OFF) and slot 9 (fullwidth "ＡＢ" + "1", rumble ON).
+    u8* r0 = recs + 2 * game::tags::kRecordSize;
+    const char* s0 = "SKIER";
+    for (int k = 0; k < 5; k++)
+    {
+        r0[k * 2] = 0u;
+        r0[k * 2 + 1] = static_cast<u8>(s0[k]);
+    }
+    r0[game::tags::kRumbleOff] = 0u;
+    r0[game::tags::kLayoutOff] = 0x2Au;
+
+    u8* r1 = recs + 9 * game::tags::kRecordSize;
+    r1[0] = 0xFFu; r1[1] = 0x21u; // fullwidth 'A'
+    r1[2] = 0xFFu; r1[3] = 0x22u; // fullwidth 'B'
+    r1[4] = 0x00u; r1[5] = '1';
+    r1[game::tags::kRumbleOff] = 1u;
+    r1[game::tags::kLayoutOff] = 0x3Bu;
+
+    CHECK_EQ(2, game::tags::count(recs));
+    CHECK_EQ(0, game::tags::count(NULL));
+
+    char buf[16];
+    CHECK(strcmp(game::tags::formatChoiceLabel(recs, 0, buf, sizeof(buf)), "From Replay") == 0);
+    CHECK(strcmp(game::tags::formatChoiceLabel(recs, 1, buf, sizeof(buf)), "SKIER") == 0);
+    CHECK(strcmp(game::tags::formatChoiceLabel(recs, 2, buf, sizeof(buf)), "AB1") == 0);
+    CHECK(strcmp(game::tags::formatChoiceLabel(recs, 3, buf, sizeof(buf)), "From Replay") == 0);
+
+    const u8* rec1 = game::tags::recordAtIndex(recs, 1);
+    const u8* rec2 = game::tags::recordAtIndex(recs, 2);
+    CHECK(rec1 != NULL && rec2 != NULL);
+    CHECK(!game::tags::rumbleOf(rec1));
+    CHECK(game::tags::rumbleOf(rec2));
+    CHECK_EQ(0x2Au, game::tags::layoutOf(rec1)[0]);
+    CHECK_EQ(0x3Bu, game::tags::layoutOf(rec2)[0]);
+
+    u16 tagName[game::tags::kNameChars];
+    game::tags::nameOf(rec1, tagName);
+    CHECK_EQ(1, game::tags::findIndex(recs, tagName));
+    CHECK_EQ(2, game::tags::find(recs, tagName));
+
+    u16 missing[game::tags::kNameChars] = {'N', 'O', 'P', 'E', 0u};
+    CHECK_EQ(0, game::tags::findIndex(recs, missing));
+    CHECK_EQ(-1, game::tags::find(recs, missing));
+
+    // Verify 4P Replay Pause Menu toggle-off does not fail when no watch keyframe exists.
+    u8* block = host::fakes::block();
+    main::bindSettings(block);
+    main::resetSettings();
+    game::replayAttach(true);
+    CHECK(!game::replayCanReturnToWatch());
+    game::replayMenuSyncSettings(game::kReplayOppReplaySlice, 30u, game::kReplayTryManual, 1u, false);
+    CHECK_EQ(0u, main::settings().controls.replayTakeover);
+    game::replayDetach();
+}
+
+TEST(replay_takeover, coop_multi_human_pad_map_and_duplicate_port_guard)
+{
+    u8 p2port[game::kReplayMaxPlayers];
+    s32 port2p[game::kReplayMaxPorts];
+
+    // 2v2 Co-Op: P1 driven by GC Port 1 (0), P3 driven by GC Port 2 (1), P2/P4 non-human.
+    u8 humanPort[game::kReplayMaxPlayers] = {0u, 0xFFu, 1u, 0xFFu};
+    u8 targetMask = static_cast<u8>((1u << 0) | (1u << 2));
+    game::replayComputePadMapMulti(targetMask, humanPort, p2port, port2p);
+    CHECK_EQ(0u, p2port[0]);
+    CHECK_EQ(0xFFu, p2port[1]);
+    CHECK_EQ(1u, p2port[2]);
+    CHECK_EQ(0xFFu, p2port[3]);
+    CHECK_EQ(0, port2p[0]);
+    CHECK_EQ(2, port2p[1]);
+    for (int port = 2; port < game::kReplayMaxPorts; port++)
+    {
+        CHECK_EQ(-1, port2p[port]);
+    }
+
+    // Duplicate physical port guard: if two fighters claim Port 0, only the first wins.
+    u8 dupPort[game::kReplayMaxPlayers] = {0u, 0u, 5u, 6u};
+    game::replayComputePadMapMulti(0x0Fu, dupPort, p2port, port2p);
+    CHECK_EQ(0u, p2port[0]);
+    CHECK_EQ(0xFFu, p2port[1]);
+    CHECK_EQ(5u, p2port[2]);
+    CHECK_EQ(6u, p2port[3]);
+    CHECK_EQ(0, port2p[0]);
+    CHECK_EQ(2, port2p[5]);
+    CHECK_EQ(3, port2p[6]);
+}
+
+TEST(replay_takeover, teams_role_dispatch_opponent_selection_and_coop_join_leave)
+{
+    game::ReplayTakeoverCore core;
+    game::replayCoreReset(core, true, game::kReplaySrcSdBrep);
+    // 2v2 Teams: Red Team = P1 (0) + P2 (1), Blue Team = P3 (2) + P4 (3).
+    core.isTeams = 1u;
+    core.teamOf[0] = 0u;
+    core.teamOf[1] = 0u;
+    core.teamOf[2] = 1u;
+    core.teamOf[3] = 1u;
+
+    CHECK(game::replayIsSameTeam(core, 0, 1));
+    CHECK(!game::replayIsSameTeam(core, 0, 2));
+    CHECK_EQ(1, game::replayFindTeammate(core, 0, 0x0Fu));
+    CHECK_EQ(3, game::replayFindTeammate(core, 2, 0x0Fu));
+    // Primary opponent for P1 must skip teammate P2 and pick Blue Team P3 (2).
+    CHECK_EQ(2, game::replayFindPrimaryOpponent(core, 0, 0x0Fu));
+    CHECK_EQ(0, game::replayFindPrimaryOpponent(core, 2, 0x0Fu));
+
+    // Activate P1 on Port 0 with 4-port .brep multi-slice active for P2, P3, P4.
+    core.multiSliceMask = 0x0Eu;
+    CHECK(game::replayCoreActivate(core, 0, 0, game::kReplayOppReplaySlice, 240u, 4));
+    CHECK_EQ(1, game::replayHumanCount(core));
+    CHECK_EQ(static_cast<u8>(1u << 0), core.targetMask);
+    CHECK_EQ(0u, core.pendingSave); // 4P local disables full-RAM savestate
+    CHECK(!game::replaySavestateAllowed(core, 4));
+    CHECK_EQ(static_cast<int>(game::kReplayRoleHuman), static_cast<int>(game::replayRoleForPlayer(core, 0)));
+    // Teammate P2 defaults to Original Inputs (kReplayMateReplaySlice) when multiSliceMask has bit 1.
+    CHECK_EQ(static_cast<int>(game::kReplayRoleReplaySlice), static_cast<int>(game::replayRoleForPlayer(core, 1)));
+    CHECK_EQ(static_cast<int>(game::kReplayRoleReplaySlice), static_cast<int>(game::replayRoleForPlayer(core, 2)));
+    CHECK_EQ(static_cast<int>(game::kReplayRoleReplaySlice), static_cast<int>(game::replayRoleForPlayer(core, 3)));
+
+    // Dropping P2's multiSlice bit falls back to Brawl Team Match AI (not Lab CPU).
+    core.multiSliceMask = 0x0Cu;
+    CHECK_EQ(static_cast<int>(game::kReplayRoleGameAi), static_cast<int>(game::replayRoleForPlayer(core, 1)));
+    core.teammateMode = static_cast<u8>(game::kReplayMateStand);
+    CHECK_EQ(static_cast<int>(game::kReplayRoleStand), static_cast<int>(game::replayRoleForPlayer(core, 1)));
+    core.teammateMode = static_cast<u8>(game::kReplayMateLabCpu);
+    CHECK_EQ(static_cast<int>(game::kReplayRoleLabCpu), static_cast<int>(game::replayRoleForPlayer(core, 1)));
+    // Switching Opponent mode to Stand affects P3 & P4 but leaves teammate P2 under teammateMode.
+    core.opponentMode = static_cast<u8>(game::kReplayOppStand);
+    CHECK_EQ(static_cast<int>(game::kReplayRoleLabCpu), static_cast<int>(game::replayRoleForPlayer(core, 1)));
+    CHECK_EQ(static_cast<int>(game::kReplayRoleStand), static_cast<int>(game::replayRoleForPlayer(core, 2)));
+    CHECK_EQ(static_cast<int>(game::kReplayRoleStand), static_cast<int>(game::replayRoleForPlayer(core, 3)));
+
+    // Co-Op join: Port 1 joins as teammate P2 (1). Duplicate port or already-human fighter is rejected.
+    CHECK(!game::replayCoopJoin(core, 1, 0)); // Port 0 already owns P1
+    CHECK(!game::replayCoopJoin(core, 0, 1)); // P1 already human
+    CHECK(game::replayCoopJoin(core, 1, 1));
+    CHECK_EQ(2, game::replayHumanCount(core));
+    CHECK(game::replayIsHumanFighter(core, 1));
+    CHECK(game::replayPortHasHuman(core, 1));
+    CHECK_EQ(1, game::replayPlayerForPort(core, 1));
+    CHECK_EQ(static_cast<int>(game::kReplayRoleHuman), static_cast<int>(game::replayRoleForPlayer(core, 1)));
+    CHECK_EQ(static_cast<u8>(game::kReplayNoticeCoopJoined), core.modal.noticeKind);
+
+    // Co-Op leave cannot evict primary targetPlayer (P1), but cleanly releases partner P2.
+    CHECK(!game::replayCoopLeave(core, 0));
+    CHECK(game::replayCoopLeave(core, 1));
+    CHECK_EQ(1, game::replayHumanCount(core));
+    CHECK(!game::replayPortHasHuman(core, 1));
+    CHECK_EQ(static_cast<int>(game::kReplayRoleLabCpu), static_cast<int>(game::replayRoleForPlayer(core, 1)));
+}
+
+TEST(replay_takeover, coop_secondary_controller_dropin_and_multi_human_retry_chords)
+{
+    game::ReplayTakeoverCore core;
+    game::replayCoreReset(core, true, game::kReplaySrcSdBrep);
+    core.isTeams = 1u;
+    core.teamOf[0] = 0u;
+    core.teamOf[1] = 0u;
+    core.teamOf[2] = 1u;
+    core.teamOf[3] = 1u;
+    CHECK(game::replayCoreActivate(core, 0, 0, game::kReplayOppLabCpu, 300u, 4));
+
+    u32 btns[game::kReplayMaxPorts];
+    bool conn[game::kReplayMaxPorts];
+    memset(btns, 0, sizeof(btns));
+    memset(conn, 0, sizeof(conn));
+    conn[0] = true;
+    conn[1] = true;
+
+    int target = -1, port = -1;
+    // Prime prevButtons with clean neutral state.
+    CHECK_EQ(static_cast<int>(game::kReplayActNone),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 4, target, port, NULL, 0x0Fu)));
+
+    // Secondary Port 2 (index 1) presses L+R+D-Right (P2) -> kReplayActCoopJoin for player 1, port 1.
+    btns[1] = game::kReplayChordHold | game::kReplayChordP2;
+    CHECK_EQ(static_cast<int>(game::kReplayActCoopJoin),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 4, target, port, NULL, 0x0Fu)));
+    CHECK_EQ(1, target);
+    CHECK_EQ(1, port);
+    CHECK(game::replayCoopJoin(core, target, port));
+
+    // Release Port 2 chord, then tap bare D-Pad Left on Port 2 -> triggers Retry/Reset Pos for co-op human!
+    btns[1] = 0u;
+    CHECK_EQ(static_cast<int>(game::kReplayActNone),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 4, target, port, NULL, 0x0Fu)));
+    btns[1] = 0x0001u;
+    CHECK_EQ(static_cast<int>(game::kReplayActRetry),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 4, target, port, NULL, 0x0Fu)));
+    CHECK_EQ(1, port);
+
+    // Unclaimed Port 3 (index 2) pressing bare D-Pad Left must NOT trigger Retry.
+    conn[2] = true;
+    btns[1] = 0u;
+    btns[2] = 0x0001u;
+    CHECK_EQ(static_cast<int>(game::kReplayActNone),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 4, target, port, NULL, 0x0Fu)));
+
+    // Verify .brep multi-slice expiration / hitstun never wakes stale core.slice.active.
+    core.slice.opponentPlayer = 2u;
+    core.slice.capturedFrames = 180u;
+    core.multiSliceMask = 0u;
+    CHECK(!game::replaySliceValidForTarget(core, 0));
+    core.opponentMode = static_cast<u8>(game::kReplayOppGameAi);
+    game::ReplayOpponentMode cyc = game::replayCoreCycleOpponentMode(core, true, 1);
+    CHECK(cyc != game::kReplayOppReplaySlice);
+    CHECK_EQ(0u, core.slice.active);
+    // When multiSliceMask IS active on .brep, cycling to ReplaySlice keeps core.slice.active == 0.
+    core.multiSliceMask = 0x0Cu;
+    CHECK(game::replaySliceValidForTarget(core, 0));
+    core.opponentMode = static_cast<u8>(game::kReplayOppGameAi);
+    cyc = game::replayCoreCycleOpponentMode(core, true, 1);
+    CHECK_EQ(static_cast<int>(game::kReplayOppReplaySlice), static_cast<int>(cyc));
+    CHECK_EQ(0u, core.slice.active);
+}
+
+TEST(replay_takeover, native_brep_takeover_pad_plan_collision_free_and_exhaustive)
+{
+    const u8 allGc[4] = {0u, 1u, 2u, 3u};
+    const u8 mixed[4] = {4u, 1u, 6u, 3u};
+
+    // Case 1: 1v1 no collision - Human P1 on Port 0, Replay P2 keeps GC slot 1.
+    {
+        const u8 hp[4] = {0u, 0xFFu, 0xFFu, 0xFFu};
+        brep::TakeoverPadPlan plan;
+        brep::planTakeoverPadMap(0x01u, hp, 0x02u, allGc, plan);
+        CHECK_EQ(0u, static_cast<u32>(plan.playerToPort[0]));
+        CHECK_EQ(1u, static_cast<u32>(plan.playerToPort[1]));
+        CHECK_EQ(0, plan.portToPlayer[0]);
+        CHECK_EQ(1, plan.portToPlayer[1]);
+        CHECK_EQ(0x02u, static_cast<u32>(plan.replayMask));
+        CHECK_EQ(1u, static_cast<u32>(plan.replaySlot[1]));
+        CHECK_EQ(0x02u, static_cast<u32>(plan.replaySlotMask));
+    }
+
+    // Case 2: 1v1 collision - Human P2 takes over on Port 0, Replay P1 (recorded on GC0) shifts to GC1.
+    {
+        const u8 hp[4] = {0xFFu, 0u, 0xFFu, 0xFFu};
+        brep::TakeoverPadPlan plan;
+        brep::planTakeoverPadMap(0x02u, hp, 0x01u, allGc, plan);
+        CHECK_EQ(1u, static_cast<u32>(plan.playerToPort[0]));
+        CHECK_EQ(0u, static_cast<u32>(plan.playerToPort[1]));
+        CHECK_EQ(1, plan.portToPlayer[0]);
+        CHECK_EQ(0, plan.portToPlayer[1]);
+        CHECK_EQ(0x01u, static_cast<u32>(plan.replayMask));
+        CHECK_EQ(1u, static_cast<u32>(plan.replaySlot[0]));
+        CHECK_EQ(0x02u, static_cast<u32>(plan.replaySlotMask));
+    }
+
+    // Case 3: Mixed GC + Wii - Human P2 on GC0, Replay P1 (recorded Wii0=4) stays in Wii domain (4).
+    {
+        const u8 hp[4] = {0xFFu, 0u, 0xFFu, 0xFFu};
+        brep::TakeoverPadPlan plan;
+        brep::planTakeoverPadMap(0x02u, hp, 0x01u, mixed, plan);
+        CHECK_EQ(4u, static_cast<u32>(plan.playerToPort[0]));
+        CHECK_EQ(0u, static_cast<u32>(plan.playerToPort[1]));
+        CHECK_EQ(0x01u, static_cast<u32>(plan.replayMask));
+        CHECK_EQ(4u, static_cast<u32>(plan.replaySlot[0]));
+        CHECK_EQ(0x10u, static_cast<u32>(plan.replaySlotMask));
+    }
+
+    // Case 4: 4P Co-Op GC - Human P2 on Port 0, Human P4 on Port 2; Replay P1->1, P3->3.
+    {
+        const u8 hp[4] = {0xFFu, 0u, 0xFFu, 2u};
+        brep::TakeoverPadPlan plan;
+        brep::planTakeoverPadMap(0x0Au, hp, 0x05u, allGc, plan);
+        CHECK_EQ(1u, static_cast<u32>(plan.playerToPort[0]));
+        CHECK_EQ(0u, static_cast<u32>(plan.playerToPort[1]));
+        CHECK_EQ(3u, static_cast<u32>(plan.playerToPort[2]));
+        CHECK_EQ(2u, static_cast<u32>(plan.playerToPort[3]));
+        CHECK_EQ(0x05u, static_cast<u32>(plan.replayMask));
+        CHECK_EQ(0x0Au, static_cast<u32>(plan.replaySlotMask));
+    }
+
+    // Case 5: Exhaustive pigeonhole & bijection sweep over all targetMask x replayWantMask x GC/Wii domains.
+    const u8* recSets[2] = {allGc, mixed};
+    for (int ds = 0; ds < 2; ds++)
+    {
+        const u8* rec = recSets[ds];
+        for (u32 tMask = 1u; tMask < 16u; tMask++)
+        {
+            // Assign distinct physical ports to all human bits in tMask (test both GC-only and Wii humans).
+            for (int humWii = 0; humWii < 2; humWii++)
+            {
+                u8 hp[4] = {0xFFu, 0xFFu, 0xFFu, 0xFFu};
+                u8 humSlotMask = 0u;
+                u8 nextPort = humWii != 0 ? 4u : 0u;
+                for (int p = 0; p < 4; p++)
+                {
+                    if ((tMask & (1u << p)) != 0u)
+                    {
+                        hp[p] = nextPort;
+                        humSlotMask |= static_cast<u8>(1u << nextPort);
+                        nextPort++;
+                    }
+                }
+                for (u32 rMask = 0u; rMask < 16u; rMask++)
+                {
+                    brep::TakeoverPadPlan plan;
+                    brep::planTakeoverPadMap(static_cast<u8>(tMask), hp, static_cast<u8>(rMask), rec, plan);
+                    // Pigeonhole completeness: every wanted non-human fighter gets a slot.
+                    CHECK_EQ(static_cast<u32>(rMask & ~tMask), static_cast<u32>(plan.replayMask));
+                    // Zero overlap between .brep injected slots and live human ports.
+                    CHECK_EQ(0u, static_cast<u32>(plan.replaySlotMask & humSlotMask));
+                    // Exact bijection and domain preservation.
+                    u8 seenSlots = 0u;
+                    for (int p = 0; p < 4; p++)
+                    {
+                        u8 slot = plan.playerToPort[p];
+                        if ((tMask & (1u << p)) != 0u)
+                        {
+                            CHECK_EQ(static_cast<u32>(hp[p]), static_cast<u32>(slot));
+                            CHECK_EQ(p, plan.portToPlayer[slot]);
+                            CHECK((seenSlots & (1u << slot)) == 0u);
+                            seenSlots |= static_cast<u8>(1u << slot);
+                        }
+                        else if ((rMask & (1u << p)) != 0u)
+                        {
+                            CHECK(slot < 8u);
+                            CHECK_EQ(static_cast<u32>(slot), static_cast<u32>(plan.replaySlot[p]));
+                            CHECK_EQ(p, plan.portToPlayer[slot]);
+                            CHECK((seenSlots & (1u << slot)) == 0u);
+                            seenSlots |= static_cast<u8>(1u << slot);
+                            // Recorded controller domain (GC 0..3 vs Wii 4..7) preserved.
+                            CHECK_EQ(rec[p] >= 4u ? 1 : 0, slot >= 4u ? 1 : 0);
+                        }
+                        else
+                        {
+                            CHECK_EQ(0xFFu, static_cast<u32>(slot));
+                            CHECK_EQ(0xFFu, static_cast<u32>(plan.replaySlot[p]));
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

@@ -3,11 +3,18 @@
 #include <string.h>
 #include <types.h>
 
+#ifdef __MWERKS__
+#include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
+#endif
+
 // Brawl save-file name tag records (gmGlobalRecord::NameData, verified in
-// doldecomp/brawl): g_GameGlobal +0x28 points at name data holding 120 records
-// of 0x124 bytes starting at +0xE0. Each record stores the tag name (5 UTF-16BE
-// chars + NUL; leading 0 = unused slot), rumble byte at +0x0C, and a 45-byte
-// control layout at +0x14 matching ipPadConfig::setPlayer.
+// doldecomp/brawl and P+ 3.2.1b Source/LegacyTE/TagsControls.asm):
+// g_GameGlobal (+0x28) points at name data holding 120 records of 0x124 bytes
+// starting at +0xE0. Each record stores:
+//   +0x00..0x0B: 5 UTF-16BE chars + NUL (leading 0 = unused slot)
+//   +0x0C:       rumble byte (0 = Off, 1 = On)
+//   +0x14..0x40: 45-byte control layout matching ipPadConfig::setPlayer
 namespace tm {
 namespace game {
 namespace tags {
@@ -16,9 +23,33 @@ namespace tags {
         kRecordSize = 0x124,
         kRecordsOff = 0xE0,
         kNameChars = 5,
+        kRumbleOff = 0x0C,
         kLayoutOff = 0x14,
         kLayoutBytes = 45
     };
+
+#ifndef __MWERKS__
+    inline const u8*& testRecordsSlot()
+    {
+        static const u8* s_records = NULL;
+        return s_records;
+    }
+#endif
+
+    inline const u8* liveRecords()
+    {
+#ifdef __MWERKS__
+        const u8* gg = *reinterpret_cast<const u8* const*>(addrs::dol::kGameGlobalPtr);
+        if (!isRam(gg))
+        {
+            return NULL;
+        }
+        const u8* nameData = reinterpret_cast<const u8*>(wordAt(gg, 0x28u));
+        return isRam(nameData) ? (nameData + kRecordsOff) : NULL;
+#else
+        return testRecordsSlot();
+#endif
+    }
 
     inline u16 nameChar(const u8* rec, int i)
     {
@@ -67,7 +98,7 @@ namespace tags {
 
     inline int find(const u8* records, const u16 name[kNameChars])
     {
-        if (name[0] == 0u)
+        if (records == NULL || name == NULL || name[0] == 0u)
         {
             return -1;
         }
@@ -82,83 +113,146 @@ namespace tags {
         return -1;
     }
 
-    inline int list(const u8* records, u8* out, int cap)
+    inline int count(const u8* records)
     {
+        if (records == NULL)
+        {
+            return 0;
+        }
         int n = 0;
-        for (int i = 0; i < kSlots && n < cap; i++)
+        for (int i = 0; i < kSlots; i++)
         {
             if (record(records, i) != NULL)
             {
-                out[n++] = static_cast<u8>(i);
+                n++;
             }
         }
         return n;
     }
 
-    // Validated 16-byte SD record for persisted takeover tag choice:
-    //   [0..3]  magic "TMC1"
-    //   [4..13] 5x UTF-16BE tag chars
-    //   [14..15] big-endian 16-bit folded FNV-1a checksum over bytes [0..13]
-    // Also decodes legacy raw 10-byte UTF-16BE files cleanly.
-    enum {
-        kTagFileLegacyBytes = kNameChars * 2,
-        kTagFileBytes = 16
-    };
-
-    inline u16 tagChecksum16(const u8* buf, int len)
+    // 1-based ordinal among non-empty tag slots; 0 means "Replay" (none / not found).
+    inline int findIndex(const u8* records, const u16 name[kNameChars])
     {
-        u32 h = 0x811C9DC5u;
-        for (int i = 0; i < len; i++)
+        if (records == NULL || name == NULL || name[0] == 0u)
         {
-            h = (h ^ buf[i]) * 0x01000193u;
+            return 0;
         }
-        return static_cast<u16>((h ^ (h >> 16)) & 0xFFFFu);
+        int ord = 1;
+        for (int i = 0; i < kSlots; i++)
+        {
+            const u8* r = record(records, i);
+            if (r == NULL)
+            {
+                continue;
+            }
+            if (sameName(r, name))
+            {
+                return ord;
+            }
+            ord++;
+        }
+        return 0;
     }
 
-    inline void encodeTagFile(const u16 name[kNameChars], u8 out[kTagFileBytes])
+    // Returns the record for 1-based ordinal `idx` (1..count), or NULL for 0 / out of range.
+    inline const u8* recordAtIndex(const u8* records, int idx)
     {
-        out[0] = 'T';
-        out[1] = 'M';
-        out[2] = 'C';
-        out[3] = '1';
-        for (int k = 0; k < kNameChars; k++)
+        if (records == NULL || idx <= 0)
         {
-            out[4 + k * 2] = static_cast<u8>(name[k] >> 8);
-            out[5 + k * 2] = static_cast<u8>(name[k]);
+            return NULL;
         }
-        u16 cs = tagChecksum16(out, 14);
-        out[14] = static_cast<u8>(cs >> 8);
-        out[15] = static_cast<u8>(cs);
+        int ord = 1;
+        for (int i = 0; i < kSlots; i++)
+        {
+            const u8* r = record(records, i);
+            if (r == NULL)
+            {
+                continue;
+            }
+            if (ord == idx)
+            {
+                return r;
+            }
+            ord++;
+        }
+        return NULL;
     }
 
-    inline bool decodeTagFile(const u8* buf, int len, u16 out[kNameChars])
+    inline bool rumbleOf(const u8* rec)
     {
-        if (buf == NULL)
+        return rec != NULL && rec[kRumbleOff] != 0u;
+    }
+
+    inline const u8* layoutOf(const u8* rec)
+    {
+        return rec != NULL ? (rec + kLayoutOff) : NULL;
+    }
+
+    // Formats a 5-char UTF-16BE Brawl tag into printable ASCII for menu value display.
+    inline void formatNameAscii(const u16 name[kNameChars], char* out, int cap)
+    {
+        if (out == NULL || cap <= 0)
         {
-            return false;
+            return;
         }
-        if (len == kTagFileBytes && buf[0] == 'T' && buf[1] == 'M' && buf[2] == 'C' && buf[3] == '1')
+        int n = 0;
+        for (int k = 0; k < kNameChars && n + 1 < cap; k++)
         {
-            u16 want = static_cast<u16>((static_cast<u32>(buf[14]) << 8) | buf[15]);
-            if (tagChecksum16(buf, 14) != want)
+            u16 c = name[k];
+            if (c == 0u)
             {
-                return false;
+                break;
             }
-            for (int k = 0; k < kNameChars; k++)
+            if (c >= 0xFF01u && c <= 0xFF5Eu)
             {
-                out[k] = static_cast<u16>((static_cast<u32>(buf[4 + k * 2]) << 8) | buf[5 + k * 2]);
+                c = static_cast<u16>(c - 0xFEE0u);
             }
-            return true;
+            else if (c == 0x3000u)
+            {
+                c = ' ';
+            }
+            else if (c == 0x00D7u)
+            {
+                c = '*';
+            }
+            else if (c == 0x2190u)
+            {
+                c = '<';
+            }
+            else if (c == 0x2192u)
+            {
+                c = '>';
+            }
+            out[n++] = (c >= 0x20u && c <= 0x7Eu) ? static_cast<char>(c) : '?';
         }
-        if (len == kTagFileLegacyBytes)
+        out[n] = '\0';
+    }
+
+    inline const char* formatChoiceLabel(const u8* records, int idx, char* out, int cap)
+    {
+        if (out == NULL || cap <= 0)
         {
-            for (int k = 0; k < kNameChars; k++)
-            {
-                out[k] = static_cast<u16>((static_cast<u32>(buf[k * 2]) << 8) | buf[k * 2 + 1]);
-            }
-            return true;
+            return "From Replay";
         }
-        return false;
+        const u8* rec = recordAtIndex(records, idx);
+        if (rec == NULL)
+        {
+            if (cap > 11)
+            {
+                strcpy(out, "From Replay");
+                return out;
+            }
+            out[0] = '\0';
+            return "From Replay";
+        }
+        u16 name[kNameChars];
+        nameOf(rec, name);
+        formatNameAscii(name, out, cap);
+        if (out[0] == '\0')
+        {
+            return "From Replay";
+        }
+        return out;
     }
 }
 }

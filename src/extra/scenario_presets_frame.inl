@@ -713,7 +713,7 @@ namespace extra {
             }
         }
         // Reset CPU Brain AFTER launch so havePrev == false suppresses launch-hitlag DI,
-        // while P1 follow-ups still get full Survival DI.
+        // while P1 follow-ups still get the selected CPU DI.
         if (ref.cpu)
         {
             cpu::optionsResetSlot(ref.playerNo);
@@ -1107,6 +1107,8 @@ namespace extra {
             cpuAnchorX = cx + dir * span;
             warpGroundClean(hmnRef, hmnAnchorX, floorY, hmnPct, dir, false, -1);
             warpGroundClean(cpuRef, cpuAnchorX, floorY, cpuPct, -dir, false, -1);
+            display::clearStaling();
+            main::extraOlimarAction(main::kOlimarApplyStartLineup, 0u, 0u);
             s_placedPlayer[0] = static_cast<s8>(hmnRef.playerNo);
             s_placedPlayer[1] = static_cast<s8>(cpuRef.playerNo);
             net->tcdLaunchApplied = 0u;
@@ -1487,7 +1489,7 @@ namespace extra {
 
         in.cpuStatus = cpuFs.status;
         in.cpuHitlag = readFighterHitlag(cm);
-        in.cpuHitstun = cpuFs.hitstun;
+        in.cpuHitstun = game::effectiveHitstun(cpuFs.status, cpuFs.hitstun);
         in.cpuShieldStun = cpuFs.shieldStun;
         in.cpuFtKind = cpuFtKind;
         in.cpuTechDist = game::techDistinguishable(in.cpuFtKind);
@@ -1839,14 +1841,16 @@ namespace extra {
         ScenarioStepInput& in = net->scratchIn;
         gatherScenarioInputs(net, cfg, hmnRef, cpuRef, hm, cm, hmnFs, cpuFs, hmnFtKind, cpuFtKind,
                              hmnOnRevivalPlat, in);
-        // Release post-warp stick release-waits once P1 is genuinely grabbed or in
-        // hitlag/hitstun (>=2f post-warp) so carried-over Throw DI / SDI is never swallowed.
+        // Release post-warp stick release-waits once P1 is genuinely grabbed, in
+        // hitlag/hitstun, or once a Techchase tech window starts (>=2f post-warp)
+        // so carried-over Throw DI / SDI / techchase inputs are never swallowed.
         if (s_state.activePreset != kScenarioOff && s_state.sinceResetFrames >= 2u)
         {
             int hs = in.hmnStatus;
             if (in.hmnHitlag > 0 || in.hmnHitstun > 0
                 || (hs >= game::kStatusCapturePulled && hs <= game::kStatusCaptureThrown)
-                || (hs >= game::kStatusCapturePulledYoshi && hs <= game::kStatusCaptureDamageYoshi))
+                || (hs >= game::kStatusCapturePulledYoshi && hs <= game::kStatusCaptureDamageYoshi)
+                || (s_state.activePreset == kScenarioTechchase && s_state.tcPhase == kTcTechWindow))
             {
                 lab::clearResetStickGuard(hmnRef.port);
             }
@@ -2408,17 +2412,17 @@ namespace extra {
         }
         if (act.resetComboTrainer)
         {
+            display::clearStaling();
             comboLabReset();
             if (s_state.activePreset == kScenarioComboLab && act.warpHmn && act.warpCpu)
             {
                 comboLabSetAnchors(sp.hmnX, sp.hmnY, sp.hmnLr, sp.cpuX, sp.cpuY);
             }
-            if (s_state.activePreset == kScenarioComboLab && act.warpHmn)
+            if (act.warpHmn && curatedMenuAllowsOlimar(curatedModeForScenario(s_state.activePreset)))
             {
                 main::extraOlimarAction(main::kOlimarApplyStartLineup, 0u, 0u);
             }
             coreDrillEnginesRepReset();
-            floatPsResetTransient();
             pplusTechReset();
             if (!cpuLaunchedEdgeguard)
             {
@@ -2713,7 +2717,6 @@ namespace extra {
         }
         st.sinceResetFrames = 0;
         coreDrillEnginesRepReset();
-        floatPsResetTransient();
         pplusTechReset();
         resetComboCounterHud();
         ScenarioConfig cfg;

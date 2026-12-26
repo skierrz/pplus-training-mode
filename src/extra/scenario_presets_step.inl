@@ -6,6 +6,7 @@
 
 #include "extra/net_alloc.h"
 #include "main/cpu/fighter_input.h"
+#include "main/game/tracker.h"
 #include "shared/game/status_ids.h"
 #include "shared/math_util.h"
 
@@ -31,8 +32,8 @@ namespace extra {
 
         bool isDownOrTechStatus(int s)
         {
-            return (s >= game::kStatusDown && s <= game::kStatusDownReflectLr) || s == game::kStatusPassive || s == game::kStatusPassiveFb
-                   || (s >= game::kStatusSlip && s <= game::kStatusLadderCatch);
+            return (s >= game::kStatusDown && s <= game::kStatusDownStandAttack) || s == game::kStatusPassive
+                   || s == game::kStatusPassiveFb || (s >= game::kStatusSlip && s <= game::kStatusSlipStandB);
         }
 
 
@@ -3165,7 +3166,13 @@ namespace extra {
             bool inPassiveTech = in.cpuStatus == game::kStatusPassive || in.cpuStatus == game::kStatusPassiveFb;
             bool inTechOrDown = isDownOrTechStatus(in.cpuStatus);
             bool inTumble = in.cpuAir && isTumbleStatus(in.cpuStatus);
-            bool cpuStruck = !cpuFree || isCaptureHoldStatus(in.cpuStatus) || in.cpuStatus == game::kStatusCaptureThrown;
+            // Brawl/P+ leaves residual LA-Int[0x38] hitstun after DamageFly exits into
+            // Passive / Down / Wait; mask to live hitstun statuses so consecutive
+            // chained techchases without resetting re-enter kTcTechWindow cleanly.
+            int cpuEffHitstun = game::effectiveHitstun(in.cpuStatus, in.cpuHitstun);
+            bool cpuStruck = in.cpuHitlag > 0 || cpuEffHitstun > 0 || isCaptureHoldStatus(in.cpuStatus)
+                             || in.cpuStatus == game::kStatusCaptureThrown || in.cpuStatus == game::kStatusDownDamage
+                             || (in.cpuStatus >= game::kStatusDamage && in.cpuStatus <= game::kStatusDamageFlyReflectU);
             bool hmnSwungNow = (isAttackOrSpecial(in.hmnStatus) && !isAttackOrSpecial(st.prevHmnStatus))
                                || (st.techActFrames == 0 && isAttackOrSpecial(in.hmnStatus));
 
@@ -3187,8 +3194,10 @@ namespace extra {
             }
             else if (inTechOrDown)
             {
-                // Allow chain techchases to re-enter kTcTechWindow on a fresh knockdown/tech.
-                if (st.tcPhase != kTcCovered || !isDownOrTechStatus(st.prevCpuStatus))
+                // Allow chained techchases to re-enter kTcTechWindow on a fresh knockdown/tech,
+                // while keeping jab-reset DownDamage -> DownStand from double-counting one missed tech.
+                if (st.tcPhase != kTcCovered
+                    || (!isDownOrTechStatus(st.prevCpuStatus) && st.prevCpuStatus != game::kStatusDownDamage))
                 {
                     st.tcPhase = kTcTechWindow;
                 }
@@ -3242,7 +3251,7 @@ namespace extra {
             else if (st.tcPhase != kTcWaitDrop)
             {
                 st.techEarlyCounting = false;
-                bool groundedSettled = isNeutralGrounded(in.cpuStatus, in.cpuAir, in.cpuHitstun, in.cpuHitlag)
+                bool groundedSettled = isNeutralGrounded(in.cpuStatus, in.cpuAir, cpuEffHitstun, in.cpuHitlag)
                                        || (!in.cpuAir
                                            && (in.cpuActionable || isDefensiveOosStatus(in.cpuStatus)
                                                || isAttackOrSpecial(in.cpuStatus)));

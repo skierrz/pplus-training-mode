@@ -128,6 +128,7 @@ ifeq ($(PERF),1)
 $(error TELEMETRY=0 cannot be combined with PERF=1)
 endif
 BUILD   := build/release
+STUB_BUDGET ?= 20480
 endif
 TOOLS   ?= tools
 # Optional local copy of the upstream template for `make tools`.
@@ -143,21 +144,21 @@ PYTHON  ?= py -3
 # stress tests in its heap (Training with 1 and 3 CPUs, items, and 2- and
 # 4-player Versus through the results screen).
 # With Project+ 3.2.1's stock plugins loaded the heap has about 50 KiB free
-# before the stub; 20 KiB leaves room for other plugins.
-STUB_BUDGET ?= 20480
+# before the stub; 20 KiB (release) / 21 KiB (dev telemetry) leaves ~29+ KiB free.
+STUB_BUDGET ?= 21504
 MAIN_BUDGET ?= 292832
 # The menu module (its block, as above), loaded for Training's character
 # select (293,728 B free in OverlayMenu) and Vault Replays scReplay
 # (217,664 B free in OverlayMenu alongside mod6+mod7; match is not loaded).
-MENU_BUDGET ?= 155648
+MENU_BUDGET ?= 147456
 # Core extra module (HUD/DI/VS/core drill engines): loaded into PokemonResource
 # (1,024 KiB) or AssistFigureResource (409.6 KiB) for Offline VS when Poke Balls
 # are on. Mode-family Slot-2 modules co-locate after extra and unload strictly LIFO.
 EXTRA_BUDGET        ?= 344064
-EXTRA_REPLAY_BUDGET ?= 73728
-EXTRA_LAB_BUDGET    ?= 360448
+EXTRA_REPLAY_BUDGET ?= 81920
+EXTRA_LAB_BUDGET    ?= 372736
 EXTRA_SCEN_BUDGET   ?= 372736
-EXTRA_DRILLS_BUDGET ?= 286720
+EXTRA_DRILLS_BUDGET ?= 327680
 EXTRA_CHAR_BUDGET   ?= 360448
 # Peak split-stream relocation tail buffer during OSLinkFixed (current peak is
 # ~35 KiB across Normal/PERF=1/TELEMETRY=0; 64 KiB cap catches any split-stream
@@ -179,7 +180,7 @@ rwildcard = $(foreach d,$(wildcard $(1:=/*)),$(call rwildcard,$d,$2) $(filter $(
 SHARED_SRCS := $(filter-out src/shared/game/build_profile.cpp src/shared/game/menu_sound.cpp,$(sort $(call rwildcard,src/shared,*.cpp)))
 STUB_SRCS   := $(sort $(call rwildcard,src/stub,*.cpp)) $(filter-out src/shared/per_char_bests.cpp,$(SHARED_SRCS))
 INFO_EXTRA_SRCS := src/main/ui/info_display.cpp src/main/game/status_names.cpp src/main/ui/ledgedash_hud.cpp \
-                   src/main/ui/debug_overlay.cpp \
+                   src/main/ui/debug_overlay.cpp src/main/display/debug_draw.cpp \
                    src/main/ui/menu_draw.cpp src/main/ui/pages/page_strings.cpp \
                    src/main/ui/match_hud.cpp \
                    src/main/game/ready_go_skip.cpp \
@@ -218,15 +219,16 @@ EXTRA2_CHAR_LAB_SRCS    := src/extra/character_lab.cpp src/extra/fighter_kits.cp
                            src/extra/olimar_lab.cpp
 EXTRA2_CURATED_SRCS     := src/extra/curated_isolation.cpp src/extra/curated_menu.cpp \
                            src/extra/hud_draw_curated.cpp
-EXTRA2_LAB_CORE_SRCS    := src/extra/attack_editor.cpp src/extra/hud_draw_lab.cpp \
+EXTRA2_LAB_CORE_SRCS    := src/extra/adaptive_cpu.cpp src/extra/attack_editor.cpp src/extra/hud_draw_lab.cpp \
                            src/extra/lab_tools.cpp \
                            src/extra/move_framedata.cpp src/extra/study_tools.cpp \
                            src/extra/tms_streamer.cpp src/extra/lab_aids.cpp
 EXTRA2_SCEN_CORE_SRCS   := src/extra/scenario_presets.cpp src/extra/move_framedata.cpp \
                            src/extra/olimar_lab.cpp
-EXTRA2_DRILLS_CORE_SRCS := src/extra/break_targets.cpp src/extra/drill_hud.cpp \
+EXTRA2_DRILLS_CORE_SRCS := src/extra/break_targets.cpp src/extra/drill_float_ps_engines.cpp \
+                           src/extra/drill_hud.cpp \
                            src/extra/drill_practice_driver.cpp src/extra/item_spawn.cpp \
-                           src/extra/item_training.cpp
+                           src/extra/item_training.cpp src/extra/olimar_lab.cpp
 EXTRA2_CHAR_CORE_SRCS   := src/extra/char_training.cpp src/extra/olimar_lab.cpp
 EXTRA2_CORE_SRCS := $(EXTRA2_SHARED_CORE_SRCS) $(EXTRA2_CHAR_LAB_SRCS) $(EXTRA2_CURATED_SRCS) \
                     $(EXTRA2_LAB_CORE_SRCS) $(EXTRA2_SCEN_CORE_SRCS) $(EXTRA2_DRILLS_CORE_SRCS) \
@@ -246,7 +248,7 @@ EXTRA_SCEN_SRCS   := $(EXTRA2_SHARED_CORE_SRCS) $(EXTRA2_CURATED_SRCS) \
                      $(EXTRA2_SCEN_CORE_SRCS) $(EXTRA2_SHARED_MAIN_SRCS) \
                      src/main/ui/pages/olimar.cpp $(EXTRA2_BOILERPLATE)
 EXTRA_DRILLS_SRCS := $(EXTRA2_SHARED_CORE_SRCS) $(EXTRA2_CURATED_SRCS) $(EXTRA2_DRILLS_CORE_SRCS) \
-                     $(EXTRA2_SHARED_MAIN_SRCS) $(EXTRA2_BOILERPLATE)
+                     $(EXTRA2_SHARED_MAIN_SRCS) src/main/ui/pages/olimar.cpp $(EXTRA2_BOILERPLATE)
 EXTRA_CHAR_SRCS   := $(EXTRA2_SHARED_CORE_SRCS) $(EXTRA2_CURATED_SRCS) $(EXTRA2_CHAR_CORE_SRCS) \
                      $(EXTRA2_SHARED_MAIN_SRCS) $(EXTRA2_BOILERPLATE)
 # Each module compiles its sources into $(BUILD)/<mod>/ with its own TM_MODULE_*.

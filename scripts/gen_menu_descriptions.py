@@ -156,8 +156,10 @@ TABLES = {
         "Color Overlays, Input Timing Bar, Movement FX, and Overhead Indicators.",
         "Combo hit counter: Off, True (0f gap), or String (up to 45f gap).",
         "Show live multi-controller sticks, triggers, and buttons.",
+        "Scrolling fighting-game input list with hold durations (Left or Right).",
+        "Draw a dark smoked backing behind Input History rows, or Off for bare.",
         "Show Action maps custom controls to GCC; Show Button shows physical buttons.",
-        "Show button letters inside shapes, or Off for shape and color only.",
+        "Show button letters inside shapes (On), or Off for shape and color only.",
         "Show live move startup, active, and lag frame strip.",
         "Show move startup, active, and IASA numbers (Off, Frame Adv, or Always).",
         "Show full Brawl HUD (On), top Timer Only (hides fighter plates), or Off.",
@@ -243,7 +245,7 @@ TABLES = {
         "Grant Mewtwo unlimited hover duration without landing resets.",
         "Hold Lucario stored Aura charges at 0, 1, or 2.",
         "Hold Lucario Aura Sphere at Empty or Full charge.",
-        "Hold Wario Waft charge at Empty, Half, or Full.",
+        "Hold Wario Waft charge at Empty, Small, Half, or Full.",
         "Hold Wario-Man Waft charge at Empty, Half, or Full.",
         "Hold Donkey Kong Giant Punch at Empty or Full charge.",
         "Hold Ivysaur Solarbeam and Synthesis charge at Empty, Half, or Full.",
@@ -257,7 +259,6 @@ TABLES = {
         "Keep Snake Tranquilizer ammo stocked with unlimited shots.",
         "Keep Snake Cypher Unlimited or lock its mid-air decay level (1-6).",
         "Grant Ganondorf unlimited aerial float duration.",
-        "Force Ice Climbers Nana grab throws in a chosen direction.",
         "Auto-revive Nana after a KO, or keep Popo solo without Nana.",
         "Warp Nana to a desync offset behind Popo or near stage edge on reset.",
         "Let Nana follow normally or hold her current spot for desync setups.",
@@ -268,13 +269,14 @@ TABLES = {
         "Allow Meta Knight unlimited aerial glides without landing resets.",
         "Allow Pit unlimited glide fuel and aerial glides without landing.",
         "Allow Charizard unlimited aerial glides without landing resets.",
+        "Start Kirby with the opponent's copy hat and neutral special.",
         "Configure Olimar Pull colors, maturity, lineup, shuffle, and presets.",
     ],
     "kControlsDesc": [
         "Button that steps one frame ahead in Frame Advance (hold to play).",
         "Step back 1 frame in Freeplay or Recording Playback Frame Advance.",
-        "Keep D-Pad Up as Taunt, bind Give Item (Lab), or set to None.",
-        "Place CPU (2P), toggle Frame Advance, Give Item (Lab), or None.",
+        "Bind D-Pad Up to Taunt, Give Item (Lab), Random CPU (2P), or None.",
+        "Place CPU (2P), Frame Adv, Give Item (Lab), Random CPU (2P), or None.",
         "Bind D-Pad Left to load the quick savestate or set to None.",
         "Hold D-Pad Right (0.2s) to save a quick savestate, or None.",
         "Switch live between Sidebar and Top Tabs layout.",
@@ -283,6 +285,7 @@ TABLES = {
         "Sound cue played on missed reps in Drills and Scenarios (silent in Lab).",
         "Jump straight into control when entering Training.",
         "Take over fighters live inside Brawl's local Replay Vault.",
+        "Use the replay's controls or a saved Brawl tag's layout and rumble.",
         "Hide SD replays under 30 seconds in Vault's SD Replays browser.",
         "Suppress OEM GameCube stick snapback on fast release (0f dashback lag).",
         "Show read-only OSDs, Info, Ledgedash HUD, and PSA in Offline VS.",
@@ -413,6 +416,7 @@ TABLES = {
         "Select a new character to load into the CPU mid-match.",
         "Select the costume color for the swapped CPU.",
         "Reload the chosen fighters in place without leaving the match.",
+        "Swap the CPU to a random eligible fighter immediately.",
     ],
     "kCpuCountersDesc": [
         "Choose Off, Single Action, Custom Mix, Per-Hit, or Adaptive.",
@@ -502,7 +506,7 @@ TABLES = {
         # 19..21: Scenario Tab-0 category descs (Combo, Techchase, Edgeguard)
         "Combo escape, DI, tech, reset rules, CPU setup, and swap.",
         "Techchase setup, position, escape, DI, Tech Options, and swap.",
-        "Edgeguard launch, distance, recovery mixup, and Speed & Stage.",
+        "Edgeguard launch, distance, recovery mixup, DI, and Speed & Stage.",
         # 22..24: Reset descs (Drill, Scenario, Fighter Swap generic)
         "Reset drill options, stage, and visuals (keeps Lab & PBs).",
         "Reset scenario options, stage, and visuals (keeps Lab & PBs).",
@@ -581,6 +585,10 @@ TABLES = {
         "Fall naturally onto the ledge, or snap directly onto it.",
         # 81: Combo Lab quick link to Olimar (P_OLIMAR)
         "Set Olimar's starting Pikmin lineup, flower stages, and pull options.",
+        # 82: Combo Lab Escape Delay
+        "Wait this many actionable frames after hitstun before the CPU escapes.",
+        # 83: Combo Lab Escape Random Delay
+        "Vary CPU escape timing randomly around Escape Delay each hit.",
     ],
     "kSavestatesDesc": [
         "Pick active quick savestate slot (1-8) for quick save and load.",

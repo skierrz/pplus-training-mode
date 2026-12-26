@@ -17,6 +17,7 @@
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
 #include "shared/pplus_addrs.h"
+#include "main/savestate/cache_ops.h"
 #include "main/savestate/rle_codec.h"
 #include "main/savestate/snd_reconcile.h"
 #include "main/savestate/trace.h"
@@ -322,48 +323,14 @@ namespace savestate {
         blr
     }
 
-    // Writes modified cache lines back to main RAM for GPU visibility (dcbst,
-    // keeping lines warm in L1), unrolled 8 lines (256 bytes) per loop.
-    // Caller issues one barrier (DCFlushRange) after all ranges finish.
-    asm void snap_detail::storeCacheRangeNoSync(register u32 addr, register u32 len)
+    // Writes modified cache lines back to main RAM via Revolution OS
+    // DCStoreRange (0x801D7718: dcbst + sync) instead of inline dcbst so
+    // Broadway L1 stays warm, unaligned boundaries never discard adjacent
+    // dirty lines, and runtimes hooking OS cache ops (such as EmissaryRecomp)
+    // observe every restored span.
+    void snap_detail::storeCacheRangeNoSync(u32 addr, u32 len)
     {
-        nofralloc
-        cmplwi  r4, 0
-        blelr-
-        clrlwi  r5, r3, 27
-        add     r4, r4, r5
-        addi    r4, r4, 31
-        srwi    r4, r4, 5
-        srwi.   r5, r4, 3
-        beq-    tail
-        mtctr   r5
-        li      r6, 32
-        li      r7, 64
-        li      r8, 96
-        li      r9, 128
-        li      r10, 160
-        li      r11, 192
-        li      r12, 224
-    loop8:
-        dcbst   0, r3
-        dcbst   r6, r3
-        dcbst   r7, r3
-        dcbst   r8, r3
-        dcbst   r9, r3
-        dcbst   r10, r3
-        dcbst   r11, r3
-        dcbst   r12, r3
-        addi    r3, r3, 256
-        bdnz+   loop8
-    tail:
-        clrlwi. r4, r4, 29
-        beqlr-
-        mtctr   r4
-    loop1:
-        dcbst   0, r3
-        addi    r3, r3, 32
-        bdnz+   loop1
-        blr
+        storeCacheRange(reinterpret_cast<const void*>(addr), len);
     }
 
     // The DOL's memcpy (0x80004338) copies bytes; nearly every segment is
@@ -1264,6 +1231,49 @@ namespace savestate {
 #endif
     };
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static void flushSpan(RestoreCtx& r, u32 addr, u32 len, bool useFlush)
+    {
+#ifdef TM_PERF
+        u32 st0 = OSGetTick();
+#endif
+        if (useFlush)
+        {
+            DCFlushRange(reinterpret_cast<void*>(addr), len);
+        }
+        else
+        {
+            storeCacheRangeNoSync(addr, len);
+        }
+#ifdef TM_PERF
+        r.flushTicks += OSGetTick() - st0;
+#endif
+    }
+
+    static void maybeYieldIrq(RestoreCtx& r, u32 bytes)
+    {
+        if (!r.inAtomicTail)
+        {
+            r.sinceYield += bytes;
+            if (r.sinceYield >= kIrqYieldBytes)
+            {
+#ifdef TM_PERF
+                u32 yt0 = OSGetTick();
+#endif
+                yieldIrq(r.level, r.irqStart, r.maxIrqOff);
+#ifdef TM_PERF
+                r.yieldTicks += OSGetTick() - yt0;
+#endif
+                r.sinceYield = 0;
+            }
+        }
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
     static void restoreTileCallback(void* ctx, u32* tileDst, u32 tileWords, bool dirty)
     {
         RestoreCtx* r = static_cast<RestoreCtx*>(ctx);
@@ -1274,36 +1284,9 @@ namespace savestate {
         (void)dirty;
         if (tileBytes > 0u)
         {
-#ifdef TM_PERF
-            u32 st0 = OSGetTick();
-#endif
-            if (r->legacyFlush)
-            {
-                DCFlushRange(tileDst, tileBytes);
-            }
-            else
-            {
-                storeCacheRangeNoSync(reinterpret_cast<u32>(tileDst), tileBytes);
-            }
-#ifdef TM_PERF
-            r->flushTicks += OSGetTick() - st0;
-#endif
+            flushSpan(*r, reinterpret_cast<u32>(tileDst), tileBytes, r->legacyFlush);
         }
-        if (!r->inAtomicTail)
-        {
-            r->sinceYield += tileBytes;
-            if (r->sinceYield >= kIrqYieldBytes)
-            {
-#ifdef TM_PERF
-                u32 yt0 = OSGetTick();
-#endif
-                yieldIrq(r->level, r->irqStart, r->maxIrqOff);
-#ifdef TM_PERF
-                r->yieldTicks += OSGetTick() - yt0;
-#endif
-                r->sinceYield = 0;
-            }
-        }
+        maybeYieldIrq(*r, tileBytes);
     }
 
 #ifdef __MWERKS__
@@ -1328,6 +1311,10 @@ namespace savestate {
             u32 f0 = r.flushTicks;
             u32 y0 = r.yieldTicks;
 #endif
+            // Pre-retire any pending GPU-only EFB copy overlapping the span
+            // before restored words land, then yield IRQs if due.
+            flushSpan(r, addr, n, false);
+            maybeYieldIrq(r, n);
             decodeWordRleTiled(payload, head.storedLen >> 2, reinterpret_cast<u32*>(addr), base, n >> 2,
                                kRestoreTileBytes >> 2, restoreTileCallback, &r, copy);
 #ifdef TM_PERF
@@ -1338,31 +1325,15 @@ namespace savestate {
             return;
         }
         const u8* src = reinterpret_cast<const u8*>(payload);
-        if (r.legacyFlush)
-        {
-#ifdef TM_PERF
-            u32 st0 = OSGetTick();
-#endif
-            copy(reinterpret_cast<void*>(addr), src, n);
-#ifdef TM_PERF
-            u32 st1 = OSGetTick();
-#endif
-            DCFlushRange(reinterpret_cast<void*>(addr), n);
-#ifdef TM_PERF
-            u32 st2 = OSGetTick();
-            r.copyTicks += st1 - st0;
-            r.flushTicks += st2 - st1;
-#endif
-            return;
-        }
-        // Tile bulk Tier 1 segments into 16 KiB L1-hot copy+dcbst
+        // Tile bulk Tier 1 segments into 16 KiB L1-hot retire+copy+store
         // chunks and yield IRQs every 64 KiB; hold interrupts off
-        // uninterrupted only across the short kFixed atomic tail.
+        // uninterrupted only across the short kFixed atomic tail (or legacy).
+        bool whole = r.inAtomicTail || r.legacyFlush;
         u32 done = 0;
         while (done < n)
         {
             u32 tile = n - done;
-            if (!r.inAtomicTail && tile > kRestoreTileBytes)
+            if (!whole && tile > kRestoreTileBytes)
             {
                 tile = kRestoreTileBytes;
             }
@@ -1375,28 +1346,19 @@ namespace savestate {
                 }
             }
             u32 tileAddr = addr + done;
+            flushSpan(r, tileAddr, tile, false);
 #ifdef TM_PERF
             u32 st0 = OSGetTick();
 #endif
             copy(reinterpret_cast<void*>(tileAddr), src + done, tile);
 #ifdef TM_PERF
-            u32 st1 = OSGetTick();
+            r.copyTicks += OSGetTick() - st0;
 #endif
-            storeCacheRangeNoSync(tileAddr, tile);
-#ifdef TM_PERF
-            u32 st2 = OSGetTick();
-            r.copyTicks += st1 - st0;
-            r.flushTicks += st2 - st1;
-#endif
+            flushSpan(r, tileAddr, tile, r.legacyFlush);
             done += tile;
-            if (!r.inAtomicTail)
+            if (!whole)
             {
-                r.sinceYield += tile;
-                if (r.sinceYield >= kIrqYieldBytes)
-                {
-                    yieldIrq(r.level, r.irqStart, r.maxIrqOff);
-                    r.sinceYield = 0;
-                }
+                maybeYieldIrq(r, tile);
             }
         }
     }
@@ -1520,7 +1482,7 @@ namespace savestate {
 #ifdef TM_PERF
             u32 st0 = OSGetTick();
 #endif
-            // One Revolution OS cache sync barrier (dcbf + sc) after all dcbst ranges.
+            // Flush kTrissCodeWord (in sora_melee .text) before ICInvalidateRange.
             u32 syncAddr = s_trissAddr != 0u ? s_trissAddr : kFixedAddr[0];
             DCFlushRange(reinterpret_cast<void*>(syncAddr & ~0x1Fu), 0x20);
 #ifdef TM_PERF

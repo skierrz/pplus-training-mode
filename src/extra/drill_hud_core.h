@@ -353,6 +353,7 @@ namespace extra {
         int msg = -1;
         int arg = 0;
         bool useWdAngle = false;
+        bool useTwGalint = false;
         float wdAngle = 0.0f;
         bool wdPerfect = false;
         u8 ev = 0;  // 1=missRep, 2=warnRep, 3=goodRep, 4=perfRep, 5=missMsg, 6=warnMsg, 7=perfMsg
@@ -370,12 +371,16 @@ namespace extra {
                     if (r.outcome != kLedgeOutcomeInterrupted && r.outcome != kLedgeOutcomeNone)
                     {
                         ev = 1;
-                        if (r.outcome == kLedgeOutcomeLedgedash && r.galint > 0 && !r.noXlu)
+                        if (ledgeResultIsSuccess(r))
                         {
                             mop = 2;
                             msg = 0;
                             arg = r.galint;
                             ev = (r.galint >= 6 && r.dropFrame <= 1) ? 4 : 3;
+                            if (r.outcome == kLedgeOutcomeTourneyWinner)
+                            {
+                                useTwGalint = true;
+                            }
                         }
                         else if (r.outcome == kLedgeOutcomeNoInvulnLimit)
                         {
@@ -679,6 +684,10 @@ namespace extra {
             {
                 snprintf(st.lastFeedback, sizeof(st.lastFeedback), "WAVEDASH f%d %.1f", arg, ang);
             }
+        }
+        else if (useTwGalint)
+        {
+            snprintf(st.lastFeedback, sizeof(st.lastFeedback), "TW +%df", arg);
         }
         else
         {

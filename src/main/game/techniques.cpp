@@ -102,6 +102,20 @@ namespace game {
     static TechniqueSink s_sink = NULL;
     static bool s_comboStringMode = false;
 
+    static void clearComboRun(Watch& w)
+    {
+        w.comboHits = 0;
+        w.comboGapFrames = 0;
+        w.comboMaxGap = 0;
+        w.comboAttacker = -1;
+        w.comboMoveSlot = -1;
+        w.comboEntryId = -1;
+        w.comboBroken = true;
+        w.comboMoveStatus = -1;
+        w.comboMoveStart = kNoFrame;
+        w.comboMoveMotion = -1;
+    }
+
     static void clearWatch(Watch& w)
     {
         memset(&w, 0, sizeof(w));
@@ -110,13 +124,7 @@ namespace game {
         w.fallStart = kNoFrame;
         w.airSince = w.airPeak = kNoFrame;
         w.dbSince = w.press = w.dashAttack = w.dodge = kNoFrame;
-        w.comboAttacker = -1;
-        w.comboMoveSlot = -1;
-        w.comboEntryId = -1;
-        w.comboBroken = true;
-        w.comboMoveStatus = -1;
-        w.comboMoveStart = kNoFrame;
-        w.comboMoveMotion = -1;
+        clearComboRun(w);
         w.sdiRegion = -1;
     }
 
@@ -195,19 +203,9 @@ namespace game {
         for (int i = 0; i < kMaxTracked; i++)
         {
             Watch& w = s_net->watch[i];
-            w.comboHits = 0;
-            w.comboGapFrames = 0;
-            w.comboMaxGap = 0;
-            w.comboAttacker = -1;
-            w.comboMoveSlot = -1;
-            w.comboEntryId = -1;
-            w.comboBroken = true;
-            w.comboMoveStatus = -1;
-            w.comboMoveStart = kNoFrame;
-            w.comboMoveMotion = -1;
+            clearComboRun(w);
             w.comboInGrab = false;
-            w.comboStart = 0.0f;
-            w.comboGrabStart = 0.0f;
+            w.comboStart = w.comboGrabStart = 0.0f;
         }
     }
 
@@ -237,6 +235,11 @@ namespace game {
         s_sink(m);
     }
 
+    static void emitSimple(int kind, const Tracked& t, int tracked, int frame, int flag = 0)
+    {
+        emit(kind, t, tracked, frame, flag, 0, 0, 0.0f);
+    }
+
     static bool landingStatus(int s)
     {
         return s >= kStatusLanding && s <= kStatusLandingFallSpecial;
@@ -247,13 +250,24 @@ namespace game {
         return s == kStatusGuardOn || s == kStatusGuard || s == kStatusGuardDamage;
     }
 
+    static bool comboGrabHoldStatus(int s)
+    {
+        return (s >= 0x3D && s <= 0x3F) || (s >= 0x107 && s <= 0x109);
+    }
+
     // Statuses only a choice enters: moving, jumping, shielding, dodging,
     // attacking, grabbing, specials.
     static bool actionStatus(int s)
     {
-        return s == kStatusWalk || s == kStatusDash || s == kStatusTurnDash || s == kStatusJumpSquat
-               || s == kStatusJumpAerial || s == kStatusFly || s == kStatusSquat || s == kStatusGuardOn
-               || s == kStatusGuardOff || s == kStatusPass || (s >= kStatusEscape && s <= kStatusEscapeAir)
+        const u32 kLowMask = (1u << kStatusWalk) | (1u << kStatusDash) | (1u << kStatusTurnDash)
+                             | (1u << kStatusJumpSquat) | (1u << kStatusJumpAerial) | (1u << kStatusFly)
+                             | (1u << kStatusSquat) | (1u << kStatusGuardOn) | (1u << kStatusGuardOff)
+                             | (1u << kStatusEscape) | (1u << kStatusEscapeF);
+        if (static_cast<u32>(s) < 32u)
+        {
+            return ((kLowMask >> s) & 1u) != 0u;
+        }
+        return s == kStatusEscapeB || s == kStatusEscapeAir || s == kStatusPass
                || (s >= kStatusAttack && s <= kStatusCatchDash) || (s >= kStatusSpecialN && s < kStatusFinal);
     }
 
@@ -273,8 +287,10 @@ namespace game {
     // chosen action.
     static bool lagLookThrough(int s)
     {
-        return s == kStatusWait || s == kStatusWalk || s == kStatusWalkBrake || s == kStatusTurn
-               || s == kStatusSquat || s == kStatusSquatWait || s == kStatusSquatRv;
+        const u32 kMask = (1u << kStatusWait) | (1u << kStatusWalk) | (1u << kStatusWalkBrake)
+                          | (1u << kStatusTurn) | (1u << kStatusSquat) | (1u << kStatusSquatWait)
+                          | (1u << kStatusSquatRv);
+        return static_cast<u32>(s) < 32u && ((kMask >> s) & 1u) != 0u;
     }
 
     // Shielding after lag is excluded to avoid noise during defensive play.
@@ -344,7 +360,7 @@ namespace game {
             {
                 if (actionStatus(e.status) && !hit && w.oosStart != kNoFrame)
                 {
-                    emit(kTechActOos, t, i, f - w.oosStart + 1, 0, 0, 0, 0.0f);
+                    emitSimple(kTechActOos, t, i, f - w.oosStart + 1);
                 }
                 w.oosArmed = false;
             }
@@ -377,15 +393,16 @@ namespace game {
             // Wait counts only straight out of a lag source (never after an
             // autocancelled Landing).
             bool waitOk = e.status != kStatusWait || (!w.lagAutocancel && e.prev == w.lagSource);
-            bool through = lagLookThrough(e.status) && waitOk;
-            bool action = !lagLookThrough(e.status) && lagAction(e.status);
+            bool lt = lagLookThrough(e.status);
+            bool through = lt && waitOk;
+            bool action = !lt && lagAction(e.status);
             if ((through || action) && w.lagFirst == kNoFrame)
             {
                 w.lagFirst = f;
             }
             if (action && f - w.lagFirst + 1 <= kActOoLagShown)
             {
-                emit(kTechActOoLag, t, i, f - w.lagFirst + 1, w.lagAutocancel, 0, 0, 0.0f);
+                emitSimple(kTechActOoLag, t, i, f - w.lagFirst + 1, w.lagAutocancel);
             }
             if (!through)
             {
@@ -429,7 +446,7 @@ namespace game {
             int s = t.events[k].status;
             if (actionStatus(s))
             {
-                emit(kTechActOoHitstun, t, i, f - (w.hsStart != kNoFrame ? w.hsStart : f) + 1, 0, 0, 0, 0.0f);
+                emitSimple(kTechActOoHitstun, t, i, f - (w.hsStart != kNoFrame ? w.hsStart : f) + 1);
                 w.hsArmed = false;
             }
             else if ((s >= kStatusPassive && s <= kStatusStopCeil) || s == kStatusDown
@@ -459,7 +476,7 @@ namespace game {
                      && (s == kStatusCatch || s == kStatusAttackHi4Start || (s >= kStatusSpecialN && s < kStatusFinal)))
             {
                 int frame = f - w.jcSquat;
-                emit(kTechJumpCancel, t, i, frame < 1 ? 1 : frame, 0, 0, 0, 0.0f);
+                emitSimple(kTechJumpCancel, t, i, frame < 1 ? 1 : frame);
                 w.jcSquat = kNoFrame;
             }
             else
@@ -467,6 +484,12 @@ namespace game {
                 w.jcSquat = kNoFrame;
             }
         }
+    }
+
+    static bool isFastfallStatus(int s)
+    {
+        return static_cast<u32>(s - kStatusJump) <= static_cast<u32>(kStatusFallSpecial - kStatusJump)
+               || s == kStatusAttackAirFirst || (s >= kStatusSpecialN && s < kStatusFinal);
     }
 
     static void fastfall(Watch& w, const Tracked& t, int i, s32 f)
@@ -492,13 +515,12 @@ namespace game {
         {
             w.fallStart = f;
         }
-        bool falling = s == kStatusJump || s == kStatusJumpAerial || s == kStatusFly || s == kStatusFall
-                       || s == kStatusFallAerial || s == kStatusFallSpecial || s == kStatusAttackAirFirst;
+        bool falling = isFastfallStatus(s);
         if (falling && w.body.fastfall && !w.prevBody.fastfall && !w.ffDone)
         {
             if (w.fallStart != kNoFrame)
             {
-                emit(kTechFastfall, t, i, f - w.fallStart + 1, 0, 0, 0, 0.0f);
+                emitSimple(kTechFastfall, t, i, f - w.fallStart + 1);
             }
             w.ffDone = true;
         }
@@ -509,10 +531,14 @@ namespace game {
     // specials, or hitstun.
     static bool fallCounts(int prev)
     {
-        return prev != kStatusJump && prev != kStatusJumpAerial && prev != kStatusFly
-               && prev != kStatusFallSpecial && prev != kStatusPass && prev != kStatusWallJump
-               && prev != kStatusTreadJump && prev != kStatusCliffJump2
-               && prev != kStatusAttackAirFirst && prev != kStatusEscapeAir
+        const u32 kJumpMask = (1u << kStatusJump) | (1u << kStatusJumpAerial) | (1u << kStatusFly)
+                              | (1u << kStatusFallSpecial);
+        if (static_cast<u32>(prev) < 32u && ((kJumpMask >> prev) & 1u) != 0u)
+        {
+            return false;
+        }
+        return prev != kStatusPass && prev != kStatusWallJump && prev != kStatusTreadJump
+               && prev != kStatusCliffJump2 && prev != kStatusAttackAirFirst && prev != kStatusEscapeAir
                && prev < kStatusSpecialN && (prev < kStatusDamage || prev > kStatusBind);
     }
 
@@ -541,7 +567,7 @@ namespace game {
             {
                 if (w.airKind == kAirJump)
                 {
-                    emit(kTechActOoAirborne, t, i, f - w.airSince + 1, kAirJump | kAirToJump, 0, 0, 0.0f);
+                    emitSimple(kTechActOoAirborne, t, i, f - w.airSince + 1, kAirJump | kAirToJump);
                 }
                 kind = kAirDoubleJump;
             }
@@ -560,8 +586,7 @@ namespace game {
                 {
                     af = 1;
                 }
-                emit(kTechActOoAirborne, t, i, af, w.airKind | (s == kStatusAttackAirFirst ? 0 : kAirSpecial),
-                     0, 0, 0.0f);
+                emitSimple(kTechActOoAirborne, t, i, af, w.airKind | (s == kStatusAttackAirFirst ? 0 : kAirSpecial));
             }
             w.airKind = kind;
             // Frame 1 is this frame for a jump out of its squat (and a walk
@@ -638,7 +663,7 @@ namespace game {
             }
             else if (s == kStatusItemThrow && prev >= kStatusEscapeF && prev <= kStatusEscapeAir && w.dodge != kNoFrame)
             {
-                emit(kTechItemThrow, t, i, f - w.dodge + 1, prev == kStatusEscapeAir, 0, 0, 0.0f);
+                emitSimple(kTechItemThrow, t, i, f - w.dodge + 1, prev == kStatusEscapeAir);
             }
             if (s == kStatusAttackDash)
             {
@@ -646,7 +671,7 @@ namespace game {
             }
             else if (s == kStatusCatchDash && prev == kStatusAttackDash && w.dashAttack != kNoFrame)
             {
-                emit(kTechBoostGrab, t, i, f - w.dashAttack + 1, kBoostGrabDone, 0, 0, 0.0f);
+                emitSimple(kTechBoostGrab, t, i, f - w.dashAttack + 1, kBoostGrabDone);
                 w.dashAttack = kNoFrame;
             }
             // Missed tech due to lockout: Down (floor), Damage_Fly_Reflect_Lr (wall),
@@ -655,7 +680,7 @@ namespace game {
             if ((s == kStatusDown || s == kStatusDamageFlyReflectLr || s == kStatusDamageFlyReflectU)
                 && w.pressRefused && f - w.press < kTechWindow)
             {
-                emit(kTechTechLockout, t, i, w.pressLeft, 0, 0, 0, 0.0f);
+                emitSimple(kTechTechLockout, t, i, w.pressLeft);
             }
         }
         if (t.cur.status != kStatusAttackDash)
@@ -670,8 +695,7 @@ namespace game {
             dashback(w, t, i, kDashbackFailed);
         }
         // Standard grabs (0x3D..0x3F) and Yoshi tongue grabs (0x107..0x109).
-        bool inGrabHold = (t.cur.status >= kStatusCapturePulled && t.cur.status <= kStatusCaptureDamage)
-                          || (t.cur.status >= 0x107 && t.cur.status <= 0x109);
+        bool inGrabHold = comboGrabHoldStatus(t.cur.status);
         if (!inGrabHold)
         {
             if (w.grabbed)
@@ -735,11 +759,6 @@ namespace game {
             }
         }
         return false;
-    }
-
-    static bool comboGrabHoldStatus(int s)
-    {
-        return (s >= 0x3D && s <= 0x3F) || (s >= 0x107 && s <= 0x109);
     }
 
     static bool comboDedupMoveStatus(int s)
@@ -830,6 +849,31 @@ namespace game {
         emit(kTechCombo, *a, attacker, maxGap > 0 ? maxGap : kNoValue, flag, hits, dealt, 0.0f);
     }
 
+    static void emitEndedCombo(const Watch& w, float endDmg)
+    {
+        int endFlag = kComboFlagEnded | (w.comboMaxGap > 0 ? kComboFlagString : 0);
+        emitCombo(resolveComboSlot(w.comboAttacker, w.comboEntryId), w.comboHits, w.comboStart, endDmg, endFlag,
+                  static_cast<s16>(w.comboMaxGap));
+    }
+
+    static void emitLiveCombo(const Watch& w, int attacker)
+    {
+        int liveFlag = w.comboMaxGap > 0 ? kComboFlagString : kComboFlagLive;
+        emitCombo(attacker, w.comboHits, w.comboStart, w.damage, liveFlag, static_cast<s16>(w.comboMaxGap));
+    }
+
+    static void flushComboGap(Watch& w)
+    {
+        if (w.comboGapFrames > 0)
+        {
+            if (w.comboGapFrames > w.comboMaxGap)
+            {
+                w.comboMaxGap = w.comboGapFrames;
+            }
+            w.comboGapFrames = 0;
+        }
+    }
+
     static void combo(Watch& w, const Tracked& t)
     {
         bool dead = outOfPlay(t.cur.status, true);
@@ -844,16 +888,13 @@ namespace game {
             {
                 broke = true;
             }
-            else if (!vuln)
+            else if (!vuln && (t.cur.actionable != 0 || w.comboGapFrames > 0))
             {
                 if (!allowString)
                 {
-                    if (t.cur.actionable != 0 || w.comboGapFrames > 0)
-                    {
-                        broke = true;
-                    }
+                    broke = true;
                 }
-                else if (t.cur.actionable != 0 || w.comboGapFrames > 0)
+                else
                 {
                     if (w.comboGapFrames < 255)
                     {
@@ -867,41 +908,21 @@ namespace game {
             }
             if (broke)
             {
-                int endFlag = kComboFlagEnded | (w.comboMaxGap > 0 ? kComboFlagString : 0);
-                emitCombo(resolveComboSlot(w.comboAttacker, w.comboEntryId), w.comboHits, w.comboStart, w.damage,
-                          endFlag, static_cast<s16>(w.comboMaxGap));
-                w.comboBroken = true;
-                w.comboHits = 0;
-                w.comboGapFrames = 0;
-                w.comboMaxGap = 0;
-                w.comboAttacker = -1;
-                w.comboEntryId = -1;
-                clearComboMove(w);
+                emitEndedCombo(w, w.damage);
+                clearComboRun(w);
             }
         }
         bool inGrab = comboGrabHoldStatus(t.cur.status);
         if (inGrab && !w.comboInGrab)
         {
-            if (!w.comboBroken && w.comboGapFrames > 0)
+            if (!w.comboBroken)
             {
-                if (w.comboGapFrames > w.comboMaxGap)
-                {
-                    w.comboMaxGap = w.comboGapFrames;
-                }
-                w.comboGapFrames = 0;
+                flushComboGap(w);
             }
             w.comboInGrab = true;
             w.comboGrabStart = w.prevDamage;
         }
-        if (!t.cur.hitReceived || t.cur.shieldReceived)
-        {
-            if (!inGrab && t.cur.status != 0x42)
-            {
-                w.comboInGrab = false;
-            }
-            return;
-        }
-        if (isPlatformSlideOff(w, t))
+        if (!t.cur.hitReceived || t.cur.shieldReceived || isPlatformSlideOff(w, t))
         {
             if (!inGrab && t.cur.status != 0x42)
             {
@@ -917,8 +938,7 @@ namespace game {
         {
             if (!w.comboBroken && sameComboPlayer(attacker, w) && w.damage > w.prevDamage)
             {
-                int liveFlag = w.comboMaxGap > 0 ? kComboFlagString : kComboFlagLive;
-                emitCombo(attacker, w.comboHits, w.comboStart, w.damage, liveFlag, static_cast<s16>(w.comboMaxGap));
+                emitLiveCombo(w, attacker);
             }
             return;
         }
@@ -926,28 +946,16 @@ namespace game {
         {
             if (!w.comboBroken)
             {
-                int endFlag = kComboFlagEnded | (w.comboMaxGap > 0 ? kComboFlagString : 0);
-                emitCombo(resolveComboSlot(w.comboAttacker, w.comboEntryId), w.comboHits, w.comboStart, w.prevDamage,
-                          endFlag, static_cast<s16>(w.comboMaxGap));
+                emitEndedCombo(w, w.prevDamage);
             }
-            w.comboHits = 0;
-            w.comboGapFrames = 0;
-            w.comboMaxGap = 0;
+            clearComboRun(w);
             w.comboStart = w.comboInGrab ? w.comboGrabStart : w.prevDamage;
             w.comboAttacker = static_cast<s8>(attacker);
             w.comboEntryId = a != NULL ? a->entryId : -1;
-            clearComboMove(w);
         }
         else
         {
-            if (w.comboGapFrames > 0)
-            {
-                if (w.comboGapFrames > w.comboMaxGap)
-                {
-                    w.comboMaxGap = w.comboGapFrames;
-                }
-                w.comboGapFrames = 0;
-            }
+            flushComboGap(w);
             if (a != NULL)
             {
                 const Tracked* cur = tracked(w.comboAttacker);
@@ -1001,8 +1009,7 @@ namespace game {
         }
         if (!sameMove || w.damage > w.prevDamage)
         {
-            int liveFlag = w.comboMaxGap > 0 ? kComboFlagString : kComboFlagLive;
-            emitCombo(attacker, w.comboHits, w.comboStart, w.damage, liveFlag, static_cast<s16>(w.comboMaxGap));
+            emitLiveCombo(w, attacker);
         }
     }
 #ifdef __MWERKS__
